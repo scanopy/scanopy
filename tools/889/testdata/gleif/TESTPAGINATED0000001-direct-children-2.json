@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "pagination": { "currentPage": 2, "perPage": 2, "from": 3, "to": 3, "total": 3, "lastPage": 2 }
+  },
+  "data": [
+    {
+      "type": "lei-records",
+      "id": "TESTCHILDMETACHAR001",
+      "attributes": {
+        "lei": "TESTCHILDMETACHAR001",
+        "entity": {
+          "legalName": { "name": "Acme (Shenzhen) Co., Ltd. [R&D] + Sons|Ltd; *Holdings?", "language": "en" },
+          "otherNames": [
+            { "name": "ACME SZ", "language": "en", "type": "TRADING_OR_OPERATING_NAME" }
+          ],
+          "transliteratedOtherNames": []
+        }
+      }
+    }
+  ]
+}

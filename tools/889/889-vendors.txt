@@ -10,8 +10,8 @@
 #     pattern  Extended regular expression (ERE). Use one entry per alternative
 #              rather than '|' alternation, for clarity. For short, ambiguous
 #              tokens use portable word boundaries: (^|[^a-z0-9])tok([^a-z0-9]|$)
-#     source   Where the entry came from: "named-entity" | "SAM.gov" | "ASPI"
-#              | "internal review"
+#     source   Where the entry came from: "named-entity" | "SAM.gov" | "GLEIF"
+#              | "ASPI" | "internal review"
 #     date     ISO date the entry was added / last reviewed (YYYY-MM-DD)
 #     note     Free text (may contain spaces); typically the parent entity
 #
@@ -36,6 +36,9 @@ ezviz;internal review;2026-06-18;EZVIZ — Hikvision consumer brand
 (^|[^a-z0-9])lorex([^a-z0-9]|$);internal review;2026-06-18;Lorex — formerly Dahua-owned brand
 zhejiang dahua;internal review;2026-06-18;Zhejiang Dahua — Dahua legal entity name
 hangzhou hikvision;internal review;2026-06-18;Hangzhou Hikvision Digital Technology
+金篆信科;GLEIF;2026-11-26;Jinzhuan Xinke (金篆信科有限责任公司), LEI 836800QBNC4BCO3X7P44, directly consolidated by ZTE Corporation (LEI 3003004FBGVVG1CW5U45)
+jin zhuan xin ke;GLEIF;2026-11-26;Jinzhuan Xinke transliterated legal name, LEI 836800QBNC4BCO3X7P44, ZTE subsidiary
+goldendb;internal review;2026-11-26;GoldenDB, database product of Jinzhuan Xinke (ZTE subsidiary), per goldendb.com
 
 # --- SAM.gov FAR 52.204-25 excluded parties (seed) ----------------------------
 # Pulled from the SAM.gov Exclusions extract filtered to FAR 52.204-25 causes.

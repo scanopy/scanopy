@@ -1,8 +1,10 @@
 # Quarterly reminder to review the NDAA Section 889 prohibited-vendor list.
 # Opens (or refreshes) a tracking issue prompting a maintainer to re-pull SAM.gov
 # (FAR 52.204-25) and review ASPI, then update tools/889/889-vendors.txt. The
-# matcher stays offline; this job never edits the list itself. See
-# tools/889/889-check.md for why automated fetch-and-PR was deferred.
+# issue carries a GLEIF subsidiaries report from tools/889/889-gleif.sh (GLEIF
+# needs no API key). A GLEIF failure is noted in the issue and does not fail
+# the workflow. The matcher stays offline; this job never edits the list
+# itself. See tools/889/889-check.md.
 name: 889 Vendor List Refresh
 
 on:
@@ -12,20 +14,51 @@ on:
   workflow_dispatch:
 
 permissions:
+  contents: read
   issues: write
 
 jobs:
   remind:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
+      - name: GLEIF subsidiaries report
+        # Never fails the job: on any error the report says so and the manual
+        # checklist still applies.
+        run: |
+          status=0
+          ./tools/889/889-gleif.sh > gleif-report.md || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+            {
+              echo '## GLEIF subsidiaries report'
+              echo
+              echo "**GLEIF report failed** (\`tools/889/889-gleif.sh\` exited $status; see the workflow run log). The manual checklist still applies."
+            } > gleif-report.md
+          fi
+          cat gleif-report.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Open or update the quarterly review issue
         uses: actions/github-script@v9
         with:
           script: |
+            const fs = require('fs');
+            let report;
+            try {
+              report = fs.readFileSync('gleif-report.md', 'utf8').trim();
+            } catch (e) {
+              report = '## GLEIF subsidiaries report\n\n**GLEIF report missing** (see the workflow run log). The manual checklist still applies.';
+            }
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
             const title = 'Quarterly review: NDAA Section 889 vendor list';
             const body = [
               'Time for the quarterly review of `tools/889/889-vendors.txt`.',
               '',
+              '- [ ] Review the GLEIF subsidiaries report below and add the names you confirm',
+              '      as patterns.',
+              '- [ ] Search GLEIF again for Hytera and Dahua LEIs (none on record at the last',
+              '      lookup) and add any found to `tools/889/889-gleif-parties.txt`.',
               '- [ ] Re-pull the SAM.gov Exclusions extract filtered to FAR 52.204-25',
               '      (https://sam.gov/data-services/Exclusions/Public) and add any new',
               '      covered parties as patterns.',
@@ -36,6 +69,10 @@ jobs:
               '- [ ] Re-check `tools/889/889-allow.txt` exceptions still apply.',
               '',
               'Methodology and rationale: `tools/889/889-check.md`.',
+              '',
+              report,
+              '',
+              `Workflow run: ${runUrl}`,
             ].join('\n');
 
             const existing = await github.rest.issues.listForRepo({
@@ -53,7 +90,13 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: n,
-                body: 'Quarterly reminder: this 889 vendor-list review is still open.',
+                body: [
+                  'Quarterly reminder: this 889 vendor-list review is still open.',
+                  '',
+                  report,
+                  '',
+                  `Workflow run: ${runUrl}`,
+                ].join('\n'),
               });
               return;
             }

@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "pagination": { "currentPage": 1, "perPage": 200, "from": 1, "to": 1, "total": 1, "lastPage": 1 }
+  },
+  "data": [
+    {
+      "type": "lei-records",
+      "id": "TESTCHILDUNCOVERED01",
+      "attributes": {
+        "lei": "TESTCHILDUNCOVERED01",
+        "entity": {
+          "legalName": { "name": "Uncovered Holdings GmbH", "language": "de" },
+          "otherNames": [],
+          "transliteratedOtherNames": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Test party list for test-889-gleif.sh. 3003004FBGVVG1CW5U45 is ZTE, with
+# responses recorded from api.gleif.org on 2026-11-26. TESTPAGINATED0000001 is
+# synthetic: two pages of direct children, one repeated as an ultimate child.
+3003004FBGVVG1CW5U45;ZTE Corporation;recorded 2026-11-26;2026-11-26
+TESTPAGINATED0000001;Example Party;synthetic;2026-11-26

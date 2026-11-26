@@ -13,9 +13,12 @@ The output is supporting evidence for a Section 889 compliance attestation.
 | `tools/889/889-evidence.sh` | On-demand evidence bundler. Generates SBOMs + runs the matcher + emits a hash-anchored evidence bundle. |
 | `tools/889/889-vendors.txt` | Maintained prohibited-vendor pattern list (single source of truth). |
 | `tools/889/889-allow.txt` | Reviewed false-positive exceptions (only subtracts, never broadens). |
-| `.github/workflows/889-check.yml` | PR gate — analyze-only source SBOM, blocks merge on a hit. |
+| `tools/889/889-gleif.sh` | GLEIF subsidiaries report. POSIX shell + `curl` + `jq`, no API key. Lists named-party subsidiaries no vendor pattern matches. |
+| `tools/889/889-gleif-parties.txt` | GLEIF LEIs of the named parties, with the lookup source and date. |
+| `tools/889/test-889-gleif.sh` | Offline self-test for `889-gleif.sh` against recorded responses in `tools/889/testdata/gleif/`. |
+| `.github/workflows/889-check.yml` | PR gate — analyze-only source SBOM, blocks merge on a hit. Also runs `test-889-gleif.sh`. |
 | `.github/workflows/889-evidence.yml` | Refreshes `compliance/ndaa-889/` (the published evidence) and commits it to `main`. |
-| `.github/workflows/889-vendors-refresh.yml` | Quarterly cron — opens a vendor-list review issue. |
+| `.github/workflows/889-vendors-refresh.yml` | Quarterly cron — opens a vendor-list review issue carrying the GLEIF subsidiaries report. |
 | `.github/workflows/release.yml` (`supply-chain-889` job) | Release gate — scans source + all images, fails the release on a hit. |
 
 ## Running locally
@@ -103,7 +106,11 @@ from, in order of authority:
    parties tagged to the 889 procurement clause. Seed pulled from the SAM.gov
    Exclusions extract: <https://sam.gov/data-services/Exclusions/Public>
    (Entity Management → Exclusions, filter cause/clause `FAR 52.204-25`).
-4. **ASPI "Mapping China's Tech Giants"** (`source=ASPI`) — affiliate mapping used
+4. **GLEIF Level 2 relationships** (`source=GLEIF`): companies GLEIF records as
+   directly or ultimately consolidated by a named party, each row citing the
+   child's LEI. `889-gleif.sh` lists the candidates each quarter (see Refresh
+   mechanism). <https://search.gleif.org/>
+5. **ASPI "Mapping China's Tech Giants"** (`source=ASPI`) — affiliate mapping used
    only where it adds patterns the lists above miss.
    <https://chinatechmap.aspi.org.au/>
 
@@ -134,14 +141,43 @@ opens (or updates) a tracking issue prompting a maintainer to re-pull SAM.gov
 (FAR 52.204-25) and review ASPI, then update `889-vendors.txt` with new
 patterns + date stamps.
 
-**Why a review issue, not an automated fetch-and-PR (deferred):** a fully
-automated job that fetches the SAM.gov dataset and opens a diff PR was
-considered and deferred. The SAM.gov Entity Management API requires a registered
-API key, and the Exclusions extract is a large structured download that needs
-FAR-cause filtering and name-to-pattern translation — fragile to run unattended
-on a quarterly cadence, and the matcher must stay offline (no run-time fetch).
-A quarterly human review is the right cost/benefit; automating the fetch is a
-separate future task if the manual cadence proves too slow.
+### GLEIF subsidiaries report
+
+The workflow first runs `tools/889/889-gleif.sh` and puts its Markdown report in
+the issue body, or in the nudge comment when a review issue is already open.
+For each LEI in `889-gleif-parties.txt`, the script reads the GLEIF Level 2
+`direct-children` and `ultimate-children` of that LEI from
+`https://api.gleif.org/api/v1` (all pages), and checks every child's legal name,
+other names and transliterated names against `889-vendors.txt` with the same
+case-insensitive ERE matching as `check-889.sh`. Each name no pattern matches
+comes out as a ready-to-paste `pattern;GLEIF;date;note` line, with
+metacharacters escaped and the child's LEI in the note. A maintainer reviews
+each line and pastes the ones they accept; the script never edits the list.
+
+GLEIF needs no API key, so the report runs unattended. If a request fails, the
+report names it, the issue still opens, and the workflow passes. Work through
+the manual checklist either way.
+
+```sh
+./tools/889/889-gleif.sh                 # live report on stdout
+./tools/889/test-889-gleif.sh            # offline self-test (also runs in 889 Check)
+```
+
+GLEIF lists only the relationships a company reports:
+
+- Hytera and Zhejiang Dahua have no LEI in GLEIF, so they have no children to
+  read. `889-gleif-parties.txt` records the search, and the review checklist
+  asks for it again each quarter.
+- Huawei's subsidiaries mostly file reporting exceptions (non-consolidating,
+  non-public) instead of a parent relationship, so GLEIF shows Huawei with no
+  children. The SAM.gov and ASPI steps still cover Huawei affiliates.
+
+### SAM.gov stays manual
+
+An automated SAM.gov fetch-and-PR is still deferred. The SAM.gov Entity
+Management API requires a registered API key, and the Exclusions extract is a
+large structured download that needs FAR-cause filtering and name-to-pattern
+translation. The matcher stays offline (no run-time fetch).
 
 ## SBOM storage decision
 
@@ -200,8 +236,8 @@ production) cover the identical image set.
 
 - **Pre-push image scan** — scan each image in its matrix build job before
   `push: true` so a hit prevents the image reaching GHCR at all.
-- **Automated SAM.gov fetch-and-PR** — replace the quarterly review issue with a
-  job that pulls the FAR 52.204-25 extract and opens a diff PR (needs a SAM.gov
-  API key + name-to-pattern translation).
+- **Automated SAM.gov fetch** — add the FAR 52.204-25 extract to the quarterly
+  report the way GLEIF is (needs a SAM.gov API key + name-to-pattern
+  translation).
 - **Optional FOSSA license/CVE scanning** — orthogonal to 889 (license policy
   and vulnerabilities, not covered-entity identity); a separate effort if wanted.
