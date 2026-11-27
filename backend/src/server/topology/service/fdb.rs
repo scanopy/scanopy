@@ -11,7 +11,11 @@ use std::collections::{HashMap, HashSet};
 use mac_address::MacAddress;
 use uuid::Uuid;
 
-use crate::server::{interfaces::r#impl::base::Interface, ip_addresses::r#impl::base::IPAddress};
+use crate::server::{
+    interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor},
+    interfaces::r#impl::base::{Interface, if_type},
+    ip_addresses::r#impl::base::IPAddress,
+};
 
 /// A known host a port's forwarding table learned, with the addresses and interfaces that carry
 /// the learned MAC.
@@ -146,6 +150,127 @@ pub fn learned_hosts<'a>(
     learned
 }
 
+/// Where each device a forwarding table learned is drawn from, once each port's link partner is
+/// taken into account.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LearnedPlacement {
+    /// Per port, the devices reached through it directly. A link partner's Wi-Fi interface is a
+    /// port here too: the devices behind the partner are reached over it.
+    pub by_port: HashMap<Uuid, Vec<LearnedHost>>,
+    /// Per link partner with no Wi-Fi interface, the devices reached through it.
+    pub through_host: HashMap<Uuid, Vec<LearnedHost>>,
+}
+
+impl LearnedPlacement {
+    /// The interfaces some port reached: the far ends in either map.
+    pub fn learned_interfaces(&self) -> HashSet<Uuid> {
+        self.by_port
+            .values()
+            .chain(self.through_host.values())
+            .flatten()
+            .flat_map(|host| host.interface_ids.iter().copied())
+            .collect()
+    }
+}
+
+/// [`learned_hosts`], with each port's other devices moved behind the port's link partner.
+///
+/// A port takes one cable. When the adjacency rows name exactly one device at the other end of a
+/// port's link, every other device the port learned is reached through that device, not plugged
+/// into the port. They are drawn from the partner's Wi-Fi interface when it has one, since a
+/// device behind an access point is associated to its radio, and from the partner itself
+/// otherwise.
+///
+/// A device with an adjacency row of its own stays where the forwarding table put it: that row
+/// already places it. A port whose rows name several devices (a shared segment) is left as
+/// learned, because which of them a device sits behind is unknown.
+pub fn learned_placement<'a>(
+    interfaces: impl IntoIterator<Item = &'a Interface> + Clone,
+    ip_addresses: impl IntoIterator<Item = &'a IPAddress>,
+    neighbours: &[InterfaceNeighborRow],
+) -> LearnedPlacement {
+    let learned = learned_hosts(interfaces.clone(), ip_addresses);
+    if neighbours.is_empty() {
+        return LearnedPlacement {
+            by_port: learned,
+            through_host: HashMap::new(),
+        };
+    }
+
+    let mut host_of_interface: HashMap<Uuid, Uuid> = HashMap::new();
+    let mut radio_of_host: HashMap<Uuid, Uuid> = HashMap::new();
+    for interface in interfaces {
+        host_of_interface.insert(interface.id, interface.base.host_id);
+        if interface.base.if_type == Some(if_type::IEEE80211) {
+            radio_of_host
+                .entry(interface.base.host_id)
+                .and_modify(|radio| *radio = (*radio).min(interface.id))
+                .or_insert(interface.id);
+        }
+    }
+
+    let mut partners: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+    let mut with_adjacency: HashSet<Uuid> = HashSet::new();
+    for row in neighbours {
+        let Some(&local_host) = host_of_interface.get(&row.interface_id) else {
+            continue;
+        };
+        let far_host = match row.neighbor {
+            Neighbor::Host(host_id) => Some(host_id),
+            Neighbor::Interface(id) => host_of_interface.get(&id).copied(),
+        };
+        let Some(far_host) = far_host else { continue };
+        with_adjacency.insert(local_host);
+        with_adjacency.insert(far_host);
+        partners
+            .entry(row.interface_id)
+            .or_default()
+            .insert(far_host);
+        if let Neighbor::Interface(far_interface) = row.neighbor {
+            partners
+                .entry(far_interface)
+                .or_default()
+                .insert(local_host);
+        }
+    }
+
+    let mut placement = LearnedPlacement::default();
+    let mut ports: Vec<(Uuid, Vec<LearnedHost>)> = learned.into_iter().collect();
+    ports.sort_by_key(|(port_id, _)| *port_id);
+    for (port_id, hosts) in ports {
+        let port_host = host_of_interface.get(&port_id).copied();
+        let partner = partners.get(&port_id).and_then(|set| {
+            let mut others = set.iter().filter(|h| Some(**h) != port_host);
+            match (others.next(), others.next()) {
+                (Some(only), None) => Some(*only),
+                _ => None,
+            }
+        });
+        let Some(partner) = partner else {
+            placement.by_port.entry(port_id).or_default().extend(hosts);
+            continue;
+        };
+        let (direct, behind): (Vec<LearnedHost>, Vec<LearnedHost>) = hosts
+            .into_iter()
+            .partition(|h| h.host_id == partner || with_adjacency.contains(&h.host_id));
+        if !direct.is_empty() {
+            placement.by_port.entry(port_id).or_default().extend(direct);
+        }
+        if behind.is_empty() {
+            continue;
+        }
+        match radio_of_host.get(&partner) {
+            Some(radio) => placement.by_port.entry(*radio).or_default().extend(behind),
+            None => placement
+                .through_host
+                .entry(partner)
+                .or_default()
+                .extend(behind),
+        }
+    }
+    placement
+}
+
 /// The interfaces some port's forwarding table reached: the far ends of the ports in `learned`.
 pub fn learned_interfaces(learned: &HashMap<Uuid, Vec<LearnedHost>>) -> HashSet<Uuid> {
     learned
@@ -246,5 +371,119 @@ mod tests {
         );
         assert_eq!(learned.get(&access.id).map(|h| h[0].host_id), Some(PLC));
         assert!(!learned.contains_key(&uplink.id));
+    }
+
+    const AP: Uuid = Uuid::from_u128(10);
+    const LAPTOP: Uuid = Uuid::from_u128(11);
+    const TV: Uuid = Uuid::from_u128(12);
+    const AP_MAC: &str = "50:c7:bf:30:34:01";
+    const LAPTOP_MAC: &str = "3c:22:fb:30:35:01";
+    const TV_MAC: &str = "f0:18:98:30:33:01";
+
+    fn partner_row(port: &Interface, partner: Uuid) -> InterfaceNeighborRow {
+        InterfaceNeighborRow {
+            id: Uuid::new_v4(),
+            interface_id: port.id,
+            neighbor: Neighbor::Host(partner),
+            neighbor_seen_at: None,
+            source: AttributeSource::Manual,
+        }
+    }
+
+    fn radio(host_id: Uuid) -> Interface {
+        Interface::new(InterfaceBase {
+            host_id,
+            if_type: Some(if_type::IEEE80211),
+            ..Default::default()
+        })
+    }
+
+    fn hosts_of(learned: Option<&Vec<LearnedHost>>) -> Vec<Uuid> {
+        let mut ids: Vec<Uuid> = learned.into_iter().flatten().map(|h| h.host_id).collect();
+        ids.sort();
+        ids
+    }
+
+    /// The reporter's AP on switch port 8: once the port's link partner is known, the devices the
+    /// port learned besides it sit behind it rather than on the port.
+    #[test]
+    fn devices_a_port_learned_besides_its_link_partner_are_reached_through_the_partner() {
+        let port8 = port(SWITCH, &[AP_MAC, LAPTOP_MAC, TV_MAC]);
+        let addresses = [
+            address(AP, AP_MAC),
+            address(LAPTOP, LAPTOP_MAC),
+            address(TV, TV_MAC),
+        ];
+        let rows = [partner_row(&port8, AP)];
+
+        let placed = learned_placement(std::slice::from_ref(&port8), &addresses, &rows);
+
+        assert_eq!(hosts_of(placed.by_port.get(&port8.id)), vec![AP]);
+        assert_eq!(
+            hosts_of(placed.through_host.get(&AP)),
+            vec![LAPTOP, TV],
+            "with no Wi-Fi interface on the partner, they hang off the partner itself"
+        );
+    }
+
+    /// A partner with a Wi-Fi interface carries the devices behind it on that radio, which makes
+    /// the radio a linked port for the filter and the graph alike.
+    #[test]
+    fn devices_behind_a_partner_with_a_wifi_interface_are_placed_on_its_radio() {
+        let port8 = port(SWITCH, &[AP_MAC, LAPTOP_MAC]);
+        let ap_radio = radio(AP);
+        let addresses = [address(AP, AP_MAC), address(LAPTOP, LAPTOP_MAC)];
+        let rows = [partner_row(&port8, AP)];
+
+        let placed = learned_placement(&[port8.clone(), ap_radio.clone()], &addresses, &rows);
+
+        assert_eq!(hosts_of(placed.by_port.get(&ap_radio.id)), vec![LAPTOP]);
+        assert!(placed.through_host.is_empty());
+    }
+
+    /// A device with an adjacency row of its own is placed by that row, so the partner rule leaves
+    /// it where the forwarding table put it.
+    #[test]
+    fn a_device_with_its_own_adjacency_is_not_moved_behind_the_partner() {
+        let port8 = port(SWITCH, &[AP_MAC, LAPTOP_MAC, TV_MAC]);
+        let tv_port = Interface::new(InterfaceBase {
+            host_id: TV,
+            ..Default::default()
+        });
+        let addresses = [
+            address(AP, AP_MAC),
+            address(LAPTOP, LAPTOP_MAC),
+            address(TV, TV_MAC),
+        ];
+        let tv_lldp = InterfaceNeighborRow {
+            id: Uuid::new_v4(),
+            interface_id: tv_port.id,
+            neighbor: Neighbor::Host(Uuid::from_u128(99)),
+            neighbor_seen_at: None,
+            source: AttributeSource::Unspecified,
+        };
+        let rows = [partner_row(&port8, AP), tv_lldp];
+
+        let placed = learned_placement(&[port8.clone(), tv_port], &addresses, &rows);
+
+        assert_eq!(hosts_of(placed.by_port.get(&port8.id)), vec![AP, TV]);
+        assert_eq!(hosts_of(placed.through_host.get(&AP)), vec![LAPTOP]);
+    }
+
+    /// Two devices named at the other end of one port is a shared segment: which of them a device
+    /// sits behind is unknown, so the port keeps everything it learned.
+    #[test]
+    fn a_port_with_several_link_partners_keeps_what_it_learned() {
+        let port8 = port(SWITCH, &[AP_MAC, LAPTOP_MAC]);
+        let addresses = [address(AP, AP_MAC), address(LAPTOP, LAPTOP_MAC)];
+        let rows = [
+            partner_row(&port8, AP),
+            partner_row(&port8, Uuid::from_u128(98)),
+        ];
+
+        let placed = learned_placement(std::slice::from_ref(&port8), &addresses, &rows);
+
+        assert_eq!(hosts_of(placed.by_port.get(&port8.id)), vec![AP, LAPTOP]);
+        assert!(placed.through_host.is_empty());
     }
 }

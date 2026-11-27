@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::server::{
     dependencies::r#impl::{base::Dependency, types::DependencyType},
-    interfaces::r#impl::base::Neighbor,
+    interfaces::r#impl::base::{Neighbor, if_type},
     services::r#impl::{
         base::Service,
         definitions::{ServiceDefinitionExt, VirtualizationRole},
@@ -598,13 +598,7 @@ impl EdgeBuilder {
                     target_entry.display_name()
                 ));
 
-                // The specific adjacency row's own evidence, not an interface-level predicate —
-                // see `TopologyContext::interface_has_lldp_evidence`.
-                let protocol = if ctx.interface_has_lldp_evidence(source_id) {
-                    DiscoveryProtocol::LLDP
-                } else {
-                    DiscoveryProtocol::CDP
-                };
+                let protocol = ctx.neighbor_row_protocol(row);
 
                 Some(Edge {
                     id: Uuid::new_v4(),
@@ -699,13 +693,7 @@ impl EdgeBuilder {
                     return None;
                 }
 
-                // The specific adjacency row's own evidence, not an interface-level predicate — see
-                // `TopologyContext::interface_has_lldp_evidence`.
-                let protocol = if ctx.interface_has_lldp_evidence(row.interface_id) {
-                    DiscoveryProtocol::LLDP
-                } else {
-                    DiscoveryProtocol::CDP
-                };
+                let protocol = ctx.neighbor_row_protocol(row);
 
                 let endpoint_labels = [
                     ctx.host_container_header(source_host).unwrap_or_default(),
@@ -768,14 +756,80 @@ impl EdgeBuilder {
                     continue;
                 }
                 let endpoint_labels = [port.display_name(), target_port.display_name()];
+                // A link partner's radio, listed here for the devices reached through the
+                // partner, is associated to them rather than cabled.
+                let edge_type = if port.base.if_type == Some(if_type::IEEE80211) {
+                    EdgeType::WirelessLink {
+                        source_entity_id: port.id,
+                        target_entity_id: target_port.id,
+                    }
+                } else {
+                    EdgeType::PhysicalLink {
+                        source_entity_id: port.id,
+                        target_entity_id: target_port.id,
+                        protocol: DiscoveryProtocol::ForwardingTable,
+                    }
+                };
                 edges.push(Edge {
                     id: Uuid::new_v4(),
                     source: port.id,
                     target: target_port.id,
-                    edge_type: EdgeType::PhysicalLink {
-                        source_entity_id: port.id,
+                    edge_type,
+                    label: Some(endpoint_labels.join(" ↔ ")),
+                    endpoint_labels: Some(endpoint_labels),
+                    source_handle: EdgeHandle::Bottom,
+                    target_handle: EdgeHandle::Top,
+                    is_multi_hop: false,
+                    view_config: EdgeViewConfig::default(),
+                    relation_key: None,
+                });
+            }
+        }
+        edges
+    }
+
+    /// Devices a port learned behind its link partner, when the partner has no Wi-Fi interface to
+    /// draw them from: one edge from the partner's node to each device's port. See
+    /// `fdb::learned_placement`. `joined_host_pairs` are pairs already linked by stronger evidence,
+    /// skipped as in [`Self::create_forwarding_table_edges`].
+    pub fn create_reached_through_edges(
+        ctx: &TopologyContext,
+        node_for_host: impl Fn(Uuid) -> Uuid,
+        joined_host_pairs: &HashSet<(Uuid, Uuid)>,
+    ) -> Vec<Edge> {
+        let mut processed_pairs: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut partners: Vec<(&Uuid, &Vec<LearnedHost>)> =
+            ctx.learned_through_host.iter().collect();
+        partners.sort_by_key(|(host_id, _)| **host_id);
+
+        let mut edges = Vec::new();
+        for (via_host_id, learned) in partners {
+            let Some(via_host) = ctx.get_host_by_id(*via_host_id) else {
+                continue;
+            };
+            for device in learned {
+                let Some(target_port) = device
+                    .interface_ids
+                    .iter()
+                    .find_map(|id| ctx.get_interface_by_id(*id))
+                else {
+                    continue;
+                };
+                let pair_key = Self::host_pair_key(*via_host_id, device.host_id);
+                if joined_host_pairs.contains(&pair_key) || !processed_pairs.insert(pair_key) {
+                    continue;
+                }
+                let endpoint_labels = [
+                    ctx.host_container_header(via_host).unwrap_or_default(),
+                    target_port.display_name(),
+                ];
+                edges.push(Edge {
+                    id: Uuid::new_v4(),
+                    source: node_for_host(*via_host_id),
+                    target: target_port.id,
+                    edge_type: EdgeType::ReachedThrough {
+                        via_host_id: *via_host_id,
                         target_entity_id: target_port.id,
-                        protocol: DiscoveryProtocol::ForwardingTable,
                     },
                     label: Some(endpoint_labels.join(" ↔ ")),
                     endpoint_labels: Some(endpoint_labels),

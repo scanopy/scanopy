@@ -14,7 +14,11 @@
 	import InspectorEdgeSameContainer from './edges/InspectorEdgeSameContainer.svelte';
 	import InspectorEdgeAggregated from './edges/InspectorEdgeAggregated.svelte';
 	import EdgeFocusActions from './shared/EdgeFocusActions.svelte';
-	import { inspector_edgeDataUnavailable } from '#lib/paraglide/messages.js';
+	import {
+		inspector_edgeDataUnavailable,
+		topology_reachedThroughDescription,
+		topology_wirelessLinkDescription
+	} from '#lib/paraglide/messages.js';
 
 	type EdgeType = components['schemas']['EdgeTypeDiscriminants'];
 	type EdgeOf<K extends EdgeType> = Extract<TopologyEdge, { edge_type: K }>;
@@ -77,6 +81,24 @@
 				sourceHostId: data.source_host_id,
 				targetHostId: data.target_host_id,
 				protocol: data.protocol
+			})
+		},
+		WirelessLink: {
+			component: InspectorEdgePhysicalLink,
+			props: (edge, data) => ({
+				edge,
+				sourceEntityId: data.source_entity_id,
+				targetEntityId: data.target_entity_id,
+				description: topology_wirelessLinkDescription()
+			})
+		},
+		ReachedThrough: {
+			component: InspectorEdgeNeighborLink,
+			props: (edge, data) => ({
+				edge,
+				sourceHostId: data.via_host_id,
+				targetInterfaceId: data.target_entity_id,
+				description: topology_reachedThroughDescription()
 			})
 		}
 	};

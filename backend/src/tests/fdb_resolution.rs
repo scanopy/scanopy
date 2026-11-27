@@ -373,7 +373,13 @@ async fn an_interface_already_resolved_is_left_alone() {
         .reconcile_interface_neighbors(
             lab.site_id,
             anchor.id,
-            &[(Neighbor::Host(far_end.id), Some(scan_time))],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(far_end.id),
+                    seen_at: Some(scan_time),
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             scan_time,
             None,
         )
@@ -545,7 +551,13 @@ async fn an_address_only_device_gets_a_port_where_the_switch_learned_it() {
         .reconcile_interface_neighbors(
             lab.site_id,
             anchor.id,
-            &[(Neighbor::Host(nas.id), None)],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(nas.id),
+                    seen_at: None,
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             crate::server::shared::clock::now(),
             None,
         )

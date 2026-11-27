@@ -38,6 +38,7 @@ import discoveryProtocolsJson from '#lib/data/discovery-protocols.json';
 import proxmoxGuestTypesJson from '#lib/data/proxmox-guest-types.json';
 import containerNetworkTypesJson from '#lib/data/container-network-types.json';
 import ifOperStatusesJson from '#lib/data/if-oper-statuses.json';
+import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
 import setupItemsJson from '#lib/data/setup-items.json';
@@ -164,6 +165,7 @@ export interface MetadataRegistry {
 	proxmox_guest_types: TypeMetadata[];
 	container_network_types: TypeMetadata[];
 	if_oper_statuses: TypeMetadata[];
+	interface_types: TypeMetadata[];
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
 	setup_items: TypeMetadata[];
@@ -409,6 +411,7 @@ export const metadata = writable<MetadataRegistry>({
 	proxmox_guest_types: proxmoxGuestTypesJson,
 	container_network_types: containerNetworkTypesJson,
 	if_oper_statuses: ifOperStatusesJson,
+	interface_types: interfaceTypesJson,
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
 	setup_items: setupItemsJson,
@@ -660,6 +663,14 @@ export const containerNetworkTypes = createTypeMetadataHelpers<'container_networ
 /** A port's ifOperStatus (label, colour, icon), keyed by `IfOperStatus`. */
 export const ifOperStatuses = createTypeMetadataHelpers<'if_oper_statuses', object>(
 	'if_oper_statuses'
+);
+/** The interface types a person can add to a host, keyed by `InterfaceType`. */
+export interface InterfaceTypeMetadata {
+	/** The IANAifType an interface of this type records. */
+	if_type: number;
+}
+export const interfaceTypes = createTypeMetadataHelpers<'interface_types', InterfaceTypeMetadata>(
+	'interface_types'
 );
 /** A container's or VM's run state at the last scan (label, colour, icon), keyed by `GuestState`. */
 export const guestStates = createTypeMetadataHelpers<'guest_states', object>('guest_states');

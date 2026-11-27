@@ -13,7 +13,7 @@ use crate::server::{
     interfaces::r#impl::base::{InterfaceLinkState, Neighbor, if_type::EXCLUDED_IF_TYPES},
     shared::entities::EntityDiscriminants,
     topology::types::{
-        edges::{DiscoveryProtocol, Edge, EdgeHandle, EdgeType, EdgeViewConfig},
+        edges::{Edge, EdgeHandle, EdgeType, EdgeViewConfig},
         grouping::GroupingConfig,
         nodes::{ContainerType, ElementEntityType, Node, NodeType},
     },
@@ -77,7 +77,7 @@ impl ViewBuilder for L2Builder {
                 edge_type: EdgeType::PhysicalLink {
                     source_entity_id: source_entry.id,
                     target_entity_id: target_entry.id,
-                    protocol: DiscoveryProtocol::default(),
+                    protocol: ctx.neighbor_row_protocol(row),
                 },
                 label,
                 endpoint_labels: Some(endpoint_labels),
@@ -141,8 +141,17 @@ impl ViewBuilder for L2Builder {
         }
         let forwarding_table_edges =
             EdgeBuilder::create_forwarding_table_edges(ctx, &joined_host_pairs);
+        // Devices behind a link partner with no Wi-Fi interface, drawn from the partner's box.
+        let reached_through_edges = EdgeBuilder::create_reached_through_edges(
+            ctx,
+            Self::container_id_for_host,
+            &joined_host_pairs,
+        );
         for edge in &forwarding_table_edges {
             if let EdgeType::PhysicalLink {
+                source_entity_id, ..
+            }
+            | EdgeType::WirelessLink {
                 source_entity_id, ..
             } = &edge.edge_type
                 && let Some(entry) = ctx.get_interface_by_id(*source_entity_id)
@@ -150,13 +159,25 @@ impl ViewBuilder for L2Builder {
                 qualifying_host_ids.insert(entry.base.host_id);
             }
         }
+        for edge in &reached_through_edges {
+            if let EdgeType::ReachedThrough { via_host_id, .. } = &edge.edge_type {
+                qualifying_host_ids.insert(*via_host_id);
+            }
+        }
 
         edges.extend(neighbor_link_edges);
         edges.extend(forwarding_table_edges);
+        edges.extend(reached_through_edges);
 
         // Hosts that are targets (look up target interface → host_id)
         for edge in &edges {
             if let EdgeType::PhysicalLink {
+                target_entity_id, ..
+            }
+            | EdgeType::WirelessLink {
+                target_entity_id, ..
+            }
+            | EdgeType::ReachedThrough {
                 target_entity_id, ..
             } = &edge.edge_type
                 && let Some(entry) = ctx.get_interface_by_id(*target_entity_id)
@@ -320,6 +341,7 @@ mod tests {
     };
     use crate::server::services::r#impl::patterns::ClientProbe;
     use crate::server::shared::attribution::{AttributeSource, Attributed};
+    use crate::server::topology::types::edges::DiscoveryProtocol;
     use crate::server::{
         hosts::r#impl::base::{Host, HostBase},
         interfaces::r#impl::base::{Interface, InterfaceBase, Neighbor, if_type},
@@ -374,6 +396,7 @@ mod tests {
             interface_id,
             neighbor,
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }
     }
 

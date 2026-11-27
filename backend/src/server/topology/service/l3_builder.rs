@@ -484,6 +484,7 @@ mod tests {
             interface_id: switch_if.id,
             neighbor: Neighbor::Interface(host_if.id),
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }];
 
         let hosts = vec![switch, container_host];

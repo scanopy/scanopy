@@ -2,7 +2,7 @@ use crate::server::interface_neighbors::r#impl::base::InterfaceNeighborEvidence;
 pub use crate::server::interface_neighbors::r#impl::base::Neighbor;
 use crate::server::ip_addresses::r#impl::base::MacEvidence;
 use crate::server::shared::attribution::{self, AttributeSource, AttributeValue, Attributed};
-use crate::server::shared::entities::ChangeTriggersTopologyStaleness;
+use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -690,6 +690,77 @@ impl Interface {
         {
             self.base.if_alias = None;
         }
+    }
+}
+
+/// The interface types a person can add to a host in Scanopy, for a port no scan reports: the
+/// Wi-Fi radio of an access point that answers neither SNMP nor LLDP, or a wired port on a device
+/// nothing walks. Each stands for one IANAifType, carried in its metadata as `if_type`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    IntoStaticStr,
+    EnumIter,
+)]
+pub enum InterfaceType {
+    Ethernet,
+    Wifi,
+}
+
+impl InterfaceType {
+    /// The IANAifType value an interface of this type records.
+    pub fn if_type(self) -> i32 {
+        match self {
+            Self::Ethernet => if_type::ETHERNET_CSMA_CD,
+            Self::Wifi => if_type::IEEE80211,
+        }
+    }
+}
+
+impl HasId for InterfaceType {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for InterfaceType {
+    fn color(&self) -> Color {
+        EntityDiscriminants::Interface.color()
+    }
+    fn icon(&self) -> Icon {
+        match self {
+            Self::Ethernet => EntityDiscriminants::Interface.icon(),
+            Self::Wifi => Icon::Wifi,
+        }
+    }
+}
+
+impl TypeMetadataProvider for InterfaceType {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Ethernet => "Ethernet",
+            Self::Wifi => "Wi-Fi",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Ethernet => "A wired port",
+            Self::Wifi => {
+                "A Wi-Fi radio. On an access point, L2 draws the devices behind it as its wireless clients"
+            }
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "if_type": self.if_type() })
     }
 }
 

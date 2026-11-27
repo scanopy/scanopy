@@ -1188,6 +1188,8 @@ impl TopologyView {
                 // Connects two hosts, and this view has no host node to land on — its
                 // elements are IP addresses.
                 NeighborLink => EdgeViewConfig::Disabled,
+                // Both end on L2 ports or host containers, which this view does not draw.
+                WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
                 // Annotates the graph rather than structuring it: no layout influence, off by
                 // default, and never elevated to the subnet box — the point is that one
                 // container spans them, which is lost if the edge targets the boxes.
@@ -1199,6 +1201,10 @@ impl TopologyView {
                 // it as the approximate one, and it still steers layout so the neighbour is
                 // drawn beside the device it neighbours.
                 NeighborLink => active(true, Visible, Dashed, WhenVisible, false, false),
+                // Dotted: an association over the air, not a cable.
+                WirelessLink => active(true, Visible, Dotted, WhenVisible, false, false),
+                // Dashed like `NeighborLink`: the device is behind the partner, how far is unknown.
+                ReachedThrough => active(true, Visible, Dashed, WhenVisible, false, false),
                 SameHost => active(false, Hidden, Dashed, WhenVisible, false, false),
                 Hypervisor | NetworkIdentity | ContainerRuntime | RequestPath | HubAndSpoke
                 | SameContainer => EdgeViewConfig::Disabled,
@@ -1206,6 +1212,7 @@ impl TopologyView {
             Self::Workloads => match edge_type {
                 PhysicalLink => active(false, Hidden, Dashed, WhenVisible, false, false),
                 NeighborLink => active(false, Hidden, Dashed, WhenVisible, false, false),
+                WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
                 RequestPath | HubAndSpoke => {
                     active(false, Hidden, Dashed, WhenVisible, false, true)
                 }
@@ -1219,7 +1226,7 @@ impl TopologyView {
                 HubAndSpoke => active(true, Visible, Solid, WhenVisible, false, true),
                 ContainerRuntime => active(true, Hidden, Dashed, Always, true, false),
                 SameHost | Hypervisor | NetworkIdentity | PhysicalLink | SameContainer
-                | NeighborLink => EdgeViewConfig::Disabled,
+                | NeighborLink | WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
             },
         }
     }

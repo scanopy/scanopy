@@ -90,9 +90,9 @@
 	let sitesData = $derived(sitesQuery.data ?? []);
 	let defaultSiteId = $derived(sitesData[0]?.id ?? '');
 
-	// Subscribe to interfaces cache for this host - reactive to cache updates
-	// Since interfaces are read-only (populated by SNMP discovery), we bypass formData
-	// and read directly from the cache for both tab visibility and form data
+	// Subscribe to interfaces cache for this host - reactive to cache updates. Discovery owns most
+	// interfaces, so they bypass formData and are read straight from the cache; the ones a person
+	// adds or removes are staged in `stagedInterfaces` below
 	const interfacesQuery = createQuery(() => ({
 		queryKey: [...queryKeys.interfaces.all, 'forHost', host?.id ?? 'none'],
 		queryFn: () => {
@@ -105,7 +105,10 @@
 		refetchInterval: 2000 // Poll while modal is open
 	}));
 
-	let hostInterfaces = $derived(interfacesQuery.data ?? []);
+	// The interface list a person edited in the Interfaces tab, saved with the host. `null` until
+	// they add or remove one, so a save that didn't touch interfaces leaves them as they are.
+	let stagedInterfaces = $state<Interface[] | null>(null);
+	let hostInterfaces = $derived(stagedInterfaces ?? interfacesQuery.data ?? []);
 
 	let loading = $state(false);
 	let deleting = $state(false);
@@ -173,6 +176,7 @@
 						ip_addresses: formData.ip_addresses,
 						ports: formData.ports,
 						services: formData.services,
+						interfaces: stagedInterfaces,
 						facts: deviceFactsToSubmit(value, formData)
 					})
 				];
@@ -373,6 +377,7 @@
 	}
 
 	function resetForm() {
+		stagedInterfaces = null;
 		// Hydrate host to HostFormData for form editing (includes interfaces, ports, services)
 		formData = host
 			? hydrateHostToFormData(host, queryClient)
@@ -615,7 +620,13 @@
 			<!-- Interfaces Tab -->
 			{#if activeTab === 'interfaces'}
 				<div class="flex h-full flex-col">
-					<InterfacesForm interfaces={hostInterfaces} bind:targetEntityId={pendingSubEntityId} />
+					<InterfacesForm
+						interfaces={hostInterfaces}
+						hostId={formData.id}
+						siteId={formData.site_id}
+						onChange={(interfaces) => (stagedInterfaces = interfaces)}
+						bind:targetEntityId={pendingSubEntityId}
+					/>
 				</div>
 			{/if}
 		</div>

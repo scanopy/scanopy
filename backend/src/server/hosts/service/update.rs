@@ -343,8 +343,12 @@ impl HostService {
         Ok(())
     }
 
-    /// Sync interfaces for a host: delete removed, update existing, create new.
+    /// Sync the interfaces a person made on a host: delete removed, update existing, create new.
     /// Client provides UUIDs - if ID exists for this host, update; if not, create.
+    ///
+    /// An interface a scan or integration reported is left as it is, named in the list or not:
+    /// the input carries none of its discovered fields (forwarding table, VLANs, sources), so
+    /// writing it back from the input would erase them.
     async fn sync_interfaces(
         &self,
         host_id: &Uuid,
@@ -354,15 +358,24 @@ impl HostService {
     ) -> Result<()> {
         use std::collections::HashSet;
 
-        // Get existing interfaces for this host
+        // Get existing interfaces for this host, and those of them a person made
         let existing = self.interface_service.get_for_host(host_id).await?;
         let existing_ids: HashSet<Uuid> = existing.iter().map(|i| i.id).collect();
+        let manual_ids: HashSet<Uuid> = existing
+            .iter()
+            .filter(|i| i.base.interface_source == AttributeSource::Manual)
+            .map(|i| i.id)
+            .collect();
+        let inputs: Vec<InterfaceInput> = inputs
+            .into_iter()
+            .filter(|i| !existing_ids.contains(&i.id) || manual_ids.contains(&i.id))
+            .collect();
 
         // All input IDs (client-provided)
         let input_ids: HashSet<Uuid> = inputs.iter().map(|i| i.id).collect();
 
-        // Delete interfaces that are not in the input list
-        let to_delete: Vec<Uuid> = existing_ids.difference(&input_ids).copied().collect();
+        // Delete person-made interfaces that are not in the input list
+        let to_delete: Vec<Uuid> = manual_ids.difference(&input_ids).copied().collect();
         if !to_delete.is_empty() {
             self.interface_service
                 .delete_many(

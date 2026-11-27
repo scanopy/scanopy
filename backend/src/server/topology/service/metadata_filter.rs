@@ -165,13 +165,14 @@ impl FilterValueContext {
         interfaces: impl IntoIterator<Item = &'a Interface> + Clone,
         ip_addresses: impl IntoIterator<Item = &'a IPAddress>,
     ) -> Self {
-        let learned =
-            crate::server::topology::service::fdb::learned_hosts(interfaces, ip_addresses);
+        let placement = crate::server::topology::service::fdb::learned_placement(
+            interfaces,
+            ip_addresses,
+            neighbours,
+        );
         Self {
-            interfaces_learned_by_ports: crate::server::topology::service::fdb::learned_interfaces(
-                &learned,
-            ),
-            interfaces_learning_known_hosts: learned.into_keys().collect(),
+            interfaces_learned_by_ports: placement.learned_interfaces(),
+            interfaces_learning_known_hosts: placement.by_port.into_keys().collect(),
             ..Self::from_neighbours(neighbours)
         }
     }
@@ -242,6 +243,7 @@ mod tests {
             interface_id,
             neighbor,
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }
     }
 

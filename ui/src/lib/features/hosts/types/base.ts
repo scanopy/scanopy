@@ -62,6 +62,7 @@ export type CreateHostRequest = components['schemas']['CreateHostRequest'];
 export type UpdateHostRequest = components['schemas']['UpdateHostRequest'];
 export type IPAddressInput = components['schemas']['IPAddressInput'];
 export type PortInput = components['schemas']['PortInput'];
+export type InterfaceInput = components['schemas']['InterfaceInput'];
 export type ServiceInput = components['schemas']['ServiceInput'];
 export type BindingInput = components['schemas']['BindingInput'];
 
@@ -162,6 +163,11 @@ export interface UpdateHostWithServicesRequest {
 	ports: Port[] | null;
 	/** Services to sync - if provided, will create/update/delete to match */
 	services: Service[] | null;
+	/**
+	 * Interfaces to sync. The server creates, updates and deletes only the ones a person made;
+	 * discovered interfaces stay as they are. Omitted or null leaves every interface alone.
+	 */
+	interfaces?: Interface[] | null;
 	/**
 	 * Device facts a person typed. Omitted for an update that does not edit them (a managed VM's
 	 * host fields), so the server leaves them as they are.

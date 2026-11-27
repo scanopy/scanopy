@@ -366,6 +366,14 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, force_logos: bool) {
             .collect();
     write_fixture(&if_oper_statuses, output_dir, "if-oper-statuses.json");
 
+    // The interface types a person can add to a host, keyed by `InterfaceType`, each with the
+    // IANAifType it records.
+    let interface_types: Vec<TypeMetadata> =
+        crate::server::interfaces::r#impl::base::InterfaceType::iter()
+            .map(|t| t.to_metadata())
+            .collect();
+    write_fixture(&interface_types, output_dir, "interface-types.json");
+
     // Keyed by `CredentialQueryPayloadDiscriminants`, which is what a coded warning carries.
     // Neither `integrations.json` (keyed by display name) nor `credential-types.json` (keyed by
     // `CredentialType`) can resolve those eight values.

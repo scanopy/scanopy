@@ -338,7 +338,13 @@ async fn a_payload_naming_both_halves_of_a_split_vm_merges_them_and_keeps_everyt
         .reconcile_interface_neighbors(
             lab.site_id,
             switch_port,
-            &[(Neighbor::Host(h2.id), None)],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(h2.id),
+                    seen_at: None,
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             crate::server::shared::clock::now(),
             None,
         )
@@ -349,7 +355,13 @@ async fn a_payload_naming_both_halves_of_a_split_vm_merges_them_and_keeps_everyt
         .reconcile_interface_neighbors(
             lab.site_id,
             h2_interface,
-            &[(Neighbor::Host(switch.id), None)],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(switch.id),
+                    seen_at: None,
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             crate::server::shared::clock::now(),
             None,
         )
@@ -868,7 +880,13 @@ async fn a_manual_merge_keeps_interfaces_adjacencies_and_tags() {
         .reconcile_interface_neighbors(
             lab.site_id,
             b_interface,
-            &[(Neighbor::Host(a.id), None)],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(a.id),
+                    seen_at: None,
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             crate::server::shared::clock::now(),
             None,
         )

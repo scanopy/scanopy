@@ -417,7 +417,11 @@ async fn plant_site_seeds_and_its_l2_view_links_the_tiers() {
         .iter()
         .filter(|n| plant_host_names.contains(&n.source_host_name))
         .count();
-    let device_links = demo_data.host_neighbor_updates.len();
+    let device_links = demo_data
+        .host_neighbor_updates
+        .iter()
+        .filter(|n| plant_host_names.contains(&n.source_host_name))
+        .count();
 
     insert_demo_data(
         &services,

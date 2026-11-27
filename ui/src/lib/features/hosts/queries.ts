@@ -37,6 +37,7 @@ import type {
 	UpdateHostRequest,
 	IPAddressInput,
 	PortInput,
+	InterfaceInput,
 	ServiceInput,
 	BindingInput
 } from './types/base';
@@ -557,6 +558,17 @@ export function useUpdateHostMutation() {
 							virtualization_service_id: service.virtualization_service_id,
 							tags: service.tags,
 							position: index
+						}))
+					: undefined,
+				interfaces: data.interfaces
+					? data.interfaces.map((iface): InterfaceInput => ({
+							id: iface.id,
+							if_index: iface.if_index ?? null,
+							if_descr: iface.if_descr ?? null,
+							if_name: iface.if_name ?? null,
+							if_alias: iface.if_alias ?? null,
+							if_type: iface.if_type ?? null,
+							ip_address_id: iface.ip_address_id ?? null
 						}))
 					: undefined
 			};

@@ -225,6 +225,7 @@ use crate::server::hosts::r#impl::os::{HostOs, recog::RecogDatabase};
 use crate::server::interface_neighbors::r#impl::base::{
     InterfaceNeighborCandidate, InterfaceNeighborEvidence, Neighbor,
 };
+use crate::server::interface_neighbors::service::DesiredNeighbor;
 use crate::server::interfaces::r#impl::base::InterfaceBase;
 use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
 use crate::server::subnets::r#impl::inference::{UnplacedFarEnd, placeable_subnet};
@@ -355,23 +356,31 @@ impl HostService {
             // deleted": a remote host this pass gets no chance to re-confirm (no live candidate
             // names it any more) is carried forward unchanged rather than dropped, the same
             // direction `create.rs`'s interface prune takes when a scan is incomplete.
-            let mut desired: HashMap<Uuid, (Neighbor, Option<DateTime<Utc>>)> = HashMap::new();
+            let mut desired: HashMap<Uuid, DesiredNeighbor> = HashMap::new();
             for row in &existing_rows {
                 let remote_host_id = match row.neighbor {
                     Neighbor::Interface(id) => host_of_interface.get(&id).copied(),
                     Neighbor::Host(id) => Some(id),
                 };
                 if let Some(remote_host_id) = remote_host_id {
-                    desired.insert(remote_host_id, (row.neighbor, row.neighbor_seen_at));
+                    desired.insert(
+                        remote_host_id,
+                        DesiredNeighbor {
+                            neighbor: row.neighbor,
+                            seen_at: row.neighbor_seen_at,
+                            source: row.source,
+                        },
+                    );
                 }
             }
 
             // A row that already names a port is re-examined rather than resolved: it is not a
             // link that failed, it is one that may have been placed on a MAC the far end repeats
             // across every port, which looks authoritative and is not.
+            // A person-set row is not this pass's to re-examine.
             for row in existing_rows
                 .iter()
-                .filter(|r| r.neighbor.is_full_resolution())
+                .filter(|r| r.neighbor.is_full_resolution() && r.source != AttributeSource::Manual)
             {
                 let bound_id = row.neighbor.interface_id().expect("full resolution");
                 let Some(&remote_host_id) = host_of_interface.get(&bound_id) else {
@@ -393,7 +402,11 @@ impl HostService {
                         rebound += 1;
                         desired.insert(
                             remote_host_id,
-                            (Neighbor::Interface(paired), row.neighbor_seen_at),
+                            DesiredNeighbor {
+                                neighbor: Neighbor::Interface(paired),
+                                seen_at: row.neighbor_seen_at,
+                                source: row.source,
+                            },
                         );
                     }
                     // Downgraded to the far-end device, which was never in doubt, and then run
@@ -403,7 +416,11 @@ impl HostService {
                         reopened += 1;
                         desired.insert(
                             remote_host_id,
-                            (Neighbor::Host(remote_host_id), row.neighbor_seen_at),
+                            DesiredNeighbor {
+                                neighbor: Neighbor::Host(remote_host_id),
+                                seen_at: row.neighbor_seen_at,
+                                source: row.source,
+                            },
                         );
                     }
                 }
@@ -580,7 +597,14 @@ impl HostService {
                     // Evidence freshness for this adjacency = when this candidate's evidence was
                     // last confirmed by a scan (its `created_at` — see
                     // `InterfaceNeighborService::replace_candidates_from_discovery`).
-                    desired.insert(host_id, (neighbor, Some(candidate.created_at)));
+                    desired.insert(
+                        host_id,
+                        DesiredNeighbor {
+                            neighbor,
+                            seen_at: Some(candidate.created_at),
+                            source: evidence.evidence_source,
+                        },
+                    );
 
                     if let Some(sys_desc) = &evidence.lldp_sys_desc {
                         advertised_os.push((host_id, sys_desc.clone()));
@@ -604,8 +628,7 @@ impl HostService {
                 }
             }
 
-            let final_desired: Vec<(Neighbor, Option<DateTime<Utc>>)> =
-                desired.into_values().collect();
+            let final_desired: Vec<DesiredNeighbor> = desired.into_values().collect();
             self.interface_neighbor_service
                 .reconcile_interface_neighbors(
                     site_id,
@@ -1182,7 +1205,11 @@ impl HostService {
                 .reconcile_interface_neighbors(
                     site_id,
                     interface.id,
-                    &[(neighbor, Some(scan_time))],
+                    &[DesiredNeighbor {
+                        neighbor,
+                        seen_at: Some(scan_time),
+                        source: AttributeSource::ForwardingTable,
+                    }],
                     scan_time,
                     None,
                 )
