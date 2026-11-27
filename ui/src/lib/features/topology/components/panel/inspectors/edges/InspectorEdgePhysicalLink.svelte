@@ -25,12 +25,15 @@
 		edge,
 		sourceEntityId,
 		targetEntityId,
-		protocol
+		protocol,
+		description
 	}: {
 		edge?: Edge;
 		sourceEntityId?: string;
 		targetEntityId?: string;
 		protocol?: components['schemas']['DiscoveryProtocol'];
+		/** What the edge stands for, for a link no protocol describes. */
+		description?: string;
 	} = $props();
 
 	const topo = useTopology();
@@ -96,6 +99,10 @@
 		<div class="flex items-center gap-2">
 			<Tag {...discoveryProtocols.getTag(protocol)} />
 		</div>
+	{/if}
+
+	{#if description}
+		<p class="text-sm text-tertiary">{description}</p>
 	{/if}
 
 	{#if evidenceRow?.neighbor_seen_at}

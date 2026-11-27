@@ -263,7 +263,7 @@ impl DemoData {
             discoveries,
             shares,
             user_api_keys,
-            host_neighbor_updates: Vec::new(),
+            host_neighbor_updates: generate_manual_host_neighbor_updates(),
             snapshot_site_ids,
             snapshot_taken_at: now - SNAPSHOT_AGE,
         };
@@ -330,7 +330,7 @@ use daemons::{generate_daemon_interfaced_subnets, generate_daemons};
 use dependencies::generate_dependencies;
 use discoveries::generate_discoveries;
 use hosts::{generate_hosts_and_services, generate_recent_hosts};
-use interfaces::generate_interfaces;
+use interfaces::{generate_interfaces, generate_manual_host_neighbor_updates};
 use shares::generate_shares;
 use sites::generate_sites;
 use subnets::generate_subnets;

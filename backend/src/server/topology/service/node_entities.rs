@@ -58,9 +58,16 @@ pub fn node_entities(nodes: &[Node], data: &TopologyData) -> HashMap<Uuid, Vec<U
             .or_default()
             .extend(reached);
     }
+    // Every device a port reached, including those behind its link partner: a port stands for
+    // all of them. A partner's Wi-Fi interface stands for the devices drawn on it.
     let learned = fdb::learned_hosts(
         data.interfaces.iter().map(|i| &i.interface),
         &data.ip_addresses,
+    );
+    let placed = fdb::learned_placement(
+        data.interfaces.iter().map(|i| &i.interface),
+        &data.ip_addresses,
+        &data.neighbours,
     );
     // Services bound to every address of their host: a port binding with no address.
     let mut all_address_services: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
@@ -96,7 +103,10 @@ pub fn node_entities(nodes: &[Node], data: &TopologyData) -> HashMap<Uuid, Vec<U
                     // each with the addresses on the far side.
                     ElementEntityType::Interface { interface_id } => {
                         related.extend(ip_of_interface.get(interface_id));
-                        for host in learned.get(interface_id).into_iter().flatten() {
+                        let reached = learned
+                            .get(interface_id)
+                            .or_else(|| placed.by_port.get(interface_id));
+                        for host in reached.into_iter().flatten() {
                             related.push(host.host_id);
                             related.extend(&host.ip_address_ids);
                         }
@@ -154,6 +164,7 @@ mod tests {
             interface_id: local.id,
             neighbor: Neighbor::Interface(far.id),
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }
     }
 

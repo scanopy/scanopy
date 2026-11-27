@@ -103,6 +103,8 @@ export const COVERED_FIXTURES = [
 	{ file: 'service-virtualizations.json', key: 'service_virtualizations', kind: 'typeMetadata' },
 	// The neighbor protocol that reported a physical link, keyed by `DiscoveryProtocol`.
 	{ file: 'discovery-protocols.json', key: 'discovery_protocols', kind: 'typeMetadata' },
+	// The interface types a person can add to a host, keyed by `InterfaceType`.
+	{ file: 'interface-types.json', key: 'interface_types', kind: 'typeMetadata' },
 	// A Proxmox guest's type (VM or LXC container), keyed by `ProxmoxGuestType`.
 	{ file: 'proxmox-guest-types.json', key: 'proxmox_guest_types', kind: 'typeMetadata' },
 	// A container host's LAN network driver (macvlan or ipvlan), keyed by `ContainerNetworkType`.

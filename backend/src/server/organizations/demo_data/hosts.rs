@@ -1957,6 +1957,55 @@ pub(super) fn generate_hosts_and_services(
         ),
     ));
 
+    // 33a. Boardroom AP: a consumer access point on HQ switch port 10 that answers neither SNMP
+    // nor LLDP. A person set it as the port's connected device and gave it a Wi-Fi interface, so
+    // L2 draws the Apple TV and the laptop the port learned as its wireless clients.
+    result.push(host_with_services!(
+        with_mac(
+            create_host(
+                "boardroom-ap",
+                None,
+                Some("Boardroom Wi-Fi access point (unmanaged)"),
+                hq,
+                hq_iot,
+                Ipv4Addr::new(10, 0, 30, 90),
+                iot_tag.into_iter().collect(),
+                None,
+                None,
+                now
+            ),
+            [0x50, 0xc7, 0xbf, 0x30, 0x34, 0x01],
+        ),
+        now,
+        (
+            "Access Point",
+            "Access Point",
+            Some(PortType::Http),
+            iot_tag.into_iter().collect()
+        ),
+    ));
+
+    // 33b. A laptop on the boardroom AP's Wi-Fi.
+    result.push(host_with_services!(
+        with_mac(
+            create_host(
+                "hq-laptop-rkim",
+                Some("rkim-laptop.acme.local"),
+                Some("Laptop — R. Kim"),
+                hq,
+                hq_iot,
+                Ipv4Addr::new(10, 0, 30, 91),
+                vec![],
+                None,
+                None,
+                now
+            ),
+            [0x3c, 0x22, 0xfb, 0x30, 0x35, 0x01],
+        ),
+        now,
+        ("Workstation", "Remote Desktop", Some(PortType::Rdp), vec![]),
+    ));
+
     // -- Annex (10.0.50.x) — known only via an LLDP neighbor advertisement from the HQ core
     // switch; nothing here has been scanned directly, so this host is EntitySource::Inferred
     // rather than Manual, and its subnet (see generate_subnets) carries a provisional

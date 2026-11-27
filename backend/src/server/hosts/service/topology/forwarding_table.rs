@@ -279,7 +279,13 @@ impl HostService {
                             .reconcile_interface_neighbors(
                                 site_id,
                                 *port_id,
-                                &[(Neighbor::Interface(created.id), Some(scan_time))],
+                                &[
+                                    crate::server::interface_neighbors::service::DesiredNeighbor {
+                                        neighbor: Neighbor::Interface(created.id),
+                                        seen_at: Some(scan_time),
+                                        source: AttributeSource::ForwardingTable,
+                                    },
+                                ],
                                 scan_time,
                                 None,
                             )

@@ -545,5 +545,139 @@
         "type": "segment"
       }
     }
+  },
+  {
+    "id": "WirelessLink",
+    "name": "Wireless Link",
+    "description": null,
+    "category": null,
+    "icon": "wifi",
+    "color": "Teal",
+    "metadata": {
+      "edge_style": "Bezier",
+      "fields": [
+        {
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "source_entity_id",
+          "inspector": true,
+          "label": "From Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "source_entity_id",
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "target_entity_id",
+          "inspector": true,
+          "label": "To Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "target_entity_id",
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        }
+      ],
+      "has_end_marker": false,
+      "has_start_marker": false,
+      "is_dependency_edge": false,
+      "is_host_edge": false,
+      "is_physical_edge": true,
+      "selection_scope": {
+        "type": "segment"
+      }
+    }
+  },
+  {
+    "id": "ReachedThrough",
+    "name": "Reached Through",
+    "description": null,
+    "category": null,
+    "icon": "server",
+    "color": "Amber",
+    "metadata": {
+      "edge_style": "Bezier",
+      "fields": [
+        {
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "relationships",
+          "id": "via_host_id",
+          "inspector": true,
+          "label": "Through Host",
+          "many": false,
+          "path": [
+            {
+              "entity": "Host",
+              "key": "via_host_id",
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "target_entity_id",
+          "inspector": true,
+          "label": "To Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "target_entity_id",
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        }
+      ],
+      "has_end_marker": false,
+      "has_start_marker": false,
+      "is_dependency_edge": false,
+      "is_host_edge": false,
+      "is_physical_edge": true,
+      "selection_scope": {
+        "type": "segment"
+      }
+    }
   }
 ]

@@ -167,6 +167,7 @@ impl Storable for InterfaceNeighborInterface {
                 "last_seen_at",
                 "last_discovery_id",
                 "first_discovery_id",
+                "source",
             ],
             vec![
                 SqlValue::Uuid(self.id),
@@ -182,6 +183,7 @@ impl Storable for InterfaceNeighborInterface {
                 SqlValue::Timestamp(self.last_seen_at),
                 SqlValue::OptionalUuid(self.last_discovery_id),
                 SqlValue::OptionalUuid(self.first_discovery_id),
+                SqlValue::AttributeSource(self.base.source),
             ],
         ))
     }
@@ -202,6 +204,7 @@ impl Storable for InterfaceNeighborInterface {
                 interface_id: row.get("interface_id"),
                 neighbor_interface_id: row.get("neighbor_interface_id"),
                 neighbor_seen_at: row.get("neighbor_seen_at"),
+                source: attributed::read_source(row, "source")?,
             },
         })
     }
@@ -293,6 +296,7 @@ impl Storable for InterfaceNeighborHost {
                 "last_seen_at",
                 "last_discovery_id",
                 "first_discovery_id",
+                "source",
             ],
             vec![
                 SqlValue::Uuid(self.id),
@@ -308,6 +312,7 @@ impl Storable for InterfaceNeighborHost {
                 SqlValue::Timestamp(self.last_seen_at),
                 SqlValue::OptionalUuid(self.last_discovery_id),
                 SqlValue::OptionalUuid(self.first_discovery_id),
+                SqlValue::AttributeSource(self.base.source),
             ],
         ))
     }
@@ -328,6 +333,7 @@ impl Storable for InterfaceNeighborHost {
                 interface_id: row.get("interface_id"),
                 neighbor_host_id: row.get("neighbor_host_id"),
                 neighbor_seen_at: row.get("neighbor_seen_at"),
+                source: attributed::read_source(row, "source")?,
             },
         })
     }

@@ -20,7 +20,15 @@ export function linkEnds(
 	source: { hostId: string; interfaceId?: string };
 	target: { hostId: string; interfaceId?: string };
 } | null {
-	if (data.edge_type === 'PhysicalLink') {
+	if (data.edge_type === 'ReachedThrough') {
+		const targetHost = hostOfInterface(data.target_entity_id);
+		if (!targetHost) return null;
+		return {
+			source: { hostId: data.via_host_id },
+			target: { hostId: targetHost, interfaceId: data.target_entity_id }
+		};
+	}
+	if (data.edge_type === 'PhysicalLink' || data.edge_type === 'WirelessLink') {
 		const sourceHost = hostOfInterface(data.source_entity_id);
 		const targetHost = hostOfInterface(data.target_entity_id);
 		if (!sourceHost || !targetHost) return null;

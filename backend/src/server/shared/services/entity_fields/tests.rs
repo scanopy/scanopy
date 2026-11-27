@@ -466,6 +466,16 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
     ),
     ("InterfaceInput", "ip_address_id", "validate_host_request"),
     (
+        "SetInterfaceNeighbour",
+        "host_id",
+        "set_interface_neighbour: same site as the interface",
+    ),
+    (
+        "SetInterfaceNeighbour",
+        "interface_id",
+        "set_interface_neighbour: belongs to host_id",
+    ),
+    (
         "LegacyCapabilities",
         "interfaced_subnet_ids",
         "filter_existing_subnet_ids",

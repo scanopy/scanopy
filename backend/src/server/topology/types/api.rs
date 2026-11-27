@@ -354,6 +354,7 @@ mod tests {
             interface_id: outbound.id,
             neighbor: Neighbor::Interface(inbound.id),
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }];
         let containerized = Service::new(ServiceBase {
             virtualization_metadata: Some(ServiceVirtualization::Docker(DockerVirtualization {

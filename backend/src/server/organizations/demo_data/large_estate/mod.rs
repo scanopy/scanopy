@@ -138,6 +138,8 @@ pub struct HostNeighborUpdate {
     pub source_host_name: String,
     pub source_if_index: i32,
     pub target_host_name: String,
+    /// How the link is known: the switch's LLDP over SNMP, or `Manual` for a link a person set.
+    pub source: crate::server::shared::attribution::AttributeSource,
 }
 
 /// One generated estate on one site.

@@ -108,7 +108,13 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
         .reconcile_interface_neighbors(
             s.id,
             interfaces[0],
-            &[(Neighbor::Interface(interfaces[1]), None)],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Interface(interfaces[1]),
+                    seen_at: None,
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             crate::server::shared::clock::now(),
             None,
         )

@@ -20,12 +20,18 @@
 		edge,
 		sourceHostId,
 		targetHostId,
-		protocol
+		targetInterfaceId,
+		protocol,
+		description
 	}: {
 		edge?: Edge;
 		sourceHostId?: string;
 		targetHostId?: string;
+		/** The target's port, for an edge that names the port rather than the host. */
+		targetInterfaceId?: string;
 		protocol?: components['schemas']['DiscoveryProtocol'];
+		/** What the edge stands for, in place of the protocol's own description. */
+		description?: string;
 	} = $props();
 
 	const topo = useTopology();
@@ -38,7 +44,10 @@
 	);
 
 	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
-	let targetHost = $derived(topology?.hosts.find((h) => h.id === targetHostId));
+	let resolvedTargetHostId = $derived(
+		targetHostId ?? topology?.interfaces.find((i) => i.id === targetInterfaceId)?.host_id
+	);
+	let targetHost = $derived(topology?.hosts.find((h) => h.id === resolvedTargetHostId));
 </script>
 
 <div class="space-y-4">
@@ -51,9 +60,10 @@
 	<!-- A forwarding-table link says what that evidence is; an LLDP/CDP one that the ports are
 	     unknown. -->
 	<p class="text-sm text-tertiary">
-		{protocol === 'ForwardingTable'
-			? discoveryProtocols.getDescription(protocol)
-			: topology_neighborLinkPortsUnknown()}
+		{description ??
+			(protocol === 'ForwardingTable' || protocol === 'Manual'
+				? discoveryProtocols.getDescription(protocol)
+				: topology_neighborLinkPortsUnknown())}
 	</p>
 
 	{#if sourceHost}

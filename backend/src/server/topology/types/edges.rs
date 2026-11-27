@@ -1,3 +1,4 @@
+use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::types::entity_field::{EntityField, FieldGroup, Hop, MetadataFixture};
 use crate::server::{
     dependencies::r#impl::types::DependencyTypeDiscriminants,
@@ -40,6 +41,22 @@ pub enum DiscoveryProtocol {
     /// through the port but may sit further behind it, past a switch or access point nothing
     /// reported.
     ForwardingTable,
+    /// A person set this device as the one at the other end of the port's link.
+    Manual,
+}
+
+impl DiscoveryProtocol {
+    /// The protocol an adjacency row's own `source` names, when it names one by itself: a link a
+    /// person set, or one the forwarding table resolved. `None` for a row resolved from LLDP/CDP
+    /// evidence (or one written before rows carried a source), whose protocol comes from the
+    /// candidates behind it.
+    pub fn from_row_source(source: AttributeSource) -> Option<Self> {
+        match source {
+            AttributeSource::Manual => Some(Self::Manual),
+            AttributeSource::ForwardingTable => Some(Self::ForwardingTable),
+            _ => None,
+        }
+    }
 }
 
 impl HasId for DiscoveryProtocol {
@@ -54,6 +71,7 @@ impl EntityMetadataProvider for DiscoveryProtocol {
             DiscoveryProtocol::LLDP => Color::Green,
             DiscoveryProtocol::CDP => Color::Blue,
             DiscoveryProtocol::ForwardingTable => Color::Gray,
+            DiscoveryProtocol::Manual => Color::Purple,
         }
     }
     fn icon(&self) -> Icon {
@@ -67,6 +85,7 @@ impl TypeMetadataProvider for DiscoveryProtocol {
             DiscoveryProtocol::LLDP => "LLDP",
             DiscoveryProtocol::CDP => "CDP",
             DiscoveryProtocol::ForwardingTable => "Forwarding table",
+            DiscoveryProtocol::Manual => "Set manually",
         }
     }
 
@@ -78,6 +97,9 @@ impl TypeMetadataProvider for DiscoveryProtocol {
             DiscoveryProtocol::CDP => "A device's CDP (Cisco Discovery Protocol) neighbor table",
             DiscoveryProtocol::ForwardingTable => {
                 "Learned from a switch's forwarding table, which saw the device's MAC behind one of its ports. The device may sit further away than a direct cable"
+            }
+            DiscoveryProtocol::Manual => {
+                "A person set this device as the one at the other end of the port's link"
             }
         }
     }
@@ -371,6 +393,26 @@ pub enum EdgeType {
         /// Neighbour-discovery protocol the adjacency was learned from.
         protocol: DiscoveryProtocol,
     },
+    /// A Wi-Fi link: a device a switch port's forwarding table learned, reached through the
+    /// port's link partner, which has a Wi-Fi interface. Drawn from that radio, since a device
+    /// behind an access point is associated to it rather than cabled.
+    #[schema(title = "WirelessLink")]
+    WirelessLink {
+        /// The link partner's Wi-Fi interface.
+        source_entity_id: Uuid,
+        /// The device's interface.
+        target_entity_id: Uuid,
+    },
+    /// A device a switch port's forwarding table learned, reached through the port's link
+    /// partner. Says nothing about the medium or how many hops lie between: the device may be
+    /// associated to an access point, or on an unmanaged switch past the partner.
+    #[schema(title = "ReachedThrough")]
+    ReachedThrough {
+        /// The port's link partner the device is reached through.
+        via_host_id: Uuid,
+        /// The device's interface.
+        target_entity_id: Uuid,
+    },
 }
 
 impl HasId for EdgeType {
@@ -400,7 +442,9 @@ impl EdgeType {
             | EdgeType::Hypervisor { .. }
             | EdgeType::NetworkIdentity { .. }
             | EdgeType::PhysicalLink { .. }
-            | EdgeType::NeighborLink { .. } => Segment,
+            | EdgeType::NeighborLink { .. }
+            | EdgeType::WirelessLink { .. }
+            | EdgeType::ReachedThrough { .. } => Segment,
         }
     }
 
@@ -445,6 +489,14 @@ impl EdgeType {
                 target_host_id,
                 ..
             } => Some(Self::pair_key(*source_host_id, *target_host_id)),
+            EdgeType::WirelessLink {
+                source_entity_id,
+                target_entity_id,
+            } => Some(Self::pair_key(*source_entity_id, *target_entity_id)),
+            EdgeType::ReachedThrough {
+                via_host_id,
+                target_entity_id,
+            } => Some(Self::pair_key(*via_host_id, *target_entity_id)),
             // These elevate onto their containers (`will_target_container`), so several of them
             // between the same pair of boxes land on identical endpoints and draw as one line
             // over another. Merging them into a single counted line is the only way to show
@@ -472,6 +524,8 @@ impl EntityMetadataProvider for EdgeType {
             // Joins two hosts, not two ports — colouring it as a host also keeps it visually
             // distinct from the port-precise link it sits beside.
             EdgeType::NeighborLink { .. } => EntityDiscriminants::Host.color(),
+            EdgeType::WirelessLink { .. } => EntityDiscriminants::Interface.color(),
+            EdgeType::ReachedThrough { .. } => EntityDiscriminants::Host.color(),
         }
     }
 
@@ -486,6 +540,8 @@ impl EntityMetadataProvider for EdgeType {
             EdgeType::SameContainer { .. } => Concept::Containerization.icon(),
             EdgeType::PhysicalLink { .. } => EntityDiscriminants::Interface.icon(),
             EdgeType::NeighborLink { .. } => EntityDiscriminants::Host.icon(),
+            EdgeType::WirelessLink { .. } => Icon::Wifi,
+            EdgeType::ReachedThrough { .. } => EntityDiscriminants::Host.icon(),
         }
     }
 }
@@ -502,6 +558,8 @@ impl TypeMetadataProvider for EdgeType {
             EdgeType::SameContainer { .. } => "Same Container",
             EdgeType::PhysicalLink { .. } => "Physical Link",
             EdgeType::NeighborLink { .. } => "Neighbor Link",
+            EdgeType::WirelessLink { .. } => "Wireless Link",
+            EdgeType::ReachedThrough { .. } => "Reached Through",
         }
     }
 
@@ -516,6 +574,8 @@ impl TypeMetadataProvider for EdgeType {
             EdgeType::SameContainer { .. } => EdgeStyle::Bezier.into(),
             EdgeType::PhysicalLink { .. } => EdgeStyle::Bezier.into(),
             EdgeType::NeighborLink { .. } => EdgeStyle::Bezier.into(),
+            EdgeType::WirelessLink { .. } => EdgeStyle::Bezier.into(),
+            EdgeType::ReachedThrough { .. } => EdgeStyle::Bezier.into(),
         };
 
         let has_start_marker = false;
@@ -530,6 +590,8 @@ impl TypeMetadataProvider for EdgeType {
             EdgeType::SameContainer { .. } => false,
             EdgeType::PhysicalLink { .. } => false, // No markers - bidirectional link
             EdgeType::NeighborLink { .. } => false, // No markers - bidirectional adjacency
+            EdgeType::WirelessLink { .. } => false,
+            EdgeType::ReachedThrough { .. } => false,
         };
 
         let is_host_edge = matches!(
@@ -542,7 +604,10 @@ impl TypeMetadataProvider for EdgeType {
         );
         let is_physical_edge = matches!(
             self,
-            EdgeType::PhysicalLink { .. } | EdgeType::NeighborLink { .. }
+            EdgeType::PhysicalLink { .. }
+                | EdgeType::NeighborLink { .. }
+                | EdgeType::WirelessLink { .. }
+                | EdgeType::ReachedThrough { .. }
         );
 
         serde_json::json!({
@@ -645,6 +710,31 @@ const NEIGHBOR_LINK_FIELDS: &[EntityField] = &[
         .summary(),
     PROTOCOL,
 ];
+const WIRELESS_LINK_FIELDS: &[EntityField] = &[
+    EntityField::new("source_entity_id", "From Interface", FieldGroup::Network)
+        .entity(&[Hop::parent(Reference::new(
+            E::Interface,
+            "source_entity_id",
+        ))])
+        .summary(),
+    EntityField::new("target_entity_id", "To Interface", FieldGroup::Network)
+        .entity(&[Hop::parent(Reference::new(
+            E::Interface,
+            "target_entity_id",
+        ))])
+        .summary(),
+];
+const REACHED_THROUGH_FIELDS: &[EntityField] = &[
+    EntityField::new("via_host_id", "Through Host", FieldGroup::Relationships)
+        .entity(&[Hop::parent(Reference::new(E::Host, "via_host_id"))])
+        .summary(),
+    EntityField::new("target_entity_id", "To Interface", FieldGroup::Network)
+        .entity(&[Hop::parent(Reference::new(
+            E::Interface,
+            "target_entity_id",
+        ))])
+        .summary(),
+];
 
 impl EdgeType {
     /// The fields an edge of this type is described by, read from the edge's own data. See
@@ -659,6 +749,8 @@ impl EdgeType {
             EdgeType::SameContainer { .. } => SAME_CONTAINER_FIELDS,
             EdgeType::PhysicalLink { .. } => PHYSICAL_LINK_FIELDS,
             EdgeType::NeighborLink { .. } => NEIGHBOR_LINK_FIELDS,
+            EdgeType::WirelessLink { .. } => WIRELESS_LINK_FIELDS,
+            EdgeType::ReachedThrough { .. } => REACHED_THROUGH_FIELDS,
         }
     }
 }

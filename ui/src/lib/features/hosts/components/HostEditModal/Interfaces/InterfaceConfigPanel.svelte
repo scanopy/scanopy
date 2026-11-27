@@ -9,6 +9,7 @@
 	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import InterfaceDetailsCard from '#lib/features/hosts/components/InterfaceDetailsCard.svelte';
+	import InterfaceConnectedDevice from './InterfaceConnectedDevice.svelte';
 	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
 	import {
 		hosts_interfaces_cdpNeighbor,
@@ -51,7 +52,16 @@
 	// `InterfaceNeighborRow`/`InterfaceNeighborCandidate`). The plain host/interface CRUD responses
 	// this modal otherwise reads from cache carry neither, so this admin/debug panel reads them for
 	// this one interface.
-	const neighboursQuery = useInterfaceNeighboursQuery(() => iface.id);
+	// An interface a person just added in this form has no row yet, and so no neighbours.
+	let isSaved = $derived(
+		(queryClient.getQueryData<Interface[]>(queryKeys.interfaces.all) ?? []).some(
+			(i) => i.id === iface.id
+		)
+	);
+	const neighboursQuery = useInterfaceNeighboursQuery(
+		() => iface.id,
+		() => isSaved
+	);
 
 	let candidates = $derived(neighboursQuery.data?.candidates ?? []);
 
@@ -85,6 +95,10 @@
 	/>
 
 	<InterfaceDetailsCard {iface} {linkedIpAddress} {linkedSubnet} {neighbours} />
+
+	{#if isSaved}
+		<InterfaceConnectedDevice {iface} neighbours={neighboursQuery.data} />
+	{/if}
 
 	<!-- Raw LLDP/CDP evidence: one candidate per distinct record heard on this port (GH #701),
 	     including still-unresolved ones. Each gets its own CDP + LLDP pair of sections, numbered
