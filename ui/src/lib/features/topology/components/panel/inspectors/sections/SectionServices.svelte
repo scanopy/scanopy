@@ -107,28 +107,31 @@
 							</div>
 						{/each}
 					</div>
-					{#each group.hosts as member (member.host.id)}
-						<div class="py-1.5">
-							<EntityDisplayWrapper
-								context={hostContext(member.host, member.services)}
-								item={member.host}
-								displayComponent={HostDisplay}
-							/>
-						</div>
-						{#if member.services.length > 0}
-							<div class="striped-rows ml-4">
-								{#each member.services as service (service.id)}
-									<div class="py-1.5">
-										<EntityDisplayWrapper
-											context={serviceContext(service)}
-											item={service}
-											displayComponent={ServiceDisplay}
-										/>
+					<!-- One row per host, its own services listed under it, inside the row. -->
+					<div class="striped-rows">
+						{#each group.hosts as member (member.host.id)}
+							<div class="py-1.5">
+								<EntityDisplayWrapper
+									context={hostContext(member.host, member.services)}
+									item={member.host}
+									displayComponent={HostDisplay}
+								/>
+								{#if member.services.length > 0}
+									<div class="striped-rows mt-1 pl-4">
+										{#each member.services as service (service.id)}
+											<div class="py-1.5">
+												<EntityDisplayWrapper
+													context={serviceContext(service)}
+													item={service}
+													displayComponent={ServiceDisplay}
+												/>
+											</div>
+										{/each}
 									</div>
-								{/each}
+								{/if}
 							</div>
-						{/if}
-					{/each}
+						{/each}
+					</div>
 				</InspectorSubsection>
 			{/each}
 		</div>

@@ -622,7 +622,6 @@ pub enum InspectorSection {
     Services,
     Dependencies,
     HostDetail,
-    Virtualization,
     OtherInterfaces,
     PortBindings,
     ElementSummary,
@@ -647,7 +646,6 @@ impl EntityMetadataProvider for InspectorSection {
                 EntityDiscriminants::Dependency.color()
             }
             InspectorSection::HostDetail => EntityDiscriminants::Host.color(),
-            InspectorSection::Virtualization => Concept::Virtualization.color(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.color(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.color(),
             InspectorSection::Application => Concept::Application.color(),
@@ -663,7 +661,6 @@ impl EntityMetadataProvider for InspectorSection {
                 EntityDiscriminants::Dependency.icon()
             }
             InspectorSection::HostDetail => EntityDiscriminants::Host.icon(),
-            InspectorSection::Virtualization => Concept::Virtualization.icon(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.icon(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.icon(),
             InspectorSection::Application => Concept::Application.icon(),
@@ -678,7 +675,6 @@ impl TypeMetadataProvider for InspectorSection {
             InspectorSection::Services => "Services",
             InspectorSection::Dependencies => "Dependencies",
             InspectorSection::HostDetail => "Host",
-            InspectorSection::Virtualization => "Runs on",
             InspectorSection::OtherInterfaces => "IP addresses",
             InspectorSection::PortBindings => "Port bindings",
             InspectorSection::ElementSummary => "Contents",
@@ -696,9 +692,6 @@ impl TypeMetadataProvider for InspectorSection {
             }
             InspectorSection::Dependencies => "Dependencies this service is part of",
             InspectorSection::HostDetail => "The host this element belongs to",
-            InspectorSection::Virtualization => {
-                "The hypervisor, container runtime or guest that this host runs under"
-            }
             InspectorSection::OtherInterfaces => "Every address this host holds",
             InspectorSection::PortBindings => "Ports this service listens on",
             InspectorSection::ElementSummary => "What this box holds, counted by type",
@@ -724,10 +717,7 @@ impl InspectorSection {
             | InspectorSection::ElementSummary
             | InspectorSection::PortBindings => None,
             InspectorSection::HostDetail => Some(EntityDiscriminants::Host),
-            // The host's virtualizer is recorded as a service (`Host.virtualized_by`).
-            InspectorSection::Services | InspectorSection::Virtualization => {
-                Some(EntityDiscriminants::Service)
-            }
+            InspectorSection::Services => Some(EntityDiscriminants::Service),
             InspectorSection::OtherInterfaces => Some(EntityDiscriminants::IPAddress),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 Some(EntityDiscriminants::Dependency)
@@ -1285,7 +1275,6 @@ impl TopologyView {
                 element_sections: vec![
                     InspectorSection::Identity,
                     InspectorSection::HostDetail,
-                    InspectorSection::Virtualization,
                     InspectorSection::Services,
                     InspectorSection::OtherInterfaces,
                 ],

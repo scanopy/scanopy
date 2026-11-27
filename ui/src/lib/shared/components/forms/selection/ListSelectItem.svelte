@@ -2,9 +2,9 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
-	import { Pencil, TagPlus } from '@lucide/svelte';
+	import { Pencil, TagPlus, Trash2 } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import { common_edit, tags_addTag } from '#lib/paraglide/messages.js';
+	import { common_delete, common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
 	import type { TagTarget } from '#lib/features/tags/tag-target.ts';
@@ -69,6 +69,7 @@
 	let entityEditDisabledReason = $derived(
 		(contextFields?.entityEditDisabledReason as string | null | undefined) ?? null
 	);
+	let onEntityDelete = $derived(contextFields?.onEntityDelete as (() => void) | undefined);
 
 	let containerEl = $state<HTMLDivElement>();
 	let labelMeasureEl = $state<HTMLSpanElement>();
@@ -190,7 +191,7 @@
 			{/if}
 		</div>
 
-		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit}
+		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete}
 			<div class="flex shrink-0 items-center gap-0.5">
 				{#if showTagPicker && !tagPickerDisabled}
 					<button
@@ -226,6 +227,20 @@
 							<Pencil class="h-3.5 w-3.5" />
 						</button>
 					</span>
+				{/if}
+				{#if onEntityDelete}
+					<button
+						type="button"
+						class="btn-icon p-1 hover:text-red-500"
+						title={common_delete()}
+						aria-label={common_delete()}
+						onclick={(e) => {
+							e.stopPropagation();
+							onEntityDelete?.();
+						}}
+					>
+						<Trash2 class="h-3.5 w-3.5" />
+					</button>
 				{/if}
 			</div>
 		{/if}

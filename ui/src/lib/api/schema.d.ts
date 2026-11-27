@@ -4276,7 +4276,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.0"
+         *       "server_version": "0.20.1"
          *     }
          */
         ApiMeta: {
@@ -4287,7 +4287,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.0
+             * @example 0.20.1
              */
             server_version: string;
         };
@@ -4316,19 +4316,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-20T18:46:52.266512Z",
+             *       "created_at": "2026-11-27T20:52:49.798325Z",
              *       "first_discovery_id": null,
-             *       "id": "64eca7bc-56e3-4cf6-a098-10c4515e583f",
+             *       "id": "53be0da7-cb29-45af-8e95-b44c190d35ad",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-20T18:46:52.266512Z",
+             *       "last_seen_at": "2026-11-27T20:52:49.798325Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-20T18:46:52.266512Z",
-             *       "valid_from": "2026-11-20T18:46:52.266512Z",
+             *       "updated_at": "2026-11-27T20:52:49.798325Z",
+             *       "valid_from": "2026-11-27T20:52:49.798325Z",
              *       "valid_to": null
              *     }
              */
@@ -5244,19 +5244,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-20T18:46:52.222126Z",
+             *               "created_at": "2026-11-27T20:52:49.744413Z",
              *               "first_discovery_id": null,
-             *               "id": "d82715c2-10f1-4c29-bc18-d88474af4b65",
+             *               "id": "3998d463-86ee-4d02-a2c3-efd9f7b3be82",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-20T18:46:52.222126Z",
+             *               "last_seen_at": "2026-11-27T20:52:49.744413Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-20T18:46:52.222126Z",
-             *               "valid_from": "2026-11-20T18:46:52.222126Z",
+             *               "updated_at": "2026-11-27T20:52:49.744413Z",
+             *               "valid_from": "2026-11-27T20:52:49.744413Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5269,7 +5269,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Skype For Business Server",
+             *           "service_definition": "N-able N-central",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6361,19 +6361,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-20T18:46:52.260452Z",
+             *           "created_at": "2026-11-27T20:52:49.791507Z",
              *           "first_discovery_id": null,
-             *           "id": "4331a2f6-b8f2-4c2c-b243-9cac9469611a",
+             *           "id": "6af6a855-3929-4898-be7a-7ed1522e455d",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-20T18:46:52.260452Z",
+             *           "last_seen_at": "2026-11-27T20:52:49.791507Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-20T18:46:52.260452Z",
-             *           "valid_from": "2026-11-20T18:46:52.260452Z",
+             *           "updated_at": "2026-11-27T20:52:49.791507Z",
+             *           "valid_from": "2026-11-27T20:52:49.791507Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6386,7 +6386,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Skype For Business Server",
+             *       "service_definition": "N-able N-central",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8026,7 +8026,7 @@ export interface components {
          *
          *     **Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three
          *     of these variants carry nothing, and a tag on a variant with no content is a key that distinguishes
-         *     nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The two
+         *     nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The three
          *     that do carry a [`ClientProbe`] keep it under their own name, `{"Probe":"Snmp"}`, which tells them
          *     apart from each other and from every bare name.
          */
@@ -8039,6 +8039,16 @@ export interface components {
              *     transport: SNMP `sysLocation`, a name set in a controller.
              */
             Authored: components["schemas"]["ClientProbe"];
+        } | {
+            /**
+             * @description A controller's client list naming the switch port or AP radio it sees each client on, read
+             *     over [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or
+             *     Instant On's client summary. Recorded as a port's forwarding table, because the controller
+             *     states where a client is reached, not that a cable joins them: the client can sit behind an
+             *     unmanaged switch. It outranks a port that only learned the MAC when the server picks the
+             *     port a MAC is placed on ([`Self::is_client_port`]).
+             */
+            ClientPort: components["schemas"]["ClientProbe"];
         } | "Manual";
         /** @description A newer release than the one this server runs. */
         AvailableUpgrade: {
@@ -8092,19 +8102,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-20T18:46:52.225618Z",
+         *       "created_at": "2026-11-27T20:52:49.745208Z",
          *       "first_discovery_id": null,
-         *       "id": "aec10768-ad26-4342-9c4c-4d5ed23c48f1",
+         *       "id": "b4923c78-0a61-4d49-9dcd-0154a26b6ff1",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-20T18:46:52.225618Z",
+         *       "last_seen_at": "2026-11-27T20:52:49.745208Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-20T18:46:52.225618Z",
-         *       "valid_from": "2026-11-20T18:46:52.225618Z",
+         *       "updated_at": "2026-11-27T20:52:49.745208Z",
+         *       "valid_from": "2026-11-27T20:52:49.745208Z",
          *       "valid_to": null
          *     }
          */
@@ -8551,7 +8561,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "N-able N-central",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -11154,6 +11164,11 @@ export interface components {
          */
         EntityField: {
             /**
+             * @description Shown in the inspector's details though not a default table column: a fact that matters
+             *     on one entity (a container's image) more than across a list of them.
+             */
+            detail: boolean;
+            /**
              * @description Dotted path to the value on the last object, or `None` for the object itself (an
              *     `Entity` or `Port` field).
              */
@@ -11960,19 +11975,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-20T18:46:52.221147Z",
+         *               "created_at": "2026-11-27T20:52:49.743434Z",
          *               "first_discovery_id": null,
-         *               "id": "094999ea-c422-4104-acee-6c1277b640ab",
+         *               "id": "2ea26b57-80a4-4e9a-b7ed-5cb881ba17ef",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-20T18:46:52.221147Z",
+         *               "last_seen_at": "2026-11-27T20:52:49.743434Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-20T18:46:52.221147Z",
-         *               "valid_from": "2026-11-20T18:46:52.221147Z",
+         *               "updated_at": "2026-11-27T20:52:49.743434Z",
+         *               "valid_from": "2026-11-27T20:52:49.743434Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -11985,7 +12000,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "N-able N-central",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -12544,7 +12559,7 @@ export interface components {
          * @description A section that can appear in the inspector panel
          * @enum {string}
          */
-        InspectorSection: "Identity" | "Services" | "Dependencies" | "HostDetail" | "Virtualization" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
+        InspectorSection: "Identity" | "Services" | "Dependencies" | "HostDetail" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
         /**
          * @description Everything the UI needs to install (or reconfigure) a daemon, one field per install method so
          *     each is a first-class peer with its own content — no method is a special case bolted onto a
@@ -13946,7 +13961,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.0"
+         *       "server_version": "0.20.1"
          *     }
          */
         PaginatedApiMeta: {
@@ -13959,7 +13974,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.0
+             * @example 0.20.1
              */
             server_version: string;
         };
@@ -15786,19 +15801,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-20T18:46:52.225115Z",
+         *           "created_at": "2026-11-27T20:52:49.744912Z",
          *           "first_discovery_id": null,
-         *           "id": "d0db72fa-489d-4cfa-a2f5-42da10dfe724",
+         *           "id": "851d1eb3-4d1d-4f26-888d-41e5883724ec",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-20T18:46:52.225115Z",
+         *           "last_seen_at": "2026-11-27T20:52:49.744912Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-20T18:46:52.225115Z",
-         *           "valid_from": "2026-11-20T18:46:52.225115Z",
+         *           "updated_at": "2026-11-27T20:52:49.744912Z",
+         *           "valid_from": "2026-11-27T20:52:49.744912Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -15811,7 +15826,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Skype For Business Server",
+         *       "service_definition": "N-able N-central",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -17336,7 +17351,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "439d7ead-655d-4b26-a2d3-023fced2e0be",
+             *           "id": "7ba975f5-501d-406b-9df6-ddb06a81773d",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -17346,23 +17361,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+             *           "id": "d765e873-c90b-4694-955b-e48fcf76c68b",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "75d93859-1e0a-41d7-a463-b793b0ed7fd1",
+             *           "id": "a8b6b4ed-ce37-4acc-8fb3-fa836d434a67",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "b7a43477-899a-4413-9b36-8d559f7e0110",
+             *           "id": "685daf25-d8e7-4b38-8315-b795cbff97bf",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+             *           "id": "d765e873-c90b-4694-955b-e48fcf76c68b",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -17376,19 +17391,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "fa35e0f1-c417-4c22-a981-82e6f2df3847",
+             *         "id": "48b295fe-ae93-4a09-8adb-39c7b3ae5665",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "e3b9b19d-7226-4769-88f9-fc082e86286d",
+             *         "id": "e4fbefb5-be67-411f-a9f4-273dc95353e3",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "b7fd4635-f3da-4260-b550-61f6e99c55d5",
+             *         "id": "1272a8ca-84cb-4001-b434-1f3a0c73a7a1",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "e1c0f940-7ef8-432d-9f59-971e8820fc77",
+             *         "id": "00979865-c7b8-4a36-8144-01406d782508",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -17409,7 +17424,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "997fa815-929b-472f-8c85-d8eb386670d1",
+             *         "id": "49ac549b-dd08-4ac1-ba16-ff22f8880f5a",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -17418,19 +17433,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2d45d76f-8da3-48c5-ad91-7bafd21fbab9",
+             *         "id": "73ff30be-f2b0-4347-83a8-5f2925e69dcd",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "f3cf9570-5d0a-4494-a14e-609c0a9d927a",
+             *         "id": "8b135c19-7ce4-4584-9ad4-457727e2de4e",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "ab6c811a-2581-47e5-b8fb-61d2a2c0f42a",
+             *         "id": "07bbc8a6-f3e4-4042-9b5f-c62b12654f3b",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "55882564-f8ff-4445-80b7-a71b6ad6e7e3",
+             *         "id": "a97e2ea0-22aa-4f0c-a69c-79b0fe23e97e",
              *         "rule": "ByStack"
              *       }
              *     ]

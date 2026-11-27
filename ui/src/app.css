@@ -556,7 +556,9 @@
 		margin-inline: -0.5rem;
 		padding-inline: 0.5rem;
 	}
-	& > *:nth-child(even) {
+	/* Something between rows that isn't one (a direction arrow) takes `data-stripe-skip`, and the
+	   rows around it keep alternating. */
+	& > *:nth-child(even of :not([data-stripe-skip])) {
 		background-color: var(--color-bg-surface-hover);
 	}
 }

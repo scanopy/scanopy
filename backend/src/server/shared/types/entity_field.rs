@@ -299,6 +299,9 @@ pub struct EntityField {
     pub source_field: Option<&'static str>,
     /// Shown by default in tables and in the inspector's details.
     pub summary: bool,
+    /// Shown in the inspector's details though not a default table column: a fact that matters
+    /// on one entity (a container's image) more than across a list of them.
+    pub detail: bool,
     /// Shown on the entity's hover tooltip, for a fact that isn't a `summary` default column.
     pub tooltip: bool,
     /// Whether one entity can hold several values: set by any `Children` or `Embedded` hop, and
@@ -349,6 +352,7 @@ impl EntityField {
             format: FieldFormat::Text,
             source_field: None,
             summary: false,
+            detail: false,
             tooltip: false,
             many: false,
             searchable: false,
@@ -498,6 +502,13 @@ impl EntityField {
     pub const fn summary(self) -> Self {
         EntityField {
             summary: true,
+            ..self
+        }
+    }
+
+    pub const fn detail(self) -> Self {
+        EntityField {
+            detail: true,
             ..self
         }
     }

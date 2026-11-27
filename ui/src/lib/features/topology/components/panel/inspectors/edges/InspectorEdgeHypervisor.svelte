@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
 	import type { Edge } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
@@ -9,12 +8,10 @@
 	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
-		hosts_virtualization_hypervisorService,
 		hosts_virtualization_virtualMachines,
-		hosts_virtualization_noVmsYet,
-		inspector_hypervisorHost
+		hosts_virtualization_noVmsYet
 	} from '#lib/paraglide/messages.js';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
@@ -44,7 +41,6 @@
 	let hypervisorService = $derived(
 		topology ? topology.services.find((s) => s.id == hypervisorServiceId) : null
 	);
-	let hypervisorHost = $derived(topology ? topology.hosts.find((h) => h.id == edge.target) : null);
 
 	let managedVms = $derived(
 		topology
@@ -57,7 +53,7 @@
 	{#if hypervisorService}
 		<InspectorSection
 			id="edge:Hypervisor:service"
-			title={hosts_virtualization_hypervisorService()}
+			title={containerTypes.getName('Hypervisor')}
 			icon={entities.getIconComponent('Service')}
 			iconClass={entities.getColorHelper('Service').icon}
 			description={null}
@@ -70,28 +66,6 @@
 				}}
 				item={hypervisorService}
 				displayComponent={ServiceDisplay}
-			/>
-		</InspectorSection>
-	{/if}
-
-	{#if hypervisorHost}
-		<InspectorSection
-			id="edge:Hypervisor:host"
-			title={inspector_hypervisorHost()}
-			icon={hostIcon(hypervisorHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<EntityDisplayWrapper
-				context={{
-					services:
-						topology?.services.filter((s) =>
-							hypervisorHost ? s.host_id == hypervisorHost.id : false
-						) ?? [],
-					...row('Host', hypervisorHost, true)
-				}}
-				item={hypervisorHost}
-				displayComponent={HostDisplay}
 			/>
 		</InspectorSection>
 	{/if}

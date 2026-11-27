@@ -120,7 +120,7 @@ const HOST: &[F] = &[
     F::new("ports", "Ports", G::Network)
         .via(&[Hop::children(&R::PORT_HOST)], None)
         .format(FieldFormat::Port),
-    F::new("virtualized_by", "Virtualized By", G::Virtualization)
+    F::new("virtualized_by", "Runs On", G::Virtualization)
         .entity(&[Hop::parent(R::VIRTUALIZATION_SERVICE_ID)])
         .summary(),
     F::new("presented_by", "Presented By", G::Virtualization)
@@ -168,6 +168,32 @@ const HOST: &[F] = &[
     F::internal("dismissed_at").merged(merge!(Host, merge_dismissed_at)),
     SITE,
     F::internal("virtualization_metadata"),
+    // A container with its own LAN identity (macvlan, ipvlan) is a host; it carries the same
+    // container facts a bridge-network container carries as a service. A VM has none of them.
+    F::new("container_name", "Container Name", G::Virtualization)
+        .field("virtualization_metadata.details.container_name")
+        .detail()
+        .searchable(),
+    F::new("container_id", "Container ID", G::Virtualization)
+        .field("virtualization_metadata.details.container_id")
+        .format(FieldFormat::Identifier)
+        .detail(),
+    F::new("compose_project", "Compose Project", G::Virtualization)
+        .field("virtualization_metadata.details.orchestration.project")
+        .detail()
+        .searchable(),
+    F::new("swarm_stack", "Swarm Stack", G::Virtualization)
+        .field("virtualization_metadata.details.orchestration.stack")
+        .detail()
+        .searchable(),
+    F::new("container_image", "Image", G::Virtualization)
+        .field("virtualization_metadata.details.image")
+        .detail()
+        .searchable(),
+    F::new("guest_state", "Container State", G::Virtualization)
+        .field("virtualization_metadata.details.state")
+        .metadata(Fx::GuestStates)
+        .detail(),
     F::internal("matched_device_type").source("matched_device_type_source"),
     F::internal("credential_assignments").entity(&[
         Hop::embedded("credential_assignments"),
@@ -308,8 +334,9 @@ const SERVICE: &[F] = &[
         .entity(&[Hop::embedded("bindings"), Hop::parent(R::IP_ADDRESS_ID)]),
     // Both virtualization halves are preserved independently: a caller that supplies neither must
     // not lose the container's identity or its owning runtime.
-    F::new("containerized_by", "Containerized By", G::Virtualization)
+    F::new("containerized_by", "Runs On", G::Virtualization)
         .entity(&[Hop::parent(R::VIRTUALIZATION_SERVICE_ID)])
+        .detail()
         .keep_when_none(keep!(Service, base.virtualization_service_id)),
     F::internal("virtualization_metadata")
         .keep_when_none(keep!(Service, base.virtualization_metadata)),
@@ -319,15 +346,19 @@ const SERVICE: &[F] = &[
         .searchable(),
     F::new("container_id", "Container ID", G::Virtualization)
         .field("virtualization_metadata.details.container_id")
-        .format(FieldFormat::Identifier),
+        .format(FieldFormat::Identifier)
+        .detail(),
     F::new("compose_project", "Compose Project", G::Virtualization)
         .field("virtualization_metadata.details.orchestration.project")
+        .detail()
         .searchable(),
     F::new("swarm_stack", "Swarm Stack", G::Virtualization)
         .field("virtualization_metadata.details.orchestration.stack")
+        .detail()
         .searchable(),
     F::new("container_image", "Image", G::Virtualization)
         .field("virtualization_metadata.details.image")
+        .detail()
         .searchable(),
     F::new("guest_state", "Container State", G::Virtualization)
         .field("virtualization_metadata.details.state")
