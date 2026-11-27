@@ -361,7 +361,7 @@ mod tests {
                 state: Default::default(),
                 container_name: None,
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
                 image: None,
             })),
             ..Default::default()

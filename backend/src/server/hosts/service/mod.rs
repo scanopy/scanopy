@@ -225,6 +225,7 @@ mod lifecycle;
 pub(crate) mod mac_identity;
 mod merge;
 mod open_ports;
+mod recreated_containers;
 mod removed_guests;
 mod same_device;
 mod self_report;
@@ -1404,7 +1405,7 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("test".to_string()),
                 container_id: Some("aec2a3e9".to_string()),
-                compose_project: None,
+                orchestration: None,
                 image: None,
                 network_type,
             })),

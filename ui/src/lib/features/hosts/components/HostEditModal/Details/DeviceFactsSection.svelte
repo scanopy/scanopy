@@ -34,6 +34,7 @@
 	import { useServicesByIds } from '#lib/features/services/queries.ts';
 	import { useHostSummariesQuery } from '#lib/features/hosts/queries.ts';
 	import { useInterfacesQuery } from '#lib/features/interfaces/queries.ts';
+	import { orchestrationGroupFact } from '#lib/shared/container-orchestration.ts';
 	import {
 		collectionLookup,
 		entityFieldLabel,
@@ -52,7 +53,6 @@
 		common_source,
 		common_status,
 		common_virtualization,
-		hosts_deviceFacts_composeProject,
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		hosts_deviceFacts_firmwareGroup,
@@ -220,12 +220,13 @@
 			case 'Docker':
 			case 'Podman': {
 				const details = virtualization.details;
+				const group = orchestrationGroupFact(details.orchestration);
 				return [
 					owner(common_runtime()),
 					manager,
 					sourceless(hosts_deviceFacts_containerName(), details.container_name),
 					sourceless(hosts_deviceFacts_containerId(), details.container_id, true),
-					sourceless(hosts_deviceFacts_composeProject(), details.compose_project),
+					sourceless(group.label, group.value),
 					sourceless(common_image(), details.image),
 					sourceless(
 						hosts_deviceFacts_networkType(),

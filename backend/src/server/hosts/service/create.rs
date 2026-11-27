@@ -1,5 +1,6 @@
 //! Host creation from API requests and the create-with-children path.
 use super::open_ports::{held_by_open_ports, port_claim};
+use super::recreated_containers::{ContainerGuest, recreated_container};
 use super::stale_ports::{overlaps, stored_container};
 use super::*;
 use crate::server::shared::attribution::AttributeSource;
@@ -583,12 +584,17 @@ impl HostService {
 
         // Stage 1: IP-address-based collision detection
         // Compares MAC addresses and subnet+IP to find hosts that represent the same physical machine
+        // Only discovery finds a container host by its container: an API create is a new host.
+        let incoming_guest = matches!(conflict_behavior, ConflictBehavior::Upsert)
+            .then(|| ContainerGuest::of(&host))
+            .flatten();
         let matching_result = self
             .find_matching_host_by_ip_addresses(
                 &host.base.site_id,
                 &ip_addresses,
                 &interfaces,
                 host.base.chassis_id.as_ref().map(|c| c.value().0.as_str()),
+                incoming_guest,
             )
             .await?;
 
@@ -872,6 +878,7 @@ impl HostService {
                 .iter()
                 .find(|e| **e == probe)
                 .or_else(|| stored_container(&existing_services_for_match, &probe))
+                .or_else(|| recreated_container(&existing_services_for_match, &probe))
             {
                 rediscovered.insert(existing.id);
                 if existing.id != svc.id {
@@ -1318,6 +1325,7 @@ impl HostService {
                 .iter()
                 .find(|e| **e == reassigned)
                 .or_else(|| stored_container(&existing_services_for_match, &reassigned))
+                .or_else(|| recreated_container(&existing_services_for_match, &reassigned))
             {
                 reassigned.id = existing.id;
             }

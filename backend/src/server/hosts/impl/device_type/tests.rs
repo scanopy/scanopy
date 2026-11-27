@@ -40,7 +40,7 @@ fn containerized(definition: Box<dyn ServiceDefinition>) -> Service {
             state: Default::default(),
             container_name: None,
             container_id: None,
-            compose_project: None,
+            orchestration: None,
             image: None,
         }));
     service

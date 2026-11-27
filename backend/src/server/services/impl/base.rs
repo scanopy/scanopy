@@ -689,7 +689,7 @@ mod tests {
             state: Default::default(),
             container_name: Some(container_name.to_string()),
             container_id: Some(Uuid::new_v4().to_string()),
-            compose_project: None,
+            orchestration: None,
             image: None,
         }))
     }
@@ -795,7 +795,7 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("my-container".to_string()),
                 container_id: Some(container_id.clone()),
-                compose_project: None,
+                orchestration: None,
                 image: None,
             })),
             vec![],
@@ -809,7 +809,7 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("my-container".to_string()),
                 container_id: Some(container_id),
-                compose_project: None,
+                orchestration: None,
                 image: None,
             })),
             vec![],
@@ -881,5 +881,52 @@ mod tests {
             bare_svc, docker_svc,
             "Generic services without shared ports should not match"
         );
+    }
+
+    /// `==` keys containers on their ID alone. A recreated container (same name, new ID) is
+    /// matched by discovery's own fallback, never by `==`, so every other caller of `==` is
+    /// untouched (GH #869).
+    #[test]
+    fn containers_with_different_ids_never_compare_equal() {
+        let host_id = Uuid::new_v4();
+        let site_id = Uuid::new_v4();
+        let with_id = |definition: &str, id: &str| {
+            make_service(
+                host_id,
+                site_id,
+                definition,
+                Some(ServiceVirtualization::Docker(DockerVirtualization {
+                    state: Default::default(),
+                    container_name: Some("web".to_string()),
+                    container_id: Some(id.to_string()),
+                    orchestration: Some(crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose { project: "shop".to_string(), service: None, number: None }),
+                    image: None,
+                })),
+                vec![],
+                None,
+            )
+        };
+
+        assert_ne!(
+            with_id("Docker Container", "aaa"),
+            with_id("Docker Container", "bbb")
+        );
+        assert_ne!(
+            with_id("Scanopy Server", "aaa"),
+            with_id("Scanopy Server", "bbb")
+        );
+    }
+
+    #[test]
+    fn bare_metal_generic_services_match_only_on_shared_ports() {
+        let host_id = Uuid::new_v4();
+        let site_id = Uuid::new_v4();
+        let shared = Uuid::new_v4();
+        let bare = |ports: Vec<Uuid>| {
+            make_service(host_id, site_id, "Docker Container", None, ports, None)
+        };
+
+        assert_eq!(bare(vec![shared]), bare(vec![shared, Uuid::new_v4()]));
+        assert_ne!(bare(vec![Uuid::new_v4()]), bare(vec![Uuid::new_v4()]));
     }
 }

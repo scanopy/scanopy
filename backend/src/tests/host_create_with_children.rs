@@ -967,7 +967,7 @@ async fn a_host_is_never_owned_by_its_own_service() {
                         crate::server::hosts::r#impl::virtualization::ContainerHostVirtualization { state: Default::default(),
                             container_name: Some("ipvlan-test".to_string()),
                             container_id: Some("aec2a3e9".to_string()),
-                            compose_project: None,
+                            orchestration: None,
                             image: None,
                             network_type:
                                 crate::server::hosts::r#impl::virtualization::ContainerNetworkType::IpVlan,

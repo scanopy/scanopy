@@ -164,6 +164,12 @@ const DECISIONS: Record<string, TabDecisions> = {
 			compose_project: none(
 				'Read from the container metadata, which the server does not order or filter on'
 			),
+			swarm_stack: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
+			container_image: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
 			position: { sort: true, group: 'Per-host ordinal', filter: 'Per-host ordinal' },
 			created_at: DATE,
 			updated_at: DATE,

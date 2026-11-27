@@ -2335,8 +2335,35 @@ export interface paths {
          */
         get: operations["get_interface_neighbours"];
         put?: never;
-        post?: never;
+        /**
+         * Set interface neighbour
+         * @description Records that a person set a device as the one at the other end of this interface's link. Discovery
+         *     never removes or changes it. Use it for a device that reports neither LLDP nor CDP, such as an
+         *     unmanaged access point on a switch port.
+         */
+        post: operations["set_interface_neighbour"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interfaces/{id}/neighbours/{neighbour_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove interface neighbour
+         * @description Removes a neighbour a person set. A neighbour discovery resolved cannot be removed this way:
+         *     the next scan would resolve it again.
+         */
+        delete: operations["remove_interface_neighbour"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5691,6 +5718,53 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_InterfaceNeighborRow: {
+            /**
+             * @description One row of the merged read model: an interface's adjacency to one neighbour, whichever of the
+             *     two resolved tables it lives in. `TopologyContext` loads a `Vec` of these per site
+             *     (`live_or_as_of`-pinned the same way `interfaces` is) instead of reading a scalar field —
+             *     `InterfaceNeighborRow` is what every topology file downstream of resolution actually iterates.
+             */
+            data?: {
+                /**
+                 * Format: uuid
+                 * @description The resolved row's own id (from whichever of the two tables it came from) — carried so a
+                 *     row can be told apart from another row naming the same pair (not possible today, since the
+                 *     natural key is unique per table, but keeps the type honest about which row backs it).
+                 */
+                id: string;
+                /**
+                 * Format: uuid
+                 * @description The local interface this adjacency belongs to.
+                 */
+                interface_id: string;
+                neighbor: components["schemas"]["Neighbor"];
+                /**
+                 * Format: date-time
+                 * @description When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded
+                 *     a time for it.
+                 */
+                neighbor_seen_at?: string | null;
+                /**
+                 * @description How this adjacency is known: the integration whose evidence resolved it, the forwarding
+                 *     table, or `Manual` for a link a person set.
+                 */
+                source: components["schemas"]["AttributeSource"];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_InterfaceNeighbours: {
             /**
              * @description One interface's resolved adjacencies plus the raw LLDP/CDP evidence behind them, for the
@@ -5700,6 +5774,11 @@ export interface components {
             data?: {
                 /** @description Every distinct LLDP/CDP record heard on this interface, resolved or not. */
                 candidates: components["schemas"]["InterfaceNeighborCandidate"][];
+                /**
+                 * @description What the last scan reported that a person-set adjacency on this interface doesn't agree
+                 *     with. Computed when read; a warning never removes the row.
+                 */
+                manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
                 /** @description Adjacencies resolved for this interface. */
                 neighbours: components["schemas"]["InterfaceNeighborRow"][];
             };
@@ -8336,8 +8415,6 @@ export interface components {
          *     host. Containers on bridge networks stay services (`ServiceVirtualization`).
          */
         ContainerHostVirtualization: {
-            /** @description Compose project the container belongs to, when it was started by Compose. */
-            compose_project?: string | null;
             /** @description Container ID as reported by the runtime. */
             container_id?: string | null;
             /** @description Container name as reported by the runtime. */
@@ -8349,6 +8426,7 @@ export interface components {
             image?: string | null;
             /** @description The network driver that gives the container its own LAN address. */
             network_type: components["schemas"]["ContainerNetworkType"];
+            orchestration?: components["schemas"]["ContainerOrchestration"] | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -8357,6 +8435,35 @@ export interface components {
          * @enum {string}
          */
         ContainerNetworkType: "MacVlan" | "IpVlan";
+        /**
+         * @description The orchestrator that started a container, with the slot it gave the container. A slot outlives
+         *     the container: the orchestrator recreates a container into the same slot under a new container
+         *     ID, and two replicas hold two slots.
+         */
+        ContainerOrchestration: {
+            /**
+             * Format: int32
+             * @description `com.docker.compose.container-number`, the replica's index within its service. Absent
+             *     from records of daemons older than v0.20.2.
+             */
+            number?: number | null;
+            /** @description `com.docker.compose.project`. */
+            project: string;
+            /** @description `com.docker.compose.service`. Absent from records of daemons older than v0.20.2. */
+            service?: string | null;
+            /** @enum {string} */
+            type: "Compose";
+        } | {
+            /** @description The swarm's cluster ID. Only a manager node's engine reports it. */
+            cluster?: string | null;
+            /** @description `com.docker.swarm.service.name`. */
+            service: string;
+            slot: components["schemas"]["SwarmSlot"];
+            /** @description `com.docker.stack.namespace`. Absent for a service created outside a stack. */
+            stack?: string | null;
+            /** @enum {string} */
+            type: "Swarm";
+        };
         /** @enum {string} */
         ContainerType: "Subnet" | "ServiceCategory" | "Application" | "ApplicationUngrouped" | "Root" | "Host" | "NestedTag" | "NestedServiceCategory" | "Hypervisor" | "ContainerRuntime" | "Stack" | "TrunkPort" | "VLAN" | "PortOpStatus" | "DeviceType";
         /** @description The ports of one protocol a scan covered at one address. */
@@ -9640,7 +9747,7 @@ export interface components {
          * @description Protocol that discovered the physical link between network devices
          * @enum {string}
          */
-        DiscoveryProtocol: "LLDP" | "CDP" | "ForwardingTable";
+        DiscoveryProtocol: "LLDP" | "CDP" | "ForwardingTable" | "Manual";
         /**
          * @description Why a session reached its terminal phase.
          *
@@ -10660,8 +10767,6 @@ export interface components {
             pull: string;
         };
         DockerVirtualization: {
-            /** @description Compose project the container belongs to, when it was started by Compose. */
-            compose_project?: string | null;
             /** @description Docker container ID. */
             container_id?: string | null;
             /** @description Container name as reported by Docker. */
@@ -10671,6 +10776,7 @@ export interface components {
              *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
              */
             image?: string | null;
+            orchestration?: components["schemas"]["ContainerOrchestration"] | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -10859,9 +10965,35 @@ export interface components {
              * @description The other adjacent device.
              */
             target_host_id: string;
+        } | {
+            /** @enum {string} */
+            edge_type: "WirelessLink";
+            /**
+             * Format: uuid
+             * @description The link partner's Wi-Fi interface.
+             */
+            source_entity_id: string;
+            /**
+             * Format: uuid
+             * @description The device's interface.
+             */
+            target_entity_id: string;
+        } | {
+            /** @enum {string} */
+            edge_type: "ReachedThrough";
+            /**
+             * Format: uuid
+             * @description The device's interface.
+             */
+            target_entity_id: string;
+            /**
+             * Format: uuid
+             * @description The port's link partner the device is reached through.
+             */
+            via_host_id: string;
         };
         /** @enum {string} */
-        EdgeTypeDiscriminants: "SameHost" | "Hypervisor" | "NetworkIdentity" | "ContainerRuntime" | "SameContainer" | "RequestPath" | "HubAndSpoke" | "PhysicalLink" | "NeighborLink";
+        EdgeTypeDiscriminants: "SameHost" | "Hypervisor" | "NetworkIdentity" | "ContainerRuntime" | "SameContainer" | "RequestPath" | "HubAndSpoke" | "PhysicalLink" | "NeighborLink" | "WirelessLink" | "ReachedThrough";
         /** @description Per-view configuration for an edge: disabled (not in this view) or active with properties */
         EdgeViewConfig: {
             /** @enum {string} */
@@ -12730,9 +12862,10 @@ export interface components {
         };
         /**
          * @description Input for manually creating or updating an interface entry.
-         *     Used in `UpdateHostRequest`, synced the same way as `ip_addresses`/`ports`/`services`:
-         *     a client-provided `id` that already exists on this host is updated, one that doesn't is
-         *     created, and an existing row missing from the list is deleted.
+         *     Used in `UpdateHostRequest`, synced like `ip_addresses`/`ports`/`services`, but only over the
+         *     interfaces a person made: a client-provided `id` that is new is created, one a person made is
+         *     updated, and a person-made row missing from the list is deleted. Interfaces a scan or
+         *     integration reported keep every field whether or not the list names them.
          */
         InterfaceInput: {
             admin_status?: components["schemas"]["IfAdminStatus"] | null;
@@ -12744,12 +12877,14 @@ export interface components {
             /** @description SNMP ifAlias - user-configured description */
             if_alias?: string | null;
             /** @description SNMP ifDescr - interface description (e.g., GigabitEthernet0/1) */
-            if_descr: string;
+            if_descr?: string | null;
             /**
              * Format: int32
-             * @description SNMP ifIndex - stable identifier within device
+             * @description SNMP ifIndex - stable identifier within device. Absent for an interface no device reports.
              */
-            if_index: number;
+            if_index?: number | null;
+            /** @description The interface's name, such as `wlan0`. */
+            if_name?: string | null;
             /**
              * Format: int32
              * @description SNMP ifType - IANAifType integer (6=ethernet, 24=loopback, etc.)
@@ -12871,6 +13006,11 @@ export interface components {
              *     a time for it.
              */
             neighbor_seen_at?: string | null;
+            /**
+             * @description How this adjacency is known: the integration whose evidence resolved it, the forwarding
+             *     table, or `Manual` for a link a person set.
+             */
+            source: components["schemas"]["AttributeSource"];
         };
         /**
          * @description One interface's resolved adjacencies plus the raw LLDP/CDP evidence behind them, for the
@@ -12880,6 +13020,11 @@ export interface components {
         InterfaceNeighbours: {
             /** @description Every distinct LLDP/CDP record heard on this interface, resolved or not. */
             candidates: components["schemas"]["InterfaceNeighborCandidate"][];
+            /**
+             * @description What the last scan reported that a person-set adjacency on this interface doesn't agree
+             *     with. Computed when read; a warning never removes the row.
+             */
+            manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
             /** @description Adjacencies resolved for this interface. */
             neighbours: components["schemas"]["InterfaceNeighborRow"][];
         };
@@ -13340,6 +13485,21 @@ export interface components {
             kept: number;
             snmp_version: components["schemas"]["SnmpVersion"] | null;
         };
+        /** @description One thing the last scan reported against a person-set adjacency. */
+        ManualNeighbourWarning: {
+            /**
+             * Format: uuid
+             * @description The person-set row the warning is about.
+             */
+            neighbour_id: string;
+            warning_type: components["schemas"]["ManualNeighbourWarningType"];
+        };
+        /**
+         * @description What the last scan reported against a person-set adjacency. Each is raised only from data the
+         *     scan read in full, so an unread value never produces one.
+         * @enum {string}
+         */
+        ManualNeighbourWarningType: "PortDown" | "NotInForwardingTable" | "ConflictingAdjacency";
         /**
          * @description Where on an element card a mark paints.
          * @enum {string}
@@ -14730,8 +14890,6 @@ export interface components {
             site_limit?: number | null;
         };
         PodmanVirtualization: {
-            /** @description Compose project the container belongs to, when it was started by Compose. */
-            compose_project?: string | null;
             /** @description Podman container ID. */
             container_id?: string | null;
             /** @description Container name as reported by Podman. */
@@ -14741,6 +14899,7 @@ export interface components {
              *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
              */
             image?: string | null;
+            orchestration?: components["schemas"]["ContainerOrchestration"] | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -15797,6 +15956,20 @@ export interface components {
             /** @enum {string} */
             type: "Podman";
         };
+        /** @description The device a person sets at the other end of a port's link. */
+        SetInterfaceNeighbour: {
+            /**
+             * Format: uuid
+             * @description The device at the other end of the link.
+             */
+            host_id: string;
+            /**
+             * Format: uuid
+             * @description The device's interface the link ends on, when known. Absent means the device is known but
+             *     not which of its ports.
+             */
+            interface_id?: string | null;
+        };
         /** @description Request body for setting all tags on an entity */
         SetTagsRequest: {
             /**
@@ -16677,6 +16850,21 @@ export interface components {
         SubnetTypeAttributed: {
             subnet_type: components["schemas"]["SubnetType"];
             subnet_type_source?: components["schemas"]["AttributeSource"];
+        };
+        /** @description The slot of a Swarm task, read from its task name (`<service>.<slot>.<task id>`). */
+        SwarmSlot: {
+            /** @enum {string} */
+            type: "Replica";
+            /**
+             * Format: int64
+             * @description A replicated service's task slot, counted from 1.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            type: "Node";
+            /** @description A global service's task, one per node, keyed by the node's ID. */
+            value: string;
         };
         /** @enum {string} */
         TableDensity: "comfortable" | "compact";
@@ -23569,6 +23757,85 @@ export interface operations {
                 };
             };
             /** @description If entry not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    set_interface_neighbour: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description If entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetInterfaceNeighbour"];
+            };
+        };
+        responses: {
+            /** @description Neighbour set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_InterfaceNeighborRow"];
+                };
+            };
+            /** @description The device is the interface's own host */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Interface, host or far interface not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_interface_neighbour: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description If entry ID */
+                id: string;
+                /** @description The person-set neighbour row's ID */
+                neighbour_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Neighbour removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Interface or person-set neighbour not found */
             404: {
                 headers: {
                     [name: string]: unknown;

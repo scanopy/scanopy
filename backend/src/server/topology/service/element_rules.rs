@@ -1184,7 +1184,13 @@ mod tests {
             state: Default::default(),
             container_name: None,
             container_id: None,
-            compose_project: project.map(String::from),
+            orchestration: project.map(|p| {
+                crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose {
+                    project: p.to_string(),
+                    service: None,
+                    number: None,
+                }
+            }),
             image: None,
         })
     }
@@ -1194,7 +1200,13 @@ mod tests {
             state: Default::default(),
             container_name: None,
             container_id: None,
-            compose_project: project.map(String::from),
+            orchestration: project.map(|p| {
+                crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose {
+                    project: p.to_string(),
+                    service: None,
+                    number: None,
+                }
+            }),
             image: None,
         })
     }
