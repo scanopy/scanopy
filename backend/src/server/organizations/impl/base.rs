@@ -10,7 +10,13 @@ use validator::Validate;
 
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
-    license::{instances::InstanceLimits, online::InstanceUsage},
+    license::{
+        instances::{
+            InstanceLimits,
+            service::{CheckIn, RecordedCheckIn},
+        },
+        online::InstanceUsage,
+    },
     organizations::r#impl::intent::SignupIntent,
     setup::types::SetupItemDiscriminants,
     shared::{
@@ -537,13 +543,36 @@ impl Organization {
         self.base.plan.license_instance_limits()
     }
 
+    /// Record what an instance's check-in found, returning its events:
+    /// `LicenseInstanceLimitExceeded` when it starts an overrun (see
+    /// [`Self::record_license_instance_usage`]), then `LicenseCheckedIn`,
+    /// which every check-in gets, entitled or refused.
+    pub fn record_license_instance_check_in(
+        &mut self,
+        check_in: &CheckIn,
+        recorded: RecordedCheckIn,
+    ) -> Vec<BillingOperation> {
+        let mut events: Vec<_> = self
+            .record_license_instance_usage(recorded.usage)
+            .into_iter()
+            .collect();
+        let non_production = check_in.non_production.unwrap_or(false);
+        let (active, limit) = recorded.usage.for_class(non_production);
+        events.push(BillingOperation::LicenseCheckedIn {
+            instance_id: check_in.instance_id,
+            server_version: check_in.server_version.clone(),
+            non_production,
+            refused: recorded.refused,
+            active,
+            limit,
+        });
+        events
+    }
+
     /// Record the instance counts a check-in found, returning
     /// `LicenseInstanceLimitExceeded` when it is the first check-in of an
     /// overrun. Back within the limits re-arms the report.
-    pub fn record_license_instance_usage(
-        &mut self,
-        usage: InstanceUsage,
-    ) -> Option<BillingOperation> {
+    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<BillingOperation> {
         let was_over = self.base.notifications.license_over_instance_limit;
         let over = usage.is_over();
         self.base.notifications.license_over_instance_limit = over;
@@ -921,6 +950,91 @@ mod tests {
         assert_eq!(org.record_license_instance_usage(over), None);
         assert_eq!(org.record_license_instance_usage(within), None);
         assert!(org.record_license_instance_usage(over).is_some());
+    }
+
+    fn check_in(non_production: Option<bool>) -> CheckIn {
+        CheckIn {
+            organization_id: Uuid::new_v4(),
+            instance_id: Some(Uuid::new_v4()),
+            server_version: Some(Version::new(0, 17, 21)),
+            ip: None,
+            non_production,
+            at: at(1),
+        }
+    }
+
+    /// An entitled check-in sends `LicenseCheckedIn` alone, with the counts
+    /// of the class it runs in. A server that doesn't report its class counts
+    /// as production.
+    #[test]
+    fn an_entitled_check_in_reports_its_class_counts() {
+        let usage = InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 2,
+            non_production_limit: Some(2),
+        };
+        let check_in = check_in(None);
+        let mut org = Organization::default();
+
+        assert_eq!(
+            org.record_license_instance_check_in(
+                &check_in,
+                RecordedCheckIn {
+                    usage,
+                    refused: false
+                }
+            ),
+            vec![BillingOperation::LicenseCheckedIn {
+                instance_id: check_in.instance_id,
+                server_version: check_in.server_version.clone(),
+                non_production: false,
+                refused: false,
+                active: 1,
+                limit: Some(1),
+            }]
+        );
+    }
+
+    /// A refused check-in still sends `LicenseCheckedIn`, marked refused,
+    /// after the overrun report on its first check-in and alone after that.
+    #[test]
+    fn a_refused_check_in_is_reported_on_every_check_in() {
+        let usage = InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 3,
+            non_production_limit: Some(2),
+        };
+        let recorded = RecordedCheckIn {
+            usage,
+            refused: true,
+        };
+        let check_in = check_in(Some(true));
+        let checked_in = BillingOperation::LicenseCheckedIn {
+            instance_id: check_in.instance_id,
+            server_version: check_in.server_version.clone(),
+            non_production: true,
+            refused: true,
+            active: 3,
+            limit: Some(2),
+        };
+        let mut org = Organization::default();
+
+        assert_eq!(
+            org.record_license_instance_check_in(&check_in, recorded),
+            vec![
+                BillingOperation::LicenseInstanceLimitExceeded {
+                    active: 3,
+                    limit: 2
+                },
+                checked_in.clone(),
+            ]
+        );
+        assert_eq!(
+            org.record_license_instance_check_in(&check_in, recorded),
+            vec![checked_in]
+        );
     }
 
     /// A third non-production server is over on a paid self-hosted tier and

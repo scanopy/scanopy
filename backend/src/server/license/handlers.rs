@@ -214,37 +214,30 @@ pub async fn get_entitlement(
     service
         .record_license_check_in(organization_id, now, server_version.clone())
         .await?;
+    let check_in = CheckIn {
+        organization_id,
+        instance_id: request.instance_id,
+        server_version,
+        ip: Some(ip),
+        non_production: request.non_production,
+        at: now,
+    };
     let recorded = state
         .services
         .license_instance_service
-        .record_check_in(
-            CheckIn {
-                organization_id,
-                instance_id: request.instance_id,
-                server_version,
-                ip: Some(ip),
-                non_production: request.non_production,
-                at: now,
-            },
-            organization.license_instance_limits(),
-        )
+        .record_check_in(check_in.clone(), organization.license_instance_limits())
         .await?;
     service
-        .record_license_instance_usage(organization_id, recorded.usage)
+        .record_license_instance_check_in(&check_in, recorded)
         .await?;
 
     // A server past its class's limit gets no entitlement and goes read-only.
     // The servers holding a slot keep theirs, and servers too old to say
     // which class they are are counted but never refused.
     if recorded.refused {
-        let (active, limit) = if request.non_production.unwrap_or(false) {
-            (
-                recorded.usage.non_production_active,
-                recorded.usage.non_production_limit,
-            )
-        } else {
-            (recorded.usage.active, recorded.usage.limit)
-        };
+        let (active, limit) = recorded
+            .usage
+            .for_class(request.non_production.unwrap_or(false));
         return Err(ApiError::coded(
             StatusCode::FORBIDDEN,
             ErrorCode::LicenseInstanceLimitReached {

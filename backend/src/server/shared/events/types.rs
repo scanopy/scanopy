@@ -928,6 +928,25 @@ pub enum BillingOperation {
         active: u32,
         limit: u32,
     },
+    /// A check-in that passed the key checks, whether the instance got an
+    /// entitlement or was refused for being past its class's limit. Fires on
+    /// every such check-in, beside any of the transition events above, so it
+    /// counts active installs and their versions over time.
+    LicenseCheckedIn {
+        /// `None` from servers older than instance counting.
+        instance_id: Option<Uuid>,
+        /// `None` from servers older than the version header.
+        server_version: Option<semver::Version>,
+        /// The class the instance counts in. Servers older than
+        /// `SCANOPY_NON_PRODUCTION` count as production.
+        non_production: bool,
+        /// The instance was past its class's limit and got no entitlement.
+        refused: bool,
+        /// Active instances in its class, this one included.
+        active: u32,
+        /// The class's limit. `None` is no cap.
+        limit: Option<u32>,
+    },
 }
 
 impl BillingOperation {
@@ -1121,6 +1140,7 @@ impl BillingOperation {
             | Self::LicenseCheckInsStopped { .. }
             | Self::LicenseCheckInsResumed { .. }
             | Self::LicenseInstanceLimitExceeded { .. }
+            | Self::LicenseCheckedIn { .. }
             | Self::TrialWillEnd { .. }
             | Self::FeatureLimitHit { .. }
             | Self::PaymentSucceeded { .. }

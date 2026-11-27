@@ -34,10 +34,12 @@ impl Operation for BillingOperation {
     type Flags = EventFlags;
     type Filter = EventFilter<BillingOperation>;
     /// `Error` for an invoice Stripe could not finalize: nothing was sent, and the customer gets
-    /// no licence period until someone fixes the billing details.
+    /// no license period until someone fixes the billing details. `Debug` for a license
+    /// check-in, which every self-hosted instance sends every 6 hours.
     fn log_level(&self) -> EventLogLevel {
         match self {
             BillingOperation::InvoiceFinalizationFailed { .. } => EventLogLevel::Error,
+            BillingOperation::LicenseCheckedIn { .. } => EventLogLevel::Debug,
             _ => EventLogLevel::Info,
         }
     }
