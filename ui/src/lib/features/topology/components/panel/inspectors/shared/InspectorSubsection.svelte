@@ -55,7 +55,7 @@
 		{/if}
 	</button>
 	{#if !collapsed}
-		<div class="border-border mt-1 ml-[7px] space-y-1 border-l pl-3">
+		<div class="mt-1 ml-[7px] space-y-1 border-l border-(--color-border) pl-3">
 			{#if description}
 				<p class="text-xs text-tertiary">{description}</p>
 			{/if}

@@ -6,11 +6,15 @@
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
+		common_link,
+		common_protocol,
 		common_source,
 		common_target,
 		topology_neighborLinkPortsUnknown
 	} from '#lib/paraglide/messages.js';
-	import { discoveryProtocols, entities } from '#lib/shared/stores/metadata.ts';
+	import { discoveryProtocols, edgeTypes, entities } from '#lib/shared/stores/metadata.ts';
+	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import { entityEditor, entityRowContext } from '../shared/entity-row';
@@ -63,23 +67,31 @@
 		targetHostId ?? topology?.interfaces.find((i) => i.id === targetInterfaceId)?.host_id
 	);
 	let targetHost = $derived(topology?.hosts.find((h) => h.id === resolvedTargetHostId));
+
+	let edgeType = $derived((edge?.data as TopologyEdge | undefined)?.edge_type ?? 'NeighborLink');
+	// A forwarding-table link says what that evidence is; an LLDP/CDP one that the ports are unknown.
+	let linkDescription = $derived(
+		description ??
+			(protocol === 'ForwardingTable' || protocol === 'Manual'
+				? discoveryProtocols.getDescription(protocol)
+				: topology_neighborLinkPortsUnknown())
+	);
 </script>
 
 <div class="space-y-4">
-	{#if protocol}
-		<div class="flex items-center gap-2">
-			<Tag {...discoveryProtocols.getTag(protocol)} />
-		</div>
-	{/if}
-
-	<!-- A forwarding-table link says what that evidence is; an LLDP/CDP one that the ports are
-	     unknown. -->
-	<p class="text-sm text-tertiary">
-		{description ??
-			(protocol === 'ForwardingTable' || protocol === 'Manual'
-				? discoveryProtocols.getDescription(protocol)
-				: topology_neighborLinkPortsUnknown())}
-	</p>
+	<InspectorSection
+		id="edge:NeighborLink:link"
+		title={common_link()}
+		icon={edgeTypes.getIconComponent(edgeType)}
+		iconClass={edgeTypes.getColorHelper(edgeType).icon}
+		description={linkDescription || null}
+	>
+		{#if protocol}
+			<InfoRow label={common_protocol()}>
+				<Tag {...discoveryProtocols.getTag(protocol)} />
+			</InfoRow>
+		{/if}
+	</InspectorSection>
 
 	{#if sourceHost}
 		<InspectorSection

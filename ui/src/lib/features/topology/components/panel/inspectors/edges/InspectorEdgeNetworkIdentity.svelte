@@ -102,7 +102,7 @@
 			description={hostVirtualizations.getDescription('NetworkIdentity') || null}
 			count={identityHosts.length}
 		>
-			<div class="divide-border divide-y">
+			<div class="divide-y divide-(--color-border)">
 				{#each identityHosts as identityHost (identityHost.id)}
 					<div class="py-1.5">
 						<EntityDisplayWrapper

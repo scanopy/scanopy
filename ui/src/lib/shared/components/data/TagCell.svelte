@@ -6,7 +6,7 @@
 	import { MAX_ITEMS_IN_CELL } from './types';
 	import { common_moreItems, common_tags } from '#lib/paraglide/messages.js';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { Plus } from '@lucide/svelte';
+	import { TagPlus } from '@lucide/svelte';
 	import Popover from './Popover.svelte';
 
 	/**
@@ -68,9 +68,7 @@
 				<span class="text-xs text-tertiary">+{items.length - 1}</span>
 			{/if}
 		{:else}
-			<span class="rounded-sm border border-dashed border-(--color-border) px-1.5 text-tertiary">
-				<Plus class="h-3.5 w-3.5" />
-			</span>
+			<TagPlus class="h-3.5 w-3.5 text-tertiary" />
 		{/if}
 	</button>
 	<Popover

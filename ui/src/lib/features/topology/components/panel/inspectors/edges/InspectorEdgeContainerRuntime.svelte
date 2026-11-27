@@ -140,7 +140,7 @@
 			description={null}
 			count={containerHosts.length}
 		>
-			<div class="divide-border divide-y">
+			<div class="divide-y divide-(--color-border)">
 				{#each containerHosts as host (host.id)}
 					<div class="py-1.5">
 						<EntityDisplayWrapper
@@ -167,7 +167,7 @@
 			description={null}
 			count={containerizedServices.length}
 		>
-			<div class="divide-border divide-y">
+			<div class="divide-y divide-(--color-border)">
 				{#each containerizedServices as service (service.id)}
 					<div class="py-1.5">
 						<EntityDisplayWrapper
@@ -196,7 +196,7 @@
 			description={null}
 			count={allBridgeSubnets.length}
 		>
-			<div class="divide-border divide-y">
+			<div class="divide-y divide-(--color-border)">
 				{#each allBridgeSubnets as subnet (subnet.id)}
 					<div class="py-1.5">
 						<EntityDisplayWrapper

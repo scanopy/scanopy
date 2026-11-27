@@ -95,7 +95,7 @@
 			description={null}
 			count={bridgeSubnets.length}
 		>
-			<div class="divide-border divide-y">
+			<div class="divide-y divide-(--color-border)">
 				{#each bridgeSubnets as subnet (subnet.id)}
 					<div class="py-1.5">
 						<EntityDisplayWrapper

@@ -53,7 +53,7 @@
 			: common_ipAddresses()}
 		count={otherInterfaces.length}
 	>
-		<div class="divide-border divide-y">
+		<div class="divide-y divide-(--color-border)">
 			{#each otherInterfaces as iface (iface.id)}
 				<div class="py-1.5">
 					<EntityDisplayWrapper
