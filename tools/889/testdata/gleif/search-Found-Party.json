@@ -1,0 +1,7 @@
+{
+  "meta": { "pagination": { "currentPage": 1, "perPage": 10, "from": 1, "to": 2, "total": 2, "lastPage": 1 } },
+  "data": [
+    { "type": "lei-records", "id": "TESTDUPLICATE0000001", "attributes": { "lei": "TESTDUPLICATE0000001", "registration": { "status": "DUPLICATE" }, "entity": { "legalName": { "name": "发现测试有限公司", "language": "zh" } } } },
+    { "type": "lei-records", "id": "TESTFOUNDPARTY000001", "attributes": { "lei": "TESTFOUNDPARTY000001", "registration": { "status": "ISSUED" }, "entity": { "legalName": { "name": "发现测试有限公司", "language": "zh" } } } }
+  ]
+}

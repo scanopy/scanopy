@@ -1,0 +1,14 @@
+# ==============================================================================
+# 889-declined.txt: candidate rows reviewed and rejected
+# ==============================================================================
+#
+# Read by 889-gleif.sh and 889-samgov.sh. A candidate whose suggested pattern
+# matches a pattern here exactly is not proposed again.
+#
+# To decline a row from a vendor-candidates pull request, move the row here
+# unchanged and replace its note with the reason, e.g.:
+#   example co\. ltd;GLEIF;2026-12-07;Not a subsidiary: GLEIF record ended 2026-11
+#
+# FORMAT: pattern;source;date;reason (same as 889-vendors.txt)
+# Lines starting with '#' and blank lines are ignored.
+# ==============================================================================

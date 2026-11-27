@@ -1,16 +1,16 @@
 #!/bin/sh
 # ==============================================================================
-# 889-gleif.sh: GLEIF subsidiaries report for the 889 vendor-list review
+# 889-gleif.sh: GLEIF subsidiary candidates for the 889 vendor list
 # ==============================================================================
 #
 # For each named FAR 52.204-25 party's LEI (889-gleif-parties.txt), fetches the
 # GLEIF Level 2 children (direct and ultimate) and lists every child name (legal
 # name, other names, transliterated names) that no pattern in 889-vendors.txt
-# matches, with a ready-to-paste `pattern;source;date;note` line citing the
-# child's LEI. Prints a Markdown report on stdout for the quarterly review issue.
+# matches and 889-declined.txt doesn't hold, as a ready-to-paste
+# `pattern;GLEIF;date;note` row citing the child's LEI. Prints a Markdown report
+# on stdout; 889-vendors-refresh.yml puts the rows in a pull request.
 #
-# The report is input for a maintainer. It never edits 889-vendors.txt, and the
-# matcher (check-889.sh) stays offline. GLEIF needs no API key.
+# The matcher (check-889.sh) stays offline. GLEIF needs no API key.
 #
 # Dependencies: POSIX shell, curl, jq.
 #
@@ -22,11 +22,18 @@
 # OPTIONS
 #   --vendors FILE   Vendor pattern list (default: 889-vendors.txt next to this
 #                    script).
+#   --declined FILE  Reviewed and rejected candidate rows (default:
+#                    889-declined.txt next to this script, if present).
 #   --parties FILE   Named-party LEI list (default: 889-gleif-parties.txt next to
 #                    this script).
+#   --rows FILE      Also write the new rows, one per line, to FILE.
+#   --update-parties Replace a '-' row in the party list with the LEI a search
+#                    found.
 #   --fixtures DIR   Read recorded GLEIF responses from DIR instead of the
 #                    network. File names: <lei>-<relation>-<page>.json, where
-#                    relation is direct-children or ultimate-children.
+#                    relation is direct-children or ultimate-children;
+#                    a name search reads search-<party>.json, with every
+#                    character outside A-Z, a-z, 0-9 in the party name as '-'.
 #   -h, --help       Show this help and exit.
 #
 # EXIT STATUS
@@ -44,62 +51,47 @@ set -eu
 PROG="889-gleif.sh"
 SCRIPT_DIR=$(unset CDPATH; cd -- "$(dirname -- "$0")" && pwd)
 VENDORS="$SCRIPT_DIR/889-vendors.txt"
+DECLINED="$SCRIPT_DIR/889-declined.txt"
 PARTIES="$SCRIPT_DIR/889-gleif-parties.txt"
+ROWS_OUT=""
+UPDATE_PARTIES=""
 FIXTURES=""
 API="https://api.gleif.org/api/v1"
 PAGE_SIZE=200
+
+# shellcheck source=tools/889/lib-889.sh
+. "$SCRIPT_DIR/lib-889.sh"
 
 usage() {
     sed -n '/^# USAGE$/,/^# ===/p' "$0" | sed 's/^# \{0,1\}//; s/^#$//'
 }
 
-err() { printf '%s: %s\n' "$PROG" "$1" >&2; }
+need() { [ $# -ge 2 ] || { lib_err "$1 needs a value"; exit 2; }; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --vendors) [ $# -ge 2 ] || { err "--vendors needs a value"; exit 2; }; VENDORS="$2"; shift 2 ;;
-        --vendors=*) VENDORS="${1#*=}"; shift ;;
-        --parties) [ $# -ge 2 ] || { err "--parties needs a value"; exit 2; }; PARTIES="$2"; shift 2 ;;
-        --parties=*) PARTIES="${1#*=}"; shift ;;
-        --fixtures) [ $# -ge 2 ] || { err "--fixtures needs a value"; exit 2; }; FIXTURES="$2"; shift 2 ;;
-        --fixtures=*) FIXTURES="${1#*=}"; shift ;;
+        --vendors) need "$@"; VENDORS="$2"; shift 2 ;;
+        --declined) need "$@"; DECLINED="$2"; shift 2 ;;
+        --parties) need "$@"; PARTIES="$2"; shift 2 ;;
+        --rows) need "$@"; ROWS_OUT="$2"; shift 2 ;;
+        --update-parties) UPDATE_PARTIES=1; shift ;;
+        --fixtures) need "$@"; FIXTURES="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
-        *) err "unknown argument: $1"; exit 2 ;;
+        *) lib_err "unknown argument: $1"; exit 2 ;;
     esac
 done
 
-command -v jq >/dev/null 2>&1 || { err "jq is required but not found on PATH"; exit 2; }
+command -v jq >/dev/null 2>&1 || { lib_err "jq is required but not found on PATH"; exit 2; }
 if [ -z "$FIXTURES" ]; then
-    command -v curl >/dev/null 2>&1 || { err "curl is required but not found on PATH"; exit 2; }
+    command -v curl >/dev/null 2>&1 || { lib_err "curl is required but not found on PATH"; exit 2; }
 fi
-[ -f "$VENDORS" ] || { err "vendor list not found: $VENDORS"; exit 2; }
-[ -f "$PARTIES" ] || { err "party list not found: $PARTIES"; exit 2; }
+[ -f "$PARTIES" ] || { lib_err "party list not found: $PARTIES"; exit 2; }
 
 US=$(printf '\037')
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/gleif889.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-# ---- vendor patterns (same parsing as check-889.sh) --------------------------
-PAT_FILE="$TMP/patterns"
-: >"$PAT_FILE"
-while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in ''|'#'*) continue ;; esac
-    pattern=${line%%;*}
-    [ -n "$pattern" ] || continue
-    printf '%s\n' "$pattern" >>"$PAT_FILE"
-done <"$VENDORS"
-[ -s "$PAT_FILE" ] || { err "vendor list has no usable patterns: $VENDORS"; exit 2; }
-
-covered() {
-    # True if any vendor pattern matches $1 (case-insensitive ERE, per pattern,
-    # as check-889.sh matches component fields).
-    while IFS= read -r p; do
-        if printf '%s\n' "$1" | grep -i -E -q -- "$p" 2>/dev/null; then
-            return 0
-        fi
-    done <"$PAT_FILE"
-    return 1
-}
+lib_load "$VENDORS" "$DECLINED"
 
 # ---- fetching ----------------------------------------------------------------
 FAILURES="$TMP/failures"
@@ -129,20 +121,64 @@ fetch() {
     fi
 }
 
-# Rows: party_lei US party US relation US child_lei US name
-NAMES="$TMP/names"
-: >"$NAMES"
+# Candidates: name US note. A child listed as both a direct and an ultimate
+# child gets the same note, so lib_classify checks it once.
+CANDIDATES="$TMP/candidates"
+: >"$CANDIDATES"
 COUNTS="$TMP/counts"
 : >"$COUNTS"
 nparty=0
+
+SEARCHED="$TMP/searched"
+: >"$SEARCHED"
+
+search_lei() {
+    # $1 party  $2 exact legal name. Prints the LEI of the first live record
+    # with that legal name, or nothing. Returns non-zero on a fetch failure.
+    out="$TMP/search"
+    if [ -n "$FIXTURES" ]; then
+        slug=$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '-')
+        src="$FIXTURES/search-$slug.json"
+        if [ ! -f "$src" ]; then
+            printf 'search "%s": no recorded response (%s)\n' "$2" "$src" >>"$FAILURES"
+            return 1
+        fi
+        cp "$src" "$out"
+    else
+        q=$(jq -rn --arg s "$2" '$s | @uri')
+        if ! curl -sS -f --retry 2 --max-time 60 -H 'Accept: application/vnd.api+json' \
+                -o "$out" "$API/lei-records?filter%5Bentity.legalName%5D=$q" 2>"$TMP/curl.err"; then
+            printf 'search "%s": %s\n' "$2" "$(tr '\n' ' ' <"$TMP/curl.err")" >>"$FAILURES"
+            return 1
+        fi
+    fi
+    if ! jq -e '(.data | type) == "array"' "$out" >/dev/null 2>&1; then
+        printf 'search "%s": response has no data array\n' "$2" >>"$FAILURES"
+        return 1
+    fi
+    # DUPLICATE, ANNULLED, RETIRED and MERGED records don't identify the party.
+    jq -r '[.data[] | select(.attributes.registration.status as $s
+            | ["ISSUED", "LAPSED", "PENDING_TRANSFER", "PENDING_ARCHIVAL"] | index($s))
+            | .id][0] // empty' "$out"
+}
 
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
     lei=${line%%;*}
     rest=${line#*;}
     party=${rest%%;*}
+    rest=${rest#*;}
+    source=${rest%%;*}
     [ -n "$lei" ] || continue
     nparty=$((nparty + 1))
+    if [ "$lei" = "-" ]; then
+        if found=$(search_lei "$party" "$source"); then
+            printf '%s%s%s%s%s\n' "$party" "$US" "$source" "$US" "${found:-none}" >>"$SEARCHED"
+        else
+            printf '%s%s%s%sfailed\n' "$party" "$US" "$source" "$US" >>"$SEARCHED"
+        fi
+        continue
+    fi
     for rel in direct-children ultimate-children; do
         page=1
         last=1
@@ -157,48 +193,54 @@ while IFS= read -r line || [ -n "$line" ]; do
                 last=$(jq -r '.meta.pagination.lastPage // 1' "$out")
                 total=$(jq -r '.meta.pagination.total // (.data | length)' "$out")
             fi
-            jq -r --arg plei "$lei" --arg party "$party" --arg rel "$rel" '
+            jq -r --arg plei "$lei" --arg party "$party" '
                 .data[] | .id as $id | .attributes.entity as $e
                 | ([$e.legalName.name?] + [$e.otherNames[]?.name] + [$e.transliteratedOtherNames[]?.name])
                 | map(select(. != null and . != "")) | unique[]
-                | [$plei, $party, $rel, $id, .] | join("\u001f")
-            ' "$out" >>"$NAMES"
+                | [., "LEI \($id), GLEIF child of \($party) (LEI \($plei))"] | join("\u001f")
+            ' "$out" >>"$CANDIDATES"
             page=$((page + 1))
         done
         printf '%s%s%s%s%s%s%s\n' "$lei" "$US" "$party" "$US" "$rel" "$US" "$total" >>"$COUNTS"
     done
 done <"$PARTIES"
-[ "$nparty" -gt 0 ] || { err "party list has no LEIs: $PARTIES"; exit 2; }
+[ "$nparty" -gt 0 ] || { lib_err "party list has no LEIs: $PARTIES"; exit 2; }
 
-# ---- coverage ----------------------------------------------------------------
-# One row per (party, child LEI, name); a child listed as both a direct and an
-# ultimate child is checked once.
-UNIQ="$TMP/uniq"
-cut -d "$US" -f 1,2,4,5 "$NAMES" | sort -u >"$UNIQ"
+ROWS="$TMP/rows"
+lib_classify "$CANDIDATES" "$ROWS" GLEIF
+[ -z "$ROWS_OUT" ] || cp "$ROWS" "$ROWS_OUT"
 
-today=$(date -u +%Y-%m-%d)
-nnames=0
-ncovered=0
-UNCOVERED="$TMP/uncovered"
-: >"$UNCOVERED"
-
-while IFS="$US" read -r plei party clei name; do
-    nnames=$((nnames + 1))
-    if covered "$name"; then
-        ncovered=$((ncovered + 1))
-        continue
-    fi
-    # Literal pattern: lowercase, escape ERE metacharacters, and replace ';'
-    # (the vendor-list delimiter) with '.' so the line still parses.
-    pat=$(printf '%s\n' "$name" | tr '[:upper:]' '[:lower:]' \
-        | sed 's/[][\\.*^$+?(){}|]/\\&/g; s/;/./g')
-    printf '%s;GLEIF;%s;%s, LEI %s, GLEIF child of %s (LEI %s)\n' \
-        "$pat" "$today" "$name" "$clei" "$party" "$plei" >>"$UNCOVERED"
-done <"$UNIQ"
-nuncovered=$((nnames - ncovered))
+# A searched party now has an LEI: replace its '-' row so the next run reads its
+# children.
+nfound=0
+while IFS="$US" read -r party name found; do
+    case "$found" in none|failed) continue ;; esac
+    nfound=$((nfound + 1))
+done <"$SEARCHED"
+if [ -n "$UPDATE_PARTIES" ] && [ "$nfound" -gt 0 ]; then
+    today=$(date -u +%Y-%m-%d)
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            '-;'*)
+                rest=${line#-;}
+                party=${rest%%;*}
+                found=""
+                while IFS="$US" read -r p _ f; do
+                    if [ "$p" = "$party" ]; then found=$f; fi
+                done <"$SEARCHED"
+                case "$found" in
+                    ''|none|failed) printf '%s\n' "$line" ;;
+                    *) printf '%s;%s;https://search.gleif.org/#/record/%s;%s\n' "$found" "$party" "$found" "$today" ;;
+                esac
+                ;;
+            *) printf '%s\n' "$line" ;;
+        esac
+    done <"$PARTIES" >"$TMP/parties.new"
+    cp "$TMP/parties.new" "$PARTIES"
+fi
 
 # ---- report ------------------------------------------------------------------
-printf '## GLEIF subsidiaries report\n\n'
+printf '## GLEIF subsidiaries\n\n'
 printf 'Generated %s by `tools/889/889-gleif.sh` from GLEIF Level 2 relationship data' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 if [ -n "$FIXTURES" ]; then
@@ -209,6 +251,7 @@ fi
 
 printf '| Party | LEI | Direct children | Ultimate children |\n'
 printf '|---|---|---|---|\n'
+dtotal=""
 while IFS="$US" read -r lei party rel total; do
     if [ "$rel" = "direct-children" ]; then
         dtotal=$total
@@ -219,25 +262,26 @@ while IFS="$US" read -r lei party rel total; do
 done <"$COUNTS"
 printf '\n'
 
-printf '%d child name(s) checked: %d covered by `tools/889/889-vendors.txt`, %d not covered.\n\n' \
-    "$nnames" "$ncovered" "$nuncovered"
-
-if [ -s "$UNCOVERED" ]; then
-    printf 'Review each name below. Paste the lines you accept into `tools/889/889-vendors.txt`:\n\n'
-    printf '```text\n'
-    cat "$UNCOVERED"
-    printf '```\n\n'
+if [ -s "$SEARCHED" ]; then
+    printf '| Party with no LEI on file | Legal name searched | Result |\n|---|---|---|\n'
+    while IFS="$US" read -r party name found; do
+        case "$found" in
+            none) r="no LEI yet" ;;
+            failed) r="search failed" ;;
+            *)
+                r="LEI [$found](https://search.gleif.org/#/record/$found) found"
+                [ -z "$UPDATE_PARTIES" ] || r="$r, added to \`tools/889/889-gleif-parties.txt\`; its children are read from the next run"
+                ;;
+        esac
+        printf '| %s | %s | %s |\n' "$party" "$name" "$r"
+    done <"$SEARCHED"
+    printf '\n'
 fi
 
-status=0
-if [ -s "$FAILURES" ]; then
-    printf '**GLEIF fetch failed** for the requests below, so this report is incomplete. The manual checklist still applies.\n\n'
-    printf '```text\n'
-    cat "$FAILURES"
-    printf '```\n\n'
-    status=3
-fi
+lib_report_summary "$ROWS"
+lib_report_failures "$FAILURES"
 
-printf 'GLEIF lists only the relationships a company reports. Children filed as reporting exceptions (non-consolidating, non-public) and parties with no LEI do not appear here. Parties searched and not found are recorded in `tools/889/889-gleif-parties.txt`.\n'
+printf 'GLEIF lists only the relationships a company reports. Children filed as reporting exceptions (non-consolidating, non-public) do not appear here.\n'
 
-exit "$status"
+[ -s "$FAILURES" ] && exit 3
+exit 0

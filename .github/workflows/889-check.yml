@@ -5,7 +5,7 @@ name: 889 Check
 # Blocks merge on a hit. Source tree only — images are not built on PRs. No SBOM
 # is committed or uploaded. Runs fully offline (no secrets), so it works on
 # pull requests from forks. Also runs the offline self-test for
-# tools/889/889-gleif.sh against recorded GLEIF responses.
+# tools/889/889-gleif.sh and tools/889/889-samgov.sh against recorded responses.
 
 on:
   workflow_dispatch:
@@ -25,8 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Self-test the GLEIF subsidiaries report
-        run: ./tools/889/test-889-gleif.sh
+      - name: Self-test the 889 vendor candidate scripts
+        run: ./tools/889/test-889-candidates.sh
 
       - name: Install syft
         run: |

@@ -8,25 +8,29 @@
 #
 # FORMAT (one entry per line):
 #   lei;party;source;date
-#     lei      20-character Legal Entity Identifier
+#     lei      20-character Legal Entity Identifier, or '-' for a party with no
+#              LEI yet
 #     party    The named party (and the GLEIF legal name it resolves to)
-#     source   GLEIF record URL the LEI was taken from
+#     source   GLEIF record URL the LEI was taken from. For a '-' row, the
+#              exact legal name to search for: each run looks it up, and with
+#              --update-parties replaces the row once GLEIF has an LEI for it.
 #     date     ISO date the LEI was looked up / last reviewed (YYYY-MM-DD)
 #
 # Lines starting with '#' and blank lines are ignored.
 #
 # Looked up 2026-11-26 with the GLEIF API (api.gleif.org/api/v1/lei-records,
 # filter[entity.legalName] and filter[fulltext]):
-#   - Hytera Communications (海能达通信股份有限公司): no LEI in GLEIF. The only
-#     Hytera record is Hytera America Incorporated (549300ETJOMF1WIWP753,
-#     LAPSED), which reports no parent.
-#   - Zhejiang Dahua Technology (浙江大华技术股份有限公司): no LEI in GLEIF.
+#   - Hytera Communications: no LEI in GLEIF. The only Hytera record is Hytera
+#     America Incorporated (549300ETJOMF1WIWP753, LAPSED), which reports no
+#     parent.
+#   - Zhejiang Dahua Technology: no LEI in GLEIF.
 #   - 52990091DL79U1DJ9L47 "ZTE Corporation" is a DUPLICATE registration and is
 #     left out; 3003004FBGVVG1CW5U45 is the issued record.
-# Search again for Hytera and Dahua at each quarterly review.
 # ==============================================================================
 
 300300G4NLFHF8PDPY52;Huawei Technologies (华为技术有限公司);https://search.gleif.org/#/record/300300G4NLFHF8PDPY52;2026-11-26
 300300FKO0ZSE9WAE939;Huawei Investment & Holding (华为投资控股有限公司);https://search.gleif.org/#/record/300300FKO0ZSE9WAE939;2026-11-26
 3003004FBGVVG1CW5U45;ZTE Corporation (中兴通讯股份有限公司);https://search.gleif.org/#/record/3003004FBGVVG1CW5U45;2026-11-26
 3003000T24CMHQ382Y71;Hikvision (杭州海康威视数字技术股份有限公司);https://search.gleif.org/#/record/3003000T24CMHQ382Y71;2026-11-26
+-;Hytera Communications;海能达通信股份有限公司;2026-11-26
+-;Zhejiang Dahua Technology;浙江大华技术股份有限公司;2026-11-26
