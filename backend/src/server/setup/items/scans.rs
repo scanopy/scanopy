@@ -24,6 +24,10 @@ pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
             {
                 continue;
             }
+            // Carried by the item that says the credential is on the daemon's own machine.
+            if covered_by_daemon_host_item(ctx, daemon.id, warning) {
+                continue;
+            }
             let code = warning.code();
             let existing = items.iter_mut().find_map(|item| match item {
                 SetupItem::RunWarnings {

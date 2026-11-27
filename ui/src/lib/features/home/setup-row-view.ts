@@ -13,7 +13,8 @@ import { actionFor } from '#lib/features/discovery/utils/warningActions.ts';
 import type { CredentialLookup } from '#lib/features/discovery/utils/snmpCheck.ts';
 import {
 	createIntegrationCredentialLabel,
-	openCredentialCreate
+	openCredentialCreate,
+	openCredentialReassign
 } from '#lib/features/credentials/utils/prefill.ts';
 import {
 	activeView,
@@ -23,6 +24,7 @@ import {
 import { navigateToEntity, openModal } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import {
+	credentialIntegrations,
 	daemonHealths,
 	discoveryTerminalReasons,
 	scanFailureFixes,
@@ -51,6 +53,9 @@ import {
 	home_nudges_tagHostsAction,
 	home_nudges_targetlessCredentialAction,
 	home_nudges_targetlessCredentialDescription,
+	home_nudges_unansweredOnDaemonHost,
+	home_nudges_unansweredOnDaemonHostAction,
+	home_nudges_unansweredOnDaemonHostWithHosts,
 	home_nudges_unconfirmedHostsDescription,
 	home_nudges_unconfirmedReviewHosts,
 	home_nudges_unconfirmedReviewSubnets,
@@ -227,6 +232,36 @@ export function setupRowView(item: SetupItem, ctx: SetupRowContext): SetupRowVie
 				fix: {
 					label: home_nudges_targetlessCredentialAction(),
 					run: () => go('credentials', 'credential-editor', { id, tab: 'assignments' })
+				}
+			};
+		}
+		case 'CredentialUnansweredOnDaemonHost': {
+			const { credential_id: id, name, integration, daemon_host_ids, host_ids, site_ids } = item;
+			const daemonHosts = hostSubjects(daemon_host_ids);
+			const params = {
+				name,
+				integration: credentialIntegrations.getName(integration),
+				daemonHost: daemonHosts.map((h) => h.label).join(', '),
+				count: host_ids.length
+			};
+			return {
+				title,
+				sentence: host_ids.length
+					? home_nudges_unansweredOnDaemonHostWithHosts(params)
+					: home_nudges_unansweredOnDaemonHost(params),
+				subjects: [
+					{ type: 'Credential', id, label: name, data: lookups.credential(id) },
+					...daemonHosts
+				],
+				fix: {
+					label: home_nudges_unansweredOnDaemonHostAction(),
+					run: () =>
+						openCredentialReassign(
+							id,
+							integration,
+							{ hostIds: host_ids, siteIds: site_ids },
+							daemon_host_ids
+						)
 				}
 			};
 		}

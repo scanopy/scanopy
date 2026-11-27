@@ -4,10 +4,13 @@
 //! [`super::service::SetupService::gather`] fills through each entity's service, so every arm is
 //! tested from a hand-built context.
 
+mod daemon_host;
 mod scans;
 #[cfg(test)]
 mod tests;
 
+pub use daemon_host::DaemonHostCredential;
+use daemon_host::{covered_by_daemon_host_item, unanswered_daemon_host_items};
 pub use scans::is_setup_issue_warning;
 use scans::{failed_scan_items, run_warning_items};
 
@@ -111,6 +114,8 @@ pub struct SetupContext {
     pub sites: Vec<SetupSite>,
     pub targetless_credentials: Vec<TargetlessCredential>,
     pub uncovered_integrations: Vec<UncoveredIntegration>,
+    /// Credentials assigned to a daemon's own host, once per daemon host.
+    pub daemon_host_credentials: Vec<DaemonHostCredential>,
     /// Each daemon's latest run of each discovery type, newest first.
     pub run_warnings: Vec<DaemonRunWarnings>,
     /// Each daemon's scans whose latest run didn't finish, newest first.
@@ -233,6 +238,10 @@ impl SetupItemDiscriminants {
                         integration: c.integration,
                     })
                 })
+                .collect(),
+            T::CredentialUnansweredOnDaemonHost => unanswered_daemon_host_items(ctx)
+                .into_iter()
+                .map(issue)
                 .collect(),
             // Before the first connection, InstallDaemon already asks for a daemon.
             T::SiteWithoutDaemon if !ctx.has(T::InstallDaemon) => Vec::new(),
@@ -358,6 +367,7 @@ impl SetupItemDiscriminants {
             Self::DaemonHealth
             | Self::UncoveredIntegration
             | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon
             | Self::RunWarnings
             | Self::FailedScans

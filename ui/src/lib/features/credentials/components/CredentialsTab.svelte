@@ -81,8 +81,9 @@
 			editingCredential?.id
 		);
 		if (result !== undefined) {
-			// Create mode opened from a prompt carries its integration and hosts in the URL.
-			prefill = result === null ? $modalState.prefill : undefined;
+			// Create mode from a prompt carries its integration and hosts in the URL. Edit mode from
+			// an Issue carries the assignments the Issue proposes.
+			prefill = $modalState.prefill;
 			editingCredential = result;
 			showCredentialEditor = true;
 		}
@@ -371,6 +372,7 @@
 	initialIntegration={prefill?.integration ?? null}
 	initialHostIds={prefill?.hosts?.split(',') ?? []}
 	initialSiteIds={prefill?.sites?.split(',') ?? []}
+	unassignHostIds={prefill?.unassignHosts?.split(',') ?? []}
 	onCreate={handleCredentialCreate}
 	onUpdate={handleCredentialUpdate}
 	onClose={handleCloseCredentialEditor}

@@ -16039,6 +16039,33 @@ export interface components {
             /** @enum {string} */
             type: "TargetlessCredential";
         } | {
+            /**
+             * Format: uuid
+             * @description The credential.
+             */
+            credential_id: string;
+            /** @description The daemon hosts it is assigned to where nothing answered. */
+            daemon_host_ids: string[];
+            /**
+             * @description Other hosts on those daemons' sites running the integration's service, which the fix
+             *     assigns the credential to. Empty when no scan finds the service without a credential,
+             *     or none found it.
+             */
+            host_ids: string[];
+            /** @description The integration it authenticates. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @description The credential's name. */
+            name: string;
+            /**
+             * @description The daemons' sites. The fix assigns the credential to them instead of `host_ids` when
+             *     its type applies to a whole site.
+             */
+            site_ids: string[];
+            /** @enum {string} */
+            type: "CredentialUnansweredOnDaemonHost";
+            /** @description The run warnings this item replaces: each address with what the attempt reported. */
+            warnings: components["schemas"]["DiscoveryWarning"][];
+        } | {
             /** @description The site's name. */
             name: string;
             /**
@@ -16176,7 +16203,7 @@ export interface components {
             type: "Share";
         };
         /** @enum {string} */
-        SetupItemDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "InterfaceCredential" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
+        SetupItemDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "InterfaceCredential" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
         /** @description One item's identity across sweeps and page loads. */
         SetupItemKey: {
             item_type: components["schemas"]["SetupItemDiscriminants"];

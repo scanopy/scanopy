@@ -20,7 +20,7 @@ use anyhow::{Error, anyhow};
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
-use std::{net::IpAddr, ops::Range};
+use std::{collections::HashSet, net::IpAddr, ops::Range};
 use strum_macros::{Display, EnumDiscriminants, IntoStaticStr};
 use utoipa::ToSchema;
 
@@ -933,6 +933,54 @@ pub fn is_router_gateway(ip: &IpAddr) -> bool {
 }
 
 impl Pattern<'_> {
+    /// Whether a scan can match this pattern with no credential: some path through it needs only
+    /// evidence the daemon gathers on its own (an open port, an HTTP page, a header, an mDNS
+    /// record, a certificate, a banner) or a [`ClientProbe`] a registered
+    /// [`AppProbe`](crate::daemon::utils::app_probe::AppProbe) produces, since the probe registry
+    /// is the set of probes every scan runs uncredentialed.
+    ///
+    /// Not counted: a `ClientResponse` no app probe produces (a credentialed integration's, or
+    /// Spotify Connect's, read from mDNS), the container runtime's or a controller's inventory
+    /// (both read with a credential), and a custom check, whose evidence the walk cannot see.
+    pub fn detectable_without_credential(&self) -> bool {
+        let app_probed: HashSet<ClientProbe> = crate::daemon::utils::app_probe::all_app_probes()
+            .iter()
+            .map(|p| p.client_probe())
+            .collect();
+        self.detectable_with(&app_probed)
+    }
+
+    fn detectable_with(&self, app_probed: &HashSet<ClientProbe>) -> bool {
+        match self {
+            Self::AnyOf(patterns) => patterns.iter().any(|p| p.detectable_with(app_probed)),
+            Self::AllOf(patterns) => {
+                // At least one required branch, so an `AllOf` of only optional or negated parts
+                // does not count as found.
+                patterns.iter().all(|p| p.detectable_with(app_probed))
+                    && patterns
+                        .iter()
+                        .any(|p| !matches!(p, Self::Optional(_) | Self::Not(_)))
+            }
+            // Neither has to supply evidence for the pattern around it to match.
+            Self::Optional(_) | Self::Not(_) => true,
+            Self::ClientResponse(probe) => app_probed.contains(probe),
+            Self::Port(_)
+            | Self::Endpoint(..)
+            | Self::Header(..)
+            | Self::SubnetIsType(_)
+            | Self::IsGateway
+            | Self::MacVendor(_)
+            | Self::DnsSd(..)
+            | Self::CertificateIssuer(..)
+            | Self::Recog(..) => true,
+            Self::ContainerVirtualization
+            | Self::ContainerImage(_)
+            | Self::ManagedDeviceType(_)
+            | Self::Custom(..)
+            | Self::None => false,
+        }
+    }
+
     pub fn matches(
         &self,
         params: &DiscoverySessionServiceMatchParams,

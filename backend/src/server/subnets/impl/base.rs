@@ -447,6 +447,12 @@ impl Subnet {
         *self.base.cidr == organizational_cidr
     }
 
+    /// A `0.0.0.0/0` that discovery reported rather than the site's seeded Internet or Remote row.
+    /// Only a bogus adapter prefix produces one, and stored it became a subnet every scan swept.
+    pub fn is_discovered_whole_address_space(&self) -> bool {
+        self.is_organizational_subnet() && self.base.source.is_from_discovery()
+    }
+
     /// Whether this subnet belongs to the inventory the user curates, and so
     /// appears in the management lists (Subnets, Sites and Daemon tabs) and
     /// in the dashboard's subnet count.
@@ -611,6 +617,23 @@ mod tests {
         assert!(from("0.0.0.0/0").is_none());
         assert!(from("10.0.0.0/1").is_some());
         assert!(from("10.0.0.0/8").is_some());
+    }
+
+    /// The create path refuses a discovered `0.0.0.0/0` and keeps the seeded Internet row and a
+    /// discovered real range.
+    #[test]
+    fn only_a_discovered_whole_address_space_is_refused() {
+        let with = |cidr: &str, source: EntitySource| {
+            let mut subnet = sourced_subnet(SubnetType::Unknown, None, source);
+            subnet.base.cidr = SubnetCidr::new(
+                SubnetCidrValue(cidr::IpCidr::from_str(cidr).unwrap()),
+                AttributeSource::DaemonSelfReport,
+            );
+            subnet.is_discovered_whole_address_space()
+        };
+        assert!(with("0.0.0.0/0", EntitySource::Discovery));
+        assert!(!with("0.0.0.0/0", EntitySource::System));
+        assert!(!with("10.0.0.0/8", EntitySource::Discovery));
     }
 
     fn subnet(subnet_type: SubnetType, virtualization_service_id: Option<Uuid>) -> Subnet {

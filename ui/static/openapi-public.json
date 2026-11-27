@@ -41726,6 +41726,73 @@
           },
           {
             "type": "object",
+            "title": "CredentialUnansweredOnDaemonHost",
+            "description": "A credential assigned to a daemon's own host, where nothing answered its integration in\nthe latest run. The device it is for is another machine. Replaces the run's no-answer\nwarnings for it there; a refusal stays a `RunWarnings` item, since a device that refused\nthe credential is there and the credential's values are wrong.",
+            "required": [
+              "credential_id",
+              "name",
+              "integration",
+              "daemon_host_ids",
+              "host_ids",
+              "site_ids",
+              "warnings",
+              "type"
+            ],
+            "properties": {
+              "credential_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The credential."
+              },
+              "daemon_host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The daemon hosts it is assigned to where nothing answered."
+              },
+              "host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Other hosts on those daemons' sites running the integration's service, which the fix\nassigns the credential to. Empty when no scan finds the service without a credential,\nor none found it."
+              },
+              "integration": {
+                "$ref": "#/components/schemas/CredentialIntegration",
+                "description": "The integration it authenticates."
+              },
+              "name": {
+                "type": "string",
+                "description": "The credential's name."
+              },
+              "site_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The daemons' sites. The fix assigns the credential to them instead of `host_ids` when\nits type applies to a whole site."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CredentialUnansweredOnDaemonHost"
+                ]
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DiscoveryWarning"
+                },
+                "description": "The run warnings this item replaces: each address with what the attempt reported."
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "SiteWithoutDaemon",
             "description": "A site with no daemon, once the org has connected one.",
             "required": [
@@ -42172,6 +42239,7 @@
           "DaemonHealth",
           "UncoveredIntegration",
           "TargetlessCredential",
+          "CredentialUnansweredOnDaemonHost",
           "SiteWithoutDaemon",
           "RunWarnings",
           "FailedScans",
