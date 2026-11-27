@@ -110,7 +110,7 @@ pub fn describe_metrics() {
     describe_histogram!(
         "scanopy_lock_wait_seconds",
         Unit::Seconds,
-        "Time to take an advisory lock, by lock"
+        "Time to take an advisory lock, by lock and caller (request, link_resolution: the post-scan link resolution pass, other)"
     );
     describe_gauge!(
         "scanopy_runtime_workers",
@@ -205,7 +205,7 @@ pub fn describe_metrics() {
     describe_histogram!(
         "scanopy_link_resolution_duration_seconds",
         Unit::Seconds,
-        "Post-scan link resolution pass time by protocol, including passes that hit the budget"
+        "Post-scan link resolution pass time by protocol and outcome (completed, budget_exhausted, failed)"
     );
 }
 
