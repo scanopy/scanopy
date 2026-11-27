@@ -143,31 +143,34 @@
 </script>
 
 {#if rows.length > 0 || children}
-	<div class="striped-rows [&>*]:py-1">
-		{#each rows as row (row.field.id)}
-			<InfoRow label={row.label}>
-				<span class="inline-flex flex-wrap items-center justify-end gap-1">
-					{#if row.type === 'entities'}
-						{@const target = fieldEntityType(row.field)!}
-						{#each row.items as item (item.id)}
-							<EntityTag
-								entityRef={entityRef(target, item.id, item.data)}
-								label={item.label}
-								color={entities.getColorHelper(target).color}
-							/>
-						{/each}
-					{:else if row.type === 'os'}
-						<OsTag os={row.os} source={row.source} />
-					{:else if row.type === 'identifiers'}
-						{#each row.values as value (value)}
-							<CopyableValue {value} variant="inline" />
-						{/each}
-					{:else}
-						<span class="text-sm text-primary">{row.text}</span>
-					{/if}
-				</span>
-			</InfoRow>
-		{/each}
-		{@render children?.()}
+	<!-- A line down the left joins the fields to the entity above them. -->
+	<div class="ml-1 border-l border-(--color-border) pl-3.5">
+		<div class="striped-rows [&>*]:py-1">
+			{#each rows as row (row.field.id)}
+				<InfoRow label={row.label}>
+					<span class="inline-flex flex-wrap items-center justify-end gap-1">
+						{#if row.type === 'entities'}
+							{@const target = fieldEntityType(row.field)!}
+							{#each row.items as item (item.id)}
+								<EntityTag
+									entityRef={entityRef(target, item.id, item.data)}
+									label={item.label}
+									color={entities.getColorHelper(target).color}
+								/>
+							{/each}
+						{:else if row.type === 'os'}
+							<OsTag os={row.os} source={row.source} />
+						{:else if row.type === 'identifiers'}
+							{#each row.values as value (value)}
+								<CopyableValue {value} variant="inline" />
+							{/each}
+						{:else}
+							<span class="text-sm text-primary">{row.text}</span>
+						{/if}
+					</span>
+				</InfoRow>
+			{/each}
+			{@render children?.()}
+		</div>
 	</div>
 {/if}

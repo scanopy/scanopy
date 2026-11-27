@@ -547,10 +547,13 @@
 	border: 1px solid var(--color-glass-border);
 }
 
-/* A list read row by row: every other row shaded, in place of a line between rows. */
+/* A list read row by row: every other row shaded, in place of a line between rows. The shading
+   reaches past the content on both sides rather than padding it in, so a striped row's text and
+   buttons sit in the same columns as an unstriped row's. */
 @utility striped-rows {
 	& > * {
 		border-radius: 0.375rem;
+		margin-inline: -0.5rem;
 		padding-inline: 0.5rem;
 	}
 	& > *:nth-child(even) {

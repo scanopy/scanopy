@@ -7,6 +7,7 @@
 	import { common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
+	import Popover from '../../data/Popover.svelte';
 	import type { EntityDisplayComponent } from './types';
 	import { displayTags, fitTags, HIDDEN_TAGS_CHIP_WIDTH } from './display-tags';
 	import DisplayTag from './DisplayTag.svelte';
@@ -47,12 +48,13 @@
 	let showTagPicker = $derived(!!tagPickerProps && !!contextFields?.showEntityTagPicker);
 	let tagPickerDisabled = $derived(!!contextFields?.tagPickerDisabled);
 
-	// The tag button beside the pencil opens the picker on the chips line under the label.
-	let tagPickerOpen = $state(false);
+	// The tag button beside the pencil opens the picker in a popover that opens leftward from it,
+	// over the panel; the assigned tags show under the label.
+	let tagPopoverOpen = $state(false);
+	let tagPickerInputOpen = $state(false);
+	let tagButtonEl = $state<HTMLButtonElement>();
 	let showTagChips = $derived(
-		showTagPicker &&
-			!!tagPickerProps &&
-			(tagPickerProps.selectedTagIds.length > 0 || (tagPickerOpen && !tagPickerDisabled))
+		showTagPicker && !!tagPickerProps && tagPickerProps.selectedTagIds.length > 0
 	);
 
 	// The entity's own description, written by a user: shown as text, and edited in its editor.
@@ -139,106 +141,139 @@
 	let hiddenTags = $derived(tags.slice(visibleTagCount));
 </script>
 
-<div class="flex min-w-0 items-center gap-3">
-	<!-- Icon -->
-	{#if showIcon && icon}
-		{@const Icon = icon}
-		<div class="flex h-7 w-7 shrink-0 items-center justify-center">
-			<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
+<div class="min-w-0">
+	<!-- The name and its subtitle, with the row's buttons centred against both. -->
+	<div class="flex min-w-0 items-center gap-3">
+		<!-- Icon -->
+		{#if showIcon && icon}
+			{@const Icon = icon}
+			<div class="flex h-7 w-7 shrink-0 items-center justify-center">
+				<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
 			     keeps the 20px its classes give it. -->
-			<Icon
-				size={28}
-				class="h-5 w-5 {displayComponent.getIconColor?.(item, context) || 'text-secondary'}"
-			/>
-		</div>
-	{/if}
-
-	<!-- Label and description -->
-	<div class="min-w-0 flex-1 overflow-hidden text-left">
-		<div bind:this={containerEl} class="flex min-w-0 items-center gap-2">
-			{#if truncateLabel}
-				<!-- Registered only here: the innermost tooltip wins, so one on every row's label would
-				     cover an option's own, such as its disabled reason. -->
-				<span
-					bind:this={labelEl}
-					use:tooltip
-					data-tooltip={labelCut ? label : null}
-					class="min-w-0 truncate text-secondary">{label}</span
-				>
-			{:else}
-				<span class="min-w-0 wrap-anywhere text-secondary">{label}</span>
-			{/if}
-			{#if tags.length > 0}
-				<div class="flex shrink-0 items-center gap-1">
-					{#each visibleTags as tag, i (`${tag.label}-${i}`)}
-						<DisplayTag {tag} interactive={!staticTags && !staticTagsContext} />
-					{/each}
-					{#if hiddenTags.length > 0}
-						<HiddenTagsChip tags={hiddenTags} interactive={!staticTags && !staticTagsContext} />
-					{/if}
-				</div>
-			{/if}
-		</div>
-		{#if showSubtitle && description.length > 0}
-			<span class="mt-1 block text-xs text-tertiary">{description}</span>
-		{/if}
-		{#if entityDescription}
-			<p class="mt-1 text-xs whitespace-pre-line text-secondary">{entityDescription}</p>
-		{/if}
-		{#if showTagChips && tagPickerProps}
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<div class="mt-1.5" onclick={(e) => e.stopPropagation()}>
-				<TagPickerInline
-					bind:open={tagPickerOpen}
-					hideAddButton
-					selectedTagIds={tagPickerProps.selectedTagIds}
-					entityId={tagPickerProps.entityId}
-					entityType={tagPickerProps.entityType}
-					disabled={tagPickerDisabled}
-					availableTags={tagPickerProps.availableTags}
-					allowCreate={tagPickerProps.allowCreate ?? true}
+				<Icon
+					size={28}
+					class="h-5 w-5 {displayComponent.getIconColor?.(item, context) || 'text-secondary'}"
 				/>
+			</div>
+		{/if}
+
+		<!-- Label and description -->
+		<div class="min-w-0 flex-1 overflow-hidden text-left">
+			<div bind:this={containerEl} class="flex min-w-0 items-center gap-2">
+				{#if truncateLabel}
+					<!-- Registered only here: the innermost tooltip wins, so one on every row's label would
+				     cover an option's own, such as its disabled reason. -->
+					<span
+						bind:this={labelEl}
+						use:tooltip
+						data-tooltip={labelCut ? label : null}
+						class="min-w-0 truncate text-secondary">{label}</span
+					>
+				{:else}
+					<span class="min-w-0 wrap-anywhere text-secondary">{label}</span>
+				{/if}
+				{#if tags.length > 0}
+					<div class="flex shrink-0 items-center gap-1">
+						{#each visibleTags as tag, i (`${tag.label}-${i}`)}
+							<DisplayTag {tag} interactive={!staticTags && !staticTagsContext} />
+						{/each}
+						{#if hiddenTags.length > 0}
+							<HiddenTagsChip tags={hiddenTags} interactive={!staticTags && !staticTagsContext} />
+						{/if}
+					</div>
+				{/if}
+			</div>
+			{#if showSubtitle && description.length > 0}
+				<span class="mt-1 block text-xs text-tertiary">{description}</span>
+			{/if}
+		</div>
+
+		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit}
+			<div class="flex shrink-0 items-center gap-0.5">
+				{#if showTagPicker && !tagPickerDisabled}
+					<button
+						bind:this={tagButtonEl}
+						type="button"
+						class="btn-icon p-1"
+						title={tags_addTag()}
+						aria-label={tags_addTag()}
+						aria-expanded={tagPopoverOpen}
+						onclick={(e) => {
+							e.stopPropagation();
+							tagPopoverOpen = !tagPopoverOpen;
+							tagPickerInputOpen = tagPopoverOpen;
+						}}
+					>
+						<TagPlus class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+				{#if onEntityEdit}
+					<!-- A disabled button gets no hover, so the reason sits on a wrapper. -->
+					<span use:tooltip data-tooltip={entityEditDisabledReason}>
+						<button
+							type="button"
+							class="btn-icon p-1"
+							disabled={!!entityEditDisabledReason}
+							title={entityEditDisabledReason ? undefined : common_edit()}
+							aria-label={common_edit()}
+							onclick={(e) => {
+								e.stopPropagation();
+								onEntityEdit?.();
+							}}
+						>
+							<Pencil class="h-3.5 w-3.5" />
+						</button>
+					</span>
+				{/if}
 			</div>
 		{/if}
 	</div>
 
-	{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit}
-		<div class="flex shrink-0 items-center gap-0.5 self-start">
-			{#if showTagPicker && !tagPickerDisabled}
-				<button
-					type="button"
-					class="btn-icon p-1"
-					title={tags_addTag()}
-					aria-label={tags_addTag()}
-					onclick={(e) => {
-						e.stopPropagation();
-						tagPickerOpen = true;
-					}}
-				>
-					<TagPlus class="h-3.5 w-3.5" />
-				</button>
+	<!-- The entity's own description and its tags, under the name: in line with it past the icon. -->
+	{#if entityDescription || (showTagChips && tagPickerProps)}
+		<div class="mt-1.5 space-y-1.5" class:pl-10={showIcon && !!icon}>
+			{#if entityDescription}
+				<p class="text-xs whitespace-pre-line text-secondary">{entityDescription}</p>
 			{/if}
-			{#if onEntityEdit}
-				<!-- A disabled button gets no hover, so the reason sits on a wrapper. -->
-				<span use:tooltip data-tooltip={entityEditDisabledReason}>
-					<button
-						type="button"
-						class="btn-icon p-1"
-						disabled={!!entityEditDisabledReason}
-						title={entityEditDisabledReason ? undefined : common_edit()}
-						aria-label={common_edit()}
-						onclick={(e) => {
-							e.stopPropagation();
-							onEntityEdit?.();
-						}}
-					>
-						<Pencil class="h-3.5 w-3.5" />
-					</button>
-				</span>
+			{#if showTagChips && tagPickerProps}
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div onclick={(e) => e.stopPropagation()}>
+					<TagPickerInline
+						hideAddButton
+						selectedTagIds={tagPickerProps.selectedTagIds}
+						entityId={tagPickerProps.entityId}
+						entityType={tagPickerProps.entityType}
+						disabled={tagPickerDisabled}
+						availableTags={tagPickerProps.availableTags}
+						allowCreate={tagPickerProps.allowCreate ?? true}
+					/>
+				</div>
 			{/if}
 		</div>
 	{/if}
 </div>
+
+{#if tagPickerProps && showTagPicker && !tagPickerDisabled}
+	<Popover
+		triggerElement={tagButtonEl ?? null}
+		isOpen={tagPopoverOpen}
+		onClose={() => (tagPopoverOpen = false)}
+		role="dialog"
+		ariaLabel={tags_addTag()}
+		align="end"
+		minWidth="14rem"
+		maxWidth="20rem"
+	>
+		<TagPickerInline
+			bind:open={tagPickerInputOpen}
+			selectedTagIds={tagPickerProps.selectedTagIds}
+			entityId={tagPickerProps.entityId}
+			entityType={tagPickerProps.entityType}
+			availableTags={tagPickerProps.availableTags}
+			allowCreate={tagPickerProps.allowCreate ?? true}
+		/>
+	</Popover>
+{/if}
 
 <!-- Hidden measurement container -->
 {#if tags.length > 0}
