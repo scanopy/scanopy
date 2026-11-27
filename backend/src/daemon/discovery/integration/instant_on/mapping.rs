@@ -46,6 +46,10 @@ const IF_TYPE_ETHERNET: i32 = 6;
 /// The portal reporting a device it manages: everything this mapping records.
 const INSTANT_ON: AttributeSource = AttributeSource::Probe(ClientProbe::InstantOn);
 
+/// The portal listing the port each wired client is on. Outranks a port that only learned the MAC
+/// when the server places it.
+const CLIENT_PORT: AttributeSource = AttributeSource::ClientPort(ClientProbe::InstantOn);
+
 /// An Instant On device translated into the entities Scanopy stores.
 pub struct MappedDevice {
     /// What the portal knows this device by. The caller turns it into a host, or folds it into
@@ -358,11 +362,12 @@ fn index_of_port(device: &InstantOnDevice, port_id: &str) -> Option<i32> {
         .map(|(position, port)| port_if_index(port, position))
 }
 
-/// Attach each wired client's MAC to the port it sits on, as a bridge-FDB entry.
+/// Attach each wired client's MAC to the port it sits on, as a bridge-FDB entry attributed to the
+/// portal's client list ([`CLIENT_PORT`]).
 ///
-/// This is the same shape UniFi's `mac_table` produces, and it is why clients do not become hosts:
-/// the server's existing neighbor resolution already turns FDB entries into edges against hosts
-/// that other discovery methods found, with their real identities intact.
+/// This is the same shape UniFi's `stat/sta` port associations produce. The server's neighbor
+/// resolution turns FDB entries into edges against the hosts other discovery methods found, with
+/// their real identities intact.
 fn apply_client_macs(
     interfaces: &mut [Interface],
     device: &InstantOnDevice,
@@ -400,7 +405,7 @@ fn apply_client_macs(
             .unwrap_or_default();
         if !fdb.contains(&mac) {
             fdb.push(mac);
-            interface.base.fdb_macs = Some(FdbMacs::new(FdbMacsValue(fdb), INSTANT_ON));
+            interface.base.fdb_macs = Some(FdbMacs::new(FdbMacsValue(fdb), CLIENT_PORT));
         }
     }
 }

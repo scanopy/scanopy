@@ -1577,6 +1577,8 @@
 	"meta_attribute_sources_Authored_name": "{probe}, set by a person",
 	"meta_attribute_sources_CipVendorId_description": "Scanopy built this from the numeric vendor ID the device reported over CIP.",
 	"meta_attribute_sources_CipVendorId_name": "A CIP vendor ID",
+	"meta_attribute_sources_ClientPort_description": "The {probe} controller listed these clients on this port or radio.",
+	"meta_attribute_sources_ClientPort_name": "{probe} client list",
 	"meta_attribute_sources_ContainerRuntimeInfo_description": "The Docker or Podman engine on this host reported the machine it runs on.",
 	"meta_attribute_sources_ContainerRuntimeInfo_name": "Container engine",
 	"meta_attribute_sources_DaemonSelfReport_description": "The Scanopy daemon read it locally from the machine it runs on.",

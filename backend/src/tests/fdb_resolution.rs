@@ -629,3 +629,48 @@ async fn a_recorded_port_is_kept_while_a_switch_still_learns_its_mac() {
             .unwrap()
     );
 }
+
+/// GH #860: a non-SNMP UniFi switch hangs off an SNMP switch's uplink, and the uplink learned only
+/// the one client behind it, so an earlier pass stored a link from the uplink to the client. Once
+/// the controller lists the client on the UniFi switch's port, that port is where the client is
+/// placed: it gets the link, and the uplink's stored link is deleted rather than drawn beside it.
+#[tokio::test]
+async fn a_client_the_controller_lists_moves_off_an_upstream_uplink() {
+    let lab = Lab::new().await;
+    let upstream = lab.host("snmp-switch").await;
+    let unifi_switch = lab.host("usw-flex-mini").await;
+    let client = lab.host("nas").await;
+    let client_port = lab
+        .port(client.id, 1, "eth0", Some("f8:bc:12:dc:16:01"))
+        .await;
+
+    let uplink = lab
+        .fdb_port(upstream.id, 24, "Gi0/24", "f8:bc:12:dc:16:01")
+        .await;
+    lab.resolve().await.unwrap();
+    assert_eq!(
+        lab.resolved_neighbor(uplink.id).await,
+        Some(Neighbor::Interface(client_port.id))
+    );
+
+    let listed = Interface::new(InterfaceBase {
+        host_id: unifi_switch.id,
+        site_id: lab.site_id,
+        if_index: Some(3),
+        if_descr: Some("Port 3".to_string()),
+        if_type: Some(if_type::ETHERNET_CSMA_CD),
+        fdb_macs: Some(FdbMacs::new(
+            FdbMacsValue(vec!["f8:bc:12:dc:16:01".to_string()]),
+            AttributeSource::ClientPort(ClientProbe::UnifiController),
+        )),
+        ..Default::default()
+    });
+    lab.storage.interfaces.create(&listed).await.unwrap();
+    lab.resolve().await.unwrap();
+
+    assert_eq!(
+        lab.resolved_neighbor(listed.id).await,
+        Some(Neighbor::Interface(client_port.id))
+    );
+    assert_eq!(lab.resolved_neighbor(uplink.id).await, None);
+}

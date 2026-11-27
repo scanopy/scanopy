@@ -1,0 +1,500 @@
+{
+  "meta": {
+    "rc": "ok"
+  },
+  "data": [
+    {
+      "oui": "Ubiquiti Inc",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:00",
+      "ip": "192.168.1.43",
+      "ap_mac": "02:00:0b:00:02:83",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-1"
+    },
+    {
+      "oui": "Shanghai High-Flying Electronics Technology Co., Ltd",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:01",
+      "sw_mac": "02:00:0b:00:02:84",
+      "sw_port": 2,
+      "sw_depth": 3,
+      "ip": "192.168.1.174",
+      "hostname": "client-2"
+    },
+    {
+      "oui": "Ubiquiti Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:02",
+      "ip": "192.168.1.35",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 136,
+      "radio": "na",
+      "radio_name": "wifi1",
+      "hostname": "client-3"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:83",
+      "oui": "TP-Link Corporation Limited",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:04",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.46",
+      "hostname": "client-4"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "Tp-Link Technologies Co.,Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:05",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.55",
+      "hostname": "client-5"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "Google, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:07",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.204",
+      "hostname": "client-6"
+    },
+    {
+      "oui": "Espressif Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:08",
+      "ip": "192.168.1.125",
+      "ap_mac": "02:00:0b:00:02:80",
+      "channel": 11,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-7"
+    },
+    {
+      "oui": "Espressif Inc.",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:09",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 13,
+      "sw_depth": 2,
+      "ip": "192.168.1.246",
+      "hostname": "client-8"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "Ubiquiti Inc",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:10",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.42",
+      "hostname": "client-9"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "Murata Manufacturing Co., Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:11",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.198",
+      "hostname": "client-10"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:12",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 18,
+      "sw_depth": 2,
+      "ip": "192.168.1.67",
+      "hostname": "client-11"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:13",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.235",
+      "hostname": "client-12"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:14",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_depth": 2,
+      "ip": "192.168.1.85",
+      "sw_port": 14,
+      "hostname": "client-13"
+    },
+    {
+      "oui": "Ubiquiti Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:15",
+      "ip": "192.168.1.37",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 136,
+      "radio": "na",
+      "radio_name": "wifi1",
+      "hostname": "client-14"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:83",
+      "oui": "Tp-Link Technologies Co.,Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:16",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.51",
+      "hostname": "client-15"
+    },
+    {
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:17",
+      "ip": "192.168.1.220",
+      "ap_mac": "02:00:0b:00:02:80",
+      "channel": 11,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-16"
+    },
+    {
+      "oui": "Ubiquiti Inc",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:18",
+      "ip": "192.168.1.36",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 136,
+      "radio": "na",
+      "radio_name": "wifi1",
+      "hostname": "client-17"
+    },
+    {
+      "oui": "Apple, Inc.",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:19",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 11,
+      "sw_depth": 2,
+      "ip": "192.168.1.113",
+      "hostname": "client-18"
+    },
+    {
+      "oui": "AMPAK Technology,Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:20",
+      "ip": "192.168.1.241",
+      "ap_mac": "02:00:0b:00:02:85",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-19"
+    },
+    {
+      "oui": "Ubiquiti Inc",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:21",
+      "ip": "192.168.1.39",
+      "ap_mac": "02:00:0b:00:02:83",
+      "channel": 64,
+      "radio": "na",
+      "radio_name": "wifi1",
+      "hostname": "client-20"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:22",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.251",
+      "hostname": "client-21"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:23",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 22,
+      "sw_depth": 2,
+      "ip": "192.168.1.222",
+      "hostname": "client-22"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "TP-Link Corporation Limited",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:24",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.33",
+      "hostname": "client-23"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:83",
+      "oui": "Tp-Link Technologies Co.,Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:25",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.48",
+      "hostname": "client-24"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:26",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 10,
+      "sw_depth": 2,
+      "ip": "192.168.1.45",
+      "hostname": "client-25"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:27",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.62",
+      "hostname": "client-26"
+    },
+    {
+      "oui": "Lumi United Technology Co., Ltd",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:28",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 6,
+      "sw_depth": 2,
+      "ip": "192.168.1.170",
+      "hostname": "client-27"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:29",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.203",
+      "hostname": "client-28"
+    },
+    {
+      "oui": "Ubiquiti Inc",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:30",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 20,
+      "sw_depth": 2,
+      "ip": "192.168.1.40",
+      "hostname": "client-29"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "Tp-Link Technologies Co.,Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:31",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.34",
+      "hostname": "client-30"
+    },
+    {
+      "oui": "Texas Instruments",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:32",
+      "ip": "192.168.1.119",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-31"
+    },
+    {
+      "oui": "Ubiquiti Inc",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:34",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 16,
+      "sw_depth": 2,
+      "ip": "192.168.1.41",
+      "hostname": "client-32"
+    },
+    {
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:35",
+      "ip": "192.168.1.189",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-33"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:76",
+      "oui": "Big Field Global PTE. Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:36",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.183",
+      "hostname": "client-34"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:83",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:37",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.177",
+      "hostname": "client-35"
+    },
+    {
+      "oui": "Ubiquiti Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:38",
+      "ip": "192.168.1.38",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 136,
+      "radio": "na",
+      "radio_name": "wifi1",
+      "hostname": "client-36"
+    },
+    {
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:39",
+      "ip": "192.168.1.224",
+      "ap_mac": "02:00:0b:00:02:81",
+      "channel": 11,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-37"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:40",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_depth": 2,
+      "sw_port": 8,
+      "ip": "192.168.1.44",
+      "hostname": "client-38"
+    },
+    {
+      "oui": "Sonos, Inc.",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:44",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 2,
+      "sw_depth": 2,
+      "ip": "192.168.1.70",
+      "hostname": "client-39"
+    },
+    {
+      "oui": "Sonos, Inc.",
+      "is_wired": true,
+      "mac": "02:00:0b:00:00:45",
+      "sw_mac": "02:00:0b:00:02:82",
+      "sw_port": 21,
+      "sw_depth": 2,
+      "ip": "192.168.1.115",
+      "hostname": "client-40"
+    },
+    {
+      "oui": "Google, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:52",
+      "ip": "192.168.1.132",
+      "ap_mac": "02:00:0b:00:02:76",
+      "channel": 1,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "hostname": "client-41"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:83",
+      "oui": "Apple, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:56",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.237",
+      "hostname": "client-42"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:83",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:80",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "wifi0",
+      "ip": "192.168.1.169",
+      "hostname": "client-43"
+    },
+    {
+      "ap_mac": "02:00:0b:00:02:78",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:00:95",
+      "channel": 93,
+      "radio": "6e",
+      "radio_name": "wifi2",
+      "ip": "192.168.1.238",
+      "hostname": "client-44"
+    },
+    {
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:01:01",
+      "ap_mac": "02:00:0b:00:02:78",
+      "channel": 93,
+      "radio": "6e",
+      "radio_name": "wifi2",
+      "ip": "192.168.1.68",
+      "hostname": "client-45"
+    },
+    {
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0b:00:02:12",
+      "ap_mac": "02:00:0b:00:02:78",
+      "channel": 36,
+      "radio": "na",
+      "radio_name": "wifi1",
+      "ip": "192.168.1.186",
+      "hostname": "client-46"
+    }
+  ]
+}

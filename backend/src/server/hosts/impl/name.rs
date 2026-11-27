@@ -224,6 +224,7 @@ pub fn is_identifier_copy(source: AttributeSource) -> bool {
         | S::LldpChassisId
         | S::Lldpd
         | S::ForwardingTable
+        | S::ClientPort(_)
         | S::ArpReply
         | S::IcmpEcho
         | S::PortScan

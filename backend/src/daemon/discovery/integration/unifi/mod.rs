@@ -132,6 +132,25 @@ impl DiscoveryIntegration for UnifiIntegration {
 
         let devices: Vec<UnifiDevice> = handle.client.get_site("stat/device").await?.data;
         tracing::info!(ip = %ctx.ip, devices = devices.len(), "Fetched UniFi device inventory");
+
+        // Read before the devices are mapped: the client list is what places each client on its
+        // switch port or AP radio, and current controllers leave the switches' own `mac_table`
+        // empty (GH #860).
+        let stations = match handle.client.get_site::<UnifiStation>("stat/sta").await {
+            Ok(envelope) => Some(envelope.data),
+            Err(e) => {
+                // Not fatal: the device sync is the load-bearing half, and a controller that
+                // refuses `stat/sta` should not lose the switches it did report.
+                tracing::warn!(
+                    ip = %ctx.ip,
+                    error = %e,
+                    "Could not read UniFi clients; continuing without client hosts or ports"
+                );
+                None
+            }
+        };
+        let placements =
+            mapping::ClientPlacements::new(stations.as_deref().unwrap_or_default(), &devices);
         ctx.report_progress(30).await;
 
         // The controller's networks become the site's VLANs and subnets before any device is
@@ -145,7 +164,7 @@ impl DiscoveryIntegration for UnifiIntegration {
         ctx.report_progress(40).await;
 
         let subnets = collect_subnets(ctx, host_data, &recorded);
-        let mut mapped = mapping::map_devices(&devices, site_id, &subnets);
+        let mut mapped = mapping::map_devices(&devices, &placements, site_id, &subnets);
         if let Some(config) = &config {
             apply_network_config(ctx, host_data, &devices, &mut mapped, config, &recorded);
         }
@@ -212,9 +231,8 @@ impl DiscoveryIntegration for UnifiIntegration {
         // else — a phone or a server has no LLDP, and its DHCP hostname is frequently all there
         // is — so a client the sweep already found gets a better label, and one the sweep could
         // not reach becomes a host the controller is the only witness for.
-        let created_clients = match handle.client.get_site::<UnifiStation>("stat/sta").await {
-            Ok(envelope) => {
-                let stations = envelope.data;
+        let created_clients = match stations {
+            Some(stations) => {
                 let clients = mapping::map_clients(&stations, site_id, &device_ips, &subnets);
                 tracing::info!(
                     ip = %ctx.ip,
@@ -224,16 +242,7 @@ impl DiscoveryIntegration for UnifiIntegration {
                 );
                 controller::create_client_hosts(ctx, clients).await
             }
-            Err(e) => {
-                // Not fatal: the device sync above is the load-bearing half, and a controller
-                // that refuses `stat/sta` should not lose the switches it did report.
-                tracing::warn!(
-                    ip = %ctx.ip,
-                    error = %e,
-                    "Could not read UniFi clients; continuing without client hosts"
-                );
-                0
-            }
+            None => 0,
         };
 
         tracing::info!(created = created_clients, "UniFi client sync complete");
@@ -525,7 +534,8 @@ fn apply_network_config(
         gateway.ip_address.base.site_id,
         (gateway.ip, management_id),
     );
-    gateway.gateway_addresses = addresses;
+    // Extended, not replaced: mapping already put the gateway's WAN address here.
+    gateway.gateway_addresses.extend(addresses);
     gateway.interfaces.extend(interfaces);
 }
 
@@ -756,6 +766,7 @@ mod tests {
                 device_at("10.20.0.2", "aa:bb:cc:00:00:01"),
                 device_at("172.31.0.5", "aa:bb:cc:00:00:02"),
             ],
+            &mapping::ClientPlacements::default(),
             Uuid::nil(),
             &placeable,
         );
