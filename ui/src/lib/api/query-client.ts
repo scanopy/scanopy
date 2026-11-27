@@ -245,6 +245,11 @@ export const queryKeys = {
 		results: (text: string, tagIds: string[]) =>
 			[...queryKeys.globalSearch.all, text, tagIds] as const
 	},
+	topologySearch: {
+		all: ['topology-search'] as const,
+		results: (scope: readonly unknown[], text: string) =>
+			[...queryKeys.topologySearch.all, ...scope, text] as const
+	},
 	config: {
 		all: ['config'] as const
 	},

@@ -304,8 +304,9 @@ pub struct EntityField {
     /// Whether one entity can hold several values: set by any `Children` or `Embedded` hop, and
     /// declared with [`EntityField::many`] for a key holding an array of ids or values.
     pub many: bool,
-    /// Matched by the topology search: a value that names or identifies the entity on the map
-    /// (a name, an address, a MAC, a port name, a vendor). The search reads only these.
+    /// Matched by free-text search (global search, list search and the topology search): a value
+    /// that names or identifies the entity. Searched where it is stored, a column, a JSON path, or
+    /// one hop to related rows matched on their own searchable columns (`storage::filter::search`).
     pub searchable: bool,
     /// Offered as a list-table column.
     pub table: bool,
@@ -447,7 +448,7 @@ impl EntityField {
         }
     }
 
-    /// Matched by the topology search.
+    /// Matched by free-text search. See the `searchable` field.
     pub const fn searchable(self) -> Self {
         EntityField {
             searchable: true,
