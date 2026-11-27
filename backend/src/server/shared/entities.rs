@@ -390,6 +390,37 @@ impl EntityDiscriminants {
         }
     }
 
+    /// The entity whose editor edits this one, for an entity with no editor of its own: an IP
+    /// address, port or binding is changed in its host's editor, so a surface that offers to edit
+    /// one offers its host instead. `None` for an entity edited in its own right.
+    pub fn edited_through(&self) -> Option<EntityDiscriminants> {
+        match self {
+            EntityDiscriminants::IPAddress
+            | EntityDiscriminants::Port
+            | EntityDiscriminants::Binding => Some(EntityDiscriminants::Host),
+            EntityDiscriminants::Interface
+            | EntityDiscriminants::Service
+            | EntityDiscriminants::Organization
+            | EntityDiscriminants::Site
+            | EntityDiscriminants::User
+            | EntityDiscriminants::Invite
+            | EntityDiscriminants::Share
+            | EntityDiscriminants::Tag
+            | EntityDiscriminants::TagGroup
+            | EntityDiscriminants::DaemonApiKey
+            | EntityDiscriminants::UserApiKey
+            | EntityDiscriminants::Daemon
+            | EntityDiscriminants::Discovery
+            | EntityDiscriminants::Credential
+            | EntityDiscriminants::Host
+            | EntityDiscriminants::Subnet
+            | EntityDiscriminants::Vlan
+            | EntityDiscriminants::Dependency
+            | EntityDiscriminants::Topology
+            | EntityDiscriminants::Snapshot => None,
+        }
+    }
+
     /// What the topology draws as this entity's glyph, and so its shape: a device is a square tile
     /// in its host's device-role colour, software a round frame around its logo, a port a one-line
     /// row. `None` keeps the entity's plain icon. One rule for every view.
@@ -516,6 +547,9 @@ impl TypeMetadataProvider for EntityDiscriminants {
                 "parent_taggable_entity".to_string(),
                 serde_json::json!(parent),
             );
+        }
+        if let Some(owner) = self.edited_through() {
+            m.insert("edited_through".to_string(), serde_json::json!(owner));
         }
         m.insert(
             "is_taggable".to_string(),

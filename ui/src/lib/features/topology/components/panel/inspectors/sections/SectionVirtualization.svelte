@@ -8,7 +8,7 @@
 	import { common_hypervisor, common_presentedBy } from '#lib/paraglide/messages.js';
 	import { containerTypes, serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 
 	/* eslint-disable @typescript-eslint/no-unused-vars -- component contract props */
 	let {
@@ -52,7 +52,7 @@
 
 	let hostContext = $derived({
 		...(virtualizerHost
-			? entityRowContext(editState, topology, entityEditor('Host', virtualizerHost, topology))
+			? entityRowContext(editState, topology, rowEntity('Host', virtualizerHost, topology))
 			: {}),
 		services: virtualizerHost
 			? topology.services.filter((s) => s.host_id === virtualizerHost.id)

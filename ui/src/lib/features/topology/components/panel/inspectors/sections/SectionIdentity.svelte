@@ -45,7 +45,7 @@
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import { getInspectorConfig } from '../view-config';
-	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 
 	/**
 	 * The selection itself: its row, then its registry fields, plus the interface relations and
@@ -126,7 +126,7 @@
 
 	let interfaceContext = $derived(
 		thisInterface
-			? entityRowContext(editState, topology, entityEditor('Interface', thisInterface, topology), {
+			? entityRowContext(editState, topology, rowEntity('Interface', thisInterface, topology), {
 					subject: true,
 					nameOnly: true
 				})
@@ -135,7 +135,7 @@
 
 	let ipAddressDisplayContext = $derived({
 		...(thisIPAddress
-			? entityRowContext(editState, topology, entityEditor('IPAddress', thisIPAddress, topology), {
+			? entityRowContext(editState, topology, rowEntity('IPAddress', thisIPAddress, topology), {
 					subject: true,
 					nameOnly: true
 				})
@@ -150,7 +150,7 @@
 	);
 	let serviceDisplayContext = $derived({
 		...(thisService
-			? entityRowContext(editState, topology, entityEditor('Service', thisService, topology), {
+			? entityRowContext(editState, topology, rowEntity('Service', thisService, topology), {
 					subject: true,
 					nameOnly: true
 				})
@@ -161,7 +161,7 @@
 
 	let hostElementContext = $derived({
 		...(thisHostElement
-			? entityRowContext(editState, topology, entityEditor('Host', thisHostElement, topology), {
+			? entityRowContext(editState, topology, rowEntity('Host', thisHostElement, topology), {
 					subject: true,
 					nameOnly: true
 				})
@@ -171,7 +171,7 @@
 
 	let hostContainerContext = $derived({
 		...(thisHostContainer
-			? entityRowContext(editState, topology, entityEditor('Host', thisHostContainer, topology), {
+			? entityRowContext(editState, topology, rowEntity('Host', thisHostContainer, topology), {
 					subject: true,
 					nameOnly: true
 				})
@@ -182,7 +182,7 @@
 
 	let subnetContext = $derived({
 		...(thisSubnet
-			? entityRowContext(editState, topology, entityEditor('Subnet', thisSubnet, topology), {
+			? entityRowContext(editState, topology, rowEntity('Subnet', thisSubnet, topology), {
 					subject: true,
 					nameOnly: true
 				})

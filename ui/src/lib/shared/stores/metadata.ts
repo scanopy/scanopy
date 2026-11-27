@@ -598,6 +598,8 @@ export const dependencyTypes = createTypeMetadataHelpers<
 >('dependency_types');
 export interface EntityTypeMetadata {
 	parent_taggable_entity?: string;
+	/** The entity whose editor edits this one, for an entity with no editor of its own. */
+	edited_through?: string;
 	is_taggable?: boolean;
 	/** Carries a status of its own, so the Status tag group never applies to it. */
 	has_status?: boolean;

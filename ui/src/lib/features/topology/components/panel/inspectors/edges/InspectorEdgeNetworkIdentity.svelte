@@ -17,7 +17,7 @@
 	import { entities, hostVirtualizations } from '#lib/shared/stores/metadata.ts';
 	import { common_interface, common_presentedBy } from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	let { edge, identitiesServiceId }: { edge: Edge; identitiesServiceId: string } = $props();
@@ -39,7 +39,7 @@
 		entity: { id: string } & Record<string, unknown>,
 		subject = false
 	) {
-		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
 	}
 
 	// The guest presenting the identity: the host of its Network Identities service.

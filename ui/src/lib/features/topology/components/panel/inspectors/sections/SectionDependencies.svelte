@@ -11,7 +11,7 @@
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
-	import { dependencyEditor, entityRowContext } from '../shared/entity-row';
+	import { dependencyRowEntity, entityRowContext } from '../shared/entity-row';
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 
@@ -30,7 +30,7 @@
 	/* eslint-enable @typescript-eslint/no-unused-vars */
 
 	function dependencyContext(dependency: Dependency) {
-		return entityRowContext(editState, topology, dependencyEditor(dependency, topology));
+		return entityRowContext(editState, topology, dependencyRowEntity(dependency, topology));
 	}
 
 	let service = $derived(

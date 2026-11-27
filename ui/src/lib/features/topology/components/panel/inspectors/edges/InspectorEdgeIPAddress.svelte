@@ -11,7 +11,7 @@
 	import { common_host, common_ipAddresses } from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	import type { components } from '#lib/api/schema';
@@ -46,7 +46,7 @@
 		entity: { id: string } & Record<string, unknown>,
 		subject = false
 	) {
-		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
 	}
 
 	let host = $derived(topology ? topology.hosts.find((h) => h.id == hostId) : null);

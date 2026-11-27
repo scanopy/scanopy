@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-	entityEditor,
+	rowEntity,
 	entityRowContext
 } from '#lib/features/topology/components/panel/inspectors/shared/entity-row.ts';
 import { getTopologyEditState } from '#lib/features/topology/state.ts';
@@ -9,7 +9,8 @@ import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 const confirmedHost = {
 	id: 'host-1',
 	source: { type: 'Manual' },
-	description: 'Stores media and nightly backups'
+	description: 'Stores media and nightly backups',
+	tags: ['tag-1']
 };
 
 const topology = {
@@ -24,11 +25,11 @@ describe('inspector entity row', () => {
 		const context = entityRowContext(
 			getTopologyEditState(topology, false, false),
 			topology,
-			entityEditor('Host', confirmedHost, topology)
+			rowEntity('Host', confirmedHost, topology)
 		);
 		expect(context.onEntityEdit).toBeTypeOf('function');
 		expect(context.entityEditDisabledReason).toBeNull();
-		expect(context.tagPickerDisabled).toBe(false);
+		expect(context.tagTarget).toMatchObject({ entityId: 'host-1', disabled: false });
 	});
 
 	// A shared link or embed shows the entity and its tags, with nothing that edits it.
@@ -36,18 +37,20 @@ describe('inspector entity row', () => {
 		const context = entityRowContext(
 			getTopologyEditState(topology, false, true),
 			topology,
-			entityEditor('Host', confirmedHost, topology)
+			rowEntity('Host', confirmedHost, topology)
 		);
 		expect(context.onEntityEdit).toBeUndefined();
-		expect(context.tagPickerDisabled).toBe(true);
-		expect(context.entityTags).toEqual(topology.entity_tags);
+		expect(context.tagTarget).toMatchObject({
+			disabled: true,
+			availableTags: topology.entity_tags
+		});
 	});
 
 	it('an unconfirmed host is resolved before it can be edited', () => {
 		const context = entityRowContext(
 			getTopologyEditState(topology, false, false),
 			topology,
-			entityEditor('Host', unconfirmedHost, topology)
+			rowEntity('Host', unconfirmedHost, topology)
 		);
 		expect(context.onEntityEdit).toBeTypeOf('function');
 		expect(context.entityEditDisabledReason).toBeTruthy();
@@ -59,7 +62,7 @@ describe('inspector entity row', () => {
 			const context = entityRowContext(
 				getTopologyEditState(topology, false, readonly),
 				topology,
-				entityEditor('Host', confirmedHost, topology)
+				rowEntity('Host', confirmedHost, topology)
 			);
 			expect(context.entityDescription).toBe(confirmedHost.description);
 		}
@@ -68,19 +71,26 @@ describe('inspector entity row', () => {
 	// The section heading carries the glyph of the one entity it is about.
 	it('hides the icon only on the row a section is about', () => {
 		const editState = getTopologyEditState(topology, false, false);
-		const editor = entityEditor('Host', confirmedHost, topology);
+		const editor = rowEntity('Host', confirmedHost, topology);
 		expect(entityRowContext(editState, topology, editor, { subject: true }).hideIcon).toBe(true);
 		expect(entityRowContext(editState, topology, editor).hideIcon).toBe(false);
 	});
 
-	// An address is edited in its host's editor, from the host's own row.
-	it('offers no editor on an IP address', () => {
-		const address = { id: 'ip-1', host_id: confirmedHost.id };
-		const context = entityRowContext(
-			getTopologyEditState(topology, false, false),
+	// Which entities carry tags and which are edited through another come from the entity metadata,
+	// not from the row: a dependency is taggable, an address is neither tagged nor edited on its own.
+	it('reads taggability and editability from the entity metadata', () => {
+		const editState = getTopologyEditState(topology, false, false);
+		const dependency = { id: 'dep-1', tags: [] };
+		const address = { id: 'ip-1', host_id: confirmedHost.id, tags: [] };
+		expect(
+			entityRowContext(editState, topology, rowEntity('Dependency', dependency, topology)).tagTarget
+		).not.toBeNull();
+		const addressRow = entityRowContext(
+			editState,
 			topology,
-			entityEditor('IPAddress', address, topology)
+			rowEntity('IPAddress', address, topology)
 		);
-		expect(context.onEntityEdit).toBeUndefined();
+		expect(addressRow.tagTarget).toBeNull();
+		expect(addressRow.onEntityEdit).toBeUndefined();
 	});
 });

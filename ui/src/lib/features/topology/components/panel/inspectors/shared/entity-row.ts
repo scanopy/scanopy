@@ -1,10 +1,11 @@
 import type { EntityDiscriminants } from '#lib/api/entities.ts';
 import type { Dependency } from '#lib/features/dependencies/types/base.ts';
-import type { Tag } from '#lib/features/tags/types/base.ts';
+import { tagTarget, type TagTarget } from '#lib/features/tags/tag-target.ts';
 import type { TopologyEditState } from '#lib/features/topology/state.ts';
 import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 import { editDependencyOnMap } from '#lib/features/topology/dependency-edit.ts';
 import { navigateToEntity } from '#lib/shared/stores/modal-registry.ts';
+import { entities } from '#lib/shared/stores/metadata.ts';
 import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confirmation.ts';
 import { hosts_resolveFirst } from '#lib/paraglide/messages.js';
 
@@ -14,9 +15,7 @@ import { hosts_resolveFirst } from '#lib/paraglide/messages.js';
  * the assigned tags as plain chips and no pencil.
  */
 export interface EntityRowContext {
-	showEntityTagPicker: boolean;
-	tagPickerDisabled: boolean;
-	entityTags?: Tag[];
+	tagTarget: TagTarget | null;
 	onEntityEdit?: () => void;
 	entityEditDisabledReason?: string | null;
 	/** The entity's own description, shown as text. It is edited in the entity's editor. */
@@ -28,35 +27,37 @@ export interface EntityRowContext {
 	compact: true;
 }
 
-/** How a row's pencil opens its entity's editor, and the description that editor holds. */
-export interface EntityEditor {
-	open: () => void;
+/** The entity a row stands for: its type and record, and how its pencil opens its editor. */
+export interface RowEntity {
+	entityType: EntityDiscriminants;
+	entity: { id: string } & Record<string, unknown>;
+	/** Absent for an entity edited only through another, per the entity metadata. */
+	open?: () => void;
 	disabledReason: string | null;
-	description: string | null;
 }
 
-/** Types with nothing to edit on their own: an IP address is edited through its host, whose row
- *  carries the pencil. */
-const EDITED_THROUGH_HOST: ReadonlySet<EntityDiscriminants> = new Set(['IPAddress']);
-
 /**
- * The entity's editor, as `navigateToEntity` opens it from anywhere else: its own modal, or its
- * host's for an interface or binding. An unconfirmed host is resolved before it is edited. None
- * for an entity edited only through its host.
+ * The row's entity, its pencil opening the editor `navigateToEntity` opens from anywhere else: its
+ * own modal, or its host's for an interface. An entity the metadata says is edited through another
+ * (`edited_through`, as an IP address is through its host) gets no pencil: its owner's row has one.
+ * An unconfirmed host is resolved before it is edited.
  */
-export function entityEditor(
+export function rowEntity(
 	entityType: EntityDiscriminants,
 	entity: { id: string } & Record<string, unknown>,
 	topology: RenderableTopology | null | undefined
-): EntityEditor | undefined {
-	if (EDITED_THROUGH_HOST.has(entityType)) return undefined;
+): RowEntity {
+	const editedThrough = entities.getMetadata(entityType)?.edited_through;
 	// A sub-entity opens in its host's editor, which needs the host itself when the Hosts tab's
 	// current page doesn't hold it.
 	const hostId = entityType !== 'Host' ? (entity.host_id as string | undefined) : undefined;
 	const parentData = hostId ? topology?.hosts.find((h) => h.id === hostId) : undefined;
 	return {
-		open: () => navigateToEntity(entityType, entity.id, entity, { parentData }),
-		description: (entity.description as string | null | undefined) ?? null,
+		entityType,
+		entity,
+		open: editedThrough
+			? undefined
+			: () => navigateToEntity(entityType, entity.id, entity, { parentData }),
 		disabledReason:
 			entityType === 'Host' && isUnconfirmed(entity as unknown as ConfirmationSubject)
 				? hosts_resolveFirst()
@@ -65,15 +66,16 @@ export function entityEditor(
 }
 
 /** A dependency has no editor modal: it is edited on the map, with its members selected. */
-export function dependencyEditor(
+export function dependencyRowEntity(
 	dependency: Dependency,
 	topology: RenderableTopology | null | undefined
-): EntityEditor {
+): RowEntity {
 	return {
+		entityType: 'Dependency',
+		entity: dependency as unknown as RowEntity['entity'],
 		open: () => {
 			if (topology) editDependencyOnMap(dependency, topology);
 		},
-		description: dependency.description ?? null,
 		disabledReason: null
 	};
 }
@@ -81,7 +83,7 @@ export function dependencyEditor(
 export function entityRowContext(
 	editState: TopologyEditState,
 	topology: RenderableTopology | null | undefined,
-	editor?: EntityEditor,
+	row?: RowEntity,
 	opts: {
 		/** The row is the one entity its section is about, so the heading carries its glyph. */
 		subject?: boolean;
@@ -91,13 +93,16 @@ export function entityRowContext(
 ): EntityRowContext {
 	const editable = editState.isEditable && !editState.isReadonly;
 	return {
-		showEntityTagPicker: true,
-		tagPickerDisabled: !editable,
-		// A read-only view has no tag cache to resolve ids from, so it reads the topology's own.
-		entityTags: editState.isReadonly ? (topology?.entity_tags ?? []) : undefined,
-		onEntityEdit: editable && editor ? editor.open : undefined,
-		entityEditDisabledReason: editable && editor ? editor.disabledReason : null,
-		entityDescription: editor?.description ?? null,
+		tagTarget: row
+			? tagTarget(row.entityType, row.entity, {
+					disabled: !editable,
+					// A read-only view has no tag cache to resolve ids from, so it reads the topology's own.
+					availableTags: editState.isReadonly ? (topology?.entity_tags ?? []) : undefined
+				})
+			: null,
+		onEntityEdit: editable ? row?.open : undefined,
+		entityEditDisabledReason: editable && row?.open ? row.disabledReason : null,
+		entityDescription: (row?.entity.description as string | null | undefined) ?? null,
 		hideIcon: !!opts.subject,
 		hideSubtitle: !!opts.nameOnly,
 		compact: true

@@ -4,9 +4,8 @@
 	export type SubnetTagRole = 'subnetType';
 
 	export interface SubnetDisplayContext extends DisplayTagContext<SubnetTagRole> {
-		showEntityTagPicker?: boolean;
-		tagPickerDisabled?: boolean;
-		entityTags?: import('#lib/features/tags/types/base.ts').Tag[];
+		/** The entity's tags, when its type is taggable (see `tagTarget`). */
+		tagTarget?: import('#lib/features/tags/tag-target.ts').TagTarget | null;
 		/** The entity's own description, shown as text under its row. */
 		entityDescription?: string | null;
 	}
@@ -30,15 +29,7 @@
 				}
 			];
 		},
-		getTagPickerProps: (subnet: Subnet, context: SubnetDisplayContext) => {
-			if (!context.showEntityTagPicker) return null;
-			return {
-				selectedTagIds: subnet.tags,
-				entityId: subnet.id,
-				entityType: 'Subnet' as const,
-				availableTags: context.entityTags
-			};
-		},
+
 		getCategory: () => null
 	};
 </script>

@@ -21,7 +21,7 @@
 	} from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { dependencyEditor, entityEditor, entityRowContext } from '../shared/entity-row';
+	import { dependencyRowEntity, rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { Service } from '#lib/features/services/types/base.ts';
 	import { createColorHelper } from '#lib/shared/utils/styling.ts';
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
@@ -147,7 +147,7 @@
 
 	// A member row edits its service: a binding belongs to the service it is listed under.
 	function serviceRowContext(service: Service) {
-		return entityRowContext(editState, topology, entityEditor('Service', service, topology));
+		return entityRowContext(editState, topology, rowEntity('Service', service, topology));
 	}
 	function bindingRowContext(service: Service) {
 		return { ...bindingContext, ...serviceRowContext(service) };
@@ -155,7 +155,9 @@
 
 	let groupContext = $derived(
 		group
-			? entityRowContext(editState, topology, dependencyEditor(group, topology), { subject: true })
+			? entityRowContext(editState, topology, dependencyRowEntity(group, topology), {
+					subject: true
+				})
 			: {}
 	);
 
