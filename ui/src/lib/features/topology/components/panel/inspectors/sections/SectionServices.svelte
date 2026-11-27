@@ -75,7 +75,7 @@
 	>
 		<div class="space-y-3">
 			{#if sections.own.length > 0}
-				<div class="divide-border divide-y">
+				<div class="divide-y divide-(--color-border)">
 					{#each sections.own as service (service.id)}
 						<div class="py-1.5">
 							<EntityDisplayWrapper

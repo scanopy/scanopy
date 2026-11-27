@@ -73,7 +73,7 @@
 <InspectorSection id="ElementSummary" section="ElementSummary">
 	<div class="space-y-1 text-sm">
 		{#if elementConfig.collective_noun}
-			<div class="border-border mb-1 flex justify-between border-b pb-1 font-medium">
+			<div class="mb-1 flex justify-between border-b border-(--color-border) pb-1 font-medium">
 				<span class="text-secondary">{titleCase(elementConfig.collective_noun)}s</span>
 				<span class="text-primary">{total}</span>
 			</div>

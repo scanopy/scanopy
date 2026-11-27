@@ -2,7 +2,7 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
-	import { Pencil, Tag as TagIcon } from '@lucide/svelte';
+	import { Pencil, TagPlus } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
@@ -213,7 +213,7 @@
 						tagPickerOpen = true;
 					}}
 				>
-					<TagIcon class="h-3.5 w-3.5" />
+					<TagPlus class="h-3.5 w-3.5" />
 				</button>
 			{/if}
 			{#if onEntityEdit}

@@ -85,7 +85,7 @@
 		description={null}
 		count={(sourceInterface ? 1 : 0) + (targetInterface ? 1 : 0)}
 	>
-		<div class="divide-border divide-y">
+		<div class="divide-y divide-(--color-border)">
 			{#if sourceInterface}
 				<div class="py-1.5">
 					<EntityDisplayWrapper

@@ -90,7 +90,7 @@
 					title={common_outbound()}
 					count={outboundDeps.length}
 				>
-					<div class="divide-border divide-y">
+					<div class="divide-y divide-(--color-border)">
 						{#each outboundDeps as dep (dep.id)}
 							<div class="py-1.5">
 								<EntityDisplayWrapper
@@ -109,7 +109,7 @@
 					title={common_inbound()}
 					count={inboundDeps.length}
 				>
-					<div class="divide-border divide-y">
+					<div class="divide-y divide-(--color-border)">
 						{#each inboundDeps as dep (dep.id)}
 							<div class="py-1.5">
 								<EntityDisplayWrapper

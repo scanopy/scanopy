@@ -91,7 +91,7 @@
 	{#if !collapsed}
 		<!-- A guide line from under the chevron holds the body, so the heading owns all of it. The
 		     body starts in line with the title. -->
-		<div class="border-border mt-1 ml-[7px] border-l pt-0.5 pl-[14px]">
+		<div class="mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]">
 			{#if resolvedDescription}
 				<p class="mb-2 text-xs text-tertiary">{resolvedDescription}</p>
 			{/if}
