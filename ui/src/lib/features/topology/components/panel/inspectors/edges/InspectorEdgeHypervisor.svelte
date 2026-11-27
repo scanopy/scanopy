@@ -107,7 +107,7 @@
 		{#if managedVms.length === 0}
 			<p class="text-sm text-secondary">{hosts_virtualization_noVmsYet()}</p>
 		{:else}
-			<div class="divide-y divide-(--color-border)">
+			<div class="striped-rows">
 				{#each managedVms as vmHost (vmHost.id)}
 					<div class="py-1.5">
 						<EntityDisplayWrapper

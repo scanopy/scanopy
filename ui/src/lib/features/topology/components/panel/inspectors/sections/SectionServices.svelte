@@ -75,7 +75,7 @@
 	>
 		<div class="space-y-3">
 			{#if sections.own.length > 0}
-				<div class="divide-y divide-(--color-border)">
+				<div class="striped-rows">
 					{#each sections.own as service (service.id)}
 						<div class="py-1.5">
 							<EntityDisplayWrapper
@@ -96,15 +96,17 @@
 					description={definition ? serviceDefinitions.getDescription(definition) : null}
 					count={group.services.length + group.hosts.length}
 				>
-					{#each group.services as service (service.id)}
-						<div class="py-1.5">
-							<EntityDisplayWrapper
-								context={serviceContext(service)}
-								item={service}
-								displayComponent={ServiceDisplay}
-							/>
-						</div>
-					{/each}
+					<div class="striped-rows">
+						{#each group.services as service (service.id)}
+							<div class="py-1.5">
+								<EntityDisplayWrapper
+									context={serviceContext(service)}
+									item={service}
+									displayComponent={ServiceDisplay}
+								/>
+							</div>
+						{/each}
+					</div>
 					{#each group.hosts as member (member.host.id)}
 						<div class="py-1.5">
 							<EntityDisplayWrapper
@@ -114,7 +116,7 @@
 							/>
 						</div>
 						{#if member.services.length > 0}
-							<div class="ml-4 space-y-1">
+							<div class="ml-4 striped-rows">
 								{#each member.services as service (service.id)}
 									<div class="py-1.5">
 										<EntityDisplayWrapper

@@ -547,6 +547,17 @@
 	border: 1px solid var(--color-glass-border);
 }
 
+/* A list read row by row: every other row shaded, in place of a line between rows. */
+@utility striped-rows {
+	& > * {
+		border-radius: 0.375rem;
+		padding-inline: 0.5rem;
+	}
+	& > *:nth-child(even) {
+		background-color: var(--color-bg-surface-hover);
+	}
+}
+
 @layer utilities {
 	@reference "tailwindcss";
 }

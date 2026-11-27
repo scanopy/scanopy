@@ -49,13 +49,15 @@
 		children?: Snippet;
 	} = $props();
 
-	/** Fields each entity's Identity card already draws. */
+	/** Fields the selection's row already draws: its name, and nothing else. Every other field is a
+	 *  row here, so the name and the fields each keep one style. An interface's address is drawn by
+	 *  its relation rows. */
 	const DRAWN_BY_CARD: Partial<Record<Entity, ReadonlySet<string>>> = {
 		Host: new Set(['name']),
 		Service: new Set(['name']),
-		Interface: new Set(['display_name', 'mac_address', 'oper_status', 'ip_address_id']),
-		IPAddress: new Set(['ip_address', 'mac_address']),
-		Subnet: new Set(['name', 'cidr'])
+		Interface: new Set(['display_name', 'ip_address_id']),
+		IPAddress: new Set(['ip_address']),
+		Subnet: new Set(['name'])
 	};
 
 	type Row =
@@ -141,7 +143,7 @@
 </script>
 
 {#if rows.length > 0 || children}
-	<div class="space-y-1.5">
+	<div class="striped-rows [&>*]:py-1">
 		{#each rows as row (row.field.id)}
 			<InfoRow label={row.label}>
 				<span class="inline-flex flex-wrap items-center justify-end gap-1">
