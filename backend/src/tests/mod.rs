@@ -60,6 +60,7 @@ pub mod deletion_reasons;
 pub mod demo_data_seeding;
 pub mod dependencies;
 pub mod dependency_member_events;
+pub mod discovery_container_recreate;
 pub mod discovery_finish;
 pub mod discovery_port_ownership;
 pub mod discovery_removed_children;
