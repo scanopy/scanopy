@@ -127,7 +127,8 @@
 	let interfaceContext = $derived(
 		thisInterface
 			? entityRowContext(editState, topology, entityEditor('Interface', thisInterface, topology), {
-					subject: true
+					subject: true,
+					nameOnly: true
 				})
 			: { compact: true as const }
 	);
@@ -135,7 +136,8 @@
 	let ipAddressDisplayContext = $derived({
 		...(thisIPAddress
 			? entityRowContext(editState, topology, entityEditor('IPAddress', thisIPAddress, topology), {
-					subject: true
+					subject: true,
+					nameOnly: true
 				})
 			: {}),
 		subnets: topology.subnets,
@@ -149,7 +151,8 @@
 	let serviceDisplayContext = $derived({
 		...(thisService
 			? entityRowContext(editState, topology, entityEditor('Service', thisService, topology), {
-					subject: true
+					subject: true,
+					nameOnly: true
 				})
 			: {}),
 		ipAddressId: showNetworkDetail ? (elementContext?.ipAddressId ?? null) : null,
@@ -159,7 +162,8 @@
 	let hostElementContext = $derived({
 		...(thisHostElement
 			? entityRowContext(editState, topology, entityEditor('Host', thisHostElement, topology), {
-					subject: true
+					subject: true,
+					nameOnly: true
 				})
 			: {}),
 		services: topology.services.filter((s) => thisHostElement && s.host_id === thisHostElement.id)
@@ -168,7 +172,8 @@
 	let hostContainerContext = $derived({
 		...(thisHostContainer
 			? entityRowContext(editState, topology, entityEditor('Host', thisHostContainer, topology), {
-					subject: true
+					subject: true,
+					nameOnly: true
 				})
 			: {}),
 		// The first service supplies the icon, as on every other topology host card.
@@ -178,7 +183,8 @@
 	let subnetContext = $derived({
 		...(thisSubnet
 			? entityRowContext(editState, topology, entityEditor('Subnet', thisSubnet, topology), {
-					subject: true
+					subject: true,
+					nameOnly: true
 				})
 			: {}),
 		compact: true

@@ -42,6 +42,8 @@
 	let contextFields = $derived(
 		context && typeof context === 'object' ? (context as Record<string, unknown>) : null
 	);
+	// The entity's fields are rows below it (the inspector's selection), so its name stands alone.
+	let showSubtitle = $derived(!contextFields?.hideSubtitle);
 	let showTagPicker = $derived(!!tagPickerProps && !!contextFields?.showEntityTagPicker);
 	let tagPickerDisabled = $derived(!!contextFields?.tagPickerDisabled);
 
@@ -177,7 +179,7 @@
 				</div>
 			{/if}
 		</div>
-		{#if description.length > 0}
+		{#if showSubtitle && description.length > 0}
 			<span class="mt-1 block text-xs text-tertiary">{description}</span>
 		{/if}
 		{#if entityDescription}

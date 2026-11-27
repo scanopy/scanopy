@@ -23,6 +23,8 @@ export interface EntityRowContext {
 	entityDescription: string | null;
 	/** The section's heading already shows the entity's glyph. */
 	hideIcon: boolean;
+	/** The entity's fields are rows below it, so the row shows its name alone. */
+	hideSubtitle: boolean;
 	compact: true;
 }
 
@@ -77,6 +79,8 @@ export function entityRowContext(
 	opts: {
 		/** The row is the one entity its section is about, so the heading carries its glyph. */
 		subject?: boolean;
+		/** Field rows follow the row, and carry what its subtitle would. */
+		nameOnly?: boolean;
 	} = {}
 ): EntityRowContext {
 	const editable = editState.isEditable && !editState.isReadonly;
@@ -89,6 +93,7 @@ export function entityRowContext(
 		entityEditDisabledReason: editable && editor ? editor.disabledReason : null,
 		entityDescription: editor?.description ?? null,
 		hideIcon: !!opts.subject,
+		hideSubtitle: !!opts.nameOnly,
 		compact: true
 	};
 }
