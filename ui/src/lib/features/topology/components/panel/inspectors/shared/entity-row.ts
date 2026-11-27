@@ -19,13 +19,18 @@ export interface EntityRowContext {
 	entityTags?: Tag[];
 	onEntityEdit?: () => void;
 	entityEditDisabledReason?: string | null;
+	/** The entity's own description, shown as text. It is edited in the entity's editor. */
+	entityDescription: string | null;
+	/** The section's heading already shows the entity's glyph. */
+	hideIcon: boolean;
 	compact: true;
 }
 
-/** How a row's pencil opens its entity's editor. */
+/** How a row's pencil opens its entity's editor, and the description that editor holds. */
 export interface EntityEditor {
 	open: () => void;
 	disabledReason: string | null;
+	description: string | null;
 }
 
 /**
@@ -34,10 +39,16 @@ export interface EntityEditor {
  */
 export function entityEditor(
 	entityType: EntityDiscriminants,
-	entity: { id: string } & Record<string, unknown>
+	entity: { id: string } & Record<string, unknown>,
+	topology: RenderableTopology | null | undefined
 ): EntityEditor {
+	// A sub-entity opens in its host's editor, which needs the host itself when the Hosts tab's
+	// current page doesn't hold it.
+	const hostId = entityType !== 'Host' ? (entity.host_id as string | undefined) : undefined;
+	const parentData = hostId ? topology?.hosts.find((h) => h.id === hostId) : undefined;
 	return {
-		open: () => navigateToEntity(entityType, entity.id, entity),
+		open: () => navigateToEntity(entityType, entity.id, entity, { parentData }),
+		description: (entity.description as string | null | undefined) ?? null,
 		disabledReason:
 			entityType === 'Host' && isUnconfirmed(entity as unknown as ConfirmationSubject)
 				? hosts_resolveFirst()
@@ -54,6 +65,7 @@ export function dependencyEditor(
 		open: () => {
 			if (topology) editDependencyOnMap(dependency, topology);
 		},
+		description: dependency.description ?? null,
 		disabledReason: null
 	};
 }
@@ -61,7 +73,11 @@ export function dependencyEditor(
 export function entityRowContext(
 	editState: TopologyEditState,
 	topology: RenderableTopology | null | undefined,
-	editor?: EntityEditor
+	editor?: EntityEditor,
+	opts: {
+		/** The row is the one entity its section is about, so the heading carries its glyph. */
+		subject?: boolean;
+	} = {}
 ): EntityRowContext {
 	const editable = editState.isEditable && !editState.isReadonly;
 	return {
@@ -71,6 +87,8 @@ export function entityRowContext(
 		entityTags: editState.isReadonly ? (topology?.entity_tags ?? []) : undefined,
 		onEntityEdit: editable && editor ? editor.open : undefined,
 		entityEditDisabledReason: editable && editor ? editor.disabledReason : null,
+		entityDescription: editor?.description ?? null,
+		hideIcon: !!opts.subject,
 		compact: true
 	};
 }

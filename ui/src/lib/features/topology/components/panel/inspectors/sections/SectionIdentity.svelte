@@ -34,8 +34,7 @@
 	} from '#lib/shared/stores/metadata.ts';
 	import { activeView } from '#lib/features/topology/queries.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import { useUpdateHostDescriptionMutation } from '#lib/features/hosts/queries.ts';
-	import { useSubnetsQuery, useUpdateSubnetMutation } from '#lib/features/subnets/queries.ts';
+	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import { nestingItems, subnetNesting } from '#lib/features/subnets/nesting.ts';
 	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
 	import InterfaceRelationRows from '#lib/features/hosts/components/InterfaceRelationRows.svelte';
@@ -68,8 +67,6 @@
 
 	const flow = useSvelteFlow();
 	const sitesQuery = useSitesQuery();
-	const updateHostDescriptionMutation = useUpdateHostDescriptionMutation();
-	const updateSubnetMutation = useUpdateSubnetMutation();
 
 	let isReadonly = $derived(editState.isReadonly);
 
@@ -129,13 +126,17 @@
 
 	let interfaceContext = $derived(
 		thisInterface
-			? entityRowContext(editState, topology, entityEditor('Interface', thisInterface))
+			? entityRowContext(editState, topology, entityEditor('Interface', thisInterface, topology), {
+					subject: true
+				})
 			: { compact: true as const }
 	);
 
 	let ipAddressDisplayContext = $derived({
 		...(thisIPAddress
-			? entityRowContext(editState, topology, entityEditor('IPAddress', thisIPAddress))
+			? entityRowContext(editState, topology, entityEditor('IPAddress', thisIPAddress, topology), {
+					subject: true
+				})
 			: {}),
 		subnets: topology.subnets,
 		sites: sitesQuery.data ?? [],
@@ -147,7 +148,9 @@
 	);
 	let serviceDisplayContext = $derived({
 		...(thisService
-			? entityRowContext(editState, topology, entityEditor('Service', thisService))
+			? entityRowContext(editState, topology, entityEditor('Service', thisService, topology), {
+					subject: true
+				})
 			: {}),
 		ipAddressId: showNetworkDetail ? (elementContext?.ipAddressId ?? null) : null,
 		ports: showNetworkDetail ? topology.ports : []
@@ -155,22 +158,18 @@
 
 	let hostElementContext = $derived({
 		...(thisHostElement
-			? entityRowContext(editState, topology, entityEditor('Host', thisHostElement))
+			? entityRowContext(editState, topology, entityEditor('Host', thisHostElement, topology), {
+					subject: true
+				})
 			: {}),
-		services: topology.services.filter((s) => thisHostElement && s.host_id === thisHostElement.id),
-		showEditableEntityDescription: true,
-		entityDescription: thisHostElement?.description ?? null,
-		entityDescriptionDisabled: !editState.isEditable,
-		onEntityDescriptionSave: (desc: string | null) => {
-			if (thisHostElement) {
-				updateHostDescriptionMutation.mutate({ host: thisHostElement, description: desc });
-			}
-		}
+		services: topology.services.filter((s) => thisHostElement && s.host_id === thisHostElement.id)
 	});
 
 	let hostContainerContext = $derived({
 		...(thisHostContainer
-			? entityRowContext(editState, topology, entityEditor('Host', thisHostContainer))
+			? entityRowContext(editState, topology, entityEditor('Host', thisHostContainer, topology), {
+					subject: true
+				})
 			: {}),
 		// The first service supplies the icon, as on every other topology host card.
 		services: topology.services
@@ -178,16 +177,10 @@
 
 	let subnetContext = $derived({
 		...(thisSubnet
-			? entityRowContext(editState, topology, entityEditor('Subnet', thisSubnet))
+			? entityRowContext(editState, topology, entityEditor('Subnet', thisSubnet, topology), {
+					subject: true
+				})
 			: {}),
-		showEditableEntityDescription: true,
-		entityDescription: thisSubnet?.description ?? null,
-		entityDescriptionDisabled: !editState.isEditable,
-		onEntityDescriptionSave: (desc: string | null) => {
-			if (thisSubnet) {
-				updateSubnetMutation.mutate({ ...thisSubnet, description: desc });
-			}
-		},
 		compact: true
 	});
 

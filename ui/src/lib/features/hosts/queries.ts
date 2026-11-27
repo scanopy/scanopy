@@ -618,38 +618,6 @@ export function useUpdateHostMutation() {
 }
 
 /**
- * Mutation hook for updating only a host's description.
- * Omits tags from the request body to avoid set_tags() conflicts.
- */
-export function useUpdateHostDescriptionMutation() {
-	const queryClient = useQueryClient();
-
-	return createMutation(() => ({
-		mutationFn: async (data: { host: Host; description: string | null }) => {
-			return unwrapData(
-				await apiClient.PUT('/api/v1/hosts/{id}', {
-					params: { path: { id: data.host.id } },
-					body: {
-						id: data.host.id,
-						name: data.host.name,
-						hostname: data.host.hostname ?? null,
-						description: data.description,
-						virtualization_metadata: data.host.virtualization_metadata,
-						virtualization_service_id: data.host.virtualization_service_id,
-						virtualization_interface_id: data.host.virtualization_interface_id,
-						expected_updated_at: data.host.updated_at,
-						tags: data.host.tags ?? []
-					}
-				})
-			);
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.hosts.lists() });
-		}
-	}));
-}
-
-/**
  * Confirm or dismiss an unconfirmed host: one a neighbour advertised or a switch learned the MAC
  * of. Confirming makes it a host a person vouches for; dismissing sets it aside so lists, the map
  * and scan warnings leave it out and later scans don't create it again.

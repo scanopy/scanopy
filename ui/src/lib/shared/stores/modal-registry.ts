@@ -180,6 +180,9 @@ export function navigateToEntity(
 	opts?: {
 		/** The global search this was opened from, so the back button reopens the palette on it. */
 		returnSearch?: GlobalSearchState;
+		/** For a sub-entity, its parent: the parent's editor opens on it even when the parent's tab
+		 *  hasn't loaded it (a host off the Hosts tab's current page). */
+		parentData?: Record<string, unknown>;
 	}
 ): void {
 	const typeConfig = entityUIConfig[entityType];
@@ -218,7 +221,8 @@ export function navigateToEntity(
 				tab: config.modalTab,
 				subEntityId: entityId,
 				returnUrl,
-				returnTitle
+				returnTitle,
+				entityData: opts?.parentData
 			});
 		}
 	} else {

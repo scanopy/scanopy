@@ -39,8 +39,12 @@
 	// Unified edit state
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	let containerizingService = $derived(
@@ -99,7 +103,7 @@
 						topology?.services.filter((s) =>
 							containerizingHost ? s.host_id == containerizingHost.id : false
 						) ?? [],
-					...row('Host', containerizingHost)
+					...row('Host', containerizingHost, true)
 				}}
 				item={containerizingHost}
 				displayComponent={HostDisplay}
@@ -136,9 +140,9 @@
 			description={null}
 			count={containerHosts.length}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each containerHosts as host (host.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id == host.id) ?? [],
@@ -163,9 +167,9 @@
 			description={null}
 			count={containerizedServices.length}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each containerizedServices as service (service.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								ipAddressId: null,
@@ -192,9 +196,9 @@
 			description={null}
 			count={allBridgeSubnets.length}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each allBridgeSubnets as subnet (subnet.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{ ...row('Subnet', subnet) }}
 							item={subnet}

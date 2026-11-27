@@ -8,7 +8,7 @@
 
 	/**
 	 * One section of the inspector: a collapsible heading that names what the section holds, with
-	 * a one-line description of why it is there, then the body.
+	 * a one-line description of why it is there, then the body, both inside the heading's guide line.
 	 *
 	 * `section` reads the heading from the backend's `InspectorSection` metadata. Pass `title`,
 	 * `icon`, `iconClass` or `description` to override it (a dynamic title such as "Services Bound
@@ -89,11 +89,13 @@
 		{/if}
 	</div>
 	{#if !collapsed}
-		{#if resolvedDescription}
-			<p class="mt-0.5 mb-2 pl-[22px] text-xs text-tertiary">{resolvedDescription}</p>
-		{:else}
-			<div class="mb-2"></div>
-		{/if}
-		{@render children()}
+		<!-- A guide line from under the chevron holds the body, so the heading owns all of it. The
+		     body starts in line with the title. -->
+		<div class="border-border mt-1 ml-[7px] border-l pt-0.5 pl-[14px]">
+			{#if resolvedDescription}
+				<p class="mb-2 text-xs text-tertiary">{resolvedDescription}</p>
+			{/if}
+			{@render children()}
+		</div>
 	{/if}
 </section>

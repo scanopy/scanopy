@@ -211,8 +211,12 @@
 		};
 	}
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 </script>
 
@@ -238,7 +242,7 @@
 				{#if isDependencyEdge(edgeType)}
 					{@const uniqueDeps = dependencyEdgeGroups.get(edgeType) ?? []}
 					{#each uniqueDeps as dep (dep.id)}
-						<div class="card-static card">
+						<div class="py-1.5">
 							<EntityDisplayWrapper
 								item={dep}
 								context={entityRowContext(editState, topology, dependencyEditor(dep, topology))}
@@ -249,7 +253,7 @@
 							{#each dep.members.service_ids as serviceId (serviceId)}
 								{@const service = topology?.services.find((s) => s.id === serviceId)}
 								{#if service}
-									<div class="card-static card ml-3">
+									<div class="ml-3 py-1.5">
 										<EntityDisplayWrapper
 											context={row('Service', service)}
 											item={service}
@@ -264,7 +268,7 @@
 									s.bindings.some((b) => b.id === bindingId)
 								)}
 								{#if bindingService}
-									<div class="card-static card ml-3">
+									<div class="ml-3 py-1.5">
 										<EntityDisplayWrapper
 											context={row('Service', bindingService)}
 											item={bindingService}
@@ -275,7 +279,7 @@
 							{/each}
 						{/if}
 					{:else}
-						<div class="card-static card">
+						<div class="py-1.5">
 							<div class="px-2 py-1">
 								<span class="text-sm text-secondary">{typeName}</span>
 							</div>
@@ -287,7 +291,7 @@
 							<span class="mb-1 block text-xs font-medium text-tertiary"
 								>{topology_containerService()}</span
 							>
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									item={svcVirtData.containerizer}
 									context={{
@@ -304,7 +308,7 @@
 								{common_containerizedServices()} ({svcVirtData.containerized.length})
 							</span>
 							{#each svcVirtData.containerized as service (service.id)}
-								<div class="card-static card">
+								<div class="py-1.5">
 									<EntityDisplayWrapper
 										item={service}
 										context={{
@@ -322,7 +326,7 @@
 								{hosts_virtualization_containerHosts()} ({svcVirtData.containerHosts.length})
 							</span>
 							{#each svcVirtData.containerHosts as host (host.id)}
-								<div class="card-static card">
+								<div class="py-1.5">
 									<EntityDisplayWrapper
 										item={host}
 										context={hostContext(host)}
@@ -333,7 +337,7 @@
 						{/if}
 					{:else}
 						{#each svcVirtData.hosts as { host, containerCount, runtimes } (host.id)}
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									item={host}
 									context={{
@@ -359,7 +363,7 @@
 							<span class="mb-1 block text-xs font-medium text-tertiary"
 								>{common_presentedBy()}</span
 							>
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									item={group.guest}
 									context={hostContext(group.guest)}
@@ -371,7 +375,7 @@
 							{hostVirtualizations.getName('NetworkIdentity')} ({group.identities.length})
 						</span>
 						{#each group.identities as host (host.id)}
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									item={host}
 									context={hostContext(host, ['guest'])}
@@ -382,7 +386,7 @@
 					{/each}
 				{:else}
 					{#each typeEdges as edge (edge.id)}
-						<div class="card-static card">
+						<div class="py-1.5">
 							{#if displayComponent}
 								<EntityDisplayWrapper
 									item={edge}

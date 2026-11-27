@@ -31,8 +31,12 @@
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	let container = $derived(topology ? topology.services.find((s) => s.id == serviceId) : null);
@@ -91,9 +95,9 @@
 			description={null}
 			count={bridgeSubnets.length}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each bridgeSubnets as subnet (subnet.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{ ...row('Subnet', subnet) }}
 							item={subnet}

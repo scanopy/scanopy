@@ -141,7 +141,7 @@
 </script>
 
 {#if rows.length > 0 || children}
-	<div class="card-static card space-y-1.5">
+	<div class="space-y-1.5">
 		{#each rows as row (row.field.id)}
 			<InfoRow label={row.label}>
 				<span class="inline-flex flex-wrap items-center justify-end gap-1">

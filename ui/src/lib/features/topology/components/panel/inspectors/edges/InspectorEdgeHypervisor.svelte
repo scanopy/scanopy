@@ -33,8 +33,12 @@
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	let hypervisorService = $derived(
@@ -84,7 +88,7 @@
 						topology?.services.filter((s) =>
 							hypervisorHost ? s.host_id == hypervisorHost.id : false
 						) ?? [],
-					...row('Host', hypervisorHost)
+					...row('Host', hypervisorHost, true)
 				}}
 				item={hypervisorHost}
 				displayComponent={HostDisplay}
@@ -103,9 +107,9 @@
 		{#if managedVms.length === 0}
 			<p class="text-sm text-secondary">{hosts_virtualization_noVmsYet()}</p>
 		{:else}
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each managedVms as vmHost (vmHost.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id == vmHost.id) ?? [],

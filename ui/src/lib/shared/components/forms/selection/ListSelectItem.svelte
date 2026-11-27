@@ -2,12 +2,11 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
-	import { Pencil } from '@lucide/svelte';
+	import { Pencil, Tag as TagIcon } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import { common_edit } from '#lib/paraglide/messages.js';
+	import { common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
-	import InlineDescription from '#lib/features/topology/components/panel/inspectors/InlineDescription.svelte';
 	import type { EntityDisplayComponent } from './types';
 	import { displayTags, fitTags, HIDDEN_TAGS_CHIP_WIDTH } from './display-tags';
 	import DisplayTag from './DisplayTag.svelte';
@@ -46,18 +45,18 @@
 	let showTagPicker = $derived(!!tagPickerProps && !!contextFields?.showEntityTagPicker);
 	let tagPickerDisabled = $derived(!!contextFields?.tagPickerDisabled);
 
-	let showEditableDescription = $derived(!!contextFields?.showEditableEntityDescription);
-	let descriptionValue = $derived(
-		showEditableDescription ? ((contextFields?.entityDescription as string | null) ?? null) : null
+	// The tag button beside the pencil opens the picker on the chips line under the label.
+	let tagPickerOpen = $state(false);
+	let showTagChips = $derived(
+		showTagPicker &&
+			!!tagPickerProps &&
+			(tagPickerProps.selectedTagIds.length > 0 || (tagPickerOpen && !tagPickerDisabled))
 	);
-	let descriptionDisabled = $derived(
-		showEditableDescription ? !!contextFields?.entityDescriptionDisabled : true
-	);
-	let descriptionOnSave = $derived(
-		showEditableDescription
-			? (contextFields?.onEntityDescriptionSave as ((value: string | null) => void) | undefined)
-			: undefined
-	);
+
+	// The entity's own description, written by a user: shown as text, and edited in its editor.
+	let entityDescription = $derived((contextFields?.entityDescription as string | null) ?? null);
+	// The section heading already carries the entity's glyph.
+	let showIcon = $derived(!!icon && !contextFields?.hideIcon);
 
 	// Opens the entity's editor. Set only where the entity may be edited, so a read-only view has none.
 	let onEntityEdit = $derived(contextFields?.onEntityEdit as (() => void) | undefined);
@@ -138,9 +137,9 @@
 	let hiddenTags = $derived(tags.slice(visibleTagCount));
 </script>
 
-<div class="flex min-w-0 items-center gap-3" class:list-select-item-container={showTagPicker}>
+<div class="flex min-w-0 items-center gap-3">
 	<!-- Icon -->
-	{#if icon}
+	{#if showIcon && icon}
 		{@const Icon = icon}
 		<div class="flex h-7 w-7 shrink-0 items-center justify-center">
 			<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
@@ -181,52 +180,60 @@
 		{#if description.length > 0}
 			<span class="mt-1 block text-xs text-tertiary">{description}</span>
 		{/if}
-		{#if showEditableDescription && descriptionOnSave}
-			<div class="mt-2 border-t border-gray-700/50 pt-2">
-				<InlineDescription
-					value={descriptionValue}
-					editable={!descriptionDisabled}
-					onSave={descriptionOnSave}
+		{#if entityDescription}
+			<p class="mt-1 text-xs whitespace-pre-line text-secondary">{entityDescription}</p>
+		{/if}
+		{#if showTagChips && tagPickerProps}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="mt-1.5" onclick={(e) => e.stopPropagation()}>
+				<TagPickerInline
+					bind:open={tagPickerOpen}
+					hideAddButton
+					selectedTagIds={tagPickerProps.selectedTagIds}
+					entityId={tagPickerProps.entityId}
+					entityType={tagPickerProps.entityType}
+					disabled={tagPickerDisabled}
+					availableTags={tagPickerProps.availableTags}
+					allowCreate={tagPickerProps.allowCreate ?? true}
 				/>
 			</div>
 		{/if}
 	</div>
 
-	{#if onEntityEdit}
-		<!-- A disabled button gets no hover, so the reason sits on a wrapper. -->
-		<span
-			class="entity-edit-button shrink-0 self-start"
-			use:tooltip
-			data-tooltip={entityEditDisabledReason}
-		>
-			<button
-				type="button"
-				class="btn-icon p-1"
-				disabled={!!entityEditDisabledReason}
-				title={entityEditDisabledReason ? undefined : common_edit()}
-				aria-label={common_edit()}
-				onclick={(e) => {
-					e.stopPropagation();
-					onEntityEdit?.();
-				}}
-			>
-				<Pencil class="h-3.5 w-3.5" />
-			</button>
-		</span>
-	{/if}
-
-	<!-- Tag picker as direct child for container query positioning -->
-	{#if showTagPicker && tagPickerProps && (!tagPickerDisabled || tagPickerProps.selectedTagIds.length > 0)}
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="tag-picker-section flex items-start gap-1.5" onclick={(e) => e.stopPropagation()}>
-			<TagPickerInline
-				selectedTagIds={tagPickerProps.selectedTagIds}
-				entityId={tagPickerProps.entityId}
-				entityType={tagPickerProps.entityType}
-				disabled={tagPickerDisabled}
-				availableTags={tagPickerProps.availableTags}
-				allowCreate={tagPickerProps.allowCreate ?? true}
-			/>
+	{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit}
+		<div class="flex shrink-0 items-center gap-0.5 self-start">
+			{#if showTagPicker && !tagPickerDisabled}
+				<button
+					type="button"
+					class="btn-icon p-1"
+					title={tags_addTag()}
+					aria-label={tags_addTag()}
+					onclick={(e) => {
+						e.stopPropagation();
+						tagPickerOpen = true;
+					}}
+				>
+					<TagIcon class="h-3.5 w-3.5" />
+				</button>
+			{/if}
+			{#if onEntityEdit}
+				<!-- A disabled button gets no hover, so the reason sits on a wrapper. -->
+				<span use:tooltip data-tooltip={entityEditDisabledReason}>
+					<button
+						type="button"
+						class="btn-icon p-1"
+						disabled={!!entityEditDisabledReason}
+						title={entityEditDisabledReason ? undefined : common_edit()}
+						aria-label={common_edit()}
+						onclick={(e) => {
+							e.stopPropagation();
+							onEntityEdit?.();
+						}}
+					>
+						<Pencil class="h-3.5 w-3.5" />
+					</button>
+				</span>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -249,35 +256,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.list-select-item-container {
-		container-type: inline-size;
-		flex-wrap: wrap;
-	}
-
-	/* Default (narrow): tag picker takes full width below */
-	.list-select-item-container :global(.tag-picker-section) {
-		width: 100%;
-		border-top: 1px solid rgb(55 65 81 / 0.5);
-		padding-top: 0.5rem;
-		margin-top: 0.25rem;
-	}
-
-	/* Wide: tag picker sits inline at the end */
-	@container (min-width: 500px) {
-		.list-select-item-container :global(.tag-picker-section) {
-			width: auto;
-			border-top: none;
-			padding-top: 0;
-			margin-top: 0;
-			margin-left: auto;
-			flex-shrink: 0;
-		}
-
-		/* The pencil ends the row, after the inline tags. */
-		.list-select-item-container :global(.entity-edit-button) {
-			order: 1;
-		}
-	}
-</style>
