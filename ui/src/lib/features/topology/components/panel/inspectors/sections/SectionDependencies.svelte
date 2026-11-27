@@ -11,18 +11,27 @@
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
+	import { dependencyEditor, entityRowContext } from '../shared/entity-row';
+	import type { TopologyEditState } from '#lib/features/topology/state.ts';
+	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 
 	/* eslint-disable @typescript-eslint/no-unused-vars -- component contract props */
 	let {
 		node,
 		topology,
+		editState,
 		elementContext
 	}: {
 		node: Node;
 		topology: RenderableTopology;
+		editState: TopologyEditState;
 		elementContext?: ElementRenderContext;
 	} = $props();
 	/* eslint-enable @typescript-eslint/no-unused-vars */
+
+	function dependencyContext(dependency: Dependency) {
+		return entityRowContext(editState, topology, dependencyEditor(dependency, topology));
+	}
 
 	let service = $derived(
 		elementContext?.elementType === 'Service' && elementContext.services.length > 0
@@ -86,7 +95,7 @@
 							<div class="card-static card">
 								<EntityDisplayWrapper
 									item={dep}
-									context={{ compact: true }}
+									context={dependencyContext(dep)}
 									displayComponent={DependencyDisplay}
 								/>
 							</div>
@@ -105,7 +114,7 @@
 							<div class="card-static card">
 								<EntityDisplayWrapper
 									item={dep}
-									context={{ compact: true }}
+									context={dependencyContext(dep)}
 									displayComponent={DependencyDisplay}
 								/>
 							</div>

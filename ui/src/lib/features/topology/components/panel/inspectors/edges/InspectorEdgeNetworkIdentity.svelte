@@ -17,6 +17,8 @@
 	import { entities, hostVirtualizations } from '#lib/shared/stores/metadata.ts';
 	import { common_interface, common_presentedBy } from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	let { edge, identitiesServiceId }: { edge: Edge; identitiesServiceId: string } = $props();
 
@@ -31,6 +33,10 @@
 	);
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
+	}
 
 	// The guest presenting the identity: the host of its Network Identities service.
 	let identitiesService = $derived(
@@ -56,10 +62,7 @@
 	function hostContext(host: Host, hideTags: HostTagRole[] = []): HostDisplayContext {
 		return {
 			services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
-			showEntityTagPicker: true,
-			tagPickerDisabled: !editState.isEditable,
-			entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-			compact: true,
+			...row('Host', host),
 			hideTags
 		};
 	}
@@ -74,13 +77,11 @@
 			iconClass={entities.getColorHelper('Host').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={hostContext(guestHost)}
-					item={guestHost}
-					displayComponent={HostDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={hostContext(guestHost)}
+				item={guestHost}
+				displayComponent={HostDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 
@@ -115,13 +116,11 @@
 			iconClass={entities.getColorHelper('Interface').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{ compact: true }}
-					item={identityInterface}
-					displayComponent={InterfaceDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{ ...row('Interface', identityInterface) }}
+				item={identityInterface}
+				displayComponent={InterfaceDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 </div>

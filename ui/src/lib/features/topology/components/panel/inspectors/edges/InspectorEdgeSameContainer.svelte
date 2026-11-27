@@ -14,6 +14,8 @@
 		topology_containerBridgeSubnets
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	let { serviceId }: { serviceId: string } = $props();
 
@@ -28,6 +30,10 @@
 	);
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
+	}
 
 	let container = $derived(topology ? topology.services.find((s) => s.id == serviceId) : null);
 
@@ -64,20 +70,15 @@
 			iconClass={entities.getColorHelper('Service').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						ipAddressId: null,
-						ports: topology?.ports ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={container}
-					displayComponent={ServiceDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					ipAddressId: null,
+					ports: topology?.ports ?? [],
+					...row('Service', container)
+				}}
+				item={container}
+				displayComponent={ServiceDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 
@@ -94,12 +95,7 @@
 				{#each bridgeSubnets as subnet (subnet.id)}
 					<div class="card-static card">
 						<EntityDisplayWrapper
-							context={{
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
-							}}
+							context={{ ...row('Subnet', subnet) }}
 							item={subnet}
 							displayComponent={SubnetDisplay}
 						/>

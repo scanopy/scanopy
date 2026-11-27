@@ -21,6 +21,8 @@
 	} from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	let { edge, serviceId }: { edge: Edge; serviceId: string } = $props();
 
@@ -36,6 +38,10 @@
 
 	// Unified edit state
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
+	}
 
 	let containerizingService = $derived(
 		topology ? topology.services.find((s) => s.id == serviceId) : null
@@ -87,22 +93,17 @@
 			iconClass={entities.getColorHelper('Host').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						services:
-							topology?.services.filter((s) =>
-								containerizingHost ? s.host_id == containerizingHost.id : false
-							) ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={containerizingHost}
-					displayComponent={HostDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					services:
+						topology?.services.filter((s) =>
+							containerizingHost ? s.host_id == containerizingHost.id : false
+						) ?? [],
+					...row('Host', containerizingHost)
+				}}
+				item={containerizingHost}
+				displayComponent={HostDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 	{#if containerizingService}
@@ -113,20 +114,15 @@
 			iconClass={entities.getColorHelper('Service').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						ipAddressId: null,
-						ports: topology?.ports ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={containerizingService}
-					displayComponent={ServiceDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					ipAddressId: null,
+					ports: topology?.ports ?? [],
+					...row('Service', containerizingService)
+				}}
+				item={containerizingService}
+				displayComponent={ServiceDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 
@@ -146,10 +142,7 @@
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id == host.id) ?? [],
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
+								...row('Host', host)
 							}}
 							item={host}
 							displayComponent={HostDisplay}
@@ -177,10 +170,7 @@
 							context={{
 								ipAddressId: null,
 								ports: topology?.ports ?? [],
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
+								...row('Service', service)
 							}}
 							item={service}
 							displayComponent={ServiceDisplay}
@@ -206,7 +196,7 @@
 				{#each allBridgeSubnets as subnet (subnet.id)}
 					<div class="card-static card">
 						<EntityDisplayWrapper
-							context={{ compact: true }}
+							context={{ ...row('Subnet', subnet) }}
 							item={subnet}
 							displayComponent={SubnetDisplay}
 						/>

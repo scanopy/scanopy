@@ -5,8 +5,9 @@
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import type { ElementRenderContext } from '#lib/features/topology/resolvers.ts';
 	import { useUpdateHostDescriptionMutation } from '#lib/features/hosts/queries.ts';
+	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import HostInspectorActions from '#lib/features/hosts/components/HostInspectorActions.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
 
 	let {
 		topology,
@@ -18,7 +19,6 @@
 		elementContext?: ElementRenderContext;
 	} = $props();
 
-	let isReadonly = $derived(editState.isReadonly);
 	// On a Host element (Workloads) the host is the selection itself, which Identity draws.
 	let host = $derived(
 		elementContext?.elementType === 'Host' ? null : (elementContext?.host ?? null)
@@ -26,27 +26,26 @@
 
 	const updateHostDescriptionMutation = useUpdateHostDescriptionMutation();
 
-	let hostContext = $derived({
-		services: topology.services.filter((s) => host && s.host_id === host.id),
-		showEntityTagPicker: true,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
-		showEditableEntityDescription: true,
-		entityDescription: host?.description ?? null,
-		entityDescriptionDisabled: !editState.isEditable,
-		onEntityDescriptionSave: (desc: string | null) => {
-			if (host) {
-				updateHostDescriptionMutation.mutate({ host, description: desc });
-			}
-		},
-		compact: true
-	});
+	let hostContext = $derived(
+		host
+			? {
+					...entityRowContext(editState, topology, entityEditor('Host', host)),
+					services: topology.services.filter((s) => s.host_id === host.id),
+					showEditableEntityDescription: true,
+					entityDescription: host.description ?? null,
+					entityDescriptionDisabled: !editState.isEditable,
+					onEntityDescriptionSave: (desc: string | null) => {
+						updateHostDescriptionMutation.mutate({ host, description: desc });
+					}
+				}
+			: null
+	);
 </script>
 
-{#if host}
+{#if host && hostContext}
 	<InspectorSection id="HostDetail" section="HostDetail">
-		<HostInspectorActions {host} editable={editState.isEditable} class="mb-2" />
-		<div class="card-static card">
+		<div class="space-y-2">
+			<HostUnconfirmedNotice {host} editable={editState.isEditable} />
 			<EntityDisplayWrapper context={hostContext} item={host} displayComponent={HostDisplay} />
 		</div>
 	</InspectorSection>

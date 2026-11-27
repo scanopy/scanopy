@@ -13,6 +13,10 @@
 	import { discoveryProtocols, entities } from '#lib/shared/stores/metadata.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
+	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import type { Edge } from '@xyflow/svelte';
 
@@ -42,6 +46,13 @@
 			: (topo.query?.data?.find((t) => t.id === $selectedTopologyId) as
 					RenderableTopology | undefined)
 	);
+
+	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
+	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
+	}
 
 	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
 	let resolvedTargetHostId = $derived(
@@ -75,17 +86,15 @@
 			description={null}
 		>
 			<div class="space-y-2">
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={{
-							services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
-							compact: true,
-							hideTags: ['guest']
-						}}
-						item={sourceHost}
-						displayComponent={HostDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={{
+						services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
+						hideTags: ['guest'],
+						...row('Host', sourceHost)
+					}}
+					item={sourceHost}
+					displayComponent={HostDisplay}
+				/>
 				{#if edge && topology}
 					<HostLinkTrace
 						{edge}
@@ -107,17 +116,15 @@
 			description={null}
 		>
 			<div class="space-y-2">
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={{
-							services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
-							compact: true,
-							hideTags: ['guest']
-						}}
-						item={targetHost}
-						displayComponent={HostDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={{
+						services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
+						hideTags: ['guest'],
+						...row('Host', targetHost)
+					}}
+					item={targetHost}
+					displayComponent={HostDisplay}
+				/>
 				{#if edge && topology}
 					<HostLinkTrace
 						{edge}
