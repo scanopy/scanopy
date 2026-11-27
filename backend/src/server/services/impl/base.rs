@@ -689,7 +689,7 @@ mod tests {
             state: Default::default(),
             container_name: Some(container_name.to_string()),
             container_id: Some(Uuid::new_v4().to_string()),
-            compose_project: None,
+            orchestration: None,
             image: None,
         }))
     }
@@ -795,7 +795,7 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("my-container".to_string()),
                 container_id: Some(container_id.clone()),
-                compose_project: None,
+                orchestration: None,
                 image: None,
             })),
             vec![],
@@ -809,7 +809,7 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("my-container".to_string()),
                 container_id: Some(container_id),
-                compose_project: None,
+                orchestration: None,
                 image: None,
             })),
             vec![],
@@ -899,7 +899,7 @@ mod tests {
                     state: Default::default(),
                     container_name: Some("web".to_string()),
                     container_id: Some(id.to_string()),
-                    compose_project: Some("shop".to_string()),
+                    orchestration: Some(crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose { project: "shop".to_string(), service: None, number: None }),
                     image: None,
                 })),
                 vec![],
@@ -907,7 +907,10 @@ mod tests {
             )
         };
 
-        assert_ne!(with_id("Docker Container", "aaa"), with_id("Docker Container", "bbb"));
+        assert_ne!(
+            with_id("Docker Container", "aaa"),
+            with_id("Docker Container", "bbb")
+        );
         assert_ne!(
             with_id("Scanopy Server", "aaa"),
             with_id("Scanopy Server", "bbb")

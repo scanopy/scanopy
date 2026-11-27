@@ -321,7 +321,10 @@ const SERVICE: &[F] = &[
         .field("virtualization_metadata.details.container_id")
         .format(FieldFormat::Identifier),
     F::new("compose_project", "Compose Project", G::Virtualization)
-        .field("virtualization_metadata.details.compose_project")
+        .field("virtualization_metadata.details.orchestration.project")
+        .searchable(),
+    F::new("swarm_stack", "Swarm Stack", G::Virtualization)
+        .field("virtualization_metadata.details.orchestration.stack")
         .searchable(),
     F::new("container_image", "Image", G::Virtualization)
         .field("virtualization_metadata.details.image")

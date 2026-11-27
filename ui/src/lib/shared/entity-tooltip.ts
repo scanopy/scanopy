@@ -49,6 +49,7 @@ import {
 	serviceDefinitions,
 	serviceVirtualizations
 } from '#lib/shared/stores/metadata.ts';
+import { orchestrationGroupFact } from '#lib/shared/container-orchestration.ts';
 import { formatPort, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 import type { Color } from '#lib/shared/utils/styling.ts';
 import {
@@ -72,7 +73,6 @@ import {
 	common_tags,
 	common_virtualization,
 	dependencies_memberCount,
-	hosts_deviceFacts_composeProject,
 	hosts_deviceFacts_guestType,
 	hosts_deviceFacts_networkType,
 	hosts_deviceType,
@@ -186,11 +186,11 @@ function hostGuestRows(
 			return [manager];
 		case 'Docker':
 		case 'Podman': {
-			const { network_type, compose_project, image, state } = virtualization.details;
+			const { network_type, orchestration, image, state } = virtualization.details;
 			return [
 				manager,
 				tagRow(hosts_deviceFacts_networkType(), containerNetworkTypes.getTag(network_type)),
-				{ label: hosts_deviceFacts_composeProject(), value: compose_project },
+				orchestrationGroupFact(orchestration),
 				{ label: common_image(), value: image },
 				statusRow(state)
 			];
@@ -208,10 +208,10 @@ function serviceGuestRows(
 	lookup: EntityLookup
 ): MaybeRow[] {
 	if (!virtualization) return [];
-	const { compose_project, image, state } = virtualization.details;
+	const { orchestration, image, state } = virtualization.details;
 	return [
 		managerRow(managerId, serviceVirtualizations.getTag(virtualization.type), lookup),
-		{ label: hosts_deviceFacts_composeProject(), value: compose_project },
+		orchestrationGroupFact(orchestration),
 		{ label: common_image(), value: image },
 		statusRow(state)
 	];

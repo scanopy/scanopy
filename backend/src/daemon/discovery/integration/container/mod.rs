@@ -10,6 +10,7 @@
 
 pub mod hosts;
 pub mod interfaces;
+pub mod orchestration;
 pub mod probe_relay;
 pub mod scanner;
 
@@ -30,7 +31,7 @@ use crate::server::ports::r#impl::base::PortType;
 use crate::server::services::r#impl::definitions::{ServiceDefinition, VirtualizationRole};
 use crate::server::services::r#impl::patterns::ClientProbe;
 use crate::server::services::r#impl::virtualization::{
-    DockerVirtualization, PodmanVirtualization, ServiceVirtualization,
+    ContainerOrchestration, DockerVirtualization, PodmanVirtualization, ServiceVirtualization,
 };
 use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::types::entities::EntitySource;
@@ -196,7 +197,7 @@ impl ContainerRuntime {
         &self,
         container_name: Option<String>,
         container_id: Option<String>,
-        compose_project: Option<String>,
+        orchestration: Option<ContainerOrchestration>,
         image: Option<String>,
         state: GuestState,
     ) -> ServiceVirtualization {
@@ -204,14 +205,14 @@ impl ContainerRuntime {
             Self::Docker => ServiceVirtualization::Docker(DockerVirtualization {
                 container_name,
                 container_id,
-                compose_project,
+                orchestration,
                 image,
                 state,
             }),
             Self::Podman => ServiceVirtualization::Podman(PodmanVirtualization {
                 container_name,
                 container_id,
-                compose_project,
+                orchestration,
                 image,
                 state,
             }),
@@ -454,10 +455,27 @@ pub async fn execute(
             anyhow::anyhow!("{} daemon service not found in host_data", runtime.label())
         })?;
 
+    // The engine reports the machine it runs on, and, on a swarm manager, the swarm. Read before
+    // the scan so a slow container pass cannot time it out; a failed read only means neither.
+    let (engine_os, swarm_cluster) = match handle.client.info().await {
+        Ok(info) => (
+            engine_host_os(&info),
+            info.swarm
+                .and_then(|s| s.cluster)
+                .and_then(|c| c.id)
+                .filter(|id| !id.is_empty()),
+        ),
+        Err(e) => {
+            tracing::debug!(error = %e, runtime = runtime.label(), "Container engine info unavailable");
+            (None, None)
+        }
+    };
+
     let scanner = ContainerScanner {
         runtime,
         client: &handle.client,
         runtime_service_id,
+        swarm_cluster,
         host_ip: ctx.ip,
         host_naming_fallback: ctx.host_naming_fallback,
         ops: ctx.ops,
@@ -482,16 +500,6 @@ pub async fn execute(
         .into_iter()
         .partition(Subnet::is_container_bridge_subnet);
     ctx.report_progress(10).await;
-
-    // The engine reports the machine it runs on. Read before the scan so a slow container pass
-    // cannot time it out; a failed read only means no OS from this source.
-    let engine_os = match handle.client.info().await {
-        Ok(info) => engine_host_os(&info),
-        Err(e) => {
-            tracing::debug!(error = %e, runtime = runtime.label(), "Container engine info unavailable");
-            None
-        }
-    };
 
     let scanner::ContainerListing {
         containers,
@@ -892,7 +900,11 @@ mod tests {
         let docker = ContainerRuntime::Docker.service_virtualization(
             Some("web".into()),
             Some("abc".into()),
-            Some("proj".into()),
+            Some(ContainerOrchestration::Compose {
+                project: "proj".into(),
+                service: None,
+                number: None,
+            }),
             Some("glanceapp/glance:v0.7.4".into()),
             GuestState::Running,
         );

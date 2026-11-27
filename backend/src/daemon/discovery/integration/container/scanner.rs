@@ -28,6 +28,9 @@ use crate::server::ip_addresses::r#impl::base::{ALL_IP_ADDRESSES_IP, IPAddress};
 use crate::server::ports::r#impl::base::{Port, PortType, TransportProtocol};
 use crate::server::services::r#impl::base::{Service, ServiceBase, ServiceMatchBaselineParams};
 use crate::server::services::r#impl::definitions::ServiceDefinition;
+use crate::server::services::r#impl::virtualization::ContainerOrchestration;
+
+use super::orchestration::orchestration_from_labels;
 use crate::server::services::r#impl::endpoints::{ApplicationProtocol, Endpoint, EndpointResponse};
 use crate::server::services::r#impl::patterns::ClientProbe;
 use crate::server::shared::storage::traits::Storable;
@@ -103,6 +106,8 @@ pub struct ContainerScanner<'a> {
     pub runtime: ContainerRuntime,
     pub client: &'a Docker,
     pub runtime_service_id: Uuid,
+    /// The engine's swarm cluster ID, which only a swarm manager reports.
+    pub swarm_cluster: Option<String>,
     pub host_ip: IpAddr,
     pub host_naming_fallback: HostNamingFallback,
     pub ops: &'a DiscoveryOps,
@@ -290,7 +295,7 @@ impl<'a> ContainerScanner<'a> {
             virtualization_metadata: Some(self.runtime.service_virtualization(
                 container_name,
                 container.id.clone(),
-                Self::extract_compose_project(container),
+                self.orchestration(container),
                 Self::extract_image(container).map(str::to_string),
                 GuestState::Stopped,
             )),
@@ -390,7 +395,7 @@ impl<'a> ContainerScanner<'a> {
                             .clone()
                             .map(|n| n.trim_start_matches("/").to_string()),
                         container.id.clone(),
-                        Self::extract_compose_project(container),
+                        self.orchestration(container),
                         Self::extract_image(container).map(str::to_string),
                         super::guest_state(container),
                     ),
@@ -586,7 +591,7 @@ impl<'a> ContainerScanner<'a> {
                                     .clone()
                                     .map(|n| n.trim_start_matches("/").to_string()),
                                 container.id.clone(),
-                                Self::extract_compose_project(container),
+                                self.orchestration(container),
                                 Self::extract_image(container).map(str::to_string),
                                 super::guest_state(container),
                             ),
@@ -1438,12 +1443,22 @@ exec(\\\"try:\\\\n p=urllib.request.urlopen(r,context=c,timeout=1)\\\\nexcept Ex
             .filter(|image| !image.is_empty())
     }
 
-    pub(super) fn extract_compose_project(container: &ContainerInspectResponse) -> Option<String> {
-        container
-            .config
-            .as_ref()
-            .and_then(|c| c.labels.as_ref())
-            .and_then(|l| l.get("com.docker.compose.project").cloned())
+    /// The orchestrator that started the container, read from the labels it set on it.
+    /// `swarm_cluster` is the engine's swarm cluster ID, which only a manager node reports.
+    pub(super) fn extract_orchestration(
+        container: &ContainerInspectResponse,
+        swarm_cluster: Option<&str>,
+    ) -> Option<ContainerOrchestration> {
+        let labels = container.config.as_ref()?.labels.as_ref()?;
+        orchestration_from_labels(labels, swarm_cluster)
+    }
+
+    /// [`Self::extract_orchestration`] with this engine's swarm cluster.
+    fn orchestration(
+        &self,
+        container: &ContainerInspectResponse,
+    ) -> Option<ContainerOrchestration> {
+        Self::extract_orchestration(container, self.swarm_cluster.as_deref())
     }
 
     /// Parse HTTP response to extract status code and body

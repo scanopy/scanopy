@@ -457,6 +457,9 @@ pub enum HostMatchedBy {
     },
     /// The daemon reported the host's id.
     DaemonReportedId,
+    /// A container host, matched by its container under the same runtime: the same container,
+    /// or the one its runtime recreated in its place.
+    ContainerIdentity,
 }
 
 impl UpdateReason {
@@ -502,6 +505,9 @@ impl UpdateReason {
                 }
                 HostMatchedBy::DaemonReportedId => {
                     "rediscovered, matched by the id the daemon reported".to_string()
+                }
+                HostMatchedBy::ContainerIdentity => {
+                    "rediscovered, matched by its container under the same runtime".to_string()
                 }
             },
             Self::ServiceContainerDetailsRejected => {

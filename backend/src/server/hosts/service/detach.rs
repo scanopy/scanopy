@@ -390,7 +390,7 @@ mod tests {
             state: Default::default(),
             container_name: Some("ipvlan-test".to_string()),
             container_id: Some("aec2a3e9".to_string()),
-            compose_project: None,
+            orchestration: None,
             image: None,
             network_type: ContainerNetworkType::IpVlan,
         })

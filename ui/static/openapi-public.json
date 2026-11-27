@@ -7725,6 +7725,138 @@
             "session": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Interfaces"
+        ],
+        "summary": "Set interface neighbour",
+        "description": "Records that a person set a device as the one at the other end of this interface's link. Discovery\nnever removes or changes it. Use it for a device that reports neither LLDP nor CDP, such as an\nunmanaged access point on a switch port.",
+        "operationId": "set_interface_neighbour",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "If entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetInterfaceNeighbour"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Neighbour set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_InterfaceNeighborRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The device is the interface's own host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Interface, host or far interface not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/interfaces/{id}/neighbours/{neighbour_id}": {
+      "delete": {
+        "tags": [
+          "Interfaces"
+        ],
+        "summary": "Remove interface neighbour",
+        "description": "Removes a neighbour a person set. A neighbour discovery resolved cannot be removed this way:\nthe next scan would resolve it again.",
+        "operationId": "remove_interface_neighbour",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "If entry ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "neighbour_id",
+            "in": "path",
+            "description": "The person-set neighbour row's ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Neighbour removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Interface or person-set neighbour not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/invites": {
@@ -18165,6 +18297,68 @@
           }
         }
       },
+      "ApiResponse_InterfaceNeighborRow": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "One row of the merged read model: an interface's adjacency to one neighbour, whichever of the\ntwo resolved tables it lives in. `TopologyContext` loads a `Vec` of these per site\n(`live_or_as_of`-pinned the same way `interfaces` is) instead of reading a scalar field —\n`InterfaceNeighborRow` is what every topology file downstream of resolution actually iterates.",
+            "required": [
+              "id",
+              "interface_id",
+              "neighbor",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The resolved row's own id (from whichever of the two tables it came from) — carried so a\nrow can be told apart from another row naming the same pair (not possible today, since the\nnatural key is unique per table, but keeps the type honest about which row backs it)."
+              },
+              "interface_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The local interface this adjacency belongs to."
+              },
+              "neighbor": {
+                "$ref": "#/components/schemas/Neighbor"
+              },
+              "neighbor_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded\na time for it."
+              },
+              "source": {
+                "$ref": "#/components/schemas/AttributeSource",
+                "description": "How this adjacency is known: the integration whose evidence resolved it, the forwarding\ntable, or `Manual` for a link a person set."
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_InterfaceNeighbours": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -18187,6 +18381,13 @@
                   "$ref": "#/components/schemas/InterfaceNeighborCandidate"
                 },
                 "description": "Every distinct LLDP/CDP record heard on this interface, resolved or not."
+              },
+              "manual_neighbour_warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ManualNeighbourWarning"
+                },
+                "description": "What the last scan reported that a person-set adjacency on this interface doesn't agree\nwith. Computed when read; a warning never removes the row."
               },
               "neighbours": {
                 "type": "array",
@@ -23905,13 +24106,6 @@
           "network_type"
         ],
         "properties": {
-          "compose_project": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Compose project the container belongs to, when it was started by Compose."
-          },
           "container_id": {
             "type": [
               "string",
@@ -23937,6 +24131,17 @@
             "$ref": "#/components/schemas/ContainerNetworkType",
             "description": "The network driver that gives the container its own LAN address."
           },
+          "orchestration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContainerOrchestration",
+                "description": "The orchestrator that started the container, and the slot it gave it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/GuestState",
             "description": "Whether the container was running at the last scan."
@@ -23950,6 +24155,87 @@
           "MacVlan",
           "IpVlan"
         ]
+      },
+      "ContainerOrchestration": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Compose",
+            "description": "Docker Compose, or podman-compose, which sets the same labels.",
+            "required": [
+              "project",
+              "type"
+            ],
+            "properties": {
+              "number": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "`com.docker.compose.container-number`, the replica's index within its service. Absent\nfrom records of daemons older than v0.20.2.",
+                "minimum": 0
+              },
+              "project": {
+                "type": "string",
+                "description": "`com.docker.compose.project`."
+              },
+              "service": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`com.docker.compose.service`. Absent from records of daemons older than v0.20.2."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Compose"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Swarm",
+            "description": "A Docker Swarm task.",
+            "required": [
+              "service",
+              "slot",
+              "type"
+            ],
+            "properties": {
+              "cluster": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The swarm's cluster ID. Only a manager node's engine reports it."
+              },
+              "service": {
+                "type": "string",
+                "description": "`com.docker.swarm.service.name`."
+              },
+              "slot": {
+                "$ref": "#/components/schemas/SwarmSlot"
+              },
+              "stack": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`com.docker.stack.namespace`. Absent for a service created outside a stack."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Swarm"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The orchestrator that started a container, with the slot it gave the container. A slot outlives\nthe container: the orchestrator recreates a container into the same slot under a new container\nID, and two replicas hold two slots."
       },
       "ContainerType": {
         "type": "string",
@@ -26828,7 +27114,8 @@
         "enum": [
           "LLDP",
           "CDP",
-          "ForwardingTable"
+          "ForwardingTable",
+          "Manual"
         ]
       },
       "DiscoveryTerminalReason": {
@@ -29561,7 +29848,7 @@
           {
             "type": "object",
             "title": "NeighbourResolutionIncomplete",
-            "description": "Link resolution ran out of its time budget, so this scan's links are incomplete.\n\nThe pass runs on the completion request, which the daemon will abandon at its own timeout —\nso it is bounded, and stopping has to be *said* rather than logged. Without this the\ndegraded result is indistinguishable from a network that genuinely has no neighbours.",
+            "description": "Link resolution ran out of its time budget, so this scan's links are incomplete.\n\nThe pass runs in the background after the scan is recorded, and is bounded so one that\nnever ends can't hold its site's queue. Stopping has to be *said* rather than logged:\nwithout this the degraded result is indistinguishable from a network that genuinely has\nno neighbours.",
             "required": [
               "budget_seconds",
               "neighbours",
@@ -29890,13 +30177,6 @@
       "DockerVirtualization": {
         "type": "object",
         "properties": {
-          "compose_project": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Compose project the container belongs to, when it was started by Compose."
-          },
           "container_id": {
             "type": [
               "string",
@@ -29917,6 +30197,17 @@
               "null"
             ],
             "description": "Image reference the container was created from, as the runtime reports it\n(`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2."
+          },
+          "orchestration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContainerOrchestration",
+                "description": "The orchestrator that started the container, and the slot it gave it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/GuestState",
@@ -30317,6 +30608,62 @@
                 "description": "The other adjacent device."
               }
             }
+          },
+          {
+            "type": "object",
+            "title": "WirelessLink",
+            "description": "A Wi-Fi link: a device a switch port's forwarding table learned, reached through the\nport's link partner, which has a Wi-Fi interface. Drawn from that radio, since a device\nbehind an access point is associated to it rather than cabled.",
+            "required": [
+              "source_entity_id",
+              "target_entity_id",
+              "edge_type"
+            ],
+            "properties": {
+              "edge_type": {
+                "type": "string",
+                "enum": [
+                  "WirelessLink"
+                ]
+              },
+              "source_entity_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The link partner's Wi-Fi interface."
+              },
+              "target_entity_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The device's interface."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReachedThrough",
+            "description": "A device a switch port's forwarding table learned, reached through the port's link\npartner. Says nothing about the medium or how many hops lie between: the device may be\nassociated to an access point, or on an unmanaged switch past the partner.",
+            "required": [
+              "via_host_id",
+              "target_entity_id",
+              "edge_type"
+            ],
+            "properties": {
+              "edge_type": {
+                "type": "string",
+                "enum": [
+                  "ReachedThrough"
+                ]
+              },
+              "target_entity_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The device's interface."
+              },
+              "via_host_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The port's link partner the device is reached through."
+              }
+            }
           }
         ]
       },
@@ -30331,7 +30678,9 @@
           "RequestPath",
           "HubAndSpoke",
           "PhysicalLink",
-          "NeighborLink"
+          "NeighborLink",
+          "WirelessLink",
+          "ReachedThrough"
         ]
       },
       "EdgeViewConfig": {
@@ -34389,11 +34738,9 @@
       },
       "InterfaceInput": {
         "type": "object",
-        "description": "Input for manually creating or updating an interface entry.\nUsed in `UpdateHostRequest`, synced the same way as `ip_addresses`/`ports`/`services`:\na client-provided `id` that already exists on this host is updated, one that doesn't is\ncreated, and an existing row missing from the list is deleted.",
+        "description": "Input for manually creating or updating an interface entry.\nUsed in `UpdateHostRequest`, synced like `ip_addresses`/`ports`/`services`, but only over the\ninterfaces a person made: a client-provided `id` that is new is created, one a person made is\nupdated, and a person-made row missing from the list is deleted. Interfaces a scan or\nintegration reported keep every field whether or not the list names them.",
         "required": [
-          "id",
-          "if_index",
-          "if_descr"
+          "id"
         ],
         "properties": {
           "admin_status": {
@@ -34420,13 +34767,26 @@
             "description": "SNMP ifAlias - user-configured description"
           },
           "if_descr": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "SNMP ifDescr - interface description (e.g., GigabitEthernet0/1)"
           },
           "if_index": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32",
-            "description": "SNMP ifIndex - stable identifier within device"
+            "description": "SNMP ifIndex - stable identifier within device. Absent for an interface no device reports."
+          },
+          "if_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The interface's name, such as `wlan0`."
           },
           "if_type": {
             "type": [
@@ -34616,7 +34976,8 @@
         "required": [
           "id",
           "interface_id",
-          "neighbor"
+          "neighbor",
+          "source"
         ],
         "properties": {
           "id": {
@@ -34639,6 +35000,10 @@
             ],
             "format": "date-time",
             "description": "When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded\na time for it."
+          },
+          "source": {
+            "$ref": "#/components/schemas/AttributeSource",
+            "description": "How this adjacency is known: the integration whose evidence resolved it, the forwarding\ntable, or `Manual` for a link a person set."
           }
         }
       },
@@ -34656,6 +35021,13 @@
               "$ref": "#/components/schemas/InterfaceNeighborCandidate"
             },
             "description": "Every distinct LLDP/CDP record heard on this interface, resolved or not."
+          },
+          "manual_neighbour_warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualNeighbourWarning"
+            },
+            "description": "What the last scan reported that a person-set adjacency on this interface doesn't agree\nwith. Computed when read; a warning never removes the row."
           },
           "neighbours": {
             "type": "array",
@@ -35756,6 +36128,33 @@
             ]
           }
         }
+      },
+      "ManualNeighbourWarning": {
+        "type": "object",
+        "description": "One thing the last scan reported against a person-set adjacency.",
+        "required": [
+          "neighbour_id",
+          "warning_type"
+        ],
+        "properties": {
+          "neighbour_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person-set row the warning is about."
+          },
+          "warning_type": {
+            "$ref": "#/components/schemas/ManualNeighbourWarningType"
+          }
+        }
+      },
+      "ManualNeighbourWarningType": {
+        "type": "string",
+        "description": "What the last scan reported against a person-set adjacency. Each is raised only from data the\nscan read in full, so an unread value never produces one.",
+        "enum": [
+          "PortDown",
+          "NotInForwardingTable",
+          "ConflictingAdjacency"
+        ]
       },
       "MarkChannel": {
         "type": "string",
@@ -38953,13 +39352,6 @@
       "PodmanVirtualization": {
         "type": "object",
         "properties": {
-          "compose_project": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Compose project the container belongs to, when it was started by Compose."
-          },
           "container_id": {
             "type": [
               "string",
@@ -38980,6 +39372,17 @@
               "null"
             ],
             "description": "Image reference the container was created from, as the runtime reports it\n(`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2."
+          },
+          "orchestration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContainerOrchestration",
+                "description": "The orchestrator that started the container, and the slot it gave it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/GuestState",
@@ -41147,6 +41550,28 @@
         ],
         "title": "ServiceVirtualization"
       },
+      "SetInterfaceNeighbour": {
+        "type": "object",
+        "description": "The device a person sets at the other end of a port's link.",
+        "required": [
+          "host_id"
+        ],
+        "properties": {
+          "host_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The device at the other end of the link."
+          },
+          "interface_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device's interface the link ends on, when known. Absent means the device is known but\nnot which of its ports."
+          }
+        }
+      },
       "SetTagsRequest": {
         "type": "object",
         "description": "Request body for setting all tags on an entity",
@@ -43202,6 +43627,55 @@
             "$ref": "#/components/schemas/AttributeSource"
           }
         }
+      },
+      "SwarmSlot": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Replica",
+            "description": "A replicated service's task slot, counted from 1.",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Replica"
+                ]
+              },
+              "value": {
+                "type": "integer",
+                "format": "int64",
+                "description": "A replicated service's task slot, counted from 1.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Node",
+            "description": "A global service's task, one per node, keyed by the node's ID.",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Node"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "description": "A global service's task, one per node, keyed by the node's ID."
+              }
+            }
+          }
+        ],
+        "description": "The slot of a Swarm task, read from its task name (`<service>.<slot>.<task id>`)."
       },
       "TableDensity": {
         "type": "string",

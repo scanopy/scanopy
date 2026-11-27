@@ -457,7 +457,7 @@ mod tests {
             Some(ServiceVirtualization::Docker(DockerVirtualization {
                 container_name: Some(name.to_string()),
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
                 image: None,
                 state,
             }));

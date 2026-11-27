@@ -154,7 +154,7 @@ fn test_container_virtualization_matches_docker_and_podman() {
         state: Default::default(),
         container_name: Some("scanopy-test-web".to_string()),
         container_id: Some("73413cba1d1c".to_string()),
-        compose_project: None,
+        orchestration: None,
         image: None,
     }));
     let baseline = ctx.create_baseline_params(&ports);
@@ -183,7 +183,7 @@ fn test_container_virtualization_matches_docker_and_podman() {
             state: Default::default(),
             container_name: Some("nginx".to_string()),
             container_id: Some("abc123".to_string()),
-            compose_project: None,
+            orchestration: None,
             image: None,
         },
     ));

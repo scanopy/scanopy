@@ -844,7 +844,7 @@ mod tests {
                         state: Default::default(),
                         container_name: Some(name.to_string()),
                         container_id: None,
-                        compose_project: None,
+                        orchestration: None,
                         image: None,
                     },
                 )),
@@ -1384,7 +1384,7 @@ mod tests {
                 state: Default::default(),
                 container_name: Some(name.to_string()),
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
                 image: None,
                 network_type: ContainerNetworkType::MacVlan,
             }));

@@ -8,6 +8,7 @@ use validator::Validate;
 use crate::server::{
     credentials::r#impl::types::CredentialIntegration,
     hosts::r#impl::base::Host,
+    services::r#impl::virtualization::{ContainerIdentity, ContainerOrchestration},
     shared::{
         concepts::Concept,
         entities::EntityDiscriminants,
@@ -57,14 +58,15 @@ pub enum HostVirtualization {
 /// an IP of its own, so it is a host under its runtime rather than a service on the runtime's
 /// host. Containers on bridge networks stay services (`ServiceVirtualization`).
 #[derive(Debug, Clone, Serialize, Validate, Deserialize, PartialEq, Eq, Hash, ToSchema)]
+#[serde(from = "ContainerHostDetailsWire")]
 pub struct ContainerHostVirtualization {
     /// Container name as reported by the runtime.
     pub container_name: Option<String>,
     /// Container ID as reported by the runtime.
     pub container_id: Option<String>,
-    /// Compose project the container belongs to, when it was started by Compose.
+    /// The orchestrator that started the container, and the slot it gave it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compose_project: Option<String>,
+    pub orchestration: Option<ContainerOrchestration>,
     /// Image reference the container was created from, as the runtime reports it
     /// (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -74,6 +76,39 @@ pub struct ContainerHostVirtualization {
     /// Whether the container was running at the last scan.
     #[serde(default)]
     pub state: GuestState,
+}
+
+/// The JSON a daemon sends and a row holds. Daemons older than v0.20.2 send the Compose project as
+/// a top-level `compose_project` (see `ContainerDetailsWire` for container services).
+#[derive(Deserialize)]
+struct ContainerHostDetailsWire {
+    container_name: Option<String>,
+    container_id: Option<String>,
+    #[serde(default)]
+    orchestration: Option<ContainerOrchestration>,
+    #[serde(default)]
+    compose_project: Option<String>,
+    #[serde(default)]
+    image: Option<String>,
+    network_type: ContainerNetworkType,
+    #[serde(default)]
+    state: GuestState,
+}
+
+impl From<ContainerHostDetailsWire> for ContainerHostVirtualization {
+    fn from(wire: ContainerHostDetailsWire) -> Self {
+        Self {
+            container_name: wire.container_name,
+            container_id: wire.container_id,
+            orchestration: ContainerOrchestration::or_legacy_compose_project(
+                wire.orchestration,
+                wire.compose_project,
+            ),
+            image: wire.image,
+            network_type: wire.network_type,
+            state: wire.state,
+        }
+    }
 }
 
 /// The container network drivers that put a container directly on the LAN.
@@ -134,6 +169,23 @@ impl HostVirtualization {
             Self::ESXi(e) => e.vm_id.as_deref(),
             Self::Docker(c) | Self::Podman(c) => c.container_id.as_deref(),
             Self::NetworkIdentity(_) => None,
+        }
+    }
+
+    /// What identifies a container host across its runtime recreating it. `None` for anything
+    /// that is not a container.
+    pub fn container_identity(&self) -> Option<ContainerIdentity<'_>> {
+        match self {
+            Self::Docker(c) | Self::Podman(c) => Some(ContainerIdentity {
+                id: c.container_id.as_deref(),
+                name: c.container_name.as_deref(),
+                orchestration: c.orchestration.as_ref(),
+            }),
+            Self::Proxmox(_)
+            | Self::Libvirt(_)
+            | Self::VCenter(_)
+            | Self::ESXi(_)
+            | Self::NetworkIdentity(_) => None,
         }
     }
 

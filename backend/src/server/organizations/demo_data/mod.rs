@@ -54,7 +54,7 @@ use crate::server::{
         r#impl::{
             base::{Service, ServiceBase},
             definitions::ServiceDefinition,
-            virtualization::{DockerVirtualization, ServiceVirtualization},
+            virtualization::{ContainerOrchestration, DockerVirtualization, ServiceVirtualization},
         },
     },
     shared::attribution::{AttributeSource, Attributed},
@@ -821,7 +821,11 @@ fn create_container_service(
                         state: Default::default(),
                         container_name: Some(container_name.to_string()),
                         container_id: Some(container_id.to_string()),
-                        compose_project: Some("media-stack".to_string()),
+                        orchestration: Some(ContainerOrchestration::Compose {
+                            project: "media-stack".to_string(),
+                            service: Some(container_name.to_string()),
+                            number: Some(1),
+                        }),
                         image: Some(image.to_string()),
                     },
                 )),

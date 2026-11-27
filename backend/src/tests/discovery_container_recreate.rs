@@ -20,7 +20,7 @@ use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::ports::r#impl::coverage::PortCoverage;
 use crate::server::services::r#impl::base::Service;
 use crate::server::services::r#impl::virtualization::{
-    DockerVirtualization, ServiceVirtualization,
+    ContainerOrchestration, DockerVirtualization, ServiceVirtualization, SwarmSlot,
 };
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::services::traits::CrudService;
@@ -31,6 +31,23 @@ use crate::server::tags::r#impl::base::{Tag, TagBase};
 
 use super::discovery_stale_port_guards::Lab;
 use super::test_services;
+
+fn compose(project: &str, service: Option<&str>, number: Option<u32>) -> ContainerOrchestration {
+    ContainerOrchestration::Compose {
+        project: project.to_string(),
+        service: service.map(str::to_string),
+        number,
+    }
+}
+
+fn swarm_replica(service: &str, slot: u64) -> ContainerOrchestration {
+    ContainerOrchestration::Swarm {
+        cluster: None,
+        stack: Some("shop".to_string()),
+        service: service.to_string(),
+        slot: SwarmSlot::Replica(slot),
+    }
+}
 
 fn container_id_of(service: &Service) -> Option<&str> {
     service
@@ -47,7 +64,7 @@ impl Lab<'_> {
         definition: &str,
         name: &str,
         container_id: &str,
-        compose_project: Option<&str>,
+        orchestration: Option<ContainerOrchestration>,
         runtime: &Service,
     ) -> Service {
         let mut container = self.container_as(definition, name, runtime, vec![]);
@@ -56,7 +73,7 @@ impl Lab<'_> {
                 state: Default::default(),
                 container_name: Some(name.to_string()),
                 container_id: Some(container_id.to_string()),
-                compose_project: compose_project.map(str::to_string),
+                orchestration,
                 image: None,
             }));
         container
@@ -122,7 +139,11 @@ impl Lab<'_> {
 
     /// What a run reports after submitting the runtime and the containers with these ids: the
     /// stored ids the server answered with, which is what the daemon collects.
-    async fn reported_containers(&self, extra_hosts: &[Uuid], container_ids: &[&str]) -> ScannedEntityIds {
+    async fn reported_containers(
+        &self,
+        extra_hosts: &[Uuid],
+        container_ids: &[&str],
+    ) -> ScannedEntityIds {
         let mut host_ids = vec![self.host_id];
         host_ids.extend_from_slice(extra_hosts);
         ScannedEntityIds {
@@ -141,13 +162,33 @@ impl Lab<'_> {
         }
     }
 
-    /// One Docker-socket run of the lab's host: the runtime and these containers.
+    /// One Docker-socket run of the lab's host: the runtime and these containers, each with the
+    /// Compose project alone, as a daemon older than v0.20.2 reports it.
     async fn docker_run(&self, containers: &[(&str, &str, &str, Option<&str>)]) {
+        let orchestrated: Vec<_> = containers
+            .iter()
+            .map(|(definition, name, id, project)| {
+                (
+                    *definition,
+                    *name,
+                    *id,
+                    project.map(|p| compose(p, None, None)),
+                )
+            })
+            .collect();
+        self.docker_run_orchestrated(&orchestrated).await;
+    }
+
+    /// One Docker-socket run of the lab's host: the runtime and these containers.
+    async fn docker_run_orchestrated(
+        &self,
+        containers: &[(&str, &str, &str, Option<ContainerOrchestration>)],
+    ) {
         let lan = self.lan_ip();
         let runtime = self.runtime(&lan);
         let mut services = vec![runtime.clone()];
-        for (definition, name, id, project) in containers {
-            services.push(self.container(definition, name, id, *project, &runtime));
+        for (definition, name, id, orchestration) in containers {
+            services.push(self.container(definition, name, id, orchestration.clone(), &runtime));
         }
         self.scan(vec![lan], vec![], services).await;
     }
@@ -176,7 +217,7 @@ impl Lab<'_> {
                     state: Default::default(),
                     container_name: Some(name.to_string()),
                     container_id: Some(container_id.to_string()),
-                    compose_project: compose_project.map(str::to_string),
+                    orchestration: compose_project.map(|project| compose(project, None, None)),
                     image: None,
                     network_type: ContainerNetworkType::MacVlan,
                 },
@@ -241,8 +282,14 @@ async fn the_same_container_id_keeps_its_service() {
     lab.finish_run(docker, &[lab.host_id], &scanned).await;
 
     let live = lab.containers_named("media-plex-1").await;
-    assert_eq!(live.iter().map(|s| s.id).collect::<Vec<_>>(), vec![stored.id]);
-    assert_eq!(lab.tags_of(stored.id, EntityDiscriminants::Service).await, vec![tag]);
+    assert_eq!(
+        live.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![stored.id]
+    );
+    assert_eq!(
+        lab.tags_of(stored.id, EntityDiscriminants::Service).await,
+        vec![tag]
+    );
 }
 
 /// The same container name under another Compose project is another container: a new service,
@@ -275,7 +322,8 @@ async fn the_same_name_in_another_compose_project_is_a_new_service() {
 async fn an_api_created_container_service_is_a_new_service() {
     let (storage, services, _container) = test_services().await;
     let lab = Lab::new(&services, &storage).await;
-    lab.docker_run(&[("Docker Container", "web", "aaa", None)]).await;
+    lab.docker_run(&[("Docker Container", "web", "aaa", None)])
+        .await;
     let stored = lab.containers_named("web").await.remove(0);
 
     let runtime = lab.named("Docker").await.unwrap();
@@ -348,16 +396,15 @@ async fn an_api_created_container_host_is_a_new_host() {
     request.services = vec![];
     request.interfaces = vec![];
     request.virtualization_service_id = Some(runtime_id);
-    request.virtualization_metadata = Some(HostVirtualization::Docker(
-        ContainerHostVirtualization {
+    request.virtualization_metadata =
+        Some(HostVirtualization::Docker(ContainerHostVirtualization {
             state: Default::default(),
             container_name: Some("dns-pihole-1".to_string()),
             container_id: Some("bbb".to_string()),
-            compose_project: Some("dns".to_string()),
+            orchestration: Some(compose("dns", None, None)),
             image: None,
             network_type: ContainerNetworkType::MacVlan,
-        },
-    ));
+        }));
     let created = services
         .host_service
         .create_from_request(request, AuthenticatedEntity::System)
@@ -377,7 +424,9 @@ async fn lan_containers_named_alike_under_two_runtimes_stay_apart() {
     let other = lab.another_host();
     let other_lan = other.second_lan_ip();
     let other_runtime = other.runtime(&other_lan);
-    other.scan(vec![other_lan], vec![], vec![other_runtime]).await;
+    other
+        .scan(vec![other_lan], vec![], vec![other_runtime])
+        .await;
     let second_runtime = other
         .stored()
         .await
@@ -432,9 +481,15 @@ async fn a_recreated_compose_container_keeps_its_service_and_tag() {
     lab.finish_run(docker, &[lab.host_id], &scanned).await;
 
     let live = lab.containers_named("media-plex-1").await;
-    assert_eq!(live.iter().map(|s| s.id).collect::<Vec<_>>(), vec![stored.id]);
+    assert_eq!(
+        live.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![stored.id]
+    );
     assert_eq!(container_id_of(&live[0]), Some("bbb"));
-    assert_eq!(lab.tags_of(stored.id, EntityDiscriminants::Service).await, vec![tag]);
+    assert_eq!(
+        lab.tags_of(stored.id, EntityDiscriminants::Service).await,
+        vec![tag]
+    );
 }
 
 /// A container the daemon could not identify, started without Compose and recreated under the
@@ -457,8 +512,14 @@ async fn a_recreated_plain_container_keeps_its_service() {
     lab.finish_run(docker, &[lab.host_id], &scanned).await;
 
     let live = lab.containers_named("homepage").await;
-    assert_eq!(live.iter().map(|s| s.id).collect::<Vec<_>>(), vec![stored.id]);
-    assert_eq!(lab.tags_of(stored.id, EntityDiscriminants::Service).await, vec![tag]);
+    assert_eq!(
+        live.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![stored.id]
+    );
+    assert_eq!(
+        lab.tags_of(stored.id, EntityDiscriminants::Service).await,
+        vec![tag]
+    );
 }
 
 /// Two replicas of one Compose service stay two services, and each keeps its own record when both
@@ -489,8 +550,14 @@ async fn recreated_replicas_each_keep_their_own_service() {
 
     let live_one = lab.containers_named("shop-web-1").await;
     let live_two = lab.containers_named("shop-web-2").await;
-    assert_eq!(live_one.iter().map(|s| s.id).collect::<Vec<_>>(), vec![one.id]);
-    assert_eq!(live_two.iter().map(|s| s.id).collect::<Vec<_>>(), vec![two.id]);
+    assert_eq!(
+        live_one.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![one.id]
+    );
+    assert_eq!(
+        live_two.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![two.id]
+    );
     assert_eq!(container_id_of(&live_one[0]), Some("b1"));
     assert_eq!(container_id_of(&live_two[0]), Some("b2"));
 }
@@ -532,7 +599,10 @@ async fn a_recreated_lan_container_keeps_its_host_and_tag() {
 
     assert_eq!(recreated, stored);
     let guests = lab.guest_hosts(runtime_id).await;
-    assert_eq!(guests.iter().map(|h| h.id).collect::<Vec<_>>(), vec![stored]);
+    assert_eq!(
+        guests.iter().map(|h| h.id).collect::<Vec<_>>(),
+        vec![stored]
+    );
     assert_eq!(
         guests[0]
             .base
@@ -541,7 +611,10 @@ async fn a_recreated_lan_container_keeps_its_host_and_tag() {
             .and_then(|v| v.guest_id()),
         Some("bbb")
     );
-    assert_eq!(lab.tags_of(stored, EntityDiscriminants::Host).await, vec![tag]);
+    assert_eq!(
+        lab.tags_of(stored, EntityDiscriminants::Host).await,
+        vec![tag]
+    );
 }
 
 /// Two macvlan containers recreated with their addresses swapped each keep their own host: the
@@ -592,4 +665,158 @@ async fn lan_containers_that_swap_addresses_keep_their_own_hosts() {
 
     assert_eq!(dns_again, dns);
     assert_eq!(proxy_again, proxy);
+}
+
+// ================================================================================================
+// GH #869, orchestrator slots: red until the match reads them.
+// ================================================================================================
+
+/// A Compose container whose `container_name:` was edited keeps its service: the slot (project,
+/// service, replica number) is the same.
+#[tokio::test]
+async fn a_renamed_compose_container_in_the_same_slot_keeps_its_service() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    let docker = lab
+        .credential(CredentialType::DockerSocket { socket_path: None })
+        .await;
+    let slot = compose("media", Some("plex"), Some(1));
+    lab.docker_run_orchestrated(&[("Plex Media Server", "plex", "aaa", Some(slot.clone()))])
+        .await;
+    let stored = lab.containers_named("plex").await.remove(0);
+
+    lab.docker_run_orchestrated(&[("Plex Media Server", "media-plex", "bbb", Some(slot))])
+        .await;
+    let scanned = lab.reported_containers(&[], &["bbb"]).await;
+    lab.finish_run(docker, &[lab.host_id], &scanned).await;
+
+    let live = lab.containers_named("media-plex").await;
+    assert_eq!(
+        live.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![stored.id]
+    );
+    assert!(lab.containers_named("plex").await.is_empty());
+}
+
+/// A Swarm redeploy gives each task a new name and container ID. Each replica keeps its service
+/// through its slot, and the two replicas stay apart.
+#[tokio::test]
+async fn redeployed_swarm_replicas_keep_their_services() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    let docker = lab
+        .credential(CredentialType::DockerSocket { socket_path: None })
+        .await;
+    lab.docker_run_orchestrated(&[
+        (
+            "Docker Container",
+            "shop_web.1.task1a",
+            "a1",
+            Some(swarm_replica("shop_web", 1)),
+        ),
+        (
+            "Docker Container",
+            "shop_web.2.task2a",
+            "a2",
+            Some(swarm_replica("shop_web", 2)),
+        ),
+    ])
+    .await;
+    let one = lab.containers_named("shop_web.1.task1a").await.remove(0);
+    let two = lab.containers_named("shop_web.2.task2a").await.remove(0);
+
+    lab.docker_run_orchestrated(&[
+        (
+            "Docker Container",
+            "shop_web.1.task1b",
+            "b1",
+            Some(swarm_replica("shop_web", 1)),
+        ),
+        (
+            "Docker Container",
+            "shop_web.2.task2b",
+            "b2",
+            Some(swarm_replica("shop_web", 2)),
+        ),
+    ])
+    .await;
+    let scanned = lab.reported_containers(&[], &["b1", "b2"]).await;
+    lab.finish_run(docker, &[lab.host_id], &scanned).await;
+
+    let live_one = lab.containers_named("shop_web.1.task1b").await;
+    let live_two = lab.containers_named("shop_web.2.task2b").await;
+    assert_eq!(
+        live_one.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![one.id]
+    );
+    assert_eq!(
+        live_two.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![two.id]
+    );
+}
+
+/// A service stored from a daemon older than v0.20.2 holds the Compose project alone. The first
+/// run of a current daemon after a recreate reports the full slot, and the name carries the match.
+#[tokio::test]
+async fn a_service_stored_without_a_slot_is_found_again_by_name() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    let docker = lab
+        .credential(CredentialType::DockerSocket { socket_path: None })
+        .await;
+    lab.docker_run(&[("Docker Container", "shop-web-1", "aaa", Some("shop"))])
+        .await;
+    let stored = lab.containers_named("shop-web-1").await.remove(0);
+
+    lab.docker_run_orchestrated(&[(
+        "Docker Container",
+        "shop-web-1",
+        "bbb",
+        Some(compose("shop", Some("web"), Some(1))),
+    )])
+    .await;
+    let scanned = lab.reported_containers(&[], &["bbb"]).await;
+    lab.finish_run(docker, &[lab.host_id], &scanned).await;
+
+    let live = lab.containers_named("shop-web-1").await;
+    assert_eq!(
+        live.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![stored.id]
+    );
+    assert_eq!(
+        live[0]
+            .base
+            .virtualization_metadata
+            .as_ref()
+            .and_then(|v| v.orchestration()),
+        Some(&compose("shop", Some("web"), Some(1)))
+    );
+}
+
+/// Characterization, the case-2 rule: a network scan finds the container's SSH on the port the
+/// container publishes, with no container details. It is the container's service, not a second
+/// one, and the container's details stay on it.
+#[tokio::test]
+async fn a_network_scan_of_a_containers_port_is_the_containers_service() {
+    let (storage, services, _container) = test_services().await;
+    let lab = Lab::new(&services, &storage).await;
+    let (lan, p22) = (lab.lan_ip(), lab.tcp(22));
+    let runtime = lab.runtime(&lan);
+    let ssh = lab.container_as("SSH", "bastion", &runtime, vec![(&p22, &lan)]);
+    lab.scan(vec![lan], vec![p22], vec![runtime, ssh]).await;
+    let stored = lab.containers_named("bastion").await.remove(0);
+
+    let (lan, p22) = (lab.lan_ip(), lab.tcp(22));
+    let found = lab.service("SSH", vec![(&p22, &lan)]);
+    lab.scan(vec![lan], vec![p22], vec![found]).await;
+
+    let ssh: Vec<Uuid> = lab
+        .stored()
+        .await
+        .into_iter()
+        .filter(|s| s.base.service_definition.id() == "SSH")
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(ssh, vec![stored.id]);
+    assert_eq!(lab.containers_named("bastion").await.len(), 1);
 }

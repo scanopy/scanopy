@@ -740,7 +740,11 @@ pub(super) fn generate_hosts_and_services(
             if let Some(ServiceVirtualization::Docker(docker)) =
                 svc.base.virtualization_metadata.as_mut()
             {
-                docker.compose_project = Some("ci".to_string());
+                docker.orchestration = Some(ContainerOrchestration::Compose {
+                    project: "ci".to_string(),
+                    service: Some(cname.to_string()),
+                    number: Some(1),
+                });
             }
             if let Some(p) = port {
                 gitlab_vm.ports.push(p);
@@ -766,7 +770,11 @@ pub(super) fn generate_hosts_and_services(
                     state: Default::default(),
                     container_name: Some("gitlab-runner".to_string()),
                     container_id: Some("7b1c2d3e4f5a".to_string()),
-                    compose_project: Some("ci".to_string()),
+                    orchestration: Some(ContainerOrchestration::Compose {
+                        project: "ci".to_string(),
+                        service: Some("gitlab-runner".to_string()),
+                        number: Some(1),
+                    }),
                     image: Some("gitlab/gitlab-runner:v17.9.0".to_string()),
                     network_type: ContainerNetworkType::MacVlan,
                 }),
@@ -1221,7 +1229,11 @@ pub(super) fn generate_hosts_and_services(
                     state: Default::default(),
                     container_name: Some("pihole".to_string()),
                     container_id: Some("e3f4a5b6c7d8".to_string()),
-                    compose_project: Some("dns".to_string()),
+                    orchestration: Some(ContainerOrchestration::Compose {
+                        project: "dns".to_string(),
+                        service: Some("pihole".to_string()),
+                        number: Some(1),
+                    }),
                     image: Some("pihole/pihole:2025.03.0".to_string()),
                     network_type: ContainerNetworkType::MacVlan,
                 }),
