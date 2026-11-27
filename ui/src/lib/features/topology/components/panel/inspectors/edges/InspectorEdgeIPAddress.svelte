@@ -41,8 +41,12 @@
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	let host = $derived(topology ? topology.hosts.find((h) => h.id == hostId) : null);
@@ -66,7 +70,7 @@
 			<EntityDisplayWrapper
 				context={{
 					services: topology?.services.filter((s) => host && s.host_id == host.id) ?? [],
-					...row('Host', host)
+					...row('Host', host, true)
 				}}
 				item={host}
 				displayComponent={HostDisplay}
@@ -81,9 +85,9 @@
 		description={null}
 		count={(sourceInterface ? 1 : 0) + (targetInterface ? 1 : 0)}
 	>
-		<div class="space-y-1">
+		<div class="divide-border divide-y">
 			{#if sourceInterface}
-				<div class="card-static card">
+				<div class="py-1.5">
 					<EntityDisplayWrapper
 						context={{ ...interfaceContext, ...row('IPAddress', sourceInterface) }}
 						item={sourceInterface}
@@ -93,7 +97,7 @@
 			{/if}
 
 			{#if targetInterface}
-				<div class="card-static card">
+				<div class="py-1.5">
 					<EntityDisplayWrapper
 						context={{ ...interfaceContext, ...row('IPAddress', targetInterface) }}
 						item={targetInterface}

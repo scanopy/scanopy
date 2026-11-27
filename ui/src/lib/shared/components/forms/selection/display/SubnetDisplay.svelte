@@ -7,10 +7,8 @@
 		showEntityTagPicker?: boolean;
 		tagPickerDisabled?: boolean;
 		entityTags?: import('#lib/features/tags/types/base.ts').Tag[];
-		showEditableEntityDescription?: boolean;
+		/** The entity's own description, shown as text under its row. */
 		entityDescription?: string | null;
-		entityDescriptionDisabled?: boolean;
-		onEntityDescriptionSave?: (value: string | null) => void;
 	}
 
 	export const SubnetDisplay: EntityDisplayComponent<Subnet, SubnetDisplayContext> = {

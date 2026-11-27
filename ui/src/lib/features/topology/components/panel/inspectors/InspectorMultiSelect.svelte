@@ -54,6 +54,7 @@
 	import DependencyTargetCard from './shared/DependencyTargetCard.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
+	import TextArea from '#lib/shared/components/forms/input/TextArea.svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
 	import { required, max } from '#lib/shared/components/forms/validators.ts';
@@ -68,6 +69,7 @@
 		topology_multiSelectReadOnlyHint,
 		common_clearSelection,
 		common_dependency,
+		common_description,
 		common_entityName,
 		common_hub,
 		common_spokes,
@@ -522,6 +524,7 @@
 	type MemberMode = 'Services' | 'Bindings';
 	interface DepFormValues {
 		name: string;
+		description: string;
 		dependency_type: DependencyType;
 		memberMode: MemberMode;
 		picks: Record<string, string>;
@@ -552,6 +555,7 @@
 			}
 			return {
 				name: editingDependency.name,
+				description: editingDependency.description ?? '',
 				dependency_type: editingDependency.dependency_type,
 				memberMode: editingDependency.members.type,
 				picks: {},
@@ -560,6 +564,7 @@
 		}
 		return {
 			name: '',
+			description: '',
 			dependency_type: DEFAULT_DEP_TYPE,
 			memberMode: 'Services',
 			picks: {},
@@ -595,6 +600,7 @@
 				const updated: Dependency = {
 					...editingDependency,
 					name: v.name.trim(),
+					description: v.description.trim() || null,
 					dependency_type: v.dependency_type,
 					color: dependencyColor,
 					edge_style: dependencyEdgeStyle,
@@ -606,6 +612,7 @@
 			} else {
 				const newDependency = createEmptyDependencyFormData(topology.site_id);
 				newDependency.name = v.name.trim();
+				newDependency.description = v.description.trim() || null;
 				newDependency.dependency_type = v.dependency_type;
 				newDependency.color = dependencyColor;
 				newDependency.edge_style = dependencyEdgeStyle;
@@ -622,6 +629,7 @@
 	// Mirror it into a $state via form.store.subscribe (pattern from CreateDaemonModal).
 	let formValues = $state<DepFormValues>({
 		name: '',
+		description: '',
 		dependency_type: DEFAULT_DEP_TYPE,
 		memberMode: 'Services',
 		picks: {},
@@ -632,6 +640,7 @@
 			const v = form.state.values as DepFormValues;
 			formValues = {
 				name: v.name ?? '',
+				description: v.description ?? '',
 				dependency_type: v.dependency_type ?? DEFAULT_DEP_TYPE,
 				memberMode: v.memberMode ?? 'Services',
 				picks: { ...(v.picks ?? {}) },
@@ -1031,6 +1040,15 @@
 							{field}
 							placeholder={common_entityName({ entity: common_dependency() })}
 						/>
+					{/snippet}
+				</form.Field>
+
+				<form.Field
+					name="description"
+					validators={{ onBlur: ({ value }: { value: string }) => max(500)(value) }}
+				>
+					{#snippet children(field)}
+						<TextArea label={common_description()} id="dependency-description" {field} />
 					{/snippet}
 				</form.Field>
 

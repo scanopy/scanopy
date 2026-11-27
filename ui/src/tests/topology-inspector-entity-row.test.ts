@@ -6,11 +6,17 @@ import {
 import { getTopologyEditState } from '#lib/features/topology/state.ts';
 import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 
+const confirmedHost = {
+	id: 'host-1',
+	source: { type: 'Manual' },
+	description: 'Stores media and nightly backups'
+};
+
 const topology = {
-	entity_tags: [{ id: 'tag-1', name: 'Prod' }]
+	entity_tags: [{ id: 'tag-1', name: 'Prod' }],
+	hosts: [confirmedHost]
 } as unknown as RenderableTopology;
 
-const confirmedHost = { id: 'host-1', source: { type: 'Manual' } };
 const unconfirmedHost = { id: 'host-2', source: { type: 'Inferred', via: 'ForwardingTable' } };
 
 describe('inspector entity row', () => {
@@ -18,7 +24,7 @@ describe('inspector entity row', () => {
 		const context = entityRowContext(
 			getTopologyEditState(topology, false, false),
 			topology,
-			entityEditor('Host', confirmedHost)
+			entityEditor('Host', confirmedHost, topology)
 		);
 		expect(context.onEntityEdit).toBeTypeOf('function');
 		expect(context.entityEditDisabledReason).toBeNull();
@@ -30,7 +36,7 @@ describe('inspector entity row', () => {
 		const context = entityRowContext(
 			getTopologyEditState(topology, false, true),
 			topology,
-			entityEditor('Host', confirmedHost)
+			entityEditor('Host', confirmedHost, topology)
 		);
 		expect(context.onEntityEdit).toBeUndefined();
 		expect(context.tagPickerDisabled).toBe(true);
@@ -41,9 +47,29 @@ describe('inspector entity row', () => {
 		const context = entityRowContext(
 			getTopologyEditState(topology, false, false),
 			topology,
-			entityEditor('Host', unconfirmedHost)
+			entityEditor('Host', unconfirmedHost, topology)
 		);
 		expect(context.onEntityEdit).toBeTypeOf('function');
 		expect(context.entityEditDisabledReason).toBeTruthy();
+	});
+
+	// The description is read on the row and written in the editor, so a read-only view shows it too.
+	it('shows the description on the row in every view', () => {
+		for (const readonly of [false, true]) {
+			const context = entityRowContext(
+				getTopologyEditState(topology, false, readonly),
+				topology,
+				entityEditor('Host', confirmedHost, topology)
+			);
+			expect(context.entityDescription).toBe(confirmedHost.description);
+		}
+	});
+
+	// The section heading carries the glyph of the one entity it is about.
+	it('hides the icon only on the row a section is about', () => {
+		const editState = getTopologyEditState(topology, false, false);
+		const editor = entityEditor('Host', confirmedHost, topology);
+		expect(entityRowContext(editState, topology, editor, { subject: true }).hideIcon).toBe(true);
+		expect(entityRowContext(editState, topology, editor).hideIcon).toBe(false);
 	});
 });

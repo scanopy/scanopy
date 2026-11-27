@@ -84,9 +84,9 @@
 			title={inspector_crossContainerDeps({ containerType: containerTypeName })}
 			count={crossBoundaryDeps.length}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each crossBoundaryDeps as dep (dep.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							item={dep}
 							context={dependencyContext(dep)}

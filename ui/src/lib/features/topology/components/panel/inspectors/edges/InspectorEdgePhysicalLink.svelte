@@ -52,8 +52,12 @@
 	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	// Derive Interface and Host data
@@ -145,9 +149,9 @@
 			iconClass={entities.getColorHelper('Interface').icon}
 			description={null}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#if sourceHost}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
@@ -161,7 +165,7 @@
 					</div>
 				{/if}
 				{#if sourceInterface}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{ ...row('Interface', sourceInterface) }}
 							item={sourceInterface}
@@ -189,9 +193,9 @@
 			iconClass={entities.getColorHelper('Interface').icon}
 			description={null}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#if targetHost}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
@@ -205,7 +209,7 @@
 					</div>
 				{/if}
 				{#if targetInterface}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{ ...row('Interface', targetInterface) }}
 							item={targetInterface}

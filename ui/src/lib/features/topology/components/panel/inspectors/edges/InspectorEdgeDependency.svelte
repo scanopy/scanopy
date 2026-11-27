@@ -2,7 +2,6 @@
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import {
 		useUpdateDependencyMutation,
-		useUpdateDependencyDescriptionMutation,
 		useDeleteDependencyMutation
 	} from '#lib/features/dependencies/queries.ts';
 	import {
@@ -64,7 +63,6 @@
 
 	// TanStack Query mutations for updating/deleting dependencies
 	const updateDependencyMutation = useUpdateDependencyMutation();
-	const descriptionMutation = useUpdateDependencyDescriptionMutation();
 	const deleteDependencyMutation = useDeleteDependencyMutation();
 	let isMutationPending = $derived(updateDependencyMutation.isPending);
 	let isDeleting = $derived(deleteDependencyMutation.isPending);
@@ -149,24 +147,26 @@
 
 	// A member row edits its service: a binding belongs to the service it is listed under.
 	function serviceRowContext(service: Service) {
-		return entityRowContext(editState, topology, entityEditor('Service', service));
+		return entityRowContext(editState, topology, entityEditor('Service', service, topology));
 	}
 	function bindingRowContext(service: Service) {
 		return { ...bindingContext, ...serviceRowContext(service) };
 	}
 
-	// Context for group display with description
-	let groupContext = $derived({
-		...(group ? entityRowContext(editState, topology, dependencyEditor(group, topology)) : {}),
-		showEditableEntityDescription: true,
-		entityDescription: group?.description ?? null,
-		entityDescriptionDisabled: !editState.isEditable,
-		onEntityDescriptionSave: (desc: string | null) => {
-			if (group) {
-				descriptionMutation.mutate({ dependencyId: group.id, description: desc });
-			}
+	let groupContext = $derived(
+		group
+			? entityRowContext(editState, topology, dependencyEditor(group, topology), { subject: true })
+			: {}
+	);
+
+	// The edge's own endpoints among the members, marked in the list.
+	function memberRing(bindingId: string): string {
+		if (isRequestPath) {
+			return bindingId == sourceId || bindingId == targetId ? 'ring-1 ring-gray-500' : '';
 		}
-	});
+		if (bindingId == sourceId) return `ring-1 ${groupColor.ring}`;
+		return bindingId == targetId ? 'ring-1 ring-gray-500' : '';
+	}
 </script>
 
 <div class="space-y-4">
@@ -216,11 +216,7 @@
 						{@const bindingHost = bindingService ? getHostForService(bindingService.host_id) : null}
 						{@const bindingData = getBindingFromTopology(bindingId)}
 						{#if bindingService && bindingHost && bindingData}
-							<div
-								class={isRequestPath
-									? `card-static card ${bindingId == sourceId || bindingId == targetId ? 'ring-1 ring-gray-500' : ''}`
-									: `card-static card ${bindingId == sourceId ? `ring-1 ${groupColor.ring}` : bindingId == targetId ? 'ring-1 ring-gray-500' : ''}`}
-							>
+							<div class="rounded-md px-2 py-1.5 {memberRing(bindingId)}">
 								<EntityDisplayWrapper
 									context={bindingRowContext(bindingService)}
 									item={bindingData}
@@ -233,7 +229,7 @@
 								</div>
 							{/if}
 						{:else if !bindingData}
-							<div class="card-static card text-sm text-secondary">
+							<div class="py-1.5 text-sm text-secondary">
 								{dependencies_missingMember()}
 							</div>
 						{/if}
@@ -242,7 +238,7 @@
 					{#each group.members.service_ids as serviceId (serviceId)}
 						{@const service = topology?.services.find((s) => s.id === serviceId)}
 						{#if service}
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									context={serviceRowContext(service)}
 									item={service}
@@ -250,7 +246,7 @@
 								/>
 							</div>
 						{:else}
-							<div class="card-static card text-sm text-secondary">
+							<div class="py-1.5 text-sm text-secondary">
 								{dependencies_missingMember()}
 							</div>
 						{/if}

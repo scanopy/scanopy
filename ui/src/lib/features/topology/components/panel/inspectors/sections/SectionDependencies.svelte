@@ -90,9 +90,9 @@
 					title={common_outbound()}
 					count={outboundDeps.length}
 				>
-					<div class="space-y-1">
+					<div class="divide-border divide-y">
 						{#each outboundDeps as dep (dep.id)}
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									item={dep}
 									context={dependencyContext(dep)}
@@ -109,9 +109,9 @@
 					title={common_inbound()}
 					count={inboundDeps.length}
 				>
-					<div class="space-y-1">
+					<div class="divide-border divide-y">
 						{#each inboundDeps as dep (dep.id)}
-							<div class="card-static card">
+							<div class="py-1.5">
 								<EntityDisplayWrapper
 									item={dep}
 									context={dependencyContext(dep)}

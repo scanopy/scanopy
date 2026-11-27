@@ -50,8 +50,12 @@
 	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
@@ -90,7 +94,7 @@
 					context={{
 						services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
 						hideTags: ['guest'],
-						...row('Host', sourceHost)
+						...row('Host', sourceHost, true)
 					}}
 					item={sourceHost}
 					displayComponent={HostDisplay}
@@ -120,7 +124,7 @@
 					context={{
 						services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
 						hideTags: ['guest'],
-						...row('Host', targetHost)
+						...row('Host', targetHost, true)
 					}}
 					item={targetHost}
 					displayComponent={HostDisplay}

@@ -51,7 +51,7 @@
 
 	function serviceContext(service: Service) {
 		return {
-			...entityRowContext(editState, topology, entityEditor('Service', service)),
+			...entityRowContext(editState, topology, entityEditor('Service', service, topology)),
 			ipAddressId: elementContext?.ipAddressId ?? null,
 			ports: topology.ports
 		};
@@ -59,7 +59,7 @@
 
 	function hostContext(host: Host, services: Service[]) {
 		return {
-			...entityRowContext(editState, topology, entityEditor('Host', host)),
+			...entityRowContext(editState, topology, entityEditor('Host', host, topology)),
 			// The first service supplies the icon, as on every other topology host card.
 			services
 		};
@@ -75,9 +75,9 @@
 	>
 		<div class="space-y-3">
 			{#if sections.own.length > 0}
-				<div class="space-y-1">
+				<div class="divide-border divide-y">
 					{#each sections.own as service (service.id)}
-						<div class="card-static card">
+						<div class="py-1.5">
 							<EntityDisplayWrapper
 								context={serviceContext(service)}
 								item={service}
@@ -97,7 +97,7 @@
 					count={group.services.length + group.hosts.length}
 				>
 					{#each group.services as service (service.id)}
-						<div class="card-static card">
+						<div class="py-1.5">
 							<EntityDisplayWrapper
 								context={serviceContext(service)}
 								item={service}
@@ -106,7 +106,7 @@
 						</div>
 					{/each}
 					{#each group.hosts as member (member.host.id)}
-						<div class="card-static card">
+						<div class="py-1.5">
 							<EntityDisplayWrapper
 								context={hostContext(member.host, member.services)}
 								item={member.host}
@@ -116,7 +116,7 @@
 						{#if member.services.length > 0}
 							<div class="ml-4 space-y-1">
 								{#each member.services as service (service.id)}
-									<div class="card-static card">
+									<div class="py-1.5">
 										<EntityDisplayWrapper
 											context={serviceContext(service)}
 											item={service}

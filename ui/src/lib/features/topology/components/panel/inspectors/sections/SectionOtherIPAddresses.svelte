@@ -53,9 +53,9 @@
 			: common_ipAddresses()}
 		count={otherInterfaces.length}
 	>
-		<div class="space-y-1">
+		<div class="divide-border divide-y">
 			{#each otherInterfaces as iface (iface.id)}
-				<div class="card-static card">
+				<div class="py-1.5">
 					<EntityDisplayWrapper
 						context={interfaceContext}
 						item={iface}

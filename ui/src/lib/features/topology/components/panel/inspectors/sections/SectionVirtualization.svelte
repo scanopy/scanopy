@@ -52,7 +52,7 @@
 
 	let hostContext = $derived({
 		...(virtualizerHost
-			? entityRowContext(editState, topology, entityEditor('Host', virtualizerHost))
+			? entityRowContext(editState, topology, entityEditor('Host', virtualizerHost, topology))
 			: {}),
 		services: virtualizerHost
 			? topology.services.filter((s) => s.host_id === virtualizerHost.id)

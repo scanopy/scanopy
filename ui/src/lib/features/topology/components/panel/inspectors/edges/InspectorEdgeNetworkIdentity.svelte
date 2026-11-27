@@ -34,8 +34,12 @@
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
-		return entityRowContext(editState, topology, entityEditor(type, entity));
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
 	}
 
 	// The guest presenting the identity: the host of its Network Identities service.
@@ -59,10 +63,14 @@
 		return topology?.interfaces.find((i) => i.id === interfaceId) ?? null;
 	});
 
-	function hostContext(host: Host, hideTags: HostTagRole[] = []): HostDisplayContext {
+	function hostContext(
+		host: Host,
+		hideTags: HostTagRole[] = [],
+		subject = false
+	): HostDisplayContext {
 		return {
 			services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
-			...row('Host', host),
+			...row('Host', host, subject),
 			hideTags
 		};
 	}
@@ -78,7 +86,7 @@
 			description={null}
 		>
 			<EntityDisplayWrapper
-				context={hostContext(guestHost)}
+				context={hostContext(guestHost, [], true)}
 				item={guestHost}
 				displayComponent={HostDisplay}
 			/>
@@ -94,9 +102,9 @@
 			description={hostVirtualizations.getDescription('NetworkIdentity') || null}
 			count={identityHosts.length}
 		>
-			<div class="space-y-1">
+			<div class="divide-border divide-y">
 				{#each identityHosts as identityHost (identityHost.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={hostContext(identityHost, ['guest'])}
 							item={identityHost}
@@ -117,7 +125,7 @@
 			description={null}
 		>
 			<EntityDisplayWrapper
-				context={{ ...row('Interface', identityInterface) }}
+				context={{ ...row('Interface', identityInterface, true) }}
 				item={identityInterface}
 				displayComponent={InterfaceDisplay}
 			/>
