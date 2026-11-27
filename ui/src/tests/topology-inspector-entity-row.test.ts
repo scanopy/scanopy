@@ -72,4 +72,15 @@ describe('inspector entity row', () => {
 		expect(entityRowContext(editState, topology, editor, { subject: true }).hideIcon).toBe(true);
 		expect(entityRowContext(editState, topology, editor).hideIcon).toBe(false);
 	});
+
+	// An address is edited in its host's editor, from the host's own row.
+	it('offers no editor on an IP address', () => {
+		const address = { id: 'ip-1', host_id: confirmedHost.id };
+		const context = entityRowContext(
+			getTopologyEditState(topology, false, false),
+			topology,
+			entityEditor('IPAddress', address, topology)
+		);
+		expect(context.onEntityEdit).toBeUndefined();
+	});
 });

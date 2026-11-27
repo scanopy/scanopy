@@ -216,7 +216,7 @@
 						{@const bindingHost = bindingService ? getHostForService(bindingService.host_id) : null}
 						{@const bindingData = getBindingFromTopology(bindingId)}
 						{#if bindingService && bindingHost && bindingData}
-							<div class="rounded-md px-2 py-1.5 {memberRing(bindingId)}">
+							<div class="-mx-2 rounded-md px-2 py-1.5 {memberRing(bindingId)}">
 								<EntityDisplayWrapper
 									context={bindingRowContext(bindingService)}
 									item={bindingData}

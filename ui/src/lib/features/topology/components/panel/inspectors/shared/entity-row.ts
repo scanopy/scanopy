@@ -35,15 +35,21 @@ export interface EntityEditor {
 	description: string | null;
 }
 
+/** Types with nothing to edit on their own: an IP address is edited through its host, whose row
+ *  carries the pencil. */
+const EDITED_THROUGH_HOST: ReadonlySet<EntityDiscriminants> = new Set(['IPAddress']);
+
 /**
  * The entity's editor, as `navigateToEntity` opens it from anywhere else: its own modal, or its
- * host's for an address, interface or binding. An unconfirmed host is resolved before it is edited.
+ * host's for an interface or binding. An unconfirmed host is resolved before it is edited. None
+ * for an entity edited only through its host.
  */
 export function entityEditor(
 	entityType: EntityDiscriminants,
 	entity: { id: string } & Record<string, unknown>,
 	topology: RenderableTopology | null | undefined
-): EntityEditor {
+): EntityEditor | undefined {
+	if (EDITED_THROUGH_HOST.has(entityType)) return undefined;
 	// A sub-entity opens in its host's editor, which needs the host itself when the Hosts tab's
 	// current page doesn't hold it.
 	const hostId = entityType !== 'Host' ? (entity.host_id as string | undefined) : undefined;

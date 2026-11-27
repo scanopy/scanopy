@@ -116,7 +116,7 @@
 							/>
 						</div>
 						{#if member.services.length > 0}
-							<div class="ml-4 striped-rows">
+							<div class="striped-rows ml-4">
 								{#each member.services as service (service.id)}
 									<div class="py-1.5">
 										<EntityDisplayWrapper
