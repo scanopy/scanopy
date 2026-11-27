@@ -32,7 +32,7 @@ mod secrets;
 
 pub use defaults::SeededDefault;
 pub use fields::{CredentialOsFields, DAEMON_OS_FIELD, TARGET_OS_FIELD};
-pub use integration::{CredentialIntegration, InterfaceViewScope};
+pub use integration::{CredentialFreeDetection, CredentialIntegration, InterfaceViewScope};
 pub use metadata::{
     CredentialAssignment, CredentialCategory, CredentialHostAssignment, CredentialRole,
     ReachDeclaration, UpstreamSupport,

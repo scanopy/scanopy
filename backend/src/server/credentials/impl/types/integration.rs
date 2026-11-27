@@ -27,6 +27,16 @@ use crate::server::{
 
 use super::{CredentialCategory, CredentialTypeDiscriminants, Target};
 
+/// Whether a scan can find an integration's service without a credential. See
+/// [`CredentialIntegration::credential_free_detection`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialFreeDetection {
+    /// An uncredentialed probe in the service's pattern finds it on every scan.
+    Probe,
+    /// No probe can, and why: the service shows itself only to an authenticated client.
+    NotPossible { reason: &'static str },
+}
+
 /// The integration a credential type connects to: one per associated service, shared by all of
 /// that service's transports (SNMP v1/v2c/v3 are three transports of the `Snmp` integration).
 ///
@@ -226,6 +236,43 @@ impl CredentialIntegration {
     /// list.
     pub fn reports_interfaces(&self) -> bool {
         self.interface_view_scope() != InterfaceViewScope::NoInterfaces
+    }
+
+    /// Whether a scan finds this integration's service with no credential, and why not when it
+    /// cannot.
+    ///
+    /// Exhaustive (no wildcard), so a new integration has to claim a probe or write down why
+    /// none can exist. `credential_free_detection_matches_the_service_pattern` holds the claim to
+    /// the service definition's pattern: claiming `Probe` takes an uncredentialed probe in the
+    /// pattern, and adding one to the pattern takes claiming it here.
+    pub fn credential_free_detection(&self) -> CredentialFreeDetection {
+        use CredentialFreeDetection::{NotPossible, Probe};
+        match self {
+            // SNMPv3 engine discovery, which agents answer without a key.
+            Self::Snmp => Probe,
+            Self::Gnmi => NotPossible {
+                reason: "A gRPC listener accepts any connection; only a completed, \
+                         authenticated gNMI Get shows it is gNMI.",
+            },
+            // `/_ping` on the Engine API port.
+            Self::Docker | Self::Podman => Probe,
+            // The legacy controller's 8443 page. UniFi OS consoles need the credential.
+            Self::UnifiController => Probe,
+            Self::InstantOn => NotPossible {
+                reason: "Instant On is a cloud portal account, not a service on a host.",
+            },
+            // The `SSH-` banner.
+            Self::Ssh => Probe,
+            Self::WakeOnLan => NotPossible {
+                reason: "Wake-on-LAN is a packet the daemon sends; no service answers it.",
+            },
+            // The web UI on 8006.
+            Self::Proxmox => Probe,
+            Self::Libvirt => NotPossible {
+                reason: "libvirt is read through virsh over an SSH login, which takes the \
+                         credential.",
+            },
+        }
     }
 
     /// Whether a scan that finds this integration's service on a host with no credential for it
@@ -571,6 +618,25 @@ impl TypeMetadataProvider for CredentialIntegration {
 mod tests {
     use super::*;
     use strum::IntoEnumIterator;
+
+    /// A claimed probe is in the service's pattern, and a probe in the pattern is claimed.
+    #[test]
+    fn credential_free_detection_matches_the_service_pattern() {
+        for integration in CredentialIntegration::iter() {
+            let claimed = integration.credential_free_detection() == CredentialFreeDetection::Probe;
+            let in_pattern = integration
+                .service()
+                .discovery_pattern()
+                .detectable_without_credential();
+            assert_eq!(
+                claimed,
+                in_pattern,
+                "{integration:?} claims {:?}, and its service pattern {} an uncredentialed probe",
+                integration.credential_free_detection(),
+                if in_pattern { "has" } else { "has no" }
+            );
+        }
+    }
 
     /// Every integration is reached by at least one credential type, so the picker never shows an
     /// integration row with nothing to expand into.

@@ -389,11 +389,8 @@ pub async fn create_session(
             {
                 Ok(Ok(session)) => session,
                 Ok(Err(e)) => {
-                    return Err(anyhow!(
-                        "Failed to create SNMPv3 session to {}: {:?}",
-                        ip,
-                        e
-                    ));
+                    return Err(anyhow::Error::new(e)
+                        .context(format!("Failed to create SNMPv3 session to {ip}")));
                 }
                 Err(_) => {
                     return Err(anyhow!(
@@ -410,12 +407,12 @@ pub async fn create_session(
             // there, the second is the first request the credential's keys are used on.
             match timeout(SNMP_SESSION_TIMEOUT, session.discover_engine()).await {
                 Ok(Ok(())) => {}
+                // The library error stays the source, so the probe can tell an agent that refused
+                // the keys from a host where nothing answered.
                 Ok(Err(e)) => {
-                    return Err(anyhow!(
-                        "Failed SNMPv3 engine discovery / authentication to {}: {:?}",
-                        ip,
-                        e
-                    ));
+                    return Err(anyhow::Error::new(e).context(format!(
+                        "Failed SNMPv3 engine discovery / authentication to {ip}"
+                    )));
                 }
                 Err(_) => return Err(anyhow!("Timeout during SNMPv3 engine discovery to {}", ip)),
             }
@@ -442,11 +439,9 @@ pub async fn create_session(
             );
             if !(untried && undecryptable) {
                 return Err(match failure {
-                    Some(e) => anyhow!(
-                        "Failed SNMPv3 engine discovery / authentication to {}: {:?}",
-                        ip,
-                        e
-                    ),
+                    Some(e) => anyhow::Error::new(e).context(format!(
+                        "Failed SNMPv3 engine discovery / authentication to {ip}"
+                    )),
                     None => anyhow!(
                         "The SNMPv3 engine at {} answered discovery and then no authenticated \
                          request",

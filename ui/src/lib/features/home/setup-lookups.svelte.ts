@@ -9,8 +9,9 @@ import type { SetupListEntry } from './setup-list';
 
 /**
  * The loaded entities Setup list rows name and open. Hosts load for the rows given: an uncovered
- * integration's hosts, and the hosts a scan warning concerns, one chip each. Scans load for the
- * failed scans the rows name. Call during component init.
+ * integration's hosts, the daemon hosts a credential got no answer on, and the hosts a scan
+ * warning concerns, one chip each. Scans load for the failed scans the rows name. Call during
+ * component init.
  */
 export function setupLookups(entries: () => SetupListEntry[]): SetupLookups {
 	const daemonsQuery = useDaemonsQuery();
@@ -22,9 +23,11 @@ export function setupLookups(entries: () => SetupListEntry[]): SetupLookups {
 			entries().flatMap(({ item }) =>
 				item.type === 'UncoveredIntegration'
 					? item.host_ids
-					: item.type === 'RunWarnings'
-						? hostIdsOf(item)
-						: []
+					: item.type === 'CredentialUnansweredOnDaemonHost'
+						? item.daemon_host_ids
+						: item.type === 'RunWarnings'
+							? hostIdsOf(item)
+							: []
 			)
 		)
 	]);

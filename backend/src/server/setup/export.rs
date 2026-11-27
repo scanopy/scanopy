@@ -128,6 +128,16 @@ impl IssueCsvRow {
                 credential_ids.insert(*credential_id);
                 integration = Some(*of);
             }
+            SetupItem::CredentialUnansweredOnDaemonHost {
+                credential_id,
+                integration: of,
+                daemon_host_ids,
+                ..
+            } => {
+                credential_ids.insert(*credential_id);
+                host_ids.extend(daemon_host_ids.iter().copied());
+                integration = Some(*of);
+            }
             SetupItem::RunWarnings {
                 daemon_id,
                 code,

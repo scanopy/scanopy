@@ -547,6 +547,7 @@ impl ServiceFactory {
             user_service: user_service.clone(),
             invite_service: invite_service.clone(),
             tag_service: tag_service.clone(),
+            service_service: service_service.clone(),
             organization_service: organization_service.clone(),
             deployment_type,
         });

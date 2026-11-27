@@ -1,6 +1,7 @@
 //! Each item type's condition, tested from a hand-built [`SetupContext`].
 
 use super::*;
+use crate::daemon::discovery::types::warnings::CredentialAttempt;
 use crate::server::setup::types::SetupItemTier;
 use crate::server::{
     billing::plans::{get_enterprise_plan, get_free_plan},
@@ -37,6 +38,7 @@ fn ctx() -> SetupContext {
         sites: vec![site("Head office")],
         targetless_credentials: Vec::new(),
         uncovered_integrations: Vec::new(),
+        daemon_host_credentials: Vec::new(),
         run_warnings: Vec::new(),
         failed_scans: Vec::new(),
         first_scan_daemon_id: None,
@@ -679,4 +681,159 @@ fn intents_move_their_steps_up_without_unlocking_them() {
         .find(|e| T::from(&e.item) == T::DependencyTutorial)
         .expect("listed");
     assert_eq!(tutorial.state, SetupItemState::Locked);
+}
+
+/// A credential assigned to a daemon's host at `.155` (and loopback), with SNMP found on
+/// `other_host_ids` elsewhere on the site.
+fn on_daemon_host(
+    d: &SetupDaemon,
+    integration: CredentialIntegration,
+    other_host_ids: Vec<Uuid>,
+) -> DaemonHostCredential {
+    DaemonHostCredential {
+        id: Uuid::new_v4(),
+        name: "Switches v3".to_string(),
+        integration,
+        daemon_id: d.id,
+        daemon_host_id: Uuid::new_v4(),
+        site_id: d.site_id,
+        addresses: vec![
+            "206.167.119.155".parse().unwrap(),
+            "127.0.0.1".parse().unwrap(),
+        ],
+        other_host_ids,
+    }
+}
+
+fn attempt(credential_id: Uuid, address: &str) -> CredentialAttempt {
+    CredentialAttempt {
+        address: address.parse().unwrap(),
+        integration: CredentialQueryPayloadDiscriminants::Snmp,
+        credential_id: Some(credential_id),
+        detail: Some("port 161: no answer".to_string()),
+    }
+}
+
+fn run(daemon_id: Uuid, warnings: Vec<DiscoveryWarning>) -> DaemonRunWarnings {
+    DaemonRunWarnings {
+        daemon_id,
+        discovery_id: Uuid::new_v4(),
+        scan_id: None,
+        warnings,
+    }
+}
+
+/// Nothing on the daemon's machine answered the credential the trial customer meant for his
+/// switches: one Issue names it, carries the hosts that run SNMP, and the run's own "timed out"
+/// item no longer repeats it.
+#[test]
+fn a_credential_nothing_answered_on_the_daemon_host_is_one_issue() {
+    let mut ctx = ctx();
+    let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
+    let switch = Uuid::new_v4();
+    let credential = on_daemon_host(&d, CredentialIntegration::Snmp, vec![switch]);
+    ctx.daemons = vec![d.clone()];
+    ctx.daemon_host_credentials = vec![credential.clone()];
+    ctx.run_warnings = vec![run(
+        d.id,
+        vec![
+            DiscoveryWarning::CredentialTimedOut(attempt(credential.id, "206.167.119.155")),
+            DiscoveryWarning::CredentialTargetNotResponding {
+                address: "127.0.0.1".parse().unwrap(),
+                integration: CredentialQueryPayloadDiscriminants::Snmp,
+                credential_id: Some(credential.id),
+            },
+        ],
+    )];
+
+    assert!(matches!(
+        items(T::CredentialUnansweredOnDaemonHost, &ctx).as_slice(),
+        [SetupItem::CredentialUnansweredOnDaemonHost { credential_id, host_ids, warnings, .. }]
+            if *credential_id == credential.id && *host_ids == vec![switch] && warnings.len() == 2
+    ));
+    assert_eq!(count(T::RunWarnings, &ctx), 0);
+}
+
+/// A refusal means a device on that machine answered and the values are wrong, so it stays a
+/// "credential refused" item: a daemon on a UniFi console with a mistyped password.
+#[test]
+fn a_refusal_on_the_daemon_host_stays_a_run_warning() {
+    let mut ctx = ctx();
+    let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
+    let credential = on_daemon_host(&d, CredentialIntegration::UnifiController, vec![]);
+    ctx.daemons = vec![d.clone()];
+    ctx.daemon_host_credentials = vec![credential.clone()];
+    ctx.run_warnings = vec![run(
+        d.id,
+        vec![DiscoveryWarning::CredentialRejected(attempt(
+            credential.id,
+            "206.167.119.155",
+        ))],
+    )];
+
+    assert_eq!(count(T::CredentialUnansweredOnDaemonHost, &ctx), 0);
+    assert_eq!(count(T::RunWarnings, &ctx), 1);
+}
+
+/// A no-answer at another host's address is that host's problem, and the run reports it as
+/// before. A credential that answered everywhere raises nothing.
+#[test]
+fn only_a_no_answer_at_the_daemon_hosts_own_address_is_carried() {
+    let mut ctx = ctx();
+    let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
+    let credential = on_daemon_host(&d, CredentialIntegration::Snmp, vec![]);
+    ctx.daemons = vec![d.clone()];
+    ctx.daemon_host_credentials = vec![credential.clone()];
+    assert_eq!(count(T::CredentialUnansweredOnDaemonHost, &ctx), 0);
+
+    ctx.run_warnings = vec![run(
+        d.id,
+        vec![DiscoveryWarning::CredentialTimedOut(attempt(
+            credential.id,
+            "10.0.0.20",
+        ))],
+    )];
+    assert_eq!(count(T::CredentialUnansweredOnDaemonHost, &ctx), 0);
+    assert_eq!(count(T::RunWarnings, &ctx), 1);
+}
+
+/// With no other host found running the service (an integration no scan finds without a
+/// credential, such as gNMI), the Issue still says the daemon's machine did not answer, and
+/// names no hosts to assign it to.
+#[test]
+fn an_integration_with_no_hosts_found_still_raises_the_issue() {
+    let mut ctx = ctx();
+    let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
+    let credential = on_daemon_host(&d, CredentialIntegration::Gnmi, vec![]);
+    ctx.daemons = vec![d.clone()];
+    ctx.daemon_host_credentials = vec![credential.clone()];
+    ctx.run_warnings = vec![run(
+        d.id,
+        vec![DiscoveryWarning::CredentialUnreachable(attempt(
+            credential.id,
+            "206.167.119.155",
+        ))],
+    )];
+    assert!(matches!(
+        items(T::CredentialUnansweredOnDaemonHost, &ctx).as_slice(),
+        [SetupItem::CredentialUnansweredOnDaemonHost { host_ids, .. }] if host_ids.is_empty()
+    ));
+}
+
+/// Loopback names a daemon's host only in that daemon's own runs.
+#[test]
+fn loopback_is_the_daemon_host_only_in_its_own_daemons_runs() {
+    let mut ctx = ctx();
+    let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
+    let credential = on_daemon_host(&d, CredentialIntegration::Snmp, vec![]);
+    ctx.daemons = vec![d.clone()];
+    ctx.daemon_host_credentials = vec![credential.clone()];
+    ctx.run_warnings = vec![run(
+        Uuid::new_v4(),
+        vec![DiscoveryWarning::CredentialTimedOut(attempt(
+            credential.id,
+            "127.0.0.1",
+        ))],
+    )];
+    assert_eq!(count(T::CredentialUnansweredOnDaemonHost, &ctx), 0);
 }

@@ -84,8 +84,8 @@ impl DaemonService {
             .collect())
     }
 
-    /// The daemon's interfaced subnets on `site_id` that a network scan sweeps: no loopback or
-    /// container bridge. A scan with routed targets is dispatched with these plus the routed
+    /// The daemon's interfaced subnets on `site_id` that a network scan sweeps: no loopback,
+    /// container bridge or `0.0.0.0/0`. A scan with routed targets is dispatched with these plus the routed
     /// ones. Fails rather than degrading, for the reason [`Self::interfaced_subnet_ids`] gives.
     pub async fn scan_interfaced_subnet_ids(
         &self,
@@ -105,6 +105,7 @@ impl DaemonService {
             .await?
             .into_iter()
             .filter(|s| s.base.subnet_type.value().0.is_network_scan_eligible())
+            .filter(|s| !s.is_organizational_subnet())
             .map(|s| s.id)
             .collect())
     }

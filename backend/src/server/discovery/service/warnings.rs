@@ -189,6 +189,30 @@ impl DiscoveryService {
             .await
     }
 
+    /// The daemon-host targets still pending on the sites' scans, as `(daemon, credential)`. A
+    /// target clears once a scan's probe works, so one still here has not worked yet.
+    pub async fn pending_daemon_host_targets(
+        &self,
+        site_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, Uuid)>> {
+        if site_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let filter = StorableFilter::<Discovery>::new_from_site_ids(site_ids).live_configs();
+        let mut pending: Vec<(Uuid, Uuid)> = Vec::new();
+        for discovery in self.discovery_storage.get_all(filter).await? {
+            for target in &discovery.integration_targets {
+                if let IntegrationTarget::DaemonHost { credential_id } = target {
+                    let pair = (discovery.base.daemon_id, *credential_id);
+                    if !pending.contains(&pair) {
+                        pending.push(pair);
+                    }
+                }
+            }
+        }
+        Ok(pending)
+    }
+
     /// Fill each historical run's warnings from the table.
     ///
     /// Rows are read only from the runs' own sites, so a warning is reachable only through a run

@@ -50,6 +50,11 @@ impl SubnetService {
             .await?;
         let mut ids = Vec::with_capacity(reported.len());
         for mut subnet in reported {
+            // Before the stored match, which would otherwise hand back a `0.0.0.0/0` an older
+            // daemon created and put it back among the subnets every scan sweeps.
+            if subnet.is_discovered_whole_address_space() {
+                continue;
+            }
             subnet.base.site_id = site_id;
             let unchanged = stored
                 .iter()
@@ -79,6 +84,10 @@ impl SubnetService {
         authentication: AuthenticatedEntity,
         purpose: Option<SubnetCreatePurpose>,
     ) -> Result<Subnet, anyhow::Error> {
+        // A daemon older than v0.20.0 still reports an adapter's bogus `0.0.0.0/0`.
+        if subnet.is_discovered_whole_address_space() {
+            anyhow::bail!("A discovered subnet cannot span the whole address space (0.0.0.0/0)");
+        }
         // SCD2: natural-key match (CIDR + virtualization) runs against live
         // subnets only; closed historical copies must not match.
         let filter = StorableFilter::<Subnet>::new_from_site_ids(&[subnet.base.site_id]).live();
