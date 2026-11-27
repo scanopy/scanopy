@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "pagination": { "currentPage": 1, "perPage": 2, "from": 1, "to": 2, "total": 3, "lastPage": 2 }
+  },
+  "data": [
+    {
+      "type": "lei-records",
+      "id": "TESTCHILDCOVERED0001",
+      "attributes": {
+        "lei": "TESTCHILDCOVERED0001",
+        "entity": {
+          "legalName": { "name": "Covered Widgets Ltd", "language": "en" },
+          "otherNames": [],
+          "transliteratedOtherNames": []
+        }
+      }
+    },
+    {
+      "type": "lei-records",
+      "id": "TESTCHILDUNCOVERED01",
+      "attributes": {
+        "lei": "TESTCHILDUNCOVERED01",
+        "entity": {
+          "legalName": { "name": "Uncovered Holdings GmbH", "language": "de" },
+          "otherNames": [],
+          "transliteratedOtherNames": []
+        }
+      }
+    }
+  ]
+}

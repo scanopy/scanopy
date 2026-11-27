@@ -1,0 +1,9 @@
+# Test party list for test-889-candidates.sh. 3003004FBGVVG1CW5U45 is ZTE, with
+# responses recorded from api.gleif.org on 2026-11-26. TESTPAGINATED0000001 is
+# synthetic: two pages of direct children, one repeated as an ultimate child.
+# The two - rows are searched by legal name: one finds an ISSUED record next to
+# a DUPLICATE, the other finds none.
+3003004FBGVVG1CW5U45;ZTE Corporation;recorded 2026-11-26;2026-11-26
+TESTPAGINATED0000001;Example Party;synthetic;2026-11-26
+-;Found Party;发现测试有限公司;2026-11-26
+-;Absent Party;不存在测试有限公司;2026-11-26
