@@ -37,7 +37,7 @@
 	import { useUpdateHostDescriptionMutation } from '#lib/features/hosts/queries.ts';
 	import { useSubnetsQuery, useUpdateSubnetMutation } from '#lib/features/subnets/queries.ts';
 	import { nestingItems, subnetNesting } from '#lib/features/subnets/nesting.ts';
-	import HostInspectorActions from '#lib/features/hosts/components/HostInspectorActions.svelte';
+	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
 	import InterfaceRelationRows from '#lib/features/hosts/components/InterfaceRelationRows.svelte';
 	import SubnetUtilization from '#lib/features/subnets/components/SubnetUtilization.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
@@ -46,9 +46,10 @@
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import { getInspectorConfig } from '../view-config';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
 
 	/**
-	 * The selection itself: its card, then its registry fields, plus the interface relations and
+	 * The selection itself: its row, then its registry fields, plus the interface relations and
 	 * subnet utilization the registry cannot express.
 	 */
 	let {
@@ -126,7 +127,16 @@
 	});
 	let containerTitle = $derived(containerContext?.title ?? null);
 
+	let interfaceContext = $derived(
+		thisInterface
+			? entityRowContext(editState, topology, entityEditor('Interface', thisInterface))
+			: { compact: true as const }
+	);
+
 	let ipAddressDisplayContext = $derived({
+		...(thisIPAddress
+			? entityRowContext(editState, topology, entityEditor('IPAddress', thisIPAddress))
+			: {}),
 		subnets: topology.subnets,
 		sites: sitesQuery.data ?? [],
 		compact: true
@@ -136,19 +146,18 @@
 		views.getMetadata($activeView).inspector_config?.show_service_network_detail ?? true
 	);
 	let serviceDisplayContext = $derived({
+		...(thisService
+			? entityRowContext(editState, topology, entityEditor('Service', thisService))
+			: {}),
 		ipAddressId: showNetworkDetail ? (elementContext?.ipAddressId ?? null) : null,
-		ports: showNetworkDetail ? topology.ports : [],
-		showEntityTagPicker: !isReadonly,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: topology.entity_tags,
-		compact: true
+		ports: showNetworkDetail ? topology.ports : []
 	});
 
 	let hostElementContext = $derived({
+		...(thisHostElement
+			? entityRowContext(editState, topology, entityEditor('Host', thisHostElement))
+			: {}),
 		services: topology.services.filter((s) => thisHostElement && s.host_id === thisHostElement.id),
-		showEntityTagPicker: true,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
 		showEditableEntityDescription: true,
 		entityDescription: thisHostElement?.description ?? null,
 		entityDescriptionDisabled: !editState.isEditable,
@@ -156,23 +165,21 @@
 			if (thisHostElement) {
 				updateHostDescriptionMutation.mutate({ host: thisHostElement, description: desc });
 			}
-		},
-		compact: true
+		}
 	});
 
 	let hostContainerContext = $derived({
-		showEntityTagPicker: !isReadonly,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: topology.entity_tags,
-		compact: true,
+		...(thisHostContainer
+			? entityRowContext(editState, topology, entityEditor('Host', thisHostContainer))
+			: {}),
 		// The first service supplies the icon, as on every other topology host card.
 		services: topology.services
 	});
 
 	let subnetContext = $derived({
-		showEntityTagPicker: true,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
+		...(thisSubnet
+			? entityRowContext(editState, topology, entityEditor('Subnet', thisSubnet))
+			: {}),
 		showEditableEntityDescription: true,
 		entityDescription: thisSubnet?.description ?? null,
 		entityDescriptionDisabled: !editState.isEditable,
@@ -240,38 +247,30 @@
 		{/snippet}
 		<div class="space-y-2">
 			{#if thisInterface}
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={{ compact: true }}
-						item={thisInterface}
-						displayComponent={InterfaceDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={interfaceContext}
+					item={thisInterface}
+					displayComponent={InterfaceDisplay}
+				/>
 			{:else if thisIPAddress}
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={ipAddressDisplayContext}
-						item={thisIPAddress}
-						displayComponent={IPAddressDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={ipAddressDisplayContext}
+					item={thisIPAddress}
+					displayComponent={IPAddressDisplay}
+				/>
 			{:else if thisService}
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={serviceDisplayContext}
-						item={thisService}
-						displayComponent={ServiceDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={serviceDisplayContext}
+					item={thisService}
+					displayComponent={ServiceDisplay}
+				/>
 			{:else if thisHostElement}
-				<HostInspectorActions host={thisHostElement} editable={editState.isEditable} />
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={hostElementContext}
-						item={thisHostElement}
-						displayComponent={HostDisplay}
-					/>
-				</div>
+				<HostUnconfirmedNotice host={thisHostElement} editable={editState.isEditable} />
+				<EntityDisplayWrapper
+					context={hostElementContext}
+					item={thisHostElement}
+					displayComponent={HostDisplay}
+				/>
 			{:else if thisSubnet}
 				<UnconfirmedNotice
 					entity={thisSubnet}
@@ -287,32 +286,26 @@
 							}
 						: undefined}
 				/>
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={subnetContext}
-						item={thisSubnet}
-						displayComponent={SubnetDisplay}
-					/>
-					{#if nestedLabels.length > 0}
-						<div class="mt-2 flex flex-wrap gap-1">
-							{#each nestedLabels as label (label.id)}
-								<Tag label={label.label} color={label.color} title={label.title} />
-							{/each}
-						</div>
-					{/if}
-				</div>
+				<EntityDisplayWrapper
+					context={subnetContext}
+					item={thisSubnet}
+					displayComponent={SubnetDisplay}
+				/>
+				{#if nestedLabels.length > 0}
+					<div class="flex flex-wrap gap-1">
+						{#each nestedLabels as label (label.id)}
+							<Tag label={label.label} color={label.color} title={label.title} />
+						{/each}
+					</div>
+				{/if}
 			{:else if thisHostContainer}
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={hostContainerContext}
-						item={thisHostContainer}
-						displayComponent={HostDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={hostContainerContext}
+					item={thisHostContainer}
+					displayComponent={HostDisplay}
+				/>
 			{:else if containerTitle}
-				<div class="card-static card">
-					<p class="text-sm font-medium text-primary">{containerTitle}</p>
-				</div>
+				<p class="text-sm font-medium text-primary">{containerTitle}</p>
 			{/if}
 
 			{#if relations}

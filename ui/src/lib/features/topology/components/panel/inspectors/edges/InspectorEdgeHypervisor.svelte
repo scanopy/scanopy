@@ -16,6 +16,8 @@
 	} from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	let { edge, hypervisorServiceId }: { edge: Edge; hypervisorServiceId: string } = $props();
 
@@ -30,6 +32,10 @@
 	);
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
+	}
 
 	let hypervisorService = $derived(
 		topology ? topology.services.find((s) => s.id == hypervisorServiceId) : null
@@ -52,20 +58,15 @@
 			iconClass={entities.getColorHelper('Service').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						ipAddressId: null,
-						ports: topology?.ports ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={hypervisorService}
-					displayComponent={ServiceDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					ipAddressId: null,
+					ports: topology?.ports ?? [],
+					...row('Service', hypervisorService)
+				}}
+				item={hypervisorService}
+				displayComponent={ServiceDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 
@@ -77,22 +78,17 @@
 			iconClass={entities.getColorHelper('Host').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						services:
-							topology?.services.filter((s) =>
-								hypervisorHost ? s.host_id == hypervisorHost.id : false
-							) ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={hypervisorHost}
-					displayComponent={HostDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					services:
+						topology?.services.filter((s) =>
+							hypervisorHost ? s.host_id == hypervisorHost.id : false
+						) ?? [],
+					...row('Host', hypervisorHost)
+				}}
+				item={hypervisorHost}
+				displayComponent={HostDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 
@@ -113,10 +109,7 @@
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id == vmHost.id) ?? [],
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
+								...row('Host', vmHost)
 							}}
 							item={vmHost}
 							displayComponent={HostDisplay}

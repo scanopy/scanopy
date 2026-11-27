@@ -9,37 +9,29 @@
 		BindingWithServiceDisplay,
 		type BindingWithServiceContext
 	} from '#lib/shared/components/forms/selection/display/BindingWithServiceDisplay.svelte';
-	import {
-		ServiceDisplay,
-		type ServiceDisplayContext
-	} from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
+	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import { DependencyDisplay } from '#lib/shared/components/forms/selection/display/DependencyDisplay.svelte';
-	import { ArrowDown, Edit, Trash2 } from '@lucide/svelte';
+	import { ArrowDown, Trash2 } from '@lucide/svelte';
 	import {
 		common_delete,
 		common_deleting,
 		common_confirmDeleteName,
 		common_dependency,
-		common_edit,
 		common_services,
 		dependencies_missingMember
 	} from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { dependencyEditor, entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { Service } from '#lib/features/services/types/base.ts';
 	import { createColorHelper } from '#lib/shared/utils/styling.ts';
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
-	import {
-		editingDependencyId,
-		selectedNodes,
-		selectedEdge,
-		topologyReadOnly
-	} from '#lib/features/topology/queries.ts';
+	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import { getTopologyEditState } from '#lib/features/topology/state.ts';
 	import { clearSelection } from '#lib/features/topology/selection.ts';
 	import { useSubnetsQuery, isContainerSubnet } from '#lib/features/subnets/queries.ts';
-	import { SvelteSet } from 'svelte/reactivity';
 
 	import type { components } from '#lib/api/schema';
 	type TopologyView = components['schemas']['TopologyView'];
@@ -155,66 +147,17 @@
 		compact: true
 	});
 
-	// Edit: push the dep's members into the canvas selection as whatever nodes
-	// represent them in the active view, clear the edge selection, and set
-	// editingDependencyId so the panel routes to InspectorMultiSelect in edit
-	// mode. Set editingDependencyId BEFORE clearing selectedEdge so the panel
-	// switches away from InspectorEdge synchronously — otherwise InspectorEdge
-	// briefly re-evaluates with a null edge and throws.
-	//
-	// Member→node mapping is view-aware. In Workloads / Application, Service
-	// is a direct element_entity so service IDs match node IDs. In L3, Service
-	// is inlined on IPAddress cards, so topology.nodes contains no Service
-	// entries — the matching node is the IPAddress the binding lives on.
-	// Collect both candidates per member and keep whichever actually exists in
-	// topology.nodes for the current view.
-	function startEditing() {
-		if (!group || !topology) return;
-
-		const candidateNodeIds = new SvelteSet<string>();
-		const addServiceCandidates = (serviceId: string) => {
-			candidateNodeIds.add(serviceId);
-			const svc = topology!.services.find((s) => s.id === serviceId);
-			if (!svc) return;
-			for (const b of svc.bindings) {
-				if (b.ip_address_id) candidateNodeIds.add(b.ip_address_id);
-			}
-		};
-
-		if (group.members.type === 'Services') {
-			for (const sid of group.members.service_ids) addServiceCandidates(sid);
-		} else {
-			for (const bid of group.members.binding_ids) {
-				for (const svc of topology.services) {
-					const binding = svc.bindings.find((b) => b.id === bid);
-					if (!binding) continue;
-					candidateNodeIds.add(svc.id);
-					if (binding.ip_address_id) candidateNodeIds.add(binding.ip_address_id);
-					break;
-				}
-			}
-		}
-
-		const memberNodes: import('@xyflow/svelte').Node[] = [...candidateNodeIds]
-			.map((id) => topology!.nodes.find((n) => n.id === id))
-			.filter((n): n is NonNullable<typeof n> => !!n)
-			.map((n) => ({
-				id: n.id,
-				type: n.node_type,
-				position: n.position,
-				data: n
-			}));
-
-		editingDependencyId.set(group.id);
-		if (memberNodes.length > 0) {
-			selectedNodes.set(memberNodes);
-		}
-		selectedEdge.set(null);
+	// A member row edits its service: a binding belongs to the service it is listed under.
+	function serviceRowContext(service: Service) {
+		return entityRowContext(editState, topology, entityEditor('Service', service));
+	}
+	function bindingRowContext(service: Service) {
+		return { ...bindingContext, ...serviceRowContext(service) };
 	}
 
 	// Context for group display with description
 	let groupContext = $derived({
-		compact: true,
+		...(group ? entityRowContext(editState, topology, dependencyEditor(group, topology)) : {}),
 		showEditableEntityDescription: true,
 		entityDescription: group?.description ?? null,
 		entityDescriptionDisabled: !editState.isEditable,
@@ -236,26 +179,13 @@
 			description={null}
 		>
 			<div class="space-y-3">
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={groupContext}
-						item={group}
-						displayComponent={DependencyDisplay}
-					/>
-				</div>
+				<EntityDisplayWrapper
+					context={groupContext}
+					item={group}
+					displayComponent={DependencyDisplay}
+				/>
 
-				{#if !isReadonly && editState.isEditable}
-					<button
-						type="button"
-						class="btn-secondary flex w-full items-center justify-center gap-2 text-xs"
-						onclick={startEditing}
-					>
-						<Edit class="h-4 w-4" />
-						{common_edit()}
-					</button>
-				{/if}
-
-				{#if !isReadonly}
+				{#if editState.isEditable}
 					<button
 						type="button"
 						disabled={isDeleting}
@@ -292,7 +222,7 @@
 									: `card-static card ${bindingId == sourceId ? `ring-1 ${groupColor.ring}` : bindingId == targetId ? 'ring-1 ring-gray-500' : ''}`}
 							>
 								<EntityDisplayWrapper
-									context={bindingContext}
+									context={bindingRowContext(bindingService)}
 									item={bindingData}
 									displayComponent={BindingWithServiceDisplay}
 								/>
@@ -314,7 +244,7 @@
 						{#if service}
 							<div class="card-static card">
 								<EntityDisplayWrapper
-									context={{ compact: true } satisfies ServiceDisplayContext}
+									context={serviceRowContext(service)}
 									item={service}
 									displayComponent={ServiceDisplay}
 								/>

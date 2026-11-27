@@ -11,6 +11,8 @@
 	import { common_host, common_ipAddresses } from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	import type { components } from '#lib/api/schema';
 	type TopologyView = components['schemas']['TopologyView'];
@@ -39,6 +41,10 @@
 
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
+	}
+
 	let host = $derived(topology ? topology.hosts.find((h) => h.id == hostId) : null);
 
 	let sourceInterface = $derived(topology?.ip_addresses.find((i) => i.id == edge.source));
@@ -57,19 +63,14 @@
 			iconClass={entities.getColorHelper('Host').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						services: topology?.services.filter((s) => host && s.host_id == host.id) ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={host}
-					displayComponent={HostDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					services: topology?.services.filter((s) => host && s.host_id == host.id) ?? [],
+					...row('Host', host)
+				}}
+				item={host}
+				displayComponent={HostDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 	<InspectorSection
@@ -84,7 +85,7 @@
 			{#if sourceInterface}
 				<div class="card-static card">
 					<EntityDisplayWrapper
-						context={interfaceContext}
+						context={{ ...interfaceContext, ...row('IPAddress', sourceInterface) }}
 						item={sourceInterface}
 						displayComponent={IPAddressDisplay}
 					/>
@@ -94,7 +95,7 @@
 			{#if targetInterface}
 				<div class="card-static card">
 					<EntityDisplayWrapper
-						context={interfaceContext}
+						context={{ ...interfaceContext, ...row('IPAddress', targetInterface) }}
 						item={targetInterface}
 						displayComponent={IPAddressDisplay}
 					/>

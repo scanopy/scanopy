@@ -8,6 +8,7 @@
 	import { common_hypervisor, common_presentedBy } from '#lib/paraglide/messages.js';
 	import { containerTypes, serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
 
 	/* eslint-disable @typescript-eslint/no-unused-vars -- component contract props */
 	let {
@@ -22,8 +23,6 @@
 		elementContext?: ElementRenderContext;
 	} = $props();
 	/* eslint-enable @typescript-eslint/no-unused-vars */
-
-	let isReadonly = $derived(editState.isReadonly);
 
 	// The service virtualizing this element's host, and the host that service runs on.
 	let virtualizerService = $derived.by(() => {
@@ -52,24 +51,21 @@
 	});
 
 	let hostContext = $derived({
+		...(virtualizerHost
+			? entityRowContext(editState, topology, entityEditor('Host', virtualizerHost))
+			: {}),
 		services: virtualizerHost
 			? topology.services.filter((s) => s.host_id === virtualizerHost.id)
-			: [],
-		showEntityTagPicker: !editState.isReadonly,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
-		compact: true
+			: []
 	});
 </script>
 
 {#if virtualizerHost}
 	<InspectorSection id="Virtualization" section="Virtualization" {title}>
-		<div class="card-static card">
-			<EntityDisplayWrapper
-				context={hostContext}
-				item={virtualizerHost}
-				displayComponent={HostDisplay}
-			/>
-		</div>
+		<EntityDisplayWrapper
+			context={hostContext}
+			item={virtualizerHost}
+			displayComponent={HostDisplay}
+		/>
 	</InspectorSection>
 {/if}

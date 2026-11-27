@@ -7,12 +7,14 @@
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import type { ElementRenderContext } from '#lib/features/topology/resolvers.ts';
 	import type { Service } from '#lib/features/services/types/base.ts';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import { inspector_servicesOnIPAddress, common_containers } from '#lib/paraglide/messages.js';
 	import { serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import { inspectorServiceSections } from '#lib/features/topology/element-render-data.ts';
 	import { hiddenEntityIds } from '#lib/features/topology/interactions.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
+	import { entityEditor, entityRowContext } from '../shared/entity-row';
 
 	let {
 		node,
@@ -25,8 +27,6 @@
 		editState: TopologyEditState;
 		elementContext?: ElementRenderContext;
 	} = $props();
-
-	let isReadonly = $derived(editState.isReadonly);
 
 	// An IP-address element lists the services bound to that address; a Host element lists every
 	// service on the host, then one subsection per manager box its card draws.
@@ -49,23 +49,19 @@
 			)
 	);
 
-	let serviceContext = $derived({
-		ipAddressId: elementContext?.ipAddressId ?? null,
-		ports: topology.ports,
-		showEntityTagPicker: true,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
-		compact: true
-	});
-
-	function hostContext(services: Service[]) {
+	function serviceContext(service: Service) {
 		return {
+			...entityRowContext(editState, topology, entityEditor('Service', service)),
+			ipAddressId: elementContext?.ipAddressId ?? null,
+			ports: topology.ports
+		};
+	}
+
+	function hostContext(host: Host, services: Service[]) {
+		return {
+			...entityRowContext(editState, topology, entityEditor('Host', host)),
 			// The first service supplies the icon, as on every other topology host card.
-			services,
-			showEntityTagPicker: !isReadonly,
-			tagPickerDisabled: !editState.isEditable,
-			entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
-			compact: true
+			services
 		};
 	}
 </script>
@@ -83,7 +79,7 @@
 					{#each sections.own as service (service.id)}
 						<div class="card-static card">
 							<EntityDisplayWrapper
-								context={serviceContext}
+								context={serviceContext(service)}
 								item={service}
 								displayComponent={ServiceDisplay}
 							/>
@@ -103,7 +99,7 @@
 					{#each group.services as service (service.id)}
 						<div class="card-static card">
 							<EntityDisplayWrapper
-								context={serviceContext}
+								context={serviceContext(service)}
 								item={service}
 								displayComponent={ServiceDisplay}
 							/>
@@ -112,7 +108,7 @@
 					{#each group.hosts as member (member.host.id)}
 						<div class="card-static card">
 							<EntityDisplayWrapper
-								context={hostContext(member.services)}
+								context={hostContext(member.host, member.services)}
 								item={member.host}
 								displayComponent={HostDisplay}
 							/>
@@ -122,7 +118,7 @@
 								{#each member.services as service (service.id)}
 									<div class="card-static card">
 										<EntityDisplayWrapper
-											context={serviceContext}
+											context={serviceContext(service)}
 											item={service}
 											displayComponent={ServiceDisplay}
 										/>

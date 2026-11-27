@@ -22,10 +22,7 @@
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { aggregatedDisplay } from './aggregated-display';
 	import { DependencyDisplay } from '#lib/shared/components/forms/selection/display/DependencyDisplay.svelte';
-	import {
-		ServiceDisplay,
-		type ServiceDisplayContext
-	} from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
+	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import {
 		HostDisplay,
 		type HostDisplayContext,
@@ -33,6 +30,11 @@
 	} from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
+	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
+	import { dependencyEditor, entityEditor, entityRowContext } from '../shared/entity-row';
 
 	let { edges }: { edges: TopologyEdge[] } = $props();
 
@@ -44,6 +46,9 @@
 			: (topo.query?.data?.find((t) => t.id === $selectedTopologyId) as
 					RenderableTopology | undefined)
 	);
+
+	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
+	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
 	// Group edges by type
 	let edgesByType = $derived.by(() => {
@@ -198,12 +203,16 @@
 		return edgeType === 'ContainerRuntime';
 	}
 
-	function hostContext(hostId: string, hideTags: HostTagRole[] = []): HostDisplayContext {
+	function hostContext(host: Host, hideTags: HostTagRole[] = []): HostDisplayContext {
 		return {
-			services: topology?.services.filter((s) => s.host_id === hostId) ?? [],
-			compact: true,
+			services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
+			...row('Host', host),
 			hideTags
 		};
+	}
+
+	function row(type: EntityDiscriminants, entity: { id: string } & Record<string, unknown>) {
+		return entityRowContext(editState, topology, entityEditor(type, entity));
 	}
 </script>
 
@@ -232,7 +241,7 @@
 						<div class="card-static card">
 							<EntityDisplayWrapper
 								item={dep}
-								context={{ compact: true }}
+								context={entityRowContext(editState, topology, dependencyEditor(dep, topology))}
 								displayComponent={DependencyDisplay}
 							/>
 						</div>
@@ -242,7 +251,7 @@
 								{#if service}
 									<div class="card-static card ml-3">
 										<EntityDisplayWrapper
-											context={{ compact: true } satisfies ServiceDisplayContext}
+											context={row('Service', service)}
 											item={service}
 											displayComponent={ServiceDisplay}
 										/>
@@ -257,7 +266,7 @@
 								{#if bindingService}
 									<div class="card-static card ml-3">
 										<EntityDisplayWrapper
-											context={{ compact: true } satisfies ServiceDisplayContext}
+											context={row('Service', bindingService)}
 											item={bindingService}
 											displayComponent={ServiceDisplay}
 										/>
@@ -281,7 +290,11 @@
 							<div class="card-static card">
 								<EntityDisplayWrapper
 									item={svcVirtData.containerizer}
-									context={{ ipAddressId: null, ports: topology?.ports ?? [], compact: true }}
+									context={{
+										ipAddressId: null,
+										ports: topology?.ports ?? [],
+										...row('Service', svcVirtData.containerizer)
+									}}
 									displayComponent={ServiceDisplay}
 								/>
 							</div>
@@ -294,7 +307,11 @@
 								<div class="card-static card">
 									<EntityDisplayWrapper
 										item={service}
-										context={{ ipAddressId: null, ports: topology?.ports ?? [], compact: true }}
+										context={{
+											ipAddressId: null,
+											ports: topology?.ports ?? [],
+											...row('Service', service)
+										}}
 										displayComponent={ServiceDisplay}
 									/>
 								</div>
@@ -308,7 +325,7 @@
 								<div class="card-static card">
 									<EntityDisplayWrapper
 										item={host}
-										context={hostContext(host.id)}
+										context={hostContext(host)}
 										displayComponent={HostDisplay}
 									/>
 								</div>
@@ -321,7 +338,7 @@
 									item={host}
 									context={{
 										services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
-										compact: true
+										...row('Host', host)
 									}}
 									displayComponent={HostDisplay}
 								/>
@@ -345,7 +362,7 @@
 							<div class="card-static card">
 								<EntityDisplayWrapper
 									item={group.guest}
-									context={hostContext(group.guest.id)}
+									context={hostContext(group.guest)}
 									displayComponent={HostDisplay}
 								/>
 							</div>
@@ -357,7 +374,7 @@
 							<div class="card-static card">
 								<EntityDisplayWrapper
 									item={host}
-									context={hostContext(host.id, ['guest'])}
+									context={hostContext(host, ['guest'])}
 									displayComponent={HostDisplay}
 								/>
 							</div>
