@@ -1,7 +1,7 @@
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::types::base::BillingPlan;
+use crate::server::license::instances::service::{CheckIn, RecordedCheckIn};
 use crate::server::license::mint::MintError;
-use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
@@ -221,11 +221,13 @@ impl OrganizationService {
         Ok(true)
     }
 
-    /// Record that a self-hosted server fetched an entitlement. Publishes no
-    /// entity event: check-ins are frequent and change nothing a user edits.
-    /// The billing events a check-in can produce (activation, upgrade, resume)
-    /// fire at most once per key, version or silence; see
-    /// [`Organization::record_license_check_in`].
+    /// Record that a self-hosted server checked in. Publishes no entity event:
+    /// check-ins are frequent and change nothing a user edits. The billing
+    /// events it can produce here (activation, upgrade, resume) fire at most
+    /// once per key, version or silence; see
+    /// [`Organization::record_license_check_in`]. The `LicenseCheckedIn` every
+    /// check-in sends comes from [`Self::record_license_instance_check_in`],
+    /// once the instance is counted and its refusal decided.
     pub async fn record_license_check_in(
         &self,
         organization_id: Uuid,
@@ -245,26 +247,30 @@ impl OrganizationService {
         Ok(())
     }
 
-    /// Record the server instance count a check-in found, publishing
-    /// `LicenseInstanceLimitExceeded` when it starts an overrun. See
-    /// [`Organization::record_license_instance_usage`].
-    pub async fn record_license_instance_usage(
+    /// Record what an instance's check-in found and publish its events:
+    /// `LicenseInstanceLimitExceeded` when it starts an overrun, and
+    /// `LicenseCheckedIn` for every check-in, entitled or refused. See
+    /// [`Organization::record_license_instance_check_in`].
+    pub async fn record_license_instance_check_in(
         &self,
-        organization_id: Uuid,
-        usage: InstanceUsage,
+        check_in: &CheckIn,
+        recorded: RecordedCheckIn,
     ) -> Result<(), Error> {
-        let mut event = None;
+        let organization_id = check_in.organization_id;
+        let mut events = Vec::new();
         if let Some(mut locked) = self.lock_for_update(organization_id).await? {
             let was_over = locked.org.base.notifications.license_over_instance_limit;
-            event = locked.org.record_license_instance_usage(usage);
-            if was_over != usage.is_over() {
+            events = locked
+                .org
+                .record_license_instance_check_in(check_in, recorded);
+            if was_over != recorded.usage.is_over() {
                 locked.save_quietly().await?;
             } else {
                 locked.release().await?;
             }
         }
 
-        if let Some(operation) = event {
+        for operation in events {
             self.publish_license_event(organization_id, operation, AuthenticatedEntity::System)
                 .await;
         }
