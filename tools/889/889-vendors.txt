@@ -26,6 +26,7 @@ huawei;named-entity;2026-06-18;Huawei Technologies — 889 covered entity
 hytera;named-entity;2026-06-18;Hytera Communications — 889 covered entity
 hikvision;named-entity;2026-06-18;Hangzhou Hikvision — 889 covered entity
 dahua;named-entity;2026-06-18;Dahua Technology — 889 covered entity
+huawei technologies;named-entity;2026-11-27;Huawei Technologies Company, named in NDAA Sec. 889(f)(3)(A) (GSA's SAM.gov record is the holding company)
 
 # --- Known subsidiaries / brand names traceable to a covered entity -----------
 hisilicon;internal review;2026-06-18;HiSilicon — Huawei semiconductor subsidiary
@@ -40,12 +41,12 @@ hangzhou hikvision;internal review;2026-06-18;Hangzhou Hikvision Digital Technol
 jin zhuan xin ke;GLEIF;2026-11-26;Jinzhuan Xinke transliterated legal name, LEI 836800QBNC4BCO3X7P44, ZTE subsidiary
 goldendb;internal review;2026-11-26;GoldenDB, database product of Jinzhuan Xinke (ZTE subsidiary), per goldendb.com
 
-# --- SAM.gov FAR 52.204-25 excluded parties (seed) ----------------------------
-# Pulled from the SAM.gov Exclusions extract filtered to FAR 52.204-25 causes.
-# Dataset URL documented in tools/889/889-check.md. Re-pull each refresh cycle.
-huawei technologies;SAM.gov;2026-06-18;FAR 52.204-25 excluded party
-zte corporation;SAM.gov;2026-06-18;FAR 52.204-25 excluded party
-hytera communications;SAM.gov;2026-06-18;FAR 52.204-25 excluded party
+# --- SAM.gov GSA Section 889 records ------------------------------------------
+# GSA Prohibition/Restriction exclusions citing section 889(a)(1)(A) of Public
+# Law 115-232. 889-samgov.sh proposes new ones weekly; see tools/889/889-check.md.
+huawei investment;SAM.gov;2026-11-27;Huawei Investment & Holding Co., Ltd., UEI Y3NYMV2P5446, GSA Section 889 prohibition
+zte corporation;SAM.gov;2026-11-27;ZTE Corporation, UEI HWEKRJ3F3N29, GSA Section 889 prohibition
+hytera communications;SAM.gov;2026-11-27;Hytera Communications Corporation Limited, UEI DUKCMD4EJJG8, GSA Section 889 prohibition
 
 # --- ASPI "Mapping China's Tech Giants" affiliates ----------------------------
 # Affiliates that add identity patterns the lists above do not already cover.
