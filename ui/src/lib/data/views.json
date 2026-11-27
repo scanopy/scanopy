@@ -1358,7 +1358,6 @@
         "element_sections": [
           "Identity",
           "HostDetail",
-          "Virtualization",
           "Services",
           "OtherInterfaces"
         ],

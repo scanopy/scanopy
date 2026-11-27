@@ -10,6 +10,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -54,6 +55,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -98,6 +100,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -142,6 +145,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -165,6 +169,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -188,6 +193,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -211,6 +217,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -255,6 +262,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -299,6 +307,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -343,6 +352,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -387,6 +397,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -410,6 +421,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -433,6 +445,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": "protocol",
           "format": {
             "fixture": "discovery_protocols",
@@ -472,6 +485,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -495,6 +509,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -518,6 +533,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": "protocol",
           "format": {
             "fixture": "discovery_protocols",
@@ -557,6 +573,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -580,6 +597,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -624,6 +642,7 @@
       "edge_style": "Bezier",
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -647,6 +666,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
