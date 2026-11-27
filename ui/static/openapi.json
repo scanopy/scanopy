@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.0\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.0\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.0)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.1)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -16042,6 +16042,100 @@
         }
       }
     },
+    "/api/v1/shares/public/{id}/topology/search": {
+      "post": {
+        "tags": [
+          "Shares",
+          "internal"
+        ],
+        "summary": "Search public share topology",
+        "description": "The shared site's live entities matching `q` in their searchable fields, and its\norganization's tags matching it by name. Takes the checks the share's topology does: a valid\nshare, a plan with sharing for an embed, and an access token for a password-protected share.\nThe app-wide anonymous rate limit applies; the password-attempt limit doesn't, since the token\nwas already issued for a correct password.",
+        "operationId": "search_share_topology",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "embed",
+            "in": "query",
+            "description": "Return the share prepared for embedding in another page.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareTopologySearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Matched entity ids by type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TopologySearchMatches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token missing, expired or tampered with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Embedding is not included in the share owner's plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Share is disabled or expired, or its password was not verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Share not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/shares/public/{id}/verify": {
       "post": {
         "tags": [
@@ -20746,6 +20840,91 @@
         ]
       }
     },
+    "/api/v1/topologies/search": {
+      "get": {
+        "tags": [
+          "Topologies",
+          "internal"
+        ],
+        "summary": "Search topology",
+        "description": "The site's entities matching `q` in their searchable fields, live or as of a snapshot, and the\norganization's tags matching it by name. The viewer highlights the nodes that stand for them.",
+        "operationId": "search_topology",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "description": "Site whose topology to search.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "description": "When set, searches the entity set as it was when this snapshot was taken.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text to find in the entities' searchable fields.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matched entity ids by type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TopologySearchMatches"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Snapshot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/topologies/{id}": {
       "get": {
         "tags": [
@@ -23900,12 +24079,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.0"
+            "example": "0.20.1"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.0"
+          "server_version": "0.20.1"
         }
       },
       "ApiResponse": {
@@ -25940,7 +26119,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Skype For Business Server",
+                  "service_definition": "OpenStack Horizon",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -27566,7 +27745,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "OpenStack Horizon",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -28831,6 +29010,47 @@
                   "$ref": "#/components/schemas/Vlan"
                 },
                 "description": "VLANs included in this topology."
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_TopologySearchMatches": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,\nIP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The\nviewer resolves each id to the nodes that stand for it in the view on screen.",
+            "required": [
+              "groups"
+            ],
+            "properties": {
+              "groups": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TopologySearchGroup"
+                },
+                "description": "One group per entity type with a match."
               }
             }
           },
@@ -31078,6 +31298,20 @@
             }
           },
           {
+            "type": "object",
+            "title": "ClientPort",
+            "description": "A controller's client list naming the switch port or AP radio it sees each client on, read\nover [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or\nInstant On's client summary. Recorded as a port's forwarding table, because the controller\nstates where a client is reached, not that a cable joins them: the client can sit behind an\nunmanaged switch. It outranks a port that only learned the MAC when the server picks the\nport a MAC is placed on ([`Self::is_client_port`]).",
+            "required": [
+              "ClientPort"
+            ],
+            "properties": {
+              "ClientPort": {
+                "$ref": "#/components/schemas/ClientProbe",
+                "description": "A controller's client list naming the switch port or AP radio it sees each client on, read\nover [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or\nInstant On's client summary. Recorded as a port's forwarding table, because the controller\nstates where a client is reached, not that a cable joins them: the client can sit behind an\nunmanaged switch. It outranks a port that only learned the MAC when the server picks the\nport a MAC is placed on ([`Self::is_client_port`])."
+              }
+            }
+          },
+          {
             "type": "string",
             "description": "A person asserted it in Scanopy. Nothing discovery reads displaces it.",
             "enum": [
@@ -31085,7 +31319,7 @@
             ]
           }
         ],
-        "description": "How a discovered value reached us.\n\nEvery variant here has something that writes it. Sources with no producer are deliberately\nabsent: a rung the applier can never see is a rung nothing can be tested against, and the tier\ndecision is better made by whoever writes the reader than guessed in advance.\n\n**Do not derive `Ord`.** A derive compares the variant and then the payload, which would make\n`Probe(Docker) < Probe(Snmp)` on declaration order alone. Ordering is only ever [`Self::rank`].\n\n**Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three\nof these variants carry nothing, and a tag on a variant with no content is a key that distinguishes\nnothing — `\"Unspecified\"`, not `{\"type\":\"Unspecified\"}`, in every row of every column. The two\nthat do carry a [`ClientProbe`] keep it under their own name, `{\"Probe\":\"Snmp\"}`, which tells them\napart from each other and from every bare name."
+        "description": "How a discovered value reached us.\n\nEvery variant here has something that writes it. Sources with no producer are deliberately\nabsent: a rung the applier can never see is a rung nothing can be tested against, and the tier\ndecision is better made by whoever writes the reader than guessed in advance.\n\n**Do not derive `Ord`.** A derive compares the variant and then the payload, which would make\n`Probe(Docker) < Probe(Snmp)` on declaration order alone. Ordering is only ever [`Self::rank`].\n\n**Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three\nof these variants carry nothing, and a tag on a variant with no content is a key that distinguishes\nnothing — `\"Unspecified\"`, not `{\"type\":\"Unspecified\"}`, in every row of every column. The three\nthat do carry a [`ClientProbe`] keep it under their own name, `{\"Probe\":\"Snmp\"}`, which tells them\napart from each other and from every bare name."
       },
       "AvailableUpgrade": {
         "type": "object",
@@ -32542,7 +32776,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "OpenStack Horizon",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -39080,7 +39314,7 @@
           },
           "searchable": {
             "type": "boolean",
-            "description": "Matched by the topology search: a value that names or identifies the entity on the map\n(a name, an address, a MAC, a port name, a vendor). The search reads only these."
+            "description": "Matched by free-text search (global search, list search and the topology search): a value\nthat names or identifies the entity. Searched where it is stored, a column, a JSON path, or\none hop to related rows matched on their own searchable columns (`storage::filter::search`)."
           },
           "source_field": {
             "type": [
@@ -41466,7 +41700,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "OpenStack Horizon",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -45125,7 +45359,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.0"
+            "example": "0.20.1"
           }
         },
         "example": {
@@ -45136,7 +45370,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.0"
+          "server_version": "0.20.1"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -46113,7 +46347,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Skype For Business Server",
+                    "service_definition": "OpenStack Horizon",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -46385,7 +46619,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Skype For Business Server",
+                "service_definition": "OpenStack Horizon",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -49291,7 +49525,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Skype For Business Server",
+          "service_definition": "OpenStack Horizon",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50584,6 +50818,25 @@
           "view": {
             "$ref": "#/components/schemas/TopologyView",
             "description": "Which topology view to return data for"
+          }
+        }
+      },
+      "ShareTopologySearchRequest": {
+        "type": "object",
+        "required": [
+          "q"
+        ],
+        "properties": {
+          "access_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Server-issued access token obtained from `/verify`. Required when the share has a password."
+          },
+          "q": {
+            "type": "string",
+            "description": "Text to find in the entities' searchable fields."
           }
         }
       },
@@ -52866,6 +53119,43 @@
                 "Application"
               ]
             }
+          }
+        }
+      },
+      "TopologySearchGroup": {
+        "type": "object",
+        "description": "The entities of one type a topology search matched.",
+        "required": [
+          "entity_type",
+          "ids"
+        ],
+        "properties": {
+          "entity_type": {
+            "$ref": "#/components/schemas/EntityDiscriminants"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The matched entities of this type."
+          }
+        }
+      },
+      "TopologySearchMatches": {
+        "type": "object",
+        "description": "What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,\nIP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The\nviewer resolves each id to the nodes that stand for it in the view on screen.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopologySearchGroup"
+            },
+            "description": "One group per entity type with a match."
           }
         }
       },

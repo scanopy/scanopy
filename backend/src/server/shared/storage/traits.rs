@@ -242,21 +242,6 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
             .0
     }
 
-    /// SQL boolean fragments that `StorableFilter::text_search` ORs together to
-    /// implement free-text search over this entity. `{}` marks where the bound
-    /// `%pattern%` parameter is substituted; the same parameter is reused by
-    /// every fragment, so each may reference it once.
-    ///
-    /// Fragments are table-qualified and may reach into child tables via
-    /// `EXISTS` — the same latitude `OrderField::join_sql` already takes.
-    ///
-    /// The default is empty, which makes `text_search` match *nothing* rather
-    /// than everything: an entity that has not opted in cannot silently answer
-    /// a search request with its full table.
-    fn search_predicates() -> &'static [&'static str] {
-        &[]
-    }
-
     /// Whether this entity carries SCD2 columns (`valid_from` / `valid_to`).
     ///
     /// When `true`, reads filter to live rows (`valid_to IS NULL`) so closed historical

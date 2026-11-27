@@ -3163,6 +3163,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shares/public/{id}/topology/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search public share topology
+         * @description The shared site's live entities matching `q` in their searchable fields, and its
+         *     organization's tags matching it by name. Takes the checks the share's topology does: a valid
+         *     share, a plan with sharing for an embed, and an access token for a password-protected share.
+         *     The app-wide anonymous rate limit applies; the password-attempt limit doesn't, since the token
+         *     was already issued for a correct password.
+         */
+        post: operations["search_share_topology"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shares/public/{id}/verify": {
         parameters: {
             query?: never;
@@ -3809,6 +3833,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/topologies/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search topology
+         * @description The site's entities matching `q` in their searchable fields, live or as of a snapshot, and the
+         *     organization's tags matching it by name. The viewer highlights the nodes that stand for them.
+         */
+        get: operations["search_topology"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/topologies/{id}": {
         parameters: {
             query?: never;
@@ -4276,7 +4321,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.0"
+         *       "server_version": "0.20.1"
          *     }
          */
         ApiMeta: {
@@ -4287,7 +4332,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.0
+             * @example 0.20.1
              */
             server_version: string;
         };
@@ -5269,7 +5314,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Skype For Business Server",
+             *           "service_definition": "OpenStack Horizon",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6386,7 +6431,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Skype For Business Server",
+             *       "service_definition": "OpenStack Horizon",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7132,6 +7177,30 @@ export interface components {
                 tags: components["schemas"]["Tag"][];
                 /** @description VLANs included in this topology. */
                 vlans: components["schemas"]["Vlan"][];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_TopologySearchMatches: {
+            /**
+             * @description What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,
+             *     IP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The
+             *     viewer resolves each id to the nodes that stand for it in the view on screen.
+             */
+            data?: {
+                /** @description One group per entity type with a match. */
+                groups: components["schemas"]["TopologySearchGroup"][];
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -8026,7 +8095,7 @@ export interface components {
          *
          *     **Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three
          *     of these variants carry nothing, and a tag on a variant with no content is a key that distinguishes
-         *     nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The two
+         *     nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The three
          *     that do carry a [`ClientProbe`] keep it under their own name, `{"Probe":"Snmp"}`, which tells them
          *     apart from each other and from every bare name.
          */
@@ -8039,6 +8108,16 @@ export interface components {
              *     transport: SNMP `sysLocation`, a name set in a controller.
              */
             Authored: components["schemas"]["ClientProbe"];
+        } | {
+            /**
+             * @description A controller's client list naming the switch port or AP radio it sees each client on, read
+             *     over [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or
+             *     Instant On's client summary. Recorded as a port's forwarding table, because the controller
+             *     states where a client is reached, not that a cable joins them: the client can sit behind an
+             *     unmanaged switch. It outranks a port that only learned the MAC when the server picks the
+             *     port a MAC is placed on ([`Self::is_client_port`]).
+             */
+            ClientPort: components["schemas"]["ClientProbe"];
         } | "Manual";
         /** @description A newer release than the one this server runs. */
         AvailableUpgrade: {
@@ -8551,7 +8630,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "OpenStack Horizon",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -11174,8 +11253,9 @@ export interface components {
             /** @description Steps from the entity to the objects the value is read from. Empty for the entity itself. */
             path: components["schemas"]["Hop"][];
             /**
-             * @description Matched by the topology search: a value that names or identifies the entity on the map
-             *     (a name, an address, a MAC, a port name, a vendor). The search reads only these.
+             * @description Matched by free-text search (global search, list search and the topology search): a value
+             *     that names or identifies the entity. Searched where it is stored, a column, a JSON path, or
+             *     one hop to related rows matched on their own searchable columns (`storage::filter::search`).
              */
             searchable: boolean;
             /** @description Sibling field holding the value's attribution, for attributed host facts. */
@@ -11985,7 +12065,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "OpenStack Horizon",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13946,7 +14026,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.0"
+         *       "server_version": "0.20.1"
          *     }
          */
         PaginatedApiMeta: {
@@ -13959,7 +14039,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.0
+             * @example 0.20.1
              */
             server_version: string;
         };
@@ -15811,7 +15891,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Skype For Business Server",
+         *       "service_definition": "OpenStack Horizon",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -16350,6 +16430,12 @@ export interface components {
             access_token?: string | null;
             /** @description Which topology view to return data for */
             view: components["schemas"]["TopologyView"];
+        };
+        ShareTopologySearchRequest: {
+            /** @description Server-issued access token obtained from `/verify`. Required when the share has a password. */
+            access_token?: string | null;
+            /** @description Text to find in the entities' searchable fields. */
+            q: string;
         };
         /**
          * @description Share with topology data (returned after authentication/verification).
@@ -17503,6 +17589,21 @@ export interface components {
                     };
                 };
             };
+        };
+        /** @description The entities of one type a topology search matched. */
+        TopologySearchGroup: {
+            entity_type: components["schemas"]["EntityDiscriminants"];
+            /** @description The matched entities of this type. */
+            ids: string[];
+        };
+        /**
+         * @description What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,
+         *     IP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The
+         *     viewer resolves each id to the nodes that stand for it in the view on screen.
+         */
+        TopologySearchMatches: {
+            /** @description One group per entity type with a match. */
+            groups: components["schemas"]["TopologySearchGroup"][];
         };
         /**
          * @description A [`Service`] as the topology bundle ships it: the domain row plus its metadata filter values.
@@ -25880,6 +25981,72 @@ export interface operations {
             };
         };
     };
+    search_share_topology: {
+        parameters: {
+            query?: {
+                /** @description Return the share prepared for embedding in another page. */
+                embed?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Share ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareTopologySearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Matched entity ids by type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TopologySearchMatches"];
+                };
+            };
+            /** @description Access token missing, expired or tampered with */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Embedding is not included in the share owner's plan */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Share is disabled or expired, or its password was not verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Share not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     verify_share_password: {
         parameters: {
             query?: never;
@@ -27877,6 +28044,51 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+        };
+    };
+    search_topology: {
+        parameters: {
+            query: {
+                /** @description Site whose topology to search. */
+                site_id: string;
+                /** @description When set, searches the entity set as it was when this snapshot was taken. */
+                snapshot_id?: string | null;
+                /** @description Text to find in the entities' searchable fields. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matched entity ids by type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TopologySearchMatches"];
+                };
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Snapshot not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };

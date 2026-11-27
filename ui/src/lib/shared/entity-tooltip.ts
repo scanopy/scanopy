@@ -49,7 +49,7 @@ import {
 	serviceDefinitions,
 	serviceVirtualizations
 } from '#lib/shared/stores/metadata.ts';
-import { orchestrationGroupFact } from '#lib/shared/container-orchestration.ts';
+import { orchestrationFacts } from '#lib/shared/container-orchestration.ts';
 import { formatPort, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 import type { Color } from '#lib/shared/utils/styling.ts';
 import {
@@ -190,7 +190,7 @@ function hostGuestRows(
 			return [
 				manager,
 				tagRow(hosts_deviceFacts_networkType(), containerNetworkTypes.getTag(network_type)),
-				orchestrationGroupFact(orchestration),
+				...orchestrationFacts(orchestration),
 				{ label: common_image(), value: image },
 				statusRow(state)
 			];
@@ -201,7 +201,7 @@ function hostGuestRows(
 	}
 }
 
-/** A containerized service's rows: its runtime, Compose project, image and run state. */
+/** A containerized service's rows: its runtime, orchestrator and group, image and run state. */
 function serviceGuestRows(
 	virtualization: ServiceVirtualization | null | undefined,
 	managerId: string | null | undefined,
@@ -211,7 +211,7 @@ function serviceGuestRows(
 	const { orchestration, image, state } = virtualization.details;
 	return [
 		managerRow(managerId, serviceVirtualizations.getTag(virtualization.type), lookup),
-		orchestrationGroupFact(orchestration),
+		...orchestrationFacts(orchestration),
 		{ label: common_image(), value: image },
 		statusRow(state)
 	];

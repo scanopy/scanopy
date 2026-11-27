@@ -1150,7 +1150,7 @@ impl TopologyService {
 /// Live view: live rows (`valid_to IS NULL`). Snapshot view: closed copies
 /// stamped with the snapshot's id (distinct rows from the live versions, and
 /// survive live-row hard-deletes).
-fn apply_snapshot<T: Storable>(
+pub(crate) fn apply_snapshot<T: Storable>(
     f: StorableFilter<T>,
     snapshot_id: Option<Uuid>,
 ) -> StorableFilter<T> {

@@ -26,7 +26,7 @@ use crate::server::{
     hosts::r#impl::base::Host,
     organizations::r#impl::base::Organization,
     shared::{
-        storage::traits::Entity as EntityTrait,
+        storage::traits::{Entity as EntityTrait, Storable},
         types::{
             Color, Icon,
             metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -284,6 +284,49 @@ impl EntityDiscriminants {
     pub fn entity_name_plural(&self) -> &'static str {
         Entity::from(*self).entity_names().1
     }
+
+    /// The table this type's rows are stored in, and whether it keeps SCD2 history: what a query
+    /// that reaches these rows from another entity needs. Read from each type's `Storable` impl.
+    pub fn table(&self) -> StoredTable {
+        fn of<T: Storable>() -> StoredTable {
+            StoredTable {
+                name: T::table_name(),
+                has_scd2: T::HAS_SCD2,
+            }
+        }
+        match self {
+            EntityDiscriminants::Topology => of::<Topology>(),
+            EntityDiscriminants::Snapshot => of::<Snapshot>(),
+            EntityDiscriminants::Share => of::<Share>(),
+            EntityDiscriminants::Dependency => of::<Dependency>(),
+            EntityDiscriminants::Site => of::<Site>(),
+            EntityDiscriminants::Vlan => of::<Vlan>(),
+            EntityDiscriminants::Subnet => of::<Subnet>(),
+            EntityDiscriminants::Host => of::<Host>(),
+            EntityDiscriminants::Service => of::<Service>(),
+            EntityDiscriminants::IPAddress => of::<IPAddress>(),
+            EntityDiscriminants::Interface => of::<Interface>(),
+            EntityDiscriminants::Port => of::<Port>(),
+            EntityDiscriminants::Binding => of::<Binding>(),
+            EntityDiscriminants::Discovery => of::<Discovery>(),
+            EntityDiscriminants::Daemon => of::<Daemon>(),
+            EntityDiscriminants::DaemonApiKey => of::<DaemonApiKey>(),
+            EntityDiscriminants::Credential => of::<Credential>(),
+            EntityDiscriminants::Tag => of::<Tag>(),
+            EntityDiscriminants::TagGroup => of::<TagGroup>(),
+            EntityDiscriminants::User => of::<User>(),
+            EntityDiscriminants::UserApiKey => of::<UserApiKey>(),
+            EntityDiscriminants::Organization => of::<Organization>(),
+            EntityDiscriminants::Invite => of::<Invite>(),
+        }
+    }
+}
+
+/// Where an entity type's rows are stored. See [`EntityDiscriminants::table`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoredTable {
+    pub name: &'static str,
+    pub has_scd2: bool,
 }
 
 impl EntityDiscriminants {

@@ -1,26 +1,36 @@
 import type { components } from '#lib/api/schema';
 import {
 	hosts_deviceFacts_composeProject,
+	hosts_deviceFacts_deployedWith,
+	hosts_deviceFacts_swarmService,
 	hosts_deviceFacts_swarmStack
 } from '#lib/paraglide/messages.js';
 
 type ContainerOrchestration = components['schemas']['ContainerOrchestration'];
 
+type Fact = { label: string; value: string | null | undefined };
+
 /**
- * The group the container's orchestrator put it in, as a fact: its Compose project or its Swarm
- * stack. A container with neither gets the Compose project row with no value, which every reader
- * already leaves out.
+ * How the container was deployed, as facts: what deployed it (Compose or Swarm), then
+ * the Compose project, or the Swarm stack and service. A Swarm task created outside a stack has no
+ * stack, so its service is what names its group. A container with no orchestrator gets no facts.
  */
-export function orchestrationGroupFact(orchestration: ContainerOrchestration | null | undefined): {
-	label: string;
-	value: string | null | undefined;
-} {
+export function orchestrationFacts(
+	orchestration: ContainerOrchestration | null | undefined
+): Fact[] {
 	switch (orchestration?.type) {
 		case 'Swarm':
-			return { label: hosts_deviceFacts_swarmStack(), value: orchestration.stack };
+			return [
+				{ label: hosts_deviceFacts_deployedWith(), value: orchestration.type },
+				{ label: hosts_deviceFacts_swarmStack(), value: orchestration.stack },
+				{ label: hosts_deviceFacts_swarmService(), value: orchestration.service }
+			];
 		case 'Compose':
-			return { label: hosts_deviceFacts_composeProject(), value: orchestration.project };
+			return [
+				{ label: hosts_deviceFacts_deployedWith(), value: orchestration.type },
+				{ label: hosts_deviceFacts_composeProject(), value: orchestration.project }
+			];
 		default:
-			return { label: hosts_deviceFacts_composeProject(), value: undefined };
+			return [];
 	}
 }
