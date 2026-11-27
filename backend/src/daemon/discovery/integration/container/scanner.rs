@@ -291,6 +291,7 @@ impl<'a> ContainerScanner<'a> {
                 container_name,
                 container.id.clone(),
                 Self::extract_compose_project(container),
+                Self::extract_image(container).map(str::to_string),
                 GuestState::Stopped,
             )),
             virtualization_service_id: Some(self.runtime_service_id),
@@ -390,6 +391,7 @@ impl<'a> ContainerScanner<'a> {
                             .map(|n| n.trim_start_matches("/").to_string()),
                         container.id.clone(),
                         Self::extract_compose_project(container),
+                        Self::extract_image(container).map(str::to_string),
                         super::guest_state(container),
                     ),
                 ),
@@ -401,6 +403,7 @@ impl<'a> ContainerScanner<'a> {
                 dns_sd: &None,
                 certificates: &[],
                 fingerprints: &[],
+                container_image: Self::extract_image(container),
             };
 
             if let Ok(Some(mut host_data)) = self
@@ -584,6 +587,7 @@ impl<'a> ContainerScanner<'a> {
                                     .map(|n| n.trim_start_matches("/").to_string()),
                                 container.id.clone(),
                                 Self::extract_compose_project(container),
+                                Self::extract_image(container).map(str::to_string),
                                 super::guest_state(container),
                             ),
                         ),
@@ -595,6 +599,7 @@ impl<'a> ContainerScanner<'a> {
                         dns_sd: &None,
                         certificates: &[],
                         fingerprints: &[],
+                        container_image: Self::extract_image(container),
                     },
                     None,
                     self.host_naming_fallback,
@@ -1385,100 +1390,52 @@ exec(\\\"try:\\\\n p=urllib.request.urlopen(r,context=c,timeout=1)\\\\nexcept Ex
                     *host_ip
                 };
 
-                // Try HTTP and HTTPS, same pattern as scan_endpoints in scanner.rs
-                let http_url = format!("http://{}:{}{}", probe_ip, host_port, endpoint.path);
-                let https_url = format!("https://{}:{}{}", probe_ip, host_port, endpoint.path);
+                // HTTP first, then HTTPS, with the network scan's hold-back of a plain-HTTP 400: a
+                // TLS-only port (NPMplus's admin UI on 81) answers HTTP with 400, and the page is
+                // only on the HTTPS attempt.
+                let urls = vec![
+                    format!("http://{}:{}{}", probe_ip, host_port, endpoint.path),
+                    format!("https://{}:{}{}", probe_ip, host_port, endpoint.path),
+                ];
+                let Some(response) =
+                    crate::daemon::utils::scanner::fetch_endpoint(&client, endpoint.clone(), urls)
+                        .await
+                else {
+                    continue;
+                };
 
-                let urls = [http_url, https_url];
+                // Container-port response for pattern matching
+                endpoint_responses.push(EndpointResponse {
+                    endpoint: Endpoint {
+                        ip: Some(ip_address.base.ip_address),
+                        ..endpoint.clone()
+                    },
+                    ..response.clone()
+                });
 
-                for url in &urls {
-                    tracing::trace!("Docker external probe: {}", url);
-
-                    // Timeout covers connect + headers; body has its own deadline.
-                    match tokio::time::timeout(
-                        crate::daemon::utils::scanner::SCAN_TIMEOUT,
-                        client.get(url).send(),
-                    )
-                    .await
-                    {
-                        Ok(Ok(response)) => {
-                            let status = response.status().as_u16();
-                            let headers: HashMap<String, String> = response
-                                .headers()
-                                .iter()
-                                .filter_map(|(name, value)| {
-                                    value
-                                        .to_str()
-                                        .ok()
-                                        .map(|v| (name.as_str().to_lowercase(), v.to_string()))
-                                })
-                                .collect();
-
-                            let deadline = tokio::time::Instant::now()
-                                + crate::daemon::utils::scanner::SCAN_TIMEOUT;
-                            let body =
-                                crate::daemon::utils::scanner::read_response_body_until_deadline(
-                                    response, deadline,
-                                )
-                                .await;
-
-                            tracing::debug!(
-                                "Docker external probe {} returned {} (length: {})",
-                                url,
-                                status,
-                                body.len()
-                            );
-
-                            // Container-port response for pattern matching
-                            endpoint_responses.push(EndpointResponse {
-                                endpoint: Endpoint {
-                                    ip: Some(ip_address.base.ip_address),
-                                    port_type: endpoint.port_type,
-                                    protocol: endpoint.protocol,
-                                    path: endpoint.path.clone(),
-                                },
-                                body: body.clone(),
-                                over_tls: false,
-                                set_cookies: Vec::new(),
-                                status,
-                                headers: headers.clone(),
-                            });
-
-                            // Host-port response for downstream binding logic
-                            endpoint_responses.push(EndpointResponse {
-                                endpoint: Endpoint {
-                                    ip: Some(*host_ip),
-                                    port_type: PortType::new_tcp(*host_port),
-                                    protocol: endpoint.protocol,
-                                    path: endpoint.path.clone(),
-                                },
-                                body,
-                                over_tls: false,
-                                set_cookies: Vec::new(),
-                                status,
-                                headers,
-                            });
-
-                            // Got a response, no need to try HTTPS
-                            break;
-                        }
-                        Ok(Err(e)) => {
-                            tracing::trace!("Docker external probe {} failed: {}", url, e);
-                            continue;
-                        }
-                        Err(_) => {
-                            tracing::trace!(
-                                "Docker external probe {} timed out waiting for headers",
-                                url
-                            );
-                            continue;
-                        }
-                    }
-                }
+                // Host-port response for downstream binding logic
+                endpoint_responses.push(EndpointResponse {
+                    endpoint: Endpoint {
+                        ip: Some(*host_ip),
+                        port_type: PortType::new_tcp(*host_port),
+                        ..endpoint.clone()
+                    },
+                    ..response
+                });
             }
         }
 
         Ok(endpoint_responses)
+    }
+
+    /// The image reference the container was created from (`Config.Image`). The list summary's
+    /// `Image` is rewritten to the image ID once the tag moves to a newer pull, so it is not used.
+    pub(super) fn extract_image(container: &ContainerInspectResponse) -> Option<&str> {
+        container
+            .config
+            .as_ref()
+            .and_then(|c| c.image.as_deref())
+            .filter(|image| !image.is_empty())
     }
 
     pub(super) fn extract_compose_project(container: &ContainerInspectResponse) -> Option<String> {

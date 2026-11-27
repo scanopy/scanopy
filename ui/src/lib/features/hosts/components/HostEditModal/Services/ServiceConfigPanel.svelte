@@ -40,6 +40,7 @@
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		common_container,
+		common_image,
 		common_details,
 		common_ipAddressBindings,
 		common_name,
@@ -419,7 +420,7 @@
 			{@const container = service.virtualization_metadata.details}
 			<InfoCard title={common_container()}>
 				<dl class="space-y-2 text-sm">
-					{#each [{ label: hosts_deviceFacts_containerName(), value: container.container_name }, { label: hosts_deviceFacts_composeProject(), value: container.compose_project }] as fact (fact.label)}
+					{#each [{ label: hosts_deviceFacts_containerName(), value: container.container_name }, { label: hosts_deviceFacts_composeProject(), value: container.compose_project }, { label: common_image(), value: container.image }] as fact (fact.label)}
 						{#if fact.value}
 							<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
 								<dt class="w-40 shrink-0 text-secondary">{fact.label}</dt>

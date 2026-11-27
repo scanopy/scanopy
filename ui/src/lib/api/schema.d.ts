@@ -8342,6 +8342,11 @@ export interface components {
             container_id?: string | null;
             /** @description Container name as reported by the runtime. */
             container_name?: string | null;
+            /**
+             * @description Image reference the container was created from, as the runtime reports it
+             *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+             */
+            image?: string | null;
             /** @description The network driver that gives the container its own LAN address. */
             network_type: components["schemas"]["ContainerNetworkType"];
             /** @description Whether the container was running at the last scan. */
@@ -10661,6 +10666,11 @@ export interface components {
             container_id?: string | null;
             /** @description Container name as reported by Docker. */
             container_name?: string | null;
+            /**
+             * @description Image reference the container was created from, as the runtime reports it
+             *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+             */
+            image?: string | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -14726,6 +14736,11 @@ export interface components {
             container_id?: string | null;
             /** @description Container name as reported by Podman. */
             container_name?: string | null;
+            /**
+             * @description Image reference the container was created from, as the runtime reports it
+             *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+             */
+            image?: string | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };

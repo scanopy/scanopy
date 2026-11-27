@@ -323,6 +323,9 @@ const SERVICE: &[F] = &[
     F::new("compose_project", "Compose Project", G::Virtualization)
         .field("virtualization_metadata.details.compose_project")
         .searchable(),
+    F::new("container_image", "Image", G::Virtualization)
+        .field("virtualization_metadata.details.image")
+        .searchable(),
     F::new("guest_state", "Container State", G::Virtualization)
         .field("virtualization_metadata.details.state")
         .metadata(Fx::GuestStates)

@@ -41,6 +41,7 @@ fn containerized(definition: Box<dyn ServiceDefinition>) -> Service {
             container_name: None,
             container_id: None,
             compose_project: None,
+            image: None,
         }));
     service
 }

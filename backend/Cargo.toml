@@ -278,6 +278,8 @@ tempfile = "3.23.0"
 # below: net-route on linux/macos/windows, netdev on FreeBSD/OpenBSD. See the
 # `[target.'cfg(...)']` sections near the end of this file.
 bollard = { version = "0.20.2", features = ["ssl"] }
+# Parses the container image references the runtimes report (registry, repository, tag, digest).
+oci-spec = { version = "0.10.0", default-features = false, features = ["distribution"] }
 httparse = "1.10.1"
 async-stream = "0.3.6"
 serial_test = "3.2.0"

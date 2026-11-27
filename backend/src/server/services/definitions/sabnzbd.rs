@@ -23,13 +23,30 @@ impl ServiceDefinition for SABnzbd {
         DeviceTypeImplication::Server
     }
 
+    /// SABnzbd serves no manifest. Its main page (`interfaces/Glitter/templates/main.tmpl`) and
+    /// its login page (`interfaces/Config/templates/login/main.tmpl`) both carry the meta tag. Until
+    /// a news server is set up, `/` is the Quick-Start Wizard instead, which names itself in its
+    /// title. SABnzbd publishes no image of its own; LinuxServer and hotio publish these.
     fn discovery_pattern(&self) -> Pattern<'_> {
-        Pattern::Endpoint(
-            PortType::Http8080,
-            "/Content/manifest.json",
-            "SABnzbd",
-            None,
-        )
+        Pattern::AnyOf(vec![
+            Pattern::ContainerImage(&[
+                "lscr.io/linuxserver/sabnzbd",
+                "linuxserver/sabnzbd",
+                "ghcr.io/hotio/sabnzbd",
+            ]),
+            Pattern::Endpoint(
+                PortType::Http8080,
+                "/",
+                "\"apple-mobile-web-app-title\" content=\"SABnzbd\"",
+                None,
+            ),
+            Pattern::Endpoint(
+                PortType::Http8080,
+                "/",
+                "<title>SABnzbd Quick-Start Wizard</title>",
+                None,
+            ),
+        ])
     }
 
     fn logo(&self) -> Option<Logo> {

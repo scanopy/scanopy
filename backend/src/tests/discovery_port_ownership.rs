@@ -172,6 +172,7 @@ impl<'a> Lab<'a> {
                 container_name: Some(name.to_string()),
                 container_id: Some(format!("{name}-id")),
                 compose_project: None,
+                image: None,
             }));
         container
     }

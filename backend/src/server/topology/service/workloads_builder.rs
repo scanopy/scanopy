@@ -845,6 +845,7 @@ mod tests {
                         container_name: Some(name.to_string()),
                         container_id: None,
                         compose_project: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(docker_service_id),
@@ -1384,6 +1385,7 @@ mod tests {
                 container_name: Some(name.to_string()),
                 container_id: None,
                 compose_project: None,
+                image: None,
                 network_type: ContainerNetworkType::MacVlan,
             }));
         host.base.virtualization_service_id = Some(docker_service_id);

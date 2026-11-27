@@ -65,6 +65,10 @@ pub struct ContainerHostVirtualization {
     /// Compose project the container belongs to, when it was started by Compose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compose_project: Option<String>,
+    /// Image reference the container was created from, as the runtime reports it
+    /// (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     /// The network driver that gives the container its own LAN address.
     pub network_type: ContainerNetworkType,
     /// Whether the container was running at the last scan.

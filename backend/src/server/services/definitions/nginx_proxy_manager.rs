@@ -14,7 +14,7 @@ impl ServiceDefinition for NginxProxyManager {
         "Nginx Proxy Manager"
     }
     fn description(&self) -> &'static str {
-        "Web-based Nginx proxy management ip_address"
+        "Web-based Nginx proxy management interface"
     }
     fn category(&self) -> ServiceCategory {
         ServiceCategory::ReverseProxy
@@ -29,6 +29,11 @@ impl ServiceDefinition for NginxProxyManager {
     /// `backend/routes/main.js`), which says nothing about the product without the page beside it.
     fn discovery_pattern(&self) -> Pattern<'_> {
         Pattern::AllOf(vec![
+            // NPMplus, the fork, has its own definition and serves its own default site on 80.
+            Pattern::Not(Box::new(Pattern::ContainerImage(&[
+                "zoeyvid/npmplus",
+                "ghcr.io/zoeyvid/npmplus",
+            ]))),
             Pattern::AnyOf(vec![
                 Pattern::Endpoint(PortType::Http, "", "nginx proxy manager", None),
                 Pattern::Endpoint(PortType::new_tcp(81), "", "nginx proxy manager", None),

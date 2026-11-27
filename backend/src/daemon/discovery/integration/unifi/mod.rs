@@ -606,6 +606,7 @@ async fn create_device_host(
             dns_sd: &None,
             certificates: &[],
             fingerprints: &[],
+            container_image: None,
         },
         &[],
         &daemon_id,
