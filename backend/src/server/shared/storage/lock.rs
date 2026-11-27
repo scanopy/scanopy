@@ -102,6 +102,9 @@ pub enum LockKey {
     /// Serialize the terms-notice sweep across containers, so a user is sent
     /// each terms update once. One server-wide key.
     TermsNotice,
+    /// Serialize post-scan link resolution passes on one site across server
+    /// instances. Each instance already runs one pass per site at a time.
+    LinkResolution { site_id: Uuid },
 }
 
 impl LockKey {
@@ -136,6 +139,7 @@ impl LockKey {
             LockKey::LicenseInstances { organization_id } => {
                 format!("license-instances:{organization_id}")
             }
+            LockKey::LinkResolution { site_id } => format!("link-resolution:{site_id}"),
         }
     }
 
@@ -343,6 +347,7 @@ mod tests {
             }
             .pg_key(),
             LockKey::SiteSetup { site_id: uuid_a() }.pg_key(),
+            LockKey::LinkResolution { site_id: uuid_a() }.pg_key(),
         ];
         let unique: std::collections::HashSet<i64> = keys.iter().copied().collect();
         assert_eq!(unique.len(), keys.len(), "lock key collision: {keys:?}");

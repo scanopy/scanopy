@@ -114,8 +114,16 @@ impl HostService {
             })
             .collect();
 
+        let candidates = mint_candidates(&ports, &known);
+        if candidates.is_empty() {
+            return Ok(0);
+        }
+        // Once for the whole batch rather than once per MAC, which queued each mint behind every
+        // discovery write on the site.
+        let dedup_guard = self.lock_host_dedup(site_id).await?;
+
         let mut minted = 0;
-        for (mac, interface_id) in mint_candidates(&ports, &known) {
+        for (mac, interface_id) in candidates {
             let mut host = Host::new(HostBase {
                 site_id,
                 source: EntitySource::Inferred {
@@ -139,7 +147,8 @@ impl HostService {
             })];
 
             match self
-                .create_with_children(
+                .create_with_children_holding_dedup(
+                    &dedup_guard,
                     host,
                     vec![],
                     vec![],
@@ -166,6 +175,7 @@ impl HostService {
                 ),
             }
         }
+        dedup_guard.release().await?;
 
         if minted > 0 {
             tracing::debug!(site_id = %site_id, minted, "Minted forwarding-table hosts");

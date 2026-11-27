@@ -3,6 +3,7 @@ use super::open_ports::{held_by_open_ports, port_claim};
 use super::stale_ports::{overlaps, stored_container};
 use super::*;
 use crate::server::shared::attribution::AttributeSource;
+use crate::server::shared::storage::lock::SessionLockGuard;
 
 use crate::server::subnets::service::Placement;
 
@@ -485,6 +486,67 @@ impl HostService {
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn create_with_children(
         &self,
+        host: Host,
+        ip_addresses: Vec<IPAddress>,
+        ports: Vec<Port>,
+        services: Vec<Service>,
+        interfaces: Vec<Interface>,
+        subnets: Vec<Subnet>,
+        conflict_behavior: ConflictBehavior,
+        authentication: AuthenticatedEntity,
+        limit_ctx: Option<&HostLimitContext>,
+        interfaces_complete: bool,
+        interface_data_complete: InterfaceDataComplete,
+        port_coverage: &crate::server::ports::r#impl::coverage::PortCoverage,
+    ) -> Result<DiscoveredHost> {
+        // DB-level dedup lock, held from the IP/MAC natural-key match until
+        // all children are persisted. The match reads the ip_addresses
+        // table, so a competing submission of the same NEW device only
+        // becomes visible once this one's host AND ip_addresses rows are
+        // inserted — locking `create_unlocked` alone (ID-based check) cannot
+        // catch two fresh-UUID submissions of one device. Error paths
+        // release via Drop.
+        let dedup_guard = self.lock_host_dedup(host.base.site_id).await?;
+        let created = self
+            .create_with_children_holding_dedup(
+                &dedup_guard,
+                host,
+                ip_addresses,
+                ports,
+                services,
+                interfaces,
+                subnets,
+                conflict_behavior,
+                authentication,
+                limit_ctx,
+                interfaces_complete,
+                interface_data_complete,
+                port_coverage,
+            )
+            .await?;
+        dedup_guard.release().await?;
+        Ok(created)
+    }
+
+    /// Take the site's `HostDedup` lock, for a caller that creates several hosts under it with
+    /// [`Self::create_with_children_holding_dedup`].
+    pub(crate) async fn lock_host_dedup(&self, site_id: Uuid) -> Result<SessionLockGuard> {
+        Ok(self
+            .storage()
+            .session_lock(LockKey::HostDedup { site_id }, DEFAULT_LOCK_TIMEOUT)
+            .await?)
+    }
+
+    /// [`Self::create_with_children`] under a `HostDedup` lock the caller already holds.
+    ///
+    /// For the far-end and forwarding-table mints, which create one host per device a pass
+    /// found. Taking the lock once per mint queued each one behind every discovery write on the
+    /// site: on 2026-11-23, 25 sessions' passes on one site spent 90% of their time waiting for
+    /// it. The guard must be the lock for `host`'s site.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn create_with_children_holding_dedup(
+        &self,
+        dedup_guard: &SessionLockGuard,
         mut host: Host,
         ip_addresses: Vec<IPAddress>,
         ports: Vec<Port>,
@@ -507,22 +569,17 @@ impl HostService {
         // branches below); mirrors how upsert_host refreshes the host's freshness signal.
         use crate::server::shared::storage::snapshot::DiscoveryTracked;
 
-        // DB-level dedup lock, held from the IP/MAC natural-key match until
-        // all children are persisted. The match reads the ip_addresses
-        // table, so a competing submission of the same NEW device only
-        // becomes visible once this one's host AND ip_addresses rows are
-        // inserted — locking `create_unlocked` alone (ID-based check) cannot
-        // catch two fresh-UUID submissions of one device. Error paths
-        // release via Drop.
-        let dedup_guard = self
-            .storage()
-            .session_lock(
-                LockKey::HostDedup {
-                    site_id: host.base.site_id,
-                },
-                DEFAULT_LOCK_TIMEOUT,
-            )
-            .await?;
+        if dedup_guard.key()
+            != (LockKey::HostDedup {
+                site_id: host.base.site_id,
+            })
+        {
+            return Err(anyhow!(
+                "Creating a host on site {} needs that site's dedup lock, not {:?}",
+                host.base.site_id,
+                dedup_guard.key()
+            ));
+        }
 
         // Stage 1: IP-address-based collision detection
         // Compares MAC addresses and subnet+IP to find hosts that represent the same physical machine
@@ -2025,8 +2082,6 @@ impl HostService {
                 ),
             }
         }
-
-        dedup_guard.release().await?;
 
         // The subnets were stored before any merge, so their ids hold either way.
         let subnet_ids = created_subnet_ids

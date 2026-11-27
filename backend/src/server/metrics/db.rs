@@ -88,10 +88,28 @@ fn scope_label(in_request: bool) -> &'static str {
     if in_request { "request" } else { "other" }
 }
 
-/// Record a wait for the advisory lock `lock` (a `LockKey` variant name).
+tokio::task_local! {
+    /// Set while a post-scan link resolution pass runs, so its lock waits are told apart from
+    /// the discovery writes and API creates that take the same locks.
+    static IN_LINK_RESOLUTION: ();
+}
+
+/// Run `pass` with its advisory-lock waits labelled `caller="link_resolution"`.
+pub async fn attribute_to_link_resolution<F: Future>(pass: F) -> F::Output {
+    IN_LINK_RESOLUTION.scope((), pass).await
+}
+
+/// Record a wait for the advisory lock `lock` (a `LockKey` variant name). `caller` is
+/// `link_resolution` inside [`attribute_to_link_resolution`], otherwise the pool-acquire scope.
 pub fn record_lock_wait(lock: &'static str, secs: f64) {
-    add_to_request(|t| t.lock_wait_secs.set(t.lock_wait_secs.get() + secs));
-    metrics::histogram!("scanopy_lock_wait_seconds", "lock" => lock).record(secs);
+    let in_request = add_to_request(|t| t.lock_wait_secs.set(t.lock_wait_secs.get() + secs));
+    let caller = if IN_LINK_RESOLUTION.try_with(|_| ()).is_ok() {
+        "link_resolution"
+    } else {
+        scope_label(in_request)
+    };
+    metrics::histogram!("scanopy_lock_wait_seconds", "lock" => lock, "caller" => caller)
+        .record(secs);
 }
 
 /// Break down a slow request's time by phase under its route. Faster requests record nothing.
@@ -223,9 +241,11 @@ mod tests {
             record_lock_wait("host_dedup", 1.0);
         })
         .await;
-        // Outside any request: a background job.
+        // Outside any request: a background job, and a resolution pass.
         sqlx_acquire(2.0);
         sqlx_query(4.0);
+        record_lock_wait("host_dedup", 8.0);
+        attribute_to_link_resolution(async { record_lock_wait("host_dedup", 16.0) }).await;
 
         assert_eq!(
             totals,
@@ -245,10 +265,12 @@ mod tests {
             rendered.contains(r#"scanopy_db_pool_acquire_seconds_sum{scope="other"} 2"#),
             "{rendered}"
         );
-        assert!(
-            rendered.contains(r#"scanopy_lock_wait_seconds_sum{lock="host_dedup"} 1"#),
-            "{rendered}"
-        );
+        for (caller, secs) in [("request", 1), ("other", 8), ("link_resolution", 16)] {
+            let line = format!(
+                r#"scanopy_lock_wait_seconds_sum{{lock="host_dedup",caller="{caller}"}} {secs}"#
+            );
+            assert!(rendered.contains(&line), "missing {line}:\n{rendered}");
+        }
     }
 
     /// Fast requests on many routes add no series; a slow one gets its time split by phase.
