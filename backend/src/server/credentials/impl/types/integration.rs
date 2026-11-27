@@ -361,10 +361,10 @@ impl CredentialIntegration {
                 S::Probe(P::Gnmi),
                 &[PortsAndServices, Interfaces, Neighbors],
             )],
-            // Managed devices with their identity, ports, FDB, uplinks, per-port VLANs and the
-            // service matched from their device type; clients as hosts, with UniFi's DHCP
-            // hostnames; the controller's networks as subnets and VLANs, named as an administrator
-            // named them.
+            // Managed devices with their identity, ports, Wi-Fi radios, FDB, uplinks, per-port VLANs
+            // and the service matched from their device type; clients as hosts, with UniFi's DHCP
+            // hostnames, each placed on the switch port or radio the controller lists it on; the
+            // controller's networks as subnets and VLANs, named as an administrator named them.
             Self::UnifiController => &[
                 (
                     S::Probe(P::UnifiController),
@@ -382,20 +382,24 @@ impl CredentialIntegration {
                     ],
                 ),
                 (S::Authored(P::UnifiController), &[Vlans]),
+                (S::ClientPort(P::UnifiController), &[ForwardingTables]),
             ],
             // As UniFi, except the portal reports no client hostnames.
-            Self::InstantOn => &[(
-                S::Probe(P::InstantOn),
-                &[
-                    Addresses,
-                    PortsAndServices,
-                    DeviceDetails,
-                    Interfaces,
-                    Neighbors,
-                    ForwardingTables,
-                    ConnectedClients,
-                ],
-            )],
+            Self::InstantOn => &[
+                (
+                    S::Probe(P::InstantOn),
+                    &[
+                        Addresses,
+                        PortsAndServices,
+                        DeviceDetails,
+                        Interfaces,
+                        Neighbors,
+                        ForwardingTables,
+                        ConnectedClients,
+                    ],
+                ),
+                (S::ClientPort(P::InstantOn), &[ForwardingTables]),
+            ],
             Self::Ssh => &[(
                 S::SshScript,
                 &[Hostnames, OperatingSystem, DeviceDetails, Interfaces],

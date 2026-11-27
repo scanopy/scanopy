@@ -28,13 +28,145 @@ use crate::server::ip_addresses::r#impl::base::{IPAddress, IPAddressBase};
 use crate::server::lldp::{LldpChassisId, LldpPortId, canonical_mac};
 use crate::server::subnets::r#impl::base::Subnet;
 
-use super::types::{UnifiDevice, UnifiPort, UnifiStation};
+use super::types::{UnifiDevice, UnifiPort, UnifiRadio, UnifiStation};
+use crate::server::interfaces::r#impl::base::if_type;
 
-/// IANA ifType 6 — ethernetCsmacd. Every UniFi port we model is a physical Ethernet port.
+/// IANA ifType 6 — ethernetCsmacd. Every UniFi switch port we model is a physical Ethernet port.
 const IF_TYPE_ETHERNET: i32 = 6;
 
 /// The controller reporting a device it manages: everything this mapping records.
 const UNIFI: AttributeSource = AttributeSource::Probe(ClientProbe::UnifiController);
+
+/// The controller's client list naming the switch port or AP radio a client is on.
+const CLIENT_PORT: AttributeSource = AttributeSource::ClientPort(ClientProbe::UnifiController);
+
+/// Where the controller lists each client, by the adopted device it is on.
+///
+/// A wired client is on a switch port (`sw_mac`/`sw_port`). A wireless client is on an AP radio
+/// (`ap_mac`, and `radio_name` or the band in `radio`). A mesh AP reaches its parent AP over one of
+/// the parent's radios the same way, so it is listed like a wireless client of the parent.
+#[derive(Debug, Default)]
+pub struct ClientPlacements {
+    /// Client MACs by (switch chassis MAC, `port_idx`).
+    wired: HashMap<(String, i32), Vec<String>>,
+    /// Clients by AP chassis MAC.
+    wireless: HashMap<String, Vec<RadioClient>>,
+}
+
+#[derive(Debug)]
+struct RadioClient {
+    mac: String,
+    /// `radio_table[].name`; absent on controller 5.5 and on a mesh uplink.
+    radio_name: Option<String>,
+    /// The band, `radio_table[].radio`.
+    band: Option<String>,
+}
+
+impl ClientPlacements {
+    /// Read `stat/sta`, plus the wireless uplinks of mesh APs in `stat/device`.
+    ///
+    /// A wired client's `sw_mac`/`sw_port` is used; a wireless client's is not. Captured controllers
+    /// set it on some wireless clients, and it then names a port further up the path than the AP's
+    /// own switch port, so trusting it would draw the client in the wrong place.
+    pub fn new(stations: &[UnifiStation], devices: &[UnifiDevice]) -> Self {
+        let mut placements = Self::default();
+        for station in stations {
+            let Some(mac) = station.mac.as_deref().and_then(canonical_mac) else {
+                continue;
+            };
+            match station.is_wired.map(|w| w.as_bool()) {
+                Some(true) => {
+                    let (Some(switch), Some(port)) = (
+                        station.sw_mac.as_deref().and_then(canonical_mac),
+                        station.sw_port.map(|p| p.as_i32()),
+                    ) else {
+                        continue;
+                    };
+                    placements
+                        .wired
+                        .entry((switch, port))
+                        .or_default()
+                        .push(mac);
+                }
+                Some(false) => {
+                    let Some(ap) = station.ap_mac.as_deref().and_then(canonical_mac) else {
+                        continue;
+                    };
+                    placements
+                        .wireless
+                        .entry(ap)
+                        .or_default()
+                        .push(RadioClient {
+                            mac,
+                            radio_name: non_empty(station.radio_name.as_deref()),
+                            band: non_empty(station.radio.as_deref()),
+                        });
+                }
+                None => {}
+            }
+        }
+        for device in devices {
+            let Some(uplink) = device.uplink.as_ref().filter(|u| u.is_wireless()) else {
+                continue;
+            };
+            let (Some(mac), Some(parent)) = (
+                device.mac.as_deref().and_then(canonical_mac),
+                uplink.uplink_mac.as_deref().and_then(canonical_mac),
+            ) else {
+                continue;
+            };
+            placements
+                .wireless
+                .entry(parent)
+                .or_default()
+                .push(RadioClient {
+                    mac,
+                    radio_name: None,
+                    band: non_empty(uplink.radio.as_deref()),
+                });
+        }
+        placements
+    }
+
+    /// The clients the controller lists on `port_idx` of the switch with chassis MAC `switch`.
+    fn on_port(&self, switch: &str, port_idx: i32) -> &[String] {
+        self.wired
+            .get(&(switch.to_string(), port_idx))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The clients the controller lists on `radio` of the AP with chassis MAC `ap`. A client names
+    /// its radio by `radio_name`; one without it is placed by band, when the AP has one radio on
+    /// that band.
+    fn on_radio(&self, ap: &str, radio: &UnifiRadio, radios: &[UnifiRadio]) -> Vec<String> {
+        let Some(clients) = self.wireless.get(ap) else {
+            return Vec::new();
+        };
+        let name = non_empty(radio.name.as_deref());
+        let band = non_empty(radio.radio.as_deref());
+        let band_is_unique = band.is_some()
+            && radios
+                .iter()
+                .filter(|r| non_empty(r.radio.as_deref()) == band)
+                .count()
+                == 1;
+        clients
+            .iter()
+            .filter(|client| match &client.radio_name {
+                Some(client_radio) => Some(client_radio) == name.as_ref(),
+                None => band_is_unique && client.band == band,
+            })
+            .map(|client| client.mac.clone())
+            .collect()
+    }
+}
+
+fn non_empty(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+}
 
 /// A UniFi device translated into the entities Scanopy stores.
 pub struct MappedDevice {
@@ -46,11 +178,13 @@ pub struct MappedDevice {
     /// The controller's device-class string (`"usw"`, `"uap"`, …), fed to the service matcher
     /// as `ManagedDevice` evidence.
     pub device_type: Option<String>,
-    /// Management IP, kept separately because the caller matches it against the scanned IP to
-    /// decide which device *is* the controller host.
+    /// Management IP (`lan_ip` on a gateway that reports one, see `management_ip`), kept
+    /// separately because the caller matches it against the scanned IP to decide which device *is*
+    /// the controller host.
     pub ip: IpAddr,
-    /// A gateway's addresses on the networks it routes, beyond its management address. Filled
-    /// after mapping, from the controller's networks (`networks::gateway_interfaces`).
+    /// A gateway's addresses beyond its management address: its WAN address, from mapping, and its
+    /// address on each network it routes, added after mapping from the controller's networks
+    /// (`networks::gateway_interfaces`).
     pub gateway_addresses: Vec<IPAddress>,
     /// Whether every port's VLAN membership was read from the controller's port configuration.
     /// Set after mapping (`ports::apply`).
@@ -71,8 +205,11 @@ pub struct MappedDevice {
 /// The rule is [`placeable_subnet`], not first-match: the list carries the `0.0.0.0/0`
 /// organizational rows, which contain every IPv4 address, so `find` returned `Internet` for
 /// everything and this skip never happened.
+///
+/// `clients` places the controller's clients on the switch ports and AP radios it lists them on.
 pub fn map_devices(
     devices: &[UnifiDevice],
+    clients: &ClientPlacements,
     site_id: Uuid,
     subnets: &[Subnet],
 ) -> Vec<MappedDevice> {
@@ -85,17 +222,27 @@ pub fn map_devices(
 
     devices
         .iter()
-        .filter_map(|device| map_device(device, site_id, subnets, &by_mac))
+        .filter_map(|device| map_device(device, clients, site_id, subnets, &by_mac))
         .collect()
+}
+
+/// The address the device is managed on: `lan_ip` when it parses, else `ip`.
+///
+/// A UniFi OS gateway puts its WAN address in `ip` and its LAN address in `lan_ip` (GH #864), and
+/// it is the LAN address a scan reaches and a subnet holds. Every other device omits `lan_ip`.
+fn management_ip(device: &UnifiDevice) -> Option<IpAddr> {
+    let parse = |raw: Option<&str>| raw.and_then(|r| r.trim().parse::<IpAddr>().ok());
+    parse(device.lan_ip.as_deref()).or_else(|| parse(device.ip.as_deref()))
 }
 
 fn map_device(
     device: &UnifiDevice,
+    clients: &ClientPlacements,
     site_id: Uuid,
     subnets: &[Subnet],
     by_mac: &HashMap<String, &UnifiDevice>,
 ) -> Option<MappedDevice> {
-    let ip: IpAddr = device.ip.as_deref()?.trim().parse().ok()?;
+    let ip = management_ip(device)?;
     let subnet = placeable_subnet(subnets, ip)?;
     let device_mac = device.mac.as_deref().and_then(canonical_mac);
 
@@ -129,29 +276,55 @@ fn map_device(
         ip_address_source: UNIFI,
     });
 
+    // A gateway's WAN address, when `ip` holds one beside the LAN address. Kept as an SNMP walk of
+    // the router would keep it, through the submission rule every integration uses: on a subnet
+    // the site holds, or one the server infers for a private upstream network (a gateway behind an
+    // ISP modem), and not at all when it is public.
+    let wan_address = device
+        .ip
+        .as_deref()
+        .and_then(|raw| raw.trim().parse::<IpAddr>().ok())
+        .filter(|wan| *wan != ip)
+        .and_then(|wan| IPAddress::discovered(site_id, subnets, wan, UNIFI, None, None, 0));
+
+    let interfaces = map_interfaces(
+        device,
+        site_id,
+        device_mac.as_deref(),
+        ip_address.id,
+        by_mac,
+        clients,
+    );
+
     Some(MappedDevice {
         identity,
         ip_address,
-        interfaces: map_interfaces(device, site_id, device_mac.as_deref(), by_mac),
+        interfaces,
         device_type: device.device_type.clone().filter(|t| !t.trim().is_empty()),
         ip,
-        gateway_addresses: Vec::new(),
+        gateway_addresses: wan_address.into_iter().collect(),
         vlan_membership_complete: false,
     })
 }
 
-/// Build the device's interfaces, then decorate them with neighbor data.
+/// Build the device's interfaces, then decorate them with neighbor data and the clients the
+/// controller lists on them.
 fn map_interfaces(
     device: &UnifiDevice,
     site_id: Uuid,
     device_mac: Option<&str>,
+    management_address_id: Uuid,
     by_mac: &HashMap<String, &UnifiDevice>,
+    clients: &ClientPlacements,
 ) -> Vec<Interface> {
     let mut interfaces: Vec<Interface> = device
         .port_table
         .iter()
         .map(|port| port_to_interface(port, site_id, device_mac))
         .collect();
+    if let Some(device_mac) = device_mac {
+        apply_wired_clients(&mut interfaces, device, device_mac, clients);
+    }
 
     // A portless device (typically an AP) still has one real interface — its uplink. Model it
     // so the *switch* side of the link can resolve to a specific interface rather than
@@ -159,33 +332,58 @@ fn map_interfaces(
     if interfaces.is_empty()
         && let Some(uplink) = &device.uplink
     {
-        let if_index = uplink.port_idx.map(|p| p.as_i32()).unwrap_or(1);
-        let name = uplink
-            .name
-            .clone()
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "uplink".to_string());
-        interfaces.push(Interface::new(InterfaceBase {
-            host_id: Uuid::nil(),
-            site_id,
-            if_index: Some(if_index),
-            if_descr: Some(name.clone()),
-            if_name: Some(name),
-            if_type: Some(IF_TYPE_ETHERNET),
-            admin_status: Some(IfAdminStatus::Up),
-            oper_status: Some(IfOperStatus::Up),
-            // Unlike a switch's repeated port MACs this is the device's own distinct
-            // interface address, so it is safe (and useful) to record.
-            mac_address: uplink
-                .mac
-                .as_deref()
-                .and_then(canonical_mac)
-                .and_then(|m| m.parse().ok())
-                .map(|m| MacEvidence::new(MacEvidenceValue(m), UNIFI)),
-            interface_source: UNIFI,
-            ..Default::default()
-        }));
+        interfaces.push(if uplink.is_wireless() {
+            // A mesh AP's uplink is its association to the parent AP's radio, which lists this AP's
+            // MAC (`ClientPlacements::new`). Bound to the management address, which carries that
+            // MAC, so the server ends the link on this interface rather than the AP's box.
+            Interface::new(InterfaceBase {
+                host_id: Uuid::nil(),
+                site_id,
+                if_descr: Some("Wi-Fi uplink".to_string()),
+                if_name: Some("uplink".to_string()),
+                if_type: Some(if_type::IEEE80211),
+                admin_status: Some(IfAdminStatus::Up),
+                oper_status: Some(IfOperStatus::Up),
+                ip_address_id: Some(management_address_id),
+                interface_source: UNIFI,
+                ..Default::default()
+            })
+        } else {
+            let if_index = uplink.port_idx.map(|p| p.as_i32()).unwrap_or(1);
+            let name = uplink
+                .name
+                .clone()
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or_else(|| "uplink".to_string());
+            Interface::new(InterfaceBase {
+                host_id: Uuid::nil(),
+                site_id,
+                if_index: Some(if_index),
+                if_descr: Some(name.clone()),
+                if_name: Some(name),
+                if_type: Some(IF_TYPE_ETHERNET),
+                admin_status: Some(IfAdminStatus::Up),
+                oper_status: Some(IfOperStatus::Up),
+                // Unlike a switch's repeated port MACs this is the device's own distinct
+                // interface address, so it is safe (and useful) to record.
+                mac_address: uplink
+                    .mac
+                    .as_deref()
+                    .and_then(canonical_mac)
+                    .and_then(|m| m.parse().ok())
+                    .map(|m| MacEvidence::new(MacEvidenceValue(m), UNIFI)),
+                interface_source: UNIFI,
+                ..Default::default()
+            })
+        });
     }
+
+    interfaces.extend(
+        device
+            .radio_table
+            .iter()
+            .filter_map(|radio| radio_to_interface(radio, device, site_id, device_mac, clients)),
+    );
 
     apply_downlinks(&mut interfaces, device, by_mac);
     apply_uplink(&mut interfaces, device);
@@ -248,6 +446,88 @@ fn port_to_interface(port: &UnifiPort, site_id: Uuid, device_mac: Option<&str>) 
         interface_source: UNIFI,
         ..Default::default()
     })
+}
+
+/// Add the clients the controller lists on each switch port to the port's forwarding table, under
+/// [`CLIENT_PORT`]. A port with a `mac_table` keeps it, joined with the listed clients, and the
+/// whole table takes the client list's source.
+///
+/// Controllers from 6.5 on leave `mac_table` empty, so on current hardware this is the only record
+/// of which client is on which port (GH #860).
+fn apply_wired_clients(
+    interfaces: &mut [Interface],
+    device: &UnifiDevice,
+    device_mac: &str,
+    clients: &ClientPlacements,
+) {
+    for port_idx in device.port_table.iter().filter_map(|p| p.port_idx) {
+        let port_idx = port_idx.as_i32();
+        let listed = clients.on_port(device_mac, port_idx);
+        if listed.is_empty() {
+            continue;
+        }
+        let Some(interface) = interfaces
+            .iter_mut()
+            .find(|i| i.base.if_index == Some(port_idx))
+        else {
+            continue;
+        };
+        add_client_macs(interface, device_mac, listed);
+    }
+}
+
+/// One of an AP's Wi-Fi radios, holding the clients the controller lists on it.
+///
+/// No `if_index`: the controller reports none, and the server matches an interface by name first.
+fn radio_to_interface(
+    radio: &UnifiRadio,
+    device: &UnifiDevice,
+    site_id: Uuid,
+    device_mac: Option<&str>,
+    clients: &ClientPlacements,
+) -> Option<Interface> {
+    let name = non_empty(radio.name.as_deref())?;
+    let descr = match radio.radio.as_deref().map(str::trim) {
+        Some("ng") => format!("{name} (2.4 GHz)"),
+        Some("na") => format!("{name} (5 GHz)"),
+        Some("6e") => format!("{name} (6 GHz)"),
+        _ => name.clone(),
+    };
+    let mut interface = Interface::new(InterfaceBase {
+        host_id: Uuid::nil(),
+        site_id,
+        if_descr: Some(descr),
+        if_name: Some(name),
+        if_type: Some(if_type::IEEE80211),
+        admin_status: Some(IfAdminStatus::Up),
+        interface_source: UNIFI,
+        ..Default::default()
+    });
+    if let Some(device_mac) = device_mac {
+        let listed = clients.on_radio(device_mac, radio, &device.radio_table);
+        add_client_macs(&mut interface, device_mac, &listed);
+    }
+    Some(interface)
+}
+
+/// Join `listed` into the interface's forwarding table, under [`CLIENT_PORT`]. The device's own
+/// MAC is never a client of itself.
+fn add_client_macs(interface: &mut Interface, device_mac: &str, listed: &[String]) {
+    let listed: Vec<&String> = listed.iter().filter(|mac| *mac != device_mac).collect();
+    if listed.is_empty() {
+        return;
+    }
+    let mut fdb = interface
+        .base
+        .fdb_macs()
+        .map(<[String]>::to_vec)
+        .unwrap_or_default();
+    for mac in listed {
+        if !fdb.contains(mac) {
+            fdb.push(mac.clone());
+        }
+    }
+    interface.base.fdb_macs = Some(FdbMacs::new(FdbMacsValue(fdb), CLIENT_PORT));
 }
 
 /// Record the parent device on the port that faces it.
@@ -408,7 +688,7 @@ pub fn map_clients(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::daemon::discovery::integration::unifi::types::UnifiEnvelope;
+    use crate::daemon::discovery::integration::unifi::types::{self, UnifiEnvelope};
     use crate::server::credentials::r#impl::types::CredentialIntegration;
     use crate::server::discovery::r#impl::collection::undeclared_in_submitted_host;
     use crate::server::ip_addresses::r#impl::base::mac_of;
@@ -503,7 +783,7 @@ mod tests {
             .expect("the real subnet")
             .id;
 
-        let mapped = map_devices(&devices, site_id, &subnets);
+        let mapped = map_devices(&devices, &ClientPlacements::default(), site_id, &subnets);
 
         assert!(
             !mapped.is_empty(),
@@ -531,7 +811,15 @@ mod tests {
             .filter(|s| s.base.cidr.to_string() == "0.0.0.0/0")
             .collect();
 
-        assert!(map_devices(&devices, site_id, &only_catch_alls).is_empty());
+        assert!(
+            map_devices(
+                &devices,
+                &ClientPlacements::default(),
+                site_id,
+                &only_catch_alls
+            )
+            .is_empty()
+        );
     }
 
     /// A client inside a held subnet carries that subnet's id, so the server matches it to the
@@ -588,7 +876,12 @@ mod tests {
 
     fn map(json: &str) -> Vec<MappedDevice> {
         let site_id = Uuid::new_v4();
-        map_devices(&parse(json), site_id, &test_subnets(site_id))
+        map_devices(
+            &parse(json),
+            &ClientPlacements::default(),
+            site_id,
+            &test_subnets(site_id),
+        )
     }
 
     fn interface(device: &MappedDevice, if_index: i32) -> &Interface {
@@ -736,7 +1029,12 @@ mod tests {
         let site_id = Uuid::new_v4();
         let mut devices = parse(TOPOLOGY);
         devices.retain(|d| d.name.as_deref() != Some("Core Switch"));
-        let mapped = map_devices(&devices, site_id, &test_subnets(site_id));
+        let mapped = map_devices(
+            &devices,
+            &ClientPlacements::default(),
+            site_id,
+            &test_subnets(site_id),
+        );
 
         let gateway = find(&mapped, "Border Gateway");
         let port = interface(gateway, 4);
@@ -873,6 +1171,280 @@ mod tests {
                 "{:?}",
                 device.identity.name
             );
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // CAPTURED FIXTURES
+    //
+    // Unlike the hand-written payloads above, the `capture_*` files are **derived from real
+    // controllers**: Home Assistant UniFi diagnostics dumps attached to public GitHub issues
+    // (aiounifi#119, 2022, UDM Pro with UP1 mesh APs; home-assistant/core#175943, 2026, UDM Pro
+    // Max with Wi-Fi 7 APs; core#172505, 2026, UDM Pro behind a modem; core#161509, 2026, U6
+    // Lite). They are trimmed to the fields mapping reads and anonymized: Home Assistant's MAC
+    // placeholders are rewritten to `02:00:<dump>:00:..` so the dumps cannot collide, names and
+    // hostnames are replaced, LLDP tables and `mac_table` hostnames are dropped, and public
+    // addresses moved into 203.0.113.0/24. Field names, nesting and values are otherwise as the
+    // controllers sent them. Rows a test adds by hand are built in the test and say so.
+    // ------------------------------------------------------------------------------------
+
+    const MESH_DEVICES: &str =
+        include_str!("../../../../tests/unifi/capture_2022_udmpro_mesh_stat_device.json");
+    const MESH_STATIONS: &str =
+        include_str!("../../../../tests/unifi/capture_2022_udmpro_mesh_stat_sta.json");
+    const WIFI7_DEVICES: &str =
+        include_str!("../../../../tests/unifi/capture_2026_udmpromax_wifi7_stat_device.json");
+    const WIFI7_STATIONS: &str =
+        include_str!("../../../../tests/unifi/capture_2026_udmpromax_wifi7_stat_sta.json");
+    const PRIVATE_WAN_DEVICES: &str =
+        include_str!("../../../../tests/unifi/capture_2026_udmpro_private_wan_stat_device.json");
+    const U6_LITE_DEVICES: &str =
+        include_str!("../../../../tests/unifi/capture_2026_u6_lite_stat_device.json");
+    const U6_LITE_STATIONS: &str =
+        include_str!("../../../../tests/unifi/capture_2026_u6_lite_stat_sta.json");
+
+    fn parse_stations(json: &str) -> Vec<UnifiStation> {
+        let envelope: UnifiEnvelope<UnifiStation> =
+            serde_json::from_str(json).expect("fixture should parse");
+        envelope.data
+    }
+
+    /// The captures' LAN, 192.168.1.0/24.
+    fn capture_subnets(site_id: Uuid) -> Vec<Subnet> {
+        let mut subnets = subnets_with_catch_alls(site_id);
+        for subnet in &mut subnets {
+            if subnet.base.cidr.to_string() == "192.168.20.0/24" {
+                subnet.base.cidr = SubnetCidr::new(
+                    SubnetCidrValue("192.168.1.0/24".parse().expect("valid CIDR")),
+                    AttributeSource::DaemonSelfReport,
+                );
+            }
+        }
+        subnets
+    }
+
+    fn map_capture(devices: &str, stations: &[UnifiStation]) -> Vec<MappedDevice> {
+        let site_id = Uuid::new_v4();
+        let devices = parse(devices);
+        let placements = ClientPlacements::new(stations, &devices);
+        map_devices(&devices, &placements, site_id, &capture_subnets(site_id))
+    }
+
+    fn by_chassis<'a>(devices: &'a [MappedDevice], mac: &str) -> &'a MappedDevice {
+        devices
+            .iter()
+            .find(|d| d.identity.chassis_id.as_deref() == Some(mac))
+            .unwrap_or_else(|| panic!("expected a device with chassis MAC {mac}"))
+    }
+
+    fn named<'a>(device: &'a MappedDevice, if_name: &str) -> &'a Interface {
+        device
+            .interfaces
+            .iter()
+            .find(|i| i.base.if_name.as_deref() == Some(if_name))
+            .unwrap_or_else(|| panic!("expected an interface named {if_name}"))
+    }
+
+    fn lists(interface: &Interface, mac: &str) -> bool {
+        interface
+            .base
+            .fdb_macs()
+            .is_some_and(|macs| macs.iter().any(|m| m == mac))
+    }
+
+    fn fdb_source(interface: &Interface) -> Option<AttributeSource> {
+        interface.base.fdb_macs.as_ref().map(|fdb| fdb.source())
+    }
+
+    /// GH #860: a 2026 controller leaves every `mac_table` empty, and the client list is the only
+    /// record of which client is on which switch port.
+    #[test]
+    fn a_wired_client_lands_on_the_switch_port_the_controller_lists_it_on() {
+        let devices = map_capture(WIFI7_DEVICES, &parse_stations(WIFI7_STATIONS));
+        let switch = by_chassis(&devices, "02:00:0b:00:02:82");
+        let port = interface(switch, 13);
+
+        assert!(lists(port, "02:00:0b:00:00:09"));
+        assert_eq!(fdb_source(port), Some(CLIENT_PORT));
+        // A port no client is listed on keeps no table at all.
+        assert!(
+            switch
+                .interfaces
+                .iter()
+                .filter(|i| i.base.if_index == Some(1))
+                .all(|i| i.base.fdb_macs.is_none())
+        );
+    }
+
+    /// Several clients on one port (VMs behind a bridge, an unmanaged switch) all stay on it. Hand-
+    /// written: the captures list at most one wired client per port.
+    #[test]
+    fn several_clients_listed_on_one_port_all_land_there() {
+        let wired = |mac: &str| UnifiStation {
+            mac: Some(mac.to_string()),
+            is_wired: Some(types::FlexBool(true)),
+            sw_mac: Some("02:00:0b:00:02:82".to_string()),
+            sw_port: Some(types::FlexInt(13)),
+            ..Default::default()
+        };
+        let devices = map_capture(
+            WIFI7_DEVICES,
+            &[wired("52:54:00:00:00:01"), wired("52:54:00:00:00:02")],
+        );
+        let port = interface(by_chassis(&devices, "02:00:0b:00:02:82"), 13);
+
+        assert!(lists(port, "52:54:00:00:00:01"));
+        assert!(lists(port, "52:54:00:00:00:02"));
+    }
+
+    /// A wireless client lands on the radio it is associated to, which is a Wi-Fi interface the
+    /// server draws its wireless clients from.
+    #[test]
+    fn a_wireless_client_lands_on_its_aps_radio() {
+        let devices = map_capture(WIFI7_DEVICES, &parse_stations(WIFI7_STATIONS));
+        let ap = by_chassis(&devices, "02:00:0b:00:02:78");
+        let radio = named(ap, "wifi2");
+
+        assert_eq!(radio.base.if_type, Some(if_type::IEEE80211));
+        assert_eq!(radio.base.if_descr.as_deref(), Some("wifi2 (6 GHz)"));
+        assert!(lists(radio, "02:00:0b:00:00:95"));
+        assert!(lists(radio, "02:00:0b:00:01:01"));
+        assert_eq!(fdb_source(radio), Some(CLIENT_PORT));
+        assert!(!lists(named(ap, "wifi0"), "02:00:0b:00:00:95"));
+    }
+
+    /// MediaTek-based APs name their radios `ra0` and `rai0`, and their clients name them the same.
+    #[test]
+    fn a_mediatek_aps_radio_names_place_its_clients() {
+        let devices = map_capture(U6_LITE_DEVICES, &parse_stations(U6_LITE_STATIONS));
+        let ap = by_chassis(&devices, "02:00:0d:00:01:04");
+
+        assert!(lists(named(ap, "ra0"), "02:00:0d:00:00:01"));
+        assert!(lists(named(ap, "rai0"), "02:00:0d:00:00:03"));
+        assert!(!lists(named(ap, "ra0"), "02:00:0d:00:00:03"));
+    }
+
+    /// The 2022 controller sets `sw_mac`/`sw_port` on wireless clients too, naming a port further up
+    /// the path than the AP's. Those are ignored: the client lands on the radio, and the switch port
+    /// keeps the table it learned.
+    #[test]
+    fn a_wireless_clients_switch_port_is_ignored() {
+        let devices = map_capture(MESH_DEVICES, &parse_stations(MESH_STATIONS));
+        let ap = by_chassis(&devices, "02:00:0a:00:01:04");
+        let switch_port = interface(by_chassis(&devices, "02:00:0a:00:01:09"), 8);
+
+        assert!(lists(named(ap, "wifi0"), "02:00:0a:00:00:06"));
+        assert_eq!(fdb_source(switch_port), Some(UNIFI));
+    }
+
+    /// Controller 5.5 sends no `radio_name`, so a client is placed by band. Hand-written from the
+    /// 5.5 row shape (Art-of-WiFi/UniFi-API-browser#40).
+    #[test]
+    fn a_client_with_no_radio_name_is_placed_by_band() {
+        let client = UnifiStation {
+            mac: Some("52:54:00:00:00:09".to_string()),
+            is_wired: Some(types::FlexBool(false)),
+            ap_mac: Some("02:00:0a:00:01:04".to_string()),
+            radio: Some("na".to_string()),
+            ..Default::default()
+        };
+        let devices = map_capture(MESH_DEVICES, &[client]);
+        let ap = by_chassis(&devices, "02:00:0a:00:01:04");
+
+        assert!(lists(named(ap, "wifi1"), "52:54:00:00:00:09"));
+        assert!(!lists(named(ap, "wifi0"), "52:54:00:00:00:09"));
+    }
+
+    /// A mesh AP reaches its parent over the parent's radio. The parent's radio lists it, and its
+    /// own uplink is a Wi-Fi interface holding its management address, so the link ends there.
+    #[test]
+    fn a_mesh_ap_is_listed_on_its_parents_radio() {
+        let devices = map_capture(MESH_DEVICES, &[]);
+        let parent = by_chassis(&devices, "02:00:0a:00:01:04");
+        let mesh = by_chassis(&devices, "02:00:0a:00:01:02");
+
+        assert!(lists(named(parent, "wifi0"), "02:00:0a:00:01:02"));
+        let uplink = named(mesh, "uplink");
+        assert_eq!(uplink.base.if_type, Some(if_type::IEEE80211));
+        assert_eq!(uplink.base.ip_address_id, Some(mesh.ip_address.id));
+    }
+
+    /// GH #864: a gateway whose `ip` is its WAN address is recorded on its `lan_ip`. A WAN address
+    /// on a private upstream network (here, behind an ISP modem) is kept for the server to place.
+    #[test]
+    fn a_gateway_is_recorded_on_its_lan_address_and_keeps_a_private_wan_address() {
+        let devices = map_capture(PRIVATE_WAN_DEVICES, &[]);
+        let gateway = by_chassis(&devices, "02:00:0c:00:00:81");
+
+        assert_eq!(gateway.ip.to_string(), "192.168.1.1");
+        assert_ne!(gateway.ip_address.base.subnet_id, Uuid::nil());
+        let wan: Vec<String> = gateway
+            .gateway_addresses
+            .iter()
+            .map(|a| a.base.ip_address.to_string())
+            .collect();
+        assert_eq!(wan, vec!["192.168.0.2"]);
+        // Every device the controller reported is recorded.
+        assert_eq!(devices.len(), parse(PRIVATE_WAN_DEVICES).len());
+    }
+
+    /// A public WAN address is not submitted: no subnet holds it and none is inferred for it.
+    #[test]
+    fn a_gateways_public_wan_address_is_dropped() {
+        let devices = map_capture(MESH_DEVICES, &[]);
+        let gateway = by_chassis(&devices, "02:00:0a:00:01:13");
+
+        assert_eq!(gateway.ip.to_string(), "192.168.1.1");
+        assert!(gateway.gateway_addresses.is_empty());
+    }
+
+    /// A `lan_ip` that does not parse falls back to `ip`. Hand-written.
+    #[test]
+    fn an_unparseable_lan_ip_falls_back_to_ip() {
+        let device = UnifiDevice {
+            mac: Some("02:00:0e:00:00:01".to_string()),
+            ip: Some("192.168.1.1".to_string()),
+            lan_ip: Some("not an address".to_string()),
+            device_type: Some("udm".to_string()),
+            ..Default::default()
+        };
+        let site_id = Uuid::new_v4();
+        let mapped = map_devices(
+            &[device],
+            &ClientPlacements::default(),
+            site_id,
+            &capture_subnets(site_id),
+        );
+
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(mapped[0].ip.to_string(), "192.168.1.1");
+        assert!(mapped[0].gateway_addresses.is_empty());
+    }
+
+    /// What the docs list as UniFi's collection covers the client lists, radios and mesh uplinks it
+    /// now submits.
+    #[test]
+    fn captured_devices_submit_only_declared_collection() {
+        for (devices, stations) in [
+            (WIFI7_DEVICES, parse_stations(WIFI7_STATIONS)),
+            (MESH_DEVICES, parse_stations(MESH_STATIONS)),
+            (U6_LITE_DEVICES, parse_stations(U6_LITE_STATIONS)),
+        ] {
+            for device in map_capture(devices, &stations) {
+                assert_eq!(
+                    undeclared_in_submitted_host(
+                        CredentialIntegration::UnifiController,
+                        &device.identity.clone().into_host(Uuid::new_v4()),
+                        std::slice::from_ref(&device.ip_address),
+                        &[],
+                        &[],
+                        &device.interfaces
+                    ),
+                    None,
+                    "{:?}",
+                    device.identity.chassis_id
+                );
+            }
         }
     }
 }

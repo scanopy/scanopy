@@ -577,7 +577,9 @@ fn every_source_has_a_label_with_a_probe_slot_exactly_where_it_carries_a_probe()
 
         let carries_probe = matches!(
             source,
-            AttributeSource::Probe(_) | AttributeSource::Authored(_)
+            AttributeSource::Probe(_)
+                | AttributeSource::Authored(_)
+                | AttributeSource::ClientPort(_)
         );
         assert_eq!(
             name.contains("{probe}"),

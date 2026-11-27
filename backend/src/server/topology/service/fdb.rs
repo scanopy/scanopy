@@ -97,37 +97,14 @@ pub fn learned_hosts<'a>(
         })
     };
 
-    // Each MAC is placed on one port: of the ports that learned it, the one that learned the
-    // fewest MACs, which is the port closest to the device. An uplink learns every MAC behind the
-    // next switch, so without this each device would be reached through every port on the path.
-    let learning: Vec<(&Interface, Vec<MacAddress>)> = interfaces
-        .into_iter()
-        .filter_map(|interface| {
-            let macs: Vec<MacAddress> = interface
-                .base
-                .fdb_macs()?
-                .iter()
-                .filter_map(|raw| raw.parse().ok())
-                .collect();
-            Some((interface, macs))
-        })
-        .collect();
-    let mut closest: HashMap<MacAddress, (usize, Uuid)> = HashMap::new();
-    for (interface, macs) in &learning {
-        for mac in macs {
-            let candidate = (macs.len(), interface.id);
-            closest
-                .entry(*mac)
-                .and_modify(|best| *best = (*best).min(candidate))
-                .or_insert(candidate);
-        }
-    }
+    let learning = learning_ports(interfaces);
+    let closest = closest_ports(&learning);
 
     let mut learned = HashMap::new();
     for (interface, macs) in &learning {
         let mut hosts: Vec<LearnedHost> = Vec::new();
         for mac in macs {
-            if closest.get(mac).map(|(_, port)| *port) != Some(interface.id) {
+            if closest.get(mac) != Some(&interface.id) {
                 continue;
             }
             let Some(host) = resolve(mac) else { continue };
@@ -148,6 +125,64 @@ pub fn learned_hosts<'a>(
         }
     }
     learned
+}
+
+/// Every port with a forwarding table, with its MACs parsed.
+fn learning_ports<'a>(
+    interfaces: impl IntoIterator<Item = &'a Interface>,
+) -> Vec<(&'a Interface, Vec<MacAddress>)> {
+    interfaces
+        .into_iter()
+        .filter_map(|interface| {
+            let macs: Vec<MacAddress> = interface
+                .base
+                .fdb_macs()?
+                .iter()
+                .filter_map(|raw| raw.parse().ok())
+                .collect();
+            Some((interface, macs))
+        })
+        .collect()
+}
+
+/// The port each MAC is placed on.
+///
+/// A port whose table is a controller's client list ([`AttributeSource::is_client_port`]) comes
+/// first: the controller names the port the client is on, where a learned table only shows the
+/// client is somewhere behind the port. Otherwise, of the ports that learned the MAC, the one that
+/// learned the fewest MACs, which is the port closest to the device. An uplink learns every MAC
+/// behind the next switch, so without this each device would be reached through every port on the
+/// path.
+///
+/// [`AttributeSource::is_client_port`]: crate::server::shared::attribution::AttributeSource::is_client_port
+fn closest_ports(learning: &[(&Interface, Vec<MacAddress>)]) -> HashMap<MacAddress, Uuid> {
+    let mut closest: HashMap<MacAddress, (bool, usize, Uuid)> = HashMap::new();
+    for (interface, macs) in learning {
+        let learned_only = !interface
+            .base
+            .fdb_macs
+            .as_ref()
+            .is_some_and(|fdb| fdb.source().is_client_port());
+        for mac in macs {
+            let candidate = (learned_only, macs.len(), interface.id);
+            closest
+                .entry(*mac)
+                .and_modify(|best| *best = (*best).min(candidate))
+                .or_insert(candidate);
+        }
+    }
+    closest
+        .into_iter()
+        .map(|(mac, (_, _, port))| (mac, port))
+        .collect()
+}
+
+/// The port each MAC is placed on, by the rule [`learned_hosts`] uses. For the passes that store
+/// forwarding-table links, so they place a MAC where the topology draws it.
+pub fn placed_ports<'a>(
+    interfaces: impl IntoIterator<Item = &'a Interface>,
+) -> HashMap<MacAddress, Uuid> {
+    closest_ports(&learning_ports(interfaces))
 }
 
 /// Where each device a forwarding table learned is drawn from, once each port's link partner is
@@ -285,6 +320,7 @@ mod tests {
     use super::*;
     use crate::server::interfaces::r#impl::base::{FdbMacs, FdbMacsValue, InterfaceBase};
     use crate::server::ip_addresses::r#impl::base::{IPAddressBase, MacEvidence, MacEvidenceValue};
+    use crate::server::services::r#impl::patterns::ClientProbe;
     use crate::server::shared::attribution::AttributeSource;
 
     const SWITCH: Uuid = Uuid::from_u128(1);
@@ -485,5 +521,69 @@ mod tests {
 
         assert_eq!(hosts_of(placed.by_port.get(&port8.id)), vec![AP, LAPTOP]);
         assert!(placed.through_host.is_empty());
+    }
+
+    /// A port whose table is a controller's client list.
+    fn listed_port(host_id: Uuid, listed: &[&str]) -> Interface {
+        Interface::new(InterfaceBase {
+            host_id,
+            fdb_macs: Some(FdbMacs::new(
+                FdbMacsValue(listed.iter().map(|m| m.to_string()).collect()),
+                AttributeSource::ClientPort(ClientProbe::UnifiController),
+            )),
+            ..Default::default()
+        })
+    }
+
+    /// GH #860: an upstream SNMP switch whose table has aged down to the one client still learns
+    /// fewer MACs than the downstream switch's port the controller lists it on, with its VMs. The
+    /// controller names the port, so the client is placed there.
+    #[test]
+    fn a_controllers_client_list_places_a_mac_ahead_of_a_port_that_learned_fewer() {
+        let downstream = listed_port(SWITCH, &[PLC_MAC, "52:54:00:00:00:01", "52:54:00:00:00:02"]);
+        let upstream_uplink = port(Uuid::from_u128(3), &[PLC_MAC]);
+        let plc_ip = address(PLC, PLC_MAC);
+
+        let learned = learned_hosts(
+            &[upstream_uplink.clone(), downstream.clone()],
+            std::slice::from_ref(&plc_ip),
+        );
+
+        assert_eq!(hosts_of(learned.get(&downstream.id)), vec![PLC]);
+        assert!(!learned.contains_key(&upstream_uplink.id));
+        assert_eq!(
+            placed_ports(&[upstream_uplink, downstream.clone()]).get(&PLC_MAC.parse().unwrap()),
+            Some(&downstream.id),
+            "the stored-link pass places it where the topology draws it"
+        );
+    }
+
+    /// A port that only learned the client still places it when no controller lists it, and
+    /// between two learned ports the one that learned fewer still wins.
+    #[test]
+    fn learned_ports_still_place_by_fewest_macs() {
+        let access = port(SWITCH, &[PLC_MAC]);
+        let uplink = port(Uuid::from_u128(3), &[PLC_MAC, "00:80:63:00:00:01"]);
+        let listed_elsewhere = listed_port(Uuid::from_u128(4), &["52:54:00:00:00:01"]);
+
+        let placed = placed_ports(&[uplink, access.clone(), listed_elsewhere]);
+
+        assert_eq!(placed.get(&PLC_MAC.parse().unwrap()), Some(&access.id));
+    }
+
+    /// A controller-listed port whose one link partner a person set (an unmanaged AP) still moves
+    /// the other clients behind the partner: the client list decides the port, the partner rule
+    /// what hangs behind it.
+    #[test]
+    fn a_listed_port_with_a_person_set_partner_moves_its_clients_behind_the_partner() {
+        let port8 = listed_port(SWITCH, &[AP_MAC, LAPTOP_MAC]);
+        let ap_radio = radio(AP);
+        let addresses = [address(AP, AP_MAC), address(LAPTOP, LAPTOP_MAC)];
+        let rows = [partner_row(&port8, AP)];
+
+        let placed = learned_placement(&[port8.clone(), ap_radio.clone()], &addresses, &rows);
+
+        assert_eq!(hosts_of(placed.by_port.get(&port8.id)), vec![AP]);
+        assert_eq!(hosts_of(placed.by_port.get(&ap_radio.id)), vec![LAPTOP]);
     }
 }
