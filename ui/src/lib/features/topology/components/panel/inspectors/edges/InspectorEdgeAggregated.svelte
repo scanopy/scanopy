@@ -34,7 +34,7 @@
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { getTopologyEditState } from '#lib/features/topology/state.ts';
 	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
-	import { dependencyEditor, entityEditor, entityRowContext } from '../shared/entity-row';
+	import { dependencyRowEntity, rowEntity, entityRowContext } from '../shared/entity-row';
 
 	let { edges }: { edges: TopologyEdge[] } = $props();
 
@@ -216,7 +216,7 @@
 		entity: { id: string } & Record<string, unknown>,
 		subject = false
 	) {
-		return entityRowContext(editState, topology, entityEditor(type, entity, topology), { subject });
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
 	}
 </script>
 
@@ -245,7 +245,7 @@
 						<div class="py-1.5">
 							<EntityDisplayWrapper
 								item={dep}
-								context={entityRowContext(editState, topology, dependencyEditor(dep, topology))}
+								context={entityRowContext(editState, topology, dependencyRowEntity(dep, topology))}
 								displayComponent={DependencyDisplay}
 							/>
 						</div>

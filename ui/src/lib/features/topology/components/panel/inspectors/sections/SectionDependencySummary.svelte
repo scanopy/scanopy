@@ -10,7 +10,7 @@
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
-	import { dependencyEditor, entityRowContext } from '../shared/entity-row';
+	import { dependencyRowEntity, entityRowContext } from '../shared/entity-row';
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
@@ -27,7 +27,7 @@
 	} = $props();
 
 	function dependencyContext(dependency: Dependency) {
-		return entityRowContext(editState, topology, dependencyEditor(dependency, topology));
+		return entityRowContext(editState, topology, dependencyRowEntity(dependency, topology));
 	}
 
 	// Container-type-aware label: "Cross-Application Dependencies" / "Cross-Host Dependencies" / etc.

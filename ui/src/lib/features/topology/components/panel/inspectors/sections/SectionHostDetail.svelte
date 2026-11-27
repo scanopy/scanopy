@@ -10,7 +10,7 @@
 	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 
 	let {
 		topology,
@@ -33,7 +33,7 @@
 	let hostContext = $derived(
 		host
 			? {
-					...entityRowContext(editState, topology, entityEditor('Host', host, topology), {
+					...entityRowContext(editState, topology, rowEntity('Host', host, topology), {
 						subject: true
 					}),
 					services: topology.services.filter((s) => s.host_id === host.id)

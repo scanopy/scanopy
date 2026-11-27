@@ -14,7 +14,7 @@
 	import { hiddenEntityIds } from '#lib/features/topology/interactions.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
-	import { entityEditor, entityRowContext } from '../shared/entity-row';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 
 	let {
 		node,
@@ -51,7 +51,7 @@
 
 	function serviceContext(service: Service) {
 		return {
-			...entityRowContext(editState, topology, entityEditor('Service', service, topology)),
+			...entityRowContext(editState, topology, rowEntity('Service', service, topology)),
 			ipAddressId: elementContext?.ipAddressId ?? null,
 			ports: topology.ports
 		};
@@ -59,7 +59,7 @@
 
 	function hostContext(host: Host, services: Service[]) {
 		return {
-			...entityRowContext(editState, topology, entityEditor('Host', host, topology)),
+			...entityRowContext(editState, topology, rowEntity('Host', host, topology)),
 			// The first service supplies the icon, as on every other topology host card.
 			services
 		};

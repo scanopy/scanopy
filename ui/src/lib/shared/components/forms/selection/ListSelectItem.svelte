@@ -7,6 +7,7 @@
 	import { common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
+	import type { TagTarget } from '#lib/features/tags/tag-target.ts';
 	import Popover from '../../data/Popover.svelte';
 	import type { EntityDisplayComponent } from './types';
 	import { displayTags, fitTags, HIDDEN_TAGS_CHIP_WIDTH } from './display-tags';
@@ -39,14 +40,15 @@
 	let tags = $derived(displayTags(displayComponent, item, context));
 	let label = $derived(displayComponent.getLabel(item, context));
 	let description = $derived(displayComponent.getDescription?.(item, context) || '');
-	let tagPickerProps = $derived(displayComponent.getTagPickerProps?.(item, context) ?? null);
 	let contextFields = $derived(
 		context && typeof context === 'object' ? (context as Record<string, unknown>) : null
 	);
 	// The entity's fields are rows below it (the inspector's selection), so its name stands alone.
 	let showSubtitle = $derived(!contextFields?.hideSubtitle);
-	let showTagPicker = $derived(!!tagPickerProps && !!contextFields?.showEntityTagPicker);
-	let tagPickerDisabled = $derived(!!contextFields?.tagPickerDisabled);
+	// The entity's tags, set only for a type the entity metadata marks taggable (see `tagTarget`).
+	let tagPickerProps = $derived((contextFields?.tagTarget as TagTarget | null | undefined) ?? null);
+	let showTagPicker = $derived(!!tagPickerProps);
+	let tagPickerDisabled = $derived(!!tagPickerProps?.disabled);
 
 	// The tag button beside the pencil opens the picker in a popover that opens leftward from it,
 	// over the panel; the assigned tags show under the label.

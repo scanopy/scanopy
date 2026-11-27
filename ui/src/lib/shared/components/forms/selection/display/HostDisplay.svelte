@@ -102,10 +102,8 @@
 		interfaces?: Interface[];
 		ports?: Port[];
 		services?: Service[];
-		showEntityTagPicker?: boolean;
-		tagPickerDisabled?: boolean;
-		entityTags?: import('#lib/features/tags/types/base.ts').Tag[];
-		allowTagCreate?: boolean;
+		/** The entity's tags, when its type is taggable (see `tagTarget`). */
+		tagTarget?: import('#lib/features/tags/tag-target.ts').TagTarget | null;
 		/** The entity's own description, shown as text under its row. */
 		entityDescription?: string | null;
 		/** A non-null `disabledReason` renders the option disabled with that tooltip. */
@@ -149,16 +147,6 @@
 					role: 'service' satisfies HostTagRole
 				}))
 			];
-		},
-		getTagPickerProps: (host: Host, context: HostDisplayContext) => {
-			if (!context.showEntityTagPicker) return null;
-			return {
-				selectedTagIds: host.tags,
-				entityId: host.id,
-				entityType: 'Host' as const,
-				availableTags: context.entityTags,
-				allowCreate: context.allowTagCreate
-			};
 		}
 	};
 </script>
