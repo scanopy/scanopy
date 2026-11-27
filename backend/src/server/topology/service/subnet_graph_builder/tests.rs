@@ -573,6 +573,7 @@ fn by_device_type_leaves_container_subnets_to_by_stack() {
             container_name: None,
             container_id: None,
             compose_project: Some("media".to_string()),
+            image: None,
             state: Default::default(),
         }));
     let bridge = Subnet {

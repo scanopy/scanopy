@@ -197,6 +197,7 @@ impl ContainerRuntime {
         container_name: Option<String>,
         container_id: Option<String>,
         compose_project: Option<String>,
+        image: Option<String>,
         state: GuestState,
     ) -> ServiceVirtualization {
         match self {
@@ -204,12 +205,14 @@ impl ContainerRuntime {
                 container_name,
                 container_id,
                 compose_project,
+                image,
                 state,
             }),
             Self::Podman => ServiceVirtualization::Podman(PodmanVirtualization {
                 container_name,
                 container_id,
                 compose_project,
+                image,
                 state,
             }),
         }
@@ -890,6 +893,7 @@ mod tests {
             Some("web".into()),
             Some("abc".into()),
             Some("proj".into()),
+            Some("glanceapp/glance:v0.7.4".into()),
             GuestState::Running,
         );
         assert!(matches!(docker, ServiceVirtualization::Docker(_)));
@@ -898,6 +902,7 @@ mod tests {
         let podman = ContainerRuntime::Podman.service_virtualization(
             Some("web".into()),
             Some("abc".into()),
+            None,
             None,
             GuestState::Running,
         );

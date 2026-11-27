@@ -44,6 +44,7 @@
 	import {
 		common_hardware,
 		common_hypervisor,
+		common_image,
 		common_interface,
 		common_manager,
 		common_presentedBy,
@@ -225,6 +226,7 @@
 					sourceless(hosts_deviceFacts_containerName(), details.container_name),
 					sourceless(hosts_deviceFacts_containerId(), details.container_id, true),
 					sourceless(hosts_deviceFacts_composeProject(), details.compose_project),
+					sourceless(common_image(), details.image),
 					sourceless(
 						hosts_deviceFacts_networkType(),
 						containerNetworkTypes.getName(details.network_type)

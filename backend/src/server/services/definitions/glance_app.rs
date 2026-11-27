@@ -24,7 +24,12 @@ impl ServiceDefinition for GlanceApp {
     }
 
     fn discovery_pattern(&self) -> Pattern<'_> {
-        Pattern::Endpoint(PortType::Http8080, "/manifest.json", "Glance", None)
+        // The manifest names the app as `branding.app-name` sets it, `Glance` by default
+        // (`internal/glance/templates/manifest.json`). A renamed install is found by its image.
+        Pattern::AnyOf(vec![
+            Pattern::ContainerImage(&["glanceapp/glance"]),
+            Pattern::Endpoint(PortType::Http8080, "/manifest.json", "Glance", None),
+        ])
     }
 
     fn logo(&self) -> Option<Logo> {

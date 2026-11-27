@@ -9,6 +9,7 @@ use crate::server::{
                 DiscoverySessionServiceMatchParams, ServiceMatchBaselineParams,
                 ServiceMatchServiceParams,
             },
+            container_image::same_repository,
             virtualization::ServiceVirtualization,
         },
     },
@@ -663,6 +664,19 @@ pub enum Pattern<'a> {
     /// per-runtime container definitions narrow to their virtualization via a custom check.
     ContainerVirtualization,
 
+    /// Whether the container runtime reports the container as created from one of these image
+    /// repositories, whatever tag or digest it was pulled at (see
+    /// [`container_image::same_repository`] for how references compare). Each entry is a bare
+    /// repository: `glanceapp/glance`, `ghcr.io/dictionarry-hub/profilarr`.
+    ///
+    /// The runtime naming the software a container runs is the management plane speaking, so it
+    /// is `Certain`, as [`Pattern::ManagedDeviceType`] is. Definitions put it in an `AnyOf` beside
+    /// an HTTP check, which still identifies an install outside a container and the containers an
+    /// older daemon reports without an image.
+    ///
+    /// [`container_image::same_repository`]: crate::server::services::r#impl::container_image::same_repository
+    ContainerImage(&'static [&'static str]),
+
     /// Whether the host's mDNS announcement carries a DNS-SD service type, optionally with a
     /// constraint on that service's TXT data.
     ///
@@ -780,6 +794,7 @@ impl PartialEq for Pattern<'_> {
             }
             (Pattern::ClientResponse(a), Pattern::ClientResponse(b)) => a == b,
             (Pattern::ContainerVirtualization, Pattern::ContainerVirtualization) => true,
+            (Pattern::ContainerImage(a), Pattern::ContainerImage(b)) => a == b,
             (Pattern::ManagedDeviceType(a), Pattern::ManagedDeviceType(b)) => a == b,
             (Pattern::DnsSd(a, a_txt), Pattern::DnsSd(b, b_txt)) => a == b && a_txt == b_txt,
             (Pattern::CertificateIssuer(a, a_ports), Pattern::CertificateIssuer(b, b_ports)) => {
@@ -862,6 +877,9 @@ impl Display for Pattern<'_> {
             }
             Pattern::ClientResponse(probe) => write!(f, "Client probe {:?} succeeded", probe),
             Pattern::ContainerVirtualization => write!(f, "Service is running in a container"),
+            Pattern::ContainerImage(repositories) => {
+                write!(f, "Container image is {}", repositories.join(" or "))
+            }
             Pattern::ManagedDeviceType(device_type) => {
                 write!(f, "Controller reports device type '{}'", device_type)
             }
@@ -938,6 +956,7 @@ impl Pattern<'_> {
             dns_sd,
             certificates,
             fingerprints,
+            container_image,
             ..
         } = baseline_params;
 
@@ -1518,6 +1537,33 @@ impl Pattern<'_> {
                 _ => Err(anyhow!("Service is not running in a container")),
             },
 
+            Pattern::ContainerImage(repositories) => match container_image {
+                Some(image) => match repositories
+                    .iter()
+                    .find(|expected| same_repository(image, expected))
+                {
+                    Some(expected) => Ok(MatchResult {
+                        ports: vec![],
+                        endpoint: None,
+                        mac_vendor: None,
+                        reached_off_network: false,
+                        details: MatchDetails {
+                            reason: MatchReason::Reason(format!(
+                                "Container image {} is {}",
+                                image, expected
+                            )),
+                            confidence: MatchConfidence::Certain,
+                        },
+                    }),
+                    None => Err(anyhow!(
+                        "Container image {} is not {}",
+                        image,
+                        repositories.join(" or ")
+                    )),
+                },
+                None => Err(anyhow!("No container image was reported")),
+            },
+
             // The controller authenticated to us and named this device's class. That is a
             // direct statement from the device's own management plane, not an inference from
             // a banner, so it is `Certain` — the same confidence a credentialed client probe
@@ -1850,5 +1896,7 @@ impl<'a> Pattern<'a> {
     }
 }
 
+#[cfg(test)]
+mod container_image_tests;
 #[cfg(test)]
 mod tests;

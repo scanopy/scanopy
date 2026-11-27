@@ -196,6 +196,12 @@ pub struct ServiceMatchBaselineParams<'a> {
     /// [`Pattern::Recog`]: crate::server::services::r#impl::patterns::Pattern::Recog
     pub fingerprints:
         &'a [crate::daemon::discovery::service::network::emitted_os::PortFingerprint],
+    /// The image reference the container runtime reported for the container being matched. Read
+    /// by [`Pattern::ContainerImage`]. Set on the container scan's own paths, including a LAN
+    /// container host, which carries no `virtualization_metadata`; `None` everywhere else.
+    ///
+    /// [`Pattern::ContainerImage`]: crate::server::services::r#impl::patterns::Pattern::ContainerImage
+    pub container_image: Option<&'a str>,
 }
 
 #[derive(Debug, Clone)]
@@ -684,6 +690,7 @@ mod tests {
             container_name: Some(container_name.to_string()),
             container_id: Some(Uuid::new_v4().to_string()),
             compose_project: None,
+            image: None,
         }))
     }
 
@@ -789,6 +796,7 @@ mod tests {
                 container_name: Some("my-container".to_string()),
                 container_id: Some(container_id.clone()),
                 compose_project: None,
+                image: None,
             })),
             vec![],
             None,
@@ -802,6 +810,7 @@ mod tests {
                 container_name: Some("my-container".to_string()),
                 container_id: Some(container_id),
                 compose_project: None,
+                image: None,
             })),
             vec![],
             None,

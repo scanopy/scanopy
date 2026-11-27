@@ -612,6 +612,7 @@ mod tests {
                     container_name: Some("jellyfin".to_string()),
                     container_id: Some("abc123".to_string()),
                     compose_project: Some("media".to_string()),
+                    image: None,
                 }));
             svc
         }

@@ -1185,6 +1185,7 @@ mod tests {
             container_name: None,
             container_id: None,
             compose_project: project.map(String::from),
+            image: None,
         })
     }
 
@@ -1194,6 +1195,7 @@ mod tests {
             container_name: None,
             container_id: None,
             compose_project: project.map(String::from),
+            image: None,
         })
     }
 

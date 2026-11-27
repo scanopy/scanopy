@@ -439,6 +439,7 @@ mod tests {
                 container_name: None,
                 container_id: Some("c1".to_string()),
                 compose_project: None,
+                image: None,
                 state: Default::default(),
             }));
         service

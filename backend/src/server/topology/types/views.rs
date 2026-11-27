@@ -1537,6 +1537,7 @@ mod tests {
                     container_name: None,
                     container_id: None,
                     compose_project: None,
+                    image: None,
                     network_type: ContainerNetworkType::MacVlan,
                 },
             )),
@@ -1548,6 +1549,7 @@ mod tests {
                 container_name: None,
                 container_id: None,
                 compose_project: None,
+                image: None,
             })),
             ..Default::default()
         });

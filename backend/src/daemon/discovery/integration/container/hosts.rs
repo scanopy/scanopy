@@ -84,6 +84,7 @@ pub fn container_host_record(
             container_name: container_name.clone(),
             container_id: container.id.clone(),
             compose_project: ContainerScanner::extract_compose_project(container),
+            image: ContainerScanner::extract_image(container).map(str::to_string),
             network_type,
             state: super::guest_state(container),
         })),
@@ -466,6 +467,7 @@ impl ContainerScanner<'_> {
                 dns_sd: &None,
                 certificates: &[],
                 fingerprints: &[],
+                container_image: ContainerScanner::extract_image(container),
             },
             &[],
             daemon_id,
@@ -601,6 +603,7 @@ mod tests {
                 container_name: Some("pihole".into()),
                 container_id: Some("4f1c2a".into()),
                 compose_project: Some("dns".into()),
+                image: None,
                 network_type: ContainerNetworkType::MacVlan,
             }))
         );

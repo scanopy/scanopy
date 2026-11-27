@@ -31929,6 +31929,13 @@
             ],
             "description": "Container name as reported by the runtime."
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Image reference the container was created from, as the runtime reports it\n(`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2."
+          },
           "network_type": {
             "$ref": "#/components/schemas/ContainerNetworkType",
             "description": "The network driver that gives the container its own LAN address."
@@ -37906,6 +37913,13 @@
               "null"
             ],
             "description": "Container name as reported by Docker."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Image reference the container was created from, as the runtime reports it\n(`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2."
           },
           "state": {
             "$ref": "#/components/schemas/GuestState",
@@ -46962,6 +46976,13 @@
               "null"
             ],
             "description": "Container name as reported by Podman."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Image reference the container was created from, as the runtime reports it\n(`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2."
           },
           "state": {
             "$ref": "#/components/schemas/GuestState",

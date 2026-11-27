@@ -57,6 +57,7 @@ import {
 	common_daemons,
 	common_host,
 	common_hosts,
+	common_image,
 	common_hoursCount,
 	common_lastRun,
 	common_macAddress,
@@ -185,11 +186,12 @@ function hostGuestRows(
 			return [manager];
 		case 'Docker':
 		case 'Podman': {
-			const { network_type, compose_project, state } = virtualization.details;
+			const { network_type, compose_project, image, state } = virtualization.details;
 			return [
 				manager,
 				tagRow(hosts_deviceFacts_networkType(), containerNetworkTypes.getTag(network_type)),
 				{ label: hosts_deviceFacts_composeProject(), value: compose_project },
+				{ label: common_image(), value: image },
 				statusRow(state)
 			];
 		}
@@ -199,17 +201,18 @@ function hostGuestRows(
 	}
 }
 
-/** A containerized service's rows: its runtime, Compose project and run state. */
+/** A containerized service's rows: its runtime, Compose project, image and run state. */
 function serviceGuestRows(
 	virtualization: ServiceVirtualization | null | undefined,
 	managerId: string | null | undefined,
 	lookup: EntityLookup
 ): MaybeRow[] {
 	if (!virtualization) return [];
-	const { compose_project, state } = virtualization.details;
+	const { compose_project, image, state } = virtualization.details;
 	return [
 		managerRow(managerId, serviceVirtualizations.getTag(virtualization.type), lookup),
 		{ label: hosts_deviceFacts_composeProject(), value: compose_project },
+		{ label: common_image(), value: image },
 		statusRow(state)
 	];
 }

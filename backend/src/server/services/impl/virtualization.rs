@@ -45,6 +45,10 @@ pub struct DockerVirtualization {
     /// Compose project the container belongs to, when it was started by Compose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compose_project: Option<String>,
+    /// Image reference the container was created from, as the runtime reports it
+    /// (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     /// Whether the container was running at the last scan.
     #[serde(default)]
     pub state: GuestState,
@@ -59,6 +63,10 @@ pub struct PodmanVirtualization {
     /// Compose project the container belongs to, when it was started by Compose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compose_project: Option<String>,
+    /// Image reference the container was created from, as the runtime reports it
+    /// (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     /// Whether the container was running at the last scan.
     #[serde(default)]
     pub state: GuestState,
@@ -98,6 +106,14 @@ impl ServiceVirtualization {
         match self {
             Self::Docker(d) => d.compose_project.as_deref(),
             Self::Podman(p) => p.compose_project.as_deref(),
+        }
+    }
+
+    /// Image reference for any container-runtime variant (Docker, Podman, …).
+    pub fn image(&self) -> Option<&str> {
+        match self {
+            Self::Docker(d) => d.image.as_deref(),
+            Self::Podman(p) => p.image.as_deref(),
         }
     }
 
@@ -151,6 +167,7 @@ mod tests {
             container_name: Some("plex".to_string()),
             container_id: Some("abc123".to_string()),
             compose_project: Some("media-stack".to_string()),
+            image: None,
         });
 
         let json = serde_json::to_string(&virt).unwrap();
@@ -172,6 +189,7 @@ mod tests {
             container_name: Some("nginx".to_string()),
             container_id: Some("def456".to_string()),
             compose_project: None,
+            image: None,
         });
 
         let json = serde_json::to_string(&virt).unwrap();

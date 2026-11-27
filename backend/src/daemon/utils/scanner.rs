@@ -518,7 +518,7 @@ pub async fn scan_tcp_ports(
 /// `scan_tcp_ports` does not reliably flag those ports as HTTPS, so the HTTP attempt can come
 /// first and reach nothing of the application. The next URL's response wins whatever its
 /// status; if it gets none, the 400 is returned.
-async fn fetch_endpoint(
+pub(crate) async fn fetch_endpoint(
     client: &reqwest::Client,
     endpoint: Endpoint,
     urls: Vec<String>,

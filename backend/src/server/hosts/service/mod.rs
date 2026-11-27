@@ -1405,6 +1405,7 @@ mod tests {
                 container_name: Some("test".to_string()),
                 container_id: Some("aec2a3e9".to_string()),
                 compose_project: None,
+                image: None,
                 network_type,
             })),
             virtualization_interface_id: None,
