@@ -8,7 +8,7 @@
 	import type { ElementRenderContext } from '#lib/features/topology/resolvers.ts';
 	import type { Service } from '#lib/features/services/types/base.ts';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
-	import { inspector_servicesOnIPAddress, common_containers } from '#lib/paraglide/messages.js';
+	import { inspector_servicesBoundTo, common_containers } from '#lib/paraglide/messages.js';
 	import { serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import { inspectorServiceSections } from '#lib/features/topology/element-render-data.ts';
 	import { hiddenEntityIds } from '#lib/features/topology/interactions.ts';
@@ -70,7 +70,9 @@
 	<InspectorSection
 		id="Services"
 		section="Services"
-		title={isIPAddressElement ? inspector_servicesOnIPAddress() : undefined}
+		title={isIPAddressElement
+			? inspector_servicesBoundTo({ address: elementContext?.ipAddress?.ip_address ?? '' })
+			: undefined}
 		count={total}
 	>
 		<div class="space-y-3">

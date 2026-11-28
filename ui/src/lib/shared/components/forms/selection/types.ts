@@ -10,6 +10,9 @@ import type { Component } from 'svelte';
 export interface DisplayTagContext<R extends string = string> {
 	compact?: boolean;
 	hideTags?: R[];
+	/** Tags whose label another part of the view already shows, such as the inspector's field
+	 *  rows under the row. */
+	hideTagLabels?: ReadonlySet<string>;
 }
 
 // @typescript-eslint/no-explicit-any

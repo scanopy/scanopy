@@ -154,7 +154,7 @@
 		<!-- Icon -->
 		{#if showIcon && icon}
 			{@const Icon = icon}
-			<div class="flex h-7 w-7 shrink-0 items-center justify-center">
+			<div data-branch-target class="flex h-7 w-7 shrink-0 items-center justify-center">
 				<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
 			     keeps the 20px its classes give it. -->
 				<Icon

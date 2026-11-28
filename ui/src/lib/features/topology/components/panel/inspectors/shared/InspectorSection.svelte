@@ -25,6 +25,7 @@
 		count,
 		glyph,
 		actions,
+		inline,
 		children
 	}: {
 		/** Collapse key; persisted, shared by every node that shows this section. */
@@ -39,6 +40,8 @@
 		glyph?: Snippet;
 		/** Controls on the heading's right, outside the collapse button (e.g. focus). */
 		actions?: Snippet;
+		/** Drawn on the heading line right after the title, such as the host a link end sits on. */
+		inline?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -61,7 +64,8 @@
 	<div class="flex items-center gap-2">
 		<button
 			type="button"
-			class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+			class="flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
+			class:flex-1={!inline}
 			use:tooltip
 			data-tooltip={resolvedDescription}
 			aria-expanded={!collapsed}
@@ -87,6 +91,9 @@
 				</span>
 			{/if}
 		</button>
+		{#if inline}
+			<div class="flex min-w-0 flex-1 items-center">{@render inline()}</div>
+		{/if}
 		{#if actions}
 			{@render actions()}
 		{/if}

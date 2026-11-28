@@ -26,6 +26,9 @@
 	import type { AttributeSource } from '#lib/shared/utils/attribute-source.ts';
 	import type { InspectorSection } from '../view-config';
 	import FieldRows from './FieldRows.svelte';
+	import { getContext } from 'svelte';
+	import type { SvelteSet } from 'svelte/reactivity';
+	import { FIELD_LABELS } from './selection-layout';
 
 	type Entity = components['schemas']['EntityDiscriminants'];
 
@@ -163,6 +166,27 @@
 			}
 		}
 		return out;
+	});
+
+	// Tell the selection's row which values the rows show, so it leaves out a tag repeating one.
+	// Before the DOM updates, so the row never paints the duplicate.
+	const fieldLabels = getContext<SvelteSet<string> | undefined>(FIELD_LABELS);
+	$effect.pre(() => {
+		if (!fieldLabels) return;
+		const labels = rows.flatMap((row) =>
+			row.type === 'tags'
+				? row.tags.map((tag) => tag.label)
+				: row.type === 'entities'
+					? row.items.map((item) => item.label)
+					: row.type === 'identifiers'
+						? row.values
+						: row.type === 'text'
+							? [row.text]
+							: []
+		);
+		fieldLabels.clear();
+		for (const label of labels) fieldLabels.add(label);
+		return () => fieldLabels.clear();
 	});
 </script>
 

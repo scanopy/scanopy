@@ -35,7 +35,9 @@
 </script>
 
 <div>
+	<!-- `data-branch-target`: a line from the entity this group belongs to ends at the chevron. -->
 	<button
+		data-branch-target
 		type="button"
 		class="flex w-full min-w-0 cursor-pointer items-center gap-1.5 text-left"
 		use:tooltip
