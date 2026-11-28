@@ -3,7 +3,8 @@
 
 use super::*;
 
-/// One item per daemon and code, from the newest run that raised it. A daemon deleted since has
+/// One item per daemon and code, from the newest run that raised it. `ctx.run_warnings` holds
+/// completed runs and the credential warnings of failed runs since them. A daemon deleted since has
 /// nothing to fix. A credential withheld from a daemon too old for it clears once the daemon is
 /// upgraded past the gap, before the next run says so.
 pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
@@ -39,6 +40,9 @@ pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
                 _ => None,
             });
             match existing {
+                // A failed run and the completed run before it can report the same credential
+                // failure. It is one fact about the credential, so it is listed once.
+                Some(warnings) if code.concerns_credential() && warnings.contains(warning) => {}
                 Some(warnings) => warnings.push(warning.clone()),
                 None => items.push(SetupItem::RunWarnings {
                     daemon_id: daemon.id,
