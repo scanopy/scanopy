@@ -55,7 +55,9 @@ impl DiscoveryWarning {
                 slots.remote_host_id = Some(&mut p.remote_host_id);
             }
 
-            Self::ConnectedDevicePortDown(d) | Self::ConnectedDeviceNotLearned(d) => {
+            Self::ConnectedDevicePortDown(d)
+            | Self::ConnectedDeviceNotLearned(d)
+            | Self::ConnectedDeviceDiscovered(d) => {
                 slots.host_id = Some(&mut d.host_id);
                 slots.remote_host_id = Some(&mut d.remote_host_id);
             }

@@ -225,7 +225,10 @@ impl HostService {
         let learned =
             crate::server::topology::service::fdb::learned_hosts(&interfaces, &ip_addresses);
 
-        let mut host_rows: HashMap<Uuid, Vec<Neighbor>> = HashMap::new();
+        // Each port's rows, with who wrote them: only a row the forwarding table wrote is upgraded
+        // to the port recorded below. A person's row is theirs to change, and replacing it is
+        // refused, so the upgrade used to add a second, discovered row beside it.
+        let mut host_rows: HashMap<Uuid, Vec<(Neighbor, AttributeSource)>> = HashMap::new();
         for row in self
             .interface_neighbor_service
             .resolved_for_site(site_id, None)
@@ -234,7 +237,7 @@ impl HostService {
             host_rows
                 .entry(row.interface_id)
                 .or_default()
-                .push(row.neighbor);
+                .push((row.neighbor, row.source));
         }
 
         let mut ports: Vec<_> = learned.iter().collect();
@@ -280,8 +283,10 @@ impl HostService {
                     };
                     minted += 1;
 
-                    if host_rows.get(port_id).map(Vec::as_slice)
-                        == Some(&[Neighbor::Host(device.host_id)])
+                    if let Some([(Neighbor::Host(host_id), source)]) =
+                        host_rows.get(port_id).map(Vec::as_slice)
+                        && *host_id == device.host_id
+                        && *source != AttributeSource::Manual
                     {
                         self.interface_neighbor_service
                             .reconcile_interface_neighbors(

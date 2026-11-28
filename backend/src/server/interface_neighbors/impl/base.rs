@@ -606,6 +606,9 @@ pub enum ManualNeighbourWarningType {
     PortDown,
     /// The port's forwarding table was read and holds none of the device's MACs.
     NotInForwardingTable,
+    /// Discovery found the same device on this port, so the discovered link draws it and the
+    /// person's entry can be removed.
+    AlsoDiscovered,
 }
 
 impl InterfaceNeighbours {
@@ -621,7 +624,15 @@ impl InterfaceNeighbours {
         port_down: bool,
         fdb_macs: Option<&[String]>,
         far_end_macs: impl Fn(&InterfaceNeighborRow) -> Vec<String>,
+        far_host: impl Fn(&InterfaceNeighborRow) -> Option<Uuid>,
     ) {
+        // The devices discovery itself found on this port.
+        let discovered: Vec<Uuid> = self
+            .neighbours
+            .iter()
+            .filter(|row| row.source != AttributeSource::Manual)
+            .filter_map(&far_host)
+            .collect();
         let learned: Option<Vec<String>> =
             fdb_macs.map(|macs| macs.iter().map(|m| m.to_lowercase()).collect());
 
@@ -643,6 +654,9 @@ impl InterfaceNeighbours {
                 if !macs.iter().any(|m| learned.contains(&m.to_lowercase())) {
                     warnings.push(warn(ManualNeighbourWarningType::NotInForwardingTable));
                 }
+            }
+            if far_host(row).is_some_and(|host| discovered.contains(&host)) {
+                warnings.push(warn(ManualNeighbourWarningType::AlsoDiscovered));
             }
         }
         self.manual_neighbour_warnings = warnings;
@@ -676,10 +690,18 @@ mod manual_warning_tests {
             neighbours: rows,
             ..Default::default()
         };
-        response.compute_manual_warnings(port_down, fdb, |r| match r.neighbor {
-            Neighbor::Host(h) if h == AP => vec![AP_MAC.to_uppercase()],
-            _ => vec![],
-        });
+        response.compute_manual_warnings(
+            port_down,
+            fdb,
+            |r| match r.neighbor {
+                Neighbor::Host(h) if h == AP => vec![AP_MAC.to_uppercase()],
+                _ => vec![],
+            },
+            |r| match r.neighbor {
+                Neighbor::Host(h) => Some(h),
+                Neighbor::Interface(_) => None,
+            },
+        );
         response
             .manual_neighbour_warnings
             .into_iter()
@@ -714,6 +736,20 @@ mod manual_warning_tests {
                 ManualNeighbourWarningType::NotInForwardingTable,
             ]
         );
+    }
+
+    /// Discovery finding the same device on the port makes the person's entry one they can remove.
+    #[test]
+    fn the_same_device_discovered_on_the_port_raises_also_discovered() {
+        let warnings = warnings_for(
+            vec![
+                row(AP, AttributeSource::Manual),
+                row(AP, AttributeSource::ForwardingTable),
+            ],
+            false,
+            None,
+        );
+        assert_eq!(warnings, vec![ManualNeighbourWarningType::AlsoDiscovered]);
     }
 
     /// A forwarding table the scan never read says nothing about the device.

@@ -19106,6 +19106,7 @@
               "has_integrated_daemon",
               "has_email_service",
               "public_url",
+              "public_url_configured",
               "needs_cookie_consent",
               "deployment_type",
               "non_production",
@@ -19284,6 +19285,10 @@
                 "type": "string",
                 "format": "uri",
                 "description": "Base URL this server is reachable at, as configured by the operator."
+              },
+              "public_url_configured": {
+                "type": "boolean",
+                "description": "Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,\nand links built from it point at localhost."
               },
               "server_admin_contact_email": {
                 "type": "string",
@@ -19469,11 +19474,11 @@
             ],
             "properties": {
               "binary": {
-                "type": "string",
+                "$ref": "#/components/schemas/ServerInstallCommand",
                 "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
               },
               "compose": {
-                "type": "string",
+                "$ref": "#/components/schemas/ServerInstallCommand",
                 "description": "Docker Compose install command."
               }
             }
@@ -30795,6 +30800,29 @@
           {
             "allOf": [
               {
+                "$ref": "#/components/schemas/ConnectedDeviceNotSeen",
+                "description": "Discovery found the same device a person set at the other end of a port, so their entry\ncan be removed."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "ConnectedDeviceDiscovered"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Discovery found the same device a person set at the other end of a port, so their entry\ncan be removed."
+          },
+          {
+            "allOf": [
+              {
                 "$ref": "#/components/schemas/ProvisionalSubnet",
                 "description": "A range was created from the addresses unplaceable far ends publish for themselves."
               },
@@ -31062,6 +31090,7 @@
           "LldpPortAmbiguous",
           "ConnectedDevicePortDown",
           "ConnectedDeviceNotLearned",
+          "ConnectedDeviceDiscovered",
           "ProvisionalSubnetInferred",
           "UnconfirmedHostInferred",
           "NeighbourResolutionIncomplete",
@@ -37227,7 +37256,8 @@
         "description": "What the last scan reported against a person-set adjacency. Each is raised only from data the\nscan read in full, so an unread value never produces one.",
         "enum": [
           "PortDown",
-          "NotInForwardingTable"
+          "NotInForwardingTable",
+          "AlsoDiscovered"
         ]
       },
       "MarkChannel": {
@@ -40988,6 +41018,7 @@
           "has_integrated_daemon",
           "has_email_service",
           "public_url",
+          "public_url_configured",
           "needs_cookie_consent",
           "deployment_type",
           "non_production",
@@ -41166,6 +41197,10 @@
             "type": "string",
             "format": "uri",
             "description": "Base URL this server is reachable at, as configured by the operator."
+          },
+          "public_url_configured": {
+            "type": "boolean",
+            "description": "Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,\nand links built from it point at localhost."
           },
           "server_admin_contact_email": {
             "type": "string",
@@ -42279,12 +42314,32 @@
         ],
         "properties": {
           "binary": {
-            "type": "string",
+            "$ref": "#/components/schemas/ServerInstallCommand",
             "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
           },
           "compose": {
-            "type": "string",
+            "$ref": "#/components/schemas/ServerInstallCommand",
             "description": "Docker Compose install command."
+          }
+        }
+      },
+      "ServerInstallCommand": {
+        "type": "object",
+        "description": "One method's command. An air-gapped install has a download step to run first.",
+        "required": [
+          "install"
+        ],
+        "properties": {
+          "install": {
+            "type": "string",
+            "description": "Run on the server."
+          },
+          "prepare": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory\nit creates to the server."
           }
         }
       },
@@ -42298,14 +42353,37 @@
       },
       "ServerInstallSettings": {
         "type": "object",
-        "description": "The settings a server has to start with. Each field is named after the `ServerConfig` field it\nsets, which also names its `SCANOPY_*` variable.",
-        "required": [
-          "public_url"
-        ],
+        "description": "The settings the server starts with. Each server setting is named after the `ServerCli` flag\nit sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.",
         "properties": {
+          "air_gapped": {
+            "type": "boolean",
+            "description": "The server has no internet access, so the command splits into a download step on a\nmachine that has it and an install step on the server."
+          },
+          "disable_download_gateway": {
+            "type": "boolean",
+            "description": "Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net."
+          },
+          "disable_registration": {
+            "type": "boolean",
+            "description": "Only invited users can sign up."
+          },
+          "disable_update_check": {
+            "type": "boolean",
+            "description": "No release check against GitHub."
+          },
           "public_url": {
-            "type": "string",
-            "description": "The address users reach the server at, used in invite and password-reset links."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address users reach the server at. Invite links, email links and Daemon Poll install\ncommands are built from it."
+          },
+          "server_admin_contact_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown to users who can't create an organization because the server is at its limit."
           },
           "smtp_email": {
             "type": [
@@ -42328,14 +42406,23 @@
               "string",
               "null"
             ],
-            "description": "SMTP relay host. Email is off when unset."
+            "description": "SMTP relay host. Email is off when unset, and the other SMTP settings are then ignored."
           },
           "smtp_username": {
             "type": [
               "string",
               "null"
             ],
-            "description": "SMTP username."
+            "description": "SMTP username. The command leaves a password placeholder next to it."
+          },
+          "snapshot_retention_days_override": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days to keep topology snapshots. Unset uses the plan's retention window.",
+            "minimum": 0
           },
           "use_secure_session_cookies": {
             "type": "boolean",

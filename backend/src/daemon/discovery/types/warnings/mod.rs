@@ -797,6 +797,9 @@ pub enum DiscoveryWarning {
     /// A device a person set at the other end of a port is in none of the port's forwarding
     /// table entries.
     ConnectedDeviceNotLearned(ConnectedDeviceNotSeen),
+    /// Discovery found the same device a person set at the other end of a port, so their entry
+    /// can be removed.
+    ConnectedDeviceDiscovered(ConnectedDeviceNotSeen),
     /// A range was created from the addresses unplaceable far ends publish for themselves.
     ProvisionalSubnetInferred(ProvisionalSubnet),
     /// A host is known only from another device's report and awaits confirmation.
@@ -1159,6 +1162,7 @@ pub enum DiscoveryWarningCode {
     LldpPortAmbiguous,
     ConnectedDevicePortDown,
     ConnectedDeviceNotLearned,
+    ConnectedDeviceDiscovered,
     ProvisionalSubnetInferred,
     UnconfirmedHostInferred,
     NeighbourResolutionIncomplete,
@@ -1286,6 +1290,7 @@ impl DiscoveryWarning {
             Self::LldpPortAmbiguous(_) => DiscoveryWarningCode::LldpPortAmbiguous,
             Self::ConnectedDevicePortDown(_) => DiscoveryWarningCode::ConnectedDevicePortDown,
             Self::ConnectedDeviceNotLearned(_) => DiscoveryWarningCode::ConnectedDeviceNotLearned,
+            Self::ConnectedDeviceDiscovered(_) => DiscoveryWarningCode::ConnectedDeviceDiscovered,
             Self::ProvisionalSubnetInferred(_) => DiscoveryWarningCode::ProvisionalSubnetInferred,
             Self::UnconfirmedHostInferred(_) => DiscoveryWarningCode::UnconfirmedHostInferred,
             Self::NeighbourResolutionIncomplete { .. } => {
@@ -1396,6 +1401,7 @@ impl DiscoveryWarning {
             | Self::LldpPortAmbiguous(_)
             | Self::ConnectedDevicePortDown(_)
             | Self::ConnectedDeviceNotLearned(_)
+            | Self::ConnectedDeviceDiscovered(_)
             | Self::ProvisionalSubnetInferred(_)
             | Self::UnconfirmedHostInferred(_)
             | Self::NeighbourResolutionIncomplete { .. }
@@ -1482,6 +1488,7 @@ impl DiscoveryWarning {
             | Self::LldpPortAmbiguous(_)
             | Self::ConnectedDevicePortDown(_)
             | Self::ConnectedDeviceNotLearned(_)
+            | Self::ConnectedDeviceDiscovered(_)
             | Self::ProvisionalSubnetInferred(_)
             | Self::UnconfirmedHostInferred(_)
             | Self::NeighbourResolutionIncomplete { .. }

@@ -572,6 +572,7 @@ const WARNING_PARAMS = {
 	LldpPortAmbiguous: portParams,
 	ConnectedDevicePortDown: connectedDeviceParams,
 	ConnectedDeviceNotLearned: connectedDeviceParams,
+	ConnectedDeviceDiscovered: connectedDeviceParams,
 
 	ProvisionalSubnetInferred: (w) => ({ count: w.length }),
 	UnconfirmedHostInferred: (w) => ({ count: w.length }),
@@ -833,7 +834,9 @@ function portParams(
 }
 
 function connectedDeviceParams(
-	w: WarningOf<'ConnectedDevicePortDown' | 'ConnectedDeviceNotLearned'>[]
+	w: WarningOf<
+		'ConnectedDevicePortDown' | 'ConnectedDeviceNotLearned' | 'ConnectedDeviceDiscovered'
+	>[]
 ): Params {
 	return { count: w.length };
 }
@@ -915,6 +918,7 @@ function examplesOf(group_: DiscoveryWarning[], hostName: HostNameLookup): Warni
 			// The switch and its port, then the device a person set on it.
 			case 'ConnectedDevicePortDown':
 			case 'ConnectedDeviceNotLearned':
+			case 'ConnectedDeviceDiscovered':
 				return [
 					{
 						near: hostSubject(w.host_id, hostName),
