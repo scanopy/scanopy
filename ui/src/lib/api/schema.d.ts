@@ -4316,19 +4316,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-28T05:11:20.009169Z",
+             *       "created_at": "2026-11-28T12:59:43.629499Z",
              *       "first_discovery_id": null,
-             *       "id": "84ca593b-3eed-4670-9de3-49fbe216dd46",
+             *       "id": "1293ed8e-b4b8-486d-8084-e04627535ae4",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-28T05:11:20.009169Z",
+             *       "last_seen_at": "2026-11-28T12:59:43.629499Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-28T05:11:20.009169Z",
-             *       "valid_from": "2026-11-28T05:11:20.009169Z",
+             *       "updated_at": "2026-11-28T12:59:43.629499Z",
+             *       "valid_from": "2026-11-28T12:59:43.629499Z",
              *       "valid_to": null
              *     }
              */
@@ -5111,11 +5111,9 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "Unidentified",
              *       "device_type_source": {
-             *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
-             *         "service_name": "nginx",
-             *         "type": "Service"
+             *         "type": "NoEvidence"
              *       },
              *       "dismissed_at": null,
              *       "display_name": "web-server-01",
@@ -5244,19 +5242,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-28T05:11:19.968763Z",
+             *               "created_at": "2026-11-28T12:59:43.590585Z",
              *               "first_discovery_id": null,
-             *               "id": "252163c9-6c08-4789-acb7-ebcea5370764",
+             *               "id": "1758e749-e481-4c8b-90d8-78eac0a4dc8d",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-28T05:11:19.968763Z",
+             *               "last_seen_at": "2026-11-28T12:59:43.590585Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-28T05:11:19.968763Z",
-             *               "valid_from": "2026-11-28T05:11:19.968763Z",
+             *               "updated_at": "2026-11-28T12:59:43.590585Z",
+             *               "valid_from": "2026-11-28T12:59:43.590585Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5269,7 +5267,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Kubernetes Dashboard",
+             *           "service_definition": "ManageEngine Access Manager Plus",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6361,19 +6359,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-28T05:11:20.002764Z",
+             *           "created_at": "2026-11-28T12:59:43.623688Z",
              *           "first_discovery_id": null,
-             *           "id": "35a3bf56-6521-4c8c-a92e-9cbb63b8c441",
+             *           "id": "89736107-c7cf-4eb6-be37-b49d6ae585b5",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-28T05:11:20.002764Z",
+             *           "last_seen_at": "2026-11-28T12:59:43.623688Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-28T05:11:20.002764Z",
-             *           "valid_from": "2026-11-28T05:11:20.002764Z",
+             *           "updated_at": "2026-11-28T12:59:43.623688Z",
+             *           "valid_from": "2026-11-28T12:59:43.623688Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6386,7 +6384,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Kubernetes Dashboard",
+             *       "service_definition": "ManageEngine Access Manager Plus",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8102,19 +8100,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-28T05:11:19.969497Z",
+         *       "created_at": "2026-11-28T12:59:43.591317Z",
          *       "first_discovery_id": null,
-         *       "id": "7e0a4390-5490-4687-923e-b8558d4ce911",
+         *       "id": "af240a26-a91f-4326-9bf6-73ae7c0ef5b4",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-28T05:11:19.969497Z",
+         *       "last_seen_at": "2026-11-28T12:59:43.591317Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-28T05:11:19.969497Z",
-         *       "valid_from": "2026-11-28T05:11:19.969497Z",
+         *       "updated_at": "2026-11-28T12:59:43.591317Z",
+         *       "valid_from": "2026-11-28T12:59:43.591317Z",
          *       "valid_to": null
          *     }
          */
@@ -8561,7 +8559,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Kubernetes Dashboard",
+         *           "service_definition": "ManageEngine Access Manager Plus",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -11519,6 +11517,11 @@ export interface components {
             entity: components["schemas"]["EntityDiscriminants"];
             /** @description Field on the current object holding the parent's id or ids. */
             key: string;
+            /**
+             * @description The parent owns this entity and the inspector draws it as the entity's owner: the chip
+             *     above it, with no field row of its own. At most one per entity; built by [`Hop::owner`].
+             */
+            owner: boolean;
             /** @enum {string} */
             type: "Parent";
         } | {
@@ -11842,11 +11845,9 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "Unidentified",
          *       "device_type_source": {
-         *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
-         *         "service_name": "nginx",
-         *         "type": "Service"
+         *         "type": "NoEvidence"
          *       },
          *       "dismissed_at": null,
          *       "display_name": "web-server-01",
@@ -11975,19 +11976,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-28T05:11:19.967870Z",
+         *               "created_at": "2026-11-28T12:59:43.589718Z",
          *               "first_discovery_id": null,
-         *               "id": "2b9e23e7-c2bf-47e4-a8a1-19f0e54c1bc6",
+         *               "id": "9b9236f5-2fbe-4ede-a8b9-d689e39e0264",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-28T05:11:19.967870Z",
+         *               "last_seen_at": "2026-11-28T12:59:43.589718Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-28T05:11:19.967870Z",
-         *               "valid_from": "2026-11-28T05:11:19.967870Z",
+         *               "updated_at": "2026-11-28T12:59:43.589718Z",
+         *               "valid_from": "2026-11-28T12:59:43.589718Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12000,7 +12001,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Kubernetes Dashboard",
+         *           "service_definition": "ManageEngine Access Manager Plus",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -15801,19 +15802,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-28T05:11:19.969212Z",
+         *           "created_at": "2026-11-28T12:59:43.591026Z",
          *           "first_discovery_id": null,
-         *           "id": "32e221ca-7ac6-49c6-9129-9beba895311f",
+         *           "id": "1d873b0a-700b-435c-8886-d0e78641cc82",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-28T05:11:19.969212Z",
+         *           "last_seen_at": "2026-11-28T12:59:43.591026Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-28T05:11:19.969212Z",
-         *           "valid_from": "2026-11-28T05:11:19.969212Z",
+         *           "updated_at": "2026-11-28T12:59:43.591026Z",
+         *           "valid_from": "2026-11-28T12:59:43.591026Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -15826,7 +15827,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Kubernetes Dashboard",
+         *       "service_definition": "ManageEngine Access Manager Plus",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -17351,7 +17352,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "40dc0ca3-7bf8-463a-9afc-eedad863b20d",
+             *           "id": "e3ded655-316d-47ab-a33d-e40509970e67",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -17361,23 +17362,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "95f8ad7d-0a6c-4935-98f5-8ac7f56cc84a",
+             *           "id": "75dc75d5-7416-466d-8384-8c875358834e",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "36bf82d4-9717-46d2-84b4-c758939e2a5c",
+             *           "id": "f262d1c8-11cb-4b3b-a7bd-94630b6445b5",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "91786ed7-5f6f-4ff0-b1ca-a9aab656ebb7",
+             *           "id": "a575a361-06e2-4f8f-86c0-267d767cb1f3",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "95f8ad7d-0a6c-4935-98f5-8ac7f56cc84a",
+             *           "id": "75dc75d5-7416-466d-8384-8c875358834e",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -17391,19 +17392,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "13fd8417-39a0-44a3-b607-a4dd8a9d03f8",
+             *         "id": "2250fde6-fdc9-4dc8-acba-766ecec3a06c",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "2055c1c6-64f2-4af5-aa51-c101253f469f",
+             *         "id": "89226aa4-e80a-4a99-b12e-222c777add18",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "1b90e52e-cd23-43ba-b8f8-edb2b4f388c4",
+             *         "id": "92801839-8549-48f4-ab0a-70d92a480e3a",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "1efdaa99-3f0a-49aa-8b88-64b7e3dbd402",
+             *         "id": "cf3f9a2e-3630-47f1-912f-14e6e76f1b69",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -17424,7 +17425,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "113d02b2-6322-4f48-858b-fb7526e58fed",
+             *         "id": "8e2f8f13-213d-4902-ae5d-44b36742221d",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -17433,19 +17434,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f915719e-b832-4cc4-ba1d-d647b32f2171",
+             *         "id": "562d3590-1580-4739-8ef8-00c9d0a253b5",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "160a4b17-95b9-42ec-90d4-f9a38e539f03",
+             *         "id": "63b67882-05e3-47ca-b2be-b422e55ab01c",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "91a49e74-f2ec-42bf-b495-88dcc0a53e77",
+             *         "id": "4b687c9e-fcb1-4a03-8e81-81ceac888be1",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "8cc700db-0688-44d3-8929-8b70f4661f3f",
+             *         "id": "be530c35-48a1-4bf0-bed0-5b0757969646",
              *         "rule": "ByStack"
              *       }
              *     ]

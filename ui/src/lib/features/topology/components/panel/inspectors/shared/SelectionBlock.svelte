@@ -1,4 +1,4 @@
-<script lang="ts" generics="T">
+<script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -7,93 +7,104 @@
 	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
+	import { ownerOf } from '#lib/features/topology/resolvers.ts';
 	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
-	import HostRefChip from './HostRefChip.svelte';
-	import BranchLines from './BranchLines.svelte';
+	import { entityUIConfig } from '#lib/shared/entity-ui-config.ts';
+	import { useSitesQuery } from '#lib/features/sites/queries.ts';
 	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
-	import { rowEntity, entityRowContext } from './entity-row';
+	import EntityRefChip from './EntityRefChip.svelte';
+	import BranchLines from './BranchLines.svelte';
+	import { rowEntity, entityRowContext, isSelection } from './entity-row';
 
 	/**
-	 * One entity as the inspector shows it, the same in every view and at each end of a link: the
-	 * host it sits on as a reference chip above it, then its own row, then its fields. Only the
-	 * entity itself carries tag and edit controls; the host is reached through its chip.
+	 * One entity drawn in full, the same in every view: the entity it belongs to (its owner, from
+	 * the field registry) as a chip with a line down to it, then its own row, then its fields. It is
+	 * the inspector's selection, or one end of a selected edge; only the selection carries edit and
+	 * tag controls (`TopologyEditState.selection`), so an edge's ends draw the same way, read-only.
 	 */
 	let {
 		topology,
 		editState,
-		parent = null,
 		entityType,
 		entity,
 		displayComponent,
 		context = {},
+		showOwner = true,
 		children
 	}: {
 		topology: RenderableTopology;
 		editState: TopologyEditState;
-		/** The host the entity sits on; none for a host or subnet. */
-		parent?: Host | null;
 		entityType: EntityDiscriminants;
-		entity: T;
+		entity: { id: string } & object;
+		/** Defaults to the entity type's own display (`entityUIConfig`). */
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		displayComponent: EntityDisplayComponent<T, any>;
-		/** What the display component needs besides the row's affordances. */
+		displayComponent?: EntityDisplayComponent<any, any>;
+		/** What the display needs beyond the topology's collections, such as the address a service
+		 *  is reached on. */
 		context?: Record<string, unknown>;
+		/** False where the owner is drawn elsewhere: a link end names its host on the heading line. */
+		showOwner?: boolean;
 		/** The entity's field rows. */
 		children?: Snippet;
 	} = $props();
+
+	const sitesQuery = useSitesQuery();
+
+	setContext(UNDER_ENTITY_ICON, true);
 
 	// What the field rows below show; the row drops a tag that repeats one.
 	const fieldLabels = new SvelteSet<string>();
 	setContext(FIELD_LABELS, fieldLabels);
 
+	let display = $derived(displayComponent ?? entityUIConfig[entityType]?.displayComponent ?? null);
+	let owner = $derived(showOwner ? ownerOf(entityType, entity, topology) : null);
+	let row = $derived(
+		rowEntity(entityType, entity as { id: string } & Record<string, unknown>, topology)
+	);
+	let selected = $derived(isSelection(editState, row));
+
+	// What every display reads from (each takes what it needs and filters by its own entity), then
+	// the caller's additions, then the row's controls.
 	let selectionContext = $derived({
+		subnets: topology.subnets,
+		sites: sitesQuery.data ?? [],
+		services: topology.services,
+		ports: topology.ports,
 		...context,
 		hideTagLabels: fieldLabels,
-		...entityRowContext(
-			editState,
-			topology,
-			rowEntity(
-				entityType,
-				entity as unknown as { id: string } & Record<string, unknown>,
-				topology
-			),
-			{ nameOnly: true, role: 'selection' }
-		)
+		...entityRowContext(editState, topology, row, { nameOnly: true, role: 'selection' })
 	});
-
-	let selectionIsHost = $derived(entityType === 'Host');
-
-	setContext(UNDER_ENTITY_ICON, true);
 
 	// The chip's glyph, which the line to the entity drops from.
 	let chipEl = $state<HTMLDivElement>();
 	let chipGlyph = $derived(chipEl?.querySelector('svg') ?? chipEl ?? null);
 </script>
 
-{#snippet selection()}
-	<EntityDisplayWrapper context={selectionContext} item={entity} {displayComponent} />
-	{#if selectionIsHost}
+{#snippet body()}
+	{#if display}
+		<EntityDisplayWrapper context={selectionContext} item={entity} displayComponent={display} />
+	{/if}
+	<!-- Resolving an unconfirmed host edits it, so only the selection offers it. -->
+	{#if selected && entityType === 'Host'}
 		<HostUnconfirmedNotice host={entity as unknown as Host} editable={editState.isEditable} />
 	{/if}
 	{@render children?.()}
 {/snippet}
 
-{#if parent}
-	<!-- The host first, as a chip, then the entity on it, indented under it: a line runs from the
-	     chip's glyph to the entity's, so the two read as one path rather than as two neighbors. -->
+{#if owner}
 	<div class="space-y-1.5">
 		<div bind:this={chipEl}>
-			<HostRefChip host={parent} />
+			<EntityRefChip entityType={owner.entityType} entity={owner.entity} />
 		</div>
 		<BranchLines anchor={chipGlyph}>
 			<div class="space-y-2">
-				{@render selection()}
+				{@render body()}
 			</div>
 		</BranchLines>
 	</div>
 {:else}
 	<div class="space-y-2">
-		{@render selection()}
+		{@render body()}
 	</div>
 {/if}

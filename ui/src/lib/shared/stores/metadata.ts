@@ -302,6 +302,9 @@ export interface EdgeTypeMetadata {
 	is_host_edge: boolean;
 	is_physical_edge: boolean;
 	selection_scope: EdgeSelectionScope;
+	/** The entity the edge is, and the key on its data naming it (a dependency edge's
+	 *  `dependency_id`). `null` for an edge drawn between entities without being one. */
+	entity: { entity: components['schemas']['EntityDiscriminants']; key: string } | null;
 	/** What an edge of this type is described by, read from its own data. */
 	fields: components['schemas']['EntityField'][];
 }

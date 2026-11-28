@@ -6,6 +6,8 @@
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import { getTopologyEditState } from '#lib/features/topology/state.ts';
 	import { getInspectorConfig, getSectionComponent } from '../view-config';
+	import { provideInspectorEditState } from '../shared/inspector-scope';
+	import { selectionOf } from '../shared/entity-row';
 
 	let { node }: { node: Node } = $props();
 
@@ -19,7 +21,12 @@
 					RenderableTopology | undefined)
 	);
 
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	// The selected node's entity is the only one its sections let you edit.
+	let editState = $derived({
+		...getTopologyEditState(topology, false, isReadonly),
+		selection: selectionOf(node, topology)
+	});
+	provideInspectorEditState(() => editState);
 
 	// `node` turns null when the selection clears, before the panel unmounts this inspector.
 	let containerCtx = $derived(

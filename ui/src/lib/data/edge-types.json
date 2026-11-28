@@ -8,6 +8,7 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -24,6 +25,7 @@
             {
               "entity": "Host",
               "key": "host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -53,6 +55,7 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -69,6 +72,7 @@
             {
               "entity": "Service",
               "key": "hypervisor_service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -98,6 +102,7 @@
     "color": "Teal",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -114,6 +119,7 @@
             {
               "entity": "Service",
               "key": "identities_service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -143,6 +149,7 @@
     "color": "Indigo",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -159,6 +166,7 @@
             {
               "entity": "Host",
               "key": "host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -183,6 +191,7 @@
             {
               "entity": "Service",
               "key": "service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -207,6 +216,7 @@
             {
               "entity": "Service",
               "key": "containerized_service_ids",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -231,6 +241,7 @@
             {
               "entity": "Subnet",
               "key": "subnet_ids",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -260,6 +271,7 @@
     "color": "Indigo",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -276,6 +288,7 @@
             {
               "entity": "Service",
               "key": "service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -305,6 +318,10 @@
     "color": "Rose",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": {
+        "entity": "Dependency",
+        "key": "dependency_id"
+      },
       "fields": [
         {
           "detail": false,
@@ -321,6 +338,7 @@
             {
               "entity": "Dependency",
               "key": "dependency_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -350,6 +368,10 @@
     "color": "Rose",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": {
+        "entity": "Dependency",
+        "key": "dependency_id"
+      },
       "fields": [
         {
           "detail": false,
@@ -366,6 +388,7 @@
             {
               "entity": "Dependency",
               "key": "dependency_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -395,6 +418,7 @@
     "color": "Teal",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -411,6 +435,7 @@
             {
               "entity": "Interface",
               "key": "source_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -435,6 +460,7 @@
             {
               "entity": "Interface",
               "key": "target_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -483,6 +509,7 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -499,6 +526,7 @@
             {
               "entity": "Host",
               "key": "source_host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -523,6 +551,7 @@
             {
               "entity": "Host",
               "key": "target_host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -571,6 +600,7 @@
     "color": "Teal",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -587,6 +617,7 @@
             {
               "entity": "Interface",
               "key": "source_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -611,6 +642,7 @@
             {
               "entity": "Interface",
               "key": "target_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -640,6 +672,7 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
           "detail": false,
@@ -656,6 +689,7 @@
             {
               "entity": "Host",
               "key": "via_host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -680,6 +714,7 @@
             {
               "entity": "Interface",
               "key": "target_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],

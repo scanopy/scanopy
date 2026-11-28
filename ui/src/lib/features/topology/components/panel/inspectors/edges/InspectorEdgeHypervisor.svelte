@@ -1,17 +1,16 @@
 <script lang="ts">
 	import type { Edge } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
-	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
 		hosts_virtualization_virtualMachines,
 		hosts_virtualization_noVmsYet
 	} from '#lib/paraglide/messages.js';
-	import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
+	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
@@ -20,7 +19,6 @@
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let topology = $derived(
 		topoStore
 			? $topoStore
@@ -28,7 +26,8 @@
 					RenderableTopology | undefined)
 	);
 
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	function row(
 		type: EntityDiscriminants,
@@ -38,10 +37,6 @@
 		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
 	}
 
-	let hypervisorService = $derived(
-		topology ? topology.services.find((s) => s.id == hypervisorServiceId) : null
-	);
-
 	let managedVms = $derived(
 		topology
 			? topology.hosts.filter((h) => h.virtualization_service_id === hypervisorServiceId)
@@ -50,24 +45,9 @@
 </script>
 
 <div class="space-y-4">
-	{#if hypervisorService}
-		<InspectorSection
-			id="edge:Hypervisor:service"
-			title={containerTypes.getName('Hypervisor')}
-			icon={entities.getIconComponent('Service')}
-			iconClass={entities.getColorHelper('Service').icon}
-			description={null}
-		>
-			<EntityDisplayWrapper
-				context={{
-					ipAddressId: null,
-					ports: topology?.ports ?? [],
-					...row('Service', hypervisorService)
-				}}
-				item={hypervisorService}
-				displayComponent={ServiceDisplay}
-			/>
-		</InspectorSection>
+	{#if edge && topology}
+		<!-- The hypervisor service and the guest it runs, read-only: the edge is the selection. -->
+		<EdgeEnds {edge} {topology} {editState} />
 	{/if}
 
 	<InspectorSection

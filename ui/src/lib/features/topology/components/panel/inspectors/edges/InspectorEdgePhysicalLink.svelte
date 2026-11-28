@@ -1,9 +1,5 @@
 <script lang="ts">
-	import { InterfaceDisplay } from '#lib/shared/components/forms/selection/display/InterfaceDisplay.svelte';
-	import SelectionBlock from '../shared/SelectionBlock.svelte';
-	import HostRefChip from '../shared/HostRefChip.svelte';
-	import BranchLines from '../shared/BranchLines.svelte';
-	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import FieldRows from '../shared/FieldRows.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
@@ -11,20 +7,16 @@
 	import {
 		common_link,
 		common_protocol,
-		common_source,
 		common_speed,
-		common_target,
 		topology_neighborEvidence,
 		topology_speedMismatchNote
 	} from '#lib/paraglide/messages.js';
 	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
-	import type { Host } from '#lib/features/hosts/types/base.ts';
-	import type { TopologyEdge, TopologyInterface } from '#lib/features/topology/types/base.ts';
+	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import type { Edge } from '@xyflow/svelte';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
@@ -55,20 +47,12 @@
 					RenderableTopology | undefined)
 	);
 
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
-	// The link is the selection; its ends are shown, not edited.
-	let endState = $derived({ ...editState, isEditable: false });
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	// Derive Interface and Host data
 	let sourceInterface = $derived(topology?.interfaces.find((e) => e.id === sourceEntityId));
 	let targetInterface = $derived(topology?.interfaces.find((e) => e.id === targetEntityId));
-	let sourceHost = $derived(
-		sourceInterface ? topology?.hosts.find((h) => h.id === sourceInterface.host_id) : null
-	);
-	let targetHost = $derived(
-		targetInterface ? topology?.hosts.find((h) => h.id === targetInterface.host_id) : null
-	);
 	// Each end's reported speed, formatted. Shown as one when the ends agree or only one reports.
 	let sourceSpeed = $derived(
 		sourceInterface?.speed_bps ? formatBitsPerSecond(sourceInterface.speed_bps) : null
@@ -114,46 +98,6 @@
 	);
 </script>
 
-<!-- One end of the link: its host on the heading line, then the port as a selected port is drawn,
-     then the host's other links. -->
-{#snippet end(
-	id: string,
-	title: string,
-	iface: TopologyInterface | undefined,
-	host: Host | null | undefined
-)}
-	<InspectorSection {id} {title} description={null}>
-		<!-- The host on the heading line, so the end reads "Source: switch-01", then its port. -->
-		{#snippet inline()}
-			{#if host}
-				<HostRefChip {host} />
-			{/if}
-		{/snippet}
-		<!-- The port and the host's other links both belong to the host on the heading line. -->
-		<BranchLines>
-			{#if iface && topology}
-				<SelectionBlock
-					{topology}
-					editState={endState}
-					entityType="Interface"
-					entity={iface}
-					displayComponent={InterfaceDisplay}
-				>
-					<EntityDetailRows
-						subject={{ entityType: 'Interface', entity: iface }}
-						{topology}
-						parentEntity={host ? 'Host' : null}
-						allFields
-					/>
-				</SelectionBlock>
-			{/if}
-			{#if edge && topology && host}
-				<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
-			{/if}
-		</BranchLines>
-	</InspectorSection>
-{/snippet}
-
 <div class="space-y-4">
 	{#if hasLinkFacts}
 		<InspectorSection
@@ -192,11 +136,17 @@
 		</InspectorSection>
 	{/if}
 
-	{#if sourceHost || sourceInterface}
-		{@render end('edge:PhysicalLink:source', common_source(), sourceInterface, sourceHost)}
-	{/if}
-
-	{#if targetHost || targetInterface}
-		{@render end('edge:PhysicalLink:target', common_target(), targetInterface, targetHost)}
+	{#if edge && topology}
+		<!-- Each end as a selected port is drawn, read-only, then its device's other links. -->
+		<EdgeEnds {edge} {topology} {editState}>
+			{#snippet end(e)}
+				<HostLinkTrace
+					{edge}
+					hostId={(e.owner ?? e).entity.id}
+					{topology}
+					sectionId={`edge:end:${e.side}:links`}
+				/>
+			{/snippet}
+		</EdgeEnds>
 	{/if}
 </div>

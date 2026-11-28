@@ -8,7 +8,11 @@
 		hostVirtualizations,
 		serviceDefinitions
 	} from '#lib/shared/stores/metadata.ts';
-	import { containerHostsOfEdge, identityHostsOfEdge } from '#lib/features/topology/resolvers.ts';
+	import {
+		containerHostsOfEdge,
+		identityHostsOfEdge,
+		ownerOf
+	} from '#lib/features/topology/resolvers.ts';
 	import {
 		topology_connectionsCount,
 		topology_containerCount,
@@ -32,8 +36,7 @@
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
 	import { dependencyRowEntity, rowEntity, entityRowContext } from '../shared/entity-row';
 
 	let { edges }: { edges: TopologyEdge[] } = $props();
@@ -47,8 +50,8 @@
 					RenderableTopology | undefined)
 	);
 
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	// Group edges by type
 	let edgesByType = $derived.by(() => {
@@ -142,7 +145,7 @@
 			for (const [containerizingId, containerizerEdges] of byContainerizer) {
 				const service = topology.services.find((s) => s.id === containerizingId);
 				if (!service) continue;
-				const host = topology.hosts.find((h) => h.id === service.host_id);
+				const host = ownerOf('Service', service, topology)?.entity as Host | undefined;
 				if (!host) continue;
 				const containerCount =
 					containersOf(containerizerEdges).length +
@@ -181,7 +184,9 @@
 			if (!group) {
 				const service = topology.services.find((s) => s.id === serviceId);
 				group = {
-					guest: service ? topology.hosts.find((h) => h.id === service.host_id) : undefined,
+					guest: service
+						? (ownerOf('Service', service, topology)?.entity as Host | undefined)
+						: undefined,
 					identities: new SvelteMap()
 				};
 				groups.set(serviceId, group);

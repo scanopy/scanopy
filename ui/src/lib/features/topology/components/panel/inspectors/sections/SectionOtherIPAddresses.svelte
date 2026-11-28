@@ -2,8 +2,14 @@
 	import type { Node } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { IPAddressDisplay } from '#lib/shared/components/forms/selection/display/IPAddressDisplay.svelte';
-	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
-	import type { ElementRenderContext } from '#lib/features/topology/resolvers.ts';
+	import type { RenderableTopology, TopologyNode } from '#lib/features/topology/types/base.ts';
+	import {
+		nodeEntity,
+		ownerOf,
+		type ElementRenderContext
+	} from '#lib/features/topology/resolvers.ts';
+	import type { TopologyEditState } from '#lib/features/topology/state.ts';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
 	import { common_ipAddresses } from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
@@ -12,19 +18,24 @@
 	let {
 		node,
 		topology,
+		editState,
 		elementContext
 	}: {
 		node: Node;
 		topology: RenderableTopology;
+		editState: TopologyEditState;
 		elementContext?: ElementRenderContext;
 	} = $props();
 	/* eslint-enable @typescript-eslint/no-unused-vars */
 
-	// The host's own addresses, for a selected host. An address or service on a host shows the host
-	// as the line above it, and the host's other addresses are reached from the host.
+	// The addresses the selection owns (a host's). An address or service shows its owner as the chip
+	// above it, and the owner's other addresses are reached from the owner.
+	let subject = $derived(nodeEntity(node.data as TopologyNode, topology));
 	let otherInterfaces = $derived(
-		elementContext?.elementType === 'Host'
-			? topology.ip_addresses.filter((i) => i.host_id === elementContext.hostId)
+		subject
+			? topology.ip_addresses.filter(
+					(i) => ownerOf('IPAddress', i, topology)?.entity.id === subject!.entity.id
+				)
 			: []
 	);
 
@@ -32,6 +43,7 @@
 	let interfaceContext = $derived({
 		subnets: topology.subnets,
 		sites: sitesQuery.data ?? [],
+		services: topology.services,
 		compact: true
 	});
 </script>
@@ -47,7 +59,10 @@
 			{#each otherInterfaces as iface (iface.id)}
 				<div class="py-1.5">
 					<EntityDisplayWrapper
-						context={interfaceContext}
+						context={{
+							...interfaceContext,
+							...entityRowContext(editState, topology, rowEntity('IPAddress', iface, topology))
+						}}
 						item={iface}
 						displayComponent={IPAddressDisplay}
 					/>

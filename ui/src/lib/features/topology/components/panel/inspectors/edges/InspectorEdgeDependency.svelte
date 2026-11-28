@@ -26,7 +26,7 @@
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
 	import { clearSelection } from '#lib/features/topology/selection.ts';
 	import { useSubnetsQuery, isContainerSubnet } from '#lib/features/subnets/queries.ts';
 
@@ -57,7 +57,8 @@
 					RenderableTopology | undefined)
 	);
 
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	// TanStack Query mutations for updating/deleting dependencies
 	const updateDependencyMutation = useUpdateDependencyMutation();

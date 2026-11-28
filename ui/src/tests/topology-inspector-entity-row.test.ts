@@ -20,10 +20,15 @@ const topology = {
 
 const unconfirmedHost = { id: 'host-2', source: { type: 'Inferred', via: 'ForwardingTable' } };
 
+/** An editable view whose inspector is about the given entity: only its row is edited. */
+function editing(entityType: 'Host' | 'Dependency', id: string) {
+	return { ...getTopologyEditState(topology, false, false), selection: { entityType, id } };
+}
+
 describe('inspector entity row', () => {
 	it('an editable view offers the editor and the tag picker', () => {
 		const context = entityRowContext(
-			getTopologyEditState(topology, false, false),
+			editing('Host', 'host-1'),
 			topology,
 			rowEntity('Host', confirmedHost, topology)
 		);
@@ -48,7 +53,7 @@ describe('inspector entity row', () => {
 
 	it('an unconfirmed host is resolved before it can be edited', () => {
 		const context = entityRowContext(
-			getTopologyEditState(topology, false, false),
+			editing('Host', 'host-2'),
 			topology,
 			rowEntity('Host', unconfirmedHost, topology)
 		);
@@ -92,5 +97,29 @@ describe('inspector entity row', () => {
 		);
 		expect(addressRow.tagTarget).toBeNull();
 		expect(addressRow.onEntityEdit).toBeUndefined();
+	});
+
+	// Only the inspector's selection is edited; every other row it shows is read-only, and an edge
+	// that is no entity (a cable) selects nothing editable.
+	it('edits only the selected entity', () => {
+		const host = rowEntity('Host', confirmedHost, topology);
+		const other = entityRowContext(editing('Host', 'host-9'), topology, host);
+		expect(other.onEntityEdit).toBeUndefined();
+		expect(other.onEntityDelete).toBeUndefined();
+		expect(other.tagTarget).toMatchObject({ disabled: true });
+		const none = entityRowContext(
+			{ ...getTopologyEditState(topology, false, false), selection: null },
+			topology,
+			host
+		);
+		expect(none.onEntityEdit).toBeUndefined();
+		const dependency = { id: 'dep-1', tags: [] };
+		const remove = () => {};
+		const selected = entityRowContext(editing('Dependency', 'dep-1'), topology, {
+			...rowEntity('Dependency', dependency, topology),
+			remove
+		});
+		expect(selected.onEntityDelete).toBe(remove);
+		expect(selected.tagTarget).toMatchObject({ disabled: false });
 	});
 });

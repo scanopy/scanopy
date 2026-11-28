@@ -43,7 +43,6 @@
 		subject,
 		topology,
 		sections = [],
-		parentEntity = null,
 		allFields = false,
 		children
 	}: {
@@ -54,9 +53,6 @@
 		topology: RenderableTopology;
 		/** The panel's section list for this node. */
 		sections?: InspectorSection[];
-		/** The type of the entity drawn above the selection (its host). A field pointing at it repeats
-		 *  that chip, whatever the field is called (`host_id` on an address, `host` on a service). */
-		parentEntity?: Entity | null;
 		/** Every single-valued field, not only the registry's summary and detail fields. */
 		allFields?: boolean;
 		/** Rows the registry cannot express, drawn after the field rows. */
@@ -111,7 +107,8 @@
 		const relatedList = field.many && field.format.type === 'Entity';
 		if (!relatedList && !(allFields ? !field.many : field.summary || field.detail)) return false;
 		if (DRAWN_BY_CARD[entityType]?.has(field.id)) return false;
-		if (parentEntity && fieldEntityType(field) === parentEntity) return false;
+		// The owner (`Hop::owner`) is drawn as the chip above the entity, so it has no row here.
+		if (field.path.some((hop) => hop.type === 'Parent' && hop.owner)) return false;
 		const target = fieldEntityType(field);
 		return !(target && shownElsewhere.has(target));
 	}

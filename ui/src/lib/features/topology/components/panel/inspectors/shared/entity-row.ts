@@ -2,7 +2,9 @@ import type { EntityDiscriminants } from '#lib/api/entities.ts';
 import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 import { tagTarget, type TagTarget } from '#lib/features/tags/tag-target.ts';
 import type { TopologyEditState } from '#lib/features/topology/state.ts';
-import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
+import type { Node } from '@xyflow/svelte';
+import type { RenderableTopology, TopologyNode } from '#lib/features/topology/types/base.ts';
+import { nodeEntity, ownerOf } from '#lib/features/topology/resolvers.ts';
 import { editDependencyOnMap } from '#lib/features/topology/dependency-edit.ts';
 import { navigateToEntity } from '#lib/shared/stores/modal-registry.ts';
 import { entities } from '#lib/shared/stores/metadata.ts';
@@ -54,10 +56,11 @@ export function rowEntity(
 	topology: RenderableTopology | null | undefined
 ): RowEntity {
 	const editedThrough = entities.getMetadata(entityType)?.edited_through;
-	// A sub-entity opens in its host's editor, which needs the host itself when the Hosts tab's
-	// current page doesn't hold it.
-	const hostId = entityType !== 'Host' ? (entity.host_id as string | undefined) : undefined;
-	const parentData = hostId ? topology?.hosts.find((h) => h.id === hostId) : undefined;
+	// A sub-entity opens in its owner's editor, which needs the owner itself when that tab's current
+	// page doesn't hold it.
+	const parentData = topology
+		? (ownerOf(entityType, entity, topology)?.entity as Record<string, unknown> | undefined)
+		: undefined;
 	return {
 		entityType,
 		entity,
@@ -88,6 +91,22 @@ export function dependencyRowEntity(
 	};
 }
 
+/** Whether `row` is the inspector's selection (`TopologyEditState.selection`). */
+export function isSelection(editState: TopologyEditState, row: RowEntity): boolean {
+	const selection = editState.selection;
+	return !!selection && selection.entityType === row.entityType && selection.id === row.entity.id;
+}
+
+/** The entity a selected node stands for, as the inspector's selection. */
+export function selectionOf(
+	node: Node | null | undefined,
+	topology: RenderableTopology | null | undefined
+): TopologyEditState['selection'] {
+	if (!node || !topology) return null;
+	const subject = nodeEntity(node.data as TopologyNode, topology);
+	return subject ? { entityType: subject.entityType, id: subject.entity.id } : null;
+}
+
 export function entityRowContext(
 	editState: TopologyEditState,
 	topology: RenderableTopology | null | undefined,
@@ -101,7 +120,9 @@ export function entityRowContext(
 		role?: 'selection';
 	} = {}
 ): EntityRowContext {
-	const editable = editState.isEditable && !editState.isReadonly;
+	// Only the entity the inspector is about is edited here; every other row is shown read-only.
+	const editable =
+		editState.isEditable && !editState.isReadonly && !!row && isSelection(editState, row);
 	return {
 		tagTarget: row
 			? tagTarget(row.entityType, row.entity, {

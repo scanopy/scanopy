@@ -618,8 +618,31 @@ impl TypeMetadataProvider for EdgeType {
             "is_dependency_edge": is_dependency_edge,
             "is_physical_edge": is_physical_edge,
             "selection_scope": self.selection_scope(),
+            "entity": self.entity().map(|(entity, key)| serde_json::json!({ "entity": entity, "key": key })),
             "fields": self.fields()
         })
+    }
+}
+
+impl EdgeType {
+    /// The entity this edge is, and the key on the edge naming it: a dependency edge is its
+    /// dependency, so selecting the edge selects the dependency. Every other edge is drawn between
+    /// entities without being one; selecting it selects nothing editable.
+    pub fn entity(&self) -> Option<(EntityDiscriminants, &'static str)> {
+        match self {
+            EdgeType::RequestPath { .. } | EdgeType::HubAndSpoke { .. } => {
+                Some((EntityDiscriminants::Dependency, "dependency_id"))
+            }
+            EdgeType::SameHost { .. }
+            | EdgeType::Hypervisor { .. }
+            | EdgeType::NetworkIdentity { .. }
+            | EdgeType::ContainerRuntime { .. }
+            | EdgeType::SameContainer { .. }
+            | EdgeType::PhysicalLink { .. }
+            | EdgeType::NeighborLink { .. }
+            | EdgeType::WirelessLink { .. }
+            | EdgeType::ReachedThrough { .. } => None,
+        }
     }
 }
 
