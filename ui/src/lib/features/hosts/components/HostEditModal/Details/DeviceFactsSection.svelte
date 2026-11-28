@@ -38,6 +38,7 @@
 	import { useServicesByIds } from '#lib/features/services/queries.ts';
 	import { useHostSummariesQuery } from '#lib/features/hosts/queries.ts';
 	import { useInterfacesQuery } from '#lib/features/interfaces/queries.ts';
+	import { orchestrationFacts } from '#lib/shared/container-orchestration.ts';
 	import {
 		collectionLookup,
 		entityFieldLabel,
@@ -48,6 +49,7 @@
 	import {
 		common_hardware,
 		common_hypervisor,
+		common_image,
 		common_interface,
 		common_manager,
 		common_presentedBy,
@@ -55,7 +57,6 @@
 		common_source,
 		common_status,
 		common_virtualization,
-		hosts_deviceFacts_composeProject,
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		hosts_deviceFacts_firmwareGroup,
@@ -228,7 +229,8 @@
 					manager,
 					sourceless(hosts_deviceFacts_containerName(), details.container_name),
 					sourceless(hosts_deviceFacts_containerId(), details.container_id, true),
-					sourceless(hosts_deviceFacts_composeProject(), details.compose_project),
+					...orchestrationFacts(details.orchestration).map((f) => sourceless(f.label, f.value)),
+					sourceless(common_image(), details.image),
 					sourceless(
 						hosts_deviceFacts_networkType(),
 						containerNetworkTypes.getName(details.network_type)

@@ -174,10 +174,7 @@ fn owners_appear_in_the_registry<T: Entity>() {
         };
         let listed = entity.fields().iter().any(|field| {
             field.path.first()
-                == Some(&Hop::Parent {
-                    entity: to,
-                    key: relation.column,
-                })
+                .is_some_and(|hop| matches!(hop, Hop::Parent { entity, key, .. } if *entity == to && *key == relation.column))
         });
         assert!(
             listed,
@@ -194,4 +191,57 @@ fn every_relation_of_a_registry_entity_is_a_registry_reference() {
     owners_appear_in_the_registry::<Service>();
     owners_appear_in_the_registry::<Port>();
     owners_appear_in_the_registry::<Binding>();
+}
+
+/// The hop the inspector draws as an entity's owner (the chip above it) is one of the entity's
+/// own `Ownership::Owner` relations.
+fn owner_hop_is_an_owner_relation<T: Entity>() {
+    let entity = T::ENTITY_TYPE;
+    let owners: Vec<_> = entity
+        .fields()
+        .iter()
+        .filter_map(|field| match field.path.first() {
+            Some(Hop::Parent {
+                entity: to,
+                key,
+                owner: true,
+            }) => Some((*to, *key)),
+            _ => None,
+        })
+        .collect();
+    for (to, key) in owners {
+        assert!(
+            T::relations().iter().any(|relation| relation.column == key
+                && relation.target == Target::Entity(to)
+                && matches!(relation.ownership, Ownership::Owner)),
+            "{entity:?} owner {key} isn't one of its owner relations"
+        );
+    }
+}
+
+#[test]
+fn an_owner_hop_is_an_owner_relation() {
+    owner_hop_is_an_owner_relation::<IPAddress>();
+    owner_hop_is_an_owner_relation::<Interface>();
+    owner_hop_is_an_owner_relation::<Service>();
+    owner_hop_is_an_owner_relation::<Port>();
+    owner_hop_is_an_owner_relation::<Binding>();
+}
+
+#[test]
+fn an_entity_has_at_most_one_owner() {
+    use strum::IntoEnumIterator;
+    for entity in crate::server::shared::entities::EntityDiscriminants::iter() {
+        let owners = entity
+            .fields()
+            .iter()
+            .filter(|field| {
+                field
+                    .path
+                    .iter()
+                    .any(|hop| matches!(hop, Hop::Parent { owner: true, .. }))
+            })
+            .count();
+        assert!(owners <= 1, "{entity:?} has {owners} owner fields");
+    }
 }

@@ -10,7 +10,13 @@ use validator::Validate;
 
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
-    license::{instances::InstanceLimits, online::InstanceUsage},
+    license::{
+        instances::{
+            InstanceLimits,
+            service::{CheckIn, RecordedCheckIn},
+        },
+        online::InstanceUsage,
+    },
     organizations::r#impl::intent::SignupIntent,
     setup::types::SetupItemDiscriminants,
     shared::{
@@ -153,6 +159,11 @@ pub struct OrgNotifications {
     /// as resumed. `None` until the first silence.
     #[serde(default)]
     pub license_silence_reported_for: Option<DateTime<Utc>>,
+    /// The `license_key_issued_at` of the key already reported as never reaching a server. Reported
+    /// once per key; a rotated key gets a new issue time, which re-arms the report. `None` until
+    /// the first report.
+    #[serde(default)]
+    pub license_server_missing_reported_for: Option<DateTime<Utc>>,
     /// Whether the org's online key is reported as running on more server
     /// instances than it covers. Set when a check-in first finds it over the
     /// limit and cleared once it is back within, so the report goes out once
@@ -528,6 +539,41 @@ impl Organization {
             server_version: self.base.license_server_version.clone(),
         })
     }
+
+    /// The `LicenseServerMissing` report for an online key issued
+    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`] ago that no server has checked in
+    /// with, marking it reported so the sweep sends it once per key. `None` when
+    /// a server checked in, the key is newer, it was already reported, or no
+    /// check-in is expected: an air-gapped key, a non-license plan or a lapsed
+    /// subscription.
+    pub fn report_license_server_missing(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> Option<BillingOperation> {
+        use crate::server::license::types::LicenseKeyType;
+
+        let issued_at = self.base.license_key_issued_at?;
+        let licensed = self.base.plan.license_plan().is_some();
+        let online = self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online;
+        let waited = now - issued_at >= chrono::Duration::hours(LICENSE_SERVER_MISSING_AFTER_HOURS);
+        let reported =
+            self.base.notifications.license_server_missing_reported_for == Some(issued_at);
+
+        if !licensed
+            || !online
+            || self.is_lapsed()
+            || self.base.license_checkin_at.is_some()
+            || !waited
+            || reported
+        {
+            return None;
+        }
+
+        self.base.notifications.license_server_missing_reported_for = Some(issued_at);
+        Some(BillingOperation::LicenseServerMissing {
+            hours_since_key_issued: (now - issued_at).num_hours(),
+        })
+    }
 }
 
 impl Organization {
@@ -537,13 +583,36 @@ impl Organization {
         self.base.plan.license_instance_limits()
     }
 
+    /// Record what an instance's check-in found, returning its events:
+    /// `LicenseInstanceLimitExceeded` when it starts an overrun (see
+    /// [`Self::record_license_instance_usage`]), then `LicenseCheckedIn`,
+    /// which every check-in gets, entitled or refused.
+    pub fn record_license_instance_check_in(
+        &mut self,
+        check_in: &CheckIn,
+        recorded: RecordedCheckIn,
+    ) -> Vec<BillingOperation> {
+        let mut events: Vec<_> = self
+            .record_license_instance_usage(recorded.usage)
+            .into_iter()
+            .collect();
+        let non_production = check_in.non_production.unwrap_or(false);
+        let (active, limit) = recorded.usage.for_class(non_production);
+        events.push(BillingOperation::LicenseCheckedIn {
+            instance_id: check_in.instance_id,
+            server_version: check_in.server_version.clone(),
+            non_production,
+            refused: recorded.refused,
+            active,
+            limit,
+        });
+        events
+    }
+
     /// Record the instance counts a check-in found, returning
     /// `LicenseInstanceLimitExceeded` when it is the first check-in of an
     /// overrun. Back within the limits re-arms the report.
-    pub fn record_license_instance_usage(
-        &mut self,
-        usage: InstanceUsage,
-    ) -> Option<BillingOperation> {
+    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<BillingOperation> {
         let was_over = self.base.notifications.license_over_instance_limit;
         let over = usage.is_over();
         self.base.notifications.license_over_instance_limit = over;
@@ -564,6 +633,11 @@ impl Organization {
 /// enough to rule out a maintenance window, and the same span as the
 /// entitlement grace period.
 pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
+
+/// Hours after an online key is issued with no server checking in before the
+/// owner is sent the install steps again. Every trial that connected did so
+/// within a week, half of them on the first day.
+pub const LICENSE_SERVER_MISSING_AFTER_HOURS: i64 = 48;
 
 impl Display for Organization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -897,6 +971,65 @@ mod tests {
         assert_eq!(never_checked_in.report_license_silence(silent_day), None);
     }
 
+    /// A trialing self-hosted org whose online key was issued on day 0 and has
+    /// never checked in.
+    fn waiting_for_server() -> Organization {
+        use crate::server::billing::plans::get_self_hosted_standard_plan;
+        let mut org = issued();
+        org.base.plan = get_self_hosted_standard_plan();
+        org.base.plan_status = Some(PlanStatus::Trialing);
+        org.base.license_paid_through = Some(at(30));
+        org
+    }
+
+    #[test]
+    fn a_key_no_server_checked_in_with_is_reported_once_after_two_days() {
+        let mut org = waiting_for_server();
+        assert_eq!(
+            org.report_license_server_missing(at(1)),
+            None,
+            "one day is too early"
+        );
+        assert_eq!(
+            org.report_license_server_missing(at(2)),
+            Some(BillingOperation::LicenseServerMissing {
+                hours_since_key_issued: 48
+            })
+        );
+        assert_eq!(
+            org.report_license_server_missing(at(3)),
+            None,
+            "already reported"
+        );
+
+        // A rotated key that no server picks up is reported in its turn.
+        org.base.license_key_issued_at = Some(at(4));
+        assert_eq!(org.report_license_server_missing(at(5)), None);
+        assert!(org.report_license_server_missing(at(6)).is_some());
+    }
+
+    #[test]
+    fn a_key_with_a_server_or_no_check_in_to_expect_is_never_reported_missing() {
+        use crate::server::billing::plans::get_free_plan;
+        let late = at(10);
+
+        let mut connected = waiting_for_server();
+        connected.record_license_check_in(at(1), None);
+        assert_eq!(connected.report_license_server_missing(late), None);
+
+        let mut air_gapped = waiting_for_server();
+        air_gapped.base.license_key_type = Some(LicenseKeyType::Offline);
+        assert_eq!(air_gapped.report_license_server_missing(late), None);
+
+        let mut cancelled = waiting_for_server();
+        cancelled.base.plan_status = Some(PlanStatus::Cancelled);
+        assert_eq!(cancelled.report_license_server_missing(late), None);
+
+        let mut cloud = waiting_for_server();
+        cloud.base.plan = get_free_plan();
+        assert_eq!(cloud.report_license_server_missing(late), None);
+    }
+
     /// Every check-in reports the count, so the overrun has to be reported on
     /// the first one only, and again only after the key was back within.
     #[test]
@@ -921,6 +1054,91 @@ mod tests {
         assert_eq!(org.record_license_instance_usage(over), None);
         assert_eq!(org.record_license_instance_usage(within), None);
         assert!(org.record_license_instance_usage(over).is_some());
+    }
+
+    fn check_in(non_production: Option<bool>) -> CheckIn {
+        CheckIn {
+            organization_id: Uuid::new_v4(),
+            instance_id: Some(Uuid::new_v4()),
+            server_version: Some(Version::new(0, 17, 21)),
+            ip: None,
+            non_production,
+            at: at(1),
+        }
+    }
+
+    /// An entitled check-in sends `LicenseCheckedIn` alone, with the counts
+    /// of the class it runs in. A server that doesn't report its class counts
+    /// as production.
+    #[test]
+    fn an_entitled_check_in_reports_its_class_counts() {
+        let usage = InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 2,
+            non_production_limit: Some(2),
+        };
+        let check_in = check_in(None);
+        let mut org = Organization::default();
+
+        assert_eq!(
+            org.record_license_instance_check_in(
+                &check_in,
+                RecordedCheckIn {
+                    usage,
+                    refused: false
+                }
+            ),
+            vec![BillingOperation::LicenseCheckedIn {
+                instance_id: check_in.instance_id,
+                server_version: check_in.server_version.clone(),
+                non_production: false,
+                refused: false,
+                active: 1,
+                limit: Some(1),
+            }]
+        );
+    }
+
+    /// A refused check-in still sends `LicenseCheckedIn`, marked refused,
+    /// after the overrun report on its first check-in and alone after that.
+    #[test]
+    fn a_refused_check_in_is_reported_on_every_check_in() {
+        let usage = InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 3,
+            non_production_limit: Some(2),
+        };
+        let recorded = RecordedCheckIn {
+            usage,
+            refused: true,
+        };
+        let check_in = check_in(Some(true));
+        let checked_in = BillingOperation::LicenseCheckedIn {
+            instance_id: check_in.instance_id,
+            server_version: check_in.server_version.clone(),
+            non_production: true,
+            refused: true,
+            active: 3,
+            limit: Some(2),
+        };
+        let mut org = Organization::default();
+
+        assert_eq!(
+            org.record_license_instance_check_in(&check_in, recorded),
+            vec![
+                BillingOperation::LicenseInstanceLimitExceeded {
+                    active: 3,
+                    limit: 2
+                },
+                checked_in.clone(),
+            ]
+        );
+        assert_eq!(
+            org.record_license_instance_check_in(&check_in, recorded),
+            vec![checked_in]
+        );
     }
 
     /// A third non-production server is over on a paid self-hosted tier and

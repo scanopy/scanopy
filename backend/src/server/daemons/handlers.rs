@@ -750,7 +750,13 @@ async fn email_install_command(
     // reply — relay hostname and provider diagnostics included — into the response body,
     // where the client's error middleware showed it to the user in a toast.
     email_service
-        .send_install_command_email(email, &command, request.os.into())
+        .send_install_command_email(
+            email,
+            &command,
+            crate::server::email::messages::install_command::InstallTarget::Daemon {
+                os: request.os.into(),
+            },
+        )
         .await?;
 
     Ok(Json(ApiResponse::success(())))

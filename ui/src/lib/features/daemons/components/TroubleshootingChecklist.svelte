@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
-	import SupportOptions from '#lib/features/support/SupportOptions.svelte';
+	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
@@ -19,7 +19,6 @@
 		daemons_troubleshoot_canReachServerStep2,
 		daemons_troubleshoot_canReachServerStep3,
 		daemons_troubleshoot_firewallNote,
-		daemons_troubleshoot_followSteps,
 		daemons_troubleshoot_canServerReach,
 		daemons_troubleshoot_canServerReachDesc,
 		daemons_troubleshoot_firewallNat,
@@ -50,8 +49,6 @@
 		daemons_troubleshoot_errNotScanopy,
 		daemons_troubleshoot_errNotScanopyCause,
 		daemons_troubleshoot_errNotScanopyFix,
-		daemons_troubleshoot_stillStuck,
-		daemons_troubleshoot_stillStuckDesc,
 		daemons_troubleshoot_healthReachable,
 		daemons_troubleshoot_healthReachableDesc,
 		daemons_troubleshoot_healthPartial,
@@ -209,9 +206,7 @@
 	});
 </script>
 
-<div class="card-static card divide-y divide-gray-200 dark:divide-gray-700">
-	<p class="pb-3 text-sm text-secondary">{daemons_troubleshoot_followSteps()}</p>
-
+<TroubleshootingPanel>
 	{#if isServerPoll}
 		<ChecklistItem
 			label={daemons_troubleshoot_isListening()}
@@ -428,13 +423,4 @@
 			</div>
 		{/snippet}
 	</ChecklistItem>
-
-	<!-- Still stuck? — always expanded -->
-	<div class="pt-3">
-		<h3 class="text-sm font-semibold text-primary">{daemons_troubleshoot_stillStuck()}</h3>
-		<p class="mt-0.5 text-xs text-tertiary">{daemons_troubleshoot_stillStuckDesc()}</p>
-		<div class="mt-3">
-			<SupportOptions isTroubleshooting={true} />
-		</div>
-	</div>
-</div>
+</TroubleshootingPanel>

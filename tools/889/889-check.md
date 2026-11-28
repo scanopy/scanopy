@@ -13,9 +13,15 @@ The output is supporting evidence for a Section 889 compliance attestation.
 | `tools/889/889-evidence.sh` | On-demand evidence bundler. Generates SBOMs + runs the matcher + emits a hash-anchored evidence bundle. |
 | `tools/889/889-vendors.txt` | Maintained prohibited-vendor pattern list (single source of truth). |
 | `tools/889/889-allow.txt` | Reviewed false-positive exceptions (only subtracts, never broadens). |
-| `.github/workflows/889-check.yml` | PR gate — analyze-only source SBOM, blocks merge on a hit. |
+| `tools/889/889-declined.txt` | Candidate rows a maintainer reviewed and rejected, so the refresh job doesn't propose them again. |
+| `tools/889/889-gleif.sh` | GLEIF candidates. POSIX shell + `curl` + `jq`, no API key. Lists named-party subsidiaries no vendor pattern matches. |
+| `tools/889/889-gleif-parties.txt` | GLEIF LEIs of the named parties, with the lookup source and date, and legal names to search for parties with no LEI yet. |
+| `tools/889/889-samgov.sh` | SAM.gov candidates. POSIX shell + `curl` + `jq`, needs `SAM_GOV_API_KEY`. Lists GSA Section 889 record names no vendor pattern matches. |
+| `tools/889/lib-889.sh` | Matching, escaping and report code shared by the two candidate scripts. |
+| `tools/889/test-889-candidates.sh` | Offline self-test for both candidate scripts against recorded responses in `tools/889/testdata/`. |
+| `.github/workflows/889-check.yml` | PR gate — analyze-only source SBOM, blocks merge on a hit. Also runs `test-889-candidates.sh`. |
 | `.github/workflows/889-evidence.yml` | Refreshes `compliance/ndaa-889/` (the published evidence) and commits it to `main`. |
-| `.github/workflows/889-vendors-refresh.yml` | Quarterly cron — opens a vendor-list review issue. |
+| `.github/workflows/889-vendors-refresh.yml` | Weekly cron — opens or adds to one PR with new candidate rows from GLEIF and SAM.gov. |
 | `.github/workflows/release.yml` (`supply-chain-889` job) | Release gate — scans source + all images, fails the release on a hit. |
 
 ## Running locally
@@ -99,11 +105,16 @@ from, in order of authority:
 2. **Known subsidiaries / brand names** (`source=internal review`) — entities
    traceable to a covered entity: HiSilicon, HarmonyOS/OpenHarmony (Huawei);
    EZVIZ (Hikvision); Nubia (ZTE); Lorex (Dahua); plus legal-entity name variants.
-3. **SAM.gov Exclusions, FAR 52.204-25** (`source=SAM.gov`) — federal excluded
-   parties tagged to the 889 procurement clause. Seed pulled from the SAM.gov
-   Exclusions extract: <https://sam.gov/data-services/Exclusions/Public>
-   (Entity Management → Exclusions, filter cause/clause `FAR 52.204-25`).
-4. **ASPI "Mapping China's Tech Giants"** (`source=ASPI`) — affiliate mapping used
+3. **SAM.gov Exclusions, Section 889** (`source=SAM.gov`): GSA records each
+   covered entity as a `Prohibition/Restriction` exclusion whose comment cites
+   "section 889(a)(1)(A) of Public Law 115-232". The Exclusions API has no filter
+   for that, so `889-samgov.sh` fetches the GSA Prohibition/Restriction records
+   and keeps those comments. Each row cites the record's UEI.
+   <https://open.gsa.gov/api/exclusions-api/>
+4. **GLEIF Level 2 relationships** (`source=GLEIF`): companies GLEIF records as
+   directly or ultimately consolidated by a named party, each row citing the
+   child's LEI. <https://search.gleif.org/>
+5. **ASPI "Mapping China's Tech Giants"** (`source=ASPI`) — affiliate mapping used
    only where it adds patterns the lists above miss.
    <https://chinatechmap.aspi.org.au/>
 
@@ -128,20 +139,76 @@ that the matcher catches pattern hits.
 
 ## Refresh mechanism
 
-The covered-entity list changes over time (SAM.gov publishes updates; affiliates
-are added). `.github/workflows/889-vendors-refresh.yml` runs **quarterly** and
-opens (or updates) a tracking issue prompting a maintainer to re-pull SAM.gov
-(FAR 52.204-25) and review ASPI, then update `889-vendors.txt` with new
-patterns + date stamps.
+`.github/workflows/889-vendors-refresh.yml` runs every Monday (and on demand from
+the Actions tab). It runs the two candidate scripts below. When either finds a
+company name no pattern in `889-vendors.txt` matches, the job appends those rows
+under a dated section and opens one pull request to `dev` from
+`chore/889-vendor-candidates`. If that PR is still open, the job adds a commit
+to it instead. With nothing new, the job changes nothing. Nothing reaches the
+list until someone merges the PR, and the matcher stays offline.
 
-**Why a review issue, not an automated fetch-and-PR (deferred):** a fully
-automated job that fetches the SAM.gov dataset and opens a diff PR was
-considered and deferred. The SAM.gov Entity Management API requires a registered
-API key, and the Exclusions extract is a large structured download that needs
-FAR-cause filtering and name-to-pattern translation — fragile to run unattended
-on a quarterly cadence, and the matcher must stay offline (no run-time fetch).
-A quarterly human review is the right cost/benefit; automating the fetch is a
-separate future task if the manual cadence proves too slow.
+The PR body has both reports and the result of `check-889.sh` on the published
+SBOMs in `compliance/ndaa-889/` with the new rows. 889 Check runs on the PR
+against the current source tree, so a pattern broad enough to hit an unrelated
+package fails there before merge. The job opens the PR with `RELEASE_TOKEN`,
+because a PR opened with `GITHUB_TOKEN` triggers no workflows.
+
+To review a candidates PR:
+
+- Confirm each row against the LEI or UEI its note cites. Keep it, or move it
+  unchanged to `889-declined.txt` on the PR branch with the reason as its note.
+  Both scripts skip a declined row, so it isn't proposed again. Closing the PR
+  doesn't decline anything: the next run proposes the same rows.
+- Look up product and brand names for each new company, and add them as
+  `internal review` rows (as `goldendb` for Jinzhuan Xinke). No feed links a
+  company to its products.
+- Check ASPI for the same companies.
+
+A failed GLEIF or SAM.gov request fails the run. The PR still carries what the
+other source returned, and the step summary names the failed request.
+
+```sh
+./tools/889/889-gleif.sh                     # GLEIF report on stdout
+SAM_GOV_API_KEY=... ./tools/889/889-samgov.sh  # SAM.gov report on stdout
+./tools/889/test-889-candidates.sh           # offline self-test (also runs in 889 Check)
+```
+
+### GLEIF candidates
+
+For each LEI in `889-gleif-parties.txt`, `889-gleif.sh` reads the GLEIF Level 2
+`direct-children` and `ultimate-children` from `https://api.gleif.org/api/v1`
+(all pages). It checks every child's legal name, other names and transliterated
+names against `889-vendors.txt` with the same case-insensitive ERE matching as
+`check-889.sh`. Each name no pattern matches becomes a `pattern;GLEIF;date;note`
+row with metacharacters escaped and the child's LEI in the note. GLEIF needs no
+API key.
+
+A party with no LEI has a `-` row holding its exact legal name. Each run
+searches GLEIF for that name, and when a live record turns up, the job replaces
+the row with the LEI in the same PR. That party's children are read from the
+next run.
+
+GLEIF lists only the relationships a company reports:
+
+- Hytera and Zhejiang Dahua had no LEI in GLEIF as of 2026-11-26.
+- Huawei's subsidiaries mostly file reporting exceptions (non-consolidating,
+  non-public) instead of a parent relationship, so GLEIF shows Huawei with no
+  children. SAM.gov and ASPI cover Huawei affiliates.
+
+### SAM.gov candidates
+
+`889-samgov.sh` pages through the GSA `Prohibition/Restriction` records of the
+SAM.gov Exclusions API (`https://api.sam.gov/entity-information/v4/exclusions`)
+and keeps those whose comment cites Section 889. It checks each record's name
+and `aka` names like `889-gleif.sh` does, and each new row cites the record's
+UEI. OFAC, Air Force and other agencies' records of the same companies are not
+Section 889 prohibitions, so the script ignores them.
+
+The API needs a key: `SAM_GOV_API_KEY`, a repository secret holding a SAM.gov
+personal API key (sam.gov → Account Details). A personal key allows 10 requests
+a day, and the API returns at most 10 records a request. The script stops at 8
+requests (80 records). If GSA has more, the run fails with a message saying so,
+and the script needs the Exclusions Extract API instead of paging.
 
 ## SBOM storage decision
 
@@ -200,8 +267,5 @@ production) cover the identical image set.
 
 - **Pre-push image scan** — scan each image in its matrix build job before
   `push: true` so a hit prevents the image reaching GHCR at all.
-- **Automated SAM.gov fetch-and-PR** — replace the quarterly review issue with a
-  job that pulls the FAR 52.204-25 extract and opens a diff PR (needs a SAM.gov
-  API key + name-to-pattern translation).
 - **Optional FOSSA license/CVE scanning** — orthogonal to 889 (license policy
   and vulnerabilities, not covered-entity identity); a separate effort if wanted.

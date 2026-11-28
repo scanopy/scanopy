@@ -108,6 +108,8 @@ pub struct DiscoveryService {
     host_service: std::sync::OnceLock<Arc<HostService>>,
     /// Computes a finished session's digest.
     digest_service: std::sync::OnceLock<Arc<DiscoveryDigestService>>,
+    /// Completed sessions waiting for their site's background link resolution pass.
+    link_resolution: link_resolution::LinkResolutionQueue,
 }
 
 impl EventBusService<Discovery> for DiscoveryService {
@@ -299,6 +301,7 @@ mod discovery_crud;
 mod dispatch;
 mod history;
 mod lifecycle;
+mod link_resolution;
 mod scheduling;
 mod sessions;
 mod state;

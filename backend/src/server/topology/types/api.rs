@@ -361,7 +361,8 @@ mod tests {
                 state: Default::default(),
                 container_name: None,
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
+                image: None,
             })),
             ..Default::default()
         });
@@ -421,4 +422,21 @@ mod tests {
         let round_trip: TopologyInterface = serde_json::from_value(json).unwrap();
         assert_eq!(round_trip.filter_values, inbound.filter_values);
     }
+}
+
+/// The entities of one type a topology search matched.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TopologySearchGroup {
+    pub entity_type: crate::server::shared::entities::EntityDiscriminants,
+    /// The matched entities of this type.
+    pub ids: Vec<Uuid>,
+}
+
+/// What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,
+/// IP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The
+/// viewer resolves each id to the nodes that stand for it in the view on screen.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct TopologySearchMatches {
+    /// One group per entity type with a match.
+    pub groups: Vec<TopologySearchGroup>,
 }

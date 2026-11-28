@@ -3,29 +3,30 @@
 	import type { TopologyEdge, RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import {
+		containerTypes,
 		edgeTypes,
 		hostVirtualizations,
 		serviceDefinitions
 	} from '#lib/shared/stores/metadata.ts';
-	import { containerHostsOfEdge, identityHostsOfEdge } from '#lib/features/topology/resolvers.ts';
+	import {
+		containerHostsOfEdge,
+		identityHostsOfEdge,
+		ownerOf
+	} from '#lib/features/topology/resolvers.ts';
 	import {
 		topology_connectionsCount,
 		topology_containerCount,
 		common_containerizedServices,
 		common_dependenciesLabel,
 		common_presentedBy,
-		hosts_virtualization_containerHosts,
-		topology_containerService
+		hosts_virtualization_containerHosts
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { aggregatedDisplay } from './aggregated-display';
 	import { DependencyDisplay } from '#lib/shared/components/forms/selection/display/DependencyDisplay.svelte';
-	import {
-		ServiceDisplay,
-		type ServiceDisplayContext
-	} from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
+	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import {
 		HostDisplay,
 		type HostDisplayContext,
@@ -33,6 +34,10 @@
 	} from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
+	import { dependencyRowEntity, rowEntity, entityRowContext } from '../shared/entity-row';
 
 	let { edges }: { edges: TopologyEdge[] } = $props();
 
@@ -44,6 +49,9 @@
 			: (topo.query?.data?.find((t) => t.id === $selectedTopologyId) as
 					RenderableTopology | undefined)
 	);
+
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	// Group edges by type
 	let edgesByType = $derived.by(() => {
@@ -137,7 +145,7 @@
 			for (const [containerizingId, containerizerEdges] of byContainerizer) {
 				const service = topology.services.find((s) => s.id === containerizingId);
 				if (!service) continue;
-				const host = topology.hosts.find((h) => h.id === service.host_id);
+				const host = ownerOf('Service', service, topology)?.entity as Host | undefined;
 				if (!host) continue;
 				const containerCount =
 					containersOf(containerizerEdges).length +
@@ -176,7 +184,9 @@
 			if (!group) {
 				const service = topology.services.find((s) => s.id === serviceId);
 				group = {
-					guest: service ? topology.hosts.find((h) => h.id === service.host_id) : undefined,
+					guest: service
+						? (ownerOf('Service', service, topology)?.entity as Host | undefined)
+						: undefined,
 					identities: new SvelteMap()
 				};
 				groups.set(serviceId, group);
@@ -198,12 +208,20 @@
 		return edgeType === 'ContainerRuntime';
 	}
 
-	function hostContext(hostId: string, hideTags: HostTagRole[] = []): HostDisplayContext {
+	function hostContext(host: Host, hideTags: HostTagRole[] = []): HostDisplayContext {
 		return {
-			services: topology?.services.filter((s) => s.host_id === hostId) ?? [],
-			compact: true,
+			services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
+			...row('Host', host),
 			hideTags
 		};
+	}
+
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
 	}
 </script>
 
@@ -213,6 +231,7 @@
 	description={null}
 >
 	<div class="max-h-96 space-y-3 overflow-y-auto">
+		<!-- stripe-exempt: one section per edge type, each striped inside -->
 		{#each [...edgesByType.entries()] as [edgeType, typeEdges] (edgeType)}
 			{@const typeName = isDependencyEdge(edgeType)
 				? common_dependenciesLabel()
@@ -228,157 +247,187 @@
 			>
 				{#if isDependencyEdge(edgeType)}
 					{@const uniqueDeps = dependencyEdgeGroups.get(edgeType) ?? []}
-					{#each uniqueDeps as dep (dep.id)}
-						<div class="card-static card">
-							<EntityDisplayWrapper
-								item={dep}
-								context={{ compact: true }}
-								displayComponent={DependencyDisplay}
-							/>
-						</div>
-						{#if dep.members.type === 'Services'}
-							{#each dep.members.service_ids as serviceId (serviceId)}
-								{@const service = topology?.services.find((s) => s.id === serviceId)}
-								{#if service}
-									<div class="card-static card ml-3">
-										<EntityDisplayWrapper
-											context={{ compact: true } satisfies ServiceDisplayContext}
-											item={service}
-											displayComponent={ServiceDisplay}
-										/>
-									</div>
-								{/if}
-							{/each}
-						{:else if dep.members.type === 'Bindings'}
-							{#each dep.members.binding_ids as bindingId (bindingId)}
-								{@const bindingService = topology?.services.find((s) =>
-									s.bindings.some((b) => b.id === bindingId)
-								)}
-								{#if bindingService}
-									<div class="card-static card ml-3">
-										<EntityDisplayWrapper
-											context={{ compact: true } satisfies ServiceDisplayContext}
-											item={bindingService}
-											displayComponent={ServiceDisplay}
-										/>
-									</div>
-								{/if}
-							{/each}
-						{/if}
-					{:else}
-						<div class="card-static card">
-							<div class="px-2 py-1">
-								<span class="text-sm text-secondary">{typeName}</span>
+					<div class="striped-rows">
+						{#each uniqueDeps as dep (dep.id)}
+							<div class="py-1.5">
+								<EntityDisplayWrapper
+									item={dep}
+									context={entityRowContext(
+										editState,
+										topology,
+										dependencyRowEntity(dep, topology)
+									)}
+									displayComponent={DependencyDisplay}
+								/>
 							</div>
-						</div>
-					{/each}
+							{#if dep.members.type === 'Services'}
+								{#each dep.members.service_ids as serviceId (serviceId)}
+									{@const service = topology?.services.find((s) => s.id === serviceId)}
+									{#if service}
+										<div class="py-1.5">
+											<div class="pl-3">
+												<EntityDisplayWrapper
+													context={row('Service', service)}
+													item={service}
+													displayComponent={ServiceDisplay}
+												/>
+											</div>
+										</div>
+									{/if}
+								{/each}
+							{:else if dep.members.type === 'Bindings'}
+								{#each dep.members.binding_ids as bindingId (bindingId)}
+									{@const bindingService = topology?.services.find((s) =>
+										s.bindings.some((b) => b.id === bindingId)
+									)}
+									{#if bindingService}
+										<div class="py-1.5">
+											<div class="pl-3">
+												<EntityDisplayWrapper
+													context={row('Service', bindingService)}
+													item={bindingService}
+													displayComponent={ServiceDisplay}
+												/>
+											</div>
+										</div>
+									{/if}
+								{/each}
+							{/if}
+						{:else}
+							<div class="py-1.5">
+								<div class="px-2 py-1">
+									<span class="text-sm text-secondary">{typeName}</span>
+								</div>
+							</div>
+						{/each}
+					</div>
 				{:else if isContainerRuntime(edgeType) && svcVirtData}
 					{#if svcVirtData.mode === 'single'}
 						{#if svcVirtData.containerizer}
-							<span class="mb-1 block text-xs font-medium text-tertiary"
-								>{topology_containerService()}</span
+							<span data-stripe-skip class="mb-1 block text-xs font-medium text-tertiary"
+								>{containerTypes.getName('ContainerRuntime')}</span
 							>
-							<div class="card-static card">
-								<EntityDisplayWrapper
-									item={svcVirtData.containerizer}
-									context={{ ipAddressId: null, ports: topology?.ports ?? [], compact: true }}
-									displayComponent={ServiceDisplay}
-								/>
+							<div class="striped-rows">
+								<div class="py-1.5">
+									<EntityDisplayWrapper
+										item={svcVirtData.containerizer}
+										context={{
+											ipAddressId: null,
+											ports: topology?.ports ?? [],
+											...row('Service', svcVirtData.containerizer)
+										}}
+										displayComponent={ServiceDisplay}
+									/>
+								</div>
 							</div>
 						{/if}
 						{#if svcVirtData.containerized.length > 0}
 							<span class="mb-1 block text-xs font-medium text-tertiary">
 								{common_containerizedServices()} ({svcVirtData.containerized.length})
 							</span>
-							{#each svcVirtData.containerized as service (service.id)}
-								<div class="card-static card">
-									<EntityDisplayWrapper
-										item={service}
-										context={{ ipAddressId: null, ports: topology?.ports ?? [], compact: true }}
-										displayComponent={ServiceDisplay}
-									/>
-								</div>
-							{/each}
+							<div class="striped-rows">
+								{#each svcVirtData.containerized as service (service.id)}
+									<div class="py-1.5">
+										<EntityDisplayWrapper
+											item={service}
+											context={{
+												ipAddressId: null,
+												ports: topology?.ports ?? [],
+												...row('Service', service)
+											}}
+											displayComponent={ServiceDisplay}
+										/>
+									</div>
+								{/each}
+							</div>
 						{/if}
 						{#if svcVirtData.containerHosts.length > 0}
 							<span class="mb-1 block text-xs font-medium text-tertiary">
 								{hosts_virtualization_containerHosts()} ({svcVirtData.containerHosts.length})
 							</span>
-							{#each svcVirtData.containerHosts as host (host.id)}
-								<div class="card-static card">
+							<div class="striped-rows">
+								{#each svcVirtData.containerHosts as host (host.id)}
+									<div class="py-1.5">
+										<EntityDisplayWrapper
+											item={host}
+											context={hostContext(host)}
+											displayComponent={HostDisplay}
+										/>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					{:else}
+						<div class="striped-rows">
+							{#each svcVirtData.hosts as { host, containerCount, runtimes } (host.id)}
+								<div class="py-1.5">
 									<EntityDisplayWrapper
 										item={host}
-										context={hostContext(host.id)}
+										context={{
+											services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
+											...row('Host', host)
+										}}
+										displayComponent={HostDisplay}
+									/>
+									<div class="flex items-center gap-2 px-3 pb-2">
+										{#each runtimes as runtime (runtime)}
+											<Tag {...serviceDefinitions.getTag(runtime)} />
+										{/each}
+										<span class="text-xs text-tertiary"
+											>{topology_containerCount({ count: containerCount })}</span
+										>
+									</div>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				{:else if edgeType === 'NetworkIdentity' && identityGroups.length > 0}
+					<div class="striped-rows">
+						{#each identityGroups as group (group.serviceId)}
+							{#if group.guest}
+								<span data-stripe-skip class="mb-1 block text-xs font-medium text-tertiary"
+									>{common_presentedBy()}</span
+								>
+								<div class="py-1.5">
+									<EntityDisplayWrapper
+										item={group.guest}
+										context={hostContext(group.guest)}
+										displayComponent={HostDisplay}
+									/>
+								</div>
+							{/if}
+							<span data-stripe-skip class="mb-1 block text-xs font-medium text-tertiary">
+								{hostVirtualizations.getName('NetworkIdentity')} ({group.identities.length})
+							</span>
+							{#each group.identities as host (host.id)}
+								<div class="py-1.5">
+									<EntityDisplayWrapper
+										item={host}
+										context={hostContext(host, ['guest'])}
 										displayComponent={HostDisplay}
 									/>
 								</div>
 							{/each}
-						{/if}
-					{:else}
-						{#each svcVirtData.hosts as { host, containerCount, runtimes } (host.id)}
-							<div class="card-static card">
-								<EntityDisplayWrapper
-									item={host}
-									context={{
-										services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
-										compact: true
-									}}
-									displayComponent={HostDisplay}
-								/>
-								<div class="flex items-center gap-2 px-3 pb-2">
-									{#each runtimes as runtime (runtime)}
-										<Tag {...serviceDefinitions.getTag(runtime)} />
-									{/each}
-									<span class="text-xs text-tertiary"
-										>{topology_containerCount({ count: containerCount })}</span
-									>
-								</div>
-							</div>
 						{/each}
-					{/if}
-				{:else if edgeType === 'NetworkIdentity' && identityGroups.length > 0}
-					{#each identityGroups as group (group.serviceId)}
-						{#if group.guest}
-							<span class="mb-1 block text-xs font-medium text-tertiary"
-								>{common_presentedBy()}</span
-							>
-							<div class="card-static card">
-								<EntityDisplayWrapper
-									item={group.guest}
-									context={hostContext(group.guest.id)}
-									displayComponent={HostDisplay}
-								/>
-							</div>
-						{/if}
-						<span class="mb-1 block text-xs font-medium text-tertiary">
-							{hostVirtualizations.getName('NetworkIdentity')} ({group.identities.length})
-						</span>
-						{#each group.identities as host (host.id)}
-							<div class="card-static card">
-								<EntityDisplayWrapper
-									item={host}
-									context={hostContext(host.id, ['guest'])}
-									displayComponent={HostDisplay}
-								/>
-							</div>
-						{/each}
-					{/each}
+					</div>
 				{:else}
-					{#each typeEdges as edge (edge.id)}
-						<div class="card-static card">
-							{#if displayComponent}
-								<EntityDisplayWrapper
-									item={edge}
-									context={{ topology: topology ?? undefined }}
-									{displayComponent}
-								/>
-							{:else}
-								<div class="px-2 py-1">
-									<span class="text-sm text-secondary">{typeName}</span>
-								</div>
-							{/if}
-						</div>
-					{/each}
+					<div class="striped-rows">
+						{#each typeEdges as edge (edge.id)}
+							<div class="py-1.5">
+								{#if displayComponent}
+									<EntityDisplayWrapper
+										item={edge}
+										context={{ topology: topology ?? undefined }}
+										{displayComponent}
+									/>
+								{:else}
+									<div class="px-2 py-1">
+										<span class="text-sm text-secondary">{typeName}</span>
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
 				{/if}
 			</InspectorSubsection>
 		{/each}

@@ -39,7 +39,8 @@ impl Email for SelfHostedWelcome<'_> {
                 "Your license is ready. Open Settings and then License in Scanopy Cloud to copy your license key, and set it as <strong>SCANOPY_LICENSE_KEY</strong> on your own server.",
             )
             .paragraph(&format!(
-                r#"The <a href="{COMMERCIAL_DOCS_URL}?{{utm}}">commercial edition guide</a> walks through running the server with your license key."#
+                r#"The <a href="{}">commercial edition guide</a> walks through running the server with your license key."#,
+                self.with_utm(COMMERCIAL_DOCS_URL)
             ))
             .paragraph(
                 "Your server has its own accounts, so create one there the first time you open it. Your Scanopy Cloud login works only on Scanopy Cloud.",
@@ -56,7 +57,8 @@ impl Email for SelfHostedWelcome<'_> {
 
         if self.onboarding_call {
             content = content.paragraph(&format!(
-                r#"Your plan includes an onboarding call. <a href="{BOOK_DEMO_URL}?{{utm}}">Book time with us</a> and we will help you get it running."#
+                r#"Your plan includes an onboarding call. <a href="{}">Book time with us</a> and we will help you get it running."#,
+                self.with_utm(BOOK_DEMO_URL)
             ));
         }
 
@@ -64,5 +66,45 @@ impl Email for SelfHostedWelcome<'_> {
             .content(content)
             .cta(links::SETTINGS_LICENSE, "Get your license key")
             .render()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rendered_link(html: &str, prefix: &str) -> url::Url {
+        html.split("href=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .find(|href| href.starts_with(prefix))
+            .and_then(|href| url::Url::parse(&href.replace("&amp;", "&")).ok())
+            .unwrap_or_else(|| panic!("no parseable link to {prefix}"))
+    }
+
+    fn query(url: &url::Url, key: &str) -> Option<String> {
+        url.query_pairs()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    }
+
+    #[test]
+    fn the_install_link_opens_the_commercial_edition_with_its_utm_params() {
+        let email = SelfHostedWelcome {
+            plan_name: "Self-Hosted Standard",
+            trial_days: Some(30),
+            onboarding_call: true,
+        };
+        let html = email.render_html("https://app.example.test", false);
+
+        let docs = rendered_link(&html, "https://scanopy.net/docs/");
+        assert_eq!(query(&docs, "edition").as_deref(), Some("commercial"));
+        assert_eq!(
+            query(&docs, "utm_campaign").as_deref(),
+            Some("self_hosted_welcome")
+        );
+
+        let demo = rendered_link(&html, BOOK_DEMO_URL);
+        assert_eq!(query(&demo, "utm_source").as_deref(), Some("email"));
     }
 }

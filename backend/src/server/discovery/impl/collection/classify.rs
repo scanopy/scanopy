@@ -104,6 +104,12 @@ impl AttributeSource {
                 C::Credentialed => C::Credentialed,
                 C::CredentialFree(_) | C::Derived | C::NotCollected => C::NotCollected,
             },
+            // `AttributeSource::all` enumerates `ClientPort` for every probe, but only a controller
+            // keeps a list of the clients on each of its switch ports and radios.
+            Self::ClientPort(ClientProbe::UnifiController | ClientProbe::InstantOn) => {
+                C::Credentialed
+            }
+            Self::ClientPort(_) => C::NotCollected,
         }
     }
 }

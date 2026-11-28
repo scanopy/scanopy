@@ -20,20 +20,25 @@ pub(super) struct LearnedPort<'a> {
     /// switch. A switch-to-switch link learns every MAC behind the far switch, so minting from it
     /// would put each of those devices on the wrong port.
     pub is_edge: bool,
+    /// The table is a controller's list of the clients on this port or radio
+    /// (`AttributeSource::is_client_port`). The controller names the port, so it is minted from
+    /// whatever VLANs the port carries.
+    pub client_list: bool,
 }
 
 /// The MACs to mint a host for, each with the port it was learned on.
 ///
-/// A MAC qualifies when it is learned on an edge port, its value can anchor a host
-/// ([`MacQuality::Strong`]), and no live row on the site carries it (`known`, which includes the
-/// MACs of dismissed hosts, so a dismissal holds). A MAC on several edge ports is placed on the one
-/// that learned the fewest MACs, the port closest to the device.
+/// A MAC qualifies when it is learned on an edge port or listed on a port by a controller, its
+/// value can anchor a host ([`MacQuality::Strong`]), and no live row on the site carries it
+/// (`known`, which includes the MACs of dismissed hosts, so a dismissal holds). A MAC on several
+/// such ports is placed as `topology::service::fdb` places it: a controller's listing first, then
+/// the port that learned the fewest MACs, the port closest to the device.
 pub(super) fn mint_candidates(
     ports: &[LearnedPort<'_>],
     known: &HashSet<MacAddress>,
 ) -> Vec<(MacAddress, Uuid)> {
-    let mut best: HashMap<MacAddress, (usize, Uuid)> = HashMap::new();
-    for port in ports.iter().filter(|p| p.is_edge) {
+    let mut best: HashMap<MacAddress, (bool, usize, Uuid)> = HashMap::new();
+    for port in ports.iter().filter(|p| p.is_edge || p.client_list) {
         for raw in port.macs {
             let Ok(mac) = raw.parse::<MacAddress>() else {
                 continue;
@@ -41,17 +46,15 @@ pub(super) fn mint_candidates(
             if known.contains(&mac) || mac_identity::classify(&mac) != MacQuality::Strong {
                 continue;
             }
-            let entry = best
-                .entry(mac)
-                .or_insert((port.macs.len(), port.interface_id));
-            if port.macs.len() < entry.0 {
-                *entry = (port.macs.len(), port.interface_id);
-            }
+            let candidate = (!port.client_list, port.macs.len(), port.interface_id);
+            best.entry(mac)
+                .and_modify(|current| *current = (*current).min(candidate))
+                .or_insert(candidate);
         }
     }
     let mut candidates: Vec<(MacAddress, Uuid)> = best
         .into_iter()
-        .map(|(mac, (_, interface_id))| (mac, interface_id))
+        .map(|(mac, (_, _, interface_id))| (mac, interface_id))
         .collect();
     candidates.sort_by_key(|(mac, _)| mac.bytes());
     candidates
@@ -110,12 +113,25 @@ impl HostService {
                     macs,
                     is_edge: !with_neighbour_evidence.contains(&i.id)
                         && i.base.vlan_ids.as_ref().is_none_or(|v| v.is_empty()),
+                    client_list: i
+                        .base
+                        .fdb_macs
+                        .as_ref()
+                        .is_some_and(|fdb| fdb.source().is_client_port()),
                 })
             })
             .collect();
 
+        let candidates = mint_candidates(&ports, &known);
+        if candidates.is_empty() {
+            return Ok(0);
+        }
+        // Once for the whole batch rather than once per MAC, which queued each mint behind every
+        // discovery write on the site.
+        let dedup_guard = self.lock_host_dedup(site_id).await?;
+
         let mut minted = 0;
-        for (mac, interface_id) in mint_candidates(&ports, &known) {
+        for (mac, interface_id) in candidates {
             let mut host = Host::new(HostBase {
                 site_id,
                 source: EntitySource::Inferred {
@@ -139,7 +155,8 @@ impl HostService {
             })];
 
             match self
-                .create_with_children(
+                .create_with_children_holding_dedup(
+                    &dedup_guard,
                     host,
                     vec![],
                     vec![],
@@ -166,6 +183,7 @@ impl HostService {
                 ),
             }
         }
+        dedup_guard.release().await?;
 
         if minted > 0 {
             tracing::debug!(site_id = %site_id, minted, "Minted forwarding-table hosts");
@@ -298,20 +316,26 @@ mod tests {
 
     const DEVICE: &str = "00:80:63:12:ab:cd"; // Hirschmann OUI
 
-    fn port(macs: &[String], is_edge: bool) -> (Uuid, Vec<String>, bool) {
-        (Uuid::new_v4(), macs.to_vec(), is_edge)
+    type TestPort = (Uuid, Vec<String>, bool, bool);
+
+    fn port(macs: &[String], is_edge: bool) -> TestPort {
+        (Uuid::new_v4(), macs.to_vec(), is_edge, false)
     }
 
-    fn select(
-        ports: &[(Uuid, Vec<String>, bool)],
-        known: &HashSet<MacAddress>,
-    ) -> Vec<(MacAddress, Uuid)> {
+    /// A port a controller listed `macs` on, carrying tagged VLANs (UniFi's default "All" profile),
+    /// so it is not an edge port by the learned-table rule.
+    fn client_list_port(macs: &[String]) -> TestPort {
+        (Uuid::new_v4(), macs.to_vec(), false, true)
+    }
+
+    fn select(ports: &[TestPort], known: &HashSet<MacAddress>) -> Vec<(MacAddress, Uuid)> {
         let learned: Vec<LearnedPort<'_>> = ports
             .iter()
-            .map(|(id, macs, is_edge)| LearnedPort {
+            .map(|(id, macs, is_edge, client_list)| LearnedPort {
                 interface_id: *id,
                 macs,
                 is_edge: *is_edge,
+                client_list: *client_list,
             })
             .collect();
         mint_candidates(&learned, known)
@@ -358,6 +382,20 @@ mod tests {
                 .filter(|(mac, _)| *mac == device)
                 .collect::<Vec<_>>(),
             vec![&(device, direct.0)]
+        );
+    }
+
+    /// A controller listing a client on a port that tags VLANs mints it there, and ahead of an
+    /// upstream access port that learned fewer MACs.
+    #[test]
+    fn a_mac_a_controller_lists_on_a_tagged_port_is_minted_there_ahead_of_a_learned_port() {
+        let listed = client_list_port(&[DEVICE.to_string(), "00:80:63:00:00:01".to_string()]);
+        let learned = port(&[DEVICE.to_string()], true);
+        let picked = select(&[learned, listed.clone()], &HashSet::new());
+        let device: MacAddress = DEVICE.parse().unwrap();
+        assert_eq!(
+            picked.iter().find(|(mac, _)| *mac == device),
+            Some(&(device, listed.0))
         );
     }
 }

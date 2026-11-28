@@ -122,4 +122,16 @@ describe('fitToViewport', () => {
 		});
 		expect(fit.left).toBe(300);
 	});
+
+	// A trigger at a panel's right edge opens leftward, over the panel, rather than off its side.
+	it('opens leftward from the trigger when aligned to end', () => {
+		const fit = fitToViewport({
+			trigger: triggerAt(100, 700, 24),
+			contentHeight: 50,
+			width: 200,
+			viewport,
+			align: 'end'
+		});
+		expect(fit.left + 200).toBe(724);
+	});
 });

@@ -306,10 +306,6 @@ impl Storable for User {
         "users"
     }
 
-    fn search_predicates() -> &'static [&'static str] {
-        &["users.email ILIKE {}"]
-    }
-
     fn new(base: Self::BaseData) -> Self {
         let now = crate::server::shared::clock::now();
 

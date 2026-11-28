@@ -302,6 +302,9 @@ export interface EdgeTypeMetadata {
 	is_host_edge: boolean;
 	is_physical_edge: boolean;
 	selection_scope: EdgeSelectionScope;
+	/** The entity the edge is, and the key on its data naming it (a dependency edge's
+	 *  `dependency_id`). `null` for an edge drawn between entities without being one. */
+	entity: { entity: components['schemas']['EntityDiscriminants']; key: string } | null;
 	/** What an edge of this type is described by, read from its own data. */
 	fields: components['schemas']['EntityField'][];
 }
@@ -598,6 +601,8 @@ export const dependencyTypes = createTypeMetadataHelpers<
 >('dependency_types');
 export interface EntityTypeMetadata {
 	parent_taggable_entity?: string;
+	/** The entity whose editor edits this one, for an entity with no editor of its own. */
+	edited_through?: string;
 	is_taggable?: boolean;
 	/** Carries a status of its own, so the Status tag group never applies to it. */
 	has_status?: boolean;
@@ -851,6 +856,15 @@ export function metadataName(category: TypeMetadataKeys, id: string): string {
 		($registry?.[category] as TypeMetadata[] | undefined)?.find((item) => item.id === id)?.name ||
 		id;
 	return metaName(category, id, fallback);
+}
+
+/**
+ * `id` in any type-metadata fixture as the tag the UI draws for it everywhere else: its name,
+ * colour and icon, with its description as the tooltip. Chosen at runtime as `metadataName` is.
+ */
+export function metadataTag(category: TypeMetadataKeys, id: string): TagProps & { label: string } {
+	const helpers = createTypeMetadataHelpers(category);
+	return { ...helpers.getTag(id), icon: helpers.getIconComponent(id) };
 }
 
 /** The colour of `id` in any type-metadata fixture, chosen at runtime as `metadataName` is. */

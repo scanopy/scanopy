@@ -50,6 +50,11 @@ impl SetupService {
     }
 
     async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
+        // A license plan runs its app on the org's own server, and Cloud serves it only
+        // Settings, so none of its Cloud Setup items can be worked or reported.
+        if org.base.plan.license_plan().is_some() {
+            return Ok(0);
+        }
         let mut ctx = self.gather(&org, None).await?;
         self.record_newly_done(&mut ctx, org.id, &AuthenticatedEntity::System)
             .await?;

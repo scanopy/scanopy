@@ -383,6 +383,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(merge_hosts))
         .routes(routes!(confirm_host))
         .routes(routes!(dismiss_host))
+        .routes(routes!(bulk_confirm_hosts))
+        .routes(routes!(bulk_dismiss_hosts))
         .routes(routes!(create_host_discovery))
         .merge(super::rescan::create_router())
 }
@@ -442,21 +444,17 @@ async fn settle_host(
     id: Uuid,
     confirm: bool,
 ) -> ApiResult<Json<ApiResponse<HostResponse>>> {
-    let organization_id = auth
-        .organization_id()
+    auth.organization_id()
         .ok_or_else(ApiError::organization_required)?;
-    let host = state
+    // A host on a site outside the caller's scope answers as a missing one does.
+    let site_ids = auth.site_ids();
+    state
         .services
         .host_service
         .get_by_id(&id)
         .await?
+        .filter(|host| site_ids.contains(&host.base.site_id))
         .ok_or_else(|| ApiError::entity_not_found::<Host>(id))?;
-    validate_read_access(
-        Some(host.base.site_id),
-        None,
-        &auth.site_ids(),
-        organization_id,
-    )?;
     let host_service = &state.services.host_service;
     let response = if confirm {
         host_service.confirm_host(id, auth.into_entity()).await?
@@ -464,6 +462,92 @@ async fn settle_host(
         host_service.dismiss_host(id, auth.into_entity()).await?
     };
     Ok(Json(ApiResponse::success(response)))
+}
+
+/// Bulk confirm unconfirmed hosts
+///
+/// `POST /{id}/confirm` for several hosts. Every host is checked before any is confirmed, and
+/// the request is refused if one is missing, outside the caller's sites, or already confirmed.
+#[utoipa::path(
+    post,
+    path = "/bulk-confirm",
+    tag = Host::ENTITY_NAME_PLURAL,
+    request_body(content = Vec<Uuid>, description = "IDs of the unconfirmed hosts to confirm"),
+    responses(
+        (status = 200, description = "Hosts confirmed", body = ApiResponse<Vec<HostResponse>>),
+        (status = 400, description = "A host is already confirmed; the message names it", body = ApiErrorResponse),
+        (status = 404, description = "A host was not found", body = ApiErrorResponse),
+    ),
+     security(("user_api_key" = []), ("session" = []))
+)]
+async fn bulk_confirm_hosts(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<Can<Host, Write>>,
+    ApiJson(ids): ApiJson<Vec<Uuid>>,
+) -> ApiResult<Json<ApiResponse<Vec<HostResponse>>>> {
+    bulk_settle_hosts(&state, auth, ids, true).await
+}
+
+/// Bulk dismiss unconfirmed hosts
+///
+/// `POST /{id}/dismiss` for several hosts. Every host is checked before any is dismissed, and
+/// the request is refused if one is missing, outside the caller's sites, or already confirmed.
+#[utoipa::path(
+    post,
+    path = "/bulk-dismiss",
+    tag = Host::ENTITY_NAME_PLURAL,
+    request_body(content = Vec<Uuid>, description = "IDs of the unconfirmed hosts to dismiss"),
+    responses(
+        (status = 200, description = "Hosts dismissed", body = ApiResponse<Vec<HostResponse>>),
+        (status = 400, description = "A host is already confirmed; the message names it", body = ApiErrorResponse),
+        (status = 404, description = "A host was not found", body = ApiErrorResponse),
+    ),
+     security(("user_api_key" = []), ("session" = []))
+)]
+async fn bulk_dismiss_hosts(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<Can<Host, Write>>,
+    ApiJson(ids): ApiJson<Vec<Uuid>>,
+) -> ApiResult<Json<ApiResponse<Vec<HostResponse>>>> {
+    bulk_settle_hosts(&state, auth, ids, false).await
+}
+
+/// A missing host and a host on a site outside the caller's scope return the same 404, so the
+/// response never confirms that an id exists elsewhere.
+async fn bulk_settle_hosts(
+    state: &AppState,
+    auth: Authorized<Can<Host, Write>>,
+    ids: Vec<Uuid>,
+    confirm: bool,
+) -> ApiResult<Json<ApiResponse<Vec<HostResponse>>>> {
+    if ids.is_empty() {
+        return Err(ApiError::bulk_empty());
+    }
+    auth.organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+    let site_ids = auth.site_ids();
+    let host_service = &state.services.host_service;
+    let hosts = host_service
+        .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
+        .await?;
+    for id in &ids {
+        if !hosts
+            .iter()
+            .any(|h| h.id == *id && site_ids.contains(&h.base.site_id))
+        {
+            return Err(ApiError::entity_not_found::<Host>(id));
+        }
+    }
+    let responses = if confirm {
+        host_service
+            .confirm_hosts(hosts, auth.into_entity())
+            .await?
+    } else {
+        host_service
+            .dismiss_hosts(hosts, auth.into_entity())
+            .await?
+    };
+    Ok(Json(ApiResponse::success(responses)))
 }
 
 /// List hosts
@@ -1328,12 +1412,15 @@ pub async fn bulk_delete_hosts(
     auth: Authorized<Can<Host, Delete>>,
     ApiJson(ids): ApiJson<Vec<Uuid>>,
 ) -> ApiResult<Json<ApiResponse<BulkDeleteResponse>>> {
+    // Access first, so a host outside the caller's sites is never described by its state.
+    let site_ids = auth.site_ids();
     for host in state
         .services
         .host_service
         .get_all(StorableFilter::<Host>::new_from_entity_ids(&ids))
         .await?
     {
+        validate_site_access(Some(host.base.site_id), &site_ids, "delete")?;
         host.require_confirmed()
             .map_err(|e| ApiError::bad_request(&e.to_string()))?;
     }

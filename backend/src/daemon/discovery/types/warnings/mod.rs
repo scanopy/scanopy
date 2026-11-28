@@ -798,9 +798,10 @@ pub enum DiscoveryWarning {
     UnconfirmedHostInferred(UnconfirmedHost),
     /// Link resolution ran out of its time budget, so this scan's links are incomplete.
     ///
-    /// The pass runs on the completion request, which the daemon will abandon at its own timeout —
-    /// so it is bounded, and stopping has to be *said* rather than logged. Without this the
-    /// degraded result is indistinguishable from a network that genuinely has no neighbours.
+    /// The pass runs in the background after the scan is recorded, and is bounded so one that
+    /// never ends can't hold its site's queue. Stopping has to be *said* rather than logged:
+    /// without this the degraded result is indistinguishable from a network that genuinely has
+    /// no neighbours.
     #[schema(title = "NeighbourResolutionIncomplete")]
     NeighbourResolutionIncomplete {
         /// Seconds the pass was allowed before it was stopped.

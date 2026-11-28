@@ -1,0 +1,21 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [
+    {
+      "bom-ref": "pkg:generic/example-driver@1.0.0",
+      "type": "library",
+      "name": "example-driver",
+      "version": "1.0.0",
+      "supplier": { "name": "金篆信科有限责任公司" },
+      "purl": "pkg:generic/example-driver@1.0.0"
+    },
+    {
+      "bom-ref": "pkg:npm/left-pad@1.3.0",
+      "type": "library",
+      "name": "left-pad",
+      "version": "1.3.0",
+      "purl": "pkg:npm/left-pad@1.3.0"
+    }
+  ]
+}

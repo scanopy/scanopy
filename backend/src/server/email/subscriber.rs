@@ -16,7 +16,9 @@ use crate::server::{
     billing::types::base::BillingReason,
     digest::payload::{DiscoveryDigestOperation, DiscoveryDigestOperationDiscriminants},
     email::{
-        messages::{ExtendedTrialEnd, TrialExtended},
+        messages::{
+            ExtendedTrialEnd, SelfHostedLicenseEnded, SelfHostedTrialEnding, TrialExtended,
+        },
         service::{EmailService, format_cents},
     },
     license::types::LicenseKeyType,
@@ -51,14 +53,34 @@ impl EmailService {
     /// showing two dates for the same licence. Understating is the safe
     /// direction, and both windows stay invisible.
     async fn license_key_expires(&self, organization_id: uuid::Uuid) -> Result<String, Error> {
-        Ok(self
+        Ok(self.license_state(organization_id).await?.key_expires)
+    }
+
+    /// [`Self::license_key_expires`], and whether the org runs a server on its key.
+    async fn license_state(&self, organization_id: uuid::Uuid) -> Result<LicenseState, Error> {
+        let org = self
             .organization_service
             .get_by_id(&organization_id)
-            .await?
-            .and_then(|org| org.base.license_paid_through)
-            .map(|at| at.format("%B %-d, %Y").to_string())
-            .unwrap_or_else(|| "the end of the period you paid for".to_string()))
+            .await?;
+        Ok(LicenseState {
+            key_expires: org
+                .as_ref()
+                .and_then(|org| org.base.license_paid_through)
+                .map(|at| at.format("%B %-d, %Y").to_string())
+                .unwrap_or_else(|| "the end of the period you paid for".to_string()),
+            // An online key shows a server by its check-in. An offline key never checks in, so
+            // its org counts as running one.
+            server_connected: org.is_some_and(|org| {
+                org.base.license_checkin_at.is_some()
+                    || org.base.license_key_type == Some(LicenseKeyType::Offline)
+            }),
+        })
     }
+}
+
+struct LicenseState {
+    key_expires: String,
+    server_connected: bool,
 }
 
 /// Records a billing email left unsent because the customer pays nothing, so
@@ -97,6 +119,7 @@ impl Subscriber<BillingOperation> for EmailService {
             BillingOperationDiscriminants::Paused,
             BillingOperationDiscriminants::Resumed,
             BillingOperationDiscriminants::LicenseResumed,
+            BillingOperationDiscriminants::LicenseServerMissing,
         ])
     }
 
@@ -203,16 +226,17 @@ impl Subscriber<BillingOperation> for EmailService {
                     // are on the customer's own server, so the recap would be
                     // four zeros.
                     if plan.license_plan().is_some() {
-                        let key_expires = self
-                            .license_key_expires(event.scope.organization_id)
-                            .await?;
+                        let license = self.license_state(event.scope.organization_id).await?;
                         self.send_self_hosted_trial_ending_email(
                             org_owner,
-                            plan.name(),
-                            has_payment_method,
-                            plan.billing_period(),
-                            &key_expires,
-                            can_extend,
+                            &SelfHostedTrialEnding {
+                                plan_name: plan.name(),
+                                billing_period: plan.billing_period(),
+                                has_payment: has_payment_method,
+                                key_expires: &license.key_expires,
+                                can_extend,
+                                server_connected: license.server_connected,
+                            },
                         )
                         .await?;
                     } else {
@@ -285,16 +309,17 @@ impl Subscriber<BillingOperation> for EmailService {
                     // card-less trial by deleting the subscription, so the
                     // trial-expired email is sent from this arm.
                     if plan.license_plan().is_some() {
-                        let key_expires = self
-                            .license_key_expires(event.scope.organization_id)
-                            .await?;
+                        let license = self.license_state(event.scope.organization_id).await?;
                         self.send_self_hosted_license_ended_email(
                             org_owner,
-                            plan.name(),
-                            was_trialing,
-                            license_key_type == Some(LicenseKeyType::Offline),
-                            &key_expires,
-                            defaulted,
+                            &SelfHostedLicenseEnded {
+                                plan_name: plan.name(),
+                                was_trial: was_trialing,
+                                air_gapped: license_key_type == Some(LicenseKeyType::Offline),
+                                key_expires: &license.key_expires,
+                                defaulted,
+                                server_connected: license.server_connected,
+                            },
                         )
                         .await?;
                     } else if was_trialing {
@@ -492,6 +517,17 @@ impl Subscriber<BillingOperation> for EmailService {
                         organization.base.license_key_type == Some(LicenseKeyType::Offline),
                     )
                     .await?;
+                }
+                BillingOperation::LicenseServerMissing { .. } => {
+                    let Some(organization) = self
+                        .organization_service
+                        .get_by_id(&event.scope.organization_id)
+                        .await?
+                    else {
+                        continue;
+                    };
+                    self.send_server_install_nudge_email(org_owner, organization.base.plan.name())
+                        .await?;
                 }
                 BillingOperation::CancellationInitiated {
                     plan,

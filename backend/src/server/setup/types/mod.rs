@@ -95,6 +95,30 @@ pub enum SetupItem {
         /// The integration it authenticates.
         integration: CredentialIntegration,
     },
+    /// A credential assigned to a daemon's own host, where nothing answered its integration in
+    /// the latest run. The device it is for is another machine. Replaces the run's no-answer
+    /// warnings for it there; a refusal stays a `RunWarnings` item, since a device that refused
+    /// the credential is there and the credential's values are wrong.
+    #[schema(title = "CredentialUnansweredOnDaemonHost")]
+    CredentialUnansweredOnDaemonHost {
+        /// The credential.
+        credential_id: Uuid,
+        /// The credential's name.
+        name: String,
+        /// The integration it authenticates.
+        integration: CredentialIntegration,
+        /// The daemon hosts it is assigned to where nothing answered.
+        daemon_host_ids: Vec<Uuid>,
+        /// Other hosts on those daemons' sites running the integration's service, which the fix
+        /// assigns the credential to. Empty when no scan finds the service without a credential,
+        /// or none found it.
+        host_ids: Vec<Uuid>,
+        /// The daemons' sites. The fix assigns the credential to them instead of `host_ids` when
+        /// its type applies to a whole site.
+        site_ids: Vec<Uuid>,
+        /// The run warnings this item replaces: each address with what the attempt reported.
+        warnings: Vec<DiscoveryWarning>,
+    },
     /// A site with no daemon, once the org has connected one.
     #[schema(title = "SiteWithoutDaemon")]
     SiteWithoutDaemon {
@@ -262,7 +286,10 @@ impl SetupItem {
                 Some(host_id) => entity(*host_id),
                 None => SetupItemKey::Org { item_type },
             },
-            Self::TargetlessCredential { credential_id, .. } => entity(*credential_id),
+            Self::TargetlessCredential { credential_id, .. }
+            | Self::CredentialUnansweredOnDaemonHost { credential_id, .. } => {
+                entity(*credential_id)
+            }
             Self::SiteWithoutDaemon { site_id, .. }
             | Self::UnconfirmedHosts { site_id, .. }
             | Self::UnconfirmedSubnets { site_id, .. } => entity(*site_id),
@@ -315,7 +342,8 @@ impl SetupItem {
             | Self::FailedScans { site_id, .. }
             | Self::UnconfirmedHosts { site_id, .. }
             | Self::UnconfirmedSubnets { site_id, .. } => vec![*site_id],
-            Self::UncoveredIntegration { site_ids, .. } => site_ids.clone(),
+            Self::UncoveredIntegration { site_ids, .. }
+            | Self::CredentialUnansweredOnDaemonHost { site_ids, .. } => site_ids.clone(),
             Self::TargetlessCredential { .. }
             | Self::InstallDaemon
             | Self::RunFirstScan { .. }
@@ -354,7 +382,8 @@ impl SetupItem {
             }
             Self::FailedScans { site_id, .. } => on_site(Resource::Discovery, site_id),
             Self::TargetlessCredential { .. } => entity.can(Resource::Credential, Action::Read),
-            Self::UncoveredIntegration { site_ids, .. } => {
+            Self::UncoveredIntegration { site_ids, .. }
+            | Self::CredentialUnansweredOnDaemonHost { site_ids, .. } => {
                 entity.can(Resource::Credential, Action::Read)
                     && site_ids
                         .iter()
@@ -387,6 +416,7 @@ impl SetupItemDiscriminants {
             Self::DaemonHealth
             | Self::UncoveredIntegration
             | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon
             | Self::RunWarnings
             | Self::FailedScans
@@ -415,7 +445,9 @@ impl SetupItemDiscriminants {
     pub fn issue_category(self) -> Option<IssueCategory> {
         Some(match self {
             Self::DaemonHealth | Self::SiteWithoutDaemon => IssueCategory::Daemons,
-            Self::UncoveredIntegration | Self::TargetlessCredential => IssueCategory::Credentials,
+            Self::UncoveredIntegration
+            | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost => IssueCategory::Credentials,
             Self::RunWarnings | Self::FailedScans => IssueCategory::Scans,
             Self::UnconfirmedHosts | Self::UnconfirmedSubnets => IssueCategory::Review,
             Self::InstallDaemon
@@ -451,6 +483,7 @@ impl SetupItemDiscriminants {
             Self::DaemonHealth
             | Self::UncoveredIntegration
             | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon
             | Self::RunWarnings
             | Self::FailedScans
@@ -484,6 +517,7 @@ impl SetupItemDiscriminants {
             Self::DaemonHealth
             | Self::UncoveredIntegration
             | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon
             | Self::RunWarnings
             | Self::FailedScans
@@ -533,9 +567,9 @@ impl SetupItemDiscriminants {
     fn subject(&self) -> Option<&'static dyn EntityMetadataProvider> {
         Some(match self {
             Self::DaemonHealth | Self::InstallDaemon => &EntityDiscriminants::Daemon,
-            Self::UncoveredIntegration | Self::TargetlessCredential => {
-                &EntityDiscriminants::Credential
-            }
+            Self::UncoveredIntegration
+            | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost => &EntityDiscriminants::Credential,
             Self::SiteWithoutDaemon | Self::MultiSite => &EntityDiscriminants::Site,
             Self::RunWarnings | Self::FailedScans | Self::RunFirstScan => {
                 &EntityDiscriminants::Discovery
@@ -575,6 +609,9 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             Self::DaemonHealth => "Daemon needs attention",
             Self::UncoveredIntegration => "Integration found with no credential",
             Self::TargetlessCredential => "Credential not used by any scan",
+            Self::CredentialUnansweredOnDaemonHost => {
+                "Credential assigned to the daemon's own machine"
+            }
             Self::SiteWithoutDaemon => "Site has no daemon",
             Self::RunWarnings => "Scan left data missing",
             Self::FailedScans => "Scan didn't finish",
@@ -605,6 +642,9 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             }
             Self::TargetlessCredential => {
                 "No site, host or discovery uses this credential, so no daemon receives it. Assign it a target."
+            }
+            Self::CredentialUnansweredOnDaemonHost => {
+                "Nothing on the machine the daemon runs on answered this credential, so it never reached a device there. Assign it to the host the device is on."
             }
             Self::SiteWithoutDaemon => "Nothing on this site is scanned until it has a daemon.",
             Self::RunWarnings => "The daemon's latest scan couldn't read part of your network.",

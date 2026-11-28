@@ -493,6 +493,7 @@ impl DiscoveryRunner {
             dns_sd: &None,
             certificates: &[],
             fingerprints: &[],
+            container_image: None,
         };
 
         // Every port here is one a daemon-host integration's probe answered on, and records that

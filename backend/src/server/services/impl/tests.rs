@@ -1372,7 +1372,8 @@ fn only_a_container_placeholder_is_replaced_and_anything_specific_replaces_it() 
             Some(ServiceVirtualization::Docker(DockerVirtualization {
                 container_name: None,
                 container_id: Some(container_id.to_string()),
-                compose_project: None,
+                orchestration: None,
+                image: None,
                 state: Default::default(),
             }));
         service

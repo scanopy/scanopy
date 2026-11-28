@@ -306,4 +306,15 @@ describe('navigateToEntity', () => {
 		expect(window.location.hash).toBe('discovery-scans');
 		expect(get(modalState)).toMatchObject({ name: 'discovery-editor', id: 'scan' });
 	});
+
+	// The Hosts tab finds an editor's host in its current page, or in the data the link carries.
+	it('opens an interface in its host editor, findable when the host is off the current page', () => {
+		const host = { id: 'host', name: 'switch-offsite-01' };
+		const iface = { id: 'iface', host_id: host.id };
+		navigateToEntity('Interface', iface.id, iface, { parentData: host });
+
+		const opened = get(modalState);
+		expect(opened).toMatchObject({ name: 'host-editor', id: 'host', subEntityId: 'iface' });
+		expect(resolveModalDeepLink(opened, 'host-editor', [], false, null)).toEqual(host);
+	});
 });

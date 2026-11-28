@@ -547,6 +547,22 @@
 	border: 1px solid var(--color-glass-border);
 }
 
+/* A list read row by row: every other row shaded, in place of a line between rows. The shading
+   reaches past the content on both sides rather than padding it in, so a striped row's text and
+   buttons sit in the same columns as an unstriped row's. */
+@utility striped-rows {
+	& > * {
+		border-radius: 0.375rem;
+		margin-inline: -0.5rem;
+		padding-inline: 0.5rem;
+	}
+	/* Something between rows that isn't one (a direction arrow) takes `data-stripe-skip`, and the
+	   rows around it keep alternating. */
+	& > *:nth-child(even of :not([data-stripe-skip])) {
+		background-color: color-mix(in srgb, var(--color-bg-surface-hover) 45%, transparent);
+	}
+}
+
 @layer utilities {
 	@reference "tailwindcss";
 }

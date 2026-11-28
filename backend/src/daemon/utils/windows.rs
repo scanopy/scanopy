@@ -20,17 +20,16 @@ impl DaemonUtils for WindowsDaemonUtils {
         Self {}
     }
 
+    /// Windows has no per-process descriptor limit to read or raise, so this reports the limit a
+    /// Unix daemon raises itself to, and the deep scan runs at the same concurrency on both.
+    ///
+    /// A socket is a kernel handle, and a process may hold 2^24 of them (Russinovich, "Pushing
+    /// the Limits of Windows: Handles"). The bound that applies first is the dynamic TCP port
+    /// range, 49152-65535 since Vista (16,384 ports, Microsoft KB 929851). At this limit the deep
+    /// scan holds about 38 hosts x 260 sockets = 9,880 at once, inside that range. A probe to a
+    /// closed port ends in a reset and leaves no TIME_WAIT behind to hold its port.
     fn get_fd_limit() -> Result<usize, anyhow::Error> {
-        // Windows doesn't have a direct equivalent to Unix file descriptors
-        // The _getmaxstdio() function returns the maximum number of FILE streams (default 512)
-        // However, socket handles use a different mechanism
-
-        // For sockets specifically, Windows has a per-process limit of ~65000 handles
-        // But practically, we should use a conservative value similar to Unix defaults
-
-        // Return a reasonable default that works well on Windows
-        // This is roughly equivalent to what a typical Windows system can handle
-        Ok(2048)
+        Ok(crate::daemon::utils::base::TARGET_FD_LIMIT)
     }
 
     fn get_optimal_arp_concurrency(&self) -> Result<usize, Error> {

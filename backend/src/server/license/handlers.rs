@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::server::shared::types::api::ApiJson;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum_client_ip::ClientIp;
 use governor::{Quota, RateLimiter, clock::DefaultClock, state::keyed::DashMapStateStore};
@@ -17,6 +17,10 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use super::install_artifacts::{
+    LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallMethod, ServerInstallSettings,
+    build_server_install_artifacts,
+};
 use super::instances::LicenseInstance;
 use super::instances::service::CheckIn;
 use super::mint::{LicenseIssuer, MintError};
@@ -27,9 +31,11 @@ use super::online::{
 use super::types::LicenseKeyType;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
-    Authorized, Can, License, Read, RequireVerified, Write,
+    And, Authorized, Can, IsUser, License, Read, RequireVerified, Write,
 };
 use crate::server::config::AppState;
+use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
+use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
@@ -43,6 +49,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(get_entitlement))
         .routes(routes!(get_current_license_key))
+        .routes(routes!(get_server_install_command))
+        .routes(routes!(email_server_install_command))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
         .routes(routes!(list_license_instances))
@@ -214,37 +222,30 @@ pub async fn get_entitlement(
     service
         .record_license_check_in(organization_id, now, server_version.clone())
         .await?;
+    let check_in = CheckIn {
+        organization_id,
+        instance_id: request.instance_id,
+        server_version,
+        ip: Some(ip),
+        non_production: request.non_production,
+        at: now,
+    };
     let recorded = state
         .services
         .license_instance_service
-        .record_check_in(
-            CheckIn {
-                organization_id,
-                instance_id: request.instance_id,
-                server_version,
-                ip: Some(ip),
-                non_production: request.non_production,
-                at: now,
-            },
-            organization.license_instance_limits(),
-        )
+        .record_check_in(check_in.clone(), organization.license_instance_limits())
         .await?;
     service
-        .record_license_instance_usage(organization_id, recorded.usage)
+        .record_license_instance_check_in(&check_in, recorded)
         .await?;
 
     // A server past its class's limit gets no entitlement and goes read-only.
     // The servers holding a slot keep theirs, and servers too old to say
     // which class they are are counted but never refused.
     if recorded.refused {
-        let (active, limit) = if request.non_production.unwrap_or(false) {
-            (
-                recorded.usage.non_production_active,
-                recorded.usage.non_production_limit,
-            )
-        } else {
-            (recorded.usage.active, recorded.usage.limit)
-        };
+        let (active, limit) = recorded
+            .usage
+            .for_class(request.non_production.unwrap_or(false));
         return Err(ApiError::coded(
             StatusCode::FORBIDDEN,
             ErrorCode::LicenseInstanceLimitReached {
@@ -361,8 +362,19 @@ pub async fn get_current_license_key(
     auth: Authorized<RequireVerified<Can<License, Read>>>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
-    let organization = load_licensed_organization(&state, organization_id).await?;
-    let issuer = license_issuer(&state)?;
+    let current = current_license_key(&state, &auth.entity, organization_id).await?;
+    Ok(Json(ApiResponse::success(current)))
+}
+
+/// The organization's current license key, minted from its current state. `authentication` is the
+/// user asking, whom the org's first issue is attributed to.
+async fn current_license_key(
+    state: &AppState,
+    authentication: &AuthenticatedEntity,
+    organization_id: Uuid,
+) -> Result<LicenseKeyResponse, ApiError> {
+    let organization = load_licensed_organization(state, organization_id).await?;
+    let issuer = license_issuer(state)?;
 
     let key_type = organization.base.license_key_type.unwrap_or_default();
 
@@ -388,25 +400,114 @@ pub async fn get_current_license_key(
             .revert_license_key_type_to_online(organization_id)
             .await?;
         let key = mint_key(
-            &state,
-            &auth.entity,
+            state,
+            authentication,
             issuer,
             &repaired,
             LicenseKeyType::Online,
         )
         .await?;
-        return Ok(Json(ApiResponse::success(LicenseKeyResponse {
+        return Ok(LicenseKeyResponse {
             key,
             key_type: LicenseKeyType::Online,
-        })));
+        });
     }
 
-    let key = mint_key(&state, &auth.entity, issuer, &organization, key_type).await?;
+    let key = mint_key(state, authentication, issuer, &organization, key_type).await?;
 
-    Ok(Json(ApiResponse::success(LicenseKeyResponse {
-        key,
-        key_type,
-    })))
+    Ok(LicenseKeyResponse { key, key_type })
+}
+
+/// Build self-hosted server install commands
+///
+/// One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the
+/// `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
+/// password is generated on the host when the command runs. Nothing in the query is stored.
+#[utoipa::path(
+    get,
+    path = "/install-command",
+    tags = [api_tags::INTERNAL],
+    params(ServerInstallSettings),
+    responses(
+        (status = 200, description = "Install commands", body = ApiResponse<ServerInstallArtifacts>),
+        (status = 400, description = "A setting the command can't carry", body = ApiErrorResponse),
+        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+pub async fn get_server_install_command(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<Can<License, Read>>>,
+    Query(settings): Query<ServerInstallSettings>,
+) -> ApiResult<Json<ApiResponse<ServerInstallArtifacts>>> {
+    let organization_id = auth.require_organization_id()?;
+    load_licensed_organization(&state, organization_id).await?;
+    settings.validate()?;
+    let artifacts =
+        build_server_install_artifacts(&settings, DownloadSource::for_server(&state).await);
+    Ok(Json(ApiResponse::success(artifacts)))
+}
+
+/// Request for [`email_server_install_command`].
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EmailServerInstallCommandRequest {
+    pub settings: ServerInstallSettings,
+    pub method: ServerInstallMethod,
+}
+
+/// Email server install command to the current user
+///
+/// The emailed command carries the organization's current license key in place of the
+/// placeholder. Requires a verified email, since the endpoint mails on demand. Session-only: a
+/// user API key has no address to send to.
+#[utoipa::path(
+    post,
+    path = "/email-install-command",
+    tags = [api_tags::INTERNAL],
+    request_body = EmailServerInstallCommandRequest,
+    responses(
+        (status = 200, description = "Email sent", body = EmptyApiResponse),
+        (status = 400, description = "Email service not configured, or a setting the command can't carry", body = ApiErrorResponse),
+        (status = 403, description = "User session, verified email or license plan required", body = ApiErrorResponse),
+    ),
+    security(("session" = []))
+)]
+pub async fn email_server_install_command(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<And<IsUser, Can<License, Read>>>>,
+    ApiJson(request): ApiJson<EmailServerInstallCommandRequest>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    let email = auth
+        .entity
+        .email()
+        .cloned()
+        .ok_or_else(ApiError::user_required)?;
+    let email_service = state
+        .services
+        .email_service
+        .as_ref()
+        .ok_or_else(|| ApiError::bad_request("Email service is not configured"))?;
+    let organization_id = auth.require_organization_id()?;
+    request.settings.validate()?;
+
+    let current = current_license_key(&state, &auth.entity, organization_id).await?;
+    let artifacts =
+        build_server_install_artifacts(&request.settings, DownloadSource::for_server(&state).await);
+    let command = artifacts
+        .command(request.method)
+        .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
+
+    email_service
+        .send_install_command_email(
+            email,
+            &command,
+            InstallTarget::Server {
+                method: request.method,
+            },
+        )
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
 }
 
 /// `authentication` is the owner asking, whom the org's first issue is

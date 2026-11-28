@@ -1,0 +1,2104 @@
+{
+  "meta": {
+    "rc": "ok"
+  },
+  "data": [
+    {
+      "ip": "192.168.1.241",
+      "mac": "02:00:0a:00:01:02",
+      "model": "UP1",
+      "type": "uap",
+      "version": "2.2.1.511",
+      "radio_table": [],
+      "port_table": [],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:04",
+        "type": "wireless",
+        "ap_mac": "02:00:0a:00:01:04",
+        "radio": "ng",
+        "channel": 11
+      },
+      "downlink_table": [],
+      "name": "UP1 1"
+    },
+    {
+      "ip": "192.168.1.74",
+      "mac": "02:00:0a:00:01:03",
+      "model": "UP1",
+      "type": "uap",
+      "version": "2.2.1.511",
+      "radio_table": [],
+      "port_table": [],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:04",
+        "type": "wireless",
+        "ap_mac": "02:00:0a:00:01:04",
+        "radio": "ng",
+        "channel": 11
+      },
+      "downlink_table": [],
+      "name": "UP1 2"
+    },
+    {
+      "ip": "192.168.1.174",
+      "mac": "02:00:0a:00:01:04",
+      "model": "UAP6MP",
+      "type": "uap",
+      "version": "6.0.15.13647",
+      "radio_table": [
+        {
+          "name": "wifi0",
+          "ht": 40,
+          "channel": 11,
+          "radio": "ng"
+        },
+        {
+          "name": "wifi1",
+          "ht": 160,
+          "channel": 149,
+          "radio": "na"
+        }
+      ],
+      "port_table": [],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:09",
+        "uplink_remote_port": 8,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:04",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "UAP6MP 3"
+    },
+    {
+      "ip": "192.168.1.175",
+      "mac": "02:00:0a:00:01:05",
+      "model": "UAP6MP",
+      "type": "uap",
+      "version": "6.0.15.13647",
+      "radio_table": [
+        {
+          "name": "wifi0",
+          "ht": 40,
+          "channel": 1,
+          "radio": "ng"
+        },
+        {
+          "name": "wifi1",
+          "ht": 160,
+          "channel": 36,
+          "radio": "na"
+        }
+      ],
+      "port_table": [],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:11",
+        "uplink_remote_port": 1,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:05",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "UAP6MP 4"
+    },
+    {
+      "ip": "192.168.1.234",
+      "mac": "02:00:0a:00:01:06",
+      "model": "UP1",
+      "type": "uap",
+      "version": "2.2.1.511",
+      "radio_table": [],
+      "port_table": [],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:04",
+        "type": "wireless",
+        "ap_mac": "02:00:0a:00:01:04",
+        "radio": "ng",
+        "channel": 11
+      },
+      "downlink_table": [],
+      "name": "UP1 5"
+    },
+    {
+      "ip": "192.168.1.140",
+      "mac": "02:00:0a:00:01:07",
+      "model": "UAP6MP",
+      "type": "uap",
+      "version": "6.0.15.13647",
+      "radio_table": [
+        {
+          "name": "wifi0",
+          "ht": 40,
+          "channel": 6,
+          "radio": "ng"
+        },
+        {
+          "name": "wifi1",
+          "ht": 160,
+          "channel": 100,
+          "radio": "na"
+        }
+      ],
+      "port_table": [],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:11",
+        "uplink_remote_port": 2,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:07",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "UAP6MP 6"
+    },
+    {
+      "ip": "192.168.1.79",
+      "mac": "02:00:0a:00:01:08",
+      "model": "USL8A",
+      "type": "usw",
+      "version": "6.2.14.13855",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": true,
+          "mac_table": [
+            {
+              "mac": "**REDACTED**",
+              "vlan": 1,
+              "age": 288,
+              "static": false
+            }
+          ],
+          "speed": 10000,
+          "up": true,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:59",
+              "vlan": 200,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:38",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:57",
+              "vlan": 250,
+              "age": 21,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:68",
+              "vlan": 10,
+              "age": 302,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:44",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:46",
+              "vlan": 10,
+              "age": 134,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:17",
+              "vlan": 1,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:62",
+              "vlan": 250,
+              "age": 227,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:15",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:17",
+              "vlan": 200,
+              "age": 23,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:10",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:39",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:01",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:12",
+              "vlan": 10,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:58",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:25",
+              "vlan": 10,
+              "age": 134,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:28",
+              "vlan": 250,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:48",
+              "vlan": 200,
+              "age": 302,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:07",
+              "vlan": 10,
+              "age": 101,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:02",
+              "vlan": 200,
+              "age": 121,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:20",
+              "vlan": 250,
+              "age": 44,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:42",
+              "vlan": 200,
+              "age": 65,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:03",
+              "vlan": 200,
+              "age": 241,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:05",
+              "vlan": 1,
+              "age": 211,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:23",
+              "vlan": 250,
+              "age": 44,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:63",
+              "vlan": 250,
+              "age": 211,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:07",
+              "vlan": 1,
+              "age": 211,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:21",
+              "vlan": 500,
+              "age": 101,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:69",
+              "vlan": 200,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:11",
+              "vlan": 1,
+              "age": 37,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:16",
+              "vlan": 200,
+              "age": 185,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:56",
+              "vlan": 200,
+              "age": 56,
+              "static": false
+            }
+          ],
+          "speed": 10000,
+          "up": true,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:01:19",
+              "vlan": 1,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:34",
+              "vlan": 10,
+              "age": 134,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:40",
+              "vlan": 10,
+              "age": 19,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:41",
+              "vlan": 10,
+              "age": 211,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:60",
+              "vlan": 10,
+              "age": 148,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:12",
+              "vlan": 1,
+              "age": 10,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:65",
+              "vlan": 10,
+              "age": 283,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:35",
+              "vlan": 250,
+              "age": 44,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:43",
+              "vlan": 250,
+              "age": 44,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:51",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:10",
+              "vlan": 1,
+              "age": 29,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:11",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:22",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:16",
+              "vlan": 1,
+              "age": 288,
+              "static": false
+            }
+          ],
+          "speed": 10000,
+          "up": true,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:33",
+              "vlan": 200,
+              "age": 260,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:30",
+              "vlan": 200,
+              "age": 141,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:27",
+              "vlan": 500,
+              "age": 78,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:04",
+              "vlan": 1,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:14",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:45",
+              "vlan": 200,
+              "age": 192,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:19",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:47",
+              "vlan": 200,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:29",
+              "vlan": 200,
+              "age": 302,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:49",
+              "vlan": 200,
+              "age": 108,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:32",
+              "vlan": 200,
+              "age": 178,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:24",
+              "vlan": 200,
+              "age": 35,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:02",
+              "vlan": 1,
+              "age": 12,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:09",
+              "vlan": 1,
+              "age": 31,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:03",
+              "vlan": 1,
+              "age": 11,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:21",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:37",
+              "vlan": 200,
+              "age": 72,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:54",
+              "vlan": 200,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:52",
+              "vlan": 200,
+              "age": 14,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:61",
+              "vlan": 200,
+              "age": 108,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:08",
+              "vlan": 10,
+              "age": 185,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:31",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:64",
+              "vlan": 200,
+              "age": 7,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:70",
+              "vlan": 200,
+              "age": 155,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:55",
+              "vlan": 200,
+              "age": 227,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:06",
+              "vlan": 200,
+              "age": 248,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:13",
+              "vlan": 200,
+              "age": 35,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:67",
+              "vlan": 10,
+              "age": 273,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:06",
+              "vlan": 1,
+              "age": 13,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:53",
+              "vlan": 250,
+              "age": 63,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:00",
+              "vlan": 250,
+              "age": 42,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:09",
+              "vlan": 250,
+              "age": 56,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:36",
+              "vlan": 200,
+              "age": 192,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:15",
+              "vlan": 1,
+              "age": 263,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:66",
+              "vlan": 200,
+              "age": 241,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:50",
+              "vlan": 200,
+              "age": 164,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:18",
+              "vlan": 200,
+              "age": 227,
+              "static": false
+            }
+          ],
+          "speed": 10000,
+          "up": true,
+          "name": "Port 6"
+        },
+        {
+          "port_idx": 7,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 7"
+        },
+        {
+          "port_idx": 8,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:05",
+              "vlan": 250,
+              "age": 263,
+              "static": false
+            }
+          ],
+          "speed": 10000,
+          "up": true,
+          "name": "Port 8"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:13",
+        "uplink_remote_port": 11,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:08",
+        "name": "eth0"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0a:00:01:11",
+          "port_idx": 2,
+          "speed": 10000
+        },
+        {
+          "mac": "02:00:0a:00:01:12",
+          "port_idx": 3,
+          "speed": 1000
+        },
+        {
+          "mac": "02:00:0a:00:01:10",
+          "port_idx": 4,
+          "speed": 10000
+        },
+        {
+          "mac": "02:00:0a:00:01:09",
+          "port_idx": 6,
+          "speed": 10000
+        }
+      ],
+      "name": "USL8A 7"
+    },
+    {
+      "ip": "192.168.1.201",
+      "mac": "02:00:0a:00:01:09",
+      "model": "US8P150",
+      "type": "usw",
+      "version": "6.2.14.13855",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": true,
+          "mac_table": [
+            {
+              "mac": "**REDACTED**",
+              "vlan": 1,
+              "age": 2,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:08",
+              "vlan": 1,
+              "age": 20,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "portconf_id": "5e4311a31219430261db8f03",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:30",
+              "vlan": 200,
+              "age": 22825,
+              "static": false
+            }
+          ],
+          "speed": 100,
+          "up": true,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:19",
+              "vlan": 250,
+              "age": 17905,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:09",
+              "vlan": 250,
+              "age": 17898,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 6"
+        },
+        {
+          "port_idx": 7,
+          "portconf_id": "5f400143779fe803a1c850af",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:27",
+              "vlan": 500,
+              "age": 111,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 7"
+        },
+        {
+          "port_idx": 8,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:14",
+              "vlan": 250,
+              "age": 17907,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:00",
+              "vlan": 250,
+              "age": 1587,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:31",
+              "vlan": 250,
+              "age": 17906,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:53",
+              "vlan": 250,
+              "age": 17906,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:21",
+              "vlan": 250,
+              "age": 17898,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:66",
+              "vlan": 200,
+              "age": 26531,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:36",
+              "vlan": 200,
+              "age": 41593,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:64",
+              "vlan": 200,
+              "age": 2,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:61",
+              "vlan": 200,
+              "age": 33651,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:70",
+              "vlan": 200,
+              "age": 10743,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:49",
+              "vlan": 200,
+              "age": 31251,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:55",
+              "vlan": 200,
+              "age": 14744,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:54",
+              "vlan": 200,
+              "age": 26276,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:24",
+              "vlan": 200,
+              "age": 12746,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:52",
+              "vlan": 200,
+              "age": 1257,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:29",
+              "vlan": 200,
+              "age": 33856,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:32",
+              "vlan": 200,
+              "age": 4737,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:33",
+              "vlan": 200,
+              "age": 3613,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:47",
+              "vlan": 200,
+              "age": 105973,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:50",
+              "vlan": 200,
+              "age": 1104,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:37",
+              "vlan": 200,
+              "age": 3431,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:06",
+              "vlan": 200,
+              "age": 26533,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:45",
+              "vlan": 200,
+              "age": 22259,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:18",
+              "vlan": 200,
+              "age": 15345,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:13",
+              "vlan": 200,
+              "age": 37498,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:08",
+              "vlan": 10,
+              "age": 2636,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:67",
+              "vlan": 10,
+              "age": 9361,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:03",
+              "vlan": 1,
+              "age": 5,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:02",
+              "vlan": 1,
+              "age": 5,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:06",
+              "vlan": 1,
+              "age": 7,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:04",
+              "vlan": 1,
+              "age": 37746,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 8"
+        },
+        {
+          "port_idx": 9,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 9"
+        },
+        {
+          "port_idx": 10,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 10"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:08",
+        "uplink_remote_port": 6,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:09",
+        "name": "eth0"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0a:00:01:04",
+          "port_idx": 8,
+          "speed": 1000
+        }
+      ],
+      "name": "US8P150 8"
+    },
+    {
+      "ip": "192.168.1.219",
+      "mac": "02:00:0a:00:01:10",
+      "model": "US8P150",
+      "type": "usw",
+      "version": "6.2.14.13855",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": true,
+          "mac_table": [
+            {
+              "mac": "**REDACTED**",
+              "vlan": 1,
+              "age": 22,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:08",
+              "vlan": 1,
+              "age": 1,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:11",
+              "vlan": 250,
+              "age": 17858,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:35",
+              "vlan": 250,
+              "age": 17854,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:22",
+              "vlan": 250,
+              "age": 17858,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 6"
+        },
+        {
+          "port_idx": 7,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:51",
+              "vlan": 250,
+              "age": 17858,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 7"
+        },
+        {
+          "port_idx": 8,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:43",
+              "vlan": 250,
+              "age": 17855,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 8"
+        },
+        {
+          "port_idx": 9,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 9"
+        },
+        {
+          "port_idx": 10,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 10"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:08",
+        "uplink_remote_port": 4,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:10",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "US8P150 9"
+    },
+    {
+      "ip": "192.168.1.81",
+      "mac": "02:00:0a:00:01:11",
+      "model": "US24PRO",
+      "type": "usw",
+      "version": "6.2.14.13855",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:23",
+              "vlan": 250,
+              "age": 17850,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:62",
+              "vlan": 250,
+              "age": 37344,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:16",
+              "vlan": 200,
+              "age": 5605,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:59",
+              "vlan": 200,
+              "age": 26516,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:48",
+              "vlan": 200,
+              "age": 35317,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:02",
+              "vlan": 200,
+              "age": 109,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:42",
+              "vlan": 200,
+              "age": 53,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:68",
+              "vlan": 10,
+              "age": 591,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:05",
+              "vlan": 1,
+              "age": 26159,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:57",
+              "vlan": 250,
+              "age": 913,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:63",
+              "vlan": 250,
+              "age": 38237,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:38",
+              "vlan": 250,
+              "age": 17853,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:58",
+              "vlan": 250,
+              "age": 17853,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:44",
+              "vlan": 250,
+              "age": 17853,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:10",
+              "vlan": 250,
+              "age": 17858,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:20",
+              "vlan": 250,
+              "age": 17848,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:28",
+              "vlan": 250,
+              "age": 13232,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:56",
+              "vlan": 200,
+              "age": 31746,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:03",
+              "vlan": 200,
+              "age": 33122,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:07",
+              "vlan": 10,
+              "age": 3740,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:00:12",
+              "vlan": 10,
+              "age": 22906,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:07",
+              "vlan": 1,
+              "age": 26159,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:15",
+              "vlan": 250,
+              "age": 17859,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:25",
+              "vlan": 10,
+              "age": 1029,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 6"
+        },
+        {
+          "port_idx": 7,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 7"
+        },
+        {
+          "port_idx": 8,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 8"
+        },
+        {
+          "port_idx": 9,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 9"
+        },
+        {
+          "port_idx": 10,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 10"
+        },
+        {
+          "port_idx": 11,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 11"
+        },
+        {
+          "port_idx": 12,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 12"
+        },
+        {
+          "port_idx": 13,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:01",
+              "vlan": 250,
+              "age": 17858,
+              "static": false
+            }
+          ],
+          "speed": 100,
+          "up": true,
+          "name": "Port 13"
+        },
+        {
+          "port_idx": 14,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:46",
+              "vlan": 10,
+              "age": 1029,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 14"
+        },
+        {
+          "port_idx": 15,
+          "portconf_id": "5e4311a31219430261db8f03",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 15"
+        },
+        {
+          "port_idx": 16,
+          "portconf_id": "5e4311a31219430261db8f03",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:17",
+              "vlan": 200,
+              "age": 22660,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 16"
+        },
+        {
+          "port_idx": 17,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 17"
+        },
+        {
+          "port_idx": 18,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 18"
+        },
+        {
+          "port_idx": 19,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 19"
+        },
+        {
+          "port_idx": 20,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 20"
+        },
+        {
+          "port_idx": 21,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:39",
+              "vlan": 250,
+              "age": 17853,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 21"
+        },
+        {
+          "port_idx": 22,
+          "portconf_id": "5f400143779fe803a1c850af",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:01:21",
+              "vlan": 500,
+              "age": 3717,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 22"
+        },
+        {
+          "port_idx": 23,
+          "portconf_id": "5e4311a31219430261db8f03",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 23"
+        },
+        {
+          "port_idx": 24,
+          "portconf_id": "5e4311a31219430261db8f03",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:69",
+              "vlan": 200,
+              "age": 26226,
+              "static": false
+            }
+          ],
+          "speed": 100,
+          "up": true,
+          "name": "Port 24"
+        },
+        {
+          "port_idx": 25,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": true,
+          "mac_table": [
+            {
+              "mac": "**REDACTED**",
+              "vlan": 1,
+              "age": 25,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:08",
+              "vlan": 1,
+              "age": 3,
+              "static": false
+            }
+          ],
+          "speed": 10000,
+          "up": true,
+          "name": "Port 25"
+        },
+        {
+          "port_idx": 26,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 1000,
+          "up": false,
+          "name": "Port 26"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:08",
+        "uplink_remote_port": 2,
+        "port_idx": 25,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:11",
+        "name": "eth0"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0a:00:01:05",
+          "port_idx": 1,
+          "speed": 1000
+        },
+        {
+          "mac": "02:00:0a:00:01:07",
+          "port_idx": 2,
+          "speed": 1000
+        },
+        {
+          "mac": "02:00:0a:00:01:13",
+          "port_idx": 22,
+          "speed": 1000
+        }
+      ],
+      "name": "US24PRO 10"
+    },
+    {
+      "ip": "192.168.1.82",
+      "mac": "02:00:0a:00:01:12",
+      "model": "US8P60",
+      "type": "usw",
+      "version": "6.2.14.13855",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": true,
+          "mac_table": [
+            {
+              "mac": "**REDACTED**",
+              "vlan": 1,
+              "age": 4,
+              "static": false
+            },
+            {
+              "mac": "02:00:0a:00:01:08",
+              "vlan": 1,
+              "age": 2,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:60",
+              "vlan": 10,
+              "age": 3158,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:40",
+              "vlan": 10,
+              "age": 13,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:34",
+              "vlan": 10,
+              "age": 1035,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:65",
+              "vlan": 10,
+              "age": 2997,
+              "static": false
+            }
+          ],
+          "speed": 10,
+          "up": true,
+          "name": "Port 6"
+        },
+        {
+          "port_idx": 7,
+          "portconf_id": "5e496f4ef583e6034c04f2fa",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [],
+          "speed": 0,
+          "up": false,
+          "name": "Port 7"
+        },
+        {
+          "port_idx": 8,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac_table": [
+            {
+              "mac": "02:00:0a:00:00:41",
+              "vlan": 10,
+              "age": 19524,
+              "static": false
+            }
+          ],
+          "speed": 1000,
+          "up": true,
+          "name": "Port 8"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0a:00:01:08",
+        "uplink_remote_port": 3,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0a:00:01:12",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "US8P60 11"
+    },
+    {
+      "ip": "203.0.113.22",
+      "mac": "02:00:0a:00:01:13",
+      "model": "UDMPRO",
+      "type": "udm",
+      "version": "1.11.4.3940",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:13",
+          "name": "Port 1",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 10,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": true,
+          "mac": "02:00:0a:00:01:20",
+          "mac_table": [
+            {
+              "mac": "**REDACTED**",
+              "age": 155908
+            }
+          ],
+          "name": "Port 10",
+          "speed": 10000,
+          "up": true
+        },
+        {
+          "port_idx": 11,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:22",
+          "name": "Port 11",
+          "speed": 10000,
+          "up": true
+        },
+        {
+          "port_idx": 2,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:23",
+          "name": "Port 2",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 3,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:24",
+          "name": "Port 3",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 4,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:25",
+          "name": "Port 4",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 5,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:26",
+          "name": "Port 5",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 6,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:27",
+          "name": "Port 6",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 7,
+          "portconf_id": "5e4311a31219430261db8f03",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:28",
+          "name": "Port 7",
+          "speed": 1000,
+          "up": true
+        },
+        {
+          "port_idx": 8,
+          "portconf_id": "5e430e381219430261db8ebb",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:29",
+          "name": "Port 8",
+          "speed": 1000,
+          "up": true
+        },
+        {
+          "port_idx": 9,
+          "portconf_id": "5ddfb6e02664520220877d0d",
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0a:00:01:21",
+          "name": "Port 9",
+          "speed": 1000,
+          "up": true
+        }
+      ],
+      "uplink": {
+        "name": "eth9",
+        "port_idx": 10,
+        "type": "wire"
+      },
+      "wan1": {
+        "type": "ethernet",
+        "mac": "02:00:0a:00:01:20",
+        "up": true,
+        "ifname": "eth9",
+        "ip": "203.0.113.22"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0a:00:01:11",
+          "port_idx": 11,
+          "speed": 10000
+        }
+      ],
+      "lan_ip": "192.168.1.1",
+      "name": "UDMPRO 12"
+    }
+  ]
+}

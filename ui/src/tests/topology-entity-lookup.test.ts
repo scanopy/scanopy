@@ -10,6 +10,9 @@ import {
 import { getNodeSelectionIds, resolveTagTarget } from '#lib/features/topology/resolvers.ts';
 import type { RenderableTopology, TopologyNode } from '#lib/features/topology/types/base.ts';
 import type { Site } from '#lib/features/sites/types.ts';
+import type { components } from '#lib/api/schema';
+
+type EntityDiscriminants = components['schemas']['EntityDiscriminants'];
 
 /**
  * Cards whose node ids are not their entities' ids, so every lookup has to go through `entity_id`:
@@ -195,35 +198,53 @@ describe('the hosts and services a selected card stands for', () => {
 });
 
 describe('search resolves matches through entity ids', () => {
-	it('a host search matches the host’s card and the service cards on it', () => {
-		updateSearchFilter(buildTopology(), 'guest-vm', 'Workloads');
+	/** The server's answer: these entity ids matched. */
+	const matched = (groups: Record<string, string[]>) => ({
+		groups: Object.entries(groups).map(([entity_type, ids]) => ({
+			entity_type: entity_type as EntityDiscriminants,
+			ids
+		}))
+	});
+
+	it('a matched host selects the host’s card and the service cards on it', () => {
+		updateSearchFilter(buildTopology(), 'guest-vm', 'Workloads', matched({ Host: ['vm-host'] }));
 		const matches = get(searchMatchNodeIds);
 		expect(matches).toContain('n-guest');
 		expect(matches).toContain('n-svc-guest');
 		expect(matches).not.toContain('n-svc-vm');
 	});
 
-	it('an address search matches the IP card, and a subnet search the subnet box', () => {
-		updateSearchFilter(buildTopology(), '10.0.0.5', 'L3Logical');
+	it('a matched address selects the IP card, and a matched subnet the subnet box', () => {
+		updateSearchFilter(
+			buildTopology(),
+			'10.0.0.5',
+			'L3Logical',
+			matched({ IPAddress: ['ip-pve'] })
+		);
 		expect(get(searchMatchNodeIds)).toContain('n-ip');
-		updateSearchFilter(buildTopology(), '10.0.0.0/24', 'L3Logical');
+		updateSearchFilter(buildTopology(), '10.0.0.0/24', 'L3Logical', matched({ Subnet: ['s1'] }));
 		expect(get(searchMatchNodeIds)).toContain('c-subnet');
 	});
 
-	it('in L2 an address matches the switch port it is reached through, and no other port', () => {
-		updateSearchFilter(buildTopology(), '10.0.9.7', 'L2Physical');
+	it('in L2 a matched address selects the switch port it is reached through, and no other port', () => {
+		updateSearchFilter(
+			buildTopology(),
+			'10.0.9.7',
+			'L2Physical',
+			matched({ IPAddress: ['ip-plc'] })
+		);
 		const matches = get(searchMatchNodeIds);
 		expect(matches).toContain('n-port-8');
 		expect(matches).not.toContain('n-port');
 	});
 
-	it('a port is found by the description it is labelled with', () => {
-		updateSearchFilter(buildTopology(), '1/0/8', 'L2Physical');
+	it('a matched interface selects its port card', () => {
+		updateSearchFilter(buildTopology(), '1/0/8', 'L2Physical', matched({ Interface: ['if-2'] }));
 		expect(get(searchMatchNodeIds)).toContain('n-port-8');
 	});
 
-	it('a subcontainer is found by the header drawn on it', () => {
-		updateSearchFilter(buildTopology(), 'shop floor', 'L2Physical');
+	it('a subcontainer is found by the header drawn on it, with no entity matched', () => {
+		updateSearchFilter(buildTopology(), 'shop floor', 'L2Physical', undefined);
 		expect(get(searchMatchNodeIds)).toContain('c-vlan');
 	});
 });

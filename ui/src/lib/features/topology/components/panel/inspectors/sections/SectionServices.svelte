@@ -7,12 +7,14 @@
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import type { ElementRenderContext } from '#lib/features/topology/resolvers.ts';
 	import type { Service } from '#lib/features/services/types/base.ts';
-	import { inspector_servicesOnIPAddress, common_containers } from '#lib/paraglide/messages.js';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
+	import { inspector_servicesBoundTo, common_containers } from '#lib/paraglide/messages.js';
 	import { serviceDefinitions } from '#lib/shared/stores/metadata.ts';
 	import { inspectorServiceSections } from '#lib/features/topology/element-render-data.ts';
 	import { hiddenEntityIds } from '#lib/features/topology/interactions.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
 
 	let {
 		node,
@@ -25,8 +27,6 @@
 		editState: TopologyEditState;
 		elementContext?: ElementRenderContext;
 	} = $props();
-
-	let isReadonly = $derived(editState.isReadonly);
 
 	// An IP-address element lists the services bound to that address; a Host element lists every
 	// service on the host, then one subsection per manager box its card draws.
@@ -49,23 +49,19 @@
 			)
 	);
 
-	let serviceContext = $derived({
-		ipAddressId: elementContext?.ipAddressId ?? null,
-		ports: topology.ports,
-		showEntityTagPicker: true,
-		tagPickerDisabled: !editState.isEditable,
-		entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
-		compact: true
-	});
-
-	function hostContext(services: Service[]) {
+	function serviceContext(service: Service) {
 		return {
+			...entityRowContext(editState, topology, rowEntity('Service', service, topology)),
+			ipAddressId: elementContext?.ipAddressId ?? null,
+			ports: topology.ports
+		};
+	}
+
+	function hostContext(host: Host, services: Service[]) {
+		return {
+			...entityRowContext(editState, topology, rowEntity('Host', host, topology)),
 			// The first service supplies the icon, as on every other topology host card.
-			services,
-			showEntityTagPicker: !isReadonly,
-			tagPickerDisabled: !editState.isEditable,
-			entityTags: isReadonly ? (topology.entity_tags ?? []) : undefined,
-			compact: true
+			services
 		};
 	}
 </script>
@@ -74,16 +70,18 @@
 	<InspectorSection
 		id="Services"
 		section="Services"
-		title={isIPAddressElement ? inspector_servicesOnIPAddress() : undefined}
+		title={isIPAddressElement
+			? inspector_servicesBoundTo({ address: elementContext?.ipAddress?.ip_address ?? '' })
+			: undefined}
 		count={total}
 	>
 		<div class="space-y-3">
 			{#if sections.own.length > 0}
-				<div class="space-y-1">
+				<div class="striped-rows">
 					{#each sections.own as service (service.id)}
-						<div class="card-static card">
+						<div class="py-1.5">
 							<EntityDisplayWrapper
-								context={serviceContext}
+								context={serviceContext(service)}
 								item={service}
 								displayComponent={ServiceDisplay}
 							/>
@@ -91,6 +89,7 @@
 					{/each}
 				</div>
 			{/if}
+			<!-- stripe-exempt: one subsection per group, each striped inside -->
 			{#each sections.groups as group (group.groupId)}
 				{@const definition = group.header?.service_definition ?? null}
 				<InspectorSubsection
@@ -100,37 +99,42 @@
 					description={definition ? serviceDefinitions.getDescription(definition) : null}
 					count={group.services.length + group.hosts.length}
 				>
-					{#each group.services as service (service.id)}
-						<div class="card-static card">
-							<EntityDisplayWrapper
-								context={serviceContext}
-								item={service}
-								displayComponent={ServiceDisplay}
-							/>
-						</div>
-					{/each}
-					{#each group.hosts as member (member.host.id)}
-						<div class="card-static card">
-							<EntityDisplayWrapper
-								context={hostContext(member.services)}
-								item={member.host}
-								displayComponent={HostDisplay}
-							/>
-						</div>
-						{#if member.services.length > 0}
-							<div class="ml-4 space-y-1">
-								{#each member.services as service (service.id)}
-									<div class="card-static card">
-										<EntityDisplayWrapper
-											context={serviceContext}
-											item={service}
-											displayComponent={ServiceDisplay}
-										/>
-									</div>
-								{/each}
+					<div class="striped-rows">
+						{#each group.services as service (service.id)}
+							<div class="py-1.5">
+								<EntityDisplayWrapper
+									context={serviceContext(service)}
+									item={service}
+									displayComponent={ServiceDisplay}
+								/>
 							</div>
-						{/if}
-					{/each}
+						{/each}
+					</div>
+					<!-- One row per host, its own services listed under it, inside the row. -->
+					<div class="striped-rows">
+						{#each group.hosts as member (member.host.id)}
+							<div class="py-1.5">
+								<EntityDisplayWrapper
+									context={hostContext(member.host, member.services)}
+									item={member.host}
+									displayComponent={HostDisplay}
+								/>
+								{#if member.services.length > 0}
+									<div class="striped-rows mt-1 pl-4">
+										{#each member.services as service (service.id)}
+											<div class="py-1.5">
+												<EntityDisplayWrapper
+													context={serviceContext(service)}
+													item={service}
+													displayComponent={ServiceDisplay}
+												/>
+											</div>
+										{/each}
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
 				</InspectorSubsection>
 			{/each}
 		</div>

@@ -106,7 +106,7 @@ impl NetworkScan {
         };
 
         Ok(ResolvedScanTargets {
-            subnets,
+            subnets: without_whole_address_space(subnets),
             target_ips: None,
             site_subnets,
         })
@@ -328,6 +328,17 @@ pub(crate) fn resolve_rescan_subnets(
     resolution
 }
 
+/// `subnets` without any that spans the whole address space. A `0.0.0.0/0` is the site's Internet
+/// or Remote catch-all, or a bogus prefix an adapter reported, and never a range to sweep: the ARP
+/// cutoff only truncates a subnet larger than it, so a `/0` was swept from `0.0.0.0` on every run,
+/// and the enumeration that follows has no cap at all.
+pub(crate) fn without_whole_address_space(subnets: Vec<Subnet>) -> Vec<Subnet> {
+    subnets
+        .into_iter()
+        .filter(|s| !s.is_organizational_subnet())
+        .collect()
+}
+
 /// The most specific of `cidrs` that contains `ip`.
 ///
 /// Longest prefix wins, matching the server's dangling-subnet repair
@@ -408,6 +419,21 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    /// A stored `0.0.0.0/0` that still reaches the scan, from a daemon's interfaced list or a
+    /// target picked by hand, is left out; a real large subnet stays.
+    #[test]
+    fn a_whole_address_space_subnet_is_not_scanned() {
+        let kept: Vec<String> = without_whole_address_space(vec![
+            subnet("0.0.0.0/0"),
+            subnet("10.0.0.0/8"),
+            subnet("192.168.1.0/24"),
+        ])
+        .iter()
+        .map(|s| s.base.cidr.to_string())
+        .collect();
+        assert_eq!(kept, vec!["10.0.0.0/8", "192.168.1.0/24"]);
     }
 
     fn targets(ips: &[&str]) -> HashSet<IpAddr> {

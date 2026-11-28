@@ -1,21 +1,24 @@
 <script lang="ts">
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
-	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
-	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
-		common_source,
-		common_target,
+		common_link,
+		common_protocol,
 		topology_neighborLinkPortsUnknown
 	} from '#lib/paraglide/messages.js';
-	import { discoveryProtocols, entities } from '#lib/shared/stores/metadata.ts';
+	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
+	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
+	import FieldRows from '../shared/FieldRows.svelte';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
+	import { inspectorEditState } from '../shared/inspector-scope';
 	import type { Edge } from '@xyflow/svelte';
 
+	/* eslint-disable @typescript-eslint/no-unused-vars -- component contract props */
 	let {
 		edge,
 		sourceHostId,
@@ -33,6 +36,7 @@
 		/** What the edge stands for, in place of the protocol's own description. */
 		description?: string;
 	} = $props();
+	/* eslint-enable @typescript-eslint/no-unused-vars */
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
@@ -43,90 +47,47 @@
 					RenderableTopology | undefined)
 	);
 
-	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
-	let resolvedTargetHostId = $derived(
-		targetHostId ?? topology?.interfaces.find((i) => i.id === targetInterfaceId)?.host_id
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
+
+	let edgeType = $derived((edge?.data as TopologyEdge | undefined)?.edge_type ?? 'NeighborLink');
+	// A forwarding-table link says what that evidence is; an LLDP/CDP one that the ports are unknown.
+	let linkDescription = $derived(
+		description ??
+			(protocol === 'ForwardingTable' || protocol === 'Manual'
+				? discoveryProtocols.getDescription(protocol)
+				: topology_neighborLinkPortsUnknown())
 	);
-	let targetHost = $derived(topology?.hosts.find((h) => h.id === resolvedTargetHostId));
 </script>
 
 <div class="space-y-4">
 	{#if protocol}
-		<div class="flex items-center gap-2">
-			<Tag {...discoveryProtocols.getTag(protocol)} />
-		</div>
-	{/if}
-
-	<!-- A forwarding-table link says what that evidence is; an LLDP/CDP one that the ports are
-	     unknown. -->
-	<p class="text-sm text-tertiary">
-		{description ??
-			(protocol === 'ForwardingTable' || protocol === 'Manual'
-				? discoveryProtocols.getDescription(protocol)
-				: topology_neighborLinkPortsUnknown())}
-	</p>
-
-	{#if sourceHost}
 		<InspectorSection
-			id="edge:NeighborLink:source"
-			title={common_source()}
-			icon={hostIcon(sourceHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
+			id="edge:NeighborLink:link"
+			title={common_link()}
+			icon={edgeTypes.getIconComponent(edgeType)}
+			iconClass={edgeTypes.getColorHelper(edgeType).icon}
+			description={linkDescription || null}
 		>
-			<div class="space-y-2">
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={{
-							services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
-							compact: true,
-							hideTags: ['guest']
-						}}
-						item={sourceHost}
-						displayComponent={HostDisplay}
-					/>
-				</div>
-				{#if edge && topology}
-					<HostLinkTrace
-						{edge}
-						hostId={sourceHost.id}
-						{topology}
-						sectionId="edge:NeighborLink:source:links"
-					/>
-				{/if}
-			</div>
+			<FieldRows>
+				<InfoRow label={common_protocol()}>
+					<Tag {...discoveryProtocols.getTag(protocol)} />
+				</InfoRow>
+			</FieldRows>
 		</InspectorSection>
 	{/if}
 
-	{#if targetHost}
-		<InspectorSection
-			id="edge:NeighborLink:target"
-			title={common_target()}
-			icon={hostIcon(targetHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<div class="space-y-2">
-				<div class="card-static card">
-					<EntityDisplayWrapper
-						context={{
-							services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
-							compact: true,
-							hideTags: ['guest']
-						}}
-						item={targetHost}
-						displayComponent={HostDisplay}
-					/>
-				</div>
-				{#if edge && topology}
-					<HostLinkTrace
-						{edge}
-						hostId={targetHost.id}
-						{topology}
-						sectionId="edge:NeighborLink:target:links"
-					/>
-				{/if}
-			</div>
-		</InspectorSection>
+	{#if edge && topology}
+		<!-- Each end as a selected device is drawn, read-only, then its other links. -->
+		<EdgeEnds {edge} {topology} {editState}>
+			{#snippet end(e)}
+				<HostLinkTrace
+					{edge}
+					hostId={(e.owner ?? e).entity.id}
+					{topology}
+					sectionId={`edge:end:${e.side}:links`}
+				/>
+			{/snippet}
+		</EdgeEnds>
 	{/if}
 </div>

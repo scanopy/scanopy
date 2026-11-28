@@ -104,6 +104,22 @@ const DECISIONS: Record<string, TabDecisions> = {
 			name: { sort: true, group: 'Unique per host', filter: { param: 'ids' } },
 			hostname: serverIdentity('Near-unique per host'),
 			virtualized_by: server('virtualization_service_ids'),
+			// A macvlan/ipvlan container's facts, read from its container metadata; the hosts list
+			// orders and filters on none of them, and Runs on groups and filters containers.
+			container_name: none('Unique per container; Runs on groups and filters containers'),
+			container_id: none('Identifier, unique per container; Runs on groups and filters containers'),
+			compose_project: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
+			swarm_stack: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
+			container_image: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
+			guest_state: none(
+				'Read from the container metadata, which the hosts list does not order or filter on'
+			),
 			interface_ip: serverIdentity('Unique per host'),
 			mac_address: serverIdentity('Unique per host'),
 			site_id: server('site_ids'),
@@ -162,6 +178,12 @@ const DECISIONS: Record<string, TabDecisions> = {
 				'Identifier, unique per container; Containerized by groups and filters containers'
 			),
 			compose_project: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
+			swarm_stack: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
+			container_image: none(
 				'Read from the container metadata, which the server does not order or filter on'
 			),
 			position: { sort: true, group: 'Per-host ordinal', filter: 'Per-host ordinal' },

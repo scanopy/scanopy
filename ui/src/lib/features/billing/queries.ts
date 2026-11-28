@@ -250,6 +250,52 @@ export function useCurrentLicenseKeyQuery(enabled: () => boolean = () => true) {
 	}));
 }
 
+export type ServerInstallSettings = components['schemas']['ServerInstallSettings'];
+export type ServerInstallMethod = components['schemas']['ServerInstallMethod'];
+
+/**
+ * Query hook for the server install command built from `settings`, one per method, with the
+ * `<LICENSE_KEY>` placeholder the caller fills from {@link useCurrentLicenseKeyQuery}.
+ */
+export function useServerInstallCommandQuery(
+	settings: () => ServerInstallSettings | null,
+	enabled: () => boolean = () => true
+) {
+	return createQuery(() => ({
+		queryKey: queryKeys.licenses.installCommand(settings()),
+		enabled: enabled() && settings() != null,
+		queryFn: async () => {
+			const s = settings()!;
+			// Query params take a value or nothing, not null.
+			return unwrapData(
+				await apiClient.GET('/api/v1/licenses/install-command', {
+					params: {
+						query: {
+							public_url: s.public_url,
+							use_secure_session_cookies: s.use_secure_session_cookies,
+							smtp_relay: s.smtp_relay ?? undefined,
+							smtp_port: s.smtp_port ?? undefined,
+							smtp_username: s.smtp_username ?? undefined,
+							smtp_email: s.smtp_email ?? undefined
+						}
+					}
+				})
+			);
+		}
+	}));
+}
+
+/** Mutation hook that emails the current user the install command, with the org's key in it. */
+export function useEmailServerInstallCommandMutation() {
+	return createMutation(() => ({
+		mutationFn: async (request: components['schemas']['EmailServerInstallCommandRequest']) => {
+			requireSuccess(
+				await apiClient.POST('/api/v1/licenses/email-install-command', { body: request })
+			);
+		}
+	}));
+}
+
 /**
  * Mutation hook that sets which key type this org uses. A different type retires
  * the previous key and mints the new one; the same type returns the current key.

@@ -28,6 +28,10 @@ pub const ADD_PAYMENT_METHOD: &str = "{base_url}/?modal=payment-method&{utm}";
 /// Settings → License: the license key of an org on a self-hosted plan.
 pub const SETTINGS_LICENSE: &str = "{base_url}/?modal=settings&tab=license&{utm}";
 
+/// The server setup dialog of an org on a self-hosted plan: the install command with its key, and
+/// a wait for the first check-in.
+pub const SERVER_SETUP: &str = "{base_url}/?modal=server-setup&{utm}";
+
 /// Settings → Email: per-category email preferences.
 pub const SETTINGS_EMAIL: &str = "{base_url}/?modal=settings&tab=email&{utm}";
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ownerOf } from '#lib/features/topology/resolvers.ts';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import { isApplicationTag, tagIcon, tagTooltip } from '#lib/features/tags/groups.ts';
 	import { get } from 'svelte/store';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -54,6 +56,7 @@
 	import DependencyTargetCard from './shared/DependencyTargetCard.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
+	import TextArea from '#lib/shared/components/forms/input/TextArea.svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
 	import { required, max } from '#lib/shared/components/forms/validators.ts';
@@ -68,6 +71,7 @@
 		topology_multiSelectReadOnlyHint,
 		common_clearSelection,
 		common_dependency,
+		common_description,
 		common_entityName,
 		common_hub,
 		common_spokes,
@@ -266,7 +270,7 @@
 				}
 			}
 			// Check for inherited app tag from host
-			const host = topology!.hosts.find((h) => h.id === service.host_id);
+			const host = ownerOf('Service', service, topology!)?.entity as Host | undefined;
 			if (host) {
 				for (const tagId of host.tags) {
 					if (appTagSet.has(tagId)) {
@@ -522,6 +526,7 @@
 	type MemberMode = 'Services' | 'Bindings';
 	interface DepFormValues {
 		name: string;
+		description: string;
 		dependency_type: DependencyType;
 		memberMode: MemberMode;
 		picks: Record<string, string>;
@@ -552,6 +557,7 @@
 			}
 			return {
 				name: editingDependency.name,
+				description: editingDependency.description ?? '',
 				dependency_type: editingDependency.dependency_type,
 				memberMode: editingDependency.members.type,
 				picks: {},
@@ -560,6 +566,7 @@
 		}
 		return {
 			name: '',
+			description: '',
 			dependency_type: DEFAULT_DEP_TYPE,
 			memberMode: 'Services',
 			picks: {},
@@ -595,6 +602,7 @@
 				const updated: Dependency = {
 					...editingDependency,
 					name: v.name.trim(),
+					description: v.description.trim() || null,
 					dependency_type: v.dependency_type,
 					color: dependencyColor,
 					edge_style: dependencyEdgeStyle,
@@ -606,6 +614,7 @@
 			} else {
 				const newDependency = createEmptyDependencyFormData(topology.site_id);
 				newDependency.name = v.name.trim();
+				newDependency.description = v.description.trim() || null;
 				newDependency.dependency_type = v.dependency_type;
 				newDependency.color = dependencyColor;
 				newDependency.edge_style = dependencyEdgeStyle;
@@ -622,6 +631,7 @@
 	// Mirror it into a $state via form.store.subscribe (pattern from CreateDaemonModal).
 	let formValues = $state<DepFormValues>({
 		name: '',
+		description: '',
 		dependency_type: DEFAULT_DEP_TYPE,
 		memberMode: 'Services',
 		picks: {},
@@ -632,6 +642,7 @@
 			const v = form.state.values as DepFormValues;
 			formValues = {
 				name: v.name ?? '',
+				description: v.description ?? '',
 				dependency_type: v.dependency_type ?? DEFAULT_DEP_TYPE,
 				memberMode: v.memberMode ?? 'Services',
 				picks: { ...(v.picks ?? {}) },
@@ -884,6 +895,7 @@
 	{#if editState.isEditable}
 		{#if !isTutorial}
 			<!-- Tags sections — one per resolved taggable entity type in the selection -->
+			<!-- stripe-exempt: one tag section per entity type -->
 			{#each tagGroups as group (group.entityType)}
 				{@const nonAppCommon = group.commonTags.filter((id) => !appTagSet.has(id))}
 				<div class="space-y-2">
@@ -912,6 +924,7 @@
 					onclick={() => createGroupingRuleFromTags(recentlyAddedTagIds)}
 				>
 					<span>{inspector_createGroupingRuleFromTag()}</span>
+					<!-- stripe-exempt: inline tags in a button -->
 					{#each recentlyAddedTags as tag (tag?.id)}
 						{#if tag}
 							<Tag
@@ -1034,6 +1047,15 @@
 					{/snippet}
 				</form.Field>
 
+				<form.Field
+					name="description"
+					validators={{ onBlur: ({ value }: { value: string }) => max(500)(value) }}
+				>
+					{#snippet children(field)}
+						<TextArea label={common_description()} id="dependency-description" {field} />
+					{/snippet}
+				</form.Field>
+
 				<!-- Edge style & color — collapsed by default; matches how EdgeStyleForm
 				     renders on a selected dep edge. -->
 				<div class="card-static card p-2">
@@ -1075,6 +1097,7 @@
 				{#if topology && depTargets.length > 0}
 					{@const depType = formValues.dependency_type}
 					<div class="space-y-2">
+						<!-- stripe-exempt: form cards joined by direction arrows -->
 						{#each depTargets as target, targetIdx (target.elementId)}
 							{@const flatIndex = depTargets
 								.slice(0, targetIdx)

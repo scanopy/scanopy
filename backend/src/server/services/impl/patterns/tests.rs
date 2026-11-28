@@ -134,6 +134,7 @@ impl TestContext {
             dns_sd: &self.dns_sd,
             certificates: &self.certificates,
             fingerprints: &self.fingerprints,
+            container_image: None,
         }
     }
 }
@@ -153,7 +154,8 @@ fn test_container_virtualization_matches_docker_and_podman() {
         state: Default::default(),
         container_name: Some("scanopy-test-web".to_string()),
         container_id: Some("73413cba1d1c".to_string()),
-        compose_project: None,
+        orchestration: None,
+        image: None,
     }));
     let baseline = ctx.create_baseline_params(&ports);
     let params = ctx.create_params_with_ports(&baseline, &ports);
@@ -181,7 +183,8 @@ fn test_container_virtualization_matches_docker_and_podman() {
             state: Default::default(),
             container_name: Some("nginx".to_string()),
             container_id: Some("abc123".to_string()),
-            compose_project: None,
+            orchestration: None,
+            image: None,
         },
     ));
     let dbaseline = dctx.create_baseline_params(&ports);
@@ -372,6 +375,7 @@ fn definition_matches_in(
         dns_sd: &None,
         certificates: &[],
         fingerprints: &[],
+        container_image: None,
     };
     let params = DiscoverySessionServiceMatchParams {
         host_id: &ctx.host_id,
@@ -653,6 +657,7 @@ fn test_jenkins_https_header_detection() {
         dns_sd: &None,
         certificates: &[],
         fingerprints: &[],
+        container_image: None,
     };
     let params = DiscoverySessionServiceMatchParams {
         host_id: &ctx.host_id,

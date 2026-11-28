@@ -48,26 +48,27 @@
 
 {#if links.length > 0}
 	<InspectorSubsection id={sectionId} title={topology_otherLinks()} count={links.length}>
-		<ul class="space-y-0.5">
+		<ul class="striped-rows">
 			{#each links as link (link.edge.id)}
 				{@const farHost = hostById.get(link.farHostId)}
 				{@const localPort = portName(link.localInterfaceId)}
 				{@const farPort = portName(link.farInterfaceId)}
 				<li>
+					<!-- The far host in full, then the ports the link joins. -->
 					<button
 						type="button"
-						class="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left text-sm hover:bg-[var(--color-bg-surface-hover)]"
+						class="group flex w-full min-w-0 cursor-pointer flex-col py-1 text-left"
 						onclick={() => follow(link)}
 					>
-						{#if localPort}
-							<span class="shrink-0 text-tertiary">{localPort}</span>
-						{/if}
-						<ArrowRight class="h-3 w-3 shrink-0 text-tertiary" />
-						<span class="truncate text-secondary">
+						<span class="text-sm wrap-anywhere text-secondary group-hover:text-primary">
 							{farHost ? hostDisplayName(farHost) : link.farHostId}
 						</span>
-						{#if farPort}
-							<span class="shrink-0 text-tertiary">{farPort}</span>
+						{#if localPort || farPort}
+							<span class="flex min-w-0 items-center gap-1 text-xs text-tertiary">
+								{#if localPort}<span class="truncate">{localPort}</span>{/if}
+								<ArrowRight class="h-3 w-3 shrink-0" />
+								{#if farPort}<span class="truncate">{farPort}</span>{/if}
+							</span>
 						{/if}
 					</button>
 				</li>

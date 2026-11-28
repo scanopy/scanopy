@@ -1,5 +1,7 @@
 //! Column qualification, pagination, joins, and the core entity/column/timestamp/tag filter builders.
+use super::search::{self, RowScope};
 use super::*;
+use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::entities::EntitySourceDiscriminants;
 use crate::server::shared::types::metadata::HasId;
 use strum::IntoEnumIterator;
@@ -301,18 +303,31 @@ impl<T: Storable> StorableFilter<T> {
         self
     }
 
-    /// Case-insensitive free-text search across `T::search_predicates()`.
+    /// Case-insensitive free-text search of live rows across `T`'s searchable fields. See
+    /// [`text_search_in`](Self::text_search_in).
+    pub fn text_search(self, query: &str) -> Self
+    where
+        T: Entity,
+    {
+        self.text_search_in(query, RowScope::Live)
+    }
+
+    /// Case-insensitive free-text search across `T`'s searchable fields (`search::fragments`),
+    /// reading related rows in `scope`.
     ///
-    /// The entity's fragments are OR'd together and each `{}` is replaced with
-    /// the one bound `%pattern%` parameter, so a multi-column search costs a
-    /// single bind. LIKE wildcards typed by the user are escaped: searching
-    /// `100%` looks for that literal string rather than matching every row.
+    /// The fragments are OR'd together and each placeholder is replaced with the one bound
+    /// `%pattern%` parameter, so a multi-field search costs a single bind. LIKE wildcards typed
+    /// by the user are escaped: searching `100%` looks for that literal string rather than
+    /// matching every row.
     ///
-    /// Matches nothing when the query is blank or the entity declares no
-    /// predicates. Falling through to "no condition" would answer an
-    /// unsupported search with the entire table, which reads as success.
-    pub fn text_search(mut self, query: &str) -> Self {
-        let predicates = T::search_predicates();
+    /// Matches nothing when the query is blank or the entity has no searchable field. Falling
+    /// through to "no condition" would answer an unsupported search with the entire table, which
+    /// reads as success.
+    pub fn text_search_in(mut self, query: &str, scope: RowScope) -> Self
+    where
+        T: Entity,
+    {
+        let predicates = search::fragments(T::ENTITY_TYPE, scope);
         let trimmed = query.trim();
 
         if predicates.is_empty() || trimmed.is_empty() {
@@ -321,7 +336,10 @@ impl<T: Storable> StorableFilter<T> {
         }
 
         let param = format!("${}", self.values.len() + 1);
-        let clauses: Vec<String> = predicates.iter().map(|p| p.replace("{}", &param)).collect();
+        let clauses: Vec<String> = predicates
+            .iter()
+            .map(|p| p.replace(search::PATTERN, &param))
+            .collect();
 
         self.conditions.push(format!("({})", clauses.join(" OR ")));
         self.values
@@ -564,6 +582,16 @@ impl<T: Storable> StorableFilter<T> {
     /// `timestamp`. Never-checked-in rows (NULL) don't match.
     pub fn license_checkin_before(mut self, timestamp: DateTime<Utc>) -> Self {
         let col = self.qualify_column("license_checkin_at");
+        self.conditions
+            .push(format!("{} < ${}", col, self.values.len() + 1));
+        self.values.push(SqlValue::Timestamp(timestamp));
+        self
+    }
+
+    /// Organizations whose current online license key was issued before
+    /// `timestamp`. Rows with no key issued (NULL) don't match.
+    pub fn license_key_issued_before(mut self, timestamp: DateTime<Utc>) -> Self {
+        let col = self.qualify_column("license_key_issued_at");
         self.conditions
             .push(format!("{} < ${}", col, self.values.len() + 1));
         self.values.push(SqlValue::Timestamp(timestamp));

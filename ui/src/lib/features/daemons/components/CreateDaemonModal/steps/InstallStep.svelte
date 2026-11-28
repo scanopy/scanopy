@@ -12,8 +12,7 @@
 	import type { DaemonMode } from '../../../types/base';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
-	import AnimatedProgressBar from '#lib/shared/components/data/AnimatedProgressBar.svelte';
-	import ProgressTrack from '#lib/shared/components/data/ProgressTrack.svelte';
+	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import OsSelector from '../../OsSelector.svelte';
 	import {
 		Download,
@@ -232,48 +231,23 @@
 
 	// Show waiting UI when connection status is not idle
 	let showWaitingUI = $derived(connectionStatus !== 'idle');
-
-	// Progress bar for waiting state (0-100 over 60 seconds)
-	const WAIT_DURATION_MS = 45_000;
-	let waitingProgress = $state(0);
-	let waitingStartTime = $state<number | null>(null);
-	$effect(() => {
-		// DaemonPoll: start progress on waiting. ServerPoll: start after health check passes.
-		const shouldProgress = connectionStatus === 'waiting' && (!isServerPoll || serverPollReachable);
-		if (shouldProgress) {
-			waitingStartTime = Date.now();
-			waitingProgress = 0;
-			const interval = setInterval(() => {
-				const elapsed = Date.now() - (waitingStartTime ?? Date.now());
-				waitingProgress = Math.min(100, (elapsed / WAIT_DURATION_MS) * 100);
-				if (waitingProgress >= 100) {
-					clearInterval(interval);
-					onProgressComplete?.();
-				}
-			}, 500);
-			return () => clearInterval(interval);
-		}
-	});
 </script>
 
 <div class="space-y-4">
 	{#if showWaitingUI}
-		<!-- Waiting / Connected / Trouble states -->
-		{#if connectionStatus === 'waiting'}
-			<div class="flex flex-col items-center gap-4 py-8 text-center">
+		<!-- DaemonPoll: the bar runs on waiting. ServerPoll: after the health check passes. -->
+		<ConnectionWait
+			status={connectionStatus}
+			progressing={!isServerPoll || serverPollReachable}
+			onTimeout={onProgressComplete}
+		>
+			{#snippet waiting()}
 				{#if isServerPoll}
 					<!-- ServerPoll: show health check result, then progress bar if reachable -->
 					{#if isCheckingHealth}
 						<Loader2 class="h-10 w-10 animate-spin text-primary" />
 						<p class="text-sm text-secondary">{daemons_troubleshoot_testingConnection()}</p>
 					{:else if serverPollReachable}
-						<div class="flex w-full max-w-xs items-center gap-2">
-							<ProgressTrack class="flex-1">
-								<AnimatedProgressBar progress={waitingProgress} />
-							</ProgressTrack>
-							<span class="text-xs text-secondary tabular-nums">{Math.round(waitingProgress)}%</span
-							>
-						</div>
 						<div class="max-w-md text-left">
 							<InlineSuccess title={daemons_troubleshoot_reachablePolling()} />
 						</div>
@@ -305,13 +279,6 @@
 						</button>
 					{/if}
 				{:else}
-					<!-- DaemonPoll: progress bar immediately -->
-					<div class="flex w-full max-w-xs items-center gap-2">
-						<ProgressTrack class="flex-1">
-							<AnimatedProgressBar progress={waitingProgress} />
-						</ProgressTrack>
-						<span class="text-xs text-secondary tabular-nums">{Math.round(waitingProgress)}%</span>
-					</div>
 					<div>
 						<h3 class="text-base font-semibold text-primary">
 							{daemons_troubleshoot_waitingTitle()}
@@ -321,9 +288,8 @@
 						</p>
 					</div>
 				{/if}
-			</div>
-		{:else if connectionStatus === 'connected'}
-			<div class="flex flex-col items-center gap-4 py-8 text-center">
+			{/snippet}
+			{#snippet connected()}
 				<CheckCircle2 class="h-10 w-10 text-green-400" />
 				<div>
 					<h3 class="text-base font-semibold text-primary">
@@ -358,9 +324,8 @@
 						{common_firstDiscoveryEmailHint()}
 					</p>
 				{/if}
-			</div>
-		{:else if connectionStatus === 'trouble'}
-			<div class="flex flex-col gap-4 py-4">
+			{/snippet}
+			{#snippet trouble()}
 				<div class="flex items-center gap-3">
 					<AlertTriangle class="h-8 w-8 shrink-0 text-yellow-400" />
 					<h3 class="text-base font-semibold text-primary">
@@ -385,8 +350,8 @@
 					{onReviewCommands}
 					{onEnableSelfSigned}
 				/>
-			</div>
-		{/if}
+			{/snippet}
+		</ConnectionWait>
 	{:else}
 		<!-- Normal install commands view -->
 		{#if hasErrors}

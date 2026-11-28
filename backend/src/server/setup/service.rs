@@ -1,13 +1,18 @@
 //! Gathers the facts the Setup list reads, through each entity's service, and lists the items.
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    net::IpAddr,
+    sync::Arc,
+};
 
 use anyhow::Result;
 use strum::{IntoDiscriminant, IntoEnumIterator};
 use uuid::Uuid;
 
 use super::items::{
-    SetupContext, SetupCounts, SetupDaemon, SetupSite, TargetlessCredential, UncoveredIntegration,
+    DaemonHostCredential, SetupContext, SetupCounts, SetupDaemon, SetupSite, TargetlessCredential,
+    UncoveredIntegration,
 };
 use super::types::{
     IssueCategory, IssueFilterQuery, IssueOrderField, SetupItemDiscriminants, SetupListEntry,
@@ -23,7 +28,14 @@ use crate::server::{
         middleware::auth::AuthenticatedEntity,
     },
     config::DeploymentType,
-    credentials::service::{CredentialService, FoundIntegration},
+    credentials::{
+        r#impl::{
+            base::Credential,
+            mapping::Target,
+            types::{CredentialFreeDetection, CredentialIntegration},
+        },
+        service::{CredentialService, FoundIntegration},
+    },
     daemons::{
         r#impl::{api::DaemonHealth, base::Daemon, version::DaemonVersionPolicy},
         service::DaemonService,
@@ -33,6 +45,7 @@ use crate::server::{
     hosts::service::HostService,
     invites::{r#impl::base::Invite, service::InviteService},
     organizations::{r#impl::base::Organization, service::OrganizationService},
+    services::{r#impl::base::Service, service::ServiceService},
     shared::{
         services::traits::CrudService, storage::filter::StorableFilter,
         types::entities::EntitySource,
@@ -58,6 +71,7 @@ pub struct SetupService {
     pub user_service: Arc<UserService>,
     pub invite_service: Arc<InviteService>,
     pub tag_service: Arc<TagService>,
+    pub service_service: Arc<ServiceService>,
     pub organization_service: Arc<OrganizationService>,
     pub deployment_type: DeploymentType,
 }
@@ -90,6 +104,14 @@ impl SetupService {
             .get_all(StorableFilter::<Daemon>::new_from_site_ids(&site_ids))
             .await?;
         daemon_rows.sort_by_key(|d| d.created_at);
+        let daemon_hosts: Vec<DaemonHostRef> = daemon_rows
+            .iter()
+            .map(|d| DaemonHostRef {
+                daemon_id: d.id,
+                host_id: d.base.host_id,
+                site_id: d.base.site_id,
+            })
+            .collect();
         let first_scan_daemon_id = daemon_rows
             .iter()
             .find(|d| d.base.last_seen.is_some())
@@ -109,6 +131,7 @@ impl SetupService {
             })
             .collect();
         let daemon_ids: Vec<Uuid> = daemons.iter().map(|d| d.id).collect();
+        let daemon_host_credentials = self.daemon_host_credentials(&org_id, &daemon_hosts).await?;
 
         // Re-checked against today's assignments, so a target saved since clears the item without
         // waiting for a scan. Only a credential a person added counts.
@@ -210,6 +233,7 @@ impl SetupService {
             sites,
             targetless_credentials,
             uncovered_integrations: group_by_integration(uncovered),
+            daemon_host_credentials,
             run_warnings,
             failed_scans,
             first_scan_daemon_id,
@@ -352,6 +376,122 @@ impl ListRows for IssueList {
             _ => true,
         };
         on_sites && in_categories && of_types
+    }
+}
+
+/// A daemon and the host it runs on.
+#[derive(PartialEq)]
+struct DaemonHostRef {
+    daemon_id: Uuid,
+    host_id: Uuid,
+    site_id: Uuid,
+}
+
+impl SetupService {
+    /// The credentials assigned to a daemon's own host, by a host assignment or a pending
+    /// daemon-host target, once per daemon host. Only a type that can also be assigned elsewhere
+    /// counts: a Docker or Podman socket can only be on the daemon's host.
+    async fn daemon_host_credentials(
+        &self,
+        org_id: &Uuid,
+        daemons: &[DaemonHostRef],
+    ) -> Result<Vec<DaemonHostCredential>> {
+        if daemons.is_empty() {
+            return Ok(Vec::new());
+        }
+        let host_ids: Vec<Uuid> = daemons.iter().map(|d| d.host_id).collect();
+        let site_ids: Vec<Uuid> = daemons.iter().map(|d| d.site_id).collect();
+        let mut assigned: Vec<(&DaemonHostRef, Uuid)> = Vec::new();
+        for (host_id, assignments) in self
+            .credential_service
+            .get_credential_assignments_for_hosts(&host_ids)
+            .await?
+        {
+            for daemon in daemons.iter().filter(|d| d.host_id == host_id) {
+                assigned.extend(assignments.iter().map(|a| (daemon, a.credential_id)));
+            }
+        }
+        for (daemon_id, credential_id) in self
+            .discovery_service
+            .pending_daemon_host_targets(&site_ids)
+            .await?
+        {
+            if let Some(daemon) = daemons.iter().find(|d| d.daemon_id == daemon_id)
+                && !assigned.contains(&(daemon, credential_id))
+            {
+                assigned.push((daemon, credential_id));
+            }
+        }
+        if assigned.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let credentials: Vec<Credential> = self
+            .credential_service
+            .get_all(StorableFilter::<Credential>::new_from_org_id(org_id))
+            .await?
+            .into_iter()
+            .filter(|c| assigned.iter().any(|(_, id)| *id == c.id))
+            .filter(|c| {
+                let targets = c.base.credential_type.targets();
+                targets.contains(&Target::DaemonHost)
+                    && (targets.contains(&Target::Hosts) || targets.contains(&Target::Site))
+            })
+            .collect();
+        if credentials.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let services: Vec<Service> = self
+            .service_service
+            .get_all(StorableFilter::<Service>::new_from_site_ids(&site_ids).live())
+            .await?;
+        let mut addresses: HashMap<Uuid, Vec<IpAddr>> = HashMap::new();
+        let mut found = Vec::new();
+        for (daemon, credential_id) in assigned {
+            let Some(credential) = credentials.iter().find(|c| c.id == credential_id) else {
+                continue;
+            };
+            let integration = credential.base.credential_type.discriminant().integration();
+            let daemon_addresses = match addresses.get(&daemon.host_id) {
+                Some(known) => known.clone(),
+                None => {
+                    let read: Vec<IpAddr> = self
+                        .host_service
+                        .get_ip_addresses_for_host(&daemon.host_id)
+                        .await?
+                        .iter()
+                        .map(|a| a.base.ip_address)
+                        .collect();
+                    addresses.insert(daemon.host_id, read.clone());
+                    read
+                }
+            };
+            let mut other_host_ids: Vec<Uuid> = Vec::new();
+            if integration.credential_free_detection() == CredentialFreeDetection::Probe {
+                for service in services.iter().filter(|s| {
+                    s.base.site_id == daemon.site_id
+                        && s.base.host_id != daemon.host_id
+                        && CredentialIntegration::for_service(&*s.base.service_definition)
+                            == Some(integration)
+                }) {
+                    if !other_host_ids.contains(&service.base.host_id) {
+                        other_host_ids.push(service.base.host_id);
+                    }
+                }
+            }
+            found.push(DaemonHostCredential {
+                id: credential.id,
+                name: credential.base.name.clone(),
+                integration,
+                daemon_id: daemon.daemon_id,
+                daemon_host_id: daemon.host_id,
+                site_id: daemon.site_id,
+                addresses: daemon_addresses,
+                other_host_ids,
+            });
+        }
+        Ok(found)
     }
 }
 

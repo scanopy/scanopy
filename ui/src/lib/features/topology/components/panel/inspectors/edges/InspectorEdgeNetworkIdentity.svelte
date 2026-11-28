@@ -9,20 +9,21 @@
 	} from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import { InterfaceDisplay } from '#lib/shared/components/forms/selection/display/InterfaceDisplay.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import type { RenderableTopology, TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import { identityHostsOfEdge } from '#lib/features/topology/resolvers.ts';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import { entities, hostVirtualizations } from '#lib/shared/stores/metadata.ts';
-	import { common_interface, common_presentedBy } from '#lib/paraglide/messages.js';
+	import { common_interface } from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
 	let { edge, identitiesServiceId }: { edge: Edge; identitiesServiceId: string } = $props();
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let topology = $derived(
 		topoStore
 			? $topoStore
@@ -30,17 +31,16 @@
 					RenderableTopology | undefined)
 	);
 
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
-	// The guest presenting the identity: the host of its Network Identities service.
-	let identitiesService = $derived(
-		topology?.services.find((s) => s.id === identitiesServiceId) ?? null
-	);
-	let guestHost = $derived(
-		identitiesService
-			? (topology?.hosts.find((h) => h.id === identitiesService.host_id) ?? null)
-			: null
-	);
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
+	}
 
 	// The edge runs from the guest's address to the identity's address on the same subnet.
 	let identityHosts = $derived(
@@ -53,35 +53,24 @@
 		return topology?.interfaces.find((i) => i.id === interfaceId) ?? null;
 	});
 
-	function hostContext(host: Host, hideTags: HostTagRole[] = []): HostDisplayContext {
+	function hostContext(
+		host: Host,
+		hideTags: HostTagRole[] = [],
+		subject = false
+	): HostDisplayContext {
 		return {
 			services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
-			showEntityTagPicker: true,
-			tagPickerDisabled: !editState.isEditable,
-			entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-			compact: true,
+			...row('Host', host, subject),
 			hideTags
 		};
 	}
 </script>
 
 <div class="space-y-4">
-	{#if guestHost}
-		<InspectorSection
-			id="edge:NetworkIdentity:presentedBy"
-			title={common_presentedBy()}
-			icon={hostIcon(guestHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={hostContext(guestHost)}
-					item={guestHost}
-					displayComponent={HostDisplay}
-				/>
-			</div>
-		</InspectorSection>
+	{#if edge && topology}
+		<!-- The identities service (its guest as the chip above it) and the identity it presents,
+		     read-only: the edge is the selection. -->
+		<EdgeEnds {edge} {topology} {editState} />
 	{/if}
 
 	{#if identityHosts.length > 0}
@@ -93,9 +82,9 @@
 			description={hostVirtualizations.getDescription('NetworkIdentity') || null}
 			count={identityHosts.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#each identityHosts as identityHost (identityHost.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={hostContext(identityHost, ['guest'])}
 							item={identityHost}
@@ -115,13 +104,11 @@
 			iconClass={entities.getColorHelper('Interface').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{ compact: true }}
-					item={identityInterface}
-					displayComponent={InterfaceDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{ ...row('Interface', identityInterface, true) }}
+				item={identityInterface}
+				displayComponent={InterfaceDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 </div>

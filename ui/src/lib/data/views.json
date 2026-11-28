@@ -783,9 +783,7 @@
         "dependency_creation": "Bindings",
         "element_sections": [
           "Identity",
-          "HostDetail",
-          "Services",
-          "OtherInterfaces"
+          "Services"
         ],
         "show_application_picker": false,
         "show_service_network_detail": true
@@ -1357,8 +1355,6 @@
         "dependency_creation": "Services",
         "element_sections": [
           "Identity",
-          "HostDetail",
-          "Virtualization",
           "Services",
           "OtherInterfaces"
         ],

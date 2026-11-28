@@ -17,9 +17,10 @@ use super::messages::{
     PaymentFailed, PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged,
     PlanLimitApproaching, PlanLimitReached, ReleaseNotes, SelfHostedLicenseEnded,
     SelfHostedLicenseResumed, SelfHostedPaymentFailed, SelfHostedPlanChanged,
-    SelfHostedTrialEnding, SelfHostedWelcome, SubscriptionCancelled, SubscriptionPaused,
-    SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding, TrialExpired,
-    TrialExtended, TrialStarted, UsageSummary, Verification, links,
+    SelfHostedTrialEnding, SelfHostedWelcome, ServerInstallNudge, SubscriptionCancelled,
+    SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
+    TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
+    install_command::InstallTarget, links,
 };
 use super::transport::{EmailTransport, ses_message_tags};
 use crate::server::{
@@ -428,45 +429,26 @@ impl EmailService {
     pub async fn send_self_hosted_trial_ending_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
-        has_payment: bool,
-        billing_period: &str,
-        key_expires: &str,
-        can_extend: bool,
+        email: &SelfHostedTrialEnding<'_>,
     ) -> Result<()> {
-        self.dispatch(
-            to,
-            &SelfHostedTrialEnding {
-                plan_name,
-                billing_period,
-                has_payment,
-                key_expires,
-                can_extend,
-            },
-        )
-        .await
+        self.dispatch(to, email).await
     }
 
     pub async fn send_self_hosted_license_ended_email(
         &self,
         to: EmailAddress,
-        plan_name: &str,
-        was_trial: bool,
-        air_gapped: bool,
-        key_expires: &str,
-        defaulted: bool,
+        email: &SelfHostedLicenseEnded<'_>,
     ) -> Result<()> {
-        self.dispatch(
-            to,
-            &SelfHostedLicenseEnded {
-                plan_name,
-                was_trial,
-                air_gapped,
-                key_expires,
-                defaulted,
-            },
-        )
-        .await
+        self.dispatch(to, email).await
+    }
+
+    /// No server has checked in with the org's online key since it was issued.
+    pub async fn send_server_install_nudge_email(
+        &self,
+        to: EmailAddress,
+        plan_name: &str,
+    ) -> Result<()> {
+        self.dispatch(to, &ServerInstallNudge { plan_name }).await
     }
 
     /// A lapsed self-hosted org settled the invoice we wrote off, so its plan
@@ -940,13 +922,13 @@ impl EmailService {
         &self,
         to: EmailAddress,
         install_command: &str,
-        os: &str,
+        target: InstallTarget<'_>,
     ) -> Result<()> {
         self.dispatch(
             to,
             &InstallCommand {
                 install_command,
-                os,
+                target,
             },
         )
         .await

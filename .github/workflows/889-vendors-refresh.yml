@@ -1,68 +1,165 @@
-# Quarterly reminder to review the NDAA Section 889 prohibited-vendor list.
-# Opens (or refreshes) a tracking issue prompting a maintainer to re-pull SAM.gov
-# (FAR 52.204-25) and review ASPI, then update tools/889/889-vendors.txt. The
-# matcher stays offline; this job never edits the list itself. See
-# tools/889/889-check.md for why automated fetch-and-PR was deferred.
+# Weekly refresh of the NDAA Section 889 vendor list. Runs the GLEIF and SAM.gov
+# candidate scripts and, when either finds a company name no pattern in
+# tools/889/889-vendors.txt matches (or GLEIF now has an LEI for a party that had
+# none), opens (or adds to) one pull request to dev with those changes. A
+# maintainer confirms each row or moves it to tools/889/889-declined.txt;
+# nothing reaches the list without a merge. The matcher stays offline. See
+# tools/889/889-check.md.
+#
+# RELEASE_TOKEN pushes the branch and opens the PR, so 889 Check runs on it (a
+# PR opened with GITHUB_TOKEN triggers no workflows). SAM_GOV_API_KEY is a
+# SAM.gov personal API key.
 name: 889 Vendor List Refresh
 
 on:
   schedule:
-    # 09:00 UTC on the 1st of Jan, Apr, Jul, Oct (quarterly)
-    - cron: '0 9 1 1,4,7,10 *'
+    # 09:00 UTC every Monday
+    - cron: '0 9 * * 1'
   workflow_dispatch:
 
 permissions:
-  issues: write
+  contents: read
+
+concurrency:
+  group: 889-vendor-candidates
+  cancel-in-progress: false
+
+env:
+  BRANCH: chore/889-vendor-candidates
 
 jobs:
-  remind:
+  candidates:
     runs-on: ubuntu-latest
     steps:
-      - name: Open or update the quarterly review issue
-        uses: actions/github-script@v9
+      - uses: actions/checkout@v7
         with:
-          script: |
-            const title = 'Quarterly review: NDAA Section 889 vendor list';
-            const body = [
-              'Time for the quarterly review of `tools/889/889-vendors.txt`.',
-              '',
-              '- [ ] Re-pull the SAM.gov Exclusions extract filtered to FAR 52.204-25',
-              '      (https://sam.gov/data-services/Exclusions/Public) and add any new',
-              '      covered parties as patterns.',
-              '- [ ] Review ASPI "Mapping China\'s Tech Giants"',
-              '      (https://chinatechmap.aspi.org.au/) for new affiliates.',
-              '- [ ] Confirm the five named entities and known subsidiaries are still current.',
-              '- [ ] Update the `date` stamp on any reviewed/added rows.',
-              '- [ ] Re-check `tools/889/889-allow.txt` exceptions still apply.',
-              '',
-              'Methodology and rationale: `tools/889/889-check.md`.',
-            ].join('\n');
+          ref: dev
+          token: ${{ secrets.RELEASE_TOKEN }}
+          fetch-depth: 0
 
-            const existing = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              labels: '889-vendor-review',
-              state: 'open',
-              per_page: 100,
-            });
+      # While a candidates PR is open, build on its branch so rows a maintainer
+      # already moved to 889-declined.txt there stay declined.
+      - name: Pick the base branch
+        id: base
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          PR=$(gh pr list --head "$BRANCH" --base dev --state open --json number -q '.[0].number')
+          if [ -n "$PR" ]; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            echo "Building on open PR #$PR"
+          else
+            git checkout -B "$BRANCH"
+          fi
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
 
-            if (existing.data.length > 0) {
-              const n = existing.data[0].number;
-              console.log(`Open review issue already exists: #${n} — adding a nudge comment.`);
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: n,
-                body: 'Quarterly reminder: this 889 vendor-list review is still open.',
-              });
-              return;
-            }
+      - name: Fetch candidates from GLEIF and SAM.gov
+        id: fetch
+        env:
+          SAM_GOV_API_KEY: ${{ secrets.SAM_GOV_API_KEY }}
+        run: |
+          failed=false
+          for src in gleif samgov; do
+            extra=""
+            if [ "$src" = gleif ]; then extra=--update-parties; fi
+            status=0
+            ./tools/889/889-$src.sh --rows "$RUNNER_TEMP/$src.rows" $extra > "$RUNNER_TEMP/$src.md" || status=$?
+            case "$status" in
+              0) ;;
+              3) failed=true ;;
+              *)
+                failed=true
+                : > "$RUNNER_TEMP/$src.rows"
+                echo "**\`tools/889/889-$src.sh\` exited $status.** See the workflow run log." > "$RUNNER_TEMP/$src.md"
+                ;;
+            esac
+            cat "$RUNNER_TEMP/$src.md" >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
 
-            const created = await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title,
-              body,
-              labels: ['889-vendor-review'],
-            });
-            console.log(`Opened review issue #${created.data.number}`);
+      - name: Append new rows to the vendor list
+        id: rows
+        run: |
+          count=0
+          for pair in "gleif:GLEIF Level 2 children" "samgov:SAM.gov GSA Section 889 records"; do
+            src=${pair%%:*}
+            label=${pair#*:}
+            rows="$RUNNER_TEMP/$src.rows"
+            [ -s "$rows" ] || continue
+            {
+              echo
+              echo "# --- $label (proposed $(date -u +%Y-%m-%d) by 889 Vendor List Refresh) ---"
+              cat "$rows"
+            } >> tools/889/889-vendors.txt
+            count=$((count + $(wc -l < "$rows")))
+          done
+          changed=false
+          [ "$count" -eq 0 ] || changed=true
+          # A party that now has an LEI rewrote its row in 889-gleif-parties.txt.
+          git diff --quiet -- tools/889/889-gleif-parties.txt || changed=true
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Check the published SBOMs against the new rows
+        if: steps.rows.outputs.changed == 'true'
+        run: |
+          status=0
+          ./tools/889/check-889.sh compliance/ndaa-889/sbom-*.cdx.json > "$RUNNER_TEMP/sbom.txt" 2>&1 || status=$?
+          echo "$status" > "$RUNNER_TEMP/sbom.status"
+
+      - name: Open or update the candidates PR
+        if: steps.rows.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          PR: ${{ steps.base.outputs.pr }}
+          COUNT: ${{ steps.rows.outputs.count }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add tools/889/889-vendors.txt tools/889/889-gleif-parties.txt
+          git commit -m "chore: propose 889 vendor list updates from GLEIF and SAM.gov" \
+            -m "$COUNT new vendor row(s). The PR body lists any party LEI GLEIF found."
+
+          if [ "$(cat "$RUNNER_TEMP/sbom.status")" = "0" ]; then
+            SBOM_LINE="The published SBOMs in \`compliance/ndaa-889/\` pass with these rows. 889 Check on this PR runs them against the current source tree."
+          else
+            SBOM_LINE="**The published SBOMs in \`compliance/ndaa-889/\` fail with these rows.** Check each hit below before merging: it is a covered-entity component or a pattern that is too broad."
+          fi
+          {
+            echo "This PR appends company names that GLEIF or SAM.gov ties to a Section 889 covered entity and that no pattern in \`tools/889/889-vendors.txt\` matches. Each row cites its LEI or UEI."
+            echo
+            echo "- [ ] Confirm each row against the record it cites. Keep the row, or move it to \`tools/889/889-declined.txt\` on this branch with the reason as its note. Moving a row there keeps it from being proposed again; closing this PR doesn't."
+            echo "- [ ] For each new company, look for product or brand names (as \`goldendb\` for Jinzhuan Xinke) and add them as \`internal review\` rows."
+            echo "- [ ] If \`tools/889/889-gleif-parties.txt\` changed, confirm the LEI GLEIF found is the named party (the GLEIF table below links it)."
+            echo "- [ ] Check ASPI \"Mapping China's Tech Giants\" (https://chinatechmap.aspi.org.au/) for the same companies."
+            echo
+            echo "$SBOM_LINE"
+            echo
+            echo '```text'
+            cat "$RUNNER_TEMP/sbom.txt"
+            echo '```'
+            echo
+            cat "$RUNNER_TEMP/gleif.md"
+            echo
+            cat "$RUNNER_TEMP/samgov.md"
+            echo
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/pr_body.md"
+
+          if [ -n "$PR" ]; then
+            git push origin "HEAD:$BRANCH"
+            gh pr edit "$PR" --body-file "$RUNNER_TEMP/pr_body.md"
+            echo "Updated PR #$PR"
+          else
+            git push --force origin "HEAD:$BRANCH"
+            gh pr create --base dev --head "$BRANCH" \
+              --title "889 vendor list: new GLEIF and SAM.gov candidates" \
+              --body-file "$RUNNER_TEMP/pr_body.md"
+          fi
+
+      - name: Fail the run on a fetch error
+        if: steps.fetch.outputs.failed == 'true'
+        run: |
+          echo "A GLEIF or SAM.gov fetch failed. The step summary and the PR (if any) name the request."
+          exit 1

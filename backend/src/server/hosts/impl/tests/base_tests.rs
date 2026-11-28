@@ -323,7 +323,8 @@ fn docker_container_host(owner: Uuid, container_id: Option<&str>) -> HostBase {
             state: Default::default(),
             container_name: Some("pihole".to_string()),
             container_id: container_id.map(str::to_string),
-            compose_project: None,
+            orchestration: None,
+            image: None,
             network_type: ContainerNetworkType::MacVlan,
         })),
         ..Default::default()

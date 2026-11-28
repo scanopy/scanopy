@@ -200,6 +200,14 @@ pub(crate) fn own_addresses_from_nics(
                 }
                 other => *other,
             };
+            if is_unusable_own_address(&ip) {
+                tracing::warn!(
+                    interface = %name,
+                    ip = %ip,
+                    "Ignoring an interface address that is unspecified or a broadcast address"
+                );
+                continue;
+            }
             interface_data.push((name.clone(), ip.ip(), mac_address.clone()));
             potential_subnets.push((name.clone(), ip));
         }
@@ -230,6 +238,17 @@ pub(crate) fn own_addresses_from_nics(
             .filter(|s| s.base.cidr.contains(&ip_addr))
             .max_by_key(|s| s.base.cidr.network_length())
         {
+            // A broadcast address reported with a prefix that hides it (`.255/0`, `.255/32`)
+            // passes the first pass and is caught against the subnet it would be filed under.
+            if is_broadcast_of(&subnet.base.cidr, ip_addr) {
+                tracing::warn!(
+                    interface = %interface_name,
+                    ip = %ip_addr,
+                    cidr = %subnet.base.cidr,
+                    "Ignoring an interface address that is its subnet's broadcast address"
+                );
+                continue;
+            }
             cidr_to_mac
                 .entry(*subnet.base.cidr)
                 .and_modify(|existing: &mut Option<MacAddress>| {
@@ -256,6 +275,32 @@ pub(crate) fn own_addresses_from_nics(
     let subnets: Vec<Subnet> = subnet_map.into_values().collect();
 
     (ip_addresses, subnets, cidr_to_mac)
+}
+
+/// Whether an address a NIC reports is not one the host can be reached at: `0.0.0.0`,
+/// `255.255.255.255`, or the broadcast address of its own network. Windows has reported each
+/// of these on a live adapter, and stored as the daemon host's own they became a subnet to sweep
+/// and an address its credentials were tried at.
+fn is_unusable_own_address(network: &IpNetwork) -> bool {
+    match network {
+        IpNetwork::V4(v4) => {
+            v4.ip().is_unspecified()
+                || v4.ip().is_broadcast()
+                || (v4.prefix() <= 30 && v4.ip() == v4.broadcast())
+        }
+        IpNetwork::V6(v6) => v6.ip().is_unspecified(),
+    }
+}
+
+/// Whether `ip` is the broadcast address of `cidr`. A /31 or /32 has none: RFC 3021 uses both
+/// addresses of a /31 as hosts.
+fn is_broadcast_of(cidr: &IpCidr, ip: IpAddr) -> bool {
+    match (cidr, ip) {
+        (IpCidr::V4(v4), IpAddr::V4(addr)) => {
+            v4.network_length() <= 30 && v4.last_address() == addr
+        }
+        _ => false,
+    }
 }
 
 /// One of this host's NICs, as an `Interface` row.
@@ -1017,6 +1062,54 @@ mod tests {
         let mut cidrs: Vec<String> = subnets.iter().map(|s| s.base.cidr.to_string()).collect();
         cidrs.sort();
         cidrs
+    }
+
+    fn own_ips(nics: Vec<NetworkInterface>) -> (Vec<String>, Vec<String>) {
+        let (addresses, subnets, _) = own_addresses_from_nics(nics, Uuid::nil());
+        let mut ips: Vec<String> = addresses
+            .iter()
+            .map(|a| a.base.ip_address.to_string())
+            .collect();
+        ips.sort();
+        (ips, cidrs(&subnets))
+    }
+
+    /// A Windows adapter reported `0.0.0.0` beside its real address. It became a subnet every
+    /// scan swept and an address of the daemon's host.
+    #[test]
+    fn an_unspecified_interface_address_is_neither_a_subnet_nor_an_address() {
+        let mut nic = nic_with_ip("Ethernet", "192.168.1.10/24");
+        nic.ips.push("0.0.0.0/8".parse().unwrap());
+        assert_eq!(
+            own_ips(vec![nic]),
+            (vec!["192.168.1.10".into()], vec!["192.168.1.0/24".into()])
+        );
+    }
+
+    /// The broadcast address with its own prefix, and with a prefix that hides it.
+    #[test]
+    fn a_broadcast_interface_address_is_not_stored_as_the_hosts_own() {
+        for broadcast in ["192.168.1.255/24", "192.168.1.255/0", "192.168.1.255/32"] {
+            let mut nic = nic_with_ip("Ethernet", "192.168.1.10/24");
+            nic.ips.push(broadcast.parse().unwrap());
+            assert_eq!(
+                own_ips(vec![nic]),
+                (vec!["192.168.1.10".into()], vec!["192.168.1.0/24".into()]),
+                "{broadcast}"
+            );
+        }
+        // Alone on its NIC it creates no subnet either.
+        assert_eq!(
+            own_ips(vec![nic_with_ip("Ethernet", "10.0.0.255/24")]),
+            (vec![], vec![])
+        );
+    }
+
+    /// A real address reported with a `/0` prefix creates no subnet, so no `0.0.0.0/0` sweep.
+    #[test]
+    fn a_zero_prefix_interface_address_creates_no_subnet() {
+        let (_, subnets) = own_ips(vec![nic_with_ip("Ethernet", "10.0.0.5/0")]);
+        assert!(subnets.is_empty());
     }
 
     /// The default bridge, a per-network bridge and a custom-named one: the runtime API types

@@ -46,6 +46,7 @@ impl DiscoveryService {
             daemon_service: std::sync::OnceLock::new(),
             host_service: std::sync::OnceLock::new(),
             digest_service: std::sync::OnceLock::new(),
+            link_resolution: link_resolution::LinkResolutionQueue::default(),
         }))
     }
 

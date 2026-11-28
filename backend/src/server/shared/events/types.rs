@@ -457,6 +457,9 @@ pub enum HostMatchedBy {
     },
     /// The daemon reported the host's id.
     DaemonReportedId,
+    /// A container host, matched by its container under the same runtime: the same container,
+    /// or the one its runtime recreated in its place.
+    ContainerIdentity,
 }
 
 impl UpdateReason {
@@ -502,6 +505,9 @@ impl UpdateReason {
                 }
                 HostMatchedBy::DaemonReportedId => {
                     "rediscovered, matched by the id the daemon reported".to_string()
+                }
+                HostMatchedBy::ContainerIdentity => {
+                    "rediscovered, matched by its container under the same runtime".to_string()
                 }
             },
             Self::ServiceContainerDetailsRejected => {
@@ -921,12 +927,38 @@ pub enum BillingOperation {
     LicenseCheckInsResumed {
         silent_days: i64,
     },
+    /// An online key was issued
+    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`](crate::server::organizations::r#impl::base::LICENSE_SERVER_MISSING_AFTER_HOURS)
+    /// or more ago and no server has checked in with it. The owner is sent the
+    /// install steps. Sent once per key by the hourly sweep.
+    LicenseServerMissing {
+        hours_since_key_issued: i64,
+    },
     /// A check-in found the org's online key running on more server instances
     /// than it covers. Sent once per overrun; every instance keeps its
     /// entitlement.
     LicenseInstanceLimitExceeded {
         active: u32,
         limit: u32,
+    },
+    /// A check-in that passed the key checks, whether the instance got an
+    /// entitlement or was refused for being past its class's limit. Fires on
+    /// every such check-in, beside any of the transition events above, so it
+    /// counts active installs and their versions over time.
+    LicenseCheckedIn {
+        /// `None` from servers older than instance counting.
+        instance_id: Option<Uuid>,
+        /// `None` from servers older than the version header.
+        server_version: Option<semver::Version>,
+        /// The class the instance counts in. Servers older than
+        /// `SCANOPY_NON_PRODUCTION` count as production.
+        non_production: bool,
+        /// The instance was past its class's limit and got no entitlement.
+        refused: bool,
+        /// Active instances in its class, this one included.
+        active: u32,
+        /// The class's limit. `None` is no cap.
+        limit: Option<u32>,
     },
 }
 
@@ -1120,7 +1152,9 @@ impl BillingOperation {
             | Self::LicenseServerUpgraded { .. }
             | Self::LicenseCheckInsStopped { .. }
             | Self::LicenseCheckInsResumed { .. }
+            | Self::LicenseServerMissing { .. }
             | Self::LicenseInstanceLimitExceeded { .. }
+            | Self::LicenseCheckedIn { .. }
             | Self::TrialWillEnd { .. }
             | Self::FeatureLimitHit { .. }
             | Self::PaymentSucceeded { .. }

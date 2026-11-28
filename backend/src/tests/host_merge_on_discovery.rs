@@ -1237,7 +1237,14 @@ fn container_on_api_port(
             state: Default::default(),
             container_name: Some("docker-api-proxy".to_string()),
             container_id: Some("a27773f8c424".to_string()),
-            compose_project: Some("proxy".to_string()),
+            orchestration: Some(
+                crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose {
+                    project: "proxy".to_string(),
+                    service: None,
+                    number: None,
+                },
+            ),
+            image: None,
         }));
     proxy.base.bindings = vec![Binding::new_port_serviceless(port.id, Some(ip.id))];
     proxy
@@ -1348,7 +1355,8 @@ async fn a_stored_self_owned_runtime_is_cleared_on_rescan() {
             state: Default::default(),
             container_name: Some("docker-api-proxy".to_string()),
             container_id: Some("a27773f8c424".to_string()),
-            compose_project: None,
+            orchestration: None,
+            image: None,
         }));
     storage.services.update(&mut runtime).await.unwrap();
 
@@ -1440,7 +1448,8 @@ impl DockerHost {
                 state: Default::default(),
                 container_name: Some(name.to_string()),
                 container_id: Some(format!("{name}-id")),
-                compose_project: None,
+                orchestration: None,
+                image: None,
             }));
         c
     }
@@ -1714,7 +1723,8 @@ impl<'a> SocketHost<'a> {
                 state: Default::default(),
                 container_name: Some("plain-http".to_string()),
                 container_id: Some("298f41e5ae2e".to_string()),
-                compose_project: None,
+                orchestration: None,
+                image: None,
             }));
         container.base.bindings = vec![
             Binding::new_port_serviceless(p8000.id, Some(bridge.id)),
@@ -1854,7 +1864,8 @@ async fn an_address_the_hypervisor_did_not_list_for_a_nic_stays_off_the_guest() 
                     state: Default::default(),
                     container_name: Some("ipvlan-test".to_string()),
                     container_id: Some("aec2a3e9".to_string()),
-                    compose_project: None,
+                    orchestration: None,
+                    image: None,
                     network_type: ContainerNetworkType::IpVlan,
                 },
             )),
@@ -1989,7 +2000,8 @@ async fn a_container_report_takes_its_address_off_a_host_holding_another_devices
                     state: Default::default(),
                     container_name: Some("ipvlan-test".to_string()),
                     container_id: Some("aec2a3e9".to_string()),
-                    compose_project: None,
+                    orchestration: None,
+                    image: None,
                     network_type: ContainerNetworkType::IpVlan,
                 },
             )),
@@ -2087,7 +2099,8 @@ async fn a_container_report_takes_its_address_off_its_runtimes_host() {
                     state: Default::default(),
                     container_name: Some("ipvlan-test".to_string()),
                     container_id: Some("aec2a3e9".to_string()),
-                    compose_project: None,
+                    orchestration: None,
+                    image: None,
                     network_type: ContainerNetworkType::IpVlan,
                 },
             )),

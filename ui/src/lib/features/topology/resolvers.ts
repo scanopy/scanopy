@@ -3,6 +3,7 @@ import type { ElementNode, RenderableTopology, TopologyEdge, TopologyNode } from
 import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
 import {
 	collectionLookup,
+	entityFields,
 	type EntityLookup,
 	type EntityType
 } from '#lib/shared/entity-fields/index.ts';
@@ -709,6 +710,36 @@ export function nodeEntity(
 	if (!entityType || !node.entity_id) return null;
 	const entity = entityById(topology, entityType, node.entity_id);
 	return entity ? { entityType, entity: entity as NodeEntity } : null;
+}
+
+/**
+ * The entity an entity belongs to and is drawn under (the host an address, port, interface or
+ * service sits on), from the registry field the backend marks as its owner (`Hop::owner`).
+ * `null` for an entity with no owner (a host, a subnet) or one this topology doesn't hold.
+ */
+export function ownerOf(
+	entityType: EntityType,
+	entity: object,
+	topology: RenderableTopology
+): { entityType: EntityType; entity: NodeEntity } | null {
+	for (const field of entityFields(entityType)) {
+		const [hop] = field.path;
+		if (field.path.length !== 1 || hop?.type !== 'Parent' || !hop.owner) continue;
+		const id = (entity as Record<string, unknown>)[hop.key];
+		const owner = typeof id === 'string' ? entityById(topology, hop.entity, id) : undefined;
+		return owner ? { entityType: hop.entity as EntityType, entity: owner as NodeEntity } : null;
+	}
+	return null;
+}
+
+/** The type of the entity an entity of `entityType` belongs to, or `null`. */
+export function ownerType(entityType: EntityType): EntityType | null {
+	for (const field of entityFields(entityType)) {
+		const [hop] = field.path;
+		if (field.path.length === 1 && hop?.type === 'Parent' && hop.owner)
+			return hop.entity as EntityType;
+	}
+	return null;
 }
 
 /** An `EntityLookup` over a topology's entity collections, for resolving registry fields. */

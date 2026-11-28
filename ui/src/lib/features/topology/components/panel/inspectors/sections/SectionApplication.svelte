@@ -107,7 +107,7 @@
 
 {#if entityId}
 	<InspectorSection id="Application" section="Application">
-		<div class="card-static card space-y-2 p-2">
+		<div class="space-y-2">
 			<!-- Host and service rows are labelled only when the host has an application to compare. -->
 			{#if hostAppTag}
 				<div class="flex flex-wrap items-center gap-1.5">

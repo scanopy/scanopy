@@ -85,3 +85,27 @@ export function createIntegrationCredentialLabel(integration: CredentialIntegrat
 		integration: credentialIntegrations.getName(integration)
 	});
 }
+
+/**
+ * Open a credential's assignments with it moved off the daemon hosts where nothing answered it,
+ * and onto where its integration was found: the site when one of its transports can apply to a
+ * site, else those hosts. Found nowhere, it opens with only the daemon hosts taken off. Nothing is
+ * saved until the user saves.
+ */
+export function openCredentialReassign(
+	id: string,
+	integration: CredentialIntegration,
+	found: { hostIds: string[]; siteIds: string[] },
+	unassignHostIds: string[]
+): void {
+	const join = (ids: string[]) => (ids.length ? ids.join(',') : undefined);
+	const onto = found.hostIds.length
+		? prefillFor(credentialTypes.getItems() ?? [], integration, found)
+		: {};
+	window.location.hash = 'credentials';
+	openModal('credential-editor', {
+		id,
+		tab: 'assignments',
+		prefill: { ...onto, unassignHosts: join(unassignHostIds) }
+	});
+}

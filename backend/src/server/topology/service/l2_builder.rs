@@ -1062,6 +1062,69 @@ mod tests {
         }
     }
 
+    /// An AP radio holding the clients a controller lists on it draws each client as a Wi-Fi link
+    /// from the radio, and the AP's switch port that also learned the client draws nothing to it.
+    #[test]
+    fn a_radio_a_controller_lists_a_client_on_draws_a_wireless_link() {
+        use crate::server::interfaces::r#impl::base::{FdbMacs, FdbMacsValue};
+
+        const LAPTOP_MAC: &str = "3c:22:fb:30:35:01";
+        let switch = make_host("switch-01");
+        let ap = make_host("ap-01");
+        let laptop = make_host("laptop-01");
+
+        let mut radio = make_if_entry(ap.id, 0, if_type::IEEE80211);
+        radio.base.if_index = None;
+        radio.base.fdb_macs = Some(FdbMacs::new(
+            FdbMacsValue(vec![LAPTOP_MAC.to_string()]),
+            AttributeSource::ClientPort(ClientProbe::UnifiController),
+        ));
+        // The AP's switch port, which also learned the laptop behind the AP.
+        let mut ap_access = make_if_entry(switch.id, 8, 6);
+        ap_access.base.fdb_macs = Some(FdbMacs::new(
+            FdbMacsValue(vec![LAPTOP_MAC.to_string()]),
+            AttributeSource::ForwardingTable,
+        ));
+        let mut laptop_port = make_if_entry(laptop.id, 1, if_type::IEEE80211);
+        laptop_port.base.mac_address = Some(MacEvidence::new(
+            MacEvidenceValue(LAPTOP_MAC.parse().unwrap()),
+            AttributeSource::ArpReply,
+        ));
+
+        let hosts = vec![switch, ap, laptop];
+        let interfaces = vec![radio.clone(), ap_access.clone(), laptop_port.clone()];
+        let options = TopologyOptions::default();
+        let ctx = TopologyContext::new(
+            &hosts,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &interfaces,
+            &[],
+            &[],
+            &options,
+            crate::server::topology::types::views::TopologyView::L2Physical,
+        );
+
+        let (_, edges) = L2Builder.build(&ctx, &l2_grouping());
+
+        let wireless: Vec<(Uuid, Uuid)> = edges
+            .iter()
+            .filter_map(|e| match e.edge_type {
+                EdgeType::WirelessLink {
+                    source_entity_id,
+                    target_entity_id,
+                } => Some((source_entity_id, target_entity_id)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(wireless, vec![(radio.id, laptop_port.id)]);
+        assert!(edges.iter().all(|e| e.source != ap_access.id));
+    }
+
     /// The precise link supersedes the approximate one: a second neighbour entry between the
     /// same two devices that stopped at the host must not draw a vague edge on top of a link
     /// we already resolved port to port.

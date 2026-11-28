@@ -362,6 +362,8 @@ impl DiscoveryRunner {
             dns_sd: &None,
             certificates: &[],
             fingerprints: &[],
+            // The container scan already matched the image; this pass adds only what the probes found.
+            container_image: None,
         };
         let Some(mut found) = ops
             .build_host_from_scan(
@@ -455,7 +457,8 @@ mod tests {
             Some(ServiceVirtualization::Docker(DockerVirtualization {
                 container_name: Some(name.to_string()),
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
+                image: None,
                 state,
             }));
         service.base.bindings = vec![Binding::new_serviceless(BindingType::Port {

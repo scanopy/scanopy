@@ -46,7 +46,7 @@ pub(super) struct Tenant {
     pub(super) org: Organization,
     pub(super) site: Site,
     owner: User,
-    addr: SocketAddr,
+    pub(super) addr: SocketAddr,
 }
 
 fn session(user: &User, sites: Vec<Uuid>) -> AuthenticatedEntity {
@@ -250,6 +250,40 @@ async fn a_share_already_pointing_off_its_site_is_not_served() {
     let view = json!({ "view": TopologyView::default() });
     let (status, _) = post(mine.addr, &format!("{path}/topology"), &view).await;
     assert_eq!(status, 404, "topology");
+    let search = json!({ "q": "host" });
+    let (status, _) = post(mine.addr, &format!("{path}/topology/search"), &search).await;
+    assert_eq!(status, 404, "search");
+}
+
+#[tokio::test]
+async fn a_password_share_is_searched_only_with_an_access_token() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let own = stored_topology(&state, mine.site.id).await;
+
+    let mut row = Share::new(ShareBase {
+        site_id: mine.site.id,
+        topology_id: own.id,
+        created_by: mine.owner.id,
+        name: "protected".to_string(),
+        is_enabled: true,
+        password_hash: Some("hash".to_string()),
+        ..ShareBase::default()
+    });
+    row.id = Uuid::new_v4();
+    let share = state
+        .services
+        .share_service
+        .create(row, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+
+    let path = format!("/api/v1/shares/public/{}/topology/search", share.id);
+    let (status, _) = post(mine.addr, &path, &json!({ "q": "host" })).await;
+    assert_ne!(status, 200, "no token");
+    let forged = json!({ "q": "host", "access_token": "not-a-token" });
+    let (status, _) = post(mine.addr, &path, &forged).await;
+    assert_ne!(status, 200, "forged token");
 }
 
 #[tokio::test]

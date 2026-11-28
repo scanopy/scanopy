@@ -39,8 +39,9 @@
 		ariaLabel?: string;
 		/** For a trigger's `aria-controls`. */
 		id?: string;
-		/** `start` lines the popover up with the trigger's left edge; `center` centres it. */
-		align?: 'start' | 'center';
+		/** `start` lines the popover up with the trigger's left edge, `end` with its right edge (so it
+		 *  opens leftward); `center` centres it. */
+		align?: 'start' | 'center' | 'end';
 		/** The side it opens on when the content fits there or that side has the more room. */
 		prefer?: 'below' | 'above';
 		minWidth?: string;

@@ -78,6 +78,17 @@ impl<'a> Lab<'a> {
         }
     }
 
+    /// Another host on the same site and subnets.
+    pub(super) fn another_host(&self) -> Self {
+        Self {
+            services: self.services,
+            site_id: self.site_id,
+            lan: self.lan,
+            bridge: self.bridge,
+            host_id: Uuid::new_v4(),
+        }
+    }
+
     pub(super) async fn subnet(
         services: &ServiceFactory,
         site_id: Uuid,
@@ -183,7 +194,8 @@ impl<'a> Lab<'a> {
                 state: Default::default(),
                 container_name: Some(name.to_string()),
                 container_id: Some(format!("{name}-id")),
-                compose_project: None,
+                orchestration: None,
+                image: None,
             }));
         container
     }

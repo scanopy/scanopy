@@ -768,51 +768,18 @@ impl DiscoveryService {
                 );
             }
 
-            // The digest covers successful sweeps. A rescan is user-initiated and watched live in
-            // the UI, so a digest about one host is noise. Its email goes out from the
-            // `DiscoveryDigestOperation` subscriber.
-            if history_written
-                && session.phase == DiscoveryPhase::Complete
-                && !is_rescan
-                && let Some(digest_service) = self.digest_service.get()
-            {
-                // `scanned` is how the digest tells a child removed from a scanned host from one
-                // the scan never looked at. A daemon that sent none gets an empty set.
-                let empty = ScannedEntityIds::default();
-                let scanned = session.scanned.as_ref().unwrap_or(&empty);
-                // Not retried: it may have published the digest, and so sent its emails, before
-                // failing, and a second run would send them again.
-                if let Err(e) = digest_service
-                    .compute_and_publish(&session, scanned, historical_discovery.id)
-                    .await
-                {
-                    record_finish_error(DiscoveryFinishStep::Digest);
-                    tracing::error!(
-                        session_id = %session_id,
-                        error = %e,
-                        "Failed to compute the discovery digest"
-                    );
-                }
-            }
-
-            // Guests a run no longer reported under the hosts whose guests it listed in full were
-            // removed. After the digest, which reports them as removed from the stored rows.
-            if let Some(scanned) = session.scanned.as_ref()
-                && let Some(host_service) = self.host_service.get()
-                && let Err(e) = host_service
-                    .remove_unreported_guests(
-                        site_id,
-                        scanned,
-                        &session.credential_results,
-                        AuthenticatedEntity::System,
-                    )
-                    .await
-            {
-                tracing::error!(
-                    session_id = %session_id,
-                    error = %e,
-                    "Failed to remove guests the run no longer reported"
-                );
+            // A completed sweep or rescan resolves the site's links after its record is written,
+            // in the background, and its digest and guest removal follow that pass so they report
+            // what it minted. A rescan's walk replaces its hosts' neighbour records like a sweep's
+            // does, and the pass reads every stored record on the site, so it has what it needs;
+            // it adds or changes rows from records it resolves and never drops a row because a
+            // record wasn't re-read. The digest itself still skips rescans (`digest_and_prune`).
+            // A session that didn't complete has no pass and runs them now.
+            let run_id = history_written.then_some(historical_discovery.id);
+            if session.phase == DiscoveryPhase::Complete {
+                self.queue_link_resolution(session.clone(), run_id).await;
+            } else {
+                self.digest_and_prune(&session, run_id).await;
             }
 
             if history_written
@@ -832,13 +799,6 @@ impl DiscoveryService {
             }
 
             // The terminal phase event, for subscribers that want to know a session ended.
-            //
-            // Neighbour resolution used to be driven from here and annotated the row above, which
-            // is why the row is created first — published the other way round, the debounced
-            // subscriber raced a row that did not exist yet and quietly found nothing to annotate.
-            // That work now runs in `DaemonService::process_discovery_progress` *before* this
-            // function is called, so its findings are in the row as written and there is no race
-            // left to order around.
             self.event_bus()
                 .publish(session.into_discovery_event())
                 .await;

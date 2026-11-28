@@ -23,7 +23,11 @@ use crate::server::{
     // `TopologyEdgeHandleUpdate`, defined in `topology::types::base`) are only
     // needed by the disabled node-position / node-resize / edge-handle
     // endpoints below. Re-add them here when those endpoints are revived.
-    topology::types::{api::TopologyData, base::Topology, views::TopologyView},
+    topology::types::{
+        api::{TopologyData, TopologySearchMatches},
+        base::Topology,
+        views::TopologyView,
+    },
 };
 use axum::{
     body::Body,
@@ -61,6 +65,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(get_all_topologies))
         .routes(routes!(get_topology_data))
+        .routes(routes!(search_topology))
         .routes(routes!(generated::get_by_id, update_topology))
         .routes(routes!(generated::export_csv))
         .routes(routes!(export_mermaid))
@@ -125,25 +130,7 @@ async fn get_topology_data(
     auth: Authorized<Can<Topology, Read>>,
     Query(params): Query<TopologyDataQuery>,
 ) -> ApiResult<Json<ApiResponse<TopologyData>>> {
-    let site_ids = auth.site_ids();
-    if !site_ids.contains(&params.site_id) {
-        return Err(ApiError::forbidden("You don't have access to this site"));
-    }
-
-    // Snapshot path: verify the snapshot belongs to the requested site
-    // before returning its closed copies.
-    if let Some(snapshot_id) = params.snapshot_id {
-        let snapshot = state
-            .services
-            .snapshot_service
-            .get_by_id(&snapshot_id)
-            .await
-            .map_err(|e| ApiError::internal_error(&e.to_string()))?
-            .ok_or_else(|| ApiError::not_found("Snapshot not found".to_string()))?;
-        if snapshot.base.site_id != params.site_id {
-            return Err(ApiError::forbidden("Snapshot belongs to a different site"));
-        }
-    }
+    check_site_and_snapshot(&state, &auth.site_ids(), params.site_id, params.snapshot_id).await?;
 
     // Build the requested view's graph on request from entities + the site's
     // grouping options (live or snapshot entity set). The frontend runs ELK
@@ -218,6 +205,80 @@ async fn get_topology_data(
     }
 
     Ok(Json(ApiResponse::success(data)))
+}
+
+/// Refuses a site outside the caller's sites, and a snapshot of another site, before a topology
+/// read returns its rows.
+async fn check_site_and_snapshot(
+    state: &AppState,
+    site_ids: &[Uuid],
+    site_id: Uuid,
+    snapshot_id: Option<Uuid>,
+) -> ApiResult<()> {
+    if !site_ids.contains(&site_id) {
+        return Err(ApiError::forbidden("You don't have access to this site"));
+    }
+    if let Some(snapshot_id) = snapshot_id {
+        let snapshot = state
+            .services
+            .snapshot_service
+            .get_by_id(&snapshot_id)
+            .await
+            .map_err(|e| ApiError::internal_error(&e.to_string()))?
+            .ok_or_else(|| ApiError::not_found("Snapshot not found".to_string()))?;
+        if snapshot.base.site_id != site_id {
+            return Err(ApiError::forbidden("Snapshot belongs to a different site"));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize, IntoParams, ToSchema)]
+pub struct TopologySearchQuery {
+    /// Site whose topology to search.
+    pub site_id: Uuid,
+    /// When set, searches the entity set as it was when this snapshot was taken.
+    #[serde(default)]
+    pub snapshot_id: Option<Uuid>,
+    /// Text to find in the entities' searchable fields.
+    pub q: String,
+}
+
+/// Search topology
+///
+/// The site's entities matching `q` in their searchable fields, live or as of a snapshot, and the
+/// organization's tags matching it by name. The viewer highlights the nodes that stand for them.
+#[utoipa::path(
+    get,
+    path = "/search",
+    tags = [Topology::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    params(TopologySearchQuery),
+    responses(
+        (status = 200, description = "Matched entity ids by type", body = ApiResponse<TopologySearchMatches>),
+        (status = 403, description = "Access denied", body = ApiErrorResponse),
+        (status = 404, description = "Snapshot not found", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+async fn search_topology(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<Can<Topology, Read>>,
+    Query(params): Query<TopologySearchQuery>,
+) -> ApiResult<Json<ApiResponse<TopologySearchMatches>>> {
+    check_site_and_snapshot(&state, &auth.site_ids(), params.site_id, params.snapshot_id).await?;
+    let organization_id = auth.require_organization_id()?;
+    let matches = state
+        .services
+        .topology_service
+        .search(
+            params.site_id,
+            organization_id,
+            params.snapshot_id,
+            &params.q,
+        )
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?;
+    Ok(Json(ApiResponse::success(matches)))
 }
 
 /// The Setup items viewing `view` on the topology tab completes: OpenTopology, and ExploreViews

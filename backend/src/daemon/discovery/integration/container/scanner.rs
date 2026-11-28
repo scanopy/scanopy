@@ -28,6 +28,9 @@ use crate::server::ip_addresses::r#impl::base::{ALL_IP_ADDRESSES_IP, IPAddress};
 use crate::server::ports::r#impl::base::{Port, PortType, TransportProtocol};
 use crate::server::services::r#impl::base::{Service, ServiceBase, ServiceMatchBaselineParams};
 use crate::server::services::r#impl::definitions::ServiceDefinition;
+use crate::server::services::r#impl::virtualization::ContainerOrchestration;
+
+use super::orchestration::orchestration_from_labels;
 use crate::server::services::r#impl::endpoints::{ApplicationProtocol, Endpoint, EndpointResponse};
 use crate::server::services::r#impl::patterns::ClientProbe;
 use crate::server::shared::storage::traits::Storable;
@@ -103,6 +106,8 @@ pub struct ContainerScanner<'a> {
     pub runtime: ContainerRuntime,
     pub client: &'a Docker,
     pub runtime_service_id: Uuid,
+    /// The engine's swarm cluster ID, which only a swarm manager reports.
+    pub swarm_cluster: Option<String>,
     pub host_ip: IpAddr,
     pub host_naming_fallback: HostNamingFallback,
     pub ops: &'a DiscoveryOps,
@@ -290,7 +295,8 @@ impl<'a> ContainerScanner<'a> {
             virtualization_metadata: Some(self.runtime.service_virtualization(
                 container_name,
                 container.id.clone(),
-                Self::extract_compose_project(container),
+                self.orchestration(container),
+                Self::extract_image(container).map(str::to_string),
                 GuestState::Stopped,
             )),
             virtualization_service_id: Some(self.runtime_service_id),
@@ -389,7 +395,8 @@ impl<'a> ContainerScanner<'a> {
                             .clone()
                             .map(|n| n.trim_start_matches("/").to_string()),
                         container.id.clone(),
-                        Self::extract_compose_project(container),
+                        self.orchestration(container),
+                        Self::extract_image(container).map(str::to_string),
                         super::guest_state(container),
                     ),
                 ),
@@ -401,6 +408,7 @@ impl<'a> ContainerScanner<'a> {
                 dns_sd: &None,
                 certificates: &[],
                 fingerprints: &[],
+                container_image: Self::extract_image(container),
             };
 
             if let Ok(Some(mut host_data)) = self
@@ -583,7 +591,8 @@ impl<'a> ContainerScanner<'a> {
                                     .clone()
                                     .map(|n| n.trim_start_matches("/").to_string()),
                                 container.id.clone(),
-                                Self::extract_compose_project(container),
+                                self.orchestration(container),
+                                Self::extract_image(container).map(str::to_string),
                                 super::guest_state(container),
                             ),
                         ),
@@ -595,6 +604,7 @@ impl<'a> ContainerScanner<'a> {
                         dns_sd: &None,
                         certificates: &[],
                         fingerprints: &[],
+                        container_image: Self::extract_image(container),
                     },
                     None,
                     self.host_naming_fallback,
@@ -1385,108 +1395,70 @@ exec(\\\"try:\\\\n p=urllib.request.urlopen(r,context=c,timeout=1)\\\\nexcept Ex
                     *host_ip
                 };
 
-                // Try HTTP and HTTPS, same pattern as scan_endpoints in scanner.rs
-                let http_url = format!("http://{}:{}{}", probe_ip, host_port, endpoint.path);
-                let https_url = format!("https://{}:{}{}", probe_ip, host_port, endpoint.path);
+                // HTTP first, then HTTPS, with the network scan's hold-back of a plain-HTTP 400: a
+                // TLS-only port (NPMplus's admin UI on 81) answers HTTP with 400, and the page is
+                // only on the HTTPS attempt.
+                let urls = vec![
+                    format!("http://{}:{}{}", probe_ip, host_port, endpoint.path),
+                    format!("https://{}:{}{}", probe_ip, host_port, endpoint.path),
+                ];
+                let Some(response) =
+                    crate::daemon::utils::scanner::fetch_endpoint(&client, endpoint.clone(), urls)
+                        .await
+                else {
+                    continue;
+                };
 
-                let urls = [http_url, https_url];
+                // Container-port response for pattern matching
+                endpoint_responses.push(EndpointResponse {
+                    endpoint: Endpoint {
+                        ip: Some(ip_address.base.ip_address),
+                        ..endpoint.clone()
+                    },
+                    ..response.clone()
+                });
 
-                for url in &urls {
-                    tracing::trace!("Docker external probe: {}", url);
-
-                    // Timeout covers connect + headers; body has its own deadline.
-                    match tokio::time::timeout(
-                        crate::daemon::utils::scanner::SCAN_TIMEOUT,
-                        client.get(url).send(),
-                    )
-                    .await
-                    {
-                        Ok(Ok(response)) => {
-                            let status = response.status().as_u16();
-                            let headers: HashMap<String, String> = response
-                                .headers()
-                                .iter()
-                                .filter_map(|(name, value)| {
-                                    value
-                                        .to_str()
-                                        .ok()
-                                        .map(|v| (name.as_str().to_lowercase(), v.to_string()))
-                                })
-                                .collect();
-
-                            let deadline = tokio::time::Instant::now()
-                                + crate::daemon::utils::scanner::SCAN_TIMEOUT;
-                            let body =
-                                crate::daemon::utils::scanner::read_response_body_until_deadline(
-                                    response, deadline,
-                                )
-                                .await;
-
-                            tracing::debug!(
-                                "Docker external probe {} returned {} (length: {})",
-                                url,
-                                status,
-                                body.len()
-                            );
-
-                            // Container-port response for pattern matching
-                            endpoint_responses.push(EndpointResponse {
-                                endpoint: Endpoint {
-                                    ip: Some(ip_address.base.ip_address),
-                                    port_type: endpoint.port_type,
-                                    protocol: endpoint.protocol,
-                                    path: endpoint.path.clone(),
-                                },
-                                body: body.clone(),
-                                over_tls: false,
-                                set_cookies: Vec::new(),
-                                status,
-                                headers: headers.clone(),
-                            });
-
-                            // Host-port response for downstream binding logic
-                            endpoint_responses.push(EndpointResponse {
-                                endpoint: Endpoint {
-                                    ip: Some(*host_ip),
-                                    port_type: PortType::new_tcp(*host_port),
-                                    protocol: endpoint.protocol,
-                                    path: endpoint.path.clone(),
-                                },
-                                body,
-                                over_tls: false,
-                                set_cookies: Vec::new(),
-                                status,
-                                headers,
-                            });
-
-                            // Got a response, no need to try HTTPS
-                            break;
-                        }
-                        Ok(Err(e)) => {
-                            tracing::trace!("Docker external probe {} failed: {}", url, e);
-                            continue;
-                        }
-                        Err(_) => {
-                            tracing::trace!(
-                                "Docker external probe {} timed out waiting for headers",
-                                url
-                            );
-                            continue;
-                        }
-                    }
-                }
+                // Host-port response for downstream binding logic
+                endpoint_responses.push(EndpointResponse {
+                    endpoint: Endpoint {
+                        ip: Some(*host_ip),
+                        port_type: PortType::new_tcp(*host_port),
+                        ..endpoint.clone()
+                    },
+                    ..response
+                });
             }
         }
 
         Ok(endpoint_responses)
     }
 
-    pub(super) fn extract_compose_project(container: &ContainerInspectResponse) -> Option<String> {
+    /// The image reference the container was created from (`Config.Image`). The list summary's
+    /// `Image` is rewritten to the image ID once the tag moves to a newer pull, so it is not used.
+    pub(super) fn extract_image(container: &ContainerInspectResponse) -> Option<&str> {
         container
             .config
             .as_ref()
-            .and_then(|c| c.labels.as_ref())
-            .and_then(|l| l.get("com.docker.compose.project").cloned())
+            .and_then(|c| c.image.as_deref())
+            .filter(|image| !image.is_empty())
+    }
+
+    /// The orchestrator that started the container, read from the labels it set on it.
+    /// `swarm_cluster` is the engine's swarm cluster ID, which only a manager node reports.
+    pub(super) fn extract_orchestration(
+        container: &ContainerInspectResponse,
+        swarm_cluster: Option<&str>,
+    ) -> Option<ContainerOrchestration> {
+        let labels = container.config.as_ref()?.labels.as_ref()?;
+        orchestration_from_labels(labels, swarm_cluster)
+    }
+
+    /// [`Self::extract_orchestration`] with this engine's swarm cluster.
+    fn orchestration(
+        &self,
+        container: &ContainerInspectResponse,
+    ) -> Option<ContainerOrchestration> {
+        Self::extract_orchestration(container, self.swarm_cluster.as_deref())
     }
 
     /// Parse HTTP response to extract status code and body

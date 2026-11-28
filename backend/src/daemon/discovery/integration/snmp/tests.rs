@@ -803,3 +803,46 @@ mod community_version_fallback {
         assert!(started.elapsed() < SNMP_PROBE_TIMEOUT * 3 / 2);
     }
 }
+
+/// Each finished table read counts as the scan advancing.
+mod table_read_activity {
+    use super::super::queries::{RequestTimedOut, SnmpCollection};
+    use super::super::*;
+    use crate::daemon::discovery::service::base::DaemonDiscoveryService;
+    use crate::daemon::discovery::service::warnings::ShortfallReason;
+    use crate::daemon::discovery::types::warnings::SnmpWalkCause;
+    use crate::server::discovery::r#impl::types::DiscoveryType;
+    use std::sync::atomic::Ordering;
+
+    /// A device that answers the probe and times out every table (`switch-silent-01`) used to
+    /// leave `last_activity_at` where it was until the whole collection returned, so the Scans
+    /// page flagged a stall while the daemon worked through its tables one timeout at a time.
+    #[tokio::test]
+    async fn each_timed_out_table_read_advances_the_sessions_activity() {
+        let service = DaemonDiscoveryService::running_for_test(Uuid::new_v4()).await;
+        let ops = DiscoveryOps::new(&service, DiscoveryType::default());
+        let session = ops.get_session().await.unwrap();
+        let ip = IpAddr::from([192, 168, 7, 229]);
+
+        for table in ["arp", "entity_mib", "bridge_fdb", "port_vlans"] {
+            let quiet_since = crate::server::shared::clock::now() - chrono::Duration::minutes(10);
+            session
+                .last_activity_ms
+                .store(quiet_since.timestamp_millis(), Ordering::Relaxed);
+
+            let read: SnmpCollection<Vec<ArpEntry>> = query_or_failed(&ops, ip, table, async {
+                Err(anyhow::Error::new(RequestTimedOut("GETBULK")))
+            })
+            .await;
+
+            assert_eq!(
+                read.reason,
+                Some(ShortfallReason::Failed(SnmpWalkCause::TimedOut))
+            );
+            assert!(
+                session.last_activity_at() > quiet_since,
+                "the {table} read did not count as activity"
+            );
+        }
+    }
+}

@@ -633,42 +633,27 @@ export function useUpdateHostMutation() {
 }
 
 /**
- * Mutation hook for updating only a host's description.
- * Omits tags from the request body to avoid set_tags() conflicts.
- */
-export function useUpdateHostDescriptionMutation() {
-	const queryClient = useQueryClient();
-
-	return createMutation(() => ({
-		mutationFn: async (data: { host: Host; description: string | null }) => {
-			return unwrapData(
-				await apiClient.PUT('/api/v1/hosts/{id}', {
-					params: { path: { id: data.host.id } },
-					body: {
-						id: data.host.id,
-						name: data.host.name,
-						hostname: data.host.hostname ?? null,
-						description: data.description,
-						virtualization_metadata: data.host.virtualization_metadata,
-						virtualization_service_id: data.host.virtualization_service_id,
-						virtualization_interface_id: data.host.virtualization_interface_id,
-						expected_updated_at: data.host.updated_at,
-						tags: data.host.tags ?? []
-					}
-				})
-			);
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.hosts.lists() });
-		}
-	}));
-}
-
-/**
  * Confirm or dismiss an unconfirmed host: one a neighbour advertised or a switch learned the MAC
  * of. Confirming makes it a host a person vouches for; dismissing sets it aside so lists, the map
  * and scan warnings leave it out and later scans don't create it again.
  */
+/**
+ * Put the hosts as the server returned them into every cached host list, then refetch. A view
+ * that opens on one of them straight after (the editor after Confirm and label) reads the stored
+ * `updated_at` rather than the one from before the write, which the editor would send back as a
+ * stale `expected_updated_at`.
+ */
+export function writeHostsToLists(
+	queryClient: ReturnType<typeof useQueryClient>,
+	responses: HostResponse[]
+) {
+	const written = new Map(responses.map((r) => [r.id, toHostPrimitive(r)]));
+	queryClient.setQueriesData<PaginatedResult<Host>>({ queryKey: queryKeys.hosts.lists() }, (old) =>
+		old?.items ? { ...old, items: old.items.map((host) => written.get(host.id) ?? host) } : old
+	);
+	invalidateHostLists(queryClient);
+}
+
 export function useSettleUnconfirmedHostMutation() {
 	const queryClient = useQueryClient();
 
@@ -678,8 +663,25 @@ export function useSettleUnconfirmedHostMutation() {
 				action === 'confirm' ? '/api/v1/hosts/{id}/confirm' : '/api/v1/hosts/{id}/dismiss';
 			return unwrapData(await apiClient.POST(path, { params: { path: { id: hostId } } }));
 		},
-		onSuccess: () => {
-			invalidateHostLists(queryClient);
+		onSuccess: (response) => {
+			writeHostsToLists(queryClient, [response]);
+			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
+		}
+	}));
+}
+
+/** Confirms or dismisses several unconfirmed hosts in one request. */
+export function useBulkSettleUnconfirmedHostsMutation() {
+	const queryClient = useQueryClient();
+
+	return createMutation(() => ({
+		mutationFn: async ({ ids, action }: { ids: string[]; action: 'confirm' | 'dismiss' }) => {
+			const path =
+				action === 'confirm' ? '/api/v1/hosts/bulk-confirm' : '/api/v1/hosts/bulk-dismiss';
+			return unwrapData(await apiClient.POST(path, { body: ids }));
+		},
+		onSuccess: (responses) => {
+			writeHostsToLists(queryClient, responses);
 			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
 		}
 	}));

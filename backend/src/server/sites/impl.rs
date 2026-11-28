@@ -253,17 +253,6 @@ impl Storable for Site {
         "sites"
     }
 
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "sites.name ILIKE {}",
-            "EXISTS (SELECT 1 FROM daemons d WHERE d.site_id = sites.id AND d.name ILIKE {})",
-            "EXISTS (SELECT 1 FROM subnets s WHERE s.site_id = sites.id \
-             AND s.valid_to IS NULL AND s.name ILIKE {})",
-            "EXISTS (SELECT 1 FROM vlans v WHERE v.site_id = sites.id \
-             AND v.valid_to IS NULL AND v.name ILIKE {})",
-        ]
-    }
-
     fn new(base: Self::BaseData) -> Self {
         let now = crate::server::shared::clock::now();
         Self {
