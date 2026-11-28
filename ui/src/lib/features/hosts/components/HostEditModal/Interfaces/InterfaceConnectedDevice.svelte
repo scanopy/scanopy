@@ -17,6 +17,7 @@
 		IPAddress
 	} from '#lib/features/hosts/types/base.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
+	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
 	import { useHostPicker } from '#lib/features/hosts/host-picker.svelte.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import {
@@ -37,7 +38,6 @@
 		hosts_interfaces_connectedDeviceHelp,
 		hosts_interfaces_discoveredNeighborCannotRemove,
 		hosts_interfaces_selectDevice,
-		hosts_interfaces_warningConflictingAdjacency,
 		hosts_interfaces_warningNotInForwardingTable,
 		hosts_interfaces_warningPortDown
 	} from '#lib/paraglide/messages.js';
@@ -104,13 +104,12 @@
 	);
 
 	function warningText(warning: ManualNeighbourWarningType, deviceName: string): string {
+		const port = interfaceDisplayName(iface);
 		switch (warning) {
 			case 'PortDown':
-				return hosts_interfaces_warningPortDown();
+				return hosts_interfaces_warningPortDown({ port, device: deviceName });
 			case 'NotInForwardingTable':
-				return hosts_interfaces_warningNotInForwardingTable({ device: deviceName });
-			case 'ConflictingAdjacency':
-				return hosts_interfaces_warningConflictingAdjacency();
+				return hosts_interfaces_warningNotInForwardingTable({ port, device: deviceName });
 		}
 	}
 
@@ -179,7 +178,7 @@
 	allowReorder={false}
 	allowItemEdit={true}
 	allowItemRemove={true}
-	itemClickAction="edit"
+	itemClickAction={null}
 	itemEditUnavailable={(item) =>
 		hiddenWhen(item.source !== 'Manual', hosts_interfaces_discoveredNeighborCannotRemove())}
 	itemRemoveUnavailable={(item) =>

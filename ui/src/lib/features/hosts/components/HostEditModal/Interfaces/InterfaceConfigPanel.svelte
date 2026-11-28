@@ -7,7 +7,6 @@
 	import ConfigHeader from '#lib/shared/components/forms/config/ConfigHeader.svelte';
 	import InterfaceDetailsCard from '#lib/features/hosts/components/InterfaceDetailsCard.svelte';
 	import InterfaceConnectedDevice from './InterfaceConnectedDevice.svelte';
-	import ManualInterfaceFields from './ManualInterfaceFields.svelte';
 	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
 	import { hosts_interfaces_index } from '#lib/paraglide/messages.js';
 
@@ -56,19 +55,15 @@
 		subtitle={iface.if_index == null ? null : hosts_interfaces_index({ index: iface.if_index })}
 	/>
 
-	{#if iface.interface_source === 'Manual'}
-		{#key iface.id}
-			<ManualInterfaceFields {iface} {onUpdate} />
-		{/key}
-	{/if}
-
-	<InterfaceDetailsCard
-		{iface}
-		{linkedIpAddress}
-		{linkedSubnet}
-		editedFields={iface.interface_source === 'Manual' ? ['if_name', 'if_descr', 'if_type'] : []}
-		showNeighbours={false}
-	/>
+	{#key iface.id}
+		<InterfaceDetailsCard
+			{iface}
+			{linkedIpAddress}
+			{linkedSubnet}
+			showNeighbours={false}
+			onEdit={iface.interface_source === 'Manual' ? onUpdate : undefined}
+		/>
+	{/key}
 
 	<InterfaceConnectedDevice
 		{iface}

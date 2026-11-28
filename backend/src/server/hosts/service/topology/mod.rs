@@ -216,6 +216,7 @@ struct NeighbourPass {
     re_advertised_addresses: HashSet<IpAddr>,
 }
 
+mod connected_devices;
 mod forwarding_table;
 mod inference;
 mod reciprocal;

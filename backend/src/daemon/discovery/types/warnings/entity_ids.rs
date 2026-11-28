@@ -55,6 +55,11 @@ impl DiscoveryWarning {
                 slots.remote_host_id = Some(&mut p.remote_host_id);
             }
 
+            Self::ConnectedDevicePortDown(d) | Self::ConnectedDeviceNotLearned(d) => {
+                slots.host_id = Some(&mut d.host_id);
+                slots.remote_host_id = Some(&mut d.remote_host_id);
+            }
+
             // `seen_by_host_ids` stays in the JSON: a list of ids cannot be a foreign key.
             Self::ProvisionalSubnetInferred(p) => slots.subnet_id = Some(&mut p.subnet_id),
             Self::UnconfirmedHostInferred(p) => slots.host_id = Some(&mut p.host_id),

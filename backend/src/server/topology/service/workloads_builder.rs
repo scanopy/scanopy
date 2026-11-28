@@ -521,6 +521,7 @@ impl ViewBuilder for WorkloadsBuilder {
         edges.extend(
             EdgeBuilder::create_neighbor_link_edges(
                 ctx,
+                |port| Self::container_id_for_host(port.base.host_id),
                 Self::container_id_for_host,
                 &linked_host_pairs,
             )

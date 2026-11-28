@@ -542,6 +542,31 @@
           "format": {
             "type": "Entity"
           },
+          "group": "network",
+          "id": "source_interface_id",
+          "inspector": true,
+          "label": "From Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "source_interface_id",
+              "owner": false,
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "detail": false,
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
           "group": "relationships",
           "id": "target_host_id",
           "inspector": true,

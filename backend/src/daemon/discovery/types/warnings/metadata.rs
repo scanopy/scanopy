@@ -148,7 +148,9 @@ impl DiscoveryWarningCode {
             | Self::LldpNeighbourAmbiguous
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
-            | Self::LldpPortAmbiguous => &["count"],
+            | Self::LldpPortAmbiguous
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned => &["count"],
 
             Self::ProvisionalSubnetInferred | Self::UnconfirmedHostInferred => &["count"],
 
@@ -241,6 +243,10 @@ impl DiscoveryWarningCode {
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
             | Self::LldpPortAmbiguous
+            // The scan contradicts a device a person set, which may be stale or may be a device
+            // that went idle: uncertain, and the next scan can clear it.
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
             | Self::WarningsTruncated => Severity::Degraded,
 
             // True of the device, and no scan will change it.
@@ -322,6 +328,9 @@ impl DiscoveryWarningCode {
             // every scan until someone answers it.
             | Self::ProvisionalSubnetInferred
             | Self::UnconfirmedHostInferred
+            // A device a person set, which they update or remove in the port's Connected Devices.
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
             // Duplicate host records are a Scanopy-side data problem, and merging them is a
             // shipped action.
             | Self::LldpNeighbourAmbiguous
@@ -427,6 +436,9 @@ impl DiscoveryWarningCode {
             | Self::SnmpWalkFailed
             | Self::ClaimedCountUnderRead
             | Self::ClaimedCapabilityEmpty
+            // A device a person set that the switch's scan no longer sees on its port.
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
             | Self::SnmpCollectedNothing => IssueCategory::Devices,
 
             Self::GuestOutsideScan
@@ -581,6 +593,8 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::LldpPortNoStrategy => "No lookup for the advertised port id",
             Self::LldpPortNotFound => "Advertised port not found",
             Self::LldpPortAmbiguous => "Advertised port not unique",
+            Self::ConnectedDevicePortDown => "Connected device on a port that is down",
+            Self::ConnectedDeviceNotLearned => "Connected device not seen on its port",
             Self::ProvisionalSubnetInferred => "Address range assumed, please confirm",
             Self::UnconfirmedHostInferred => "Host known only from another device, please confirm",
             Self::NeighbourResolutionIncomplete => "Link resolution did not finish",
@@ -791,6 +805,12 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::LldpPortAmbiguous => {
                 "LLDP/CDP neighbours resolved to a device but several of its ports match the advertised port id ({count} in total), so it identifies none and Physical Topology draws a dashed device-level link instead of a port-to-port one."
             }
+            Self::ConnectedDevicePortDown => {
+                "{count} device(s) set as connected to a switch port are on a port the switch reports down, so nothing is reachable through it now. If a device was unplugged or moved, update or remove it in the port's Connected Devices."
+            }
+            Self::ConnectedDeviceNotLearned => {
+                "{count} device(s) set as connected to a switch port weren't in the port's forwarding table at this scan. If a device moved to another port, update or remove it in the port's Connected Devices. A device that was idle can drop out of the table and reappear on a later scan."
+            }
             Self::ProvisionalSubnetInferred => {
                 "{count} subnet(s) on this site have a range Scanopy assumed rather than read, because devices reported addresses in them that nothing scanned holds. Nothing advertises a netmask, so the range around an address is a convention — confirm or correct it on the subnet. No daemon has an interface on these ranges, and they are reported on every scan until confirmed."
             }
@@ -918,6 +938,8 @@ impl DiscoveryWarningCode {
             | Self::LldpPortAmbiguous
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
             | Self::MalformedNeighboursGhostRows
             | Self::MalformedNeighboursIncompleteRecords
             | Self::MalformedNeighboursUnexpectedType
@@ -1020,6 +1042,8 @@ impl DiscoveryWarningCode {
             | Self::LldpPortAmbiguous
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
             | Self::NeighbourResolutionIncomplete
             | Self::OutdatedDaemonFormat
             | Self::DaemonInDesktopVm

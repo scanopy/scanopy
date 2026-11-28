@@ -24999,6 +24999,37 @@
           "Yellow"
         ]
       },
+      "ConnectedDeviceNotSeen": {
+        "type": "object",
+        "description": "A device a person set at the other end of a port's link that the port's last scan did not see.\nThe link stays as set: the warning asks the person to update or remove it.",
+        "required": [
+          "host_id",
+          "if_descr",
+          "remote_host_id"
+        ],
+        "properties": {
+          "host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device whose port it is. `None` once that host has been deleted."
+          },
+          "if_descr": {
+            "type": "string",
+            "description": "The port, by its display name."
+          },
+          "remote_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device the person set. `None` once that host has been deleted."
+          }
+        }
+      },
       "ContainerBridgeGap": {
         "type": "object",
         "description": "A credential's addresses on bridge networks of the daemon's own host.",
@@ -30718,6 +30749,52 @@
           {
             "allOf": [
               {
+                "$ref": "#/components/schemas/ConnectedDeviceNotSeen",
+                "description": "A device a person set at the other end of a port is on a port the switch reports down."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "ConnectedDevicePortDown"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A device a person set at the other end of a port is on a port the switch reports down."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectedDeviceNotSeen",
+                "description": "A device a person set at the other end of a port is in none of the port's forwarding\ntable entries."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "ConnectedDeviceNotLearned"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A device a person set at the other end of a port is in none of the port's forwarding\ntable entries."
+          },
+          {
+            "allOf": [
+              {
                 "$ref": "#/components/schemas/ProvisionalSubnet",
                 "description": "A range was created from the addresses unplaceable far ends publish for themselves."
               },
@@ -30983,6 +31060,8 @@
           "LldpPortNoStrategy",
           "LldpPortNotFound",
           "LldpPortAmbiguous",
+          "ConnectedDevicePortDown",
+          "ConnectedDeviceNotLearned",
           "ProvisionalSubnetInferred",
           "UnconfirmedHostInferred",
           "NeighbourResolutionIncomplete",
@@ -31495,9 +31574,10 @@
           {
             "type": "object",
             "title": "NeighborLink",
-            "description": "Device-level adjacency from LLDP/CDP: the neighbour resolved to a host, but the remote\nport could not be pinned down (a locally-assigned port id that matches nothing, or a\nneighbour entry carrying no port id at all). The two devices are provably adjacent;\nwhich cables they meet on is unknown. `PhysicalLink` is the port-precise sibling.",
+            "description": "Port-to-device adjacency: the neighbour on a port resolved to a host, but not to one of\nits ports (a locally-assigned port id that matches nothing, a neighbour entry carrying no\nport id at all, or a device a person set without picking its port). The local port is\nknown; which of the far device's ports the cable ends on is not. `PhysicalLink` is the\nport-precise sibling.",
             "required": [
               "source_host_id",
+              "source_interface_id",
               "target_host_id",
               "protocol",
               "edge_type"
@@ -31516,12 +31596,17 @@
               "source_host_id": {
                 "type": "string",
                 "format": "uuid",
-                "description": "One of the adjacent devices."
+                "description": "The device whose port reported the neighbour."
+              },
+              "source_interface_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "That port."
               },
               "target_host_id": {
                 "type": "string",
                 "format": "uuid",
-                "description": "The other adjacent device."
+                "description": "The device at the other end of the port's link."
               }
             }
           },
@@ -32872,6 +32957,7 @@
             "required": [
               "entity",
               "key",
+              "owner",
               "type"
             ],
             "properties": {
@@ -32881,6 +32967,10 @@
               "key": {
                 "type": "string",
                 "description": "Field on the current object holding the parent's id or ids."
+              },
+              "owner": {
+                "type": "boolean",
+                "description": "The parent owns this entity and the inspector draws it as the entity's owner: the chip\nabove it, with no field row of its own. At most one per entity; built by [`Hop::owner`]."
               },
               "type": {
                 "type": "string",
@@ -37137,8 +37227,7 @@
         "description": "What the last scan reported against a person-set adjacency. Each is raised only from data the\nscan read in full, so an unread value never produces one.",
         "enum": [
           "PortDown",
-          "NotInForwardingTable",
-          "ConflictingAdjacency"
+          "NotInForwardingTable"
         ]
       },
       "MarkChannel": {

@@ -792,6 +792,11 @@ pub enum DiscoveryWarning {
     LldpPortNotFound(UnresolvedPort),
     /// The far end resolved, and several of its ports match, so it identifies none.
     LldpPortAmbiguous(UnresolvedPort),
+    /// A device a person set at the other end of a port is on a port the switch reports down.
+    ConnectedDevicePortDown(ConnectedDeviceNotSeen),
+    /// A device a person set at the other end of a port is in none of the port's forwarding
+    /// table entries.
+    ConnectedDeviceNotLearned(ConnectedDeviceNotSeen),
     /// A range was created from the addresses unplaceable far ends publish for themselves.
     ProvisionalSubnetInferred(ProvisionalSubnet),
     /// A host is known only from another device's report and awaits confirmation.
@@ -1008,6 +1013,22 @@ pub struct UnconfirmedHost {
     pub sys_name: Option<String>,
 }
 
+/// A device a person set at the other end of a port's link that the port's last scan did not see.
+/// The link stays as set: the warning asks the person to update or remove it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, ToSchema)]
+pub struct ConnectedDeviceNotSeen {
+    /// The device whose port it is. `None` once that host has been deleted.
+    #[serde(default)]
+    #[schema(required)]
+    pub host_id: Option<Uuid>,
+    /// The port, by its display name.
+    pub if_descr: String,
+    /// The device the person set. `None` once that host has been deleted.
+    #[serde(default)]
+    #[schema(required)]
+    pub remote_host_id: Option<Uuid>,
+}
+
 /// A neighbour whose far-end host resolved but whose far-end *port* did not.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, ToSchema)]
 pub struct UnresolvedPort {
@@ -1136,6 +1157,8 @@ pub enum DiscoveryWarningCode {
     LldpPortNoStrategy,
     LldpPortNotFound,
     LldpPortAmbiguous,
+    ConnectedDevicePortDown,
+    ConnectedDeviceNotLearned,
     ProvisionalSubnetInferred,
     UnconfirmedHostInferred,
     NeighbourResolutionIncomplete,
@@ -1261,6 +1284,8 @@ impl DiscoveryWarning {
             Self::LldpPortNoStrategy(_) => DiscoveryWarningCode::LldpPortNoStrategy,
             Self::LldpPortNotFound(_) => DiscoveryWarningCode::LldpPortNotFound,
             Self::LldpPortAmbiguous(_) => DiscoveryWarningCode::LldpPortAmbiguous,
+            Self::ConnectedDevicePortDown(_) => DiscoveryWarningCode::ConnectedDevicePortDown,
+            Self::ConnectedDeviceNotLearned(_) => DiscoveryWarningCode::ConnectedDeviceNotLearned,
             Self::ProvisionalSubnetInferred(_) => DiscoveryWarningCode::ProvisionalSubnetInferred,
             Self::UnconfirmedHostInferred(_) => DiscoveryWarningCode::UnconfirmedHostInferred,
             Self::NeighbourResolutionIncomplete { .. } => {
@@ -1369,6 +1394,8 @@ impl DiscoveryWarning {
             | Self::LldpPortNoStrategy(_)
             | Self::LldpPortNotFound(_)
             | Self::LldpPortAmbiguous(_)
+            | Self::ConnectedDevicePortDown(_)
+            | Self::ConnectedDeviceNotLearned(_)
             | Self::ProvisionalSubnetInferred(_)
             | Self::UnconfirmedHostInferred(_)
             | Self::NeighbourResolutionIncomplete { .. }
@@ -1453,6 +1480,8 @@ impl DiscoveryWarning {
             | Self::LldpPortNoStrategy(_)
             | Self::LldpPortNotFound(_)
             | Self::LldpPortAmbiguous(_)
+            | Self::ConnectedDevicePortDown(_)
+            | Self::ConnectedDeviceNotLearned(_)
             | Self::ProvisionalSubnetInferred(_)
             | Self::UnconfirmedHostInferred(_)
             | Self::NeighbourResolutionIncomplete { .. }
