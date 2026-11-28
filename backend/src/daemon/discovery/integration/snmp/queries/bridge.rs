@@ -71,6 +71,8 @@ struct FdbBuilder {
     mac_address: Option<mac_address::MacAddress>,
     port: Option<i32>,
     status: Option<i32>,
+    /// Which dot1d columns listed this row (address, port, status), parsed or not.
+    listed_in: [bool; 3],
 }
 
 /// Query bridge FDB for MAC-to-port mappings, resolving bridge ports to ifIndex
@@ -128,9 +130,18 @@ pub async fn query_bridge_fdb<T: SnmpWalkTransport>(
                     .join(".");
                 let entry = fdb_entries.entry(key).or_default();
                 match column_name {
-                    "address" => entry.mac_address = value_to_mac(value),
-                    "port" => entry.port = value_to_i32(value),
-                    "status" => entry.status = value_to_i32(value),
+                    "address" => {
+                        entry.listed_in[0] = true;
+                        entry.mac_address = value_to_mac(value);
+                    }
+                    "port" => {
+                        entry.listed_in[1] = true;
+                        entry.port = value_to_i32(value);
+                    }
+                    "status" => {
+                        entry.listed_in[2] = true;
+                        entry.status = value_to_i32(value);
+                    }
                     _ => {}
                 }
             },
@@ -139,6 +150,20 @@ pub async fn query_bridge_fdb<T: SnmpWalkTransport>(
         if !stop.is_unsupported() {
             all_columns_unsupported = false;
         }
+    }
+
+    // The three columns describe the same rows, so a row one column lists and another doesn't
+    // means a column stopped early. An overloaded agent whose helper fails partway through a
+    // column answers "no such object", which the walk reads as a clean end: the only trace left is
+    // the columns having listed different rows, the same evidence the LLDP walk reads as cut short.
+    // Reading it as complete let the server replace a good stored table with the rows that
+    // happened to come through whole. The whole rows are still kept.
+    let columns_disagree = fdb_entries
+        .values()
+        .any(|e| e.listed_in.contains(&true) && e.listed_in.contains(&false));
+    if columns_disagree && shortfall.complete {
+        shortfall.complete = false;
+        shortfall.reason = Some(ShortfallReason::Desynchronised);
     }
 
     // Step 3: Merge in VLAN-aware Q-BRIDGE dot1qTpFdbTable entries. Legacy rows
