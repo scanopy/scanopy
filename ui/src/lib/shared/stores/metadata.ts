@@ -855,6 +855,15 @@ export function metadataName(category: TypeMetadataKeys, id: string): string {
 	return metaName(category, id, fallback);
 }
 
+/**
+ * `id` in any type-metadata fixture as the tag the UI draws for it everywhere else: its name,
+ * colour and icon, with its description as the tooltip. Chosen at runtime as `metadataName` is.
+ */
+export function metadataTag(category: TypeMetadataKeys, id: string): TagProps & { label: string } {
+	const helpers = createTypeMetadataHelpers(category);
+	return { ...helpers.getTag(id), icon: helpers.getIconComponent(id) };
+}
+
 /** The colour of `id` in any type-metadata fixture, chosen at runtime as `metadataName` is. */
 export function metadataColor(category: TypeMetadataKeys, id: string): Color {
 	const $registry = get(metadata);

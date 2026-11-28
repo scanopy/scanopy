@@ -18,6 +18,8 @@ export interface EntityRowContext {
 	tagTarget: TagTarget | null;
 	onEntityEdit?: () => void;
 	entityEditDisabledReason?: string | null;
+	/** Deletes the entity, for a row that offers it; an icon beside the pencil. */
+	onEntityDelete?: () => void;
 	/** The entity's own description, shown as text. It is edited in the entity's editor. */
 	entityDescription: string | null;
 	/** The section's heading already shows the entity's glyph. */
@@ -33,6 +35,8 @@ export interface RowEntity {
 	entity: { id: string } & Record<string, unknown>;
 	/** Absent for an entity edited only through another, per the entity metadata. */
 	open?: () => void;
+	/** Deletes the entity, where the inspector offers that. */
+	remove?: () => void;
 	disabledReason: string | null;
 }
 
@@ -68,7 +72,8 @@ export function rowEntity(
 /** A dependency has no editor modal: it is edited on the map, with its members selected. */
 export function dependencyRowEntity(
 	dependency: Dependency,
-	topology: RenderableTopology | null | undefined
+	topology: RenderableTopology | null | undefined,
+	remove?: () => void
 ): RowEntity {
 	return {
 		entityType: 'Dependency',
@@ -76,6 +81,7 @@ export function dependencyRowEntity(
 		open: () => {
 			if (topology) editDependencyOnMap(dependency, topology);
 		},
+		remove,
 		disabledReason: null
 	};
 }
@@ -102,6 +108,7 @@ export function entityRowContext(
 			: null,
 		onEntityEdit: editable ? row?.open : undefined,
 		entityEditDisabledReason: editable && row?.open ? row.disabledReason : null,
+		onEntityDelete: editable ? row?.remove : undefined,
 		entityDescription: (row?.entity.description as string | null | undefined) ?? null,
 		hideIcon: !!opts.subject,
 		hideSubtitle: !!opts.nameOnly,

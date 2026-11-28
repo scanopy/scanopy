@@ -19,7 +19,6 @@ import type { Tag } from '#lib/features/tags/types/base.ts';
 import type { Discovery } from '#lib/features/discovery/types/base.ts';
 import type { Service } from '../types/base';
 import {
-	common_containerizedBy,
 	common_host,
 	common_tags,
 	common_type,
@@ -188,7 +187,6 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 			},
 			containerized_by: {
 				type: 'string',
-				label: common_containerizedBy(),
 				searchable: true,
 				filterable: true,
 				serverFiltered: true,

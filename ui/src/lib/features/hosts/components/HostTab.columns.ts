@@ -34,7 +34,6 @@ import {
 	common_contact,
 	common_location,
 	hosts_fields_presentedBy,
-	hosts_fields_virtualizedBy,
 	hosts_notVirtualized,
 	hosts_snmp_chassisId,
 	hosts_snmp_managementUrl,
@@ -182,7 +181,6 @@ export function hostColumns(ctx: HostColumnsContext) {
 				display: { hiddenByDefault: true }
 			},
 			virtualized_by: {
-				label: hosts_fields_virtualizedBy(),
 				type: 'string',
 				searchable: true,
 				filterable: true,

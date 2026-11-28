@@ -10,10 +10,8 @@
 	} from '#lib/shared/components/forms/selection/display/BindingWithServiceDisplay.svelte';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import { DependencyDisplay } from '#lib/shared/components/forms/selection/display/DependencyDisplay.svelte';
-	import { ArrowDown, Trash2 } from '@lucide/svelte';
+	import { ArrowDown } from '@lucide/svelte';
 	import {
-		common_delete,
-		common_deleting,
 		common_confirmDeleteName,
 		common_dependency,
 		common_services,
@@ -65,7 +63,6 @@
 	const updateDependencyMutation = useUpdateDependencyMutation();
 	const deleteDependencyMutation = useDeleteDependencyMutation();
 	let isMutationPending = $derived(updateDependencyMutation.isPending);
-	let isDeleting = $derived(deleteDependencyMutation.isPending);
 
 	function handleDelete() {
 		if (group && confirm(common_confirmDeleteName({ name: group.name }))) {
@@ -155,7 +152,7 @@
 
 	let groupContext = $derived(
 		group
-			? entityRowContext(editState, topology, dependencyRowEntity(group, topology), {
+			? entityRowContext(editState, topology, dependencyRowEntity(group, topology, handleDelete), {
 					subject: true
 				})
 			: {}
@@ -180,25 +177,11 @@
 			iconClass={entities.getColorHelper('Dependency').icon}
 			description={null}
 		>
-			<div class="space-y-3">
-				<EntityDisplayWrapper
-					context={groupContext}
-					item={group}
-					displayComponent={DependencyDisplay}
-				/>
-
-				{#if editState.isEditable}
-					<button
-						type="button"
-						disabled={isDeleting}
-						onclick={handleDelete}
-						class="btn-danger flex w-full items-center justify-center gap-2 text-xs"
-					>
-						<Trash2 class="h-4 w-4" />
-						{isDeleting ? common_deleting() : common_delete()}
-					</button>
-				{/if}
-			</div>
+			<EntityDisplayWrapper
+				context={groupContext}
+				item={group}
+				displayComponent={DependencyDisplay}
+			/>
 		</InspectorSection>
 
 		<InspectorSection
@@ -211,14 +194,14 @@
 				? group.members.binding_ids.length
 				: group.members.service_ids.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#if group.members.type === 'Bindings'}
 					{#each group.members.binding_ids as bindingId (bindingId)}
 						{@const bindingService = getServiceForBindingFromTopology(bindingId)}
 						{@const bindingHost = bindingService ? getHostForService(bindingService.host_id) : null}
 						{@const bindingData = getBindingFromTopology(bindingId)}
 						{#if bindingService && bindingHost && bindingData}
-							<div class="-mx-2 rounded-md px-2 py-1.5 {memberRing(bindingId)}">
+							<div class="py-1.5 {memberRing(bindingId)}">
 								<EntityDisplayWrapper
 									context={bindingRowContext(bindingService)}
 									item={bindingData}
@@ -226,7 +209,8 @@
 								/>
 							</div>
 							{#if bindingId == sourceId && isRequestPath}
-								<div class="flex flex-col items-center">
+								<!-- The request's direction, between two members: not a row of its own. -->
+								<div class="flex flex-col items-center" data-stripe-skip>
 									<ArrowDown class="h-5 w-5 text-secondary" />
 								</div>
 							{/if}

@@ -21,7 +21,6 @@ import SectionPortBindings from './sections/SectionPortBindings.svelte';
 import SectionElementSummary from './sections/SectionElementSummary.svelte';
 import SectionDependencySummary from './sections/SectionDependencySummary.svelte';
 import SectionApplication from './sections/SectionApplication.svelte';
-import SectionVirtualization from './sections/SectionVirtualization.svelte';
 
 export type InspectorSection = components['schemas']['InspectorSection'];
 export type ViewInspectorConfig = components['schemas']['ViewInspectorConfig'];
@@ -34,7 +33,6 @@ const SECTION_COMPONENTS: Record<InspectorSection, Component<any>> = {
 	Services: SectionServices,
 	Dependencies: SectionDependencies,
 	HostDetail: SectionHostDetail,
-	Virtualization: SectionVirtualization,
 	OtherInterfaces: SectionOtherIPAddresses,
 	PortBindings: SectionPortBindings,
 	ElementSummary: SectionElementSummary,

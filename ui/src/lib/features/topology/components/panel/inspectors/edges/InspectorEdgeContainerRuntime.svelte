@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
 	import type { Edge } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
@@ -15,11 +14,9 @@
 		common_containerizedServices,
 		hosts_virtualization_containerHosts,
 		topology_containerBridgeSubnet,
-		topology_containerBridgeSubnets,
-		topology_containerHost,
-		topology_containerService
+		topology_containerBridgeSubnets
 	} from '#lib/paraglide/messages.js';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
@@ -49,12 +46,6 @@
 
 	let containerizingService = $derived(
 		topology ? topology.services.find((s) => s.id == serviceId) : null
-	);
-
-	let containerizingHost = $derived(
-		containerizingService && topology
-			? topology.hosts.find((h) => h.id == containerizingService.host_id)
-			: null
 	);
 
 	// The edge names the containers it stands for — the ones on the bridge subnet(s) it
@@ -89,31 +80,10 @@
 </script>
 
 <div class="space-y-4">
-	{#if containerizingHost}
-		<InspectorSection
-			id="edge:ContainerRuntime:host"
-			title={topology_containerHost()}
-			icon={hostIcon(containerizingHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<EntityDisplayWrapper
-				context={{
-					services:
-						topology?.services.filter((s) =>
-							containerizingHost ? s.host_id == containerizingHost.id : false
-						) ?? [],
-					...row('Host', containerizingHost, true)
-				}}
-				item={containerizingHost}
-				displayComponent={HostDisplay}
-			/>
-		</InspectorSection>
-	{/if}
 	{#if containerizingService}
 		<InspectorSection
 			id="edge:ContainerRuntime:service"
-			title={topology_containerService()}
+			title={containerTypes.getName('ContainerRuntime')}
 			icon={entities.getIconComponent('Service')}
 			iconClass={entities.getColorHelper('Service').icon}
 			description={null}

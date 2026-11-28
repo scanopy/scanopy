@@ -15,7 +15,9 @@
 		type EntityField
 	} from '#lib/shared/entity-fields/index.ts';
 	import { entityRef } from '#lib/shared/components/data/types.ts';
-	import { entities, inspectorSections } from '#lib/shared/stores/metadata.ts';
+	import { entities, inspectorSections, metadataTag } from '#lib/shared/stores/metadata.ts';
+	import Tag from '#lib/shared/components/data/Tag.svelte';
+	import type { TagProps } from '#lib/shared/components/data/types.ts';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
@@ -43,7 +45,7 @@
 		topology: RenderableTopology;
 		/** The panel's section list for this node. */
 		sections: InspectorSection[];
-		/** Every single-valued field, not only the registry's summary fields. */
+		/** Every single-valued field, not only the registry's summary and detail fields. */
 		allFields?: boolean;
 		/** Rows the registry cannot express, drawn after the field rows. */
 		children?: Snippet;
@@ -68,6 +70,7 @@
 				items: { id: string; label: string; data: object }[];
 		  }
 		| { field: EntityField; label: string; type: 'identifiers'; values: string[] }
+		| { field: EntityField; label: string; type: 'tags'; tags: (TagProps & { label: string })[] }
 		| {
 				field: EntityField;
 				label: string;
@@ -92,7 +95,7 @@
 		// A list of related entities (a VLAN's interfaces) is shown here, where it has room; the
 		// hover tooltip leaves it out.
 		const relatedList = field.many && field.format.type === 'Entity';
-		if (!relatedList && !(allFields ? !field.many : field.summary)) return false;
+		if (!relatedList && !(allFields ? !field.many : field.summary || field.detail)) return false;
 		if (DRAWN_BY_CARD[entityType]?.has(field.id)) return false;
 		const target = fieldEntityType(field);
 		return !(target && shownElsewhere.has(target));
@@ -122,6 +125,15 @@
 					type: 'os',
 					os: values[0] as HostOs,
 					source: fieldSource(field, entity)
+				});
+			} else if (field.format.type === 'Metadata') {
+				// A value with type metadata is a tag everywhere else in the UI, so it is one here.
+				const fixture = field.format.fixture;
+				out.push({
+					field,
+					label,
+					type: 'tags',
+					tags: values.map((value) => metadataTag(fixture, String(value)))
 				});
 			} else if (field.format.type === 'Identifier') {
 				out.push({
@@ -157,6 +169,10 @@
 									label={item.label}
 									color={entities.getColorHelper(target).color}
 								/>
+							{/each}
+						{:else if row.type === 'tags'}
+							{#each row.tags as tag (tag.label)}
+								<Tag {...tag} />
 							{/each}
 						{:else if row.type === 'os'}
 							<OsTag os={row.os} source={row.source} />
