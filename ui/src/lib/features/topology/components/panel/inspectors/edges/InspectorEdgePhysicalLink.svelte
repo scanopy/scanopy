@@ -15,7 +15,7 @@
 		topology_neighborEvidence,
 		topology_speedMismatchNote
 	} from '#lib/paraglide/messages.js';
-	import { discoveryProtocols, edgeTypes, entities } from '#lib/shared/stores/metadata.ts';
+	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import type { TopologyEdge, TopologyInterface } from '#lib/features/topology/types/base.ts';
@@ -118,13 +118,7 @@
 	iface: TopologyInterface | undefined,
 	host: Host | null | undefined
 )}
-	<InspectorSection
-		{id}
-		{title}
-		icon={entities.getIconComponent('Interface')}
-		iconClass={entities.getColorHelper('Interface').icon}
-		description={null}
-	>
+	<InspectorSection {id} {title} description={null}>
 		<div class="space-y-2">
 			{#if iface && topology}
 				<SelectionBlock

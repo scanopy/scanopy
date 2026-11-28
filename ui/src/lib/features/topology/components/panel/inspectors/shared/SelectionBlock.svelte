@@ -72,16 +72,30 @@
 	let selectionIsHost = $derived(entityType === 'Host');
 </script>
 
-<div class="space-y-2">
-	{#if parent && parentContext}
-		<div class="space-y-1.5">
-			<EntityDisplayWrapper context={parentContext} item={parent} displayComponent={HostDisplay} />
-			<HostUnconfirmedNotice host={parent} editable={editState.isEditable} />
-		</div>
-	{/if}
+{#snippet selection()}
 	<EntityDisplayWrapper context={selectionContext} item={entity} {displayComponent} />
 	{#if selectionIsHost}
 		<HostUnconfirmedNotice host={entity as unknown as Host} editable={editState.isEditable} />
 	{/if}
 	{@render children?.()}
-</div>
+{/snippet}
+
+{#if parent && parentContext}
+	<!-- The host first, then the entity on it, indented under it: an elbow runs from the host's
+	     glyph to the entity's, so the two read as one path rather than as two neighbors. -->
+	<div class="space-y-1.5">
+		<HostUnconfirmedNotice host={parent} editable={editState.isEditable} />
+		<EntityDisplayWrapper context={parentContext} item={parent} displayComponent={HostDisplay} />
+		<div class="relative space-y-2 pl-6">
+			<span
+				aria-hidden="true"
+				class="pointer-events-none absolute -top-1.5 left-[9px] h-5 w-3 rounded-bl border-b border-l border-(--color-border)"
+			></span>
+			{@render selection()}
+		</div>
+	</div>
+{:else}
+	<div class="space-y-2">
+		{@render selection()}
+	</div>
+{/if}

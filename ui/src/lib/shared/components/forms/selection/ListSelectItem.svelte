@@ -36,7 +36,13 @@
 
 	// Runes rather than `$:`: a legacy `$:` deep-reads every object it names, and a binding row's
 	// context carries the whole host form, so each row walked it on every edit to any service.
-	let icon = $derived(displayComponent.getIcon?.(item, context));
+	// A selection's host line is small, so it takes the entity's plain chip glyph rather than its
+	// framed tile, and matches the bare glyph of the entity drawn under it.
+	let icon = $derived(
+		((context as Record<string, unknown> | null)?.rowRole === 'parent'
+			? displayComponent.getChipIcon?.(item)
+			: null) ?? displayComponent.getIcon?.(item, context)
+	);
 	let tags = $derived(displayTags(displayComponent, item, context));
 	let label = $derived(displayComponent.getLabel(item, context));
 	let description = $derived(displayComponent.getDescription?.(item, context) || '');
