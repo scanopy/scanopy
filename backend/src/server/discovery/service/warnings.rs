@@ -105,34 +105,32 @@ impl DiscoveryService {
         Ok(failed)
     }
 
-    /// Each daemon's latest completed run of each discovery type, newest first, holding only the
-    /// warnings that are Setup issues. A newer run of a type replaces the older one, so a warning
-    /// clears once the next run of its type comes back clean, and a run of another type leaves it.
+    /// Each daemon's runs whose warnings the Setup list reads, newest first, holding only the
+    /// warnings that are Setup issues. Per discovery type that is the latest completed run, and
+    /// the credential warnings of the failed runs since it (see [`runs_for_setup`]). A newer
+    /// completed run of a type replaces the older ones, so a warning clears once the next run of
+    /// its type comes back clean, and a run of another type leaves it.
     pub async fn latest_runs_per_daemon(
         &self,
         daemon_ids: &[Uuid],
     ) -> Result<Vec<DaemonRunWarnings>> {
         let mut latest = Vec::new();
         for daemon_id in daemon_ids {
-            let filter = Self::latest_runs_filter(daemon_id).completed_runs();
             let runs = self
                 .discovery_storage
-                .get_all_ordered(filter, "updated_at DESC")
+                .get_all_ordered(Self::latest_runs_filter(daemon_id), "updated_at DESC")
                 .await?;
-            let mut seen_types: HashSet<&'static str> = HashSet::new();
-            let mut per_type: Vec<Discovery> = runs
-                .into_iter()
-                .filter(|run| seen_types.insert((&run.base.discovery_type).into()))
-                .collect();
-            self.attach_warnings(&mut per_type).await?;
-            latest.extend(per_type.into_iter().filter_map(|run| {
+            let (mut read, reading): (Vec<Discovery>, Vec<RunReading>) =
+                runs_for_setup(runs).into_iter().unzip();
+            self.attach_warnings(&mut read).await?;
+            latest.extend(read.into_iter().zip(reading).filter_map(|(run, reading)| {
                 let RunType::Historical { results } = run.base.run_type else {
                     return None;
                 };
                 let warnings: Vec<DiscoveryWarning> = results
                     .warnings
                     .into_iter()
-                    .filter(is_setup_issue_warning)
+                    .filter(|w| reading.includes(w) && is_setup_issue_warning(w))
                     .collect();
                 (!warnings.is_empty()).then_some(DaemonRunWarnings {
                     daemon_id: *daemon_id,
@@ -249,6 +247,53 @@ impl DiscoveryService {
         }
         Ok(())
     }
+}
+
+/// Which of a run's warnings the Setup list reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum RunReading {
+    /// A completed run: every warning.
+    All,
+    /// A failed run: only its credential warnings. A credential that got no answer or was refused
+    /// is settled when the daemon reports it, even if the run stops later on another host. The
+    /// run's other warnings describe a scan that never finished.
+    Credentials,
+}
+
+impl RunReading {
+    fn includes(self, warning: &DiscoveryWarning) -> bool {
+        match self {
+            Self::All => true,
+            Self::Credentials => warning.code().concerns_credential(),
+        }
+    }
+}
+
+/// From a daemon's runs, newest first: each discovery type's latest completed run, and the failed
+/// runs of that type since it. A failed run adds what it found and can't clear a warning, since a
+/// credential it never reached reports nothing either. A cancelled run counts for neither.
+fn runs_for_setup(runs: Vec<Discovery>) -> Vec<(Discovery, RunReading)> {
+    let mut completed_types: HashSet<&'static str> = HashSet::new();
+    let mut read = Vec::new();
+    for run in runs {
+        let RunType::Historical { results } = &run.base.run_type else {
+            continue;
+        };
+        let reading = match results.phase {
+            DiscoveryPhase::Complete => RunReading::All,
+            DiscoveryPhase::Failed => RunReading::Credentials,
+            _ => continue,
+        };
+        let run_type: &'static str = (&run.base.discovery_type).into();
+        if completed_types.contains(run_type) {
+            continue;
+        }
+        if reading == RunReading::All {
+            completed_types.insert(run_type);
+        }
+        read.push((run, reading));
+    }
+    read
 }
 
 /// The scans among `scans` (a daemon's live configs) whose newest run in `runs` (newest first)
@@ -437,5 +482,46 @@ mod tests {
         ];
         let found = failed_scan_runs(Uuid::nil(), &after_success, &scans(&[&s]));
         assert!(!found[0].previous_run_failed);
+    }
+
+    /// Per scan type, the Setup list reads the latest completed run and, for their credential
+    /// warnings, the failed runs since it. Runs older than that completed run, and cancelled runs,
+    /// are not read. A type with no completed run is read from its failed runs alone.
+    #[test]
+    fn the_setup_list_reads_failed_runs_since_the_latest_completed_one() {
+        use strum::IntoEnumIterator;
+        let s = scan(true);
+        let other_type = DiscoveryType::iter()
+            .find(|t| <&'static str>::from(t) != <&'static str>::from(&DiscoveryType::default()))
+            .unwrap();
+        let of_other_type = |mut run: Discovery| {
+            run.base.discovery_type = other_type.clone();
+            run
+        };
+        let complete = |s: &Discovery| run(s, DiscoveryPhase::Complete, None);
+        let failed_since = failed(&s, DiscoveryTerminalReason::SessionStoppedAdvancing);
+        let latest_complete = complete(&s);
+        let other_failed = of_other_type(failed(&s, DiscoveryTerminalReason::SessionSilent));
+        let runs = vec![
+            failed_since.clone(),
+            run(&s, DiscoveryPhase::Cancelled, None),
+            other_failed.clone(),
+            latest_complete.clone(),
+            failed(&s, DiscoveryTerminalReason::SessionSilent),
+            complete(&s),
+        ];
+
+        let read: Vec<(Uuid, RunReading)> = runs_for_setup(runs)
+            .into_iter()
+            .map(|(run, reading)| (run.id, reading))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (failed_since.id, RunReading::Credentials),
+                (other_failed.id, RunReading::Credentials),
+                (latest_complete.id, RunReading::All),
+            ]
+        );
     }
 }

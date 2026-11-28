@@ -66,7 +66,8 @@ pub struct UncoveredIntegration {
     pub site_ids: Vec<Uuid>,
 }
 
-/// One of a daemon's latest completed runs, holding only its setup-issue warnings.
+/// One of the runs the Setup list reads for a daemon, holding only the setup-issue warnings it reads:
+/// a latest completed run, or a failed run since one, which carries its credential warnings.
 #[derive(Debug, Clone)]
 pub struct DaemonRunWarnings {
     pub daemon_id: Uuid,

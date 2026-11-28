@@ -193,6 +193,26 @@ fn run_warnings_group_by_daemon_and_code() {
     ));
 }
 
+/// A credential failure that a failed run and the completed run before it both report is listed
+/// once, on the newer run. Other codes still carry one warning per run.
+#[test]
+fn a_credential_failure_reported_by_two_runs_is_listed_once() {
+    let mut ctx = ctx();
+    let d = daemon(ctx.sites[0].id, DaemonHealth::Healthy);
+    ctx.daemons = vec![d.clone()];
+    let credential_id = Uuid::new_v4();
+    let unreachable = DiscoveryWarning::CredentialUnreachable(attempt(credential_id, "10.0.0.5"));
+    let failed_run = run(d.id, vec![unreachable.clone()]);
+    let completed_run = run(d.id, vec![unreachable]);
+    ctx.run_warnings = vec![failed_run.clone(), completed_run];
+
+    assert!(matches!(
+        items(T::RunWarnings, &ctx).as_slice(),
+        [SetupItem::RunWarnings { discovery_id, warnings, .. }]
+            if *discovery_id == failed_run.discovery_id && warnings.len() == 1
+    ));
+}
+
 /// A credential withheld from a daemon too old for it clears once the daemon passes the gap.
 #[test]
 fn a_withheld_credential_clears_once_the_daemon_is_newer_than_the_gap() {
