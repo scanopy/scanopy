@@ -83,6 +83,14 @@ pub enum BridgePorts {
     Explicit(Vec<(u32, i32)>),
 }
 
+/// One column of `dot1dTpFdbTable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FdbColumn {
+    Address,
+    Port,
+    Status,
+}
+
 /// BRIDGE-MIB and Q-BRIDGE-MIB.
 #[derive(Debug, Clone, Default)]
 pub struct BridgeTable {
@@ -91,9 +99,21 @@ pub struct BridgeTable {
     pub vlans: Vec<VlanInfo>,
     /// `dot1qPvid` — the untagged VLAN per bridge port.
     pub port_vlans: Vec<(u32, u16)>,
+    /// One `dot1dTpFdbTable` column served only for its first rows, in OID order, then ending
+    /// cleanly. See [`Self::fdb_column_stops_after`].
+    pub fdb_column_stop: Option<(FdbColumn, usize)>,
 }
 
 impl BridgeTable {
+    /// Serve `column` for only its first `rows` entries, then end it cleanly, while the other
+    /// columns read in full. What an overloaded agent does when the helper that serves a table
+    /// fails partway through: snmpd answers "no such object", which a walk reads as the end of
+    /// the column, so the read loses rows with nothing to say it stopped.
+    pub fn fdb_column_stops_after(mut self, column: FdbColumn, rows: usize) -> Self {
+        self.fdb_column_stop = Some((column, rows));
+        self
+    }
+
     /// A switch reporting the bridge ports its own interface list implies.
     pub fn derived() -> Self {
         Self {
@@ -168,25 +188,47 @@ impl BridgeTable {
             ));
         }
 
+        // Each dot1d entry's place in OID order, so a stopped column serves its first rows.
+        let mut dot1d_order: Vec<[u8; 6]> = self
+            .fdb
+            .iter()
+            .filter(|e| e.vlan.is_none())
+            .map(|e| e.mac.bytes())
+            .collect();
+        dot1d_order.sort();
+        let served = |column: FdbColumn, mac: &MacAddress| match self.fdb_column_stop {
+            Some((stopped, rows)) if stopped == column => dot1d_order
+                .iter()
+                .position(|m| *m == mac.bytes())
+                .is_some_and(|i| i < rows),
+            _ => true,
+        };
+
         for entry in &self.fdb {
             let mac = mac_suffix(&entry.mac);
             match entry.vlan {
                 None => {
-                    rows.push(Row::at(
-                        bridge::fdb_entry::DOT1D_TP_FDB_ADDRESS,
-                        &mac,
-                        PassValue::Octets(entry.mac.bytes().to_vec()),
-                    ));
-                    rows.push(Row::at(
-                        bridge::fdb_entry::DOT1D_TP_FDB_PORT,
-                        &mac,
-                        PassValue::Integer(entry.bridge_port as i64),
-                    ));
-                    rows.push(Row::at(
-                        bridge::fdb_entry::DOT1D_TP_FDB_STATUS,
-                        &mac,
-                        PassValue::Integer(entry.status as i64),
-                    ));
+                    if served(FdbColumn::Address, &entry.mac) {
+                        rows.push(Row::at(
+                            bridge::fdb_entry::DOT1D_TP_FDB_ADDRESS,
+                            &mac,
+                            PassValue::Octets(entry.mac.bytes().to_vec()),
+                        ));
+                    }
+                    if served(FdbColumn::Port, &entry.mac) {
+                        rows.push(Row::at(
+                            bridge::fdb_entry::DOT1D_TP_FDB_PORT,
+                            &mac,
+                            PassValue::Integer(entry.bridge_port as i64),
+                        ));
+                    }
+                    if served(FdbColumn::Status, &entry.mac) {
+                        rows.push(Row::at(
+                            bridge::fdb_entry::DOT1D_TP_FDB_STATUS,
+                            &mac,
+                            PassValue::Integer(entry.status as i64),
+                        ));
+                    }
                 }
                 Some(vlan_id) => {
                     let mut suffix = vec![vlan_id as u64];

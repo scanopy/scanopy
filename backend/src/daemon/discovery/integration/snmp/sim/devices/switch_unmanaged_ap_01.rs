@@ -197,5 +197,36 @@ mod tests {
         }
         assert_eq!(scan.arp.records.len(), 5);
         assert_eq!(scan.neighbours.records.len(), 1);
+        assert!(scan.fdb.complete, "a full read is complete");
+    }
+
+    /// The lab agent at this address, under load, served the forwarding table's port column for
+    /// only two of its five entries and then answered "no such object", which reads as the end of
+    /// the column. The scan logged `count=2 complete=true`, and the server replaced the stored
+    /// table with what was left. A port column that lists fewer rows than the address column
+    /// stopped early: the read is not complete, the rows that came through whole are kept, and the
+    /// run says the forwarding table was cut short.
+    #[tokio::test]
+    async fn a_forwarding_table_column_that_stops_early_is_not_a_complete_read() {
+        use crate::daemon::discovery::integration::snmp::sim::mibs::FdbColumn;
+
+        let mut device =
+            crate::daemon::discovery::integration::snmp::sim::device("switch-unmanaged-ap-01");
+        device.tables.bridge = bridge_table().fdb_column_stops_after(FdbColumn::Port, 2);
+        let collected = harness::collect(&device).await;
+
+        assert_eq!(
+            collected.fdb.records.len(),
+            2,
+            "the rows read whole are kept"
+        );
+        assert!(
+            !collected.fdb.complete,
+            "a column that listed fewer rows than its siblings stopped early"
+        );
+        assert!(
+            !collected.outcome.bridge_forwarding.complete,
+            "the run's forwarding-table group reads as cut short"
+        );
     }
 }
