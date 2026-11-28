@@ -78,12 +78,14 @@
 				<span class="text-primary">{total}</span>
 			</div>
 		{/if}
-		{#each summaryEntities as entity (entity)}
-			{@const label = entities.getMetadata(entity)?.entity_name_plural ?? entity}
-			<div class="flex justify-between">
-				<span class="text-tertiary {elementConfig.collective_noun ? 'pl-3' : ''}">{label}</span>
-				<span class="text-primary">{counts.get(entity) ?? 0}</span>
-			</div>
-		{/each}
+		<div class="striped-rows [&>*]:py-0.5">
+			{#each summaryEntities as entity (entity)}
+				{@const label = entities.getMetadata(entity)?.entity_name_plural ?? entity}
+				<div class="flex justify-between">
+					<span class="text-tertiary {elementConfig.collective_noun ? 'pl-3' : ''}">{label}</span>
+					<span class="text-primary">{counts.get(entity) ?? 0}</span>
+				</div>
+			{/each}
+		</div>
 	</div>
 </InspectorSection>

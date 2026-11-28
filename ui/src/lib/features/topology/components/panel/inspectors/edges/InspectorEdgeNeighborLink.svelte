@@ -21,6 +21,7 @@
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { getTopologyEditState } from '#lib/features/topology/state.ts';
 	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
+	import FieldRows from '../shared/FieldRows.svelte';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import type { Edge } from '@xyflow/svelte';
 
@@ -87,9 +88,11 @@
 		description={linkDescription || null}
 	>
 		{#if protocol}
-			<InfoRow label={common_protocol()}>
-				<Tag {...discoveryProtocols.getTag(protocol)} />
-			</InfoRow>
+			<FieldRows>
+				<InfoRow label={common_protocol()}>
+					<Tag {...discoveryProtocols.getTag(protocol)} />
+				</InfoRow>
+			</FieldRows>
 		{/if}
 	</InspectorSection>
 

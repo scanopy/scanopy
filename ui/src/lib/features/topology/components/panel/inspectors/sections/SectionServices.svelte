@@ -87,6 +87,7 @@
 					{/each}
 				</div>
 			{/if}
+			<!-- stripe-exempt: one subsection per group, each striped inside -->
 			{#each sections.groups as group (group.groupId)}
 				{@const definition = group.header?.service_definition ?? null}
 				<InspectorSubsection

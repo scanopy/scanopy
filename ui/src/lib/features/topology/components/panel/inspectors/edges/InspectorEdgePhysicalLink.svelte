@@ -1,12 +1,17 @@
 <script lang="ts">
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
-	import { InterfaceDisplay } from '#lib/shared/components/forms/selection/display/InterfaceDisplay.svelte';
+	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
+	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
+	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
+	import FieldRows from '../shared/FieldRows.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
+		common_interface,
 		common_link,
+		common_macAddress,
 		common_protocol,
 		common_source,
 		common_speed,
@@ -119,7 +124,7 @@
 	);
 </script>
 
-<!-- One end of the link: the port first, as it is what the link joins, then the host it sits on. -->
+<!-- One end of the link: the host, then the port on it that the link joins, as its fields. -->
 {#snippet end(
 	id: string,
 	title: string,
@@ -129,29 +134,34 @@
 	<InspectorSection
 		{id}
 		{title}
-		icon={entities.getIconComponent('Interface')}
-		iconClass={entities.getColorHelper('Interface').icon}
+		icon={host ? hostIcon(host) : entities.getIconComponent('Interface')}
+		iconClass={entities.getColorHelper(host ? 'Host' : 'Interface').icon}
 		description={null}
 	>
 		<div class="space-y-2">
-			{#if iface}
-				<EntityDisplayWrapper
-					context={{ ...row('Interface', iface, true) }}
-					item={iface}
-					displayComponent={InterfaceDisplay}
-				/>
-			{/if}
 			{#if host}
 				<EntityDisplayWrapper
 					context={{
 						services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
 						// The link is about which port meets which; the guest type is noise.
 						hideTags: ['guest'],
-						...row('Host', host)
+						...row('Host', host, true)
 					}}
 					item={host}
 					displayComponent={HostDisplay}
 				/>
+			{/if}
+			{#if iface}
+				<FieldRows>
+					<InfoRow label={common_interface()}>
+						<span class="text-sm text-primary">{interfaceDisplayName(iface)}</span>
+					</InfoRow>
+					{#if iface.mac_address}
+						<InfoRow label={common_macAddress()}>
+							<CopyableValue value={iface.mac_address} variant="inline" />
+						</InfoRow>
+					{/if}
+				</FieldRows>
 			{/if}
 			{#if edge && topology && host}
 				<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
@@ -169,7 +179,7 @@
 			iconClass={edgeTypes.getColorHelper(edgeType).icon}
 			description={description ?? null}
 		>
-			<div class="space-y-1.5">
+			<FieldRows>
 				{#if protocol}
 					<InfoRow label={common_protocol()}>
 						<Tag {...discoveryProtocols.getTag(protocol)} />
@@ -194,7 +204,7 @@
 						</span>
 					</InfoRow>
 				{/if}
-			</div>
+			</FieldRows>
 		</InspectorSection>
 	{/if}
 

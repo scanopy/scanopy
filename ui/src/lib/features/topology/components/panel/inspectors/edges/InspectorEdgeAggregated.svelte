@@ -226,6 +226,7 @@
 	description={null}
 >
 	<div class="max-h-96 space-y-3 overflow-y-auto">
+		<!-- stripe-exempt: one section per edge type, each striped inside -->
 		{#each [...edgesByType.entries()] as [edgeType, typeEdges] (edgeType)}
 			{@const typeName = isDependencyEdge(edgeType)
 				? common_dependenciesLabel()

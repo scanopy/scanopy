@@ -48,7 +48,7 @@
 
 {#if links.length > 0}
 	<InspectorSubsection id={sectionId} title={topology_otherLinks()} count={links.length}>
-		<ul class="space-y-0.5">
+		<ul class="striped-rows">
 			{#each links as link (link.edge.id)}
 				{@const farHost = hostById.get(link.farHostId)}
 				{@const localPort = portName(link.localInterfaceId)}
@@ -57,10 +57,10 @@
 					<!-- The far host in full, then the ports the link joins. -->
 					<button
 						type="button"
-						class="flex w-full min-w-0 flex-col rounded px-1 py-1 text-left hover:bg-[var(--color-bg-surface-hover)]"
+						class="group flex w-full min-w-0 cursor-pointer flex-col py-1 text-left"
 						onclick={() => follow(link)}
 					>
-						<span class="text-sm wrap-anywhere text-secondary">
+						<span class="text-sm wrap-anywhere text-secondary group-hover:text-primary">
 							{farHost ? hostDisplayName(farHost) : link.farHostId}
 						</span>
 						{#if localPort || farPort}
