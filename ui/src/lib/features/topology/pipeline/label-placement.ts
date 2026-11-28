@@ -17,12 +17,12 @@
  * a scatter that told the user nothing and changed on every pan. The cost of naming a level whole
  * is that one crowded box leaves its level bare until the zoom gives that box room too.
  *
- * A name starts on its own box, at the top-left corner, and runs to its full width. A name over
- * another box reads as belonging to the box it covers, so it must stop short of any box or name
- * in its way. A box wide enough for a name may cut it to fit, down to the box's own width, and the
- * viewer shows it in full while the pointer is on it. A name too long for its box needs its whole
- * width of empty canvas: cut short, the names of a row of switches all read `acc-…`. Larger levels
- * claim their room first.
+ * A name starts on its own box, at the top-left corner, and runs to its full width. It must stop
+ * short of any other name in its way, and may run over other boxes by `LABEL_BOX_OVERLAP` of its
+ * width before stopping short of them too: further over another box, it reads as that box's. A
+ * box wide enough for a name may cut it to fit, down to the box's own width, and the viewer shows
+ * it in full while the pointer is on it. A name too long for its box needs its whole width clear:
+ * cut short, the names of a row of switches all read `acc-…`. Larger levels claim their room first.
  *
  * Placement runs once per step of a fixed ladder of zooms (`zoomStep`), and the caller keeps the
  * result for the step. On screen, boxes and the gaps between them grow with the zoom while a name
@@ -80,6 +80,14 @@ export const MIN_LABEL_WIDTH = 48;
 
 /** Space kept between a cut name and the box or name it stops at, in screen pixels. */
 export const LABEL_GAP = 4;
+
+/**
+ * How far a name may run over other containers' boxes, as a share of its own width. Names never
+ * cover each other, but a name may cover the edge of a neighbouring box: holding names off every
+ * box left whole levels unnamed until the zoom was close enough to read most boxes anyway. Raise it
+ * to name levels sooner when zoomed out, lower it to keep names clear of boxes they don't belong to.
+ */
+export const LABEL_BOX_OVERLAP = 0.35;
 
 /**
  * More search matches than this on one screen is a wall of text. Level names need no cap: they
@@ -174,6 +182,9 @@ export function nameLevels(candidates: LabelCandidate[], zoom: number): PlacedLa
 	const originX = Math.min(...candidates.map((candidate) => candidate.x));
 	const originY = Math.min(...candidates.map((candidate) => candidate.y));
 	const occupied = new Occupied();
+	// The names already placed, which no later name may cover. Boxes, in `occupied`, a name may
+	// run over by `LABEL_BOX_OVERLAP` of its width.
+	const named = new Occupied();
 	const rects = new Map<LabelCandidate, ScreenRect>();
 	for (const candidate of candidates) {
 		const left = (candidate.x - originX) * zoom;
@@ -218,7 +229,11 @@ export function nameLevels(candidates: LabelCandidate[], zoom: number): PlacedLa
 				right: rect.left + full,
 				bottom: rect.top + LABEL_HEIGHT
 			};
-			const run = Math.min(occupied.clearRun(row, rect), pending.clearRun(row, rect));
+			const run = Math.min(
+				occupied.clearRun(row, rect) + full * LABEL_BOX_OVERLAP,
+				named.clearRun(row, rect),
+				pending.clearRun(row, rect)
+			);
 			const boxWidth = rect.right - rect.left;
 			const boxHoldsName = boxWidth >= MIN_LABEL_WIDTH && rect.bottom - rect.top >= LABEL_HEIGHT;
 			let maxWidth = full;
@@ -248,7 +263,7 @@ export function nameLevels(candidates: LabelCandidate[], zoom: number): PlacedLa
 			});
 		}
 		if (!fits) continue;
-		for (const extent of pendingRects) occupied.add(extent);
+		for (const extent of pendingRects) named.add(extent);
 		placed.push(...labels);
 	}
 	return placed;

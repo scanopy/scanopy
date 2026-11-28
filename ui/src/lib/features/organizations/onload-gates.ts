@@ -18,9 +18,14 @@ export function isShellReady(organization: QueryOutcome, config: QueryOutcome): 
 	return isSettled(organization) && isSettled(config);
 }
 
-/** Whether Settings opens for a licensed self-hosted plan it hasn't opened for yet. */
+/**
+ * Whether Settings opens for a licensed self-hosted plan it hasn't opened for yet. Not while a
+ * terms or email-verification gate covers the app: the open would happen invisibly and use up
+ * the once-per-plan marker, so the tab the user verifies in would never show it.
+ */
 export function shouldOpenLicenseSettings(state: {
 	locked: boolean;
+	gated: boolean;
 	planType: string | null;
 	openedFor: string | null;
 	appInitialized: boolean;
@@ -29,6 +34,7 @@ export function shouldOpenLicenseSettings(state: {
 }): boolean {
 	return (
 		state.locked &&
+		!state.gated &&
 		state.planType != null &&
 		state.openedFor !== state.planType &&
 		state.appInitialized &&

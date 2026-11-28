@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+	LABEL_BOX_OVERLAP,
 	LABEL_GAP,
 	LABEL_HEIGHT,
 	MAX_LABELS,
@@ -124,18 +125,36 @@ describe('nameLevels', () => {
 		expect(ids(nameLevels([host], 0.1))).toEqual(['host']);
 	});
 
-	it('cuts a name to a box wide enough to hold one, and no shorter than the box', () => {
+	it('runs a name a little over a neighbouring box before cutting it, and no shorter than its box', () => {
 		// 60px wide, with a neighbour starting 65px from its left edge.
 		const bridge = box('bridge', 0, 0, 600, 400, { textWidth: 190 });
+		const overlap = 190 * LABEL_BOX_OVERLAP;
 		const subnet = box('subnet', 650, 0, 4000, 1500);
 		const placed = nameLevels([bridge, subnet], 0.1);
 
-		expect(placed.find((label) => label.id === 'bridge')!.maxWidth).toBe(65 - LABEL_GAP);
+		expect(placed.find((label) => label.id === 'bridge')!.maxWidth).toBe(65 - LABEL_GAP + overlap);
 
 		const tight = box('subnet', 610, 0, 4000, 1500);
 		expect(nameLevels([bridge, tight], 0.1).find((label) => label.id === 'bridge')!.maxWidth).toBe(
-			60
+			61 - LABEL_GAP + overlap
 		);
+	});
+
+	it('never lets a name cover another name, whatever it may cover of their boxes', () => {
+		// Two narrow boxes side by side, 20px apart at this zoom: each name is wider than the gap.
+		const left = box('left', 0, 0, 300, 400, { textWidth: 200 });
+		const right = box('right', 500, 0, 300, 400, { textWidth: 200 });
+		const placed = nameLevels([left, right], 0.1);
+		for (const label of placed) {
+			const start = label.x * 0.1;
+			for (const other of placed) {
+				if (other === label) continue;
+				const otherStart = other.x * 0.1;
+				expect(start + label.maxWidth <= otherStart || otherStart + other.maxWidth <= start).toBe(
+					true
+				);
+			}
+		}
 	});
 
 	it('keeps names off a box with no name, and names a box shorter than a label', () => {

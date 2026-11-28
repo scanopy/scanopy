@@ -15,6 +15,9 @@
 	import { metadata, entities } from '#lib/shared/stores/metadata.ts';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { publicUrlUnset } from '#lib/shared/utils/public-url.ts';
+	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
+	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
 		common_access,
@@ -35,6 +38,10 @@
 		users_inviteLink,
 		users_inviteSentSuccess,
 		users_inviteUser,
+		users_publicUrlUnsetBody,
+		users_publicUrlUnsetTitle,
+		settings_serverSetup_configLinkText,
+		common_publicUrlUnsetDocsHint,
 		users_siteAccessHelp,
 		users_permissionsLevel,
 		users_permissionsLevelHelp,
@@ -63,6 +70,9 @@
 	let configData = $derived(configQuery.data);
 
 	let enableEmail = $derived(configData?.has_email_service ?? false);
+	// Invite links are built from the server's address, so an unset one would send invitees to
+	// localhost.
+	let urlUnset = $derived(publicUrlUnset(configData, window.location.origin));
 
 	// Force Svelte to track reactivity
 	$effect(() => {
@@ -201,6 +211,19 @@
 					{users_inviteInstructions()}
 				</p>
 
+				{#if urlUnset}
+					<InlineWarning
+						title={users_publicUrlUnsetTitle()}
+						body={users_publicUrlUnsetBody({ url: configData?.public_url ?? '' })}
+					>
+						<DocsHint
+							text={common_publicUrlUnsetDocsHint()}
+							href={docsUrl('/docs/reference/server-configuration/')}
+							linkText={settings_serverSetup_configLinkText()}
+						/>
+					</InlineWarning>
+				{/if}
+
 				{#if invite}
 					<InlineWarning
 						title={users_sensitiveLink()}
@@ -249,7 +272,7 @@
 						<button
 							onclick={handleGenerateInvite}
 							type="button"
-							disabled={generatingInvite || !emailValid}
+							disabled={generatingInvite || !emailValid || urlUnset}
 							class="btn-primary w-full"
 						>
 							<CtaIcon class="mr-2 h-4 w-4" />

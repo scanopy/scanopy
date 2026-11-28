@@ -465,6 +465,10 @@ function buildElkGraph(
 	for (const [id, header] of headerSizeOf) {
 		const container = containers.get(id);
 		if (container && container.children?.length === 0 && container.layoutOptions) {
+			// With no children ELK lays the box out as a leaf, sized by its own width and height:
+			// `nodeSize.minimum` applies only to a box ELK sizes from its contents.
+			container.width = header.width;
+			container.height = header.height;
 			container.layoutOptions['elk.nodeSize.minimum'] = `(${header.width},${header.height})`;
 		}
 	}

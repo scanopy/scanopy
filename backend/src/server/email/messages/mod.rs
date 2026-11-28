@@ -570,6 +570,17 @@ mod tests {
                 install_command: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>",
                 target: install_command::InstallTarget::Server {
                     method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                    prepare: None,
+                },
+            },
+        );
+        f(
+            "server_install_command_air_gapped",
+            &InstallCommand {
+                install_command: "docker load -i scanopy-images.tar",
+                target: install_command::InstallTarget::Server {
+                    method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                    prepare: Some("mkdir -p scanopy && cd scanopy"),
                 },
             },
         );
