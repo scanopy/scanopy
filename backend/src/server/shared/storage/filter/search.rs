@@ -79,11 +79,11 @@ fn related_match(table: &str, field: &EntityField, scope: RowScope) -> Result<St
     };
     let (target, join) = match *hop {
         // `to_jsonb` reads a uuid, a uuid array and a JSON array of ids alike.
-        Hop::Parent { entity, key } if field.many => (
+        Hop::Parent { entity, key, .. } if field.many => (
             entity,
             format!("to_jsonb({table}.{key}) @> to_jsonb({RELATED}.id)"),
         ),
-        Hop::Parent { entity, key } => (entity, format!("{RELATED}.id = {table}.{key}")),
+        Hop::Parent { entity, key, .. } => (entity, format!("{RELATED}.id = {table}.{key}")),
         Hop::Children { entity, key } => (entity, format!("{RELATED}.{key} = {table}.id")),
         Hop::Embedded { key } => {
             return Err(format!(
