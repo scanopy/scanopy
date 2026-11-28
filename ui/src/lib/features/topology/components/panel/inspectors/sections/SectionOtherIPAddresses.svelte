@@ -5,11 +5,7 @@
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import type { ElementRenderContext } from '#lib/features/topology/resolvers.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import {
-		common_ipAddresses,
-		inspector_otherIPAddress,
-		inspector_otherIPAddresses
-	} from '#lib/paraglide/messages.js';
+	import { common_ipAddresses } from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 
 	/* eslint-disable @typescript-eslint/no-unused-vars -- component contract props */
@@ -24,14 +20,12 @@
 	} = $props();
 	/* eslint-enable @typescript-eslint/no-unused-vars */
 
-	let isIPAddressElement = $derived(!!elementContext?.ipAddressId);
-
+	// The host's own addresses, for a selected host. An address or service on a host shows the host
+	// as the line above it, and the host's other addresses are reached from the host.
 	let otherInterfaces = $derived(
-		topology.ip_addresses.filter(
-			(i) =>
-				i.host_id === elementContext?.hostId &&
-				(!isIPAddressElement || i.id !== elementContext?.ipAddressId)
-		)
+		elementContext?.elementType === 'Host'
+			? topology.ip_addresses.filter((i) => i.host_id === elementContext.hostId)
+			: []
 	);
 
 	const sitesQuery = useSitesQuery();
@@ -42,15 +36,14 @@
 	});
 </script>
 
-{#if otherInterfaces.length > 0}
+// The host's own addresses, for a selected host. An address or service on the host shows the //
+host as its parent line; its other addresses are the host's, reached from the host. let
+otherInterfaces = $derived( elementContext?.elementType === 'Host' ?
+topology.ip_addresses.filter((i) => i.host_id === elementContext.hostId) : [] );{#if otherInterfaces.length > 0}
 	<InspectorSection
 		id="OtherInterfaces"
 		section="OtherInterfaces"
-		title={isIPAddressElement
-			? otherInterfaces.length > 1
-				? inspector_otherIPAddresses()
-				: inspector_otherIPAddress()
-			: common_ipAddresses()}
+		title={common_ipAddresses()}
 		count={otherInterfaces.length}
 	>
 		<div class="striped-rows">

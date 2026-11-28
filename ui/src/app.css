@@ -559,7 +559,7 @@
 	/* Something between rows that isn't one (a direction arrow) takes `data-stripe-skip`, and the
 	   rows around it keep alternating. */
 	& > *:nth-child(even of :not([data-stripe-skip])) {
-		background-color: var(--color-bg-surface-hover);
+		background-color: color-mix(in srgb, var(--color-bg-surface-hover) 45%, transparent);
 	}
 }
 

@@ -1,17 +1,13 @@
 <script lang="ts">
-	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
-	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
-	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
-	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
+	import { InterfaceDisplay } from '#lib/shared/components/forms/selection/display/InterfaceDisplay.svelte';
+	import SelectionBlock from '../shared/SelectionBlock.svelte';
+	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import FieldRows from '../shared/FieldRows.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
-		common_interface,
 		common_link,
-		common_macAddress,
 		common_protocol,
 		common_source,
 		common_speed,
@@ -25,8 +21,6 @@
 	import type { TopologyEdge, TopologyInterface } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { rowEntity, entityRowContext } from '../shared/entity-row';
-	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { getTopologyEditState } from '#lib/features/topology/state.ts';
 	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
@@ -61,14 +55,6 @@
 
 	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
-
-	function row(
-		type: EntityDiscriminants,
-		entity: { id: string } & Record<string, unknown>,
-		subject = false
-	) {
-		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
-	}
 
 	// Derive Interface and Host data
 	let sourceInterface = $derived(topology?.interfaces.find((e) => e.id === sourceEntityId));
@@ -120,11 +106,12 @@
 
 	let edgeType = $derived((edge?.data as TopologyEdge | undefined)?.edge_type ?? 'PhysicalLink');
 	let hasLinkFacts = $derived(
-		!!protocol || !!description || !!evidenceRow?.neighbor_seen_at || !!sourceSpeed || !!targetSpeed
+		!!protocol || !!evidenceRow?.neighbor_seen_at || !!sourceSpeed || !!targetSpeed
 	);
 </script>
 
-<!-- One end of the link: the host, then the port on it that the link joins, as its fields. -->
+<!-- One end of the link, drawn as a selected port is: its host above it, the port and its fields,
+     then the host's other links. -->
 {#snippet end(
 	id: string,
 	title: string,
@@ -134,34 +121,27 @@
 	<InspectorSection
 		{id}
 		{title}
-		icon={host ? hostIcon(host) : entities.getIconComponent('Interface')}
-		iconClass={entities.getColorHelper(host ? 'Host' : 'Interface').icon}
+		icon={entities.getIconComponent('Interface')}
+		iconClass={entities.getColorHelper('Interface').icon}
 		description={null}
 	>
 		<div class="space-y-2">
-			{#if host}
-				<EntityDisplayWrapper
-					context={{
-						services: topology?.services.filter((s) => s.host_id === host.id) ?? [],
-						// The link is about which port meets which; the guest type is noise.
-						hideTags: ['guest'],
-						...row('Host', host, true)
-					}}
-					item={host}
-					displayComponent={HostDisplay}
-				/>
-			{/if}
-			{#if iface}
-				<FieldRows>
-					<InfoRow label={common_interface()}>
-						<span class="text-sm text-primary">{interfaceDisplayName(iface)}</span>
-					</InfoRow>
-					{#if iface.mac_address}
-						<InfoRow label={common_macAddress()}>
-							<CopyableValue value={iface.mac_address} variant="inline" />
-						</InfoRow>
-					{/if}
-				</FieldRows>
+			{#if iface && topology}
+				<SelectionBlock
+					{topology}
+					{editState}
+					parent={host}
+					entityType="Interface"
+					entity={iface}
+					displayComponent={InterfaceDisplay}
+				>
+					<EntityDetailRows
+						subject={{ entityType: 'Interface', entity: iface }}
+						{topology}
+						hideFields={['host_id']}
+						allFields
+					/>
+				</SelectionBlock>
 			{/if}
 			{#if edge && topology && host}
 				<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />

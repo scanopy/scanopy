@@ -2,13 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { inspectorSections } from '#lib/shared/stores/metadata.ts';
 	import { common_collapse, common_expand } from '#lib/paraglide/messages.js';
 	import { collapsedInspectorSections, toggleInspectorSection } from './section-collapse';
 
 	/**
-	 * One section of the inspector: a collapsible heading that names what the section holds, with
-	 * a one-line description of why it is there, then the body, both inside the heading's guide line.
+	 * One section of the inspector: a collapsible heading that names what the section holds, then the
+	 * body inside the heading's guide line. The description is the heading's tooltip.
 	 *
 	 * `section` reads the heading from the backend's `InspectorSection` metadata. Pass `title`,
 	 * `icon`, `iconClass` or `description` to override it (a dynamic title such as "Services Bound
@@ -61,6 +62,8 @@
 		<button
 			type="button"
 			class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+			use:tooltip
+			data-tooltip={resolvedDescription}
 			aria-expanded={!collapsed}
 			aria-label={collapsed ? common_expand() : common_collapse()}
 			onclick={() => toggleInspectorSection(id)}
@@ -92,9 +95,6 @@
 		<!-- A guide line from under the chevron holds the body, so the heading owns all of it. The
 		     body starts in line with the title. -->
 		<div class="mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]">
-			{#if resolvedDescription}
-				<p class="mb-2 text-xs text-tertiary">{resolvedDescription}</p>
-			{/if}
 			{@render children()}
 		</div>
 	{/if}

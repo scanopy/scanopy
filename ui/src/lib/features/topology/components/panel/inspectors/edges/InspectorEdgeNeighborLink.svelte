@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
-	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
@@ -17,8 +16,9 @@
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import { rowEntity, entityRowContext } from '../shared/entity-row';
-	import type { EntityDiscriminants } from '#lib/api/entities.ts';
+	import SelectionBlock from '../shared/SelectionBlock.svelte';
+	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import { getTopologyEditState } from '#lib/features/topology/state.ts';
 	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import FieldRows from '../shared/FieldRows.svelte';
@@ -55,14 +55,6 @@
 	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
 
-	function row(
-		type: EntityDiscriminants,
-		entity: { id: string } & Record<string, unknown>,
-		subject = false
-	) {
-		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
-	}
-
 	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
 	let resolvedTargetHostId = $derived(
 		targetHostId ?? topology?.interfaces.find((i) => i.id === targetInterfaceId)?.host_id
@@ -79,80 +71,59 @@
 	);
 </script>
 
-<div class="space-y-4">
+<!-- One end of the link, drawn as a selected host is, then its other links. -->
+{#snippet end(id: string, title: string, host: Host)}
 	<InspectorSection
-		id="edge:NeighborLink:link"
-		title={common_link()}
-		icon={edgeTypes.getIconComponent(edgeType)}
-		iconClass={edgeTypes.getColorHelper(edgeType).icon}
-		description={linkDescription || null}
+		{id}
+		{title}
+		icon={hostIcon(host)}
+		iconClass={entities.getColorHelper('Host').icon}
+		description={null}
 	>
-		{#if protocol}
+		<div class="space-y-2">
+			{#if topology}
+				<SelectionBlock
+					{topology}
+					{editState}
+					entityType="Host"
+					entity={host}
+					displayComponent={HostDisplay}
+					context={{
+						services: topology.services.filter((s) => s.host_id === host.id),
+						hideTags: ['guest']
+					}}
+				>
+					<EntityDetailRows subject={{ entityType: 'Host', entity: host }} {topology} />
+				</SelectionBlock>
+				{#if edge}
+					<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
+				{/if}
+			{/if}
+		</div>
+	</InspectorSection>
+{/snippet}
+
+<div class="space-y-4">
+	{#if protocol}
+		<InspectorSection
+			id="edge:NeighborLink:link"
+			title={common_link()}
+			icon={edgeTypes.getIconComponent(edgeType)}
+			iconClass={edgeTypes.getColorHelper(edgeType).icon}
+			description={linkDescription || null}
+		>
 			<FieldRows>
 				<InfoRow label={common_protocol()}>
 					<Tag {...discoveryProtocols.getTag(protocol)} />
 				</InfoRow>
 			</FieldRows>
-		{/if}
-	</InspectorSection>
-
-	{#if sourceHost}
-		<InspectorSection
-			id="edge:NeighborLink:source"
-			title={common_source()}
-			icon={hostIcon(sourceHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<div class="space-y-2">
-				<EntityDisplayWrapper
-					context={{
-						services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
-						hideTags: ['guest'],
-						...row('Host', sourceHost, true)
-					}}
-					item={sourceHost}
-					displayComponent={HostDisplay}
-				/>
-				{#if edge && topology}
-					<HostLinkTrace
-						{edge}
-						hostId={sourceHost.id}
-						{topology}
-						sectionId="edge:NeighborLink:source:links"
-					/>
-				{/if}
-			</div>
 		</InspectorSection>
 	{/if}
 
+	{#if sourceHost}
+		{@render end('edge:NeighborLink:source', common_source(), sourceHost)}
+	{/if}
 	{#if targetHost}
-		<InspectorSection
-			id="edge:NeighborLink:target"
-			title={common_target()}
-			icon={hostIcon(targetHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<div class="space-y-2">
-				<EntityDisplayWrapper
-					context={{
-						services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
-						hideTags: ['guest'],
-						...row('Host', targetHost, true)
-					}}
-					item={targetHost}
-					displayComponent={HostDisplay}
-				/>
-				{#if edge && topology}
-					<HostLinkTrace
-						{edge}
-						hostId={targetHost.id}
-						{topology}
-						sectionId="edge:NeighborLink:target:links"
-					/>
-				{/if}
-			</div>
-		</InspectorSection>
+		{@render end('edge:NeighborLink:target', common_target(), targetHost)}
 	{/if}
 </div>
