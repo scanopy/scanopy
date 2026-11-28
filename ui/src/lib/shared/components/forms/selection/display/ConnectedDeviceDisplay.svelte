@@ -1,6 +1,11 @@
 <script lang="ts" module>
 	import type { components } from '#lib/api/schema';
-	import type { ConnectedDevice, Host, Interface } from '#lib/features/hosts/types/base.ts';
+	import type {
+		ConnectedDevice,
+		Host,
+		Interface,
+		IPAddress
+	} from '#lib/features/hosts/types/base.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 	import { hostTile } from '#lib/features/hosts/host-icon.ts';
 	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
@@ -9,6 +14,7 @@
 	import { hosts_interfaces_anyInterface } from '#lib/paraglide/messages.js';
 	import type { EntityDisplayComponent } from '../types';
 	import ConnectedDeviceInlineEditor from './ConnectedDeviceInlineEditor.svelte';
+	import { HostDisplay } from './HostDisplay.svelte';
 
 	/** A device at the other end of an interface's link, discovered or set by a person. */
 	export interface ConnectedDeviceItem extends ConnectedDevice {
@@ -22,6 +28,8 @@
 	export interface ConnectedDeviceDisplayContext {
 		hosts: Host[];
 		interfaces: Interface[];
+		/** Addresses on the site, for each device's hostname-and-addresses line. */
+		ipAddresses: IPAddress[];
 		/** Each saved row's warnings, by row id, already worded. A staged row has none yet. */
 		warnings: Map<string, string[]>;
 	}
@@ -47,7 +55,11 @@
 				: device.source === 'Manual'
 					? hosts_interfaces_anyInterface()
 					: '';
-			return [interfaceName, ...warnings].filter(Boolean).join(' · ');
+			const host = context?.hosts.find((h) => h.id === device.host_id);
+			const identity = host
+				? HostDisplay.getDescription!(host, { ipAddresses: context?.ipAddresses ?? [] })
+				: '';
+			return [interfaceName, identity, ...warnings].filter(Boolean).join(' · ');
 		},
 		getIcon: (device, context) => {
 			const host = context?.hosts.find((h) => h.id === device.host_id);

@@ -37,6 +37,8 @@
 		iface: Interface;
 		nativeVlan?: VlanInfo | null;
 		showStatus?: boolean;
+		/** Whether to draw the neighbours row. */
+		showNeighbours?: boolean;
 		/** Fields drawn as editable rows above the card, left out of it. */
 		editedFields?: string[];
 	}
@@ -49,6 +51,7 @@
 		nativeVlan = null,
 		taggedVlans = [],
 		showStatus = true,
+		showNeighbours = true,
 		editedFields = []
 	}: Props = $props();
 
@@ -131,5 +134,11 @@
 		</InfoRow>
 	{/if}
 
-	<InterfaceRelationRows {linkedIpAddress} {linkedSubnet} {neighbours} {taggedVlans} />
+	<InterfaceRelationRows
+		{linkedIpAddress}
+		{linkedSubnet}
+		{neighbours}
+		{showNeighbours}
+		{taggedVlans}
+	/>
 </CollapsibleCard>
