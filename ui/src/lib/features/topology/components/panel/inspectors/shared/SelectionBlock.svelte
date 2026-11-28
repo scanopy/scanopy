@@ -1,17 +1,16 @@
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
-	import { UNDER_ENTITY_ICON } from './selection-layout';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { FIELD_LABELS, UNDER_ENTITY_ICON } from './selection-layout';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
-	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
-	import { entityRef } from '#lib/shared/components/data/types.ts';
-	import { entityDisplayText } from '#lib/shared/entity-fields/index.ts';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import HostRefChip from './HostRefChip.svelte';
+	import BranchLines from './BranchLines.svelte';
 	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
 	import { rowEntity, entityRowContext } from './entity-row';
 
@@ -44,8 +43,13 @@
 		children?: Snippet;
 	} = $props();
 
+	// What the field rows below show; the row drops a tag that repeats one.
+	const fieldLabels = new SvelteSet<string>();
+	setContext(FIELD_LABELS, fieldLabels);
+
 	let selectionContext = $derived({
 		...context,
+		hideTagLabels: fieldLabels,
 		...entityRowContext(
 			editState,
 			topology,
@@ -61,6 +65,10 @@
 	let selectionIsHost = $derived(entityType === 'Host');
 
 	setContext(UNDER_ENTITY_ICON, true);
+
+	// The chip's glyph, which the line to the entity drops from.
+	let chipEl = $state<HTMLDivElement>();
+	let chipGlyph = $derived(chipEl?.querySelector('svg') ?? chipEl ?? null);
 </script>
 
 {#snippet selection()}
@@ -72,25 +80,17 @@
 {/snippet}
 
 {#if parent}
-	<!-- The host first, as a chip, then the entity on it, indented under it: an elbow runs from the
+	<!-- The host first, as a chip, then the entity on it, indented under it: a line runs from the
 	     chip's glyph to the entity's, so the two read as one path rather than as two neighbors. -->
 	<div class="space-y-1.5">
-		<div>
-			<EntityTag
-				entityRef={entityRef('Host', parent.id, parent)}
-				label={entityDisplayText('Host', parent)}
-				color={entities.getColorHelper('Host').color}
-			/>
+		<div bind:this={chipEl}>
+			<HostRefChip host={parent} />
 		</div>
-		<div class="relative space-y-2 pl-6">
-			<!-- From under the chip's glyph (its 8px padding plus half its 16px icon) to the centre of
-			     the entity's 28px glyph slot; 6px is the `space-y-1.5` gap above this block. -->
-			<span
-				aria-hidden="true"
-				class="pointer-events-none absolute -top-1.5 left-[15.5px] h-5 w-2 rounded-bl border-b border-l border-(--color-border)"
-			></span>
-			{@render selection()}
-		</div>
+		<BranchLines anchor={chipGlyph}>
+			<div class="space-y-2">
+				{@render selection()}
+			</div>
+		</BranchLines>
 	</div>
 {:else}
 	<div class="space-y-2">

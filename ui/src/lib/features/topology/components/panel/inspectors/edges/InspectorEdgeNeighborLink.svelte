@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
@@ -15,11 +14,10 @@
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import SelectionBlock from '../shared/SelectionBlock.svelte';
+	import HostRefChip from '../shared/HostRefChip.svelte';
+	import BranchLines from '../shared/BranchLines.svelte';
 	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import FieldRows from '../shared/FieldRows.svelte';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import type { Edge } from '@xyflow/svelte';
@@ -51,9 +49,6 @@
 					RenderableTopology | undefined)
 	);
 
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
-
 	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
 	let resolvedTargetHostId = $derived(
 		targetHostId ?? topology?.interfaces.find((i) => i.id === targetInterfaceId)?.host_id
@@ -72,27 +67,22 @@
 
 <!-- One end of the link, drawn as a selected host is, then its other links. -->
 {#snippet end(id: string, title: string, host: Host)}
+	<!-- One end: the host on the heading line, as on a physical link (the link is the selection, so
+	     the host is a reference), its fields, then its other links branching from it. -->
 	<InspectorSection {id} {title} description={null}>
-		<div class="space-y-2">
-			{#if topology}
-				<SelectionBlock
-					{topology}
-					{editState}
-					entityType="Host"
-					entity={host}
-					displayComponent={HostDisplay}
-					context={{
-						services: topology.services.filter((s) => s.host_id === host.id),
-						hideTags: ['guest']
-					}}
-				>
-					<EntityDetailRows subject={{ entityType: 'Host', entity: host }} {topology} />
-				</SelectionBlock>
+		{#snippet inline()}
+			<HostRefChip {host} />
+		{/snippet}
+		{#if topology}
+			<div class="space-y-2">
+				<EntityDetailRows subject={{ entityType: 'Host', entity: host }} {topology} />
 				{#if edge}
-					<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
+					<BranchLines>
+						<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
+					</BranchLines>
 				{/if}
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</InspectorSection>
 {/snippet}
 

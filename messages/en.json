@@ -1522,7 +1522,7 @@
 	"inspector_edgeDataUnavailable": "Edge data not available",
 	"inspector_noDependencies": "No dependencies",
 	"inspector_nodeDetailsUnavailable": "Unable to display node details",
-	"inspector_servicesOnIPAddress": "Services Bound to IP Address",
+	"inspector_servicesBoundTo": "Services bound to {address}",
 	"invites_cantRevokeUngrantable": "You can't revoke an invite for a role you couldn't grant",
 	"invites_cantRevokeUngrantableBulk": "The selection includes an invite for a role you couldn't grant",
 	"invites_confirmBulkRevoke": "Are you sure you want to revoke {count} invite URLs?",

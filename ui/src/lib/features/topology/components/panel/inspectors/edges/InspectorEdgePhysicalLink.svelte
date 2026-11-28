@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { InterfaceDisplay } from '#lib/shared/components/forms/selection/display/InterfaceDisplay.svelte';
 	import SelectionBlock from '../shared/SelectionBlock.svelte';
+	import HostRefChip from '../shared/HostRefChip.svelte';
+	import BranchLines from '../shared/BranchLines.svelte';
 	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import FieldRows from '../shared/FieldRows.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
@@ -55,6 +57,8 @@
 
 	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	// The link is the selection; its ends are shown, not edited.
+	let endState = $derived({ ...editState, isEditable: false });
 
 	// Derive Interface and Host data
 	let sourceInterface = $derived(topology?.interfaces.find((e) => e.id === sourceEntityId));
@@ -110,7 +114,7 @@
 	);
 </script>
 
-<!-- One end of the link, drawn as a selected port is: its host above it, the port and its fields,
+<!-- One end of the link: its host on the heading line, then the port as a selected port is drawn,
      then the host's other links. -->
 {#snippet end(
 	id: string,
@@ -119,12 +123,18 @@
 	host: Host | null | undefined
 )}
 	<InspectorSection {id} {title} description={null}>
-		<div class="space-y-2">
+		<!-- The host on the heading line, so the end reads "Source: switch-01", then its port. -->
+		{#snippet inline()}
+			{#if host}
+				<HostRefChip {host} />
+			{/if}
+		{/snippet}
+		<!-- The port and the host's other links both belong to the host on the heading line. -->
+		<BranchLines>
 			{#if iface && topology}
 				<SelectionBlock
 					{topology}
-					{editState}
-					parent={host}
+					editState={endState}
 					entityType="Interface"
 					entity={iface}
 					displayComponent={InterfaceDisplay}
@@ -140,7 +150,7 @@
 			{#if edge && topology && host}
 				<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
 			{/if}
-		</div>
+		</BranchLines>
 	</InspectorSection>
 {/snippet}
 
