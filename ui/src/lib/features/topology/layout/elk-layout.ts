@@ -306,7 +306,12 @@ function buildElkGraph(
 						}
 					};
 			if (!isCollapsed) {
-				headerSizeOf.set(node.id, { width: elkCollapsedWidth, height: collapsedHeight });
+				// At least the type's declared header size: the size cached for an open container is
+				// the one it last rendered at, which for an empty one is the sliver being replaced.
+				headerSizeOf.set(node.id, {
+					width: Math.max(elkCollapsedWidth, meta.collapsed_size.width),
+					height: Math.max(collapsedHeight, meta.collapsed_size.height)
+				});
 			}
 			containers.set(node.id, elkNode);
 		}
