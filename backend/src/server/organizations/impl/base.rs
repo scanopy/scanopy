@@ -159,6 +159,11 @@ pub struct OrgNotifications {
     /// as resumed. `None` until the first silence.
     #[serde(default)]
     pub license_silence_reported_for: Option<DateTime<Utc>>,
+    /// The `license_key_issued_at` of the key already reported as never reaching a server. Reported
+    /// once per key; a rotated key gets a new issue time, which re-arms the report. `None` until
+    /// the first report.
+    #[serde(default)]
+    pub license_server_missing_reported_for: Option<DateTime<Utc>>,
     /// Whether the org's online key is reported as running on more server
     /// instances than it covers. Set when a check-in first finds it over the
     /// limit and cleared once it is back within, so the report goes out once
@@ -534,6 +539,41 @@ impl Organization {
             server_version: self.base.license_server_version.clone(),
         })
     }
+
+    /// The `LicenseServerMissing` report for an online key issued
+    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`] ago that no server has checked in
+    /// with, marking it reported so the sweep sends it once per key. `None` when
+    /// a server checked in, the key is newer, it was already reported, or no
+    /// check-in is expected: an air-gapped key, a non-license plan or a lapsed
+    /// subscription.
+    pub fn report_license_server_missing(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> Option<BillingOperation> {
+        use crate::server::license::types::LicenseKeyType;
+
+        let issued_at = self.base.license_key_issued_at?;
+        let licensed = self.base.plan.license_plan().is_some();
+        let online = self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online;
+        let waited = now - issued_at >= chrono::Duration::hours(LICENSE_SERVER_MISSING_AFTER_HOURS);
+        let reported =
+            self.base.notifications.license_server_missing_reported_for == Some(issued_at);
+
+        if !licensed
+            || !online
+            || self.is_lapsed()
+            || self.base.license_checkin_at.is_some()
+            || !waited
+            || reported
+        {
+            return None;
+        }
+
+        self.base.notifications.license_server_missing_reported_for = Some(issued_at);
+        Some(BillingOperation::LicenseServerMissing {
+            hours_since_key_issued: (now - issued_at).num_hours(),
+        })
+    }
 }
 
 impl Organization {
@@ -593,6 +633,11 @@ impl Organization {
 /// enough to rule out a maintenance window, and the same span as the
 /// entitlement grace period.
 pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
+
+/// Hours after an online key is issued with no server checking in before the
+/// owner is sent the install steps again. Every trial that connected did so
+/// within a week, half of them on the first day.
+pub const LICENSE_SERVER_MISSING_AFTER_HOURS: i64 = 48;
 
 impl Display for Organization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -924,6 +969,65 @@ mod tests {
         never_checked_in.base.plan = checking_in().base.plan;
         never_checked_in.base.license_paid_through = Some(at(365));
         assert_eq!(never_checked_in.report_license_silence(silent_day), None);
+    }
+
+    /// A trialing self-hosted org whose online key was issued on day 0 and has
+    /// never checked in.
+    fn waiting_for_server() -> Organization {
+        use crate::server::billing::plans::get_self_hosted_standard_plan;
+        let mut org = issued();
+        org.base.plan = get_self_hosted_standard_plan();
+        org.base.plan_status = Some(PlanStatus::Trialing);
+        org.base.license_paid_through = Some(at(30));
+        org
+    }
+
+    #[test]
+    fn a_key_no_server_checked_in_with_is_reported_once_after_two_days() {
+        let mut org = waiting_for_server();
+        assert_eq!(
+            org.report_license_server_missing(at(1)),
+            None,
+            "one day is too early"
+        );
+        assert_eq!(
+            org.report_license_server_missing(at(2)),
+            Some(BillingOperation::LicenseServerMissing {
+                hours_since_key_issued: 48
+            })
+        );
+        assert_eq!(
+            org.report_license_server_missing(at(3)),
+            None,
+            "already reported"
+        );
+
+        // A rotated key that no server picks up is reported in its turn.
+        org.base.license_key_issued_at = Some(at(4));
+        assert_eq!(org.report_license_server_missing(at(5)), None);
+        assert!(org.report_license_server_missing(at(6)).is_some());
+    }
+
+    #[test]
+    fn a_key_with_a_server_or_no_check_in_to_expect_is_never_reported_missing() {
+        use crate::server::billing::plans::get_free_plan;
+        let late = at(10);
+
+        let mut connected = waiting_for_server();
+        connected.record_license_check_in(at(1), None);
+        assert_eq!(connected.report_license_server_missing(late), None);
+
+        let mut air_gapped = waiting_for_server();
+        air_gapped.base.license_key_type = Some(LicenseKeyType::Offline);
+        assert_eq!(air_gapped.report_license_server_missing(late), None);
+
+        let mut cancelled = waiting_for_server();
+        cancelled.base.plan_status = Some(PlanStatus::Cancelled);
+        assert_eq!(cancelled.report_license_server_missing(late), None);
+
+        let mut cloud = waiting_for_server();
+        cloud.base.plan = get_free_plan();
+        assert_eq!(cloud.report_license_server_missing(late), None);
     }
 
     /// Every check-in reports the count, so the overrun has to be reported on

@@ -15,6 +15,9 @@ pub struct SelfHostedTrialEnding<'a> {
     pub key_expires: &'a str,
     /// The org has not used its one self-serve extension, so the email offers it.
     pub can_extend: bool,
+    /// A server has checked in with the org's key, or the key is air-gapped and can't. When no
+    /// server has, the email points to the install in place of what happens to the server.
+    pub server_connected: bool,
 }
 
 impl Email for SelfHostedTrialEnding<'_> {
@@ -41,7 +44,28 @@ impl Email for SelfHostedTrialEnding<'_> {
             .heading("Your license trial ends soon")
             .paragraph("Hi there,");
 
-        let (content, cta_href, cta_label) = if self.has_payment {
+        let (content, cta_href, cta_label) = if !self.server_connected {
+            let opening = if self.has_payment {
+                format!(
+                    "Your {0} {1} trial ends in 3 days, and your {0} {1} subscription starts then, billed to the payment method on file.",
+                    self.plan_name, self.billing_period
+                )
+            } else {
+                format!(
+                    "Your {} {} trial ends in 3 days, and there is no payment method on file.",
+                    self.plan_name, self.billing_period
+                )
+            };
+            (
+                content
+                    .paragraph(&opening)
+                    .paragraph(
+                        "No server has connected with your license key yet. The setup in Scanopy Cloud gives you one command that installs the server with your key, and shows when it connects.",
+                    ),
+                links::SERVER_SETUP,
+                "Set up your server",
+            )
+        } else if self.has_payment {
             (
                 content
                     .paragraph(&format!(

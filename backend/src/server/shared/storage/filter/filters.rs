@@ -588,6 +588,16 @@ impl<T: Storable> StorableFilter<T> {
         self
     }
 
+    /// Organizations whose current online license key was issued before
+    /// `timestamp`. Rows with no key issued (NULL) don't match.
+    pub fn license_key_issued_before(mut self, timestamp: DateTime<Utc>) -> Self {
+        let col = self.qualify_column("license_key_issued_at");
+        self.conditions
+            .push(format!("{} < ${}", col, self.values.len() + 1));
+        self.values.push(SqlValue::Timestamp(timestamp));
+        self
+    }
+
     /// SQL form of the staleness verdict, evaluated per row against **its own**
     /// site's cutoff.
     ///

@@ -18,7 +18,7 @@ mod daemon_unreachable;
 mod discovery_digest;
 mod discovery_guide;
 mod email_changed_old;
-mod install_command;
+pub mod install_command;
 mod invite;
 mod invoice_credited;
 mod invoice_finalization_failed;
@@ -46,6 +46,7 @@ mod self_hosted_payment_failed;
 mod self_hosted_plan_changed;
 mod self_hosted_trial_ending;
 mod self_hosted_welcome;
+mod server_install_nudge;
 mod subscription_cancelled;
 mod subscription_paused;
 mod subscription_reactivated;
@@ -107,6 +108,7 @@ pub use self_hosted_payment_failed::SelfHostedPaymentFailed;
 pub use self_hosted_plan_changed::SelfHostedPlanChanged;
 pub use self_hosted_trial_ending::SelfHostedTrialEnding;
 pub use self_hosted_welcome::SelfHostedWelcome;
+pub use server_install_nudge::ServerInstallNudge;
 pub use subscription_cancelled::SubscriptionCancelled;
 pub use subscription_paused::SubscriptionPaused;
 pub use subscription_reactivated::SubscriptionReactivated;
@@ -559,7 +561,16 @@ mod tests {
             "install_command",
             &InstallCommand {
                 install_command: "curl … | sh",
-                os: "linux",
+                target: install_command::InstallTarget::Daemon { os: "linux" },
+            },
+        );
+        f(
+            "server_install_command",
+            &InstallCommand {
+                install_command: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>",
+                target: install_command::InstallTarget::Server {
+                    method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                },
             },
         );
         f(
@@ -844,6 +855,7 @@ mod tests {
                 has_payment: true,
                 key_expires: "October 8, 2026",
                 can_extend: true,
+                server_connected: true,
             },
         );
         f(
@@ -854,6 +866,18 @@ mod tests {
                 has_payment: false,
                 key_expires: "October 8, 2026",
                 can_extend: true,
+                server_connected: true,
+            },
+        );
+        f(
+            "self_hosted_trial_ending_no_server",
+            &SelfHostedTrialEnding {
+                plan_name: "Self-Hosted Standard",
+                billing_period: "Yearly",
+                has_payment: false,
+                key_expires: "October 8, 2026",
+                can_extend: true,
+                server_connected: false,
             },
         );
         f(
@@ -864,6 +888,18 @@ mod tests {
                 air_gapped: false,
                 key_expires: "March 22, 2026",
                 defaulted: false,
+                server_connected: true,
+            },
+        );
+        f(
+            "self_hosted_license_ended_trial_no_server",
+            &SelfHostedLicenseEnded {
+                plan_name: "Self-Hosted Standard",
+                was_trial: true,
+                air_gapped: false,
+                key_expires: "March 22, 2026",
+                defaulted: false,
+                server_connected: false,
             },
         );
         f(
@@ -874,6 +910,7 @@ mod tests {
                 air_gapped: false,
                 key_expires: "March 22, 2026",
                 defaulted: false,
+                server_connected: true,
             },
         );
         f(
@@ -884,6 +921,7 @@ mod tests {
                 air_gapped: true,
                 key_expires: "March 22, 2026",
                 defaulted: false,
+                server_connected: true,
             },
         );
         f(
@@ -894,6 +932,13 @@ mod tests {
                 air_gapped: false,
                 key_expires: "March 22, 2026",
                 defaulted: true,
+                server_connected: true,
+            },
+        );
+        f(
+            "self_hosted_server_install_nudge",
+            &ServerInstallNudge {
+                plan_name: "Self-Hosted Standard",
             },
         );
         f(
@@ -1096,10 +1141,41 @@ mod tests {
                 has_payment: true,
                 key_expires: "October 8, 2026",
                 can_extend,
+                server_connected: true,
             };
             for email in [&cloud as &dyn Email, &self_hosted] {
                 assert_eq!(email.body_html().contains(&offer), can_extend);
             }
+        }
+    }
+
+    /// An org whose key never reached a server is sent to the server setup, and is told nothing
+    /// about a server going read-only on a date. One that connected keeps the key's end date.
+    #[test]
+    fn license_emails_send_an_org_with_no_server_to_the_setup() {
+        for server_connected in [true, false] {
+            let ending = SelfHostedTrialEnding {
+                plan_name: "Self-Hosted Standard",
+                billing_period: "Yearly",
+                has_payment: false,
+                key_expires: "October 8, 2026",
+                can_extend: false,
+                server_connected,
+            }
+            .body_html();
+            assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);
+            assert_eq!(ending.contains("October 8, 2026"), server_connected);
+
+            let ended = SelfHostedLicenseEnded {
+                plan_name: "Self-Hosted Standard",
+                was_trial: true,
+                air_gapped: false,
+                key_expires: "March 22, 2026",
+                defaulted: false,
+                server_connected,
+            }
+            .body_html();
+            assert_eq!(ended.contains("March 22, 2026"), server_connected);
         }
     }
 }

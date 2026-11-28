@@ -329,6 +329,22 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         });
+
+        // Online license keys no server has checked in with since they were
+        // issued (hourly). Ratcheted per key, so each is reported once.
+        let missing_organizations = state.services.organization_service.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+            loop {
+                interval.tick().await;
+                if let Err(e) = missing_organizations
+                    .report_license_keys_without_server(scanopy::server::shared::clock::now())
+                    .await
+                {
+                    tracing::error!(error = %e, "License server-missing sweep failed");
+                }
+            }
+        });
     }
 
     // Setup items opening and clearing, on every org (hourly). A trialing org's item left open

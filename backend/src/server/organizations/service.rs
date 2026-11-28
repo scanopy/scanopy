@@ -4,7 +4,9 @@ use crate::server::license::instances::service::{CheckIn, RecordedCheckIn};
 use crate::server::license::mint::MintError;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
-use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
+use crate::server::organizations::r#impl::base::{
+    LICENSE_SERVER_MISSING_AFTER_HOURS, LICENSE_SILENCE_THRESHOLD_DAYS,
+};
 use crate::server::setup::types::SetupOperation;
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{Event, OrgScope};
@@ -307,6 +309,45 @@ impl OrganizationService {
             let mut operation = None;
             if let Some(mut locked) = self.lock_for_update(candidate.id).await? {
                 operation = locked.org.report_license_silence(now);
+                if operation.is_some() {
+                    locked.save_quietly().await?;
+                } else {
+                    locked.release().await?;
+                }
+            }
+
+            if let Some(operation) = operation {
+                self.publish_license_event(candidate.id, operation, AuthenticatedEntity::System)
+                    .await;
+                reported += 1;
+            }
+        }
+
+        Ok(reported)
+    }
+
+    /// Report every online key that no server has checked in with since it was
+    /// issued [`LICENSE_SERVER_MISSING_AFTER_HOURS`] ago. Run hourly; each key is
+    /// reported once, see [`Organization::report_license_server_missing`].
+    /// Returns the number reported.
+    pub async fn report_license_keys_without_server(
+        &self,
+        now: DateTime<Utc>,
+    ) -> Result<u64, Error> {
+        let cutoff = now - chrono::Duration::hours(LICENSE_SERVER_MISSING_AFTER_HOURS);
+        let candidates = self
+            .get_all(
+                StorableFilter::<Organization>::new()
+                    .license_key_issued_before(cutoff)
+                    .column_is_null("license_checkin_at", true),
+            )
+            .await?;
+
+        let mut reported = 0u64;
+        for candidate in candidates {
+            let mut operation = None;
+            if let Some(mut locked) = self.lock_for_update(candidate.id).await? {
+                operation = locked.org.report_license_server_missing(now);
                 if operation.is_some() {
                     locked.save_quietly().await?;
                 } else {

@@ -927,6 +927,13 @@ pub enum BillingOperation {
     LicenseCheckInsResumed {
         silent_days: i64,
     },
+    /// An online key was issued
+    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`](crate::server::organizations::r#impl::base::LICENSE_SERVER_MISSING_AFTER_HOURS)
+    /// or more ago and no server has checked in with it. The owner is sent the
+    /// install steps. Sent once per key by the hourly sweep.
+    LicenseServerMissing {
+        hours_since_key_issued: i64,
+    },
     /// A check-in found the org's online key running on more server instances
     /// than it covers. Sent once per overrun; every instance keeps its
     /// entitlement.
@@ -1145,6 +1152,7 @@ impl BillingOperation {
             | Self::LicenseServerUpgraded { .. }
             | Self::LicenseCheckInsStopped { .. }
             | Self::LicenseCheckInsResumed { .. }
+            | Self::LicenseServerMissing { .. }
             | Self::LicenseInstanceLimitExceeded { .. }
             | Self::LicenseCheckedIn { .. }
             | Self::TrialWillEnd { .. }

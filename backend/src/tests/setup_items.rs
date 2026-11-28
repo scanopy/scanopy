@@ -413,19 +413,27 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
 }
 
 /// The sweep times an open step on every org, and reports it stuck after a day, once, only on a
-/// trialing org.
+/// trialing org. An org on a license plan, which Cloud serves only Settings, gets no Setup
+/// tracking, trial or not.
 #[tokio::test]
 async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
-    use crate::server::billing::types::base::PlanStatus;
+    use crate::server::billing::types::base::{BillingPlan, PlanConfig, PlanStatus};
     use crate::server::organizations::r#impl::base::OrgNotifications;
     use crate::server::setup::types::SetupItemKey;
 
     let (storage, services, _container) = test_services().await;
     let start = crate::server::shared::clock::now();
     let mut orgs = Vec::new();
-    for status in [PlanStatus::Trialing, PlanStatus::Active] {
+    for (plan, status) in [
+        (get_enterprise_plan(), PlanStatus::Trialing),
+        (get_enterprise_plan(), PlanStatus::Active),
+        (
+            BillingPlan::SelfHostedStandard(PlanConfig::default()),
+            PlanStatus::Trialing,
+        ),
+    ] {
         let mut org = organization();
-        org.base.plan = get_enterprise_plan();
+        org.base.plan = plan;
         org.base.plan_status = Some(status);
         org.base.trial_end_date = Some(start + Duration::days(10));
         storage.organizations.create(&org).await.unwrap();
@@ -464,4 +472,7 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
     let active = notifications(orgs[1]).await;
     assert!(opened_at_start(&active));
     assert!(active.setup_items_reported.is_empty());
+    let license_trial = notifications(orgs[2]).await;
+    assert!(license_trial.setup_items_open.is_empty());
+    assert!(license_trial.setup_items_reported.is_empty());
 }

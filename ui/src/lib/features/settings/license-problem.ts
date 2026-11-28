@@ -40,6 +40,9 @@ const messages: Record<LicenseProblem, () => string> = {
 	key_refused: () => license_problem_keyRefused()
 };
 
+/** Every problem a server can report, from the exhaustive map above. */
+export const LICENSE_PROBLEMS = Object.keys(messages) as LicenseProblem[];
+
 /** The cause and next step, as plain text. */
 export const licenseProblemMessage = (problem: LicenseProblem): string => messages[problem]();
 
