@@ -36,13 +36,7 @@
 
 	// Runes rather than `$:`: a legacy `$:` deep-reads every object it names, and a binding row's
 	// context carries the whole host form, so each row walked it on every edit to any service.
-	// A selection's host line is small, so it takes the entity's plain chip glyph rather than its
-	// framed tile, and matches the bare glyph of the entity drawn under it.
-	let icon = $derived(
-		((context as Record<string, unknown> | null)?.rowRole === 'parent'
-			? displayComponent.getChipIcon?.(item)
-			: null) ?? displayComponent.getIcon?.(item, context)
-	);
+	let icon = $derived(displayComponent.getIcon?.(item, context));
 	let tags = $derived(displayTags(displayComponent, item, context));
 	let label = $derived(displayComponent.getLabel(item, context));
 	let description = $derived(displayComponent.getDescription?.(item, context) || '');
@@ -69,14 +63,9 @@
 	let entityDescription = $derived((contextFields?.entityDescription as string | null) ?? null);
 	// The section heading already carries the entity's glyph.
 	let showIcon = $derived(!!icon && !contextFields?.hideIcon);
-	// A selection's host sits above it, small and dim; the selection's name reads first.
-	let rowRole = $derived(contextFields?.rowRole as 'parent' | 'selection' | undefined);
+	// The inspector's selection: its name reads first.
 	let labelClass = $derived(
-		rowRole === 'parent'
-			? 'text-xs text-tertiary'
-			: rowRole === 'selection'
-				? 'font-medium text-primary'
-				: 'text-secondary'
+		contextFields?.rowRole === 'selection' ? 'font-medium text-primary' : 'text-secondary'
 	);
 
 	// Opens the entity's editor. Set only where the entity may be edited, so a read-only view has none.
@@ -165,19 +154,12 @@
 		<!-- Icon -->
 		{#if showIcon && icon}
 			{@const Icon = icon}
-			<div
-				class="flex shrink-0 items-center justify-center {rowRole === 'parent'
-					? 'h-5 w-5'
-					: 'h-7 w-7'}"
-			>
+			<div class="flex h-7 w-7 shrink-0 items-center justify-center">
 				<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
 			     keeps the 20px its classes give it. -->
 				<Icon
-					size={rowRole === 'parent' ? 20 : 28}
-					class="{rowRole === 'parent' ? 'h-4 w-4' : 'h-5 w-5'} {displayComponent.getIconColor?.(
-						item,
-						context
-					) || 'text-secondary'}"
+					size={28}
+					class="h-5 w-5 {displayComponent.getIconColor?.(item, context) || 'text-secondary'}"
 				/>
 			</div>
 		{/if}
@@ -270,11 +252,7 @@
 
 	<!-- The entity's own description and its tags, under the name: in line with it past the icon. -->
 	{#if entityDescription || (showTagChips && tagPickerProps)}
-		<div
-			class="mt-1.5 space-y-1.5"
-			class:pl-10={showIcon && !!icon && rowRole !== 'parent'}
-			class:pl-8={showIcon && !!icon && rowRole === 'parent'}
-		>
+		<div class="mt-1.5 space-y-1.5" class:pl-10={showIcon && !!icon}>
 			{#if entityDescription}
 				<p class="text-xs whitespace-pre-line text-secondary">{entityDescription}</p>
 			{/if}

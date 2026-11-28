@@ -132,7 +132,7 @@
 					<EntityDetailRows
 						subject={{ entityType: 'Interface', entity: iface }}
 						{topology}
-						hideFields={['host_id']}
+						parentEntity={host ? 'Host' : null}
 						allFields
 					/>
 				</SelectionBlock>
