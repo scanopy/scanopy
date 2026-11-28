@@ -70,8 +70,8 @@
 	let host = $derived(
 		elementContext && elementContext.elementType !== 'Host' ? (elementContext.host ?? null) : null
 	);
-	// That line shows the host, so a field row would repeat it.
-	const hideFields = ['host_id'];
+	// The chip above shows the host, so a field pointing at it would repeat it.
+	let parentEntity = $derived(host ? ('Host' as const) : null);
 
 	// Containers
 	let thisSubnet = $derived(
@@ -114,7 +114,7 @@
 		entity={thisInterface}
 		displayComponent={InterfaceDisplay}
 	>
-		<EntityDetailRows {node} {topology} {sections} {hideFields} allFields>
+		<EntityDetailRows {node} {topology} {sections} {parentEntity} allFields>
 			{#if relations}
 				<InterfaceRelationRows {...relations} />
 			{/if}
@@ -130,7 +130,7 @@
 		displayComponent={IPAddressDisplay}
 		context={{ subnets: topology.subnets, sites: sitesQuery.data ?? [] }}
 	>
-		<EntityDetailRows {node} {topology} {sections} {hideFields} />
+		<EntityDetailRows {node} {topology} {sections} {parentEntity} />
 	</SelectionBlock>
 {:else if thisService}
 	<SelectionBlock
@@ -145,7 +145,7 @@
 			ports: showNetworkDetail ? topology.ports : []
 		}}
 	>
-		<EntityDetailRows {node} {topology} {sections} {hideFields} />
+		<EntityDetailRows {node} {topology} {sections} {parentEntity} />
 	</SelectionBlock>
 {:else if thisHostElement}
 	<SelectionBlock

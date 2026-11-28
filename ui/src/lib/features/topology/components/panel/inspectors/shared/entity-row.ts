@@ -26,9 +26,8 @@ export interface EntityRowContext {
 	hideIcon: boolean;
 	/** The entity's fields are rows below it, so the row shows its name alone. */
 	hideSubtitle: boolean;
-	/** `parent`: a selection's host, drawn small and dim above it. `selection`: the entity the
-	 *  inspector is about, its name in the primary text color. */
-	rowRole?: 'parent' | 'selection';
+	/** `selection`: the entity the inspector is about, its name in the primary text color. */
+	rowRole?: 'selection';
 	compact: true;
 }
 
@@ -98,7 +97,8 @@ export function entityRowContext(
 		subject?: boolean;
 		/** Field rows follow the row, and carry what its subtitle would. */
 		nameOnly?: boolean;
-		role?: 'parent' | 'selection';
+		/** The inspector's selection, its name in the primary text color. */
+		role?: 'selection';
 	} = {}
 ): EntityRowContext {
 	const editable = editState.isEditable && !editState.isReadonly;
