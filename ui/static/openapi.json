@@ -12681,6 +12681,63 @@
         ]
       }
     },
+    "/api/v1/licenses/email-install-command": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Email server install command to the current user",
+        "description": "The emailed command carries the organization's current license key in place of the\nplaceholder. Requires a verified email, since the endpoint mails on demand. Session-only: a\nuser API key has no address to send to.",
+        "operationId": "email_server_install_command",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailServerInstallCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Email sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Email service not configured, or a setting the command can't carry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "User session, verified email or license plan required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/licenses/entitlement": {
       "post": {
         "tags": [
@@ -12741,6 +12798,114 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/licenses/install-command": {
+      "get": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Build self-hosted server install commands",
+        "description": "One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the\n`<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database\npassword is generated on the host when the command runs. Nothing in the query is stored.",
+        "operationId": "get_server_install_command",
+        "parameters": [
+          {
+            "name": "public_url",
+            "in": "query",
+            "description": "The address users reach the server at, used in invite and password-reset links.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "use_secure_session_cookies",
+            "in": "query",
+            "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "smtp_relay",
+            "in": "query",
+            "description": "SMTP relay host. Email is off when unset.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "smtp_port",
+            "in": "query",
+            "description": "SMTP port. The server defaults to 465.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "smtp_username",
+            "in": "query",
+            "description": "SMTP username.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "smtp_email",
+            "in": "query",
+            "description": "The address emails are sent from.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Install commands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ServerInstallArtifacts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting the command can't carry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/licenses/instances": {
@@ -27447,6 +27612,49 @@
           }
         }
       },
+      "ApiResponse_ServerInstallArtifacts": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The ready-to-paste install command for each method.",
+            "required": [
+              "compose",
+              "binary"
+            ],
+            "properties": {
+              "binary": {
+                "type": "string",
+                "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+              },
+              "compose": {
+                "type": "string",
+                "description": "Docker Compose install command."
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_Service": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -38916,6 +39124,22 @@
         ],
         "description": "Request body for emailing an install command to the authenticated user. The server builds\nthe command from the daemon record, exactly as [`get_install_command`] does; the client only\npicks which method's command to send."
       },
+      "EmailServerInstallCommandRequest": {
+        "type": "object",
+        "description": "Request for [`email_server_install_command`].",
+        "required": [
+          "settings",
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/ServerInstallMethod"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ServerInstallSettings"
+          }
+        }
+      },
       "EmailSettings": {
         "type": "object",
         "description": "Per-user toggles for the pausable email categories. Each field is named\nafter one [`EmailCategory`] whose `pausable()` is true; required\ncategories are never gated here.\n\nStored as a JSONB blob, so new categories are added as new fields rather\nthan via migration. New fields carry `#[serde(default = \"default_true\")]`\nso a category is opted in by default if its key is absent from the stored\nJSON.",
@@ -49178,6 +49402,79 @@
           "server_version": {
             "type": "string",
             "description": "Server software version"
+          }
+        }
+      },
+      "ServerInstallArtifacts": {
+        "type": "object",
+        "description": "The ready-to-paste install command for each method.",
+        "required": [
+          "compose",
+          "binary"
+        ],
+        "properties": {
+          "binary": {
+            "type": "string",
+            "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+          },
+          "compose": {
+            "type": "string",
+            "description": "Docker Compose install command."
+          }
+        }
+      },
+      "ServerInstallMethod": {
+        "type": "string",
+        "description": "How the server is installed.",
+        "enum": [
+          "compose",
+          "binary"
+        ]
+      },
+      "ServerInstallSettings": {
+        "type": "object",
+        "description": "The settings a server has to start with. Each field is named after the `ServerConfig` field it\nsets, which also names its `SCANOPY_*` variable.",
+        "required": [
+          "public_url"
+        ],
+        "properties": {
+          "public_url": {
+            "type": "string",
+            "description": "The address users reach the server at, used in invite and password-reset links."
+          },
+          "smtp_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address emails are sent from."
+          },
+          "smtp_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "SMTP port. The server defaults to 465.",
+            "minimum": 0
+          },
+          "smtp_relay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SMTP relay host. Email is off when unset."
+          },
+          "smtp_username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SMTP username."
+          },
+          "use_secure_session_cookies": {
+            "type": "boolean",
+            "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure."
           }
         }
       },

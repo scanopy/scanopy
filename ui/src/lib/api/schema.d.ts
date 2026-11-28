@@ -2515,6 +2515,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licenses/email-install-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email server install command to the current user
+         * @description The emailed command carries the organization's current license key in place of the
+         *     placeholder. Requires a verified email, since the endpoint mails on demand. Session-only: a
+         *     user API key has no address to send to.
+         */
+        post: operations["email_server_install_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licenses/entitlement": {
         parameters: {
             query?: never;
@@ -2532,6 +2554,28 @@ export interface paths {
          *     paid-through date.
          */
         post: operations["get_entitlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/install-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Build self-hosted server install commands
+         * @description One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the
+         *     `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
+         *     password is generated on the host when the command runs. Nothing in the query is stored.
+         */
+        get: operations["get_server_install_command"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6340,6 +6384,28 @@ export interface components {
                 minimum_daemon_version?: string | null;
                 /** @description Server software version */
                 server_version: string;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_ServerInstallArtifacts: {
+            /** @description The ready-to-paste install command for each method. */
+            data?: {
+                /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
+                binary: string;
+                /** @description Docker Compose install command. */
+                compose: string;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -11097,6 +11163,11 @@ export interface components {
             /** @description Operating system the command targets. */
             os: components["schemas"]["DaemonOs"];
         };
+        /** @description Request for [`email_server_install_command`]. */
+        EmailServerInstallCommandRequest: {
+            method: components["schemas"]["ServerInstallMethod"];
+            settings: components["schemas"]["ServerInstallSettings"];
+        };
         /**
          * @description Per-user toggles for the pausable email categories. Each field is named
          *     after one [`EmailCategory`] whose `pausable()` is true; required
@@ -15781,6 +15852,39 @@ export interface components {
             minimum_daemon_version?: string | null;
             /** @description Server software version */
             server_version: string;
+        };
+        /** @description The ready-to-paste install command for each method. */
+        ServerInstallArtifacts: {
+            /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
+            binary: string;
+            /** @description Docker Compose install command. */
+            compose: string;
+        };
+        /**
+         * @description How the server is installed.
+         * @enum {string}
+         */
+        ServerInstallMethod: "compose" | "binary";
+        /**
+         * @description The settings a server has to start with. Each field is named after the `ServerConfig` field it
+         *     sets, which also names its `SCANOPY_*` variable.
+         */
+        ServerInstallSettings: {
+            /** @description The address users reach the server at, used in invite and password-reset links. */
+            public_url: string;
+            /** @description The address emails are sent from. */
+            smtp_email?: string | null;
+            /**
+             * Format: int32
+             * @description SMTP port. The server defaults to 465.
+             */
+            smtp_port?: number | null;
+            /** @description SMTP relay host. Email is off when unset. */
+            smtp_relay?: string | null;
+            /** @description SMTP username. */
+            smtp_username?: string | null;
+            /** @description The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure. */
+            use_secure_session_cookies?: boolean;
         };
         /**
          * @example {
@@ -24290,6 +24394,48 @@ export interface operations {
             };
         };
     };
+    email_server_install_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailServerInstallCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Email sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Email service not configured, or a setting the command can't carry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description User session, verified email or license plan required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     get_entitlement: {
         parameters: {
             query?: never;
@@ -24332,6 +24478,57 @@ export interface operations {
             };
             /** @description Too many requests for this organization */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_server_install_command: {
+        parameters: {
+            query: {
+                /** @description The address users reach the server at, used in invite and password-reset links. */
+                public_url: string;
+                /** @description The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure. */
+                use_secure_session_cookies?: boolean;
+                /** @description SMTP relay host. Email is off when unset. */
+                smtp_relay?: string;
+                /** @description SMTP port. The server defaults to 465. */
+                smtp_port?: number;
+                /** @description SMTP username. */
+                smtp_username?: string;
+                /** @description The address emails are sent from. */
+                smtp_email?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Install commands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ServerInstallArtifacts"];
+                };
+            };
+            /** @description A setting the command can't carry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not an owner, or the plan has no license key */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,6 +15,7 @@
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import BillingPlanModal from '#lib/features/billing/BillingPlanModal.svelte';
 	import CloudPlanRequired from '#lib/features/billing/CloudPlanRequired.svelte';
+	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useDashboardQuery } from '#lib/features/home/queries.ts';
@@ -319,13 +320,23 @@
 		) {
 			licenseSettingsOpenedFor = planType;
 			markLicenseSettingsOpened(organization.id, planType);
-			openModal('settings', { tab: licenseLockTab });
+			openLicenseLanding();
 		}
 	});
 
+	// Where a licensed org lands: the server setup until a server checks in, for whoever can see
+	// the License tab, and Settings otherwise.
+	function openLicenseLanding() {
+		if (licenseLockTab === 'license' && organization?.license_checkin_at == null) {
+			openModal('server-setup');
+		} else {
+			openModal('settings', { tab: licenseLockTab });
+		}
+	}
+
 	// A URL deep link (initModalFromUrl) can name a main-app modal, and the org may
-	// load after it opened. While locked, only the settings and billing modals stay.
-	const LOCKED_ORG_MODALS = ['settings', 'billing-plan', 'payment-method'];
+	// load after it opened. While locked, only the settings, billing and server setup modals stay.
+	const LOCKED_ORG_MODALS = ['settings', 'billing-plan', 'payment-method', 'server-setup'];
 	$effect(() => {
 		const name = $modalState.name;
 		if (isMainAppLocked && name && !LOCKED_ORG_MODALS.includes(name)) {
@@ -566,7 +577,10 @@
 							{/if}
 						{/each}
 					{:else if isSelfHostedPlanLocked}
-						<CloudPlanRequired page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology} />
+						<CloudPlanRequired
+							page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology}
+							onSetUpServer={openLicenseLanding}
+						/>
 					{/if}
 				</div>
 			</main>
@@ -581,6 +595,11 @@
 	<!-- Searches routes a locked org is rejected from, so only with the main app. -->
 	{#if mainAppAvailable}
 		<GlobalSearch />
+	{/if}
+
+	<!-- The install for an org whose app runs on its own server. -->
+	{#if isSelfHostedPlanLocked}
+		<ServerSetupModal />
 	{/if}
 
 	<!-- Billing modal rendered last so it stacks on top of other modals -->

@@ -24,6 +24,7 @@
 	import { pushError, pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
@@ -62,6 +63,7 @@
 		settings_billing_license_rotateTitle,
 		settings_billing_license_rotated,
 		settings_billing_license_selfHostedPlanRequired,
+		settings_billing_license_setUpServer,
 		settings_billing_license_switchAirGappedConfirm,
 		settings_billing_license_switchConfirm,
 		settings_billing_license_switchOnlineConfirm,
@@ -490,6 +492,17 @@
 										linkText={settings_billing_license_installLinkText()}
 										disabled={preview}
 									/>
+								{/if}
+								<!-- Online keys only: the setup waits for a check-in, and an air-gapped key
+								     never makes one. -->
+								{#if currentKey && keyType === 'Online' && !hasCheckedIn}
+									<button
+										type="button"
+										class="btn-primary mt-3"
+										onclick={() => openModal('server-setup')}
+									>
+										{settings_billing_license_setUpServer()}
+									</button>
 								{/if}
 							</div>
 						</div>
