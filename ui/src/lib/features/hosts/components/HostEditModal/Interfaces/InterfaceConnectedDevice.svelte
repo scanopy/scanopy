@@ -7,8 +7,15 @@
 -->
 <script lang="ts">
 	import { v4 as uuidv4 } from 'uuid';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import { queryKeys } from '#lib/api/query-client.ts';
 	import type { components } from '#lib/api/schema';
-	import type { ConnectedDevice, Host, Interface } from '#lib/features/hosts/types/base.ts';
+	import type {
+		ConnectedDevice,
+		Host,
+		Interface,
+		IPAddress
+	} from '#lib/features/hosts/types/base.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 	import { useHostPicker } from '#lib/features/hosts/host-picker.svelte.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
@@ -88,6 +95,8 @@
 		}))
 	]);
 
+	const queryClient = useQueryClient();
+
 	// Names for each listed device and its interface.
 	const hostsQuery = useHostsByIds(() => [...new Set(items.map((d) => d.host_id))]);
 	const farInterfacesQuery = useInterfacesByIds(() =>
@@ -158,6 +167,7 @@
 	getItemContext={() => ({
 		hosts: knownHosts,
 		interfaces: farInterfacesQuery.data ?? [],
+		ipAddresses: queryClient.getQueryData<IPAddress[]>(queryKeys.ipAddresses.all) ?? [],
 		warnings
 	})}
 	showSearch={true}

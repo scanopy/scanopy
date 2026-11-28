@@ -46,8 +46,12 @@
 		linkedIpAddress = null,
 		linkedSubnet = null,
 		neighbours = [],
+		showNeighbours = true,
 		taggedVlans = []
-	}: InterfaceRelations = $props();
+	}: InterfaceRelations & {
+		/** Whether to draw the neighbours row. The host editor lists them in Connected Devices instead. */
+		showNeighbours?: boolean;
+	} = $props();
 </script>
 
 <InfoRow label={common_ipAddress()}>
@@ -90,35 +94,37 @@
 	</InfoRow>
 {/if}
 
-<InfoRow label={hosts_interfaces_neighbor()}>
-	{#if neighbours.length > 0}
-		<div class="flex flex-col gap-1.5">
-			{#each neighbours as neighbour (neighbour.id)}
-				<div class="flex flex-wrap items-center gap-1">
-					{#if neighbour.neighborInterface}
-						<EntityTag
-							entityRef={entityRef(
-								'Interface',
-								neighbour.neighborInterface.id,
-								neighbour.neighborInterface
-							)}
-							label={interfaceDisplayName(neighbour.neighborInterface)}
-							icon={entities.getIconComponent('Interface')}
-							color={entities.getColorHelper('Interface').color}
-						/>
-						<span class="text-xs text-tertiary">on</span>
-					{/if}
-					{#if neighbour.neighborHost}
-						<EntityTag
-							entityRef={entityRef('Host', neighbour.neighborHost.id, neighbour.neighborHost)}
-							label={hostDisplayName(neighbour.neighborHost)}
-							color={entities.getColorHelper('Host').color}
-						/>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	{:else}
-		-
-	{/if}
-</InfoRow>
+{#if showNeighbours}
+	<InfoRow label={hosts_interfaces_neighbor()}>
+		{#if neighbours.length > 0}
+			<div class="flex flex-col gap-1.5">
+				{#each neighbours as neighbour (neighbour.id)}
+					<div class="flex flex-wrap items-center gap-1">
+						{#if neighbour.neighborInterface}
+							<EntityTag
+								entityRef={entityRef(
+									'Interface',
+									neighbour.neighborInterface.id,
+									neighbour.neighborInterface
+								)}
+								label={interfaceDisplayName(neighbour.neighborInterface)}
+								icon={entities.getIconComponent('Interface')}
+								color={entities.getColorHelper('Interface').color}
+							/>
+							<span class="text-xs text-tertiary">on</span>
+						{/if}
+						{#if neighbour.neighborHost}
+							<EntityTag
+								entityRef={entityRef('Host', neighbour.neighborHost.id, neighbour.neighborHost)}
+								label={hostDisplayName(neighbour.neighborHost)}
+								color={entities.getColorHelper('Host').color}
+							/>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{:else}
+			-
+		{/if}
+	</InfoRow>
+{/if}
