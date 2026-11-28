@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.0\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.0\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.0)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.1)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -12681,6 +12681,63 @@
         ]
       }
     },
+    "/api/v1/licenses/email-install-command": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Email server install command to the current user",
+        "description": "The emailed command carries the organization's current license key in place of the\nplaceholder. Requires a verified email, since the endpoint mails on demand. Session-only: a\nuser API key has no address to send to.",
+        "operationId": "email_server_install_command",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailServerInstallCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Email sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Email service not configured, or a setting the command can't carry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "User session, verified email or license plan required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/licenses/entitlement": {
       "post": {
         "tags": [
@@ -12741,6 +12798,114 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/licenses/install-command": {
+      "get": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Build self-hosted server install commands",
+        "description": "One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the\n`<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database\npassword is generated on the host when the command runs. Nothing in the query is stored.",
+        "operationId": "get_server_install_command",
+        "parameters": [
+          {
+            "name": "public_url",
+            "in": "query",
+            "description": "The address users reach the server at, used in invite and password-reset links.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "use_secure_session_cookies",
+            "in": "query",
+            "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "smtp_relay",
+            "in": "query",
+            "description": "SMTP relay host. Email is off when unset.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "smtp_port",
+            "in": "query",
+            "description": "SMTP port. The server defaults to 465.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "smtp_username",
+            "in": "query",
+            "description": "SMTP username.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "smtp_email",
+            "in": "query",
+            "description": "The address emails are sent from.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Install commands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ServerInstallArtifacts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting the command can't carry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/licenses/instances": {
@@ -16031,6 +16196,100 @@
           },
           "429": {
             "description": "Too many requests for this share",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shares/public/{id}/topology/search": {
+      "post": {
+        "tags": [
+          "Shares",
+          "internal"
+        ],
+        "summary": "Search public share topology",
+        "description": "The shared site's live entities matching `q` in their searchable fields, and its\norganization's tags matching it by name. Takes the checks the share's topology does: a valid\nshare, a plan with sharing for an embed, and an access token for a password-protected share.\nThe app-wide anonymous rate limit applies; the password-attempt limit doesn't, since the token\nwas already issued for a correct password.",
+        "operationId": "search_share_topology",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "embed",
+            "in": "query",
+            "description": "Return the share prepared for embedding in another page.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareTopologySearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Matched entity ids by type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TopologySearchMatches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token missing, expired or tampered with",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Embedding is not included in the share owner's plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Share is disabled or expired, or its password was not verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Share not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -20746,6 +21005,91 @@
         ]
       }
     },
+    "/api/v1/topologies/search": {
+      "get": {
+        "tags": [
+          "Topologies",
+          "internal"
+        ],
+        "summary": "Search topology",
+        "description": "The site's entities matching `q` in their searchable fields, live or as of a snapshot, and the\norganization's tags matching it by name. The viewer highlights the nodes that stand for them.",
+        "operationId": "search_topology",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "description": "Site whose topology to search.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "description": "When set, searches the entity set as it was when this snapshot was taken.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text to find in the entities' searchable fields.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matched entity ids by type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TopologySearchMatches"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Snapshot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/topologies/{id}": {
       "get": {
         "tags": [
@@ -23900,12 +24244,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.0"
+            "example": "0.20.1"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.0"
+          "server_version": "0.20.1"
         }
       },
       "ApiResponse": {
@@ -24037,19 +24381,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-20T18:46:52.266512Z",
+              "created_at": "2026-11-28T04:28:24.479738Z",
               "first_discovery_id": null,
-              "id": "64eca7bc-56e3-4cf6-a098-10c4515e583f",
+              "id": "85bb9bae-344c-44f5-bb89-a9d5aa37abbc",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-20T18:46:52.266512Z",
+              "last_seen_at": "2026-11-28T04:28:24.479738Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-20T18:46:52.266512Z",
-              "valid_from": "2026-11-20T18:46:52.266512Z",
+              "updated_at": "2026-11-28T04:28:24.479738Z",
+              "valid_from": "2026-11-28T04:28:24.479738Z",
               "valid_to": null
             }
           },
@@ -25915,19 +26259,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-20T18:46:52.222126Z",
+                      "created_at": "2026-11-28T04:28:24.439776Z",
                       "first_discovery_id": null,
-                      "id": "d82715c2-10f1-4c29-bc18-d88474af4b65",
+                      "id": "4c8d6a03-49cb-423f-abf4-eb34009c9ac3",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-20T18:46:52.222126Z",
+                      "last_seen_at": "2026-11-28T04:28:24.439776Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-20T18:46:52.222126Z",
-                      "valid_from": "2026-11-20T18:46:52.222126Z",
+                      "updated_at": "2026-11-28T04:28:24.439776Z",
+                      "valid_from": "2026-11-28T04:28:24.439776Z",
                       "valid_to": null
                     }
                   ],
@@ -25940,7 +26284,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Skype For Business Server",
+                  "service_definition": "Cleanuparr",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -27447,6 +27791,49 @@
           }
         }
       },
+      "ApiResponse_ServerInstallArtifacts": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The ready-to-paste install command for each method.",
+            "required": [
+              "compose",
+              "binary"
+            ],
+            "properties": {
+              "binary": {
+                "type": "string",
+                "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+              },
+              "compose": {
+                "type": "string",
+                "description": "Docker Compose install command."
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_Service": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -27541,19 +27928,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-20T18:46:52.260452Z",
+                  "created_at": "2026-11-28T04:28:24.473856Z",
                   "first_discovery_id": null,
-                  "id": "4331a2f6-b8f2-4c2c-b243-9cac9469611a",
+                  "id": "5b53c214-fbce-43e4-a173-f43b2cecb69c",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-20T18:46:52.260452Z",
+                  "last_seen_at": "2026-11-28T04:28:24.473856Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-20T18:46:52.260452Z",
-                  "valid_from": "2026-11-20T18:46:52.260452Z",
+                  "updated_at": "2026-11-28T04:28:24.473856Z",
+                  "valid_from": "2026-11-28T04:28:24.473856Z",
                   "valid_to": null
                 }
               ],
@@ -27566,7 +27953,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "Cleanuparr",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -28831,6 +29218,47 @@
                   "$ref": "#/components/schemas/Vlan"
                 },
                 "description": "VLANs included in this topology."
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_TopologySearchMatches": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,\nIP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The\nviewer resolves each id to the nodes that stand for it in the view on screen.",
+            "required": [
+              "groups"
+            ],
+            "properties": {
+              "groups": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TopologySearchGroup"
+                },
+                "description": "One group per entity type with a match."
               }
             }
           },
@@ -31078,6 +31506,20 @@
             }
           },
           {
+            "type": "object",
+            "title": "ClientPort",
+            "description": "A controller's client list naming the switch port or AP radio it sees each client on, read\nover [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or\nInstant On's client summary. Recorded as a port's forwarding table, because the controller\nstates where a client is reached, not that a cable joins them: the client can sit behind an\nunmanaged switch. It outranks a port that only learned the MAC when the server picks the\nport a MAC is placed on ([`Self::is_client_port`]).",
+            "required": [
+              "ClientPort"
+            ],
+            "properties": {
+              "ClientPort": {
+                "$ref": "#/components/schemas/ClientProbe",
+                "description": "A controller's client list naming the switch port or AP radio it sees each client on, read\nover [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or\nInstant On's client summary. Recorded as a port's forwarding table, because the controller\nstates where a client is reached, not that a cable joins them: the client can sit behind an\nunmanaged switch. It outranks a port that only learned the MAC when the server picks the\nport a MAC is placed on ([`Self::is_client_port`])."
+              }
+            }
+          },
+          {
             "type": "string",
             "description": "A person asserted it in Scanopy. Nothing discovery reads displaces it.",
             "enum": [
@@ -31085,7 +31527,7 @@
             ]
           }
         ],
-        "description": "How a discovered value reached us.\n\nEvery variant here has something that writes it. Sources with no producer are deliberately\nabsent: a rung the applier can never see is a rung nothing can be tested against, and the tier\ndecision is better made by whoever writes the reader than guessed in advance.\n\n**Do not derive `Ord`.** A derive compares the variant and then the payload, which would make\n`Probe(Docker) < Probe(Snmp)` on declaration order alone. Ordering is only ever [`Self::rank`].\n\n**Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three\nof these variants carry nothing, and a tag on a variant with no content is a key that distinguishes\nnothing — `\"Unspecified\"`, not `{\"type\":\"Unspecified\"}`, in every row of every column. The two\nthat do carry a [`ClientProbe`] keep it under their own name, `{\"Probe\":\"Snmp\"}`, which tells them\napart from each other and from every bare name."
+        "description": "How a discovered value reached us.\n\nEvery variant here has something that writes it. Sources with no producer are deliberately\nabsent: a rung the applier can never see is a rung nothing can be tested against, and the tier\ndecision is better made by whoever writes the reader than guessed in advance.\n\n**Do not derive `Ord`.** A derive compares the variant and then the payload, which would make\n`Probe(Docker) < Probe(Snmp)` on declaration order alone. Ordering is only ever [`Self::rank`].\n\n**Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three\nof these variants carry nothing, and a tag on a variant with no content is a key that distinguishes\nnothing — `\"Unspecified\"`, not `{\"type\":\"Unspecified\"}`, in every row of every column. The three\nthat do carry a [`ClientProbe`] keep it under their own name, `{\"Probe\":\"Snmp\"}`, which tells them\napart from each other and from every bare name."
       },
       "AvailableUpgrade": {
         "type": "object",
@@ -31444,19 +31886,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-20T18:46:52.225618Z",
+          "created_at": "2026-11-28T04:28:24.440509Z",
           "first_discovery_id": null,
-          "id": "aec10768-ad26-4342-9c4c-4d5ed23c48f1",
+          "id": "7d002cbf-75c6-403f-b2f7-fda4a1a4a661",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-20T18:46:52.225618Z",
+          "last_seen_at": "2026-11-28T04:28:24.440509Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-20T18:46:52.225618Z",
-          "valid_from": "2026-11-20T18:46:52.225618Z",
+          "updated_at": "2026-11-28T04:28:24.440509Z",
+          "valid_from": "2026-11-28T04:28:24.440509Z",
           "valid_to": null
         }
       },
@@ -32542,7 +32984,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "Cleanuparr",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -38916,6 +39358,22 @@
         ],
         "description": "Request body for emailing an install command to the authenticated user. The server builds\nthe command from the daemon record, exactly as [`get_install_command`] does; the client only\npicks which method's command to send."
       },
+      "EmailServerInstallCommandRequest": {
+        "type": "object",
+        "description": "Request for [`email_server_install_command`].",
+        "required": [
+          "settings",
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/ServerInstallMethod"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ServerInstallSettings"
+          }
+        }
+      },
       "EmailSettings": {
         "type": "object",
         "description": "Per-user toggles for the pausable email categories. Each field is named\nafter one [`EmailCategory`] whose `pausable()` is true; required\ncategories are never gated here.\n\nStored as a JSONB blob, so new categories are added as new fields rather\nthan via migration. New fields carry `#[serde(default = \"default_true\")]`\nso a category is opted in by default if its key is absent from the stored\nJSON.",
@@ -39035,6 +39493,7 @@
           "path",
           "format",
           "summary",
+          "detail",
           "tooltip",
           "many",
           "searchable",
@@ -39042,6 +39501,10 @@
           "inspector"
         ],
         "properties": {
+          "detail": {
+            "type": "boolean",
+            "description": "Shown in the inspector's details though not a default table column: a fact that matters\non one entity (a container's image) more than across a list of them."
+          },
           "field": {
             "type": [
               "string",
@@ -39080,7 +39543,7 @@
           },
           "searchable": {
             "type": "boolean",
-            "description": "Matched by the topology search: a value that names or identifies the entity on the map\n(a name, an address, a MAC, a port name, a vendor). The search reads only these."
+            "description": "Matched by free-text search (global search, list search and the topology search): a value\nthat names or identifies the entity. Searched where it is stored, a column, a JSON path, or\none hop to related rows matched on their own searchable columns (`storage::filter::search`)."
           },
           "source_field": {
             "type": [
@@ -41441,19 +41904,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-20T18:46:52.221147Z",
+                  "created_at": "2026-11-28T04:28:24.438894Z",
                   "first_discovery_id": null,
-                  "id": "094999ea-c422-4104-acee-6c1277b640ab",
+                  "id": "e0b8db38-325d-48e9-92a2-fb79efcc2f6b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-20T18:46:52.221147Z",
+                  "last_seen_at": "2026-11-28T04:28:24.438894Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-20T18:46:52.221147Z",
-                  "valid_from": "2026-11-20T18:46:52.221147Z",
+                  "updated_at": "2026-11-28T04:28:24.438894Z",
+                  "valid_from": "2026-11-28T04:28:24.438894Z",
                   "valid_to": null
                 }
               ],
@@ -41466,7 +41929,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "Cleanuparr",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -42236,7 +42699,6 @@
           "Services",
           "Dependencies",
           "HostDetail",
-          "Virtualization",
           "OtherInterfaces",
           "PortBindings",
           "ElementSummary",
@@ -45125,7 +45587,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.0"
+            "example": "0.20.1"
           }
         },
         "example": {
@@ -45136,7 +45598,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.0"
+          "server_version": "0.20.1"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -46088,19 +46550,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-20T18:46:52.202585Z",
+                        "created_at": "2026-11-28T04:28:24.418091Z",
                         "first_discovery_id": null,
-                        "id": "9b67a67c-2c54-4531-9f57-5fdafdcc8b87",
+                        "id": "994ba1e4-6c5d-4559-a45e-24bc41f12572",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-20T18:46:52.202585Z",
+                        "last_seen_at": "2026-11-28T04:28:24.418091Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-20T18:46:52.202585Z",
-                        "valid_from": "2026-11-20T18:46:52.202585Z",
+                        "updated_at": "2026-11-28T04:28:24.418091Z",
+                        "valid_from": "2026-11-28T04:28:24.418091Z",
                         "valid_to": null
                       }
                     ],
@@ -46113,7 +46575,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Skype For Business Server",
+                    "service_definition": "Cleanuparr",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -46360,19 +46822,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-20T18:46:52.259207Z",
+                    "created_at": "2026-11-28T04:28:24.472881Z",
                     "first_discovery_id": null,
-                    "id": "ba6b1d2f-83c2-4507-9592-f9b9754873e0",
+                    "id": "17c324f9-6dbe-4b5a-bbc8-0338dc96cf29",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-20T18:46:52.259207Z",
+                    "last_seen_at": "2026-11-28T04:28:24.472881Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-20T18:46:52.259207Z",
-                    "valid_from": "2026-11-20T18:46:52.259207Z",
+                    "updated_at": "2026-11-28T04:28:24.472881Z",
+                    "valid_from": "2026-11-28T04:28:24.472881Z",
                     "valid_to": null
                   }
                 ],
@@ -46385,7 +46847,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Skype For Business Server",
+                "service_definition": "Cleanuparr",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -49181,6 +49643,79 @@
           }
         }
       },
+      "ServerInstallArtifacts": {
+        "type": "object",
+        "description": "The ready-to-paste install command for each method.",
+        "required": [
+          "compose",
+          "binary"
+        ],
+        "properties": {
+          "binary": {
+            "type": "string",
+            "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+          },
+          "compose": {
+            "type": "string",
+            "description": "Docker Compose install command."
+          }
+        }
+      },
+      "ServerInstallMethod": {
+        "type": "string",
+        "description": "How the server is installed.",
+        "enum": [
+          "compose",
+          "binary"
+        ]
+      },
+      "ServerInstallSettings": {
+        "type": "object",
+        "description": "The settings a server has to start with. Each field is named after the `ServerConfig` field it\nsets, which also names its `SCANOPY_*` variable.",
+        "required": [
+          "public_url"
+        ],
+        "properties": {
+          "public_url": {
+            "type": "string",
+            "description": "The address users reach the server at, used in invite and password-reset links."
+          },
+          "smtp_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address emails are sent from."
+          },
+          "smtp_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "SMTP port. The server defaults to 465.",
+            "minimum": 0
+          },
+          "smtp_relay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SMTP relay host. Email is off when unset."
+          },
+          "smtp_username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SMTP username."
+          },
+          "use_secure_session_cookies": {
+            "type": "boolean",
+            "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure."
+          }
+        }
+      },
       "Service": {
         "allOf": [
           {
@@ -49266,19 +49801,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-20T18:46:52.225115Z",
+              "created_at": "2026-11-28T04:28:24.440228Z",
               "first_discovery_id": null,
-              "id": "d0db72fa-489d-4cfa-a2f5-42da10dfe724",
+              "id": "e97bfa26-fc06-41e4-b4c9-f0260318145e",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-20T18:46:52.225115Z",
+              "last_seen_at": "2026-11-28T04:28:24.440228Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-20T18:46:52.225115Z",
-              "valid_from": "2026-11-20T18:46:52.225115Z",
+              "updated_at": "2026-11-28T04:28:24.440228Z",
+              "valid_from": "2026-11-28T04:28:24.440228Z",
               "valid_to": null
             }
           ],
@@ -49291,7 +49826,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Skype For Business Server",
+          "service_definition": "Cleanuparr",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50652,6 +51187,25 @@
           "view": {
             "$ref": "#/components/schemas/TopologyView",
             "description": "Which topology view to return data for"
+          }
+        }
+      },
+      "ShareTopologySearchRequest": {
+        "type": "object",
+        "required": [
+          "q"
+        ],
+        "properties": {
+          "access_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Server-issued access token obtained from `/verify`. Required when the share has a password."
+          },
+          "q": {
+            "type": "string",
+            "description": "Text to find in the entities' searchable fields."
           }
         }
       },
@@ -52679,7 +53233,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "439d7ead-655d-4b26-a2d3-023fced2e0be",
+                  "id": "caf1dfff-a4e4-4b03-9902-4f12cf4a884b",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -52689,23 +53243,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+                  "id": "5183a4cf-d0ac-4ffe-9ef5-9184d2a0c547",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "75d93859-1e0a-41d7-a463-b793b0ed7fd1",
+                  "id": "ce399ab1-851c-4ee1-8fc9-c7d3551c243b",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "b7a43477-899a-4413-9b36-8d559f7e0110",
+                  "id": "6b9643d7-2dc2-4732-a101-109670c3ed32",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+                  "id": "5183a4cf-d0ac-4ffe-9ef5-9184d2a0c547",
                   "rule": "ByHost"
                 }
               ]
@@ -52735,19 +53289,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "fa35e0f1-c417-4c22-a981-82e6f2df3847",
+                "id": "8e5b303d-f502-4452-9aa0-d6ae0f3f5078",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "e3b9b19d-7226-4769-88f9-fc082e86286d",
+                "id": "4907ae62-65ae-4f8a-bafa-5fe8f0910557",
                 "rule": "ByVLAN"
               },
               {
-                "id": "b7fd4635-f3da-4260-b550-61f6e99c55d5",
+                "id": "49004f6f-3b75-4e54-9226-fab0c40901be",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "e1c0f940-7ef8-432d-9f59-971e8820fc77",
+                "id": "9e5e88e5-e247-4695-9461-a82834774613",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -52768,7 +53322,7 @@
                 }
               },
               {
-                "id": "997fa815-929b-472f-8c85-d8eb386670d1",
+                "id": "af27a834-9c18-4d18-8c48-16adae05f563",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -52777,19 +53331,19 @@
                 }
               },
               {
-                "id": "2d45d76f-8da3-48c5-ad91-7bafd21fbab9",
+                "id": "f13ebcec-9616-4164-9f94-8d4ee85cfca2",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "f3cf9570-5d0a-4494-a14e-609c0a9d927a",
+                "id": "f15af244-1308-47d9-bafc-23fe997cf6f8",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "ab6c811a-2581-47e5-b8fb-61d2a2c0f42a",
+                "id": "29bf9fa8-1dd2-43ee-a377-ae8bd6c91c1a",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "55882564-f8ff-4445-80b7-a71b6ad6e7e3",
+                "id": "d00cffc4-00ce-47e3-95d5-02a6345de94e",
                 "rule": "ByStack"
               }
             ]
@@ -52934,6 +53488,43 @@
                 "Application"
               ]
             }
+          }
+        }
+      },
+      "TopologySearchGroup": {
+        "type": "object",
+        "description": "The entities of one type a topology search matched.",
+        "required": [
+          "entity_type",
+          "ids"
+        ],
+        "properties": {
+          "entity_type": {
+            "$ref": "#/components/schemas/EntityDiscriminants"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The matched entities of this type."
+          }
+        }
+      },
+      "TopologySearchMatches": {
+        "type": "object",
+        "description": "What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,\nIP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The\nviewer resolves each id to the nodes that stand for it in the view on screen.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopologySearchGroup"
+            },
+            "description": "One group per entity type with a match."
           }
         }
       },
