@@ -119,11 +119,9 @@
 						{/each}
 					</div>
 				{:else if !isTutorial}
-					<!-- The inspector's focus controls sit where the option tabs do, beside the collapse caret. -->
-					<div
-						class="flex flex-1 items-center justify-end border-b-2 pr-1 pb-1.5"
-						style="border-color: var(--color-border)"
-					>
+					<!-- The inspector's focus controls sit where the option tabs do, centred on the collapse caret.
+					     No rule under them: it is there for the tabs to sit on. -->
+					<div class="flex flex-1 items-center justify-end self-stretch pr-3">
 						{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
 							<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
 						{/if}
