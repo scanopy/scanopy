@@ -37,15 +37,22 @@
 	 */
 	let {
 		node,
+		subject,
 		topology,
-		sections,
+		sections = [],
+		hideFields = [],
 		allFields = false,
 		children
 	}: {
-		node: Node;
+		/** The selected shape, whose entity the rows describe. */
+		node?: Node;
+		/** The entity itself, where there is no shape for it (one end of a link). */
+		subject?: ReturnType<typeof nodeEntity>;
 		topology: RenderableTopology;
 		/** The panel's section list for this node. */
-		sections: InspectorSection[];
+		sections?: InspectorSection[];
+		/** Fields drawn elsewhere, such as `host_id` when the host is the parent line above. */
+		hideFields?: readonly string[];
 		/** Every single-valued field, not only the registry's summary and detail fields. */
 		allFields?: boolean;
 		/** Rows the registry cannot express, drawn after the field rows. */
@@ -81,7 +88,9 @@
 		  }
 		| { field: EntityField; label: string; type: 'text'; text: string };
 
-	let resolved = $derived(nodeEntity(node.data as TopologyNode, topology));
+	let resolved = $derived(
+		subject ?? (node ? nodeEntity(node.data as TopologyNode, topology) : null)
+	);
 	let lookup = $derived(topologyLookup(topology));
 	let shownElsewhere = $derived(
 		new Set(
@@ -98,6 +107,7 @@
 		const relatedList = field.many && field.format.type === 'Entity';
 		if (!relatedList && !(allFields ? !field.many : field.summary || field.detail)) return false;
 		if (DRAWN_BY_CARD[entityType]?.has(field.id)) return false;
+		if (hideFields.includes(field.id)) return false;
 		const target = fieldEntityType(field);
 		return !(target && shownElsewhere.has(target));
 	}

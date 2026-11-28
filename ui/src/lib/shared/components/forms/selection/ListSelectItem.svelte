@@ -63,6 +63,15 @@
 	let entityDescription = $derived((contextFields?.entityDescription as string | null) ?? null);
 	// The section heading already carries the entity's glyph.
 	let showIcon = $derived(!!icon && !contextFields?.hideIcon);
+	// A selection's host sits above it, small and dim; the selection's name reads first.
+	let rowRole = $derived(contextFields?.rowRole as 'parent' | 'selection' | undefined);
+	let labelClass = $derived(
+		rowRole === 'parent'
+			? 'text-xs text-tertiary'
+			: rowRole === 'selection'
+				? 'font-medium text-primary'
+				: 'text-secondary'
+	);
 
 	// Opens the entity's editor. Set only where the entity may be edited, so a read-only view has none.
 	let onEntityEdit = $derived(contextFields?.onEntityEdit as (() => void) | undefined);
@@ -150,12 +159,19 @@
 		<!-- Icon -->
 		{#if showIcon && icon}
 			{@const Icon = icon}
-			<div class="flex h-7 w-7 shrink-0 items-center justify-center">
+			<div
+				class="flex shrink-0 items-center justify-center {rowRole === 'parent'
+					? 'h-5 w-5'
+					: 'h-7 w-7'}"
+			>
 				<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
 			     keeps the 20px its classes give it. -->
 				<Icon
-					size={28}
-					class="h-5 w-5 {displayComponent.getIconColor?.(item, context) || 'text-secondary'}"
+					size={rowRole === 'parent' ? 20 : 28}
+					class="{rowRole === 'parent' ? 'h-4 w-4' : 'h-5 w-5'} {displayComponent.getIconColor?.(
+						item,
+						context
+					) || 'text-secondary'}"
 				/>
 			</div>
 		{/if}
@@ -170,10 +186,10 @@
 						bind:this={labelEl}
 						use:tooltip
 						data-tooltip={labelCut ? label : null}
-						class="min-w-0 truncate text-secondary">{label}</span
+						class="min-w-0 truncate {labelClass}">{label}</span
 					>
 				{:else}
-					<span class="min-w-0 wrap-anywhere text-secondary">{label}</span>
+					<span class="min-w-0 wrap-anywhere {labelClass}">{label}</span>
 				{/if}
 				{#if tags.length > 0}
 					<div class="flex shrink-0 items-center gap-1">
@@ -248,7 +264,11 @@
 
 	<!-- The entity's own description and its tags, under the name: in line with it past the icon. -->
 	{#if entityDescription || (showTagChips && tagPickerProps)}
-		<div class="mt-1.5 space-y-1.5" class:pl-10={showIcon && !!icon}>
+		<div
+			class="mt-1.5 space-y-1.5"
+			class:pl-10={showIcon && !!icon && rowRole !== 'parent'}
+			class:pl-8={showIcon && !!icon && rowRole === 'parent'}
+		>
 			{#if entityDescription}
 				<p class="text-xs whitespace-pre-line text-secondary">{entityDescription}</p>
 			{/if}

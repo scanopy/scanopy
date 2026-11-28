@@ -621,7 +621,6 @@ pub enum InspectorSection {
     Identity,
     Services,
     Dependencies,
-    HostDetail,
     OtherInterfaces,
     PortBindings,
     ElementSummary,
@@ -645,7 +644,6 @@ impl EntityMetadataProvider for InspectorSection {
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.color()
             }
-            InspectorSection::HostDetail => EntityDiscriminants::Host.color(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.color(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.color(),
             InspectorSection::Application => Concept::Application.color(),
@@ -660,7 +658,6 @@ impl EntityMetadataProvider for InspectorSection {
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.icon()
             }
-            InspectorSection::HostDetail => EntityDiscriminants::Host.icon(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.icon(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.icon(),
             InspectorSection::Application => Concept::Application.icon(),
@@ -674,7 +671,6 @@ impl TypeMetadataProvider for InspectorSection {
             InspectorSection::Identity => "Selected",
             InspectorSection::Services => "Services",
             InspectorSection::Dependencies => "Dependencies",
-            InspectorSection::HostDetail => "Host",
             InspectorSection::OtherInterfaces => "IP addresses",
             InspectorSection::PortBindings => "Port bindings",
             InspectorSection::ElementSummary => "Contents",
@@ -683,7 +679,7 @@ impl TypeMetadataProvider for InspectorSection {
         }
     }
 
-    /// One line under the heading saying what the section holds and why it is here.
+    /// What the section holds, shown as the heading's tooltip.
     fn description(&self) -> &'static str {
         match self {
             InspectorSection::Identity => "The entity you selected",
@@ -691,7 +687,6 @@ impl TypeMetadataProvider for InspectorSection {
                 "Services on this host, and on the hosts it presents or runs"
             }
             InspectorSection::Dependencies => "Dependencies this service is part of",
-            InspectorSection::HostDetail => "The host this element belongs to",
             InspectorSection::OtherInterfaces => "Every address this host holds",
             InspectorSection::PortBindings => "Ports this service listens on",
             InspectorSection::ElementSummary => "What this box holds, counted by type",
@@ -716,7 +711,6 @@ impl InspectorSection {
             InspectorSection::Identity
             | InspectorSection::ElementSummary
             | InspectorSection::PortBindings => None,
-            InspectorSection::HostDetail => Some(EntityDiscriminants::Host),
             InspectorSection::Services => Some(EntityDiscriminants::Service),
             InspectorSection::OtherInterfaces => Some(EntityDiscriminants::IPAddress),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
@@ -1242,12 +1236,7 @@ impl TopologyView {
     pub fn inspector_config(&self) -> ViewInspectorConfig {
         match self {
             Self::L3Logical => ViewInspectorConfig {
-                element_sections: vec![
-                    InspectorSection::Identity,
-                    InspectorSection::HostDetail,
-                    InspectorSection::Services,
-                    InspectorSection::OtherInterfaces,
-                ],
+                element_sections: vec![InspectorSection::Identity, InspectorSection::Services],
                 container_sections: vec![
                     InspectorSection::Identity,
                     InspectorSection::ElementSummary,
@@ -1274,7 +1263,6 @@ impl TopologyView {
             Self::Workloads => ViewInspectorConfig {
                 element_sections: vec![
                     InspectorSection::Identity,
-                    InspectorSection::HostDetail,
                     InspectorSection::Services,
                     InspectorSection::OtherInterfaces,
                 ],
@@ -1581,6 +1569,20 @@ mod tests {
                 !config.container_sections.is_empty(),
                 "{:?} has no container sections",
                 view
+            );
+        }
+    }
+
+    /// A selection's host is drawn once, as the parent line above it in the Identity section, in
+    /// every view. No section draws hosts, so a view can't bring back a second, differently shaped
+    /// host block.
+    #[test]
+    fn no_section_draws_the_parent_host() {
+        for section in InspectorSection::iter() {
+            assert_ne!(
+                section.shown_entity(),
+                Some(EntityDiscriminants::Host),
+                "{section:?} draws hosts"
             );
         }
     }

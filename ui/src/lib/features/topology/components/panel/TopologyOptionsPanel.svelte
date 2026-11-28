@@ -16,6 +16,7 @@
 	import InspectorNode from './inspectors/InspectorNode.svelte';
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
+	import FocusActions from './inspectors/shared/FocusActions.svelte';
 	import {
 		topology_collapsePanel,
 		topology_expandPanel,
@@ -118,7 +119,15 @@
 						{/each}
 					</div>
 				{:else if !isTutorial}
-					<div class="flex-1 border-b-2" style="border-color: var(--color-border)"></div>
+					<!-- The inspector's focus controls sit where the option tabs do, beside the collapse caret. -->
+					<div
+						class="flex flex-1 items-center justify-end border-b-2 pr-1 pb-1.5"
+						style="border-color: var(--color-border)"
+					>
+						{#if multiSelectedNodes.length < 2 && !$editingDependencyId}
+							<FocusActions node={$selectedNode} edge={$selectedNode ? null : $selectedEdge} />
+						{/if}
+					</div>
 				{/if}
 			</div>
 

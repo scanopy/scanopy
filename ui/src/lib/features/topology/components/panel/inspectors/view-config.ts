@@ -15,7 +15,6 @@ import { views } from '#lib/shared/stores/metadata.ts';
 import SectionIdentity from './sections/SectionIdentity.svelte';
 import SectionServices from './sections/SectionServices.svelte';
 import SectionDependencies from './sections/SectionDependencies.svelte';
-import SectionHostDetail from './sections/SectionHostDetail.svelte';
 import SectionOtherIPAddresses from './sections/SectionOtherIPAddresses.svelte';
 import SectionPortBindings from './sections/SectionPortBindings.svelte';
 import SectionElementSummary from './sections/SectionElementSummary.svelte';
@@ -32,7 +31,6 @@ const SECTION_COMPONENTS: Record<InspectorSection, Component<any>> = {
 	Identity: SectionIdentity,
 	Services: SectionServices,
 	Dependencies: SectionDependencies,
-	HostDetail: SectionHostDetail,
 	OtherInterfaces: SectionOtherIPAddresses,
 	PortBindings: SectionPortBindings,
 	ElementSummary: SectionElementSummary,

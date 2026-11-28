@@ -13,7 +13,6 @@
 	import InspectorEdgeNeighborLink from './edges/InspectorEdgeNeighborLink.svelte';
 	import InspectorEdgeSameContainer from './edges/InspectorEdgeSameContainer.svelte';
 	import InspectorEdgeAggregated from './edges/InspectorEdgeAggregated.svelte';
-	import EdgeFocusActions from './shared/EdgeFocusActions.svelte';
 	import {
 		inspector_edgeDataUnavailable,
 		topology_reachedThroughDescription,
@@ -120,9 +119,6 @@
 </script>
 
 <div class="w-full space-y-4">
-	{#if edgeData}
-		<EdgeFocusActions {edge} originals={originalEdges} />
-	{/if}
 	{#if !edgeData}
 		<div class="space-y-3">
 			<p class="text-sm text-tertiary">{inspector_edgeDataUnavailable()}</p>
