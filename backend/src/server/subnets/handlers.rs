@@ -247,6 +247,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_all_subnets, create_subnet))
         .routes(routes!(get_subnet_by_id, update_subnet, generated::delete))
         .routes(routes!(merge_subnet))
+        .routes(routes!(bulk_confirm_subnets))
         .routes(routes!(generated::bulk_delete))
         .routes(routes!(generated::export_csv))
         .routes(routes!(generated::get_field_values))
@@ -634,6 +635,73 @@ async fn merge_subnet(
         .map_err(|e| ApiError::bad_request(&e.to_string()))?;
 
     Ok(Json(ApiResponse::success(merged)))
+}
+
+/// Bulk confirm assumed ranges
+///
+/// Confirms several assumed subnet ranges, as saving each one unchanged would: the subnet and its
+/// range become `Manual`. Every subnet is checked before any is confirmed, and the request is
+/// refused if one is missing, outside the caller's sites, already settled, or a shared range.
+#[utoipa::path(
+    post,
+    path = "/bulk-confirm",
+    tag = Subnet::ENTITY_NAME_PLURAL,
+    request_body(content = Vec<Uuid>, description = "IDs of the assumed subnets to confirm"),
+    responses(
+        (status = 200, description = "Subnets confirmed", body = ApiResponse<Vec<Subnet>>),
+        (status = 400, description = "A subnet's range is not assumed; the message names it", body = ApiErrorResponse),
+        (status = 404, description = "A subnet was not found", body = ApiErrorResponse),
+    ),
+     security(("user_api_key" = []), ("session" = []))
+)]
+async fn bulk_confirm_subnets(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<Can<Subnet, Write>>,
+    ApiJson(ids): ApiJson<Vec<Uuid>>,
+) -> ApiResult<Json<ApiResponse<Vec<Subnet>>>> {
+    if ids.is_empty() {
+        return Err(ApiError::bulk_empty());
+    }
+    auth.organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+    let site_ids = auth.site_ids();
+    let subnet_service = &state.services.subnet_service;
+    let subnets = subnet_service
+        .get_all(StorableFilter::<Subnet>::new_from_entity_ids(&ids))
+        .await?;
+
+    // A missing subnet and one on a site outside the caller's scope answer alike.
+    let mut current = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let subnet = subnets
+            .iter()
+            .find(|s| s.id == *id && site_ids.contains(&s.base.site_id))
+            .ok_or_else(|| ApiError::entity_not_found::<Subnet>(id))?;
+        if !subnet.base.source.confirmation().is_unconfirmed() || !subnet.is_user_managed() {
+            return Err(ApiError::bad_request(&format!(
+                "The range of {} is not assumed. Leave it out of the selection.",
+                subnet.base.cidr.value()
+            )));
+        }
+        current.push(subnet.clone());
+    }
+
+    let entity = auth.into_entity();
+    let mut confirmed = Vec::with_capacity(current.len());
+    for existing in current {
+        let mut next = existing.clone();
+        next.stamp_person_edit(&existing);
+        confirmed.push(
+            subnet_service
+                .update(
+                    &mut next,
+                    entity.clone(),
+                    crate::server::shared::events::types::UpdateReason::EntityRequested,
+                )
+                .await?,
+        );
+    }
+    Ok(Json(ApiResponse::success(confirmed)))
 }
 
 #[cfg(test)]

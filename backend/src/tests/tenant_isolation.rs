@@ -46,7 +46,7 @@ pub(super) struct Tenant {
     pub(super) org: Organization,
     pub(super) site: Site,
     owner: User,
-    addr: SocketAddr,
+    pub(super) addr: SocketAddr,
 }
 
 fn session(user: &User, sites: Vec<Uuid>) -> AuthenticatedEntity {

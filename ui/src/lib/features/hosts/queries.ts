@@ -637,6 +637,23 @@ export function useUpdateHostMutation() {
  * of. Confirming makes it a host a person vouches for; dismissing sets it aside so lists, the map
  * and scan warnings leave it out and later scans don't create it again.
  */
+/**
+ * Put the hosts as the server returned them into every cached host list, then refetch. A view
+ * that opens on one of them straight after (the editor after Confirm and label) reads the stored
+ * `updated_at` rather than the one from before the write, which the editor would send back as a
+ * stale `expected_updated_at`.
+ */
+export function writeHostsToLists(
+	queryClient: ReturnType<typeof useQueryClient>,
+	responses: HostResponse[]
+) {
+	const written = new Map(responses.map((r) => [r.id, toHostPrimitive(r)]));
+	queryClient.setQueriesData<PaginatedResult<Host>>({ queryKey: queryKeys.hosts.lists() }, (old) =>
+		old?.items ? { ...old, items: old.items.map((host) => written.get(host.id) ?? host) } : old
+	);
+	invalidateHostLists(queryClient);
+}
+
 export function useSettleUnconfirmedHostMutation() {
 	const queryClient = useQueryClient();
 
@@ -646,8 +663,25 @@ export function useSettleUnconfirmedHostMutation() {
 				action === 'confirm' ? '/api/v1/hosts/{id}/confirm' : '/api/v1/hosts/{id}/dismiss';
 			return unwrapData(await apiClient.POST(path, { params: { path: { id: hostId } } }));
 		},
-		onSuccess: () => {
-			invalidateHostLists(queryClient);
+		onSuccess: (response) => {
+			writeHostsToLists(queryClient, [response]);
+			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
+		}
+	}));
+}
+
+/** Confirms or dismisses several unconfirmed hosts in one request. */
+export function useBulkSettleUnconfirmedHostsMutation() {
+	const queryClient = useQueryClient();
+
+	return createMutation(() => ({
+		mutationFn: async ({ ids, action }: { ids: string[]; action: 'confirm' | 'dismiss' }) => {
+			const path =
+				action === 'confirm' ? '/api/v1/hosts/bulk-confirm' : '/api/v1/hosts/bulk-dismiss';
+			return unwrapData(await apiClient.POST(path, { body: ids }));
+		},
+		onSuccess: (responses) => {
+			writeHostsToLists(queryClient, responses);
 			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
 		}
 	}));
