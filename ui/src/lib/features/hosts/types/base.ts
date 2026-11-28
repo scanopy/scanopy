@@ -63,6 +63,16 @@ export type UpdateHostRequest = components['schemas']['UpdateHostRequest'];
 export type IPAddressInput = components['schemas']['IPAddressInput'];
 export type PortInput = components['schemas']['PortInput'];
 export type InterfaceInput = components['schemas']['InterfaceInput'];
+export type InterfaceNeighboursInput = components['schemas']['InterfaceNeighboursInput'];
+export type ManualNeighbourInput = components['schemas']['ManualNeighbourInput'];
+
+/**
+ * A device a person set at the other end of one of the host's interfaces, as the host editor
+ * holds it until Save. `id` is the saved row's id, or a new one for a device not saved yet.
+ */
+export interface ConnectedDevice extends ManualNeighbourInput {
+	id: string;
+}
 export type ServiceInput = components['schemas']['ServiceInput'];
 export type BindingInput = components['schemas']['BindingInput'];
 
@@ -168,6 +178,11 @@ export interface UpdateHostWithServicesRequest {
 	 * discovered interfaces stay as they are. Omitted or null leaves every interface alone.
 	 */
 	interfaces?: Interface[] | null;
+	/**
+	 * The devices a person set at the other end of the host's interfaces, by interface id. Each
+	 * listed interface's list replaces its person-set devices. Omitted or null leaves them alone.
+	 */
+	interface_neighbours?: Record<string, ConnectedDevice[]> | null;
 	/**
 	 * Device facts a person typed. Omitted for an update that does not edit them (a managed VM's
 	 * host fields), so the server leaves them as they are.

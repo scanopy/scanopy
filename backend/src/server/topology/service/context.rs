@@ -246,12 +246,9 @@ impl<'a> TopologyContext<'a> {
     /// names a protocol by itself (a link a person set, or one the forwarding table resolved),
     /// and otherwise the LLDP/CDP evidence on its interface.
     pub fn neighbor_row_protocol(&self, row: &InterfaceNeighborRow) -> DiscoveryProtocol {
-        DiscoveryProtocol::from_row_source(row.source).unwrap_or(
-            if self.interface_has_lldp_evidence(row.interface_id) {
-                DiscoveryProtocol::LLDP
-            } else {
-                DiscoveryProtocol::CDP
-            },
+        DiscoveryProtocol::of_row(
+            row.source,
+            self.interface_has_lldp_evidence(row.interface_id),
         )
     }
 

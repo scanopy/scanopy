@@ -2335,35 +2335,8 @@ export interface paths {
          */
         get: operations["get_interface_neighbours"];
         put?: never;
-        /**
-         * Set interface neighbour
-         * @description Records that a person set a device as the one at the other end of this interface's link. Discovery
-         *     never removes or changes it. Use it for a device that reports neither LLDP nor CDP, such as an
-         *     unmanaged access point on a switch port.
-         */
-        post: operations["set_interface_neighbour"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interfaces/{id}/neighbours/{neighbour_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
         post?: never;
-        /**
-         * Remove interface neighbour
-         * @description Removes a neighbour a person set. A neighbour discovery resolved cannot be removed this way:
-         *     the next scan would resolve it again.
-         */
-        delete: operations["remove_interface_neighbour"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5718,53 +5691,6 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
-        ApiResponse_InterfaceNeighborRow: {
-            /**
-             * @description One row of the merged read model: an interface's adjacency to one neighbour, whichever of the
-             *     two resolved tables it lives in. `TopologyContext` loads a `Vec` of these per site
-             *     (`live_or_as_of`-pinned the same way `interfaces` is) instead of reading a scalar field —
-             *     `InterfaceNeighborRow` is what every topology file downstream of resolution actually iterates.
-             */
-            data?: {
-                /**
-                 * Format: uuid
-                 * @description The resolved row's own id (from whichever of the two tables it came from) — carried so a
-                 *     row can be told apart from another row naming the same pair (not possible today, since the
-                 *     natural key is unique per table, but keeps the type honest about which row backs it).
-                 */
-                id: string;
-                /**
-                 * Format: uuid
-                 * @description The local interface this adjacency belongs to.
-                 */
-                interface_id: string;
-                neighbor: components["schemas"]["Neighbor"];
-                /**
-                 * Format: date-time
-                 * @description When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded
-                 *     a time for it.
-                 */
-                neighbor_seen_at?: string | null;
-                /**
-                 * @description How this adjacency is known: the integration whose evidence resolved it, the forwarding
-                 *     table, or `Manual` for a link a person set.
-                 */
-                source: components["schemas"]["AttributeSource"];
-            };
-            /**
-             * @description Not sent on a successful response. Failure messages arrive in an
-             *     `ApiErrorResponse`.
-             */
-            error?: string | null;
-            /** @description API and server version metadata. */
-            meta: components["schemas"]["ApiMeta"];
-            /** @description Always `true` on a successful response. */
-            success: boolean;
-        };
-        /**
-         * @description Envelope for a successful response. Failures are sent with a non-2xx status
-         *     and an `ApiErrorResponse` body instead.
-         */
         ApiResponse_InterfaceNeighbours: {
             /**
              * @description One interface's resolved adjacencies plus the raw LLDP/CDP evidence behind them, for the
@@ -5779,6 +5705,8 @@ export interface components {
                  *     with. Computed when read; a warning never removes the row.
                  */
                 manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
+                /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+                neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
                 /** @description Adjacencies resolved for this interface. */
                 neighbours: components["schemas"]["InterfaceNeighborRow"][];
             };
@@ -12988,8 +12916,24 @@ export interface components {
              *     with. Computed when read; a warning never removes the row.
              */
             manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
+            /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+            neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
             /** @description Adjacencies resolved for this interface. */
             neighbours: components["schemas"]["InterfaceNeighborRow"][];
+        };
+        /**
+         * @description The devices a person set at the other end of one of the host's interfaces. The list is the
+         *     interface's complete set of person-set neighbours: a row missing from it is removed. Neighbours
+         *     discovery resolved are left as they are.
+         */
+        InterfaceNeighboursInput: {
+            /**
+             * Format: uuid
+             * @description One of the host's interfaces, stored or created by this request.
+             */
+            interface_id: string;
+            /** @description The devices a person set at the other end of this interface's link. */
+            neighbours?: components["schemas"]["ManualNeighbourInput"][];
         };
         Invite: components["schemas"]["InviteBase"] & {
             /**
@@ -13448,6 +13392,20 @@ export interface components {
             kept: number;
             snmp_version: components["schemas"]["SnmpVersion"] | null;
         };
+        /** @description One device a person set at the other end of an interface's link. */
+        ManualNeighbourInput: {
+            /**
+             * Format: uuid
+             * @description The device at the other end of the link, on the host's site.
+             */
+            host_id: string;
+            /**
+             * Format: uuid
+             * @description The device's interface the link ends on, when known. Absent means the device is known but
+             *     not which of its ports.
+             */
+            interface_id?: string | null;
+        };
         /** @description One thing the last scan reported against a person-set adjacency. */
         ManualNeighbourWarning: {
             /**
@@ -13617,6 +13575,15 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "Host";
+        };
+        /** @description How one adjacency row is known. */
+        NeighbourProtocol: {
+            /**
+             * Format: uuid
+             * @description The adjacency row.
+             */
+            neighbour_id: string;
+            protocol: components["schemas"]["DiscoveryProtocol"];
         };
         /**
          * @description An address and MAC that a host presents from an interface of its own beyond its configured
@@ -15915,20 +15882,6 @@ export interface components {
             /** @enum {string} */
             type: "Podman";
         };
-        /** @description The device a person sets at the other end of a port's link. */
-        SetInterfaceNeighbour: {
-            /**
-             * Format: uuid
-             * @description The device at the other end of the link.
-             */
-            host_id: string;
-            /**
-             * Format: uuid
-             * @description The device's interface the link ends on, when known. Absent means the device is known but
-             *     not which of its ports.
-             */
-            interface_id?: string | null;
-        };
         /** @description Request body for setting all tags on an entity */
         SetTagsRequest: {
             /**
@@ -17618,6 +17571,12 @@ export interface components {
              * @description Server-assigned unique identifier.
              */
             id: string;
+            /**
+             * @description The devices a person set at the other end of the host's interfaces, per interface.
+             *     An interface listed here has its person-set neighbours replaced by its list. An interface
+             *     left out, or None, keeps what is stored.
+             */
+            interface_neighbours?: components["schemas"]["InterfaceNeighboursInput"][] | null;
             /**
              * @description Interfaces to sync with this host.
              *     If Some, server will create/update/delete to match this list.
@@ -23701,85 +23660,6 @@ export interface operations {
                 };
             };
             /** @description If entry not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    set_interface_neighbour: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description If entry ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetInterfaceNeighbour"];
-            };
-        };
-        responses: {
-            /** @description Neighbour set */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_InterfaceNeighborRow"];
-                };
-            };
-            /** @description The device is the interface's own host */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Interface, host or far interface not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    remove_interface_neighbour: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description If entry ID */
-                id: string;
-                /** @description The person-set neighbour row's ID */
-                neighbour_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Neighbour removed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse"];
-                };
-            };
-            /** @description Interface or person-set neighbour not found */
             404: {
                 headers: {
                     [name: string]: unknown;

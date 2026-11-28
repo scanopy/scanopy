@@ -7,6 +7,7 @@
 	import { nameToSubmit, overrideOf } from '../../host-identity';
 	import type {
 		Host,
+		ConnectedDevice,
 		HostFormData,
 		Interface,
 		CreateHostWithServicesRequest,
@@ -109,6 +110,19 @@
 	// they add or remove one, so a save that didn't touch interfaces leaves them as they are.
 	let stagedInterfaces = $state<Interface[] | null>(null);
 	let hostInterfaces = $derived(stagedInterfaces ?? interfacesQuery.data ?? []);
+	// The devices a person set at the other end of each interface, by interface id, saved with the
+	// host. An interface is listed once they change its devices; one not listed keeps what is stored.
+	let stagedConnectedDevices = $state<Record<string, ConnectedDevice[]> | null>(null);
+
+	// What the save sends: the staged lists of interfaces the host still has, so a port removed
+	// in this form doesn't take a device list with it to the server.
+	function connectedDevicesToSubmit(): Record<string, ConnectedDevice[]> | null {
+		if (!stagedConnectedDevices) return null;
+		const present = new Set(hostInterfaces.map((i) => i.id));
+		return Object.fromEntries(
+			Object.entries(stagedConnectedDevices).filter(([interfaceId]) => present.has(interfaceId))
+		);
+	}
 
 	let loading = $state(false);
 	let deleting = $state(false);
@@ -177,6 +191,7 @@
 						ports: formData.ports,
 						services: formData.services,
 						interfaces: stagedInterfaces,
+						interface_neighbours: connectedDevicesToSubmit(),
 						facts: deviceFactsToSubmit(value, formData)
 					})
 				];
@@ -378,6 +393,7 @@
 
 	function resetForm() {
 		stagedInterfaces = null;
+		stagedConnectedDevices = null;
 		// Hydrate host to HostFormData for form editing (includes interfaces, ports, services)
 		formData = host
 			? hydrateHostToFormData(host, queryClient)
@@ -625,6 +641,12 @@
 						hostId={formData.id}
 						siteId={formData.site_id}
 						onChange={(interfaces) => (stagedInterfaces = interfaces)}
+						connectedDevices={stagedConnectedDevices}
+						onConnectedDevicesChange={(interfaceId, devices) =>
+							(stagedConnectedDevices = {
+								...(stagedConnectedDevices ?? {}),
+								[interfaceId]: devices
+							})}
 						bind:targetEntityId={pendingSubEntityId}
 					/>
 				</div>

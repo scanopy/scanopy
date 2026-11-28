@@ -27,6 +27,8 @@ use std::net::IpAddr;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::server::topology::types::edges::DiscoveryProtocol;
+
 use crate::server::lldp::{
     AdvertisedFarEndPort, AdvertisedIdentity, LldpChassisId, LldpPortId, is_usable_identity_address,
 };
@@ -556,6 +558,36 @@ pub struct InterfaceNeighbours {
     /// with. Computed when read; a warning never removes the row.
     #[serde(default)]
     pub manual_neighbour_warnings: Vec<ManualNeighbourWarning>,
+    /// How each adjacency is known, by row: the protocol the topology labels its link with.
+    #[serde(default)]
+    pub neighbour_protocols: Vec<NeighbourProtocol>,
+}
+
+impl InterfaceNeighbours {
+    /// Fill `neighbour_protocols` from the rows and the LLDP evidence among the candidates, by
+    /// the rule the topology uses for the link it draws.
+    pub fn compute_neighbour_protocols(&mut self) {
+        let has_lldp = self
+            .candidates
+            .iter()
+            .any(|c| c.base.evidence.has_lldp_data());
+        self.neighbour_protocols = self
+            .neighbours
+            .iter()
+            .map(|row| NeighbourProtocol {
+                neighbour_id: row.id,
+                protocol: DiscoveryProtocol::of_row(row.source, has_lldp),
+            })
+            .collect();
+    }
+}
+
+/// How one adjacency row is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NeighbourProtocol {
+    /// The adjacency row.
+    pub neighbour_id: Uuid,
+    pub protocol: DiscoveryProtocol,
 }
 
 /// One thing the last scan reported against a person-set adjacency.

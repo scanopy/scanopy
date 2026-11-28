@@ -38,6 +38,7 @@ import type {
 	IPAddressInput,
 	PortInput,
 	InterfaceInput,
+	InterfaceNeighboursInput,
 	ServiceInput,
 	BindingInput
 } from './types/base';
@@ -570,6 +571,14 @@ export function useUpdateHostMutation() {
 							if_type: iface.if_type ?? null,
 							ip_address_id: iface.ip_address_id ?? null
 						}))
+					: undefined,
+				interface_neighbours: data.interface_neighbours
+					? Object.entries(data.interface_neighbours).map(
+							([interface_id, devices]): InterfaceNeighboursInput => ({
+								interface_id,
+								neighbours: devices.map(({ host_id, interface_id }) => ({ host_id, interface_id }))
+							})
+						)
 					: undefined
 			};
 
@@ -580,9 +589,9 @@ export function useUpdateHostMutation() {
 				})
 			);
 
-			return { response };
+			return { response, interfaceNeighboursSent: !!data.interface_neighbours };
 		},
-		onSuccess: ({ response }) => {
+		onSuccess: ({ response, interfaceNeighboursSent }) => {
 			const hostId = response.id;
 
 			// Invalidate all host list queries to refetch with updated data
@@ -613,6 +622,12 @@ export function useUpdateHostMutation() {
 				const others = old?.filter((e) => e.host_id !== hostId) ?? [];
 				return [...others, ...response.interfaces];
 			});
+
+			// Connected devices saved with the host: the interface panels and the map read them.
+			if (interfaceNeighboursSent) {
+				queryClient.invalidateQueries({ queryKey: [...queryKeys.interfaces.all, 'neighbours'] });
+				queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
+			}
 		}
 	}));
 }

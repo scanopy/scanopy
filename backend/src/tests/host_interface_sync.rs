@@ -9,7 +9,9 @@
 use uuid::Uuid;
 
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
-use crate::server::hosts::r#impl::api::{InterfaceInput, UpdateHostRequest};
+use crate::server::hosts::r#impl::api::{
+    InterfaceInput, InterfaceNeighboursInput, ManualNeighbourInput, UpdateHostRequest,
+};
 use crate::server::hosts::r#impl::base::{Host, HostBase};
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
 use crate::server::shared::services::factory::ServiceFactory;
@@ -59,6 +61,7 @@ fn update_request(id: Uuid, interfaces: Option<Vec<InterfaceInput>>) -> UpdateHo
         ports: None,
         services: None,
         interfaces,
+        interface_neighbours: None,
         credential_assignments: None,
     }
 }
@@ -279,4 +282,270 @@ async fn a_discovered_interface_is_left_alone_by_the_sync() {
     let kept = persisted.iter().find(|i| i.id == walked.id).unwrap();
     assert_eq!(kept.base.fdb_macs(), walked.base.fdb_macs());
     assert_eq!(kept.base.interface_source, snmp);
+}
+
+// =============================================================================
+// `UpdateHostRequest.interface_neighbours`: the devices a person set at the other end of a port
+// =============================================================================
+
+mod connected_devices {
+    use super::*;
+    use crate::server::interface_neighbors::r#impl::base::Neighbor;
+    use crate::server::interface_neighbors::service::DesiredNeighbor;
+    use crate::server::interfaces::r#impl::base::{Interface, InterfaceBase};
+    use crate::server::services::r#impl::patterns::ClientProbe;
+    use crate::server::shared::attribution::AttributeSource;
+
+    const SNMP: AttributeSource = AttributeSource::Probe(ClientProbe::Snmp);
+
+    struct Site3 {
+        services: ServiceFactory,
+        _container: crate::tests::TestDb,
+        site_id: Uuid,
+        switch: Host,
+        port: Interface,
+        access_point: Host,
+        laptop: Host,
+    }
+
+    /// A switch with one walked port, and two other devices on its site.
+    async fn site() -> Site3 {
+        let (storage, services, container) = test_services().await;
+        let org = organization();
+        storage.organizations.create(&org).await.unwrap();
+        let site = services
+            .site_service
+            .create(
+                Site::new(SiteBase::new(org.id)),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        let switch = make_host(&services, site.id).await;
+        let access_point = make_host(&services, site.id).await;
+        let laptop = make_host(&services, site.id).await;
+        let port = services
+            .interface_service
+            .create(
+                Interface::new(InterfaceBase {
+                    host_id: switch.id,
+                    site_id: site.id,
+                    if_index: Some(8),
+                    if_descr: Some("Port 8".to_string()),
+                    interface_source: SNMP,
+                    ..Default::default()
+                }),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        Site3 {
+            services,
+            _container: container,
+            site_id: site.id,
+            switch,
+            port,
+            access_point,
+            laptop,
+        }
+    }
+
+    fn with_neighbours(
+        id: Uuid,
+        interfaces: Option<Vec<InterfaceInput>>,
+        neighbours: Vec<InterfaceNeighboursInput>,
+    ) -> UpdateHostRequest {
+        UpdateHostRequest {
+            interface_neighbours: Some(neighbours),
+            ..update_request(id, interfaces)
+        }
+    }
+
+    fn device(host_id: Uuid, interface_id: Option<Uuid>) -> ManualNeighbourInput {
+        ManualNeighbourInput {
+            host_id,
+            interface_id,
+        }
+    }
+
+    async fn rows(site: &Site3, interface_id: Uuid) -> Vec<(Neighbor, AttributeSource)> {
+        let mut rows: Vec<_> = site
+            .services
+            .interface_neighbor_service
+            .resolved_for_interface(&interface_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.neighbor, row.source))
+            .collect();
+        rows.sort_by_key(|(n, _)| format!("{n:?}"));
+        rows
+    }
+
+    /// A device set on a walked port, and one set on a port this same save creates, are both
+    /// written as set by a person.
+    #[tokio::test]
+    async fn saving_writes_each_staged_device() {
+        let site = site().await;
+        let radio_id = Uuid::new_v4();
+        site.services
+            .host_service
+            .update_from_request(
+                with_neighbours(
+                    site.switch.id,
+                    Some(vec![interface_input(radio_id, "wlan0")]),
+                    vec![
+                        InterfaceNeighboursInput {
+                            interface_id: site.port.id,
+                            neighbours: vec![device(site.access_point.id, None)],
+                        },
+                        InterfaceNeighboursInput {
+                            interface_id: radio_id,
+                            neighbours: vec![device(site.laptop.id, None)],
+                        },
+                    ],
+                ),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .expect("the update must succeed");
+
+        assert_eq!(
+            rows(&site, site.port.id).await,
+            vec![(
+                Neighbor::Host(site.access_point.id),
+                AttributeSource::Manual
+            )]
+        );
+        assert_eq!(
+            rows(&site, radio_id).await,
+            vec![(Neighbor::Host(site.laptop.id), AttributeSource::Manual)]
+        );
+    }
+
+    /// A device left out of the port's list is removed. A link discovery resolved on the same port
+    /// stays, and so does a port the save doesn't list.
+    #[tokio::test]
+    async fn a_device_left_out_is_removed_and_discovered_links_stay() {
+        let site = site().await;
+        site.services
+            .interface_neighbor_service
+            .reconcile_interface_neighbors(
+                site.site_id,
+                site.port.id,
+                &[DesiredNeighbor {
+                    neighbor: Neighbor::Host(site.laptop.id),
+                    seen_at: None,
+                    source: SNMP,
+                }],
+                crate::server::shared::clock::now(),
+                None,
+            )
+            .await
+            .unwrap();
+        let set = |neighbours| {
+            with_neighbours(
+                site.switch.id,
+                None,
+                vec![InterfaceNeighboursInput {
+                    interface_id: site.port.id,
+                    neighbours,
+                }],
+            )
+        };
+        site.services
+            .host_service
+            .update_from_request(
+                set(vec![device(site.access_point.id, None)]),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+
+        // A save that lists no ports keeps what each port has.
+        site.services
+            .host_service
+            .update_from_request(
+                with_neighbours(site.switch.id, None, vec![]),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        assert_eq!(rows(&site, site.port.id).await.len(), 2);
+
+        site.services
+            .host_service
+            .update_from_request(set(vec![]), AuthenticatedEntity::System)
+            .await
+            .expect("the update must succeed");
+        assert_eq!(
+            rows(&site, site.port.id).await,
+            vec![(Neighbor::Host(site.laptop.id), SNMP)]
+        );
+    }
+
+    /// Choosing the device's interface replaces the device-level link with a port-to-port one.
+    #[tokio::test]
+    async fn choosing_the_device_interface_replaces_the_link() {
+        let site = site().await;
+        let uplink = site
+            .services
+            .interface_service
+            .create(
+                Interface::new(InterfaceBase {
+                    host_id: site.access_point.id,
+                    site_id: site.site_id,
+                    if_descr: Some("eth0".to_string()),
+                    interface_source: AttributeSource::Manual,
+                    ..Default::default()
+                }),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        for interface_id in [None, Some(uplink.id)] {
+            site.services
+                .host_service
+                .update_from_request(
+                    with_neighbours(
+                        site.switch.id,
+                        None,
+                        vec![InterfaceNeighboursInput {
+                            interface_id: site.port.id,
+                            neighbours: vec![device(site.access_point.id, interface_id)],
+                        }],
+                    ),
+                    AuthenticatedEntity::System,
+                )
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            rows(&site, site.port.id).await,
+            vec![(Neighbor::Interface(uplink.id), AttributeSource::Manual)]
+        );
+    }
+
+    /// An interface that isn't the host's is refused.
+    #[tokio::test]
+    async fn another_hosts_interface_is_refused() {
+        let site = site().await;
+        let result = site
+            .services
+            .host_service
+            .update_from_request(
+                with_neighbours(
+                    site.access_point.id,
+                    None,
+                    vec![InterfaceNeighboursInput {
+                        interface_id: site.port.id,
+                        neighbours: vec![device(site.laptop.id, None)],
+                    }],
+                ),
+                AuthenticatedEntity::System,
+            )
+            .await;
+        assert!(result.is_err());
+        assert!(rows(&site, site.port.id).await.is_empty());
+    }
 }

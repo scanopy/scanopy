@@ -8,7 +8,7 @@ use crate::server::{
     hosts::r#impl::{
         api::{
             BindingInput, ConflictBehavior, CreateHostRequest, HostResponse, IPAddressInput,
-            InterfaceInput, PortInput, ServiceInput, UpdateHostRequest,
+            InterfaceInput, InterfaceNeighboursInput, PortInput, ServiceInput, UpdateHostRequest,
         },
         attributes::{
             HostAssetTagValue, HostChassisIdValue, HostHostnameValue, HostManagementUrlValue,

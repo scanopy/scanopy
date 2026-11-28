@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Interface } from '#lib/features/hosts/types/base.ts';
+	import type { ConnectedDevice, Interface } from '#lib/features/hosts/types/base.ts';
 	import ListConfigEditor from '#lib/shared/components/forms/selection/ListConfigEditor.svelte';
 	import ListManager from '#lib/shared/components/forms/selection/ListManager.svelte';
 	import EntityConfigEmpty from '#lib/shared/components/forms/EntityConfigEmpty.svelte';
@@ -26,10 +26,22 @@
 		siteId: string;
 		/** Stages the host's interface list, saved with the host. */
 		onChange: (interfaces: Interface[]) => void;
+		/** The staged connected devices, by interface id. Null until a person changes one. */
+		connectedDevices: Record<string, ConnectedDevice[]> | null;
+		/** Stages one interface's connected devices, saved with the host. */
+		onConnectedDevicesChange: (interfaceId: string, devices: ConnectedDevice[]) => void;
 		targetEntityId?: string | null;
 	}
 
-	let { interfaces, hostId, siteId, onChange, targetEntityId = $bindable(null) }: Props = $props();
+	let {
+		interfaces,
+		hostId,
+		siteId,
+		onChange,
+		connectedDevices,
+		onConnectedDevicesChange,
+		targetEntityId = $bindable(null)
+	}: Props = $props();
 
 	// Sorted by if_index, with ports that never had one read sorting last.
 	let sortedInterfaces = $derived(
@@ -55,6 +67,11 @@
 			updated_at: now
 		};
 		onChange([...interfaces, added]);
+	}
+
+	// An edit to an interface a person made, from its panel.
+	function handleUpdate(updated: Interface) {
+		onChange(interfaces.map((i) => (i.id === updated.id ? updated : i)));
 	}
 
 	function handleRemove(index: number) {
@@ -92,7 +109,12 @@
 
 		<svelte:fragment slot="config" let:selectedItem>
 			{#if selectedItem}
-				<InterfaceConfigPanel iface={selectedItem} />
+				<InterfaceConfigPanel
+					iface={selectedItem}
+					onUpdate={handleUpdate}
+					connectedDevices={connectedDevices?.[selectedItem.id] ?? null}
+					onConnectedDevicesChange={(devices) => onConnectedDevicesChange(selectedItem.id, devices)}
+				/>
 			{:else if interfaces.length === 0}
 				<EntityConfigEmpty
 					title={hosts_noInterfaces()}

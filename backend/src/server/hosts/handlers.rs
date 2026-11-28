@@ -44,7 +44,7 @@ use crate::server::{
     hosts::r#impl::{
         api::{
             CreateHostRequest, DiscoveryHostRequest, HostResponse, IPAddressInput, InterfaceInput,
-            ServiceInput, UpdateHostRequest,
+            InterfaceNeighboursInput, ServiceInput, UpdateHostRequest,
         },
         base::{HOST_MAC_JOIN, Host, PRIMARY_INTERFACE_JOIN},
         legacy::{HostCreateRequestBody, HostCreateResponse, LegacyHostWithServicesResponse},
@@ -638,6 +638,57 @@ async fn validate_host_request(
         .await
 }
 
+/// Refuses person-set neighbours the caller can't name. Each listed interface is one of `host`'s,
+/// stored or created by this request. Each device at the far end sits on the host's site and is
+/// not the host itself, and a named far interface is one of that device's. A missing id and one
+/// on another site return the same error, so the response never confirms an id exists elsewhere.
+async fn validate_interface_neighbours(
+    state: &AppState,
+    host: &Host,
+    interfaces: &[InterfaceInput],
+    interface_neighbours: &[InterfaceNeighboursInput],
+) -> Result<(), ApiError> {
+    let site_id = host.base.site_id;
+    let stored_interfaces = state
+        .services
+        .interface_service
+        .get_for_host(&host.id)
+        .await?;
+    for listed in interface_neighbours {
+        let is_own = stored_interfaces
+            .iter()
+            .any(|i| i.id == listed.interface_id)
+            || interfaces.iter().any(|i| i.id == listed.interface_id);
+        if !is_own {
+            return Err(ApiError::entity_not_found::<Interface>(listed.interface_id));
+        }
+        for neighbour in &listed.neighbours {
+            let far_host = state
+                .services
+                .host_service
+                .get_by_id(&neighbour.host_id)
+                .await?
+                .filter(|far| far.base.site_id == site_id)
+                .ok_or_else(|| ApiError::entity_not_found::<Host>(neighbour.host_id))?;
+            if far_host.id == host.id {
+                return Err(ApiError::bad_request(
+                    "A device cannot be the neighbour of its own interface",
+                ));
+            }
+            if let Some(far_id) = neighbour.interface_id {
+                state
+                    .services
+                    .interface_service
+                    .get_by_id(&far_id)
+                    .await?
+                    .filter(|far| far.base.host_id == far_host.id)
+                    .ok_or_else(|| ApiError::entity_not_found::<Interface>(far_id))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Create host
 ///
 /// Creates a host with optional ip_addresses, ports, and services.
@@ -968,6 +1019,15 @@ async fn update_host(
         organization_id,
     )
     .await?;
+    if let Some(interface_neighbours) = &request.interface_neighbours {
+        validate_interface_neighbours(
+            &state,
+            &existing_host,
+            request.interfaces.as_deref().unwrap_or_default(),
+            interface_neighbours,
+        )
+        .await?;
+    }
 
     if host_update_changes_tags(&state, &existing_host, &request).await? {
         ensure_tagging_allowed(&state, &organization_id).await?;
