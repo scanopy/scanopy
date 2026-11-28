@@ -30,7 +30,8 @@
 
 	// The addresses the selection owns (a host's). An address or service shows its owner as the chip
 	// above it, and the owner's other addresses are reached from the owner.
-	let subject = $derived(nodeEntity(node.data as TopologyNode, topology));
+	// `node` turns null when the selection clears, before the panel unmounts this section.
+	let subject = $derived(node ? nodeEntity(node.data as TopologyNode, topology) : null);
 	let otherInterfaces = $derived(
 		subject
 			? topology.ip_addresses.filter(

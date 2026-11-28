@@ -55,7 +55,8 @@
 		return elementContext ? config.element_sections : config.container_sections;
 	});
 
-	let subject = $derived(nodeEntity(node.data as TopologyNode, topology));
+	// `node` turns null when the selection clears, before the panel unmounts this section.
+	let subject = $derived(node ? nodeEntity(node.data as TopologyNode, topology) : null);
 	let containerTitle = $derived(containerContext?.title ?? null);
 
 	// A view that groups services by what they do leaves out where they listen.
@@ -71,7 +72,14 @@
 	// live subnet list rather than the topology payload. Not in a read-only view: a shared link has
 	// no session to fetch with, and a snapshot's past state would be paired with today's counts.
 	let isSubnet = $derived(subject?.entityType === 'Subnet');
-	const subnetsQuery = useSubnetsQuery(undefined, () => isSubnet && !isReadonly);
+	// The query asks again after this section is torn down, so it reads the props, not a derived.
+	const subnetsQuery = useSubnetsQuery(
+		undefined,
+		() =>
+			!!node &&
+			!editState.isReadonly &&
+			nodeEntity(node.data as TopologyNode, topology)?.entityType === 'Subnet'
+	);
 	let subnetsData = $derived(subnetsQuery.data ?? []);
 	let listedSubnet = $derived(
 		isSubnet && !isReadonly ? (subnetsData.find((s) => s.id === subject!.entity.id) ?? null) : null

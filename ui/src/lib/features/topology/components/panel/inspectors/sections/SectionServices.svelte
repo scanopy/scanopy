@@ -32,14 +32,17 @@
 	// service on the host, then one subsection per manager box its card draws.
 	let isIPAddressElement = $derived(elementContext?.elementType === 'IPAddress');
 	// A Service element's own service is the selection, which Identity already shows.
+	// `node` turns null when the selection clears, before the panel unmounts this section.
 	let sections = $derived(
-		inspectorServiceSections(
-			node.data as TopologyNode,
-			elementContext?.elementType === 'Service' ? [] : (elementContext?.services ?? []),
-			topology,
-			$hiddenEntityIds,
-			isIPAddressElement ? (elementContext?.ipAddressId ?? null) : null
-		)
+		!node
+			? { own: [], groups: [] }
+			: inspectorServiceSections(
+					node.data as TopologyNode,
+					elementContext?.elementType === 'Service' ? [] : (elementContext?.services ?? []),
+					topology,
+					$hiddenEntityIds,
+					isIPAddressElement ? (elementContext?.ipAddressId ?? null) : null
+				)
 	);
 	let total = $derived(
 		sections.own.length +

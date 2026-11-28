@@ -32,7 +32,7 @@
 
 	// Container-type-aware label: "Cross-Application Dependencies" / "Cross-Host Dependencies" / etc.
 	let containerTypeName = $derived.by((): string => {
-		const ct = (node.data as { container_type?: string } | undefined)?.container_type;
+		const ct = (node?.data as { container_type?: string } | undefined)?.container_type;
 		if (!ct) return '';
 		return containerTypes.getName(ct) || ct;
 	});
