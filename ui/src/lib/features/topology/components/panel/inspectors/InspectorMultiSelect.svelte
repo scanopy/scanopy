@@ -893,6 +893,7 @@
 	{#if editState.isEditable}
 		{#if !isTutorial}
 			<!-- Tags sections — one per resolved taggable entity type in the selection -->
+			<!-- stripe-exempt: one tag section per entity type -->
 			{#each tagGroups as group (group.entityType)}
 				{@const nonAppCommon = group.commonTags.filter((id) => !appTagSet.has(id))}
 				<div class="space-y-2">
@@ -921,6 +922,7 @@
 					onclick={() => createGroupingRuleFromTags(recentlyAddedTagIds)}
 				>
 					<span>{inspector_createGroupingRuleFromTag()}</span>
+					<!-- stripe-exempt: inline tags in a button -->
 					{#each recentlyAddedTags as tag (tag?.id)}
 						{#if tag}
 							<Tag
@@ -1093,6 +1095,7 @@
 				{#if topology && depTargets.length > 0}
 					{@const depType = formValues.dependency_type}
 					<div class="space-y-2">
+						<!-- stripe-exempt: form cards joined by direction arrows -->
 						{#each depTargets as target, targetIdx (target.elementId)}
 							{@const flatIndex = depTargets
 								.slice(0, targetIdx)

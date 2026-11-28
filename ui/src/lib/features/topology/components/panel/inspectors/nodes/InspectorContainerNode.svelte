@@ -33,6 +33,7 @@
 
 {#if topology && containerCtx}
 	<div class="space-y-4">
+		<!-- stripe-exempt: the panel sections -->
 		{#each sections as section (section)}
 			{@const SectionComponent = getSectionComponent(section)}
 			<SectionComponent {node} {topology} {editState} containerContext={containerCtx} />

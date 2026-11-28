@@ -292,6 +292,7 @@
 				/>
 				{#if nestedLabels.length > 0}
 					<div class="flex flex-wrap gap-1">
+						<!-- stripe-exempt: inline tags -->
 						{#each nestedLabels as label (label.id)}
 							<Tag label={label.label} color={label.color} title={label.title} />
 						{/each}

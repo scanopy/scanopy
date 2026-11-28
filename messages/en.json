@@ -1525,7 +1525,6 @@
 	"inspector_createGroupingRuleFromTag": "Create grouping rule from",
 	"inspector_crossContainerDeps": "Cross-{containerType} Dependencies",
 	"inspector_edgeDataUnavailable": "Edge data not available",
-	"inspector_editDescription": "Edit description...",
 	"inspector_noDependencies": "No dependencies",
 	"inspector_nodeDetailsUnavailable": "Unable to display node details",
 	"inspector_otherIPAddress": "Other IP Address",
