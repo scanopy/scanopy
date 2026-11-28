@@ -768,11 +768,15 @@ impl DiscoveryService {
                 );
             }
 
-            // A completed sweep resolves the site's links after its record is written, in the
-            // background, and its digest and guest removal follow that pass so they report what
-            // it minted. Everything else has no pass and runs them now.
+            // A completed sweep or rescan resolves the site's links after its record is written,
+            // in the background, and its digest and guest removal follow that pass so they report
+            // what it minted. A rescan's walk replaces its hosts' neighbour records like a sweep's
+            // does, and the pass reads every stored record on the site, so it has what it needs;
+            // it adds or changes rows from records it resolves and never drops a row because a
+            // record wasn't re-read. The digest itself still skips rescans (`digest_and_prune`).
+            // A session that didn't complete has no pass and runs them now.
             let run_id = history_written.then_some(historical_discovery.id);
-            if session.phase == DiscoveryPhase::Complete && !is_rescan {
+            if session.phase == DiscoveryPhase::Complete {
                 self.queue_link_resolution(session.clone(), run_id).await;
             } else {
                 self.digest_and_prune(&session, run_id).await;

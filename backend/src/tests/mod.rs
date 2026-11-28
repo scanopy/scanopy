@@ -98,6 +98,7 @@ pub mod organization_writes;
 pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
+pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;
 pub mod session_gate;
