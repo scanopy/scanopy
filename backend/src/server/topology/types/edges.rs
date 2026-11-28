@@ -57,6 +57,16 @@ impl DiscoveryProtocol {
             _ => None,
         }
     }
+
+    /// How an adjacency row is known: the row's own source when it names a protocol by itself,
+    /// and otherwise the LLDP/CDP evidence on its interface.
+    pub fn of_row(source: AttributeSource, interface_has_lldp_evidence: bool) -> Self {
+        Self::from_row_source(source).unwrap_or(if interface_has_lldp_evidence {
+            Self::LLDP
+        } else {
+            Self::CDP
+        })
+    }
 }
 
 impl HasId for DiscoveryProtocol {

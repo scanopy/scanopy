@@ -20,12 +20,8 @@ use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, upda
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
-use crate::server::shared::types::api::{
-    ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
-};
-use serde::{Deserialize, Serialize};
+use crate::server::shared::types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult};
 use std::collections::HashMap;
-use utoipa::ToSchema;
 
 impl CrudHandlers for Interface {
     type Service = InterfaceService;
@@ -57,8 +53,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
             generated::delete
         ))
         .routes(routes!(generated::bulk_delete))
-        .routes(routes!(get_interface_neighbours, set_interface_neighbour))
-        .routes(routes!(remove_interface_neighbour))
+        .routes(routes!(get_interface_neighbours))
 }
 
 /// Validate that if entry's host is on the same site as the entry
@@ -178,7 +173,9 @@ async fn get_interface_neighbours(
         neighbours,
         candidates,
         manual_neighbour_warnings: Vec::new(),
+        neighbour_protocols: Vec::new(),
     };
+    response.compute_neighbour_protocols();
     if response
         .neighbours
         .iter()
@@ -262,135 +259,4 @@ async fn compute_manual_warnings(
         far_host,
     );
     Ok(())
-}
-
-/// The device a person sets at the other end of a port's link.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct SetInterfaceNeighbour {
-    /// The device at the other end of the link.
-    pub host_id: Uuid,
-    /// The device's interface the link ends on, when known. Absent means the device is known but
-    /// not which of its ports.
-    #[serde(default)]
-    pub interface_id: Option<Uuid>,
-}
-
-/// Set interface neighbour
-///
-/// Records that a person set a device as the one at the other end of this interface's link. Discovery
-/// never removes or changes it. Use it for a device that reports neither LLDP nor CDP, such as an
-/// unmanaged access point on a switch port.
-#[utoipa::path(
-    post,
-    path = "/{id}/neighbours",
-    tag = Interface::ENTITY_NAME_PLURAL,
-    params(("id" = Uuid, Path, description = "If entry ID")),
-    request_body = SetInterfaceNeighbour,
-    responses(
-        (status = 200, description = "Neighbour set", body = ApiResponse<InterfaceNeighborRow>),
-        (status = 400, description = "The device is the interface's own host", body = ApiErrorResponse),
-        (status = 404, description = "Interface, host or far interface not found", body = ApiErrorResponse),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-async fn set_interface_neighbour(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<Interface, Write>>,
-    Path(id): Path<Uuid>,
-    ApiJson(request): ApiJson<SetInterfaceNeighbour>,
-) -> ApiResult<Json<ApiResponse<InterfaceNeighborRow>>> {
-    let interface = accessible_interface(&state, &auth.site_ids(), id).await?;
-
-    // The far end must sit on the interface's own site. A missing host and one on another site
-    // return the same error, so the response never confirms an id exists elsewhere.
-    let host = state
-        .services
-        .host_service
-        .get_by_id(&request.host_id)
-        .await?
-        .filter(|host| host.base.site_id == interface.base.site_id)
-        .ok_or_else(|| ApiError::entity_not_found::<Host>(request.host_id))?;
-    if host.id == interface.base.host_id {
-        return Err(ApiError::bad_request(
-            "A device cannot be the neighbour of its own interface",
-        ));
-    }
-    let neighbor = match request.interface_id {
-        None => Neighbor::Host(host.id),
-        Some(far_id) => {
-            state
-                .services
-                .interface_service
-                .get_by_id(&far_id)
-                .await?
-                .filter(|far| far.base.host_id == host.id)
-                .ok_or_else(|| ApiError::entity_not_found::<Interface>(far_id))?;
-            Neighbor::Interface(far_id)
-        }
-    };
-
-    let row = state
-        .services
-        .interface_neighbor_service
-        .set_manual_neighbor(
-            interface.base.site_id,
-            interface.id,
-            neighbor,
-            crate::server::shared::clock::now(),
-        )
-        .await?;
-    Ok(Json(ApiResponse::success(row)))
-}
-
-/// Remove interface neighbour
-///
-/// Removes a neighbour a person set. A neighbour discovery resolved cannot be removed this way:
-/// the next scan would resolve it again.
-#[utoipa::path(
-    delete,
-    path = "/{id}/neighbours/{neighbour_id}",
-    tag = Interface::ENTITY_NAME_PLURAL,
-    params(
-        ("id" = Uuid, Path, description = "If entry ID"),
-        ("neighbour_id" = Uuid, Path, description = "The person-set neighbour row's ID"),
-    ),
-    responses(
-        (status = 200, description = "Neighbour removed", body = EmptyApiResponse),
-        (status = 404, description = "Interface or person-set neighbour not found", body = ApiErrorResponse),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-async fn remove_interface_neighbour(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<Interface, Write>>,
-    Path((id, neighbour_id)): Path<(Uuid, Uuid)>,
-) -> ApiResult<Json<ApiResponse<()>>> {
-    let interface = accessible_interface(&state, &auth.site_ids(), id).await?;
-    let removed = state
-        .services
-        .interface_neighbor_service
-        .remove_manual_neighbor(interface.id, neighbour_id)
-        .await?;
-    if !removed {
-        return Err(ApiError::not_found(format!(
-            "No neighbour set manually with id {neighbour_id} on this interface"
-        )));
-    }
-    Ok(Json(ApiResponse::success(())))
-}
-
-/// The interface `id`, when it is on one of `site_ids`. A missing interface and one on another site
-/// return the same error.
-async fn accessible_interface(
-    state: &AppState,
-    site_ids: &[Uuid],
-    id: Uuid,
-) -> Result<Interface, ApiError> {
-    state
-        .services
-        .interface_service
-        .get_by_id(&id)
-        .await?
-        .filter(|interface| site_ids.contains(&interface.base.site_id))
-        .ok_or_else(|| ApiError::entity_not_found::<Interface>(id))
 }

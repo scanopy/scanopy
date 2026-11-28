@@ -1,5 +1,5 @@
 <!--
-	One device fact a person can set: the value with its source, and a pencil that opens the field
+	One field a person can set, such as a device fact or a port's name: the value with its source, and a pencil that opens the field
 	under the row. The same pattern as the host's name (`IdentitySection`): the discovered value
 	stays in view, and what a person types is shown in its place, tagged as an override, as they
 	type.
@@ -14,14 +14,10 @@
 	import { Pencil } from '@lucide/svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
-	import {
-		DeviceTypeDisplay,
-		deviceTypeOptions
-	} from '#lib/features/hosts/components/DeviceTypeDisplay.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import { max } from '#lib/shared/components/forms/validators.ts';
 	import { attributeSourceTag } from '#lib/shared/utils/attribute-source.ts';
-	import { deviceTypes } from '#lib/shared/stores/metadata.ts';
+	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
 	import { hosts_deviceFacts_edit } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -30,33 +26,39 @@
 		/** The form field this row edits. */
 		name: string;
 		label: string;
-		/** A free-text fact, or the device type, picked from the device-types fixture. */
-		kind: 'text' | 'deviceType';
+		/** Free text, or one value picked from `select`. */
+		type: 'text' | 'select';
+		/** The values a `select` row picks from, how each is drawn, and its name. */
+		select?: {
+			options: string[];
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			displayComponent: EntityDisplayComponent<string, any>;
+			nameOf: (value: string) => string;
+		};
 		/** The value the form opened with, which the shown value is compared against. */
 		initial: string;
-		/** Changes when the editor loads another host, which closes the row and resets it. */
-		hostId: string | undefined;
+		/** Changes when the editor loads another entity, which closes the row and resets it. */
+		resetKey: string | undefined;
 		/** The stored value as the facts card draws it. `—` when there is none. */
 		display: Snippet;
 		/** The stored value's source tag. */
 		source: Snippet;
 	}
 
-	let { form, name, label, kind, initial, hostId, display, source }: Props = $props();
+	let { form, name, label, type, select, initial, resetKey, display, source }: Props = $props();
 
 	// TanStack field state is not tracked by `$derived`, so the shown value follows the input.
 	let live = $derived.by(() => {
-		void hostId;
+		void resetKey;
 		return untrack(() => initial);
 	});
 	let editing = $derived.by(() => {
-		void hostId;
+		void resetKey;
 		return false;
 	});
 
 	let changed = $derived(live !== initial);
-	let options = $derived(kind === 'deviceType' ? deviceTypeOptions() : []);
-	let liveText = $derived(kind === 'deviceType' ? deviceTypes.getName(live) : live.trim());
+	let liveText = $derived(type === 'select' && select ? select.nameOf(live) : live.trim());
 </script>
 
 <div class="space-y-2">
@@ -96,17 +98,17 @@
 		>
 			<form.Field
 				{name}
-				validators={kind === 'text'
+				validators={type === 'text'
 					? { onBlur: ({ value }: { value: string }) => max(200)(value) }
 					: undefined}
 			>
 				{#snippet children(field: AnyFieldApi)}
-					{#if kind === 'deviceType'}
+					{#if type === 'select' && select}
 						<RichSelect
 							selectedValue={live}
-							{options}
+							options={select.options}
 							showSearch
-							displayComponent={DeviceTypeDisplay}
+							displayComponent={select.displayComponent}
 							onSelect={(value) => {
 								field.handleChange(value);
 								live = value;

@@ -1,32 +1,35 @@
+<!--
+	Every device at the other end of this interface's link, as a list like a service's bindings.
+	Devices discovery found (LLDP, CDP, the forwarding table) are listed with how they are known and
+	can't be removed: the next scan would find them again. A person adds a device from the site,
+	picks which of its interfaces the link ends on, or removes one they set. Those changes are
+	staged and saved with the host.
+-->
 <script lang="ts">
-	import { createForm } from '@tanstack/svelte-form';
-	import { AlertTriangle, Trash2 } from '@lucide/svelte';
+	import { v4 as uuidv4 } from 'uuid';
 	import type { components } from '#lib/api/schema';
-	import type { Interface } from '#lib/features/hosts/types/base.ts';
+	import type { ConnectedDevice, Host, Interface } from '#lib/features/hosts/types/base.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
-	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
 	import { useHostPicker } from '#lib/features/hosts/host-picker.svelte.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import {
-		useHostInterfacesQuery,
 		useInterfacesByIds,
-		useRemoveInterfaceNeighbourMutation,
-		useSetInterfaceNeighbourMutation,
 		type InterfaceNeighbours
 	} from '#lib/features/interfaces/queries.ts';
+	import ListManager from '#lib/shared/components/forms/selection/ListManager.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
-	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
-	import SelectInput from '#lib/shared/components/forms/input/SelectInput.svelte';
-	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
 	import {
-		common_remove,
-		hosts_interfaces_anyInterface,
+		ConnectedDeviceDisplay,
+		type ConnectedDeviceItem
+	} from '#lib/shared/components/forms/selection/display/ConnectedDeviceDisplay.svelte';
+	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
+	import { disabledWhen, hiddenWhen } from '#lib/shared/components/data/types.ts';
+	import { deviceTypes } from '#lib/shared/stores/metadata.ts';
+	import {
 		hosts_interfaces_connectedDevice,
 		hosts_interfaces_connectedDeviceHelp,
-		hosts_interfaces_connectedDeviceInterface,
-		hosts_interfaces_connectedDeviceSetManually,
+		hosts_interfaces_discoveredNeighborCannotRemove,
 		hosts_interfaces_selectDevice,
-		hosts_interfaces_setConnectedDevice,
 		hosts_interfaces_warningConflictingAdjacency,
 		hosts_interfaces_warningNotInForwardingTable,
 		hosts_interfaces_warningPortDown
@@ -36,52 +39,59 @@
 
 	interface Props {
 		iface: Interface;
+		/** What is stored for this interface. Undefined for an interface not saved yet. */
 		neighbours: InterfaceNeighbours | undefined;
+		/** The staged person-set devices, or null when they are unchanged. */
+		staged: ConnectedDevice[] | null;
+		onChange: (devices: ConnectedDevice[]) => void;
 	}
 
-	let { iface, neighbours }: Props = $props();
+	let { iface, neighbours, staged, onChange }: Props = $props();
 
-	const setNeighbour = useSetInterfaceNeighbourMutation();
-	const removeNeighbour = useRemoveInterfaceNeighbourMutation();
-
-	// The rows a person set. Discovered rows are shown by the details card above and can't be
-	// removed: the next scan would resolve them again.
-	let manualRows = $derived(
-		(neighbours?.neighbours ?? []).filter((row) => row.source === 'Manual')
+	let rows = $derived(neighbours?.neighbours ?? []);
+	const rowFarInterfacesQuery = useInterfacesByIds(() =>
+		rows.flatMap((row) => (row.neighbor.type === 'Interface' ? [row.neighbor.id] : []))
 	);
-	let warnings = $derived(neighbours?.manual_neighbour_warnings ?? []);
+	// Each stored row as the device at its far end. A row naming an interface not loaded yet waits.
+	function asDevice(row: (typeof rows)[number]): ConnectedDevice | null {
+		if (row.neighbor.type === 'Host') {
+			return { id: row.id, host_id: row.neighbor.id, interface_id: null };
+		}
+		const farId = row.neighbor.id;
+		const far = (rowFarInterfacesQuery.data ?? []).find((i) => i.id === farId);
+		return far ? { id: row.id, host_id: far.host_id, interface_id: far.id } : null;
+	}
 
-	const farInterfacesQuery = useInterfacesByIds(() =>
-		manualRows.flatMap((row) => (row.neighbor.type === 'Interface' ? [row.neighbor.id] : []))
+	let discovered: ConnectedDeviceItem[] = $derived(
+		rows.flatMap((row) => {
+			if (row.source === 'Manual') return [];
+			const device = asDevice(row);
+			const protocol =
+				neighbours?.neighbour_protocols?.find((p) => p.neighbour_id === row.id)?.protocol ?? null;
+			return device ? [{ ...device, protocol, source: row.source }] : [];
+		})
 	);
-	let farInterfaces = $derived(farInterfacesQuery.data ?? []);
-	const farHostsQuery = useHostsByIds(() => [
-		...new Set(
-			manualRows.flatMap((row) => {
-				if (row.neighbor.type === 'Host') return [row.neighbor.id];
-				const neighborId = row.neighbor.id;
-				const far = farInterfaces.find((i) => i.id === neighborId);
-				return far ? [far.host_id] : [];
-			})
-		)
+	let storedManual: ConnectedDevice[] = $derived(
+		rows.flatMap((row) => {
+			if (row.source !== 'Manual') return [];
+			const device = asDevice(row);
+			return device ? [device] : [];
+		})
+	);
+	let manual = $derived(staged ?? storedManual);
+	let items: ConnectedDeviceItem[] = $derived([
+		...discovered,
+		...manual.map((device) => ({
+			...device,
+			protocol: 'Manual' as const,
+			source: 'Manual' as const
+		}))
 	]);
 
-	let rows = $derived(
-		manualRows.map((row) => {
-			const neighborId = row.neighbor.id;
-			const farInterface =
-				row.neighbor.type === 'Interface'
-					? (farInterfaces.find((i) => i.id === neighborId) ?? null)
-					: null;
-			const hostId = row.neighbor.type === 'Host' ? neighborId : farInterface?.host_id;
-			const host = (farHostsQuery.data ?? []).find((h) => h.id === hostId) ?? null;
-			return {
-				id: row.id,
-				deviceName: host ? hostDisplayName(host) : '',
-				interfaceName: farInterface ? interfaceDisplayName(farInterface) : null,
-				warnings: warnings.filter((w) => w.neighbour_id === row.id).map((w) => w.warning_type)
-			};
-		})
+	// Names for each listed device and its interface.
+	const hostsQuery = useHostsByIds(() => [...new Set(items.map((d) => d.host_id))]);
+	const farInterfacesQuery = useInterfacesByIds(() =>
+		items.flatMap((d) => (d.interface_id ? [d.interface_id] : []))
 	);
 
 	function warningText(warning: ManualNeighbourWarningType, deviceName: string): string {
@@ -100,108 +110,71 @@
 	const hostPicker = useHostPicker(() => ({ siteId: iface.site_id }));
 	let hostOptions = $derived(hostPicker.options.filter((host) => host.id !== iface.host_id));
 
-	// Source of truth for the selected device, since a programmatic form update doesn't re-render
-	// (TanStack Form + Svelte 5).
-	let selectedHostId = $state<string | null>(null);
-	const hostInterfacesQuery = useHostInterfacesQuery(() => selectedHostId);
-	let interfaceOptions = $derived([
-		{ value: '', label: hosts_interfaces_anyInterface() },
-		...(hostInterfacesQuery.data ?? []).map((i) => ({
-			value: i.id,
-			label: interfaceDisplayName(i)
-		}))
-	]);
+	let knownHosts: Host[] = $derived([...(hostsQuery.data ?? []), ...hostOptions]);
+	let warnings = $derived(
+		new Map(
+			items.map((device) => {
+				const host = knownHosts.find((h) => h.id === device.host_id);
+				const name = host ? hostDisplayName(host) : '';
+				return [
+					device.id,
+					(neighbours?.manual_neighbour_warnings ?? [])
+						.filter((w) => w.neighbour_id === device.id)
+						.map((w) => warningText(w.warning_type, name))
+				];
+			})
+		)
+	);
 
-	const form = createForm(() => ({
-		defaultValues: { host_id: '', interface_id: '' },
-		onSubmit: async ({ value }) => {
-			await setNeighbour.mutateAsync({
-				interfaceId: iface.id,
-				body: { host_id: value.host_id, interface_id: value.interface_id || null }
-			});
-			form.reset();
-			selectedHostId = null;
-		}
-	}));
+	// Devices grouped by what they are, the groups in alphabetical order.
+	const DeviceByTypeDisplay: EntityDisplayComponent<Host, ReturnType<typeof hostPicker.context>> = {
+		...HostDisplay,
+		getCategory: (host) => deviceTypes.getName(host.device_type ?? 'Unidentified')
+	};
+
+	function add(hostId: string) {
+		onChange([...manual, { id: uuidv4(), host_id: hostId, interface_id: null }]);
+	}
+
+	function update(item: ConnectedDeviceItem, updates: Partial<ConnectedDevice>) {
+		onChange(manual.map((d) => (d.id === item.id ? { ...d, ...updates } : d)));
+	}
+
+	function remove(index: number) {
+		const removed = items[index];
+		onChange(manual.filter((d) => d.id !== removed.id));
+	}
 </script>
 
-<CollapsibleCard title={hosts_interfaces_connectedDevice()} expanded={manualRows.length > 0}>
-	<div class="space-y-4">
-		<p class="text-sm text-secondary">{hosts_interfaces_connectedDeviceHelp()}</p>
-
-		{#each rows as row (row.id)}
-			<div class="card flex items-start justify-between gap-3 p-3">
-				<div class="min-w-0 space-y-1">
-					<div class="text-sm font-medium text-primary">
-						{row.deviceName}{#if row.interfaceName}<span class="text-secondary">
-								· {row.interfaceName}</span
-							>{/if}
-					</div>
-					<div class="text-xs text-tertiary">{hosts_interfaces_connectedDeviceSetManually()}</div>
-					{#each row.warnings as warning (warning)}
-						<div class="flex items-center gap-1 text-xs text-warning">
-							<AlertTriangle class="h-3 w-3 shrink-0" />
-							<span>{warningText(warning, row.deviceName)}</span>
-						</div>
-					{/each}
-				</div>
-				<button
-					type="button"
-					class="btn-icon-danger shrink-0"
-					aria-label={common_remove()}
-					disabled={removeNeighbour.isPending}
-					onclick={() => removeNeighbour.mutate({ interfaceId: iface.id, neighbourId: row.id })}
-				>
-					<Trash2 class="h-4 w-4" />
-				</button>
-			</div>
-		{/each}
-
-		<form.Field name="host_id">
-			{#snippet children(field)}
-				<RichSelect
-					label={hosts_interfaces_connectedDevice()}
-					placeholder={hosts_interfaces_selectDevice()}
-					selectedValue={selectedHostId}
-					options={hostOptions}
-					showSearch={true}
-					displayComponent={HostDisplay}
-					onSearchChange={hostPicker.onSearchChange}
-					onLoadMore={hostPicker.onLoadMore}
-					hasMore={hostPicker.hasMore}
-					loading={hostPicker.loading}
-					getOptionContext={() => hostPicker.context()}
-					onSelect={(value) => {
-						selectedHostId = value;
-						field.handleChange(value);
-						form.setFieldValue('interface_id', '');
-					}}
-				/>
-			{/snippet}
-		</form.Field>
-
-		{#if selectedHostId}
-			{#key selectedHostId}
-				<form.Field name="interface_id">
-					{#snippet children(field)}
-						<SelectInput
-							label={hosts_interfaces_connectedDeviceInterface()}
-							id="connected-device-interface"
-							{field}
-							options={interfaceOptions}
-						/>
-					{/snippet}
-				</form.Field>
-			{/key}
-		{/if}
-
-		<button
-			type="button"
-			class="btn-primary"
-			disabled={!selectedHostId || setNeighbour.isPending}
-			onclick={() => form.handleSubmit()}
-		>
-			{hosts_interfaces_setConnectedDevice()}
-		</button>
-	</div>
-</CollapsibleCard>
+<ListManager
+	label={hosts_interfaces_connectedDevice()}
+	helpText={hosts_interfaces_connectedDeviceHelp()}
+	placeholder={hosts_interfaces_selectDevice()}
+	{items}
+	options={hostOptions}
+	optionDisplayComponent={DeviceByTypeDisplay}
+	itemDisplayComponent={ConnectedDeviceDisplay}
+	getOptionContext={() => hostPicker.context()}
+	getItemContext={() => ({
+		hosts: knownHosts,
+		interfaces: farInterfacesQuery.data ?? [],
+		warnings
+	})}
+	showSearch={true}
+	onSearchChange={hostPicker.onSearchChange}
+	onLoadMore={hostPicker.onLoadMore}
+	hasMore={hostPicker.hasMore}
+	loading={hostPicker.loading}
+	allowDuplicates={true}
+	allowReorder={false}
+	allowItemEdit={true}
+	allowItemRemove={true}
+	itemClickAction="edit"
+	itemEditUnavailable={(item) =>
+		hiddenWhen(item.source !== 'Manual', hosts_interfaces_discoveredNeighborCannotRemove())}
+	itemRemoveUnavailable={(item) =>
+		disabledWhen(item.source !== 'Manual', hosts_interfaces_discoveredNeighborCannotRemove())}
+	onAdd={add}
+	onRemove={remove}
+	onItemUpdate={(item, _index, updates) => update(item, updates)}
+/>

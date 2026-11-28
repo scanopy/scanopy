@@ -37,6 +37,8 @@
 		iface: Interface;
 		nativeVlan?: VlanInfo | null;
 		showStatus?: boolean;
+		/** Fields drawn as editable rows above the card, left out of it. */
+		editedFields?: string[];
 	}
 
 	let {
@@ -46,7 +48,8 @@
 		neighbours = [],
 		nativeVlan = null,
 		taggedVlans = [],
-		showStatus = true
+		showStatus = true,
+		editedFields = []
 	}: Props = $props();
 
 	// A status nothing read is unknown, the same as one this build has no label for.
@@ -64,8 +67,14 @@
 	// off the interface itself, except what this card draws in its own way (the name heads it, the
 	// status card shows both statuses, and the linked IP, VLANs and neighbours get rows below).
 	const DRAWN_ELSEWHERE = new Set(['display_name', 'oper_status', 'admin_status']);
-	const detailFields = entityFields('Interface').filter(
-		(field) => field.path.length === 0 && !field.many && !DRAWN_ELSEWHERE.has(field.id)
+	let detailFields = $derived(
+		entityFields('Interface').filter(
+			(field) =>
+				field.path.length === 0 &&
+				!field.many &&
+				!DRAWN_ELSEWHERE.has(field.id) &&
+				!editedFields.includes(field.id)
+		)
 	);
 	function detailText(field: EntityField): string {
 		return resolveField(field, iface, NO_RELATIONS)

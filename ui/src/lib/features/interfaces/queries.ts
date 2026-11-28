@@ -1,7 +1,7 @@
-import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { queryKeys } from '#lib/api/query-client.ts';
 import { apiClient } from '#lib/api/client.ts';
-import { fetchByIds, requireSuccess, unwrapData } from '#lib/api/query-helpers.ts';
+import { fetchByIds, unwrapData } from '#lib/api/query-helpers.ts';
 import type { components } from '#lib/api/schema';
 
 export type Interface = components['schemas']['Interface'];
@@ -68,8 +68,6 @@ export function useInterfaceNeighboursQuery(
 	});
 }
 
-export type SetInterfaceNeighbour = components['schemas']['SetInterfaceNeighbour'];
-
 /**
  * One host's interfaces, for choosing which of them a link ends on.
  *
@@ -89,51 +87,4 @@ export function useHostInterfacesQuery(hostId: () => string | null) {
 			enabled: id !== null
 		};
 	});
-}
-
-/** Set the device at the other end of an interface's link. The topology reads it on its next build. */
-export function useSetInterfaceNeighbourMutation() {
-	const queryClient = useQueryClient();
-	return createMutation(() => ({
-		mutationFn: async ({
-			interfaceId,
-			body
-		}: {
-			interfaceId: string;
-			body: SetInterfaceNeighbour;
-		}) =>
-			unwrapData(
-				await apiClient.POST('/api/v1/interfaces/{id}/neighbours', {
-					params: { path: { id: interfaceId } },
-					body
-				})
-			),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.interfaces.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
-		}
-	}));
-}
-
-/** Remove a neighbour a person set on an interface. */
-export function useRemoveInterfaceNeighbourMutation() {
-	const queryClient = useQueryClient();
-	return createMutation(() => ({
-		mutationFn: async ({
-			interfaceId,
-			neighbourId
-		}: {
-			interfaceId: string;
-			neighbourId: string;
-		}) =>
-			requireSuccess(
-				await apiClient.DELETE('/api/v1/interfaces/{id}/neighbours/{neighbour_id}', {
-					params: { path: { id: interfaceId, neighbour_id: neighbourId } }
-				})
-			),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.interfaces.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
-		}
-	}));
 }

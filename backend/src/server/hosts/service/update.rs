@@ -41,6 +41,7 @@ impl HostService {
             ports,
             services,
             interfaces,
+            interface_neighbours,
             credential_assignments,
         } = request;
 
@@ -204,6 +205,13 @@ impl HostService {
         // Sync interfaces only if provided (None means preserve existing)
         if let Some(interfaces) = interfaces {
             self.sync_interfaces(&updated.id, &site_id, interfaces, authentication.clone())
+                .await?;
+        }
+
+        // After the interfaces, since a person can set a neighbour on an interface this request
+        // creates.
+        if let Some(interface_neighbours) = interface_neighbours {
+            self.sync_interface_neighbours(&updated.id, &site_id, interface_neighbours)
                 .await?;
         }
 
@@ -412,6 +420,69 @@ impl HostService {
             }
         }
 
+        Ok(())
+    }
+
+    /// Make each listed interface's person-set neighbours match its list: rows missing from it
+    /// are removed, new devices are set. A changed device interface is a different link, so its
+    /// old row goes and a new one is set. Neighbours discovery resolved are never touched.
+    async fn sync_interface_neighbours(
+        &self,
+        host_id: &Uuid,
+        site_id: &Uuid,
+        inputs: Vec<InterfaceNeighboursInput>,
+    ) -> Result<()> {
+        use std::collections::HashSet;
+
+        let own_interfaces: HashSet<Uuid> = self
+            .interface_service
+            .get_for_host(host_id)
+            .await?
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+        let now = crate::server::shared::clock::now();
+
+        for input in inputs {
+            if !own_interfaces.contains(&input.interface_id) {
+                return Err(ValidationError::new(format!(
+                    "Interface {} is not one of this host's interfaces",
+                    input.interface_id
+                ))
+                .into());
+            }
+            let desired: HashSet<Neighbor> = input
+                .neighbours
+                .iter()
+                .map(|n| match n.interface_id {
+                    Some(far_interface) => Neighbor::Interface(far_interface),
+                    None => Neighbor::Host(n.host_id),
+                })
+                .collect();
+
+            let stored = self
+                .interface_neighbor_service
+                .resolved_for_interface(&input.interface_id)
+                .await?;
+            let mut kept: HashSet<Neighbor> = HashSet::new();
+            for row in stored
+                .iter()
+                .filter(|row| row.source == AttributeSource::Manual)
+            {
+                if desired.contains(&row.neighbor) {
+                    kept.insert(row.neighbor);
+                } else {
+                    self.interface_neighbor_service
+                        .remove_manual_neighbor(input.interface_id, row.id)
+                        .await?;
+                }
+            }
+            for neighbor in desired.difference(&kept) {
+                self.interface_neighbor_service
+                    .set_manual_neighbor(*site_id, input.interface_id, *neighbor, now)
+                    .await?;
+            }
+        }
         Ok(())
     }
 

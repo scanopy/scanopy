@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/api/query-client.ts';
-	import type { Interface, IPAddress } from '#lib/features/hosts/types/base.ts';
-	import { getHostByIdFromCache } from '#lib/features/hosts/queries.ts';
+	import type { ConnectedDevice, Interface, IPAddress } from '#lib/features/hosts/types/base.ts';
 	import { getSubnetByIdFromCache } from '#lib/features/subnets/queries.ts';
 	import { useInterfaceNeighboursQuery } from '#lib/features/interfaces/queries.ts';
 	import ConfigHeader from '#lib/shared/components/forms/config/ConfigHeader.svelte';
@@ -10,6 +9,7 @@
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import InterfaceDetailsCard from '#lib/features/hosts/components/InterfaceDetailsCard.svelte';
 	import InterfaceConnectedDevice from './InterfaceConnectedDevice.svelte';
+	import ManualInterfaceFields from './ManualInterfaceFields.svelte';
 	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
 	import {
 		hosts_interfaces_cdpNeighbor,
@@ -30,9 +30,14 @@
 
 	interface Props {
 		iface: Interface;
+		/** Stages an edit to an interface a person made. */
+		onUpdate: (updated: Interface) => void;
+		/** This interface's staged connected devices, or null when unchanged. */
+		connectedDevices: ConnectedDevice[] | null;
+		onConnectedDevicesChange: (devices: ConnectedDevice[]) => void;
 	}
 
-	let { iface }: Props = $props();
+	let { iface, onUpdate, connectedDevices, onConnectedDevicesChange }: Props = $props();
 
 	const queryClient = useQueryClient();
 
@@ -64,28 +69,6 @@
 	);
 
 	let candidates = $derived(neighboursQuery.data?.candidates ?? []);
-
-	// Neighbor resolution — a port can resolve to several adjacencies now, so this is a list rather
-	// than a single optional pair.
-	let neighbours = $derived.by(() => {
-		const rows = neighboursQuery.data?.neighbours ?? [];
-		const allInterfaces = queryClient.getQueryData<Interface[]>(queryKeys.interfaces.all) ?? [];
-		return rows.map((row) => {
-			if (row.neighbor.type === 'Host') {
-				return {
-					id: row.id,
-					neighborHost: getHostByIdFromCache(queryClient, row.neighbor.id),
-					neighborInterface: null
-				};
-			}
-			const remoteEntry = allInterfaces.find((e) => e.id === row.neighbor.id) ?? null;
-			return {
-				id: row.id,
-				neighborInterface: remoteEntry,
-				neighborHost: remoteEntry ? getHostByIdFromCache(queryClient, remoteEntry.host_id) : null
-			};
-		});
-	});
 </script>
 
 <div class="space-y-6">
@@ -94,11 +77,25 @@
 		subtitle={iface.if_index == null ? null : hosts_interfaces_index({ index: iface.if_index })}
 	/>
 
-	<InterfaceDetailsCard {iface} {linkedIpAddress} {linkedSubnet} {neighbours} />
-
-	{#if isSaved}
-		<InterfaceConnectedDevice {iface} neighbours={neighboursQuery.data} />
+	{#if iface.interface_source === 'Manual'}
+		{#key iface.id}
+			<ManualInterfaceFields {iface} {onUpdate} />
+		{/key}
 	{/if}
+
+	<InterfaceDetailsCard
+		{iface}
+		{linkedIpAddress}
+		{linkedSubnet}
+		editedFields={iface.interface_source === 'Manual' ? ['if_name', 'if_descr', 'if_type'] : []}
+	/>
+
+	<InterfaceConnectedDevice
+		{iface}
+		neighbours={neighboursQuery.data}
+		staged={connectedDevices}
+		onChange={onConnectedDevicesChange}
+	/>
 
 	<!-- Raw LLDP/CDP evidence: one candidate per distinct record heard on this port (GH #701),
 	     including still-unresolved ones. Each gets its own CDP + LLDP pair of sections, numbered

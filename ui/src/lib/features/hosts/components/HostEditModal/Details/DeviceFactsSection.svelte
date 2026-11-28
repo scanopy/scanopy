@@ -8,6 +8,10 @@
 	import OsTag from '../../OsTag.svelte';
 	import DeviceTypeLabel from '../../DeviceTypeLabel.svelte';
 	import EditableFactRow from './EditableFactRow.svelte';
+	import {
+		DeviceTypeDisplay,
+		deviceTypeOptions
+	} from '#lib/features/hosts/components/DeviceTypeDisplay.ts';
 	import { EDITABLE_TEXT_FACTS, deviceLabelDefaults } from './device-labels';
 	import { deviceTypeSourceTag } from '#lib/features/hosts/device-type-source.ts';
 	import { sysContactEmail } from '#lib/features/hosts/sys-contact.ts';
@@ -114,7 +118,7 @@
 		/** Drawn in place of the source tag, for a value whose provenance is not an attribute source. */
 		sourceTag?: TagProps;
 		/** A fact a person can set, edited in place through its form field. */
-		editable?: { name: string; kind: 'text' | 'deviceType'; initial: string };
+		editable?: { name: string; type: 'text' | 'select'; initial: string };
 	}
 
 	interface Section {
@@ -263,10 +267,17 @@
 	// What the form opened with, so each editable row can tell a typed value from the stored one.
 	let initial = $derived(deviceLabelDefaults(host));
 
+	// The device type is picked from the device-types fixture.
+	const deviceTypeSelect = {
+		options: deviceTypeOptions(),
+		displayComponent: DeviceTypeDisplay,
+		nameOf: (value: string) => deviceTypes.getName(value)
+	};
+
 	/** A registry fact a person can set: always shown, with a pencil that opens its field. */
 	function editableFact(id: (typeof EDITABLE_TEXT_FACTS)[number], extras: Partial<Fact> = {}) {
 		return registryFact(id, {
-			editable: { name: id, kind: 'text', initial: initial[id] },
+			editable: { name: id, type: 'text', initial: initial[id] },
 			...extras
 		});
 	}
@@ -279,7 +290,7 @@
 			...sourceless(hosts_deviceType(), deviceTypes.getName(deviceType)),
 			deviceType,
 			sourceTag: host.device_type_source ? deviceTypeSourceTag(host.device_type_source) : undefined,
-			editable: { name: 'device_type', kind: 'deviceType', initial: initial.device_type }
+			editable: { name: 'device_type', type: 'select', initial: initial.device_type }
 		};
 	});
 
@@ -430,9 +441,10 @@
 					{form}
 					name={fact.editable.name}
 					label={fact.label}
-					kind={fact.editable.kind}
+					type={fact.editable.type}
+					select={fact.editable.type === 'select' ? deviceTypeSelect : undefined}
 					initial={fact.editable.initial}
-					hostId={host.id}
+					resetKey={host.id}
 				>
 					{#snippet display()}{@render factValue(fact)}{/snippet}
 					{#snippet source()}{@render factSource(fact)}{/snippet}
