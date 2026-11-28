@@ -1050,6 +1050,18 @@
 					</div>
 				{/each}
 				<div class="flex flex-wrap items-center gap-3">
+					{#if supportsRemoteHosts}
+						<button
+							type="button"
+							class={targetCtaClass}
+							onclick={handleAddIpTarget}
+							use:tooltip
+							data-tooltip={daemons_credentialWizardRemoteHostTargetHint()}
+						>
+							<Plus size={14} />
+							{daemons_credentialWizardAddRemoteHostTarget()}
+						</button>
+					{/if}
 					{#if supportsDaemonHost}
 						{#if daemonHostUnavailable && !hasDaemonHostTarget}
 							<!-- Claimed by another credential: unselectable, reason on hover -->
@@ -1083,18 +1095,6 @@
 								{daemons_credentialWizardAddDaemonHostTarget()}
 							</button>
 						{/if}
-					{/if}
-					{#if supportsRemoteHosts}
-						<button
-							type="button"
-							class={targetCtaClass}
-							onclick={handleAddIpTarget}
-							use:tooltip
-							data-tooltip={daemons_credentialWizardRemoteHostTargetHint()}
-						>
-							<Plus size={14} />
-							{daemons_credentialWizardAddRemoteHostTarget()}
-						</button>
 					{/if}
 				</div>
 			{/if}
