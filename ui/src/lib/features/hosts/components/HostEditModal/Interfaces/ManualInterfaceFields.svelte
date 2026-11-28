@@ -41,7 +41,7 @@
 	// The values the panel opened with. The parent remounts this per interface.
 	const initial = untrack(() => ({
 		if_name: iface.if_name ?? '',
-		if_alias: iface.if_alias ?? '',
+		if_descr: iface.if_descr ?? '',
 		if_type: typeIdOf(iface.if_type)
 	}));
 
@@ -54,7 +54,7 @@
 				onUpdate({
 					...iface,
 					if_name: values.if_name.trim() || null,
-					if_alias: values.if_alias.trim() || null,
+					if_descr: values.if_descr.trim() || null,
 					if_type: typeId ? (interfaceTypes.getItem(typeId)?.metadata.if_type ?? null) : null
 				});
 			}
@@ -92,13 +92,13 @@
 	</EditableFactRow>
 	<EditableFactRow
 		{form}
-		name="if_alias"
+		name="if_descr"
 		label={common_description()}
 		type="text"
-		initial={initial.if_alias}
+		initial={initial.if_descr}
 		resetKey={iface.id}
 	>
-		{#snippet display()}{iface.if_alias || '—'}{/snippet}
+		{#snippet display()}{iface.if_descr || '—'}{/snippet}
 		{#snippet source()}{@render manualSource()}{/snippet}
 	</EditableFactRow>
 </div>

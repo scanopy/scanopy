@@ -87,7 +87,7 @@
 		{iface}
 		{linkedIpAddress}
 		{linkedSubnet}
-		editedFields={iface.interface_source === 'Manual' ? ['if_name', 'if_alias', 'if_type'] : []}
+		editedFields={iface.interface_source === 'Manual' ? ['if_name', 'if_descr', 'if_type'] : []}
 	/>
 
 	<InterfaceConnectedDevice
