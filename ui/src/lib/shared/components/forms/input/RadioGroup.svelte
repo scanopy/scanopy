@@ -6,6 +6,8 @@
 		value: T;
 		label: string;
 		helpText?: string;
+		/** This option can't be chosen. Its `helpText` says why. */
+		disabled?: boolean;
 	}
 
 	interface Props {
@@ -60,7 +62,7 @@
 							name={id}
 							value={option.value}
 							checked={selected === option.value}
-							{disabled}
+							disabled={disabled || option.disabled}
 							onchange={() => {
 								field.handleChange(option.value);
 								onChange?.(option.value);

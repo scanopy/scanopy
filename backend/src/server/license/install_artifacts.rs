@@ -6,11 +6,14 @@
 //! [`LICENSE_KEY_PLACEHOLDER`], which the app fills from the key it already shows and the email
 //! handler fills from the org's current key. The database password is generated on the host when
 //! the command runs, so it never passes through Cloud.
+//!
+//! The env file is written only through [`ServerCli::install_env_pairs`], the server's own flag
+//! table, so the command can't set a variable the server doesn't read.
 
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::server::config::ServerConfig;
+use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 
 /// Stands in for the license key in a built command.
@@ -24,33 +27,58 @@ const COMPOSE_GITHUB_URL: &str = "https://raw.githubusercontent.com/scanopy/scan
 const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-linux";
 const BINARY_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
+/// Architectures a server binary is published for, as `uname -m` maps them.
+const BINARY_ARCHES: [&str; 2] = ["amd64", "arm64"];
+/// The air-gapped compose install carries its images in this file.
+const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
 /// a server setting, so it has no `ServerConfig` field.
 const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
 const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
+/// The native install's database URL. `$DB_PASSWORD` expands in the env-file heredoc.
+const NATIVE_DATABASE_URL: &str = "postgresql://scanopy:$DB_PASSWORD@localhost:5432/scanopy";
 /// A 48-character hex password from the host's random source. `od` and `/dev/urandom` exist on
 /// every Linux, unlike `openssl`.
 const GENERATE_PASSWORD: &str = "head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n'";
 const VERIFY_COMMAND: &str = "curl -s http://localhost:60072/api/config | jq '.data | {deployment_type, license_status, license_problem}'";
+const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary";
 
-/// The settings a server has to start with. Each field is named after the `ServerConfig` field it
-/// sets, which also names its `SCANOPY_*` variable.
+/// The settings the server starts with. Each server setting is named after the `ServerCli` flag
+/// it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
 #[derive(Deserialize, Serialize, Debug, Clone, Default, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct ServerInstallSettings {
-    /// The address users reach the server at, used in invite and password-reset links.
-    pub public_url: String,
+    /// The address users reach the server at. Invite links, email links and Daemon Poll install
+    /// commands are built from it.
+    pub public_url: Option<String>,
     /// The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure.
     #[serde(default)]
     pub use_secure_session_cookies: bool,
-    /// SMTP relay host. Email is off when unset.
+    /// SMTP relay host. Email is off when unset, and the other SMTP settings are then ignored.
     pub smtp_relay: Option<String>,
     /// SMTP port. The server defaults to 465.
     pub smtp_port: Option<u16>,
-    /// SMTP username.
+    /// SMTP username. The command leaves a password placeholder next to it.
     pub smtp_username: Option<String>,
     /// The address emails are sent from.
     pub smtp_email: Option<String>,
+    /// Only invited users can sign up.
+    #[serde(default)]
+    pub disable_registration: bool,
+    /// Shown to users who can't create an organization because the server is at its limit.
+    pub server_admin_contact_email: Option<String>,
+    /// Days to keep topology snapshots. Unset uses the plan's retention window.
+    pub snapshot_retention_days_override: Option<u32>,
+    /// No release check against GitHub.
+    #[serde(default)]
+    pub disable_update_check: bool,
+    /// Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net.
+    #[serde(default)]
+    pub disable_download_gateway: bool,
+    /// The server has no internet access, so the command splits into a download step on a
+    /// machine that has it and an install step on the server.
+    #[serde(default)]
+    pub air_gapped: bool,
 }
 
 /// How the server is installed.
@@ -63,31 +91,32 @@ pub enum ServerInstallMethod {
     Binary,
 }
 
+/// One method's command. An air-gapped install has a download step to run first.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServerInstallCommand {
+    /// Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
+    /// it creates to the server.
+    pub prepare: Option<String>,
+    /// Run on the server.
+    pub install: String,
+}
+
 /// The ready-to-paste install command for each method.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ServerInstallArtifacts {
     /// Docker Compose install command.
-    pub compose: String,
+    pub compose: ServerInstallCommand,
     /// Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd.
-    pub binary: String,
+    pub binary: ServerInstallCommand,
 }
 
 impl ServerInstallArtifacts {
-    pub fn command(&self, method: ServerInstallMethod) -> &str {
+    pub fn command(&self, method: ServerInstallMethod) -> &ServerInstallCommand {
         match method {
             ServerInstallMethod::Compose => &self.compose,
             ServerInstallMethod::Binary => &self.binary,
         }
     }
-}
-
-/// The `SCANOPY_*` variable that sets the `ServerConfig` field `field`.
-fn env_var(field: &str) -> String {
-    ServerConfig::docs_fields()
-        .into_iter()
-        .find(|f| f.id == field)
-        .map(|f| f.env_var)
-        .unwrap_or_else(|| panic!("`{field}` is not a server setting"))
 }
 
 /// A value goes into an unquoted heredoc, where `$`, backticks and backslashes expand and a
@@ -103,18 +132,24 @@ fn is_plain(value: &str) -> bool {
 impl ServerInstallSettings {
     /// Refuses a setting the command can't carry as typed.
     pub fn validate(&self) -> anyhow::Result<()> {
-        let scheme = url::Url::parse(&self.public_url)
-            .ok()
-            .map(|url| url.scheme().to_string());
-        if !matches!(scheme.as_deref(), Some("http" | "https")) || !is_plain(&self.public_url) {
-            crate::bail_validation!(
-                "public_url must be an http or https address, such as http://scanopy.example.com:60072"
-            );
+        if let Some(public_url) = &self.public_url {
+            let scheme = url::Url::parse(public_url)
+                .ok()
+                .map(|url| url.scheme().to_string());
+            if !matches!(scheme.as_deref(), Some("http" | "https")) || !is_plain(public_url) {
+                crate::bail_validation!(
+                    "public_url must be an http or https address, such as http://scanopy.example.com:60072"
+                );
+            }
         }
         for (field, value) in [
             ("smtp_relay", &self.smtp_relay),
             ("smtp_username", &self.smtp_username),
             ("smtp_email", &self.smtp_email),
+            (
+                "server_admin_contact_email",
+                &self.server_admin_contact_email,
+            ),
         ] {
             if value.as_deref().is_some_and(|v| !is_plain(v)) {
                 crate::bail_validation!(
@@ -124,34 +159,39 @@ impl ServerInstallSettings {
         }
         Ok(())
     }
+}
 
-    /// `KEY=value` lines for the settings, after the license key and before the database.
-    fn env_lines(&self) -> Vec<String> {
-        let mut lines = vec![
-            format!("{}={LICENSE_KEY_PLACEHOLDER}", env_var("license_key")),
-            format!("{}={}", env_var("public_url"), self.public_url),
-        ];
-        if self.use_secure_session_cookies {
-            lines.push(format!("{}=true", env_var("use_secure_session_cookies")));
+/// The server flags these settings set, with the key and SMTP password as placeholders.
+impl From<&ServerInstallSettings> for ServerCli {
+    fn from(settings: &ServerInstallSettings) -> Self {
+        let smtp = settings.smtp_relay.is_some();
+        ServerCli {
+            license_key: Some(LICENSE_KEY_PLACEHOLDER.to_string()),
+            public_url: settings.public_url.clone(),
+            use_secure_session_cookies: settings.use_secure_session_cookies.then_some(true),
+            smtp_relay: settings.smtp_relay.clone(),
+            smtp_port: settings.smtp_port.filter(|_| smtp),
+            smtp_username: settings.smtp_username.clone().filter(|_| smtp),
+            smtp_password: (smtp && settings.smtp_username.is_some())
+                .then(|| SMTP_PASSWORD_PLACEHOLDER.to_string()),
+            smtp_email: settings.smtp_email.clone().filter(|_| smtp),
+            disable_registration: settings.disable_registration.then_some(true),
+            server_admin_contact_email: settings.server_admin_contact_email.clone(),
+            snapshot_retention_days_override: settings.snapshot_retention_days_override,
+            disable_update_check: settings.disable_update_check.then_some(true),
+            disable_download_gateway: settings.disable_download_gateway.then_some(true),
+            ..Default::default()
         }
-        if let Some(relay) = &self.smtp_relay {
-            lines.push(format!("{}={relay}", env_var("smtp_relay")));
-            if let Some(port) = self.smtp_port {
-                lines.push(format!("{}={port}", env_var("smtp_port")));
-            }
-            if let Some(username) = &self.smtp_username {
-                lines.push(format!("{}={username}", env_var("smtp_username")));
-                lines.push(format!(
-                    "{}={SMTP_PASSWORD_PLACEHOLDER}",
-                    env_var("smtp_password")
-                ));
-            }
-            if let Some(email) = &self.smtp_email {
-                lines.push(format!("{}={email}", env_var("smtp_email")));
-            }
-        }
-        lines
     }
+}
+
+/// `KEY=value` lines for an env file.
+fn env_file(cli: &ServerCli) -> String {
+    cli.install_env_pairs()
+        .into_iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 impl DownloadSource {
@@ -175,53 +215,93 @@ pub fn build_server_install_artifacts(
     settings: &ServerInstallSettings,
     source: DownloadSource,
 ) -> ServerInstallArtifacts {
-    let env = settings.env_lines().join("\n");
-    ServerInstallArtifacts {
-        compose: compose_command(&env, source),
-        binary: binary_command(&env, source),
+    let compose_env = env_file(&ServerCli::from(settings));
+    let binary_env = env_file(&ServerCli {
+        database_url: Some(NATIVE_DATABASE_URL.to_string()),
+        ..ServerCli::from(settings)
+    });
+    if settings.air_gapped {
+        ServerInstallArtifacts {
+            compose: ServerInstallCommand {
+                prepare: Some(compose_prepare(source)),
+                install: compose_offline_install(&compose_env),
+            },
+            binary: ServerInstallCommand {
+                prepare: Some(binary_prepare(source)),
+                install: binary_offline_install(&binary_env),
+            },
+        }
+    } else {
+        ServerInstallArtifacts {
+            compose: ServerInstallCommand {
+                prepare: None,
+                install: compose_install(&compose_env, source),
+            },
+            binary: ServerInstallCommand {
+                prepare: None,
+                install: binary_install(&binary_env, source),
+            },
+        }
     }
 }
 
-/// Run in an empty directory, or again in the same one: a second run keeps the database password
-/// the volume was created with, because PostgreSQL reads it only on the first start.
-fn compose_command(env: &str, source: DownloadSource) -> String {
-    let compose_url = source.server_compose_url();
+/// Writes `.env` and starts the stack. A second run keeps the database password the volume was
+/// created with, because PostgreSQL reads it only on the first start.
+fn compose_start(env: &str, up_flags: &str) -> String {
     format!(
-        r#"mkdir -p scanopy && cd scanopy
-curl -fsSLO {compose_url}
-DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
+        r#"DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
 [ -n "$DB_PASSWORD" ] || DB_PASSWORD="$({GENERATE_PASSWORD})"
 cat > .env <<EOF
 {env}
 {POSTGRES_PASSWORD_VAR}=$DB_PASSWORD
 EOF
 chmod 600 .env
-docker compose -f {COMPOSE_FILE} up -d
+docker compose -f {COMPOSE_FILE} up -d{up_flags}
 # Once the server is up (about a minute), this shows "commercial":
 {VERIFY_COMMAND}"#
     )
 }
 
-/// Debian and Ubuntu: installs PostgreSQL from apt, creates the database, writes the env file and
-/// a systemd unit. Safe to run again: the role's password is reset to the one written.
-fn binary_command(env: &str, source: DownloadSource) -> String {
-    let binary_url = source.server_binary_url();
-    let database_url = env_var("database_url");
+/// Run in an empty directory, or again in the same one.
+fn compose_install(env: &str, source: DownloadSource) -> String {
+    let compose_url = source.server_compose_url();
     format!(
-        r#"# Debian or Ubuntu. Other distributions: https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary
-ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
-sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
-sudo mkdir -p /opt/scanopy /etc/scanopy
-sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
-sudo chmod +x /opt/scanopy/scanopy-server
-sudo chown -R scanopy:scanopy /opt/scanopy
-sudo apt-get update && sudo apt-get install -y postgresql
-DB_PASSWORD="$({GENERATE_PASSWORD})"
+        "mkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
+        compose_start(env, "")
+    )
+}
+
+/// Downloads the compose file and saves every image it names into one archive. Compose refuses to
+/// read the file without a license key set, though nothing here uses it.
+fn compose_prepare(source: DownloadSource) -> String {
+    let compose_url = source.server_compose_url();
+    format!(
+        r#"mkdir -p scanopy && cd scanopy
+curl -fsSLO {compose_url}
+export SCANOPY_LICENSE_KEY=unused
+docker compose -f {COMPOSE_FILE} pull
+docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
+# Copy this scanopy directory to the server, then run the server command inside it."#
+    )
+}
+
+/// Loads the images the download step saved and starts the stack without pulling.
+fn compose_offline_install(env: &str) -> String {
+    format!(
+        "# Run inside the scanopy directory you copied over.\ndocker load -i {IMAGES_ARCHIVE}\n{}",
+        compose_start(env, " --pull never")
+    )
+}
+
+/// Creates the database, writes the env file and a systemd unit, and starts the server. Safe to
+/// run again: the role's password is reset to the one written.
+fn binary_configure(env: &str) -> String {
+    format!(
+        r#"DB_PASSWORD="$({GENERATE_PASSWORD})"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'"
 sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null || true
 sudo tee {NATIVE_ENV_FILE} >/dev/null <<EOF
 {env}
-{database_url}=postgresql://scanopy:$DB_PASSWORD@localhost:5432/scanopy
 EOF
 sudo chown scanopy:scanopy {NATIVE_ENV_FILE}
 sudo chmod 600 {NATIVE_ENV_FILE}
@@ -248,24 +328,78 @@ sudo systemctl enable --now scanopy-server
     )
 }
 
+const BINARY_USER_AND_DIRS: &str = r#"ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
+sudo mkdir -p /opt/scanopy /etc/scanopy"#;
+
+/// Debian and Ubuntu: installs PostgreSQL from apt.
+fn binary_install(env: &str, source: DownloadSource) -> String {
+    let binary_url = source.server_binary_url();
+    format!(
+        r#"# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}
+{BINARY_USER_AND_DIRS}
+sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
+sudo chmod +x /opt/scanopy/scanopy-server
+sudo chown -R scanopy:scanopy /opt/scanopy
+sudo apt-get update && sudo apt-get install -y postgresql
+{}"#,
+        binary_configure(env)
+    )
+}
+
+/// Downloads the binary for each published architecture, since the server's isn't known here.
+fn binary_prepare(source: DownloadSource) -> String {
+    let binary_url = source.server_binary_url();
+    let downloads = BINARY_ARCHES
+        .iter()
+        .map(|arch| format!("curl -fsSL -o scanopy-server-linux-{arch} \"{binary_url}-{arch}\""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "mkdir -p scanopy && cd scanopy\n{downloads}\n# Copy this scanopy directory to the server, then run the server command inside it."
+    )
+}
+
+/// Installs the copied binary. PostgreSQL has to come from the host's own packages, so the
+/// command stops before changing anything when `psql` is missing.
+fn binary_offline_install(env: &str) -> String {
+    format!(
+        r#"# Run inside the scanopy directory you copied over. Needs PostgreSQL installed: {BINARY_GUIDE}
+if ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again."; else
+{BINARY_USER_AND_DIRS}
+sudo install -m 755 "scanopy-server-linux-$ARCH" /opt/scanopy/scanopy-server
+sudo chown -R scanopy:scanopy /opt/scanopy
+{}
+fi"#,
+        binary_configure(env)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::config::ServerConfig;
     use std::collections::HashMap;
 
     fn settings() -> ServerInstallSettings {
         ServerInstallSettings {
-            public_url: "https://scanopy.example.com".into(),
+            public_url: Some("https://scanopy.example.com".into()),
             use_secure_session_cookies: true,
             smtp_relay: Some("smtp.example.com".into()),
             smtp_port: Some(587),
             smtp_username: Some("scanopy@example.com".into()),
-            smtp_email: Some("scanopy@example.com".into()),
+            smtp_email: Some("alerts@example.com".into()),
+            disable_registration: true,
+            server_admin_contact_email: Some("it@example.com".into()),
+            snapshot_retention_days_override: Some(14),
+            disable_update_check: true,
+            disable_download_gateway: true,
+            air_gapped: false,
         }
     }
 
-    /// The `KEY=value` lines inside the command's `<<EOF` heredoc.
-    fn heredoc_env(command: &str) -> HashMap<String, String> {
+    /// The `KEY=value` lines inside the command's `<<EOF` heredoc, with `$DB_PASSWORD` as written.
+    fn heredoc_env(command: &str) -> Vec<(String, String)> {
         let start = command
             .find("<<EOF\n")
             .expect("the command writes an env file")
@@ -280,60 +414,162 @@ mod tests {
             .collect()
     }
 
-    /// Every server setting the commands write is one the server reads, and each carries the value
-    /// it was given. The env var names come from the same field list as the docs reference.
+    /// Loads an env file the way the running server does: through `ServerConfig::load`, reading
+    /// `SCANOPY_*` variables, with no flags. The counterpart of the daemon tests' clap round trip.
+    fn load_server_config(env: &[(String, String)]) -> ServerConfig {
+        let mut loaded = None;
+        figment::Jail::expect_with(|jail| {
+            for (key, value) in env {
+                jail.set_env(key, value);
+            }
+            loaded = Some(ServerConfig::load(ServerCli::default()).expect("the server loads"));
+            Ok(())
+        });
+        loaded.unwrap()
+    }
+
+    /// Each chosen setting comes back from the server's real config loader, under both methods.
     #[test]
-    fn both_commands_write_the_chosen_settings_under_real_server_variables() {
+    fn the_server_loads_every_chosen_setting_from_the_env_file() {
         let settings = settings();
         let artifacts = build_server_install_artifacts(&settings, DownloadSource::Scarf);
-        let server_vars: HashMap<String, String> = ServerConfig::docs_fields()
-            .into_iter()
-            .map(|f| (f.env_var, f.id))
-            .collect();
-
         for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
-            let env = heredoc_env(artifacts.command(method));
-            let by_field: HashMap<&str, &str> = env
-                .iter()
-                .filter(|(key, _)| key.as_str() != POSTGRES_PASSWORD_VAR)
-                .map(|(key, value)| {
-                    let field = server_vars
-                        .get(key)
-                        .unwrap_or_else(|| panic!("{method:?}: {key} is not a server setting"));
-                    (field.as_str(), value.as_str())
-                })
+            let env: Vec<_> = heredoc_env(&artifacts.command(method).install)
+                .into_iter()
+                .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
                 .collect();
-            assert_eq!(by_field["license_key"], LICENSE_KEY_PLACEHOLDER);
-            assert_eq!(by_field["public_url"], settings.public_url);
-            assert_eq!(by_field["use_secure_session_cookies"], "true");
-            assert_eq!(by_field["smtp_relay"], "smtp.example.com");
-            assert_eq!(by_field["smtp_port"], "587");
-            assert_eq!(by_field["smtp_password"], SMTP_PASSWORD_PLACEHOLDER);
+            let config = load_server_config(&env);
+            assert_eq!(config.license_key.as_deref(), Some(LICENSE_KEY_PLACEHOLDER));
+            assert_eq!(config.public_url, "https://scanopy.example.com");
+            assert!(config.public_url_configured, "{method:?}");
+            assert!(config.use_secure_session_cookies);
+            assert_eq!(config.smtp_relay.as_deref(), Some("smtp.example.com"));
+            assert_eq!(config.smtp_port, Some(587));
+            assert_eq!(config.smtp_username.as_deref(), Some("scanopy@example.com"));
+            assert_eq!(
+                config.smtp_password.as_deref(),
+                Some(SMTP_PASSWORD_PLACEHOLDER)
+            );
+            assert_eq!(config.smtp_email.as_deref(), Some("alerts@example.com"));
+            assert!(config.disable_registration);
+            assert_eq!(
+                config
+                    .server_admin_contact_email
+                    .as_ref()
+                    .map(|email| email.as_str()),
+                Some("it@example.com")
+            );
+            assert_eq!(config.snapshot_retention_days_override, Some(14));
+            assert!(config.disable_update_check);
+            assert!(config.disable_download_gateway);
         }
     }
 
-    /// The compose command's database password reaches the server only if the compose file reads
-    /// the variable the command writes.
+    /// With no features chosen the server keeps its defaults, including the localhost address,
+    /// and knows the address was never set.
     #[test]
-    fn the_compose_file_reads_the_database_password_the_command_writes() {
+    fn a_server_with_nothing_chosen_keeps_its_defaults() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings::default(),
+            DownloadSource::Scarf,
+        );
+        let env: Vec<_> = heredoc_env(&artifacts.compose.install)
+            .into_iter()
+            .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
+            .collect();
+        let config = load_server_config(&env);
+        let defaults = ServerConfig::default();
+        assert_eq!(config.public_url, defaults.public_url);
+        assert!(!config.public_url_configured);
+        assert!(!config.use_secure_session_cookies);
+        assert_eq!(config.smtp_relay, None);
+        assert!(!config.disable_registration);
+    }
+
+    /// The compose command's database password reaches the server only if the compose file reads
+    /// the variable the command writes, and the native one only through the database URL.
+    #[test]
+    fn the_database_password_reaches_the_server_on_both_methods() {
         let compose = include_str!("../../../../docker-compose.commercial.yml");
         assert!(compose.contains(&format!("${{{POSTGRES_PASSWORD_VAR}:-")));
-        let env = heredoc_env(
-            &build_server_install_artifacts(&settings(), DownloadSource::Scarf).compose,
+        let artifacts = build_server_install_artifacts(&settings(), DownloadSource::Scarf);
+        let compose_env: HashMap<_, _> = heredoc_env(&artifacts.compose.install)
+            .into_iter()
+            .collect();
+        assert_eq!(compose_env[POSTGRES_PASSWORD_VAR], "$DB_PASSWORD");
+        let binary_env: HashMap<_, _> =
+            heredoc_env(&artifacts.binary.install).into_iter().collect();
+        assert_eq!(
+            binary_env[&crate::server::config::env_var("database_url")],
+            NATIVE_DATABASE_URL
         );
-        assert_eq!(env[POSTGRES_PASSWORD_VAR], "$DB_PASSWORD");
     }
 
     #[test]
-    fn email_and_tls_lines_appear_only_when_chosen() {
-        let plain = ServerInstallSettings {
-            public_url: "http://10.0.0.5:60072".into(),
+    fn email_settings_need_a_relay() {
+        let no_relay = ServerInstallSettings {
+            smtp_username: Some("user".into()),
+            smtp_port: Some(587),
             ..Default::default()
         };
-        let env =
-            heredoc_env(&build_server_install_artifacts(&plain, DownloadSource::Scarf).compose);
-        assert!(!env.contains_key(&env_var("use_secure_session_cookies")));
-        assert!(!env.keys().any(|key| key.starts_with("SCANOPY_SMTP_")));
+        let env = heredoc_env(
+            &build_server_install_artifacts(&no_relay, DownloadSource::Scarf)
+                .compose
+                .install,
+        );
+        assert!(!env.iter().any(|(key, _)| key.starts_with("SCANOPY_SMTP_")));
+    }
+
+    /// The server side of an air-gapped install reaches no network, and finds the files the
+    /// download step put in the directory.
+    #[test]
+    fn an_air_gapped_install_downloads_first_and_installs_offline() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+        );
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            let command = artifacts.command(method);
+            let install = &command.install;
+            // The verify line reads the local server only.
+            let without_verify = install.replace(VERIFY_COMMAND, "");
+            for network in [
+                "curl",
+                "apt-get",
+                "docker compose -f docker-compose.commercial.yml pull",
+            ] {
+                assert!(
+                    !without_verify.contains(network),
+                    "{method:?} install runs {network}"
+                );
+            }
+            assert!(command.prepare.as_deref().unwrap().contains("curl"));
+        }
+        let compose = &artifacts.compose;
+        assert!(compose.prepare.as_deref().unwrap().contains(IMAGES_ARCHIVE));
+        assert!(
+            compose
+                .install
+                .contains(&format!("docker load -i {IMAGES_ARCHIVE}"))
+        );
+        assert!(compose.install.contains("--pull never"));
+        let binary = &artifacts.binary;
+        for arch in BINARY_ARCHES {
+            let file = format!("scanopy-server-linux-{arch}");
+            assert!(binary.prepare.as_deref().unwrap().contains(&file));
+        }
+        assert!(binary.install.contains("\"scanopy-server-linux-$ARCH\""));
+        assert!(binary.install.contains("command -v psql"));
+    }
+
+    #[test]
+    fn an_online_install_is_one_command() {
+        let artifacts = build_server_install_artifacts(&settings(), DownloadSource::Scarf);
+        assert!(artifacts.compose.prepare.is_none());
+        assert!(artifacts.binary.prepare.is_none());
     }
 
     #[test]
@@ -345,7 +581,7 @@ mod tests {
             "not a url",
         ] {
             let settings = ServerInstallSettings {
-                public_url: bad.into(),
+                public_url: Some(bad.into()),
                 ..Default::default()
             };
             assert!(settings.validate().is_err(), "{bad:?} was accepted");
@@ -353,6 +589,10 @@ mod tests {
         let mut smtp = settings();
         smtp.smtp_username = Some("user$HOME".into());
         assert!(smtp.validate().is_err());
+        let mut contact = settings();
+        contact.server_admin_contact_email = Some("it@example.com`id`".into());
+        assert!(contact.validate().is_err());
         assert!(settings().validate().is_ok());
+        assert!(ServerInstallSettings::default().validate().is_ok());
     }
 }

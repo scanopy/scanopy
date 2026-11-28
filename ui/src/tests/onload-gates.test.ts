@@ -35,6 +35,7 @@ describe('isShellReady', () => {
 describe('shouldOpenLicenseSettings', () => {
 	const open = {
 		locked: true,
+		gated: false,
 		planType: 'Standard',
 		openedFor: null,
 		appInitialized: true,
@@ -48,6 +49,10 @@ describe('shouldOpenLicenseSettings', () => {
 
 	it('leaves an org alone when it is not locked, including one whose trial never started', () => {
 		expect(shouldOpenLicenseSettings({ ...open, locked: false })).toBe(false);
+	});
+
+	it('waits while a terms or verification gate covers the app', () => {
+		expect(shouldOpenLicenseSettings({ ...open, gated: true })).toBe(false);
 	});
 
 	it('waits for the org to name a plan', () => {
@@ -80,6 +85,7 @@ describe('license Settings across reloads', () => {
 	const orgId = 'org-1';
 	const opening = {
 		locked: true,
+		gated: false,
 		planType: 'SelfHostedStandard',
 		appInitialized: true,
 		planPickerShowing: false,

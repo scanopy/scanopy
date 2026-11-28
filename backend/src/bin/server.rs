@@ -794,6 +794,20 @@ async fn main() -> anyhow::Result<()> {
     {
         tracing::warn!(target: LOG_TARGET, "  WARNING: metrics_token is set but external_service_allowed_ips is empty — all IPs can access metrics endpoint");
     }
+    if !state.config.public_url_configured {
+        // Links these features build point at the localhost default, which works only for a
+        // browser on this host.
+        let affected: Vec<&str> = [
+            (state.services.email_service.is_some(), "links in emails"),
+            (state.services.oidc_service.is_some(), "the OIDC callback"),
+        ]
+        .into_iter()
+        .filter_map(|(on, feature)| on.then_some(feature))
+        .collect();
+        if !affected.is_empty() {
+            tracing::warn!(target: LOG_TARGET, "  WARNING: SCANOPY_PUBLIC_URL is not set, so {} point at {}. Set it to the address users reach this server at.", affected.join(" and "), public_url);
+        }
+    }
 
     // Background tasks are running. A binary that can't query its database exits here, so a
     // deploy's readiness check never passes and the old container keeps serving.

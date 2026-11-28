@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
-	import { Copy, RefreshCw } from '@lucide/svelte';
+	import { RefreshCw } from '@lucide/svelte';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
-	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
@@ -23,7 +22,6 @@
 	import { canPay, getTrialDaysLeft, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
 	import { pushError, pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
@@ -35,9 +33,6 @@
 		billing_requestAccepted,
 		common_airGapped,
 		common_continue,
-		common_copied,
-		common_copy,
-		common_failedToCopy,
 		common_license,
 		common_never,
 		common_online,
@@ -47,9 +42,6 @@
 		settings_billing_license_airGappedNeedsCard,
 		settings_billing_license_airGappedOpenInvoice,
 		settings_billing_license_airGappedPastDue,
-		settings_billing_license_installHint,
-		settings_billing_license_installLinkText,
-		settings_billing_license_keyLabel,
 		settings_billing_license_keyTypeChanged,
 		settings_billing_license_keyTypeLabel,
 		settings_billing_license_lastCheckIn,
@@ -63,7 +55,8 @@
 		settings_billing_license_rotateTitle,
 		settings_billing_license_rotated,
 		settings_billing_license_selfHostedPlanRequired,
-		settings_billing_license_setUpServer,
+		settings_billing_license_setUpAirGappedServer,
+		settings_billing_license_setUpOnlineServer,
 		settings_billing_license_switchAirGappedConfirm,
 		settings_billing_license_switchConfirm,
 		settings_billing_license_switchOnlineConfirm,
@@ -101,11 +94,8 @@
 	let currentKey = $derived(keyData?.key ?? null);
 	let keyType = $derived<LicenseKeyType>(keyData?.key_type ?? 'Online');
 	// An org on a cloud plan sees the tab as a preview of what a self-hosted plan
-	// gives it: the same controls, disabled, with a placeholder key.
+	// gives it: the same controls, disabled.
 	let preview = $derived(org != null && !hasLicensedPlan(org) && !licensedPlanPending);
-	let maskedKey = $derived(
-		currentKey ? `${currentKey.slice(0, 8)}${'•'.repeat(32)}` : preview ? '•'.repeat(40) : ''
-	);
 	// Until a server has used the key there is nothing to rotate it away from, and
 	// "Last check-in: Never" says nothing the empty server list doesn't.
 	let hasCheckedIn = $derived(org?.license_checkin_at != null);
@@ -213,21 +203,6 @@
 		}
 		return settings_billing_license_switchAirGappedConfirm();
 	});
-
-	async function copyKey(key: string, type: LicenseKeyType) {
-		try {
-			await copyText(key);
-			pushSuccess(common_copied());
-			// An air-gapped key never calls home, so a copy for the current
-			// paid-through date is the only sign its renewal reached the server.
-			trackEvent('license_key_copied', {
-				key_type: type,
-				license_paid_through: org?.license_paid_through ?? null
-			});
-		} catch (error) {
-			pushWarning(common_failedToCopy({ error: String(error) }));
-		}
-	}
 
 	async function handleRotate() {
 		showRotateConfirm = false;
@@ -450,25 +425,19 @@
 								</p>
 							{/if}
 
-							<div>
-								<label class="text-sm text-secondary" for="license-key">
-									{settings_billing_license_keyLabel()}
-								</label>
-								<div class="mt-1 flex flex-wrap items-center gap-2">
-									<input
-										id="license-key"
-										class="input-field min-w-0 flex-1 basis-full font-mono text-sm sm:min-w-[16rem] sm:basis-0"
-										value={maskedKey}
-										readonly
-									/>
+							<!-- The key reaches a server only through the setup's install command, which
+							     carries it. The preview shows the same button, disabled. -->
+							{#if currentKey || preview}
+								<div class="flex flex-wrap items-center gap-2">
 									<button
 										type="button"
-										class="btn-primary flex items-center gap-2"
-										onclick={() => currentKey && copyKey(currentKey, keyType)}
+										class="btn-primary"
+										onclick={() => openModal('server-setup')}
 										disabled={!currentKey}
 									>
-										<Copy class="h-4 w-4" />
-										{common_copy()}
+										{keyType === 'Offline'
+											? settings_billing_license_setUpAirGappedServer()
+											: settings_billing_license_setUpOnlineServer()}
 									</button>
 									{#if hasCheckedIn}
 										<button
@@ -482,29 +451,7 @@
 										</button>
 									{/if}
 								</div>
-								<!-- What to do with the key, once there is one. The preview keeps it as
-								     part of showing what a self-hosted plan gives. -->
-								{#if currentKey || preview}
-									<DocsHint
-										class="mt-2"
-										text={settings_billing_license_installHint()}
-										href="https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial"
-										linkText={settings_billing_license_installLinkText()}
-										disabled={preview}
-									/>
-								{/if}
-								<!-- Online keys only: the setup waits for a check-in, and an air-gapped key
-								     never makes one. -->
-								{#if currentKey && keyType === 'Online' && !hasCheckedIn}
-									<button
-										type="button"
-										class="btn-primary mt-3"
-										onclick={() => openModal('server-setup')}
-									>
-										{settings_billing_license_setUpServer()}
-									</button>
-								{/if}
-							</div>
+							{/if}
 						</div>
 					</div>
 				</InfoCard>

@@ -311,6 +311,7 @@
 		if (
 			shouldOpenLicenseSettings({
 				locked,
+				gated: termsGated || verificationGated,
 				planType,
 				openedFor: licenseSettingsOpenedFor ?? storedLicenseSettingsOpenedFor(organization.id),
 				appInitialized,

@@ -420,7 +420,8 @@ async fn current_license_key(
 
 /// Build self-hosted server install commands
 ///
-/// One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the
+/// One bash command per install method (two for an air-gapped server: a download step and an
+/// install step), with `SCANOPY_LICENSE_KEY` set to the
 /// `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
 /// password is generated on the host when the command runs. Nothing in the query is stored.
 #[utoipa::path(
@@ -493,16 +494,18 @@ pub async fn email_server_install_command(
     let current = current_license_key(&state, &auth.entity, organization_id).await?;
     let artifacts =
         build_server_install_artifacts(&request.settings, DownloadSource::for_server(&state).await);
-    let command = artifacts
-        .command(request.method)
+    let command = artifacts.command(request.method);
+    let install = command
+        .install
         .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
 
     email_service
         .send_install_command_email(
             email,
-            &command,
+            &install,
             InstallTarget::Server {
                 method: request.method,
+                prepare: command.prepare.as_deref(),
             },
         )
         .await?;

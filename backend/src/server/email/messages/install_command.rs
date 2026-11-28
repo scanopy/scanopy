@@ -9,8 +9,12 @@ const SERVER_INSTALL_DOCS_URL: &str =
 pub enum InstallTarget<'a> {
     /// A daemon, on the named OS.
     Daemon { os: &'a str },
-    /// A self-hosted server, by the chosen method.
-    Server { method: ServerInstallMethod },
+    /// A self-hosted server, by the chosen method. An air-gapped install has a download step,
+    /// `prepare`, to run on a machine with internet access first.
+    Server {
+        method: ServerInstallMethod,
+        prepare: Option<&'a str>,
+    },
 }
 
 /// Delivers a ready-to-run install command the recipient asked for.
@@ -56,16 +60,26 @@ impl Email for InstallCommand<'_> {
                     r#"                            <p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #6b7280;">Copy and paste this command into your terminal. The daemon will download, install, and start automatically.</p>
 "#,
                 ),
-            InstallTarget::Server { method } => {
+            InstallTarget::Server { method, prepare } => {
                 let host = match method {
                     ServerInstallMethod::Compose => "the Docker host",
                     ServerInstallMethod::Binary => "your Debian or Ubuntu host",
                 };
-                let mut content = content
-                    .paragraph(&format!(
-                        "Here's the Scanopy server install command you requested, with your license key in it. Run it on {host}. It generates the database password on the host, so no password is in this email."
-                    ))
-                    .code(self.install_command);
+                let mut content = content.paragraph(
+                    "Here's the Scanopy server install command you requested, with your license key in it. It generates the database password on the host, so no password is in this email.",
+                );
+                content = match prepare {
+                    Some(prepare) => content
+                        .paragraph("First, on a machine with internet access, run this. It downloads everything the server needs into a scanopy directory:")
+                        .code(prepare)
+                        .paragraph(&format!(
+                            "Copy that directory to {host}, then run this inside it:"
+                        ))
+                        .code(self.install_command),
+                    None => content
+                        .paragraph(&format!("Run it on {host}:"))
+                        .code(self.install_command),
+                };
                 if self.install_command.contains(SMTP_PASSWORD_PLACEHOLDER) {
                     content = content.paragraph(&format!(
                         "Replace {} with your SMTP password before you run it.",
