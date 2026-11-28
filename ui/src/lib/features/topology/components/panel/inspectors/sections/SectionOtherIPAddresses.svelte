@@ -36,10 +36,7 @@
 	});
 </script>
 
-// The host's own addresses, for a selected host. An address or service on the host shows the //
-host as its parent line; its other addresses are the host's, reached from the host. let
-otherInterfaces = $derived( elementContext?.elementType === 'Host' ?
-topology.ip_addresses.filter((i) => i.host_id === elementContext.hostId) : [] );{#if otherInterfaces.length > 0}
+{#if otherInterfaces.length > 0}
 	<InspectorSection
 		id="OtherInterfaces"
 		section="OtherInterfaces"
