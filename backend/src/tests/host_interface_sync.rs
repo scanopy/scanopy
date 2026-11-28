@@ -548,4 +548,116 @@ mod connected_devices {
         assert!(result.is_err());
         assert!(rows(&site, site.port.id).await.is_empty());
     }
+
+    /// A run that read a port warns about the device a person set on it when the port is down, or
+    /// when its forwarding table was read and holds none of the device's MACs. A port the run
+    /// didn't read, and a device the table did learn, raise nothing.
+    #[tokio::test]
+    async fn a_run_warns_about_a_set_device_its_port_contradicts() {
+        use crate::daemon::discovery::types::warnings::DiscoveryWarning;
+        use crate::server::interfaces::r#impl::base::{FdbMacs, FdbMacsValue, IfOperStatus};
+        use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
+        use std::collections::HashSet;
+
+        const AP_MAC: &str = "00:1a:2b:86:3a:01";
+        let site = site().await;
+        // The access point carries its MAC on an interface of its own.
+        site.services
+            .interface_service
+            .create(
+                Interface::new(InterfaceBase {
+                    host_id: site.access_point.id,
+                    site_id: site.site_id,
+                    mac_address: Some(MacEvidence::new(
+                        MacEvidenceValue(AP_MAC.parse().unwrap()),
+                        AttributeSource::ArpReply,
+                    )),
+                    interface_source: AttributeSource::ForwardingTable,
+                    ..Default::default()
+                }),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        let port = |if_index: i32, down: bool, learned: &[&str]| {
+            Interface::new(InterfaceBase {
+                host_id: site.switch.id,
+                site_id: site.site_id,
+                if_index: Some(if_index),
+                if_descr: Some(format!("Port {if_index}")),
+                oper_status: Some(if down {
+                    IfOperStatus::Down
+                } else {
+                    IfOperStatus::Up
+                }),
+                fdb_macs: Some(FdbMacs::new(
+                    FdbMacsValue(learned.iter().map(|m| m.to_string()).collect()),
+                    SNMP,
+                )),
+                interface_source: SNMP,
+                ..Default::default()
+            })
+        };
+        let down = port(9, true, &[]);
+        let elsewhere = port(10, false, &["3c:22:fb:30:35:01"]);
+        let learned = port(12, false, &[AP_MAC]);
+        let unread = port(14, true, &[]);
+        let mut neighbours = Vec::new();
+        for p in [&down, &elsewhere, &learned, &unread] {
+            site.services
+                .interface_service
+                .create(p.clone(), AuthenticatedEntity::System)
+                .await
+                .unwrap();
+            neighbours.push(InterfaceNeighboursInput {
+                interface_id: p.id,
+                neighbours: vec![device(site.access_point.id, None)],
+            });
+        }
+        site.services
+            .host_service
+            .update_from_request(
+                with_neighbours(site.switch.id, None, neighbours),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+
+        let run: HashSet<Uuid> = [down.id, elsewhere.id, learned.id].into();
+        let warnings = site
+            .services
+            .host_service
+            .connected_device_warnings(site.site_id, &run)
+            .await
+            .unwrap();
+
+        let mut seen: Vec<(String, &str)> = warnings
+            .iter()
+            .map(|w| match w {
+                DiscoveryWarning::ConnectedDevicePortDown(d) => (d.if_descr.clone(), "down"),
+                DiscoveryWarning::ConnectedDeviceNotLearned(d) => {
+                    (d.if_descr.clone(), "not learned")
+                }
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        seen.sort();
+        assert_eq!(
+            seen,
+            vec![
+                ("Port 10".to_string(), "not learned"),
+                // An empty table is one the scan didn't read, so the down port says only that.
+                ("Port 9".to_string(), "down"),
+            ]
+        );
+        for w in &warnings {
+            let (DiscoveryWarning::ConnectedDevicePortDown(d)
+            | DiscoveryWarning::ConnectedDeviceNotLearned(d)) = w
+            else {
+                unreachable!()
+            };
+            assert_eq!(d.host_id, Some(site.switch.id));
+            assert_eq!(d.remote_host_id, Some(site.access_point.id));
+        }
+    }
 }

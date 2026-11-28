@@ -390,15 +390,18 @@ pub enum EdgeType {
         /// Neighbour-discovery protocol the link was learned from.
         protocol: DiscoveryProtocol,
     },
-    /// Device-level adjacency from LLDP/CDP: the neighbour resolved to a host, but the remote
-    /// port could not be pinned down (a locally-assigned port id that matches nothing, or a
-    /// neighbour entry carrying no port id at all). The two devices are provably adjacent;
-    /// which cables they meet on is unknown. `PhysicalLink` is the port-precise sibling.
+    /// Port-to-device adjacency: the neighbour on a port resolved to a host, but not to one of
+    /// its ports (a locally-assigned port id that matches nothing, a neighbour entry carrying no
+    /// port id at all, or a device a person set without picking its port). The local port is
+    /// known; which of the far device's ports the cable ends on is not. `PhysicalLink` is the
+    /// port-precise sibling.
     #[schema(title = "NeighborLink")]
     NeighborLink {
-        /// One of the adjacent devices.
+        /// The device whose port reported the neighbour.
         source_host_id: Uuid,
-        /// The other adjacent device.
+        /// That port.
+        source_interface_id: Uuid,
+        /// The device at the other end of the port's link.
         target_host_id: Uuid,
         /// Neighbour-discovery protocol the adjacency was learned from.
         protocol: DiscoveryProtocol,
@@ -494,11 +497,12 @@ impl EdgeType {
                 target_entity_id,
                 ..
             } => Some(Self::pair_key(*source_entity_id, *target_entity_id)),
+            // A port's link to a device: two ports linked to one device are two links.
             EdgeType::NeighborLink {
-                source_host_id,
+                source_interface_id,
                 target_host_id,
                 ..
-            } => Some(Self::pair_key(*source_host_id, *target_host_id)),
+            } => Some(Self::pair_key(*source_interface_id, *target_host_id)),
             EdgeType::WirelessLink {
                 source_entity_id,
                 target_entity_id,
@@ -737,6 +741,12 @@ const PHYSICAL_LINK_FIELDS: &[EntityField] = &[
 const NEIGHBOR_LINK_FIELDS: &[EntityField] = &[
     EntityField::new("source_host_id", "From Host", FieldGroup::Relationships)
         .entity(&[Hop::parent(Reference::new(E::Host, "source_host_id"))])
+        .summary(),
+    EntityField::new("source_interface_id", "From Interface", FieldGroup::Network)
+        .entity(&[Hop::parent(Reference::new(
+            E::Interface,
+            "source_interface_id",
+        ))])
         .summary(),
     EntityField::new("target_host_id", "To Host", FieldGroup::Relationships)
         .entity(&[Hop::parent(Reference::new(E::Host, "target_host_id"))])

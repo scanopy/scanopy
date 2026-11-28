@@ -48,13 +48,18 @@
 	let { form, name, label, type, select, initial, resetKey, display, source }: Props = $props();
 
 	// TanStack field state is not tracked by `$derived`, so the shown value follows the input.
-	let live = $derived.by(() => {
-		void resetKey;
-		return untrack(() => initial);
-	});
-	let editing = $derived.by(() => {
-		void resetKey;
-		return false;
+	let live = $state(untrack(() => initial));
+	let editing = $state(false);
+
+	// Reset only when the key's value changes. Tracking the key through a `$derived` also tracked
+	// whatever the parent read to produce it, so a parent that restages its entity on every
+	// keystroke (an interface edited in the host form) closed the row after one character.
+	let lastKey = untrack(() => resetKey);
+	$effect(() => {
+		if (resetKey === lastKey) return;
+		lastKey = resetKey;
+		editing = false;
+		live = untrack(() => initial);
 	});
 
 	let changed = $derived(live !== initial);

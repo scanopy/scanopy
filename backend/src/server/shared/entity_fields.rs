@@ -999,7 +999,14 @@ impl E {
     pub fn display_fields(&self) -> &'static [&'static str] {
         match self {
             E::Host => &["display_name", "name"],
-            E::Interface => &["display_name", "if_name", "if_descr"],
+            // `Interface::display_name`'s order, after the server-computed name itself.
+            E::Interface => &[
+                "display_name",
+                "if_alias",
+                "if_descr",
+                "if_name",
+                "mac_address",
+            ],
             E::IPAddress => &["ip_address"],
             E::Port => &["number"],
             E::Vlan => &["vlan_number"],

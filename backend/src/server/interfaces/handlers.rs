@@ -8,20 +8,15 @@ use uuid::Uuid;
 use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Write};
 use crate::server::config::AppState;
 use crate::server::hosts::r#impl::base::Host;
-use crate::server::interface_neighbors::r#impl::base::{
-    InterfaceNeighborRow, InterfaceNeighbours, Neighbor,
-};
-use crate::server::interfaces::r#impl::base::{IfOperStatus, Interface};
+use crate::server::interface_neighbors::r#impl::base::InterfaceNeighbours;
+use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::interfaces::service::InterfaceService;
-use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{ApiError, ApiErrorResponse, ApiResponse, ApiResult};
-use std::collections::HashMap;
 
 impl CrudHandlers for Interface {
     type Service = InterfaceService;
@@ -181,82 +176,11 @@ async fn get_interface_neighbours(
         .iter()
         .any(|row| row.source == AttributeSource::Manual)
     {
-        compute_manual_warnings(&state, &interface, &mut response).await?;
-    }
-    Ok(Json(ApiResponse::success(response)))
-}
-
-/// The MACs each far end of `interface`'s adjacencies carries, then the warnings for its
-/// person-set rows.
-async fn compute_manual_warnings(
-    state: &AppState,
-    interface: &Interface,
-    response: &mut InterfaceNeighbours,
-) -> Result<(), ApiError> {
-    let far_interface_ids: Vec<Uuid> = response
-        .neighbours
-        .iter()
-        .filter_map(|row| row.neighbor.interface_id())
-        .collect();
-    let far_interfaces = if far_interface_ids.is_empty() {
-        Vec::new()
-    } else {
         state
             .services
-            .interface_service
-            .get_all(StorableFilter::<Interface>::new().entity_ids(&far_interface_ids))
-            .await?
-    };
-    let host_of_interface: HashMap<Uuid, Uuid> = far_interfaces
-        .iter()
-        .map(|i| (i.id, i.base.host_id))
-        .collect();
-    let far_host = |row: &InterfaceNeighborRow| match row.neighbor {
-        Neighbor::Host(host_id) => Some(host_id),
-        Neighbor::Interface(id) => host_of_interface.get(&id).copied(),
-    };
-    let far_host_ids: Vec<Uuid> = response.neighbours.iter().filter_map(far_host).collect();
-
-    // Every MAC each far host carries, on its interfaces and its addresses.
-    let mut macs_of_host: HashMap<Uuid, Vec<String>> = HashMap::new();
-    let mut mac_of_interface: HashMap<Uuid, String> = HashMap::new();
-    for far in state
-        .services
-        .interface_service
-        .get_all(StorableFilter::<Interface>::new_from_host_ids(&far_host_ids).live())
-        .await?
-    {
-        if let Some(mac) = &far.base.mac_address {
-            let mac = mac.value().0.to_string();
-            macs_of_host
-                .entry(far.base.host_id)
-                .or_default()
-                .push(mac.clone());
-            mac_of_interface.insert(far.id, mac);
-        }
+            .host_service
+            .compute_manual_neighbour_warnings(&interface, &mut response)
+            .await?;
     }
-    for ip in state
-        .services
-        .ip_address_service
-        .get_all(StorableFilter::<IPAddress>::new_from_host_ids(&far_host_ids).live())
-        .await?
-    {
-        if let Some(mac) = &ip.base.mac_address {
-            macs_of_host
-                .entry(ip.base.host_id)
-                .or_default()
-                .push(mac.value().0.to_string());
-        }
-    }
-
-    response.compute_manual_warnings(
-        interface.base.oper_status == Some(IfOperStatus::Down),
-        interface.base.fdb_macs(),
-        |row| match row.neighbor {
-            Neighbor::Interface(id) => mac_of_interface.get(&id).cloned().into_iter().collect(),
-            Neighbor::Host(host_id) => macs_of_host.get(&host_id).cloned().unwrap_or_default(),
-        },
-        far_host,
-    );
-    Ok(())
+    Ok(Json(ApiResponse::success(response)))
 }

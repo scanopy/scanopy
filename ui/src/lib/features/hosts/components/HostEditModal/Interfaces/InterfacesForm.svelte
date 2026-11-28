@@ -69,9 +69,11 @@
 		onChange([...interfaces, added]);
 	}
 
-	// An edit to an interface a person made, from its panel.
+	// An edit to an interface a person made, from its panel. The server-computed name no longer
+	// matches the edited fields, so it is cleared and the label follows the published order.
 	function handleUpdate(updated: Interface) {
-		onChange(interfaces.map((i) => (i.id === updated.id ? updated : i)));
+		const staged = { ...updated, display_name: null };
+		onChange(interfaces.map((i) => (i.id === staged.id ? staged : i)));
 	}
 
 	function handleRemove(index: number) {

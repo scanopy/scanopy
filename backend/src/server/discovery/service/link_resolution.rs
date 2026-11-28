@@ -260,6 +260,20 @@ impl DiscoveryService {
             Err(e) => tracing::warn!(%site_id, error = %e, "Could not list unconfirmed hosts"),
         }
 
+        // Devices a person set on a port these scans read, where the scan contradicts them: on
+        // each run that read the port, so it is an Issue while the contradiction lasts and clears
+        // on the first run that no longer sees it.
+        let run_interfaces: HashSet<Uuid> = run.interface_ids.iter().copied().collect();
+        match host_service
+            .connected_device_warnings(site_id, &run_interfaces)
+            .await
+        {
+            Ok(warnings) => findings.warnings.extend(warnings),
+            Err(e) => {
+                tracing::warn!(%site_id, error = %e, "Could not check person-set connected devices")
+            }
+        }
+
         // The ranges holding the addresses the pass minted, which the scans' own touched-subnet
         // step ran too early to see.
         match host_service

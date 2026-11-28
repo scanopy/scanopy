@@ -89,12 +89,13 @@ impl ViewBuilder for L2Builder {
             });
         }
 
-        // 1b. Device-level adjacencies: neighbours that resolved to a host but not to a port.
-        //     Anchored on the Host containers, since there is no port to attach them to.
+        // 1b. Port-to-device adjacencies: neighbours that resolved to a host but not to one of its
+        //     ports. Drawn from the local port, which is known, to the far device's container.
         let linked_host_pairs = EdgeBuilder::physical_link_host_pairs(ctx, &edges);
 
         let neighbor_link_edges = EdgeBuilder::create_neighbor_link_edges(
             ctx,
+            |port| port.id,
             Self::container_id_for_host,
             &linked_host_pairs,
         );
@@ -127,20 +128,22 @@ impl ViewBuilder for L2Builder {
 
         // 1c. Links a switch's forwarding table learned, port to port, between hosts LLDP/CDP joined
         //     nowhere. Both ends qualify, so a device known only by the MAC a port learned is drawn.
-        let mut joined_host_pairs = linked_host_pairs;
-        for edge in &neighbor_link_edges {
-            if let EdgeType::NeighborLink {
-                source_host_id,
-                target_host_id,
-                ..
-            } = &edge.edge_type
-            {
-                joined_host_pairs
-                    .insert(EdgeBuilder::host_pair_key(*source_host_id, *target_host_id));
-            }
-        }
+        //     A port-precise link joins the two devices; a port-to-device one joins only its port to
+        //     the device, so the same device learned on another port still draws there.
+        let joined_host_pairs = linked_host_pairs;
+        let joined_port_hosts: HashSet<(Uuid, Uuid)> = neighbor_link_edges
+            .iter()
+            .filter_map(|edge| match &edge.edge_type {
+                EdgeType::NeighborLink {
+                    source_interface_id,
+                    target_host_id,
+                    ..
+                } => Some((*source_interface_id, *target_host_id)),
+                _ => None,
+            })
+            .collect();
         let forwarding_table_edges =
-            EdgeBuilder::create_forwarding_table_edges(ctx, &joined_host_pairs);
+            EdgeBuilder::create_forwarding_table_edges(ctx, &joined_host_pairs, &joined_port_hosts);
         // Devices behind a link partner with no Wi-Fi interface, drawn from the partner's box.
         let reached_through_edges = EdgeBuilder::create_reached_through_edges(
             ctx,
@@ -895,9 +898,9 @@ mod tests {
     /// An LLDP neighbour that identifies the remote device but not the remote port used to
     /// contribute nothing: no edge, and — because host qualification ran off resolved links
     /// only — no container either, so the neighbour was absent from L2 Physical entirely
-    /// (GH #649). It now draws a device-level adjacency between the two Host containers.
+    /// (GH #649). It now draws from the local port, which is known, to the far device's container.
     #[test]
-    fn host_only_neighbor_draws_a_device_level_edge_between_both_hosts() {
+    fn host_only_neighbor_draws_from_the_port_to_the_far_device() {
         let h1 = make_host("switch-aruba-01");
         let h2 = make_host("switch-netgear-01");
 
@@ -906,6 +909,7 @@ mod tests {
         let candidates = vec![lldp_candidate(ie1.id)];
 
         let hosts = vec![h1.clone(), h2.clone()];
+        let port_id = ie1.id;
         let interfaces = vec![ie1];
         let options = TopologyOptions::default();
         let ctx = TopologyContext::new(
@@ -932,10 +936,12 @@ mod tests {
         match edges[0].edge_type {
             EdgeType::NeighborLink {
                 source_host_id,
+                source_interface_id,
                 target_host_id,
                 protocol,
             } => {
                 assert_eq!(source_host_id, h1.id);
+                assert_eq!(source_interface_id, port_id);
                 assert_eq!(target_host_id, h2.id);
                 assert_eq!(protocol, DiscoveryProtocol::LLDP);
             }
@@ -957,7 +963,9 @@ mod tests {
         assert!(container_entity_ids.contains(&h1.id));
         assert!(container_entity_ids.contains(&h2.id));
 
-        // The edge lands on those containers, not on ports.
+        // From the switch's port to the far device's container, both drawn.
+        assert_eq!(edges[0].source, port_id);
+        assert_eq!(edges[0].target, L2Builder::container_id_for_host(h2.id));
         assert!(nodes.iter().any(|n| n.id == edges[0].source));
         assert!(nodes.iter().any(|n| n.id == edges[0].target));
     }
@@ -1382,4 +1390,6 @@ mod tests {
              port onto a single link: {edges:?}"
         );
     }
+
+    mod gh_863_lab;
 }

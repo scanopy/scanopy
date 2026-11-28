@@ -606,29 +606,22 @@ pub enum ManualNeighbourWarningType {
     PortDown,
     /// The port's forwarding table was read and holds none of the device's MACs.
     NotInForwardingTable,
-    /// Discovery resolved a different device at the other end of this port's link.
-    ConflictingAdjacency,
 }
 
 impl InterfaceNeighbours {
     /// The warnings for each person-set row on a port.
     ///
     /// `port_down` is the port's read operational status. `fdb_macs` is the port's forwarding
-    /// table when it was read. `far_end_macs` gives the MACs each row's far end carries, and
-    /// `far_host` the device each row names.
+    /// table when it was read. `far_end_macs` gives the MACs each row's far end carries.
+    ///
+    /// Another device on the same port is not a warning: a port can have several neighbours, on
+    /// a shared segment or behind an unmanaged switch.
     pub fn compute_manual_warnings(
         &mut self,
         port_down: bool,
         fdb_macs: Option<&[String]>,
         far_end_macs: impl Fn(&InterfaceNeighborRow) -> Vec<String>,
-        far_host: impl Fn(&InterfaceNeighborRow) -> Option<Uuid>,
     ) {
-        let discovered_hosts: Vec<Uuid> = self
-            .neighbours
-            .iter()
-            .filter(|row| row.source != AttributeSource::Manual)
-            .filter_map(&far_host)
-            .collect();
         let learned: Option<Vec<String>> =
             fdb_macs.map(|macs| macs.iter().map(|m| m.to_lowercase()).collect());
 
@@ -650,10 +643,6 @@ impl InterfaceNeighbours {
                 if !macs.iter().any(|m| learned.contains(&m.to_lowercase())) {
                     warnings.push(warn(ManualNeighbourWarningType::NotInForwardingTable));
                 }
-            }
-            let host = far_host(row);
-            if discovered_hosts.iter().any(|h| Some(*h) != host) {
-                warnings.push(warn(ManualNeighbourWarningType::ConflictingAdjacency));
             }
         }
         self.manual_neighbour_warnings = warnings;
@@ -687,18 +676,10 @@ mod manual_warning_tests {
             neighbours: rows,
             ..Default::default()
         };
-        response.compute_manual_warnings(
-            port_down,
-            fdb,
-            |r| match r.neighbor {
-                Neighbor::Host(h) if h == AP => vec![AP_MAC.to_uppercase()],
-                _ => vec![],
-            },
-            |r| match r.neighbor {
-                Neighbor::Host(h) => Some(h),
-                Neighbor::Interface(_) => None,
-            },
-        );
+        response.compute_manual_warnings(port_down, fdb, |r| match r.neighbor {
+            Neighbor::Host(h) if h == AP => vec![AP_MAC.to_uppercase()],
+            _ => vec![],
+        });
         response
             .manual_neighbour_warnings
             .into_iter()
@@ -713,7 +694,8 @@ mod manual_warning_tests {
         assert!(warnings_for(vec![row(AP, AttributeSource::Manual)], false, Some(&fdb)).is_empty());
     }
 
-    /// Each fact the scan read in full against the link raises its own warning.
+    /// Each fact the scan read in full against the link raises its own warning. A discovered
+    /// device on the same port raises none: a port can have several neighbours.
     #[test]
     fn each_contradicting_fact_raises_its_warning() {
         let fdb = vec!["3c:22:fb:30:35:01".to_string()];
@@ -730,7 +712,6 @@ mod manual_warning_tests {
             vec![
                 ManualNeighbourWarningType::PortDown,
                 ManualNeighbourWarningType::NotInForwardingTable,
-                ManualNeighbourWarningType::ConflictingAdjacency,
             ]
         );
     }

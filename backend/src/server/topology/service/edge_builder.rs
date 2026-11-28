@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::server::{
     dependencies::r#impl::{base::Dependency, types::DependencyType},
-    interfaces::r#impl::base::{Neighbor, if_type},
+    interfaces::r#impl::base::{Interface, Neighbor, if_type},
     services::r#impl::{
         base::Service,
         definitions::{ServiceDefinitionExt, VirtualizationRole},
@@ -653,23 +653,31 @@ impl EdgeBuilder {
             .collect()
     }
 
-    /// Create device-level adjacency edges for LLDP/CDP neighbours that resolved to a host but
-    /// not to a port. Without these the neighbour contributes nothing to the graph at all and
+    /// Create port-to-device adjacency edges for neighbours that resolved to a host but not to
+    /// one of its ports. Without these the neighbour contributes nothing to the graph at all and
     /// the device it identifies never appears (GH #649).
     ///
-    /// `node_for_host` maps a host to the node the calling view anchors on — each view renders
-    /// against its own node-id space, so the caller owns that mapping. `linked_host_pairs` are
-    /// pairs already joined by a `PhysicalLink`: the precise edge supersedes the approximate
-    /// one, so those are skipped rather than drawn on top of it.
+    /// `node_for_port` maps the local port to the node the calling view anchors the edge on (the
+    /// port itself where the view draws ports, its device's node where it does not), and
+    /// `node_for_host` the far device to its node. Each view renders against its own node-id
+    /// space, so the caller owns both mappings. One edge per pair of nodes: in a view that draws
+    /// ports, each port linked to the device draws its own, and in one that draws only devices
+    /// they share one. Two devices whose host-level rows name each other describe one cable seen
+    /// from both ends, so the second direction draws nothing. `linked_host_pairs` are pairs
+    /// already joined by a `PhysicalLink`: the precise edge supersedes the approximate one, so
+    /// those are skipped rather than drawn on top of it.
     pub fn create_neighbor_link_edges(
         ctx: &TopologyContext,
+        node_for_port: impl Fn(&Interface) -> Uuid,
         node_for_host: impl Fn(Uuid) -> Uuid,
         linked_host_pairs: &HashSet<(Uuid, Uuid)>,
     ) -> Vec<Edge> {
-        let mut processed_pairs: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut drawn_nodes: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut drawn_directions: HashSet<(Uuid, Uuid)> = HashSet::new();
 
-        ctx.get_interfaces_with_host_neighbor()
-            .into_iter()
+        let mut rows = ctx.get_interfaces_with_host_neighbor();
+        rows.sort_by_key(|row| (row.interface_id, row.id));
+        rows.into_iter()
             .filter_map(|row| {
                 let target_host_id = match row.neighbor {
                     Neighbor::Host(id) => id,
@@ -682,30 +690,34 @@ impl EdgeBuilder {
                 }
 
                 // Both ends must be in this topology, or the edge dangles.
-                let source_host = ctx.get_host_by_id(source_host_id)?;
+                ctx.get_host_by_id(source_host_id)?;
                 let target_host = ctx.get_host_by_id(target_host_id)?;
 
-                let pair_key = Self::host_pair_key(source_host_id, target_host_id);
-                if linked_host_pairs.contains(&pair_key) {
+                if linked_host_pairs.contains(&Self::host_pair_key(source_host_id, target_host_id))
+                    || drawn_directions.contains(&(target_host_id, source_host_id))
+                {
                     return None;
                 }
-                if !processed_pairs.insert(pair_key) {
+                let source = node_for_port(source_entry);
+                let target = node_for_host(target_host_id);
+                if !drawn_nodes.insert(Self::host_pair_key(source, target)) {
                     return None;
                 }
+                drawn_directions.insert((source_host_id, target_host_id));
 
                 let protocol = ctx.neighbor_row_protocol(row);
 
                 let endpoint_labels = [
-                    ctx.host_container_header(source_host).unwrap_or_default(),
+                    source_entry.display_name(),
                     ctx.host_container_header(target_host).unwrap_or_default(),
                 ];
-
                 Some(Edge {
                     id: Uuid::new_v4(),
-                    source: node_for_host(source_host_id),
-                    target: node_for_host(target_host_id),
+                    source,
+                    target,
                     edge_type: EdgeType::NeighborLink {
                         source_host_id,
+                        source_interface_id: source_entry.id,
                         target_host_id,
                         protocol,
                     },
@@ -728,11 +740,13 @@ impl EdgeBuilder {
     ///
     /// The device's port is the interface carrying the MAC or holding the address that does. A
     /// device with neither gets one minted by the forwarding-table pass, so until that pass runs it
-    /// has no link here. `joined_host_pairs` are pairs already linked by LLDP/CDP: that evidence is
-    /// stronger, so those are skipped.
+    /// has no link here. `joined_host_pairs` are pairs already linked port to port by LLDP/CDP, and
+    /// `joined_port_hosts` (port, device) pairs a host-level adjacency already draws on that port:
+    /// that evidence is stronger, so those are skipped.
     pub fn create_forwarding_table_edges(
         ctx: &TopologyContext,
         joined_host_pairs: &HashSet<(Uuid, Uuid)>,
+        joined_port_hosts: &HashSet<(Uuid, Uuid)>,
     ) -> Vec<Edge> {
         let mut processed_pairs: HashSet<(Uuid, Uuid)> = HashSet::new();
         let mut ports: Vec<(&Uuid, &Vec<LearnedHost>)> = ctx.learned_by_port.iter().collect();
@@ -752,7 +766,10 @@ impl EdgeBuilder {
                     continue;
                 };
                 let pair_key = Self::host_pair_key(port.base.host_id, device.host_id);
-                if joined_host_pairs.contains(&pair_key) || !processed_pairs.insert(pair_key) {
+                if joined_host_pairs.contains(&pair_key)
+                    || joined_port_hosts.contains(&(port.id, device.host_id))
+                    || !processed_pairs.insert(pair_key)
+                {
                     continue;
                 }
                 let endpoint_labels = [port.display_name(), target_port.display_name()];
