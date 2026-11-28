@@ -1,5 +1,7 @@
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
+	import { setContext } from 'svelte';
+	import { UNDER_ENTITY_ICON, elbowGeometry } from './selection-layout';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
@@ -70,6 +72,13 @@
 	});
 
 	let selectionIsHost = $derived(entityType === 'Host');
+
+	setContext(UNDER_ENTITY_ICON, true);
+
+	// The host line's height, which grows when its tags wrap under it; the elbow reaches its glyph.
+	let parentHeight = $state(0);
+	// `space-y-1.5` between the host line and the entity's block.
+	let elbow = $derived(elbowGeometry(parentHeight, 6));
 </script>
 
 {#snippet selection()}
@@ -85,11 +94,15 @@
 	     glyph to the entity's, so the two read as one path rather than as two neighbors. -->
 	<div class="space-y-1.5">
 		<HostUnconfirmedNotice host={parent} editable={editState.isEditable} />
-		<EntityDisplayWrapper context={parentContext} item={parent} displayComponent={HostDisplay} />
+		<div bind:clientHeight={parentHeight}>
+			<EntityDisplayWrapper context={parentContext} item={parent} displayComponent={HostDisplay} />
+		</div>
 		<div class="relative space-y-2 pl-6">
 			<span
 				aria-hidden="true"
-				class="pointer-events-none absolute -top-1.5 left-[9px] h-5 w-3 rounded-bl border-b border-l border-(--color-border)"
+				class="pointer-events-none absolute left-[9.5px] w-3 rounded-bl border-b border-l border-(--color-border)"
+				style:top="{elbow.top}px"
+				style:height="{elbow.height}px"
 			></span>
 			{@render selection()}
 		</div>
