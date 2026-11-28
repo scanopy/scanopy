@@ -23,6 +23,8 @@
 	import LicenseInstanceLimitBanner from './LicenseInstanceLimitBanner.svelte';
 	import NonProductionBanner from './NonProductionBanner.svelte';
 	import UpgradeAvailableBanner from './UpgradeAvailableBanner.svelte';
+	import PublicUrlUnsetBanner from './PublicUrlUnsetBanner.svelte';
+	import { publicUrlUnset } from '#lib/shared/utils/public-url.ts';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -36,6 +38,15 @@
 	let organization = $derived(organizationQuery.data);
 	// Whoever runs the organization's users runs the upgrade; nobody else can act on the banner.
 	let canUpgrade = $derived(can('Member', 'Read'));
+	// Links in emails and the OIDC callback come from the server address. Only someone who runs the
+	// server can set it, so only they see the banner.
+	let publicUrlProblem = $derived.by(() => {
+		const config = configQuery.data;
+		if (!canUpgrade || !config || !publicUrlUnset(config, window.location.origin)) return null;
+		const email = config.has_email_service;
+		const oidc = config.oidc_providers.length > 0;
+		return email || oidc ? { url: config.public_url, email, oidc } : null;
+	});
 	// The production or non-production count that is over its limit. A null
 	// limit is a plan with no cap.
 	let instanceOverrun = $derived.by(() => {
@@ -94,6 +105,9 @@
 {/if}
 {#if configQuery.data?.non_production}
 	<NonProductionBanner />
+{/if}
+{#if publicUrlProblem}
+	<PublicUrlUnsetBanner {...publicUrlProblem} />
 {/if}
 <!-- Self-hosted only: the server leaves available_upgrade unset on the cloud. -->
 {#if canUpgrade && configQuery.data?.available_upgrade}

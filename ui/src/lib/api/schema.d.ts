@@ -2569,7 +2569,8 @@ export interface paths {
         };
         /**
          * Build self-hosted server install commands
-         * @description One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the
+         * @description One bash command per install method (two for an air-gapped server: a download step and an
+         *     install step), with `SCANOPY_LICENSE_KEY` set to the
          *     `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
          *     password is generated on the host when the command runs. Nothing in the query is stored.
          */
@@ -6292,6 +6293,11 @@ export interface components {
                  */
                 public_url: string;
                 /**
+                 * @description Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,
+                 *     and links built from it point at localhost.
+                 */
+                public_url_configured: boolean;
+                /**
                  * Format: email
                  * @description Admin contact email to show users blocked by `org_limit_reached`,
                  *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -6403,9 +6409,9 @@ export interface components {
             /** @description The ready-to-paste install command for each method. */
             data?: {
                 /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
-                binary: string;
+                binary: components["schemas"]["ServerInstallCommand"];
                 /** @description Docker Compose install command. */
-                compose: string;
+                compose: components["schemas"]["ServerInstallCommand"];
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -15350,6 +15356,11 @@ export interface components {
              */
             public_url: string;
             /**
+             * @description Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,
+             *     and links built from it point at localhost.
+             */
+            public_url_configured: boolean;
+            /**
              * Format: email
              * @description Admin contact email to show users blocked by `org_limit_reached`,
              *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -15856,9 +15867,19 @@ export interface components {
         /** @description The ready-to-paste install command for each method. */
         ServerInstallArtifacts: {
             /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
-            binary: string;
+            binary: components["schemas"]["ServerInstallCommand"];
             /** @description Docker Compose install command. */
-            compose: string;
+            compose: components["schemas"]["ServerInstallCommand"];
+        };
+        /** @description One method's command. An air-gapped install has a download step to run first. */
+        ServerInstallCommand: {
+            /** @description Run on the server. */
+            install: string;
+            /**
+             * @description Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
+             *     it creates to the server.
+             */
+            prepare?: string | null;
         };
         /**
          * @description How the server is installed.
@@ -15870,8 +15891,24 @@ export interface components {
          *     sets, which also names its `SCANOPY_*` variable.
          */
         ServerInstallSettings: {
-            /** @description The address users reach the server at, used in invite and password-reset links. */
-            public_url: string;
+            /**
+             * @description The server has no internet access, so the command splits into a download step on a
+             *     machine that has it and an install step on the server.
+             */
+            air_gapped?: boolean;
+            /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
+            disable_download_gateway?: boolean;
+            /** @description Only invited users can sign up. */
+            disable_registration?: boolean;
+            /** @description No release check against GitHub. */
+            disable_update_check?: boolean;
+            /**
+             * @description The address users reach the server at. Invite links, email links and Daemon Poll install
+             *     commands are built from it.
+             */
+            public_url?: string | null;
+            /** @description Shown to users who can't create an organization because the server is at its limit. */
+            server_admin_contact_email?: string | null;
             /** @description The address emails are sent from. */
             smtp_email?: string | null;
             /**
@@ -15883,6 +15920,11 @@ export interface components {
             smtp_relay?: string | null;
             /** @description SMTP username. */
             smtp_username?: string | null;
+            /**
+             * Format: int32
+             * @description Days to keep topology snapshots. Unset uses the plan's retention window.
+             */
+            snapshot_retention_days_override?: number | null;
             /** @description The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure. */
             use_secure_session_cookies?: boolean;
         };
@@ -24489,9 +24531,12 @@ export interface operations {
     };
     get_server_install_command: {
         parameters: {
-            query: {
-                /** @description The address users reach the server at, used in invite and password-reset links. */
-                public_url: string;
+            query?: {
+                /**
+                 * @description The address users reach the server at. Invite links, email links and Daemon Poll install
+                 *     commands are built from it.
+                 */
+                public_url?: string;
                 /** @description The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure. */
                 use_secure_session_cookies?: boolean;
                 /** @description SMTP relay host. Email is off when unset. */
@@ -24502,6 +24547,21 @@ export interface operations {
                 smtp_username?: string;
                 /** @description The address emails are sent from. */
                 smtp_email?: string;
+                /** @description Only invited users can sign up. */
+                disable_registration?: boolean;
+                /** @description Shown to users who can't create an organization because the server is at its limit. */
+                server_admin_contact_email?: string;
+                /** @description Days to keep topology snapshots. Unset uses the plan's retention window. */
+                snapshot_retention_days_override?: number;
+                /** @description No release check against GitHub. */
+                disable_update_check?: boolean;
+                /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
+                disable_download_gateway?: boolean;
+                /**
+                 * @description The server has no internet access, so the command splits into a download step on a
+                 *     machine that has it and an install step on the server.
+                 */
+                air_gapped?: boolean;
             };
             header?: never;
             path?: never;

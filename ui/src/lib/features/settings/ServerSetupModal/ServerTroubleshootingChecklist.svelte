@@ -1,3 +1,9 @@
+<script lang="ts" module>
+	/** Asks the running server which edition it runs as and why its last check-in failed. */
+	export const VERIFY_COMMAND =
+		"curl -s http://localhost:60072/api/config | jq '.data | {deployment_type, license_status, license_problem}'";
+</script>
+
 <script lang="ts">
 	import ChecklistItem from '#lib/shared/components/data/ChecklistItem.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
@@ -28,11 +34,10 @@
 	 * ask the server: its public config reports the edition it runs as and the problem its last
 	 * check-in hit, which the table below explains.
 	 */
-	let { method }: { method: ServerInstallMethod } = $props();
+	// An air-gapped server never checks in and can't reach Scanopy Cloud, so that check is left out.
+	let { method, airGapped }: { method: ServerInstallMethod; airGapped: boolean } = $props();
 
 	const COMPOSE = 'docker compose -f docker-compose.commercial.yml';
-	const CONFIG_COMMAND =
-		"curl -s http://localhost:60072/api/config | jq '.data | {deployment_type, license_status, license_problem}'";
 	const REACH_COMMAND = 'curl -sI https://app.scanopy.net/api/health';
 
 	let compose = $derived(method === 'compose');
@@ -60,7 +65,7 @@
 		onToggle={() => toggle('edition')}
 	>
 		{#snippet detail()}
-			<CopyableValue value={CONFIG_COMMAND} />
+			<CopyableValue variant="inline" value={VERIFY_COMMAND} />
 			<p class="text-sm text-tertiary">
 				{compose
 					? settings_serverSetup_checkEditionCompose()
@@ -76,20 +81,22 @@
 	>
 		{#snippet detail()}
 			<p class="text-sm text-tertiary">{settings_serverSetup_checkKeyDesc()}</p>
-			<CopyableValue value={keyCommand} />
+			<CopyableValue variant="inline" value={keyCommand} />
 		{/snippet}
 	</ChecklistItem>
 
-	<ChecklistItem
-		label={settings_serverSetup_checkReachLabel()}
-		checked={!!checked['reach']}
-		onToggle={() => toggle('reach')}
-	>
-		{#snippet detail()}
-			<p class="text-sm text-tertiary">{settings_serverSetup_checkReachDesc()}</p>
-			<CopyableValue value={REACH_COMMAND} />
-		{/snippet}
-	</ChecklistItem>
+	{#if !airGapped}
+		<ChecklistItem
+			label={settings_serverSetup_checkReachLabel()}
+			checked={!!checked['reach']}
+			onToggle={() => toggle('reach')}
+		>
+			{#snippet detail()}
+				<p class="text-sm text-tertiary">{settings_serverSetup_checkReachDesc()}</p>
+				<CopyableValue variant="inline" value={REACH_COMMAND} />
+			{/snippet}
+		</ChecklistItem>
+	{/if}
 
 	<ChecklistItem
 		label={settings_serverSetup_checkLogsLabel()}
@@ -98,7 +105,7 @@
 	>
 		{#snippet detail()}
 			<p class="text-sm text-tertiary">{settings_serverSetup_checkLogsDesc()}</p>
-			<CopyableValue value={logsCommand} />
+			<CopyableValue variant="inline" value={logsCommand} />
 
 			<div class="mt-3">
 				<p class="text-sm font-medium text-secondary">{settings_serverSetup_problemsIntro()}</p>
