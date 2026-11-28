@@ -128,6 +128,24 @@ export function useMergeSubnetMutation() {
 	}));
 }
 
+/** Confirms several assumed ranges in one request. */
+export function useBulkConfirmSubnetsMutation() {
+	const queryClient = useQueryClient();
+
+	return createMutation(() => ({
+		mutationFn: async (ids: string[]) =>
+			unwrapData(await apiClient.POST('/api/v1/subnets/bulk-confirm', { body: ids })),
+		onSuccess: (confirmed: Subnet[]) => {
+			const byId = new Map(confirmed.map((s) => [s.id, s]));
+			queryClient.setQueryData<SubnetResponse[]>(
+				queryKeys.subnets.all,
+				(old) => old?.map((s) => ({ ...s, ...byId.get(s.id) })) ?? []
+			);
+			queryClient.invalidateQueries({ queryKey: queryKeys.subnets.all });
+		}
+	}));
+}
+
 export function useUpdateSubnetMutation() {
 	const queryClient = useQueryClient();
 

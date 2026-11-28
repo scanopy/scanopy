@@ -9345,6 +9345,71 @@
         ]
       }
     },
+    "/api/v1/hosts/bulk-confirm": {
+      "post": {
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "Bulk confirm unconfirmed hosts",
+        "description": "`POST /{id}/confirm` for several hosts. Every host is checked before any is confirmed, and\nthe request is refused if one is missing, outside the caller's sites, or already confirmed.",
+        "operationId": "bulk_confirm_hosts",
+        "requestBody": {
+          "description": "IDs of the unconfirmed hosts to confirm",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Hosts confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_HostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A host is already confirmed; the message names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A host was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/hosts/bulk-delete": {
       "post": {
         "tags": [
@@ -9381,6 +9446,71 @@
           },
           "409": {
             "description": "One or more hosts has an associated daemon - delete daemons first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hosts/bulk-dismiss": {
+      "post": {
+        "tags": [
+          "Hosts"
+        ],
+        "summary": "Bulk dismiss unconfirmed hosts",
+        "description": "`POST /{id}/dismiss` for several hosts. Every host is checked before any is dismissed, and\nthe request is refused if one is missing, outside the caller's sites, or already confirmed.",
+        "operationId": "bulk_dismiss_hosts",
+        "requestBody": {
+          "description": "IDs of the unconfirmed hosts to dismiss",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Hosts dismissed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_HostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A host is already confirmed; the message names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A host was not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -11729,138 +11859,6 @@
           },
           "404": {
             "description": "If entry not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "user_api_key": []
-          },
-          {
-            "session": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "Interfaces"
-        ],
-        "summary": "Set interface neighbour",
-        "description": "Records that a person set a device as the one at the other end of this interface's link. Discovery\nnever removes or changes it. Use it for a device that reports neither LLDP nor CDP, such as an\nunmanaged access point on a switch port.",
-        "operationId": "set_interface_neighbour",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "If entry ID",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetInterfaceNeighbour"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Neighbour set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_InterfaceNeighborRow"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The device is the interface's own host",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Interface, host or far interface not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "user_api_key": []
-          },
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/v1/interfaces/{id}/neighbours/{neighbour_id}": {
-      "delete": {
-        "tags": [
-          "Interfaces"
-        ],
-        "summary": "Remove interface neighbour",
-        "description": "Removes a neighbour a person set. A neighbour discovery resolved cannot be removed this way:\nthe next scan would resolve it again.",
-        "operationId": "remove_interface_neighbour",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "If entry ID",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "neighbour_id",
-            "in": "path",
-            "description": "The person-set neighbour row's ID",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Neighbour removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Interface or person-set neighbour not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -18213,6 +18211,71 @@
         ]
       }
     },
+    "/api/v1/subnets/bulk-confirm": {
+      "post": {
+        "tags": [
+          "Subnets"
+        ],
+        "summary": "Bulk confirm assumed ranges",
+        "description": "Confirms several assumed subnet ranges, as saving each one unchanged would: the subnet and its\nrange become `Manual`. Every subnet is checked before any is confirmed, and the request is\nrefused if one is missing, outside the caller's sites, already settled, or a shared range.",
+        "operationId": "bulk_confirm_subnets",
+        "requestBody": {
+          "description": "IDs of the assumed subnets to confirm",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Subnets confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_Subnet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A subnet's range is not assumed; the message names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A subnet was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/subnets/bulk-delete": {
       "post": {
         "tags": [
@@ -24381,19 +24444,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-28T04:28:24.479738Z",
+              "created_at": "2026-11-28T05:43:12.354240Z",
               "first_discovery_id": null,
-              "id": "85bb9bae-344c-44f5-bb89-a9d5aa37abbc",
+              "id": "de851068-4990-4153-b5de-84d60cae8acc",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-28T04:28:24.479738Z",
+              "last_seen_at": "2026-11-28T05:43:12.354240Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-28T04:28:24.479738Z",
-              "valid_from": "2026-11-28T04:28:24.479738Z",
+              "updated_at": "2026-11-28T05:43:12.354240Z",
+              "valid_from": "2026-11-28T05:43:12.354240Z",
               "valid_to": null
             }
           },
@@ -26259,19 +26322,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-28T04:28:24.439776Z",
+                      "created_at": "2026-11-28T05:43:12.314706Z",
                       "first_discovery_id": null,
-                      "id": "4c8d6a03-49cb-423f-abf4-eb34009c9ac3",
+                      "id": "c66c8749-9db1-4014-bda7-5c49e157be7f",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-28T04:28:24.439776Z",
+                      "last_seen_at": "2026-11-28T05:43:12.314706Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-28T04:28:24.439776Z",
-                      "valid_from": "2026-11-28T04:28:24.439776Z",
+                      "updated_at": "2026-11-28T05:43:12.314706Z",
+                      "valid_from": "2026-11-28T05:43:12.314706Z",
                       "valid_to": null
                     }
                   ],
@@ -26284,7 +26347,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Cleanuparr",
+                  "service_definition": "Zimbra",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -26644,68 +26707,6 @@
           }
         }
       },
-      "ApiResponse_InterfaceNeighborRow": {
-        "type": "object",
-        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
-        "required": [
-          "success",
-          "meta"
-        ],
-        "properties": {
-          "data": {
-            "type": "object",
-            "description": "One row of the merged read model: an interface's adjacency to one neighbour, whichever of the\ntwo resolved tables it lives in. `TopologyContext` loads a `Vec` of these per site\n(`live_or_as_of`-pinned the same way `interfaces` is) instead of reading a scalar field —\n`InterfaceNeighborRow` is what every topology file downstream of resolution actually iterates.",
-            "required": [
-              "id",
-              "interface_id",
-              "neighbor",
-              "source"
-            ],
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The resolved row's own id (from whichever of the two tables it came from) — carried so a\nrow can be told apart from another row naming the same pair (not possible today, since the\nnatural key is unique per table, but keeps the type honest about which row backs it)."
-              },
-              "interface_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The local interface this adjacency belongs to."
-              },
-              "neighbor": {
-                "$ref": "#/components/schemas/Neighbor"
-              },
-              "neighbor_seen_at": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date-time",
-                "description": "When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded\na time for it."
-              },
-              "source": {
-                "$ref": "#/components/schemas/AttributeSource",
-                "description": "How this adjacency is known: the integration whose evidence resolved it, the forwarding\ntable, or `Manual` for a link a person set."
-              }
-            }
-          },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ApiMeta",
-            "description": "API and server version metadata."
-          },
-          "success": {
-            "type": "boolean",
-            "description": "Always `true` on a successful response."
-          }
-        }
-      },
       "ApiResponse_InterfaceNeighbours": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -26735,6 +26736,13 @@
                   "$ref": "#/components/schemas/ManualNeighbourWarning"
                 },
                 "description": "What the last scan reported that a person-set adjacency on this interface doesn't agree\nwith. Computed when read; a warning never removes the row."
+              },
+              "neighbour_protocols": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NeighbourProtocol"
+                },
+                "description": "How each adjacency is known, by row: the protocol the topology labels its link with."
               },
               "neighbours": {
                 "type": "array",
@@ -27928,19 +27936,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-28T04:28:24.473856Z",
+                  "created_at": "2026-11-28T05:43:12.348504Z",
                   "first_discovery_id": null,
-                  "id": "5b53c214-fbce-43e4-a173-f43b2cecb69c",
+                  "id": "e0114898-d6d4-478d-b048-f882aa28537e",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-28T04:28:24.473856Z",
+                  "last_seen_at": "2026-11-28T05:43:12.348504Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-28T04:28:24.473856Z",
-                  "valid_from": "2026-11-28T04:28:24.473856Z",
+                  "updated_at": "2026-11-28T05:43:12.348504Z",
+                  "valid_from": "2026-11-28T05:43:12.348504Z",
                   "valid_to": null
                 }
               ],
@@ -27953,7 +27961,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Cleanuparr",
+              "service_definition": "Zimbra",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -30798,6 +30806,679 @@
           }
         }
       },
+      "ApiResponse_Vec_HostResponse": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Response type for host endpoints.\nIncludes children (ip_addresses, ports, services, interfaces).",
+              "required": [
+                "id",
+                "created_at",
+                "updated_at",
+                "last_seen_at",
+                "name",
+                "site_id",
+                "source",
+                "hidden",
+                "tags",
+                "firmware_revision",
+                "software_revision",
+                "os",
+                "ip_addresses",
+                "ports",
+                "services",
+                "interfaces"
+              ],
+              "properties": {
+                "asset_tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The asset tag the device reports: ENTITY-MIB entPhysicalAssetID. Read-only: discovery is\nthe only writer, so it always says what the device itself carries.",
+                  "readOnly": true
+                },
+                "asset_tag_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the asset tag. Read-only.",
+                  "readOnly": true
+                },
+                "chassis_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "LLDP chassis identifier, used to match the host to its neighbours."
+                },
+                "chassis_id_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the LLDP chassis identifier. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When this record was first created."
+                },
+                "credential_assignments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CredentialAssignment"
+                  },
+                  "description": "Credentials assigned to scan this host."
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Free-text notes about the host."
+                },
+                "device_type": {
+                  "$ref": "#/components/schemas/DeviceType",
+                  "description": "What this host is, as a device: the role its icon shows everywhere it appears. Computed\nby [`Host::device_type`] from its services, a fingerprint match, its OS, its name or its MAC\nvendor, as the topology computes it.\nRead-only.",
+                  "readOnly": true
+                },
+                "device_type_source": {
+                  "$ref": "#/components/schemas/HostDeviceTypeSource",
+                  "description": "Which rung of the ladder decided `device_type`, and its evidence: a service, the stored\nfingerprint match with its source, or a field the type is derived from. Read-only.",
+                  "readOnly": true
+                },
+                "dismissed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When a person dismissed this unconfirmed host. Read-only: set by the dismiss action.",
+                  "readOnly": true
+                },
+                "display_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What to call this host when `name` is empty: its hostname, sysName, chassis id or first\naddress, whichever it has. `None` when nothing identifies it.\n\nRead-only and separate from `name` rather than folded into it. `name` is what a person\ntyped and what the editor writes back, so filling it with a fallback would turn a chassis\nid into a name the next save persists. Computed from [`Host::display_name`], the same\nladder topology titles a host container with, so a host cannot be called one thing in the\nlist and another on the map.",
+                  "readOnly": true
+                },
+                "display_name_rung": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HostNameRung",
+                      "description": "Which rung of the ladder produced `display_name`. `None` exactly when `display_name` is.\n\nResolved from the same [`Host::name_ladder`] call as `display_name`, so the UI can say\nwhere a host's title came from without walking the rungs itself."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "readOnly": true
+                },
+                "firmware_revision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "ENTITY-MIB entPhysicalFirmwareRev — firmware revision of the device. Read-only, as above.",
+                  "readOnly": true
+                },
+                "firmware_revision_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the firmware revision. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "first_discovery_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The discovery run that first observed this host. Drives the \"First found by\" column.",
+                  "readOnly": true
+                },
+                "found_by_discovery_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "For an unconfirmed host, the scan that first reported it. Absent for a confirmed host, or\none no scan reported. Read-only.",
+                  "readOnly": true
+                },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Always `false`. Kept because daemons before v0.17.23 require it when they read a host\nback; a host is hidden from topology by a tag of the Visibility group.",
+                  "readOnly": true
+                },
+                "hostname": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Hostname as resolved or reported by the host."
+                },
+                "hostname_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced `hostname`: a PTR lookup, the host's own OS, a controller, mDNS, or a person.\nRead-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Server-assigned unique identifier."
+                },
+                "interfaces": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Interface"
+                  },
+                  "description": "SNMP ifTable entries"
+                },
+                "ip_addresses": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IPAddress"
+                  },
+                  "description": "IP addresses on this host."
+                },
+                "last_discovery_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The discovery run that last observed this host. Drives the \"Last found by\" column.",
+                  "readOnly": true
+                },
+                "last_seen_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
+                },
+                "management_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Link to the host's own management interface."
+                },
+                "management_url_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the management URL. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "manufacturer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "ENTITY-MIB entPhysicalMfgName — hardware manufacturer. Read-only, as above.",
+                  "readOnly": true
+                },
+                "manufacturer_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the manufacturer. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "ENTITY-MIB entPhysicalModelName — hardware model. Read-only, as above.",
+                  "readOnly": true
+                },
+                "model_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the model. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Human-facing name for the host."
+                },
+                "name_ladder": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HostNameLadderEntry",
+                    "readOnly": true
+                  },
+                  "description": "Every rung of the display-name ladder for this host, highest first, with what each holds."
+                },
+                "name_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced `name`. Read-only: it is decided by whoever supplied the name, not by the\ncaller.",
+                  "readOnly": true
+                },
+                "os": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HostOs",
+                      "description": "The host's operating system. Read-only: written by whichever source read or matched it.\nLenient, so a daemon tolerates a family added on a newer server."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "readOnly": true
+                },
+                "os_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS\nin a string the host emitted rather than reading it off the host.",
+                  "readOnly": true
+                },
+                "ports": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Port"
+                  },
+                  "description": "Open ports on this host."
+                },
+                "reported_by_host_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid",
+                    "readOnly": true
+                  },
+                  "description": "For an unconfirmed host, the hosts whose report it is known from: the switch whose\nforwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed\nhost. Read-only."
+                },
+                "serial_number": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above.",
+                  "readOnly": true
+                },
+                "serial_number_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the serial number. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Service"
+                  },
+                  "description": "Services running on this host."
+                },
+                "site_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The site this entity belongs to."
+                },
+                "software_revision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "ENTITY-MIB entPhysicalSoftwareRev — software revision of the device. Read-only, as above.",
+                  "readOnly": true
+                },
+                "software_revision_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced the software revision. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "source": {
+                  "$ref": "#/components/schemas/EntitySource",
+                  "description": "How this host came to be known — discovered, imported, or created by hand."
+                },
+                "sys_contact": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SNMP sysContact — administrative contact as configured on the device."
+                },
+                "sys_contact_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced SNMP sysContact. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "sys_descr": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SNMP sysDescr — the device's own description of itself."
+                },
+                "sys_descr_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced SNMP sysDescr. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "sys_location": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SNMP sysLocation — physical location as configured on the device."
+                },
+                "sys_location_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced SNMP sysLocation. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "sys_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SNMP sysName.0 — the administratively-assigned hostname. Read-only: discovery collects it\nfrom the device, so neither create nor update accepts it.",
+                  "readOnly": true
+                },
+                "sys_name_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced SNMP sysName. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "sys_object_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SNMP sysObjectID — the vendor's identifier for the device model."
+                },
+                "sys_object_id_source": {
+                  "$ref": "#/components/schemas/AttributeSource",
+                  "description": "What produced SNMP sysObjectID. Read-only: decided by whichever source read it.",
+                  "readOnly": true
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "description": "Tags assigned to this entity."
+                },
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When this record was last modified."
+                },
+                "virtualization_depth": {
+                  "type": "integer",
+                  "format": "int32",
+                  "description": "How many hosts sit above this one in its virtualization chain.",
+                  "readOnly": true,
+                  "minimum": 0
+                },
+                "virtualization_interface_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The interface on the virtualizing host that presents this host, for a network identity."
+                },
+                "virtualization_metadata": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HostVirtualization",
+                      "description": "How the host is virtualized, when it is a VM or container guest."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "virtualization_parent_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The host this one runs under: the host of its virtualizing service.",
+                  "readOnly": true
+                },
+                "virtualization_root_host_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The host at the top of this host's virtualization chain, itself when it is the top.\n`null` when the host neither runs under nor runs another host.",
+                  "readOnly": true
+                },
+                "virtualization_service_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The hypervisor service this VM runs on."
+                }
+              },
+              "example": {
+                "asset_tag": "IT-00412",
+                "asset_tag_source": {
+                  "Probe": "Snmp"
+                },
+                "chassis_id_source": "Unspecified",
+                "created_at": "2026-01-15T10:30:00Z",
+                "credential_assignments": [],
+                "description": "Primary web server",
+                "device_type": "Server",
+                "device_type_source": {
+                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                  "service_name": "nginx",
+                  "type": "Service"
+                },
+                "dismissed_at": null,
+                "display_name": "web-server-01",
+                "display_name_rung": "Name",
+                "firmware_revision": null,
+                "firmware_revision_source": "Unspecified",
+                "first_discovery_id": null,
+                "found_by_discovery_id": null,
+                "hidden": false,
+                "hostname": "web-server-01.local",
+                "hostname_source": "Manual",
+                "id": "550e8400-e29b-41d4-a716-446655440003",
+                "interfaces": [
+                  {
+                    "admin_status": "Up",
+                    "created_at": "2026-01-15T10:30:00Z",
+                    "display_name": "Uplink to Core Switch",
+                    "first_discovery_id": null,
+                    "host_id": "550e8400-e29b-41d4-a716-446655440003",
+                    "id": "550e8400-e29b-41d4-a716-44665544000f",
+                    "if_alias": "Uplink to Core Switch",
+                    "if_descr": "GigabitEthernet0/1",
+                    "if_index": 1,
+                    "if_name": "Gi0/1",
+                    "if_type": 6,
+                    "interface_source": {
+                      "Probe": "Snmp"
+                    },
+                    "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
+                    "ip_configured": true,
+                    "last_discovery_id": null,
+                    "last_seen_at": "2026-01-15T10:30:00Z",
+                    "lineage_id": null,
+                    "mac_address": "DE:AD:BE:EF:CA:FE",
+                    "mac_address_source": "ArpReply",
+                    "neighbor_candidates": [],
+                    "oper_status": "Up",
+                    "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                    "speed_bps": 1000000000,
+                    "updated_at": "2026-01-15T10:30:00Z",
+                    "valid_from": "2026-01-15T10:30:00Z",
+                    "valid_to": null,
+                    "vlan_membership_source": "Unspecified"
+                  }
+                ],
+                "ip_addresses": [
+                  {
+                    "created_at": "2026-01-15T10:30:00Z",
+                    "first_discovery_id": null,
+                    "host_id": "550e8400-e29b-41d4-a716-446655440003",
+                    "id": "550e8400-e29b-41d4-a716-446655440005",
+                    "ip_address": "192.168.1.100",
+                    "ip_address_source": "ArpReply",
+                    "last_discovery_id": null,
+                    "last_seen_at": "2026-01-15T10:30:00Z",
+                    "lineage_id": null,
+                    "mac_address": "DE:AD:BE:EF:CA:FE",
+                    "mac_address_source": "ArpReply",
+                    "name": "eth0",
+                    "position": 0,
+                    "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                    "subnet_id": "550e8400-e29b-41d4-a716-446655440004",
+                    "updated_at": "2026-01-15T10:30:00Z",
+                    "valid_from": "2026-01-15T10:30:00Z",
+                    "valid_to": null
+                  }
+                ],
+                "last_discovery_id": null,
+                "last_seen_at": "2026-01-15T10:30:00Z",
+                "management_url_source": "Unspecified",
+                "manufacturer_source": "Unspecified",
+                "model_source": "Unspecified",
+                "name": "web-server-01",
+                "name_ladder": [
+                  {
+                    "rung": "Name",
+                    "source": "Manual",
+                    "value": "web-server-01"
+                  },
+                  {
+                    "rung": "Hostname",
+                    "source": "Manual",
+                    "value": "web-server-01.local"
+                  },
+                  {
+                    "rung": "SysName",
+                    "source": null,
+                    "value": null
+                  },
+                  {
+                    "rung": "ChassisId",
+                    "source": null,
+                    "value": null
+                  },
+                  {
+                    "rung": "Address",
+                    "source": null,
+                    "value": "192.168.1.100"
+                  }
+                ],
+                "name_source": "Manual",
+                "os": null,
+                "os_source": "Unspecified",
+                "ports": [
+                  {
+                    "created_at": "2026-01-15T10:30:00Z",
+                    "first_discovery_id": null,
+                    "host_id": "550e8400-e29b-41d4-a716-446655440003",
+                    "id": "550e8400-e29b-41d4-a716-446655440006",
+                    "last_discovery_id": null,
+                    "last_seen_at": "2026-01-15T10:30:00Z",
+                    "lineage_id": null,
+                    "number": 80,
+                    "port_source": "PortScan",
+                    "protocol": "Tcp",
+                    "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                    "type": "Http",
+                    "updated_at": "2026-01-15T10:30:00Z",
+                    "valid_from": "2026-01-15T10:30:00Z",
+                    "valid_to": null
+                  }
+                ],
+                "reported_by_host_ids": [],
+                "serial_number_source": "Unspecified",
+                "services": [
+                  {
+                    "bindings": [
+                      {
+                        "created_at": "2026-11-28T05:43:12.311200Z",
+                        "first_discovery_id": null,
+                        "id": "adea523d-4e41-4d8e-8a88-da385013201d",
+                        "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
+                        "last_discovery_id": null,
+                        "last_seen_at": "2026-11-28T05:43:12.311200Z",
+                        "lineage_id": null,
+                        "port_id": "550e8400-e29b-41d4-a716-446655440006",
+                        "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                        "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                        "type": "Port",
+                        "updated_at": "2026-11-28T05:43:12.311200Z",
+                        "valid_from": "2026-11-28T05:43:12.311200Z",
+                        "valid_to": null
+                      }
+                    ],
+                    "created_at": "2026-01-15T10:30:00Z",
+                    "first_discovery_id": null,
+                    "host_id": "550e8400-e29b-41d4-a716-446655440003",
+                    "id": "550e8400-e29b-41d4-a716-446655440007",
+                    "last_discovery_id": null,
+                    "last_seen_at": "2026-01-15T10:30:00Z",
+                    "lineage_id": null,
+                    "name": "nginx",
+                    "position": 0,
+                    "service_definition": "Zimbra",
+                    "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                    "source": {
+                      "type": "Manual"
+                    },
+                    "tags": [],
+                    "updated_at": "2026-01-15T10:30:00Z",
+                    "valid_from": "2026-01-15T10:30:00Z",
+                    "valid_to": null,
+                    "virtualization_metadata": null,
+                    "virtualization_service_id": null
+                  }
+                ],
+                "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                "software_revision": null,
+                "software_revision_source": "Unspecified",
+                "source": {
+                  "type": "Manual"
+                },
+                "sys_contact_source": "Unspecified",
+                "sys_descr_source": "Unspecified",
+                "sys_location_source": "Unspecified",
+                "sys_name_source": "Unspecified",
+                "sys_object_id_source": "Unspecified",
+                "tags": [],
+                "updated_at": "2026-01-15T10:30:00Z",
+                "virtualization_depth": 0,
+                "virtualization_interface_id": null,
+                "virtualization_metadata": null,
+                "virtualization_parent_host_id": null,
+                "virtualization_root_host_id": null,
+                "virtualization_service_id": null
+              }
+            },
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_Vec_Invite": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -30842,6 +31523,143 @@
                   }
                 }
               ]
+            },
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_Vec_Subnet": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SubnetBase"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "properties": {
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When this record was first created.",
+                      "readOnly": true
+                    },
+                    "first_discovery_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "description": "The discovery that first observed this entity.",
+                      "readOnly": true
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Server-assigned unique identifier.",
+                      "readOnly": true
+                    },
+                    "last_discovery_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "description": "The most recent discovery that observed this entity.",
+                      "readOnly": true
+                    },
+                    "last_seen_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When a discovery last observed this entity.",
+                      "readOnly": true
+                    },
+                    "lineage_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "description": "Stable identifier shared by every revision of the same entity across its history.",
+                      "readOnly": true
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When this record was last modified.",
+                      "readOnly": true
+                    },
+                    "valid_from": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Start of the interval this revision was current for (SCD2 history).",
+                      "readOnly": true
+                    },
+                    "valid_to": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "End of the interval this revision was current for. `null` while it is the live revision.",
+                      "readOnly": true
+                    }
+                  }
+                }
+              ],
+              "example": {
+                "cidr": "192.168.1.0/24",
+                "cidr_source": "DaemonSelfReport",
+                "created_at": "2026-01-15T10:30:00Z",
+                "description": "Local area network",
+                "first_discovery_id": null,
+                "id": "550e8400-e29b-41d4-a716-446655440004",
+                "last_discovery_id": null,
+                "last_seen_at": "2026-01-15T10:30:00Z",
+                "lineage_id": null,
+                "name": "LAN",
+                "name_source": "Unspecified",
+                "site_id": "550e8400-e29b-41d4-a716-446655440002",
+                "source": {
+                  "type": "Manual"
+                },
+                "subnet_type": "Lan",
+                "subnet_type_source": "Unspecified",
+                "tags": [],
+                "updated_at": "2026-01-15T10:30:00Z",
+                "valid_from": "2026-01-15T10:30:00Z",
+                "valid_to": null,
+                "virtualization_service_id": null,
+                "vlan_ids": []
+              }
             },
             "description": "The result payload. Omitted on failure."
           },
@@ -31886,19 +32704,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-28T04:28:24.440509Z",
+          "created_at": "2026-11-28T05:43:12.315445Z",
           "first_discovery_id": null,
-          "id": "7d002cbf-75c6-403f-b2f7-fda4a1a4a661",
+          "id": "720542b1-0830-45fe-96e6-b4a02dfd2974",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-28T04:28:24.440509Z",
+          "last_seen_at": "2026-11-28T05:43:12.315445Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-28T04:28:24.440509Z",
-          "valid_from": "2026-11-28T04:28:24.440509Z",
+          "updated_at": "2026-11-28T05:43:12.315445Z",
+          "valid_from": "2026-11-28T05:43:12.315445Z",
           "valid_to": null
         }
       },
@@ -32984,7 +33802,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Cleanuparr",
+              "service_definition": "Zimbra",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -41904,19 +42722,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-28T04:28:24.438894Z",
+                  "created_at": "2026-11-28T05:43:12.313677Z",
                   "first_discovery_id": null,
-                  "id": "e0b8db38-325d-48e9-92a2-fb79efcc2f6b",
+                  "id": "3fcd2f5a-23ec-4ea5-85b6-17cde27483c5",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-28T04:28:24.438894Z",
+                  "last_seen_at": "2026-11-28T05:43:12.313677Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-28T04:28:24.438894Z",
-                  "valid_from": "2026-11-28T04:28:24.438894Z",
+                  "updated_at": "2026-11-28T05:43:12.313677Z",
+                  "valid_from": "2026-11-28T05:43:12.313677Z",
                   "valid_to": null
                 }
               ],
@@ -41929,7 +42747,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Cleanuparr",
+              "service_definition": "Zimbra",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -42698,7 +43516,6 @@
           "Identity",
           "Services",
           "Dependencies",
-          "HostDetail",
           "OtherInterfaces",
           "PortBindings",
           "ElementSummary",
@@ -43494,12 +44311,40 @@
             },
             "description": "What the last scan reported that a person-set adjacency on this interface doesn't agree\nwith. Computed when read; a warning never removes the row."
           },
+          "neighbour_protocols": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NeighbourProtocol"
+            },
+            "description": "How each adjacency is known, by row: the protocol the topology labels its link with."
+          },
           "neighbours": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/InterfaceNeighborRow"
             },
             "description": "Adjacencies resolved for this interface."
+          }
+        }
+      },
+      "InterfaceNeighboursInput": {
+        "type": "object",
+        "description": "The devices a person set at the other end of one of the host's interfaces. The list is the\ninterface's complete set of person-set neighbours: a row missing from it is removed. Neighbours\ndiscovery resolved are left as they are.",
+        "required": [
+          "interface_id"
+        ],
+        "properties": {
+          "interface_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One of the host's interfaces, stored or created by this request."
+          },
+          "neighbours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualNeighbourInput"
+            },
+            "description": "The devices a person set at the other end of this interface's link."
           }
         }
       },
@@ -44594,6 +45439,28 @@
           }
         }
       },
+      "ManualNeighbourInput": {
+        "type": "object",
+        "description": "One device a person set at the other end of an interface's link.",
+        "required": [
+          "host_id"
+        ],
+        "properties": {
+          "host_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The device at the other end of the link, on the host's site."
+          },
+          "interface_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device's interface the link ends on, when known. Absent means the device is known but\nnot which of its ports."
+          }
+        }
+      },
       "ManualNeighbourWarning": {
         "type": "object",
         "description": "One thing the last scan reported against a person-set adjacency.",
@@ -44961,6 +45828,24 @@
           }
         ],
         "description": "One resolved adjacency, tagged by which of the two tables it came from — the same shape\n`Neighbor` gave a single interface before GH #701, now one per row rather than at most one per\ninterface."
+      },
+      "NeighbourProtocol": {
+        "type": "object",
+        "description": "How one adjacency row is known.",
+        "required": [
+          "neighbour_id",
+          "protocol"
+        ],
+        "properties": {
+          "neighbour_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The adjacency row."
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/DiscoveryProtocol"
+          }
+        }
       },
       "NetworkIdentityVirtualization": {
         "type": "object",
@@ -46550,19 +47435,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-28T04:28:24.418091Z",
+                        "created_at": "2026-11-28T05:43:12.287999Z",
                         "first_discovery_id": null,
-                        "id": "994ba1e4-6c5d-4559-a45e-24bc41f12572",
+                        "id": "f8372427-4b62-49b9-a24b-672f042be17c",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-28T04:28:24.418091Z",
+                        "last_seen_at": "2026-11-28T05:43:12.287999Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-28T04:28:24.418091Z",
-                        "valid_from": "2026-11-28T04:28:24.418091Z",
+                        "updated_at": "2026-11-28T05:43:12.287999Z",
+                        "valid_from": "2026-11-28T05:43:12.287999Z",
                         "valid_to": null
                       }
                     ],
@@ -46575,7 +47460,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Cleanuparr",
+                    "service_definition": "Zimbra",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -46822,19 +47707,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-28T04:28:24.472881Z",
+                    "created_at": "2026-11-28T05:43:12.347564Z",
                     "first_discovery_id": null,
-                    "id": "17c324f9-6dbe-4b5a-bbc8-0338dc96cf29",
+                    "id": "64eaa50e-e634-441c-9321-483969c2df5a",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-28T04:28:24.472881Z",
+                    "last_seen_at": "2026-11-28T05:43:12.347564Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-28T04:28:24.472881Z",
-                    "valid_from": "2026-11-28T04:28:24.472881Z",
+                    "updated_at": "2026-11-28T05:43:12.347564Z",
+                    "valid_from": "2026-11-28T05:43:12.347564Z",
                     "valid_to": null
                   }
                 ],
@@ -46847,7 +47732,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Cleanuparr",
+                "service_definition": "Zimbra",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -49801,19 +50686,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-28T04:28:24.440228Z",
+              "created_at": "2026-11-28T05:43:12.315165Z",
               "first_discovery_id": null,
-              "id": "e97bfa26-fc06-41e4-b4c9-f0260318145e",
+              "id": "b2811cda-be8e-4684-ac36-378043b05e8a",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-28T04:28:24.440228Z",
+              "last_seen_at": "2026-11-28T05:43:12.315165Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-28T04:28:24.440228Z",
-              "valid_from": "2026-11-28T04:28:24.440228Z",
+              "updated_at": "2026-11-28T05:43:12.315165Z",
+              "valid_from": "2026-11-28T05:43:12.315165Z",
               "valid_to": null
             }
           ],
@@ -49826,7 +50711,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Cleanuparr",
+          "service_definition": "Zimbra",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50087,28 +50972,6 @@
           }
         ],
         "title": "ServiceVirtualization"
-      },
-      "SetInterfaceNeighbour": {
-        "type": "object",
-        "description": "The device a person sets at the other end of a port's link.",
-        "required": [
-          "host_id"
-        ],
-        "properties": {
-          "host_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The device at the other end of the link."
-          },
-          "interface_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The device's interface the link ends on, when known. Absent means the device is known but\nnot which of its ports."
-          }
-        }
       },
       "SetTagsRequest": {
         "type": "object",
@@ -53233,7 +54096,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "caf1dfff-a4e4-4b03-9902-4f12cf4a884b",
+                  "id": "7b24ad00-cd0c-4536-a09a-8953caea6658",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -53243,23 +54106,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "5183a4cf-d0ac-4ffe-9ef5-9184d2a0c547",
+                  "id": "537602ea-e338-47e9-b7a3-d59e80e4facc",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "ce399ab1-851c-4ee1-8fc9-c7d3551c243b",
+                  "id": "b712736b-bc89-4390-af96-3dc24b772ea2",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "6b9643d7-2dc2-4732-a101-109670c3ed32",
+                  "id": "1906be35-1822-4a4b-a4b6-19375e848b78",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "5183a4cf-d0ac-4ffe-9ef5-9184d2a0c547",
+                  "id": "537602ea-e338-47e9-b7a3-d59e80e4facc",
                   "rule": "ByHost"
                 }
               ]
@@ -53289,19 +54152,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8e5b303d-f502-4452-9aa0-d6ae0f3f5078",
+                "id": "8c1d5ef6-f5b0-41b3-b0cf-fea08b77cb4f",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "4907ae62-65ae-4f8a-bafa-5fe8f0910557",
+                "id": "f0061a72-c8fc-448c-a01d-cd8c8ed5c3e9",
                 "rule": "ByVLAN"
               },
               {
-                "id": "49004f6f-3b75-4e54-9226-fab0c40901be",
+                "id": "215a7d29-91f9-4464-8523-fd771ef773cc",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "9e5e88e5-e247-4695-9461-a82834774613",
+                "id": "6703150f-dbdc-4aec-87a7-07d4aaa5e349",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -53322,7 +54185,7 @@
                 }
               },
               {
-                "id": "af27a834-9c18-4d18-8c48-16adae05f563",
+                "id": "4dfda233-35b5-49c8-a0a4-ac87ddd3af20",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -53331,19 +54194,19 @@
                 }
               },
               {
-                "id": "f13ebcec-9616-4164-9f94-8d4ee85cfca2",
+                "id": "25388374-b602-45fe-b5fd-049a02b57d7d",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "f15af244-1308-47d9-bafc-23fe997cf6f8",
+                "id": "92b20baf-8609-4ab2-a5fc-e8ac0945e6d7",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "29bf9fa8-1dd2-43ee-a377-ae8bd6c91c1a",
+                "id": "3a2b931e-e4c6-4e13-87b2-045cf58b8afe",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "d00cffc4-00ce-47e3-95d5-02a6345de94e",
+                "id": "4db31b4c-ccbf-4c97-b264-cf0a0e226726",
                 "rule": "ByStack"
               }
             ]
@@ -53892,6 +54755,16 @@
             "type": "string",
             "format": "uuid",
             "description": "Server-assigned unique identifier."
+          },
+          "interface_neighbours": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InterfaceNeighboursInput"
+            },
+            "description": "The devices a person set at the other end of the host's interfaces, per interface.\nAn interface listed here has its person-set neighbours replaced by its list. An interface\nleft out, or None, keeps what is stored."
           },
           "interfaces": {
             "type": [

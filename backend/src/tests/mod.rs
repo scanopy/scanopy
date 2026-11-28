@@ -50,6 +50,7 @@ pub mod access_writes;
 pub mod api_key_all_sites;
 pub mod api_key_site_access;
 pub mod billing_emails_zero_amount;
+pub mod bulk_settle;
 pub mod cloud_setup;
 pub mod cross_tenant_probe;
 pub mod daemon_check_in_updates;

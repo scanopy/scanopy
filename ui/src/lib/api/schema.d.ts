@@ -1958,6 +1958,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosts/bulk-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk confirm unconfirmed hosts
+         * @description `POST /{id}/confirm` for several hosts. Every host is checked before any is confirmed, and
+         *     the request is refused if one is missing, outside the caller's sites, or already confirmed.
+         */
+        post: operations["bulk_confirm_hosts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hosts/bulk-delete": {
         parameters: {
             query?: never;
@@ -1973,6 +1994,27 @@ export interface paths {
          *     an array of host IDs to delete. Fails if any host has an associated daemon.
          */
         post: operations["bulk_delete_hosts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/bulk-dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk dismiss unconfirmed hosts
+         * @description `POST /{id}/dismiss` for several hosts. Every host is checked before any is dismissed, and
+         *     the request is refused if one is missing, outside the caller's sites, or already confirmed.
+         */
+        post: operations["bulk_dismiss_hosts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2335,35 +2377,8 @@ export interface paths {
          */
         get: operations["get_interface_neighbours"];
         put?: never;
-        /**
-         * Set interface neighbour
-         * @description Records that a person set a device as the one at the other end of this interface's link. Discovery
-         *     never removes or changes it. Use it for a device that reports neither LLDP nor CDP, such as an
-         *     unmanaged access point on a switch port.
-         */
-        post: operations["set_interface_neighbour"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interfaces/{id}/neighbours/{neighbour_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
         post?: never;
-        /**
-         * Remove interface neighbour
-         * @description Removes a neighbour a person set. A neighbour discovery resolved cannot be removed this way:
-         *     the next scan would resolve it again.
-         */
-        delete: operations["remove_interface_neighbour"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3435,6 +3450,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/bulk-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk confirm assumed ranges
+         * @description Confirms several assumed subnet ranges, as saving each one unchanged would: the subnet and its
+         *     range become `Manual`. Every subnet is checked before any is confirmed, and the request is
+         *     refused if one is missing, outside the caller's sites, already settled, or a shared range.
+         */
+        post: operations["bulk_confirm_subnets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/bulk-delete": {
         parameters: {
             query?: never;
@@ -4405,19 +4442,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-28T04:28:24.479738Z",
+             *       "created_at": "2026-11-28T05:43:12.354240Z",
              *       "first_discovery_id": null,
-             *       "id": "85bb9bae-344c-44f5-bb89-a9d5aa37abbc",
+             *       "id": "de851068-4990-4153-b5de-84d60cae8acc",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-28T04:28:24.479738Z",
+             *       "last_seen_at": "2026-11-28T05:43:12.354240Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-28T04:28:24.479738Z",
-             *       "valid_from": "2026-11-28T04:28:24.479738Z",
+             *       "updated_at": "2026-11-28T05:43:12.354240Z",
+             *       "valid_from": "2026-11-28T05:43:12.354240Z",
              *       "valid_to": null
              *     }
              */
@@ -5333,19 +5370,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-28T04:28:24.439776Z",
+             *               "created_at": "2026-11-28T05:43:12.314706Z",
              *               "first_discovery_id": null,
-             *               "id": "4c8d6a03-49cb-423f-abf4-eb34009c9ac3",
+             *               "id": "c66c8749-9db1-4014-bda7-5c49e157be7f",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-28T04:28:24.439776Z",
+             *               "last_seen_at": "2026-11-28T05:43:12.314706Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-28T04:28:24.439776Z",
-             *               "valid_from": "2026-11-28T04:28:24.439776Z",
+             *               "updated_at": "2026-11-28T05:43:12.314706Z",
+             *               "valid_from": "2026-11-28T05:43:12.314706Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5358,7 +5395,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Cleanuparr",
+             *           "service_definition": "Zimbra",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -5807,53 +5844,6 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
-        ApiResponse_InterfaceNeighborRow: {
-            /**
-             * @description One row of the merged read model: an interface's adjacency to one neighbour, whichever of the
-             *     two resolved tables it lives in. `TopologyContext` loads a `Vec` of these per site
-             *     (`live_or_as_of`-pinned the same way `interfaces` is) instead of reading a scalar field —
-             *     `InterfaceNeighborRow` is what every topology file downstream of resolution actually iterates.
-             */
-            data?: {
-                /**
-                 * Format: uuid
-                 * @description The resolved row's own id (from whichever of the two tables it came from) — carried so a
-                 *     row can be told apart from another row naming the same pair (not possible today, since the
-                 *     natural key is unique per table, but keeps the type honest about which row backs it).
-                 */
-                id: string;
-                /**
-                 * Format: uuid
-                 * @description The local interface this adjacency belongs to.
-                 */
-                interface_id: string;
-                neighbor: components["schemas"]["Neighbor"];
-                /**
-                 * Format: date-time
-                 * @description When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded
-                 *     a time for it.
-                 */
-                neighbor_seen_at?: string | null;
-                /**
-                 * @description How this adjacency is known: the integration whose evidence resolved it, the forwarding
-                 *     table, or `Manual` for a link a person set.
-                 */
-                source: components["schemas"]["AttributeSource"];
-            };
-            /**
-             * @description Not sent on a successful response. Failure messages arrive in an
-             *     `ApiErrorResponse`.
-             */
-            error?: string | null;
-            /** @description API and server version metadata. */
-            meta: components["schemas"]["ApiMeta"];
-            /** @description Always `true` on a successful response. */
-            success: boolean;
-        };
-        /**
-         * @description Envelope for a successful response. Failures are sent with a non-2xx status
-         *     and an `ApiErrorResponse` body instead.
-         */
         ApiResponse_InterfaceNeighbours: {
             /**
              * @description One interface's resolved adjacencies plus the raw LLDP/CDP evidence behind them, for the
@@ -5868,6 +5858,8 @@ export interface components {
                  *     with. Computed when read; a warning never removes the row.
                  */
                 manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
+                /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+                neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
                 /** @description Adjacencies resolved for this interface. */
                 neighbours: components["schemas"]["InterfaceNeighborRow"][];
             };
@@ -6472,19 +6464,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-28T04:28:24.473856Z",
+             *           "created_at": "2026-11-28T05:43:12.348504Z",
              *           "first_discovery_id": null,
-             *           "id": "5b53c214-fbce-43e4-a173-f43b2cecb69c",
+             *           "id": "e0114898-d6d4-478d-b048-f882aa28537e",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-28T04:28:24.473856Z",
+             *           "last_seen_at": "2026-11-28T05:43:12.348504Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-28T04:28:24.473856Z",
-             *           "valid_from": "2026-11-28T04:28:24.473856Z",
+             *           "updated_at": "2026-11-28T05:43:12.348504Z",
+             *           "valid_from": "2026-11-28T05:43:12.348504Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6497,7 +6489,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Cleanuparr",
+             *       "service_definition": "Zimbra",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7939,6 +7931,230 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Vec_HostResponse: {
+            /** @description The result payload. Omitted on failure. */
+            data?: {
+                /**
+                 * @description The asset tag the device reports: ENTITY-MIB entPhysicalAssetID. Read-only: discovery is
+                 *     the only writer, so it always says what the device itself carries.
+                 */
+                readonly asset_tag?: string | null;
+                /** @description What produced the asset tag. Read-only. */
+                readonly asset_tag_source?: components["schemas"]["AttributeSource"];
+                /** @description LLDP chassis identifier, used to match the host to its neighbours. */
+                chassis_id?: string | null;
+                /** @description What produced the LLDP chassis identifier. Read-only: decided by whichever source read it. */
+                readonly chassis_id_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: date-time
+                 * @description When this record was first created.
+                 */
+                created_at: string;
+                /** @description Credentials assigned to scan this host. */
+                credential_assignments?: components["schemas"]["CredentialAssignment"][];
+                /** @description Free-text notes about the host. */
+                description?: string | null;
+                /**
+                 * @description What this host is, as a device: the role its icon shows everywhere it appears. Computed
+                 *     by [`Host::device_type`] from its services, a fingerprint match, its OS, its name or its MAC
+                 *     vendor, as the topology computes it.
+                 *     Read-only.
+                 */
+                readonly device_type?: components["schemas"]["DeviceType"];
+                /**
+                 * @description Which rung of the ladder decided `device_type`, and its evidence: a service, the stored
+                 *     fingerprint match with its source, or a field the type is derived from. Read-only.
+                 */
+                readonly device_type_source?: components["schemas"]["HostDeviceTypeSource"];
+                /**
+                 * Format: date-time
+                 * @description When a person dismissed this unconfirmed host. Read-only: set by the dismiss action.
+                 */
+                readonly dismissed_at?: string | null;
+                /**
+                 * @description What to call this host when `name` is empty: its hostname, sysName, chassis id or first
+                 *     address, whichever it has. `None` when nothing identifies it.
+                 *
+                 *     Read-only and separate from `name` rather than folded into it. `name` is what a person
+                 *     typed and what the editor writes back, so filling it with a fallback would turn a chassis
+                 *     id into a name the next save persists. Computed from [`Host::display_name`], the same
+                 *     ladder topology titles a host container with, so a host cannot be called one thing in the
+                 *     list and another on the map.
+                 */
+                readonly display_name?: string | null;
+                readonly display_name_rung?: components["schemas"]["HostNameRung"] | null;
+                /** @description ENTITY-MIB entPhysicalFirmwareRev — firmware revision of the device. Read-only, as above. */
+                readonly firmware_revision: string | null;
+                /** @description What produced the firmware revision. Read-only: decided by whichever source read it. */
+                readonly firmware_revision_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description The discovery run that first observed this host. Drives the "First found by" column.
+                 */
+                readonly first_discovery_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description For an unconfirmed host, the scan that first reported it. Absent for a confirmed host, or
+                 *     one no scan reported. Read-only.
+                 */
+                readonly found_by_discovery_id?: string | null;
+                /**
+                 * @description Always `false`. Kept because daemons before v0.17.23 require it when they read a host
+                 *     back; a host is hidden from topology by a tag of the Visibility group.
+                 */
+                readonly hidden: boolean;
+                /** @description Hostname as resolved or reported by the host. */
+                hostname?: string | null;
+                /**
+                 * @description What produced `hostname`: a PTR lookup, the host's own OS, a controller, mDNS, or a person.
+                 *     Read-only: decided by whichever source read it.
+                 */
+                readonly hostname_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description Server-assigned unique identifier.
+                 */
+                id: string;
+                /** @description SNMP ifTable entries */
+                interfaces: components["schemas"]["Interface"][];
+                /** @description IP addresses on this host. */
+                ip_addresses: components["schemas"]["IPAddress"][];
+                /**
+                 * Format: uuid
+                 * @description The discovery run that last observed this host. Drives the "Last found by" column.
+                 */
+                readonly last_discovery_id?: string | null;
+                /**
+                 * Format: date-time
+                 * @description Last time discovery observed this host. User-facing (drives the "Last
+                 *     seen" column and the stale badge), which is why it is carried here while
+                 *     the version-history columns are not.
+                 */
+                last_seen_at: string;
+                /** @description Link to the host's own management interface. */
+                management_url?: string | null;
+                /** @description What produced the management URL. Read-only: decided by whichever source read it. */
+                readonly management_url_source?: components["schemas"]["AttributeSource"];
+                /** @description ENTITY-MIB entPhysicalMfgName — hardware manufacturer. Read-only, as above. */
+                readonly manufacturer?: string | null;
+                /** @description What produced the manufacturer. Read-only: decided by whichever source read it. */
+                readonly manufacturer_source?: components["schemas"]["AttributeSource"];
+                /** @description ENTITY-MIB entPhysicalModelName — hardware model. Read-only, as above. */
+                readonly model?: string | null;
+                /** @description What produced the model. Read-only: decided by whichever source read it. */
+                readonly model_source?: components["schemas"]["AttributeSource"];
+                /** @description Human-facing name for the host. */
+                name: string;
+                /** @description Every rung of the display-name ladder for this host, highest first, with what each holds. */
+                name_ladder?: components["schemas"]["HostNameLadderEntry"][];
+                /**
+                 * @description What produced `name`. Read-only: it is decided by whoever supplied the name, not by the
+                 *     caller.
+                 */
+                readonly name_source?: components["schemas"]["AttributeSource"];
+                readonly os: components["schemas"]["HostOs"] | null;
+                /**
+                 * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
+                 *     in a string the host emitted rather than reading it off the host.
+                 */
+                readonly os_source?: components["schemas"]["AttributeSource"];
+                /** @description Open ports on this host. */
+                ports: components["schemas"]["Port"][];
+                /**
+                 * @description For an unconfirmed host, the hosts whose report it is known from: the switch whose
+                 *     forwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed
+                 *     host. Read-only.
+                 */
+                reported_by_host_ids?: string[];
+                /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
+                readonly serial_number?: string | null;
+                /** @description What produced the serial number. Read-only: decided by whichever source read it. */
+                readonly serial_number_source?: components["schemas"]["AttributeSource"];
+                /** @description Services running on this host. */
+                services: components["schemas"]["Service"][];
+                /**
+                 * Format: uuid
+                 * @description The site this entity belongs to.
+                 */
+                site_id: string;
+                /** @description ENTITY-MIB entPhysicalSoftwareRev — software revision of the device. Read-only, as above. */
+                readonly software_revision: string | null;
+                /** @description What produced the software revision. Read-only: decided by whichever source read it. */
+                readonly software_revision_source?: components["schemas"]["AttributeSource"];
+                /** @description How this host came to be known — discovered, imported, or created by hand. */
+                source: components["schemas"]["EntitySource"];
+                /** @description SNMP sysContact — administrative contact as configured on the device. */
+                sys_contact?: string | null;
+                /** @description What produced SNMP sysContact. Read-only: decided by whichever source read it. */
+                readonly sys_contact_source?: components["schemas"]["AttributeSource"];
+                /** @description SNMP sysDescr — the device's own description of itself. */
+                sys_descr?: string | null;
+                /** @description What produced SNMP sysDescr. Read-only: decided by whichever source read it. */
+                readonly sys_descr_source?: components["schemas"]["AttributeSource"];
+                /** @description SNMP sysLocation — physical location as configured on the device. */
+                sys_location?: string | null;
+                /** @description What produced SNMP sysLocation. Read-only: decided by whichever source read it. */
+                readonly sys_location_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * @description SNMP sysName.0 — the administratively-assigned hostname. Read-only: discovery collects it
+                 *     from the device, so neither create nor update accepts it.
+                 */
+                readonly sys_name?: string | null;
+                /** @description What produced SNMP sysName. Read-only: decided by whichever source read it. */
+                readonly sys_name_source?: components["schemas"]["AttributeSource"];
+                /** @description SNMP sysObjectID — the vendor's identifier for the device model. */
+                sys_object_id?: string | null;
+                /** @description What produced SNMP sysObjectID. Read-only: decided by whichever source read it. */
+                readonly sys_object_id_source?: components["schemas"]["AttributeSource"];
+                /** @description Tags assigned to this entity. */
+                tags: string[];
+                /**
+                 * Format: date-time
+                 * @description When this record was last modified.
+                 */
+                updated_at: string;
+                /**
+                 * Format: int32
+                 * @description How many hosts sit above this one in its virtualization chain.
+                 */
+                readonly virtualization_depth?: number;
+                /**
+                 * Format: uuid
+                 * @description The interface on the virtualizing host that presents this host, for a network identity.
+                 */
+                virtualization_interface_id?: string | null;
+                virtualization_metadata?: components["schemas"]["HostVirtualization"] | null;
+                /**
+                 * Format: uuid
+                 * @description The host this one runs under: the host of its virtualizing service.
+                 */
+                readonly virtualization_parent_host_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description The host at the top of this host's virtualization chain, itself when it is the top.
+                 *     `null` when the host neither runs under nor runs another host.
+                 */
+                readonly virtualization_root_host_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description The hypervisor service this VM runs on.
+                 */
+                virtualization_service_id?: string | null;
+            }[];
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Vec_Invite: {
             /** @description The result payload. Omitted on failure. */
             data?: (components["schemas"]["InviteBase"] & {
@@ -7957,6 +8173,69 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 readonly updated_at: string;
+            })[];
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_Vec_Subnet: {
+            /** @description The result payload. Omitted on failure. */
+            data?: (components["schemas"]["SubnetBase"] & {
+                /**
+                 * Format: date-time
+                 * @description When this record was first created.
+                 */
+                readonly created_at: string;
+                /**
+                 * Format: uuid
+                 * @description The discovery that first observed this entity.
+                 */
+                readonly first_discovery_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description Server-assigned unique identifier.
+                 */
+                readonly id: string;
+                /**
+                 * Format: uuid
+                 * @description The most recent discovery that observed this entity.
+                 */
+                readonly last_discovery_id?: string | null;
+                /**
+                 * Format: date-time
+                 * @description When a discovery last observed this entity.
+                 */
+                readonly last_seen_at?: string;
+                /**
+                 * Format: uuid
+                 * @description Stable identifier shared by every revision of the same entity across its history.
+                 */
+                readonly lineage_id?: string | null;
+                /**
+                 * Format: date-time
+                 * @description When this record was last modified.
+                 */
+                readonly updated_at: string;
+                /**
+                 * Format: date-time
+                 * @description Start of the interval this revision was current for (SCD2 history).
+                 */
+                readonly valid_from?: string;
+                /**
+                 * Format: date-time
+                 * @description End of the interval this revision was current for. `null` while it is the live revision.
+                 */
+                readonly valid_to?: string | null;
             })[];
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -8237,19 +8516,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-28T04:28:24.440509Z",
+         *       "created_at": "2026-11-28T05:43:12.315445Z",
          *       "first_discovery_id": null,
-         *       "id": "7d002cbf-75c6-403f-b2f7-fda4a1a4a661",
+         *       "id": "720542b1-0830-45fe-96e6-b4a02dfd2974",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-28T04:28:24.440509Z",
+         *       "last_seen_at": "2026-11-28T05:43:12.315445Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-28T04:28:24.440509Z",
-         *       "valid_from": "2026-11-28T04:28:24.440509Z",
+         *       "updated_at": "2026-11-28T05:43:12.315445Z",
+         *       "valid_from": "2026-11-28T05:43:12.315445Z",
          *       "valid_to": null
          *     }
          */
@@ -8696,7 +8975,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Cleanuparr",
+         *           "service_definition": "Zimbra",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12116,19 +12395,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-28T04:28:24.438894Z",
+         *               "created_at": "2026-11-28T05:43:12.313677Z",
          *               "first_discovery_id": null,
-         *               "id": "e0b8db38-325d-48e9-92a2-fb79efcc2f6b",
+         *               "id": "3fcd2f5a-23ec-4ea5-85b6-17cde27483c5",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-28T04:28:24.438894Z",
+         *               "last_seen_at": "2026-11-28T05:43:12.313677Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-28T04:28:24.438894Z",
-         *               "valid_from": "2026-11-28T04:28:24.438894Z",
+         *               "updated_at": "2026-11-28T05:43:12.313677Z",
+         *               "valid_from": "2026-11-28T05:43:12.313677Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12141,7 +12420,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Cleanuparr",
+         *           "service_definition": "Zimbra",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -12700,7 +12979,7 @@ export interface components {
          * @description A section that can appear in the inspector panel
          * @enum {string}
          */
-        InspectorSection: "Identity" | "Services" | "Dependencies" | "HostDetail" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
+        InspectorSection: "Identity" | "Services" | "Dependencies" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
         /**
          * @description Everything the UI needs to install (or reconfigure) a daemon, one field per install method so
          *     each is a first-class peer with its own content — no method is a special case bolted onto a
@@ -13181,8 +13460,24 @@ export interface components {
              *     with. Computed when read; a warning never removes the row.
              */
             manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
+            /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+            neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
             /** @description Adjacencies resolved for this interface. */
             neighbours: components["schemas"]["InterfaceNeighborRow"][];
+        };
+        /**
+         * @description The devices a person set at the other end of one of the host's interfaces. The list is the
+         *     interface's complete set of person-set neighbours: a row missing from it is removed. Neighbours
+         *     discovery resolved are left as they are.
+         */
+        InterfaceNeighboursInput: {
+            /**
+             * Format: uuid
+             * @description One of the host's interfaces, stored or created by this request.
+             */
+            interface_id: string;
+            /** @description The devices a person set at the other end of this interface's link. */
+            neighbours?: components["schemas"]["ManualNeighbourInput"][];
         };
         Invite: components["schemas"]["InviteBase"] & {
             /**
@@ -13641,6 +13936,20 @@ export interface components {
             kept: number;
             snmp_version: components["schemas"]["SnmpVersion"] | null;
         };
+        /** @description One device a person set at the other end of an interface's link. */
+        ManualNeighbourInput: {
+            /**
+             * Format: uuid
+             * @description The device at the other end of the link, on the host's site.
+             */
+            host_id: string;
+            /**
+             * Format: uuid
+             * @description The device's interface the link ends on, when known. Absent means the device is known but
+             *     not which of its ports.
+             */
+            interface_id?: string | null;
+        };
         /** @description One thing the last scan reported against a person-set adjacency. */
         ManualNeighbourWarning: {
             /**
@@ -13810,6 +14119,15 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "Host";
+        };
+        /** @description How one adjacency row is known. */
+        NeighbourProtocol: {
+            /**
+             * Format: uuid
+             * @description The adjacency row.
+             */
+            neighbour_id: string;
+            protocol: components["schemas"]["DiscoveryProtocol"];
         };
         /**
          * @description An address and MAC that a host presents from an interface of its own beyond its configured
@@ -15975,19 +16293,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-28T04:28:24.440228Z",
+         *           "created_at": "2026-11-28T05:43:12.315165Z",
          *           "first_discovery_id": null,
-         *           "id": "e97bfa26-fc06-41e4-b4c9-f0260318145e",
+         *           "id": "b2811cda-be8e-4684-ac36-378043b05e8a",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-28T04:28:24.440228Z",
+         *           "last_seen_at": "2026-11-28T05:43:12.315165Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-28T04:28:24.440228Z",
-         *           "valid_from": "2026-11-28T04:28:24.440228Z",
+         *           "updated_at": "2026-11-28T05:43:12.315165Z",
+         *           "valid_from": "2026-11-28T05:43:12.315165Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -16000,7 +16318,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Cleanuparr",
+         *       "service_definition": "Zimbra",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -16144,20 +16462,6 @@ export interface components {
             details: components["schemas"]["PodmanVirtualization"];
             /** @enum {string} */
             type: "Podman";
-        };
-        /** @description The device a person sets at the other end of a port's link. */
-        SetInterfaceNeighbour: {
-            /**
-             * Format: uuid
-             * @description The device at the other end of the link.
-             */
-            host_id: string;
-            /**
-             * Format: uuid
-             * @description The device's interface the link ends on, when known. Absent means the device is known but
-             *     not which of its ports.
-             */
-            interface_id?: string | null;
         };
         /** @description Request body for setting all tags on an entity */
         SetTagsRequest: {
@@ -17558,7 +17862,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "caf1dfff-a4e4-4b03-9902-4f12cf4a884b",
+             *           "id": "7b24ad00-cd0c-4536-a09a-8953caea6658",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -17568,23 +17872,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "5183a4cf-d0ac-4ffe-9ef5-9184d2a0c547",
+             *           "id": "537602ea-e338-47e9-b7a3-d59e80e4facc",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "ce399ab1-851c-4ee1-8fc9-c7d3551c243b",
+             *           "id": "b712736b-bc89-4390-af96-3dc24b772ea2",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "6b9643d7-2dc2-4732-a101-109670c3ed32",
+             *           "id": "1906be35-1822-4a4b-a4b6-19375e848b78",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "5183a4cf-d0ac-4ffe-9ef5-9184d2a0c547",
+             *           "id": "537602ea-e338-47e9-b7a3-d59e80e4facc",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -17598,19 +17902,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "8e5b303d-f502-4452-9aa0-d6ae0f3f5078",
+             *         "id": "8c1d5ef6-f5b0-41b3-b0cf-fea08b77cb4f",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "4907ae62-65ae-4f8a-bafa-5fe8f0910557",
+             *         "id": "f0061a72-c8fc-448c-a01d-cd8c8ed5c3e9",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "49004f6f-3b75-4e54-9226-fab0c40901be",
+             *         "id": "215a7d29-91f9-4464-8523-fd771ef773cc",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "9e5e88e5-e247-4695-9461-a82834774613",
+             *         "id": "6703150f-dbdc-4aec-87a7-07d4aaa5e349",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -17631,7 +17935,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "af27a834-9c18-4d18-8c48-16adae05f563",
+             *         "id": "4dfda233-35b5-49c8-a0a4-ac87ddd3af20",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -17640,19 +17944,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f13ebcec-9616-4164-9f94-8d4ee85cfca2",
+             *         "id": "25388374-b602-45fe-b5fd-049a02b57d7d",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "f15af244-1308-47d9-bafc-23fe997cf6f8",
+             *         "id": "92b20baf-8609-4ab2-a5fc-e8ac0945e6d7",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "29bf9fa8-1dd2-43ee-a377-ae8bd6c91c1a",
+             *         "id": "3a2b931e-e4c6-4e13-87b2-045cf58b8afe",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "d00cffc4-00ce-47e3-95d5-02a6345de94e",
+             *         "id": "4db31b4c-ccbf-4c97-b264-cf0a0e226726",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -17911,6 +18215,12 @@ export interface components {
              * @description Server-assigned unique identifier.
              */
             id: string;
+            /**
+             * @description The devices a person set at the other end of the host's interfaces, per interface.
+             *     An interface listed here has its person-set neighbours replaced by its list. An interface
+             *     left out, or None, keeps what is stored.
+             */
+            interface_neighbours?: components["schemas"]["InterfaceNeighboursInput"][] | null;
             /**
              * @description Interfaces to sync with this host.
              *     If Some, server will create/update/delete to match this list.
@@ -22974,6 +23284,49 @@ export interface operations {
             };
         };
     };
+    bulk_confirm_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description IDs of the unconfirmed hosts to confirm */
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Hosts confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_HostResponse"];
+                };
+            };
+            /** @description A host is already confirmed; the message names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A host was not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     bulk_delete_hosts: {
         parameters: {
             query?: never;
@@ -22999,6 +23352,49 @@ export interface operations {
             };
             /** @description One or more hosts has an associated daemon - delete daemons first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    bulk_dismiss_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description IDs of the unconfirmed hosts to dismiss */
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Hosts dismissed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_HostResponse"];
+                };
+            };
+            /** @description A host is already confirmed; the message names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A host was not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23994,85 +24390,6 @@ export interface operations {
                 };
             };
             /** @description If entry not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    set_interface_neighbour: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description If entry ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetInterfaceNeighbour"];
-            };
-        };
-        responses: {
-            /** @description Neighbour set */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_InterfaceNeighborRow"];
-                };
-            };
-            /** @description The device is the interface's own host */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Interface, host or far interface not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    remove_interface_neighbour: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description If entry ID */
-                id: string;
-                /** @description The person-set neighbour row's ID */
-                neighbour_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Neighbour removed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse"];
-                };
-            };
-            /** @description Interface or person-set neighbour not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27093,6 +27410,49 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    bulk_confirm_subnets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description IDs of the assumed subnets to confirm */
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Subnets confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_Subnet"];
+                };
+            };
+            /** @description A subnet's range is not assumed; the message names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet was not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -627,11 +627,13 @@ impl HostService {
         id: Uuid,
         authentication: AuthenticatedEntity,
     ) -> Result<HostResponse> {
-        self.settle_unconfirmed(id, authentication, |host| {
-            host.base.source = EntitySource::Manual;
-            host.dismissed_at = None;
-        })
-        .await
+        let host = self.unconfirmed_host(id).await?;
+        let [response] = self
+            .confirm_hosts(vec![host], authentication)
+            .await?
+            .try_into()
+            .map_err(|_| anyhow!("Host '{}' not found", id))?;
+        Ok(response)
     }
 
     /// A person sets an unconfirmed host aside. The row stays, so the next scan sees its MAC or
@@ -642,32 +644,91 @@ impl HostService {
         id: Uuid,
         authentication: AuthenticatedEntity,
     ) -> Result<HostResponse> {
-        self.settle_unconfirmed(id, authentication, |host| {
-            host.dismissed_at = Some(crate::server::shared::clock::now());
+        let host = self.unconfirmed_host(id).await?;
+        let [response] = self
+            .dismiss_hosts(vec![host], authentication)
+            .await?
+            .try_into()
+            .map_err(|_| anyhow!("Host '{}' not found", id))?;
+        Ok(response)
+    }
+
+    /// `confirm_host` for several hosts the caller has already checked access to. Nothing is
+    /// written unless every host is unconfirmed.
+    pub async fn confirm_hosts(
+        &self,
+        hosts: Vec<Host>,
+        authentication: AuthenticatedEntity,
+    ) -> Result<Vec<HostResponse>> {
+        self.settle_unconfirmed(hosts, authentication, |host| {
+            host.base.source = EntitySource::Manual;
+            host.dismissed_at = None;
         })
         .await
     }
 
-    async fn settle_unconfirmed(
+    /// `dismiss_host` for several hosts the caller has already checked access to. Nothing is
+    /// written unless every host is unconfirmed.
+    pub async fn dismiss_hosts(
         &self,
-        id: Uuid,
+        hosts: Vec<Host>,
         authentication: AuthenticatedEntity,
-        settle: impl FnOnce(&mut Host),
-    ) -> Result<HostResponse> {
-        let mut host = self
-            .get_by_id(&id)
-            .await?
-            .ok_or_else(|| anyhow!("Host '{}' not found", id))?;
-        if !host.base.source.confirmation().is_unconfirmed() {
-            return Err(ValidationError::new("This host is already confirmed.").into());
-        }
-        settle(&mut host);
-        host.updated_at = crate::server::shared::clock::now();
-        self.update(&mut host, authentication, UpdateReason::EntityRequested)
-            .await?;
-        self.get_host_response(&id)
+    ) -> Result<Vec<HostResponse>> {
+        let now = crate::server::shared::clock::now();
+        self.settle_unconfirmed(hosts, authentication, |host| {
+            host.dismissed_at = Some(now);
+        })
+        .await
+    }
+
+    async fn unconfirmed_host(&self, id: Uuid) -> Result<Host> {
+        self.get_by_id(&id)
             .await?
             .ok_or_else(|| anyhow!("Host '{}' not found", id))
+    }
+
+    async fn settle_unconfirmed(
+        &self,
+        hosts: Vec<Host>,
+        authentication: AuthenticatedEntity,
+        settle: impl Fn(&mut Host),
+    ) -> Result<Vec<HostResponse>> {
+        let several = hosts.len() > 1;
+        for host in &hosts {
+            if !host.base.source.confirmation().is_unconfirmed() {
+                let message = if several {
+                    // An unconfirmed host is rarely named by an address, so the ladder without
+                    // them names it as the list does.
+                    let name = host
+                        .display_name(std::iter::empty())
+                        .unwrap_or_else(|| host.id.to_string());
+                    format!("\"{name}\" is already confirmed. Leave it out of the selection.")
+                } else {
+                    "This host is already confirmed.".to_string()
+                };
+                return Err(ValidationError::new(&message).into());
+            }
+        }
+        let ids: Vec<Uuid> = hosts.iter().map(|h| h.id).collect();
+        for mut host in hosts {
+            settle(&mut host);
+            host.updated_at = crate::server::shared::clock::now();
+            self.update(
+                &mut host,
+                authentication.clone(),
+                UpdateReason::EntityRequested,
+            )
+            .await?;
+        }
+        let mut responses = Vec::with_capacity(ids.len());
+        for id in &ids {
+            responses.push(
+                self.get_host_response(id)
+                    .await?
+                    .ok_or_else(|| anyhow!("Host '{}' not found", id))?,
+            );
+        }
+        Ok(responses)
     }
 }
 
