@@ -38,6 +38,7 @@
 		hosts_interfaces_connectedDeviceHelp,
 		hosts_interfaces_discoveredNeighborCannotRemove,
 		hosts_interfaces_selectDevice,
+		hosts_interfaces_warningAlsoDiscovered,
 		hosts_interfaces_warningNotInForwardingTable,
 		hosts_interfaces_warningPortDown
 	} from '#lib/paraglide/messages.js';
@@ -110,6 +111,8 @@
 				return hosts_interfaces_warningPortDown({ port, device: deviceName });
 			case 'NotInForwardingTable':
 				return hosts_interfaces_warningNotInForwardingTable({ port, device: deviceName });
+			case 'AlsoDiscovered':
+				return hosts_interfaces_warningAlsoDiscovered({ port, device: deviceName });
 		}
 	}
 

@@ -562,7 +562,8 @@ mod connected_devices {
         const AP_MAC: &str = "00:1a:2b:86:3a:01";
         let site = site().await;
         // The access point carries its MAC on an interface of its own.
-        site.services
+        let ap_port = site
+            .services
             .interface_service
             .create(
                 Interface::new(InterfaceBase {
@@ -623,6 +624,23 @@ mod connected_devices {
             .await
             .unwrap();
 
+        // Discovery also found the access point on the port that learned it.
+        site.services
+            .interface_neighbor_service
+            .reconcile_interface_neighbors(
+                site.site_id,
+                learned.id,
+                &[DesiredNeighbor {
+                    neighbor: Neighbor::Interface(ap_port.id),
+                    seen_at: None,
+                    source: AttributeSource::ForwardingTable,
+                }],
+                crate::server::shared::clock::now(),
+                None,
+            )
+            .await
+            .unwrap();
+
         let run: HashSet<Uuid> = [down.id, elsewhere.id, learned.id].into();
         let warnings = site
             .services
@@ -638,6 +656,9 @@ mod connected_devices {
                 DiscoveryWarning::ConnectedDeviceNotLearned(d) => {
                     (d.if_descr.clone(), "not learned")
                 }
+                DiscoveryWarning::ConnectedDeviceDiscovered(d) => {
+                    (d.if_descr.clone(), "discovered")
+                }
                 other => panic!("unexpected {other:?}"),
             })
             .collect();
@@ -646,13 +667,15 @@ mod connected_devices {
             seen,
             vec![
                 ("Port 10".to_string(), "not learned"),
+                ("Port 12".to_string(), "discovered"),
                 // An empty table is one the scan didn't read, so the down port says only that.
                 ("Port 9".to_string(), "down"),
             ]
         );
         for w in &warnings {
             let (DiscoveryWarning::ConnectedDevicePortDown(d)
-            | DiscoveryWarning::ConnectedDeviceNotLearned(d)) = w
+            | DiscoveryWarning::ConnectedDeviceNotLearned(d)
+            | DiscoveryWarning::ConnectedDeviceDiscovered(d)) = w
             else {
                 unreachable!()
             };

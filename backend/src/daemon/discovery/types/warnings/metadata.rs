@@ -150,7 +150,8 @@ impl DiscoveryWarningCode {
             | Self::LldpPortNotFound
             | Self::LldpPortAmbiguous
             | Self::ConnectedDevicePortDown
-            | Self::ConnectedDeviceNotLearned => &["count"],
+            | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered => &["count"],
 
             Self::ProvisionalSubnetInferred | Self::UnconfirmedHostInferred => &["count"],
 
@@ -265,6 +266,8 @@ impl DiscoveryWarningCode {
             // lost that the configuration did not choose.
             | Self::EqualReachIntegrationsMerged
             // Nothing failed: the scan found something more it could read with a credential.
+            // Discovery agrees with a device a person set: nothing is wrong with the map.
+            | Self::ConnectedDeviceDiscovered
             | Self::IntegrationWithoutCredential
             | Self::Unknown => Severity::Informational,
             // Links are missing that the device did advertise, which is data loss for this scan
@@ -331,6 +334,7 @@ impl DiscoveryWarningCode {
             // A device a person set, which they update or remove in the port's Connected Devices.
             | Self::ConnectedDevicePortDown
             | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             // Duplicate host records are a Scanopy-side data problem, and merging them is a
             // shipped action.
             | Self::LldpNeighbourAmbiguous
@@ -436,9 +440,11 @@ impl DiscoveryWarningCode {
             | Self::SnmpWalkFailed
             | Self::ClaimedCountUnderRead
             | Self::ClaimedCapabilityEmpty
-            // A device a person set that the switch's scan no longer sees on its port.
+            // A device a person set that the switch's scan no longer sees on its port, or that
+            // discovery now reports there too.
             | Self::ConnectedDevicePortDown
             | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             | Self::SnmpCollectedNothing => IssueCategory::Devices,
 
             Self::GuestOutsideScan
@@ -595,6 +601,7 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::LldpPortAmbiguous => "Advertised port not unique",
             Self::ConnectedDevicePortDown => "Connected device on a port that is down",
             Self::ConnectedDeviceNotLearned => "Connected device not seen on its port",
+            Self::ConnectedDeviceDiscovered => "Connected device now discovered",
             Self::ProvisionalSubnetInferred => "Address range assumed, please confirm",
             Self::UnconfirmedHostInferred => "Host known only from another device, please confirm",
             Self::NeighbourResolutionIncomplete => "Link resolution did not finish",
@@ -811,6 +818,9 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::ConnectedDeviceNotLearned => {
                 "{count} device(s) set as connected to a switch port weren't in the port's forwarding table at this scan. If a device moved to another port, update or remove it in the port's Connected Devices. A device that was idle can drop out of the table and reappear on a later scan."
             }
+            Self::ConnectedDeviceDiscovered => {
+                "{count} device(s) set as connected to a switch port are now reported on that port by discovery too, which draws the link on its own. Remove the entry you set in the port's Connected Devices."
+            }
             Self::ProvisionalSubnetInferred => {
                 "{count} subnet(s) on this site have a range Scanopy assumed rather than read, because devices reported addresses in them that nothing scanned holds. Nothing advertises a netmask, so the range around an address is a convention — confirm or correct it on the subnet. No daemon has an interface on these ranges, and they are reported on every scan until confirmed."
             }
@@ -940,6 +950,7 @@ impl DiscoveryWarningCode {
             | Self::LldpPortNotFound
             | Self::ConnectedDevicePortDown
             | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             | Self::MalformedNeighboursGhostRows
             | Self::MalformedNeighboursIncompleteRecords
             | Self::MalformedNeighboursUnexpectedType
@@ -1044,6 +1055,7 @@ impl DiscoveryWarningCode {
             | Self::LldpPortNotFound
             | Self::ConnectedDevicePortDown
             | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             | Self::NeighbourResolutionIncomplete
             | Self::OutdatedDaemonFormat
             | Self::DaemonInDesktopVm

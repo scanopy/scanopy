@@ -62,6 +62,7 @@ impl HostService {
                 Neighbor::Interface(id) => mac_of_interface.get(&id).cloned().into_iter().collect(),
                 Neighbor::Host(host_id) => macs_of_host.get(&host_id).cloned().unwrap_or_default(),
             },
+            |row| far_hosts.get(&row.id).copied(),
         );
         Ok(())
     }
@@ -73,21 +74,22 @@ impl HostService {
         site_id: Uuid,
         run_interface_ids: &HashSet<Uuid>,
     ) -> Result<Vec<DiscoveryWarning>> {
+        // Every row of each port this run read, kept for the ports that have one a person set: the
+        // discovered rows are what the person's entry is checked against.
         let mut manual_by_port: HashMap<Uuid, Vec<InterfaceNeighborRow>> = HashMap::new();
         for row in self
             .interface_neighbor_service
             .resolved_for_site(site_id, None)
             .await?
         {
-            if row.source == AttributeSource::Manual
-                && run_interface_ids.contains(&row.interface_id)
-            {
+            if run_interface_ids.contains(&row.interface_id) {
                 manual_by_port
                     .entry(row.interface_id)
                     .or_default()
                     .push(row);
             }
         }
+        manual_by_port.retain(|_, rows| rows.iter().any(|r| r.source == AttributeSource::Manual));
         if manual_by_port.is_empty() {
             return Ok(Vec::new());
         }
@@ -121,6 +123,9 @@ impl HostService {
                     }
                     ManualNeighbourWarningType::NotInForwardingTable => {
                         DiscoveryWarning::ConnectedDeviceNotLearned(detail)
+                    }
+                    ManualNeighbourWarningType::AlsoDiscovered => {
+                        DiscoveryWarning::ConnectedDeviceDiscovered(detail)
                     }
                 });
             }

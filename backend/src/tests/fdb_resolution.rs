@@ -578,6 +578,50 @@ async fn an_address_only_device_gets_a_port_where_the_switch_learned_it() {
     assert_eq!(lab.recorded_ports(nas.id).await.len(), 1);
 }
 
+/// GH #863: a device a person set on the switch port, without picking its port, keeps that row as
+/// set once the pass records a port for it. The upgrade to the new port is for a host-level row the
+/// forwarding table wrote; a person's row is protected from replacement, so the pass used to add a
+/// second, discovered row beside it and the port listed the device twice.
+#[tokio::test]
+async fn a_device_a_person_set_keeps_its_row_when_the_pass_records_its_port() {
+    let lab = Lab::new().await;
+    let switch = lab.host("switch").await;
+    let access_point = lab.host("access-point").await;
+    lab.address_with_mac(access_point.id, "00:1a:2b:86:3a:01")
+        .await;
+    let anchor = lab
+        .fdb_port(switch.id, 8, "Gi0/8", "00:1a:2b:86:3a:01")
+        .await;
+    lab.interface_neighbor_service
+        .set_manual_neighbor(
+            lab.site_id,
+            anchor.id,
+            Neighbor::Host(access_point.id),
+            crate::server::shared::clock::now(),
+        )
+        .await
+        .unwrap();
+
+    lab.resolve().await.unwrap();
+
+    assert_eq!(lab.recorded_ports(access_point.id).await.len(), 1);
+    let rows: Vec<_> = lab
+        .interface_neighbor_service
+        .resolved_for_interface(&anchor.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.neighbor, row.source))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![(
+            Neighbor::Host(access_point.id),
+            crate::server::shared::attribution::AttributeSource::Manual
+        )]
+    );
+}
+
 /// A device whose own walk listed its ports, none of which carries the MAC a switch learned
 /// behind it (a virtual MAC, a NIC the walk missed), gets a port for that MAC too, so the link
 /// still ends on a port.
