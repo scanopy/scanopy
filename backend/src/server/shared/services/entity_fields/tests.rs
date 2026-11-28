@@ -121,6 +121,7 @@ fn check_field(root: &str, field: &EntityField) {
             Hop::Parent {
                 entity: target,
                 key,
+                ..
             } => {
                 if !embedded {
                     let schema = props(&on).remove(key);

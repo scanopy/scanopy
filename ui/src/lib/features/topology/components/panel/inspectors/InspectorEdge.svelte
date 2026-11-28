@@ -3,7 +3,16 @@
 	import type { Edge } from '@xyflow/svelte';
 	import type { components } from '#lib/api/schema';
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
-	import { activeView, aggregatedEdgeOriginals } from '#lib/features/topology/queries.ts';
+	import {
+		activeView,
+		aggregatedEdgeOriginals,
+		topologyReadOnly
+	} from '#lib/features/topology/queries.ts';
+	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
+	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
+	import { edgeTypes } from '#lib/shared/stores/metadata.ts';
+	import { provideInspectorEditState } from './shared/inspector-scope';
 	import InspectorEdgeDependency from './edges/InspectorEdgeDependency.svelte';
 	import InspectorEdgeIPAddress from './edges/InspectorEdgeIPAddress.svelte';
 	import InspectorEdgeHypervisor from './edges/InspectorEdgeHypervisor.svelte';
@@ -46,7 +55,7 @@
 		HubAndSpoke: dependency,
 		SameHost: {
 			component: InspectorEdgeIPAddress,
-			props: (edge, data, view) => ({ edge, hostId: data.host_id, view })
+			props: (edge, data) => ({ edge, hostId: data.host_id })
 		},
 		Hypervisor: {
 			component: InspectorEdgeHypervisor,
@@ -62,7 +71,7 @@
 		},
 		SameContainer: {
 			component: InspectorEdgeSameContainer,
-			props: (_edge, data) => ({ serviceId: data.service_id })
+			props: (edge, data) => ({ edge, serviceId: data.service_id })
 		},
 		PhysicalLink: {
 			component: InspectorEdgePhysicalLink,
@@ -116,6 +125,27 @@
 		edgeData?.isAggregated ? $aggregatedEdgeOriginals.get(edge.id) : undefined
 	);
 	let inspector = $derived(edgeData ? inspectorFor(edge, edgeData, view) : null);
+
+	const topo = useTopology();
+	const topoStore = topo.fromContext ? topo.store : null;
+	let topology = $derived(
+		topoStore
+			? $topoStore
+			: (topo.query?.data?.find((t) => t.id === $selectedTopologyId) as
+					RenderableTopology | undefined)
+	);
+	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
+
+	// The edge's own entity, if it is one (a dependency edge is its dependency), is the only thing
+	// its inspector lets you edit. An aggregated edge stands for several, so it is none of them.
+	let selection = $derived.by(() => {
+		if (!edgeData || edgeData.isAggregated) return null;
+		const own = edgeTypes.getMetadata(edgeData.edge_type)?.entity;
+		const id = own ? (edgeData as unknown as Record<string, unknown>)[own.key] : null;
+		return own && typeof id === 'string' ? { entityType: own.entity, id } : null;
+	});
+	let editState = $derived({ ...getTopologyEditState(topology, false, isReadonly), selection });
+	provideInspectorEditState(() => editState);
 </script>
 
 <div class="w-full space-y-4">

@@ -240,7 +240,7 @@ const IP_ADDRESS: &[F] = &[
         .merged(merge!(IPAddress, merge_mac_address)),
     F::new("name", "Name", G::Identity).searchable(),
     F::new("host_id", "Host", G::Relationships)
-        .entity(&[Hop::parent(R::HOST_ID)])
+        .entity(&[Hop::owner(&R::IP_ADDRESS_HOST)])
         .summary(),
     F::new("subnet_id", "Subnet", G::Network)
         .entity(&[Hop::parent(R::SUBNET_ID)])
@@ -267,7 +267,7 @@ const IP_ADDRESS: &[F] = &[
 const INTERFACE: &[F] = &[
     F::new("display_name", "Interface", G::Identity).summary(),
     F::new("host_id", "Host", G::Relationships)
-        .entity(&[Hop::parent(R::HOST_ID)])
+        .entity(&[Hop::owner(&R::INTERFACE_HOST)])
         .summary(),
     F::new("mac_address", "MAC Address", G::Network)
         .source("mac_address_source")
@@ -333,7 +333,7 @@ const SERVICE: &[F] = &[
         .summary()
         .searchable(),
     F::new("host", "Host", G::Relationships)
-        .entity(&[Hop::parent(R::HOST_ID)])
+        .entity(&[Hop::owner(&R::SERVICE_HOST)])
         .summary()
         .searchable(),
     F::new("port_bindings", "Port Bindings", G::Network)
@@ -397,14 +397,14 @@ const PORT: &[F] = &[
         .summary(),
     F::new("protocol", "Protocol", G::Network).summary(),
     F::new("port_type", "Port Type", G::Identity).field("type"),
-    F::new("host_id", "Host", G::Relationships).entity(&[Hop::parent(R::HOST_ID)]),
+    F::new("host_id", "Host", G::Relationships).entity(&[Hop::owner(&R::PORT_HOST)]),
     SITE,
     F::internal("port_source").merged(merge!(Port, merge_port_source)),
 ];
 
 const BINDING: &[F] = &[
     F::new("binding_type", "Binding Type", G::Identity).field("type"),
-    F::new("service_id", "Service", G::Relationships).entity(&[Hop::parent(R::SERVICE_ID)]),
+    F::new("service_id", "Service", G::Relationships).entity(&[Hop::owner(&R::BINDING_SERVICE)]),
     F::new("ip_address_id", "IP Address", G::Network).entity(&[Hop::parent(R::IP_ADDRESS_ID)]),
     F::new("port_id", "Port", G::Network).entity(&[Hop::parent(R::PORT_ID)]),
     SITE,
@@ -946,7 +946,7 @@ impl E {
                 match *hop {
                     Hop::Embedded { key } => embedded.push(key),
                     Hop::Children { .. } => break,
-                    Hop::Parent { entity, key } => {
+                    Hop::Parent { entity, key, .. } => {
                         let reference = EntityReference {
                             target: entity,
                             embedded,

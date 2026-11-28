@@ -8,7 +8,7 @@
 
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::storage::{
-    relation::{Reference, Relation},
+    relation::{Ownership, Reference, Relation, Target},
     traits::Entity,
 };
 use crate::server::shared::types::{
@@ -114,6 +114,9 @@ pub enum Hop {
         entity: EntityDiscriminants,
         /// Field on the current object holding the parent's id or ids.
         key: &'static str,
+        /// The parent owns this entity and the inspector draws it as the entity's owner: the chip
+        /// above it, with no field row of its own. At most one per entity; built by [`Hop::owner`].
+        owner: bool,
     },
     /// Every entity of type `entity` whose `key` holds the current object's id.
     #[schema(title = "Children")]
@@ -136,6 +139,25 @@ impl Hop {
         Hop::Parent {
             entity: reference.to,
             key: reference.key,
+            owner: false,
+        }
+    }
+
+    /// The entity that owns the current object, through one of its owner relations: the host an
+    /// address sits on. Of an entity's cascade owners (an address goes with its host and with its
+    /// subnet), this names the one it is drawn under.
+    pub const fn owner<T: 'static>(relation: &Relation<T>) -> Self {
+        assert!(
+            matches!(relation.ownership, Ownership::Owner),
+            "Hop::owner needs an Ownership::Owner relation"
+        );
+        let Target::Entity(entity) = relation.target else {
+            panic!("Hop::owner needs a relation to one entity type");
+        };
+        Hop::Parent {
+            entity,
+            key: relation.column,
+            owner: true,
         }
     }
 

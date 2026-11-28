@@ -5,8 +5,6 @@
 	import {
 		common_link,
 		common_protocol,
-		common_source,
-		common_target,
 		topology_neighborLinkPortsUnknown
 	} from '#lib/paraglide/messages.js';
 	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
@@ -14,14 +12,13 @@
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
-	import HostRefChip from '../shared/HostRefChip.svelte';
-	import BranchLines from '../shared/BranchLines.svelte';
-	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
-	import type { Host } from '#lib/features/hosts/types/base.ts';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import FieldRows from '../shared/FieldRows.svelte';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
+	import { inspectorEditState } from '../shared/inspector-scope';
 	import type { Edge } from '@xyflow/svelte';
 
+	/* eslint-disable @typescript-eslint/no-unused-vars -- component contract props */
 	let {
 		edge,
 		sourceHostId,
@@ -39,6 +36,7 @@
 		/** What the edge stands for, in place of the protocol's own description. */
 		description?: string;
 	} = $props();
+	/* eslint-enable @typescript-eslint/no-unused-vars */
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
@@ -49,11 +47,8 @@
 					RenderableTopology | undefined)
 	);
 
-	let sourceHost = $derived(topology?.hosts.find((h) => h.id === sourceHostId));
-	let resolvedTargetHostId = $derived(
-		targetHostId ?? topology?.interfaces.find((i) => i.id === targetInterfaceId)?.host_id
-	);
-	let targetHost = $derived(topology?.hosts.find((h) => h.id === resolvedTargetHostId));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	let edgeType = $derived((edge?.data as TopologyEdge | undefined)?.edge_type ?? 'NeighborLink');
 	// A forwarding-table link says what that evidence is; an LLDP/CDP one that the ports are unknown.
@@ -64,27 +59,6 @@
 				: topology_neighborLinkPortsUnknown())
 	);
 </script>
-
-<!-- One end of the link, drawn as a selected host is, then its other links. -->
-{#snippet end(id: string, title: string, host: Host)}
-	<!-- One end: the host on the heading line, as on a physical link (the link is the selection, so
-	     the host is a reference), its fields, then its other links branching from it. -->
-	<InspectorSection {id} {title} description={null}>
-		{#snippet inline()}
-			<HostRefChip {host} />
-		{/snippet}
-		{#if topology}
-			<div class="space-y-2">
-				<EntityDetailRows subject={{ entityType: 'Host', entity: host }} {topology} />
-				{#if edge}
-					<BranchLines>
-						<HostLinkTrace {edge} hostId={host.id} {topology} sectionId={`${id}:links`} />
-					</BranchLines>
-				{/if}
-			</div>
-		{/if}
-	</InspectorSection>
-{/snippet}
 
 <div class="space-y-4">
 	{#if protocol}
@@ -103,10 +77,17 @@
 		</InspectorSection>
 	{/if}
 
-	{#if sourceHost}
-		{@render end('edge:NeighborLink:source', common_source(), sourceHost)}
-	{/if}
-	{#if targetHost}
-		{@render end('edge:NeighborLink:target', common_target(), targetHost)}
+	{#if edge && topology}
+		<!-- Each end as a selected device is drawn, read-only, then its other links. -->
+		<EdgeEnds {edge} {topology} {editState}>
+			{#snippet end(e)}
+				<HostLinkTrace
+					{edge}
+					hostId={(e.owner ?? e).entity.id}
+					{topology}
+					sectionId={`edge:end:${e.side}:links`}
+				/>
+			{/snippet}
+		</EdgeEnds>
 	{/if}
 </div>

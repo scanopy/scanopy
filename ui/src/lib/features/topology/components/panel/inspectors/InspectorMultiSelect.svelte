@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ownerOf } from '#lib/features/topology/resolvers.ts';
+	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import { isApplicationTag, tagIcon, tagTooltip } from '#lib/features/tags/groups.ts';
 	import { get } from 'svelte/store';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -268,7 +270,7 @@
 				}
 			}
 			// Check for inherited app tag from host
-			const host = topology!.hosts.find((h) => h.id === service.host_id);
+			const host = ownerOf('Service', service, topology!)?.entity as Host | undefined;
 			if (host) {
 				for (const tagId of host.tags) {
 					if (appTagSet.has(tagId)) {

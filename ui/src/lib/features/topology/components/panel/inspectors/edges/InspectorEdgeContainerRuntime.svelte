@@ -3,9 +3,9 @@
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import { SubnetDisplay } from '#lib/shared/components/forms/selection/display/SubnetDisplay.svelte';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import type { RenderableTopology, TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import { containerHostsOfEdge } from '#lib/features/topology/resolvers.ts';
@@ -25,7 +25,6 @@
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let topology = $derived(
 		topoStore
 			? $topoStore
@@ -34,7 +33,8 @@
 	);
 
 	// Unified edit state
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
 	function row(
 		type: EntityDiscriminants,
@@ -43,10 +43,6 @@
 	) {
 		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
 	}
-
-	let containerizingService = $derived(
-		topology ? topology.services.find((s) => s.id == serviceId) : null
-	);
 
 	// The edge names the containers it stands for — the ones on the bridge subnet(s) it
 	// reaches, already narrowed for the current grouping. Resolving them here from the edge's
@@ -80,24 +76,9 @@
 </script>
 
 <div class="space-y-4">
-	{#if containerizingService}
-		<InspectorSection
-			id="edge:ContainerRuntime:service"
-			title={containerTypes.getName('ContainerRuntime')}
-			icon={entities.getIconComponent('Service')}
-			iconClass={entities.getColorHelper('Service').icon}
-			description={null}
-		>
-			<EntityDisplayWrapper
-				context={{
-					ipAddressId: null,
-					ports: topology?.ports ?? [],
-					...row('Service', containerizingService)
-				}}
-				item={containerizingService}
-				displayComponent={ServiceDisplay}
-			/>
-		</InspectorSection>
+	{#if edge && topology}
+		<!-- The runtime service and what it reaches, read-only: the edge is the selection. -->
+		<EdgeEnds {edge} {topology} {editState} />
 	{/if}
 
 	{#if containerHosts.length > 0}

@@ -40,6 +40,7 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
             &[Hop::Parent {
                 entity: EntityDiscriminants::Daemon,
                 key: "daemon_ids",
+                owner: false,
             }],
             Some("name"),
         )
@@ -49,6 +50,7 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
             &[Hop::Parent {
                 entity: EntityDiscriminants::Credential,
                 key: "credential_ids",
+                owner: false,
             }],
             Some("name"),
         )
@@ -58,6 +60,7 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
             &[Hop::Parent {
                 entity: EntityDiscriminants::Host,
                 key: "host_ids",
+                owner: false,
             }],
             Some("name"),
         )
@@ -67,6 +70,7 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
             &[Hop::Parent {
                 entity: EntityDiscriminants::Site,
                 key: "site_ids",
+                owner: false,
             }],
             Some("name"),
         )

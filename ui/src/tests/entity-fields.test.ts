@@ -68,11 +68,15 @@ describe('entity field walker', () => {
 
 	it('follows a parent key holding one id or an array of ids', () => {
 		const single = field(
-			[{ type: 'Parent', entity: 'Service', key: 'virtualization_service_id' }],
+			[{ type: 'Parent', entity: 'Service', key: 'virtualization_service_id', owner: false }],
 			'name'
 		);
 		expect(resolveField(single, host, lookup)).toEqual(['Proxmox']);
-		const many = field([{ type: 'Parent', entity: 'Vlan', key: 'vlan_ids' }], 'vlan_number', true);
+		const many = field(
+			[{ type: 'Parent', entity: 'Vlan', key: 'vlan_ids', owner: false }],
+			'vlan_number',
+			true
+		);
 		expect(resolveField(many, { vlan_ids: ['v10', 'v20'] }, lookup)).toEqual([10, 20]);
 	});
 
@@ -91,7 +95,7 @@ describe('entity field walker', () => {
 		const subnets = field(
 			[
 				{ type: 'Children', entity: 'IPAddress', key: 'host_id' },
-				{ type: 'Parent', entity: 'Subnet', key: 'subnet_id' }
+				{ type: 'Parent', entity: 'Subnet', key: 'subnet_id', owner: false }
 			],
 			null,
 			true
@@ -103,7 +107,7 @@ describe('entity field walker', () => {
 		const ports = field(
 			[
 				{ type: 'Embedded', key: 'bindings' },
-				{ type: 'Parent', entity: 'Port', key: 'port_id' }
+				{ type: 'Parent', entity: 'Port', key: 'port_id', owner: false }
 			],
 			null,
 			true
