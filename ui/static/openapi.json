@@ -24444,19 +24444,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-28T05:43:12.354240Z",
+              "created_at": "2026-11-28T12:14:27.006428Z",
               "first_discovery_id": null,
-              "id": "de851068-4990-4153-b5de-84d60cae8acc",
+              "id": "1e396752-5409-4b49-9cd4-3d2657af4f9a",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-28T05:43:12.354240Z",
+              "last_seen_at": "2026-11-28T12:14:27.006428Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-28T05:43:12.354240Z",
-              "valid_from": "2026-11-28T05:43:12.354240Z",
+              "updated_at": "2026-11-28T12:14:27.006428Z",
+              "valid_from": "2026-11-28T12:14:27.006428Z",
               "valid_to": null
             }
           },
@@ -26322,19 +26322,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-28T05:43:12.314706Z",
+                      "created_at": "2026-11-28T12:14:26.968511Z",
                       "first_discovery_id": null,
-                      "id": "c66c8749-9db1-4014-bda7-5c49e157be7f",
+                      "id": "81392a73-3971-4f43-9a9a-bf2236f89d4d",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-28T05:43:12.314706Z",
+                      "last_seen_at": "2026-11-28T12:14:26.968511Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-28T05:43:12.314706Z",
-                      "valid_from": "2026-11-28T05:43:12.314706Z",
+                      "updated_at": "2026-11-28T12:14:26.968511Z",
+                      "valid_from": "2026-11-28T12:14:26.968511Z",
                       "valid_to": null
                     }
                   ],
@@ -27936,19 +27936,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-28T05:43:12.348504Z",
+                  "created_at": "2026-11-28T12:14:27.000713Z",
                   "first_discovery_id": null,
-                  "id": "e0114898-d6d4-478d-b048-f882aa28537e",
+                  "id": "5932e350-1647-4dd4-a137-5b8dc2a474d2",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-28T05:43:12.348504Z",
+                  "last_seen_at": "2026-11-28T12:14:27.000713Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-28T05:43:12.348504Z",
-                  "valid_from": "2026-11-28T05:43:12.348504Z",
+                  "updated_at": "2026-11-28T12:14:27.000713Z",
+                  "valid_from": "2026-11-28T12:14:27.000713Z",
                   "valid_to": null
                 }
               ],
@@ -31401,19 +31401,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-28T05:43:12.311200Z",
+                        "created_at": "2026-11-28T12:14:26.965263Z",
                         "first_discovery_id": null,
-                        "id": "adea523d-4e41-4d8e-8a88-da385013201d",
+                        "id": "4dc3bfd5-11a3-4702-88fa-ca9b5a62379b",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-28T05:43:12.311200Z",
+                        "last_seen_at": "2026-11-28T12:14:26.965263Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-28T05:43:12.311200Z",
-                        "valid_from": "2026-11-28T05:43:12.311200Z",
+                        "updated_at": "2026-11-28T12:14:26.965263Z",
+                        "valid_from": "2026-11-28T12:14:26.965263Z",
                         "valid_to": null
                       }
                     ],
@@ -32704,19 +32704,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-28T05:43:12.315445Z",
+          "created_at": "2026-11-28T12:14:26.969219Z",
           "first_discovery_id": null,
-          "id": "720542b1-0830-45fe-96e6-b4a02dfd2974",
+          "id": "5ebeb708-d52f-4440-ba84-e2baacf34276",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-28T05:43:12.315445Z",
+          "last_seen_at": "2026-11-28T12:14:26.969219Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-28T05:43:12.315445Z",
-          "valid_from": "2026-11-28T05:43:12.315445Z",
+          "updated_at": "2026-11-28T12:14:26.969219Z",
+          "valid_from": "2026-11-28T12:14:26.969219Z",
           "valid_to": null
         }
       },
@@ -42722,19 +42722,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-28T05:43:12.313677Z",
+                  "created_at": "2026-11-28T12:14:26.967644Z",
                   "first_discovery_id": null,
-                  "id": "3fcd2f5a-23ec-4ea5-85b6-17cde27483c5",
+                  "id": "e6d8e401-33a6-4bc7-bc90-7f38ce30b285",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-28T05:43:12.313677Z",
+                  "last_seen_at": "2026-11-28T12:14:26.967644Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-28T05:43:12.313677Z",
-                  "valid_from": "2026-11-28T05:43:12.313677Z",
+                  "updated_at": "2026-11-28T12:14:26.967644Z",
+                  "valid_from": "2026-11-28T12:14:26.967644Z",
                   "valid_to": null
                 }
               ],
@@ -47435,19 +47435,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-28T05:43:12.287999Z",
+                        "created_at": "2026-11-28T12:14:26.943728Z",
                         "first_discovery_id": null,
-                        "id": "f8372427-4b62-49b9-a24b-672f042be17c",
+                        "id": "af7231d2-99bd-46c1-bb89-6acfdac41c80",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-28T05:43:12.287999Z",
+                        "last_seen_at": "2026-11-28T12:14:26.943728Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-28T05:43:12.287999Z",
-                        "valid_from": "2026-11-28T05:43:12.287999Z",
+                        "updated_at": "2026-11-28T12:14:26.943728Z",
+                        "valid_from": "2026-11-28T12:14:26.943728Z",
                         "valid_to": null
                       }
                     ],
@@ -47707,19 +47707,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-28T05:43:12.347564Z",
+                    "created_at": "2026-11-28T12:14:26.999663Z",
                     "first_discovery_id": null,
-                    "id": "64eaa50e-e634-441c-9321-483969c2df5a",
+                    "id": "6b6fb479-457d-4b31-90ef-424f3869bf11",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-28T05:43:12.347564Z",
+                    "last_seen_at": "2026-11-28T12:14:26.999663Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-28T05:43:12.347564Z",
-                    "valid_from": "2026-11-28T05:43:12.347564Z",
+                    "updated_at": "2026-11-28T12:14:26.999663Z",
+                    "valid_from": "2026-11-28T12:14:26.999663Z",
                     "valid_to": null
                   }
                 ],
@@ -50686,19 +50686,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-28T05:43:12.315165Z",
+              "created_at": "2026-11-28T12:14:26.968948Z",
               "first_discovery_id": null,
-              "id": "b2811cda-be8e-4684-ac36-378043b05e8a",
+              "id": "ef553ab6-507c-4d1a-a6b2-30fb8cc4e4f2",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-28T05:43:12.315165Z",
+              "last_seen_at": "2026-11-28T12:14:26.968948Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-28T05:43:12.315165Z",
-              "valid_from": "2026-11-28T05:43:12.315165Z",
+              "updated_at": "2026-11-28T12:14:26.968948Z",
+              "valid_from": "2026-11-28T12:14:26.968948Z",
               "valid_to": null
             }
           ],
@@ -54096,7 +54096,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "7b24ad00-cd0c-4536-a09a-8953caea6658",
+                  "id": "306f0899-1102-4fd3-9d77-70ce47bf6b52",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -54106,23 +54106,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "537602ea-e338-47e9-b7a3-d59e80e4facc",
+                  "id": "baed1421-55fc-4dff-a0ef-49083100d8b1",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "b712736b-bc89-4390-af96-3dc24b772ea2",
+                  "id": "3839efaf-a71a-408b-9c09-d50dece28a26",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "1906be35-1822-4a4b-a4b6-19375e848b78",
+                  "id": "426ee82e-3c6e-4178-aaa6-2afaeea4a773",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "537602ea-e338-47e9-b7a3-d59e80e4facc",
+                  "id": "baed1421-55fc-4dff-a0ef-49083100d8b1",
                   "rule": "ByHost"
                 }
               ]
@@ -54152,19 +54152,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8c1d5ef6-f5b0-41b3-b0cf-fea08b77cb4f",
+                "id": "75dfafdd-e37b-461b-8fc6-93dd41a1c6be",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "f0061a72-c8fc-448c-a01d-cd8c8ed5c3e9",
+                "id": "10fdac2c-f425-482a-94f6-e47867dd417f",
                 "rule": "ByVLAN"
               },
               {
-                "id": "215a7d29-91f9-4464-8523-fd771ef773cc",
+                "id": "037707a6-75f8-4b96-b7c4-cac27fdc59ef",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "6703150f-dbdc-4aec-87a7-07d4aaa5e349",
+                "id": "a097edcf-6797-4eca-87a2-1e99a373e3e1",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -54185,7 +54185,7 @@
                 }
               },
               {
-                "id": "4dfda233-35b5-49c8-a0a4-ac87ddd3af20",
+                "id": "219d216b-9948-439e-9a23-3fb75678a1f1",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -54194,19 +54194,19 @@
                 }
               },
               {
-                "id": "25388374-b602-45fe-b5fd-049a02b57d7d",
+                "id": "112e5ede-4089-49bc-bb0f-d592e174cfef",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "92b20baf-8609-4ab2-a5fc-e8ac0945e6d7",
+                "id": "6147cda0-b102-49ca-b434-bbcf13bf225b",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "3a2b931e-e4c6-4e13-87b2-045cf58b8afe",
+                "id": "df24545d-bad1-4716-beaa-a90dc6825192",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "4db31b4c-ccbf-4c97-b264-cf0a0e226726",
+                "id": "b3b9dafb-285a-4150-ba9c-9472c1106a92",
                 "rule": "ByStack"
               }
             ]
