@@ -784,7 +784,7 @@
 	"daemons_credentialWizardTargetAllHosts": "Target All Hosts",
 	"daemons_credentialWizardTargetRequired": "Add at least one target host for: {credentials}",
 	"daemons_credentialWizardTargetSpecificHosts": "Target Specific Hosts",
-	"daemons_credentialWizardTargetSpecificHostsHelp": "This credential will be tried on each host you add, and kept on the hosts where it works.",
+	"daemons_credentialWizardTargetSpecificHostsHelp": "This credential will be tried on each host you add. Where it works, it is assigned to that host for later scans.",
 	"daemons_credentialWizardTitle": "Integration Setup",
 	"daemons_currentVersion": "Current version:",
 	"daemons_dockerApplyChanges": "Then run docker compose up -d to apply the changes.",
