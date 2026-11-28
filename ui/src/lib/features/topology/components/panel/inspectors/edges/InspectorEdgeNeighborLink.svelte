@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
@@ -11,7 +10,7 @@
 		common_target,
 		topology_neighborLinkPortsUnknown
 	} from '#lib/paraglide/messages.js';
-	import { discoveryProtocols, edgeTypes, entities } from '#lib/shared/stores/metadata.ts';
+	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
@@ -73,13 +72,7 @@
 
 <!-- One end of the link, drawn as a selected host is, then its other links. -->
 {#snippet end(id: string, title: string, host: Host)}
-	<InspectorSection
-		{id}
-		{title}
-		icon={hostIcon(host)}
-		iconClass={entities.getColorHelper('Host').icon}
-		description={null}
-	>
+	<InspectorSection {id} {title} description={null}>
 		<div class="space-y-2">
 			{#if topology}
 				<SelectionBlock
