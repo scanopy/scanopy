@@ -528,6 +528,7 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
 /// site they sit under. A new id that is followed to another row belongs in `HANDLER_CHECKED`.
 const DAEMON_REPORTED_UNCHECKED: &[(&str, &str)] = &[
     ("ConnectedDeviceNotSeen", "host_id"),
+    ("ConnectedDeviceNotSeen", "interface_id"),
     ("ConnectedDeviceNotSeen", "remote_host_id"),
     ("CredentialAttempt", "credential_id"),
     ("CredentialRunOutcome", "hosts_with_guests_listed"),

@@ -115,6 +115,7 @@ impl HostService {
                 let detail = ConnectedDeviceNotSeen {
                     host_id: Some(port.base.host_id),
                     if_descr: port.display_name(),
+                    interface_id: Some(port.id),
                     remote_host_id: far_hosts.get(&warning.neighbour_id).copied(),
                 };
                 warnings.push(match warning.warning_type {

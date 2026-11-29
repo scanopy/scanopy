@@ -314,7 +314,6 @@ impl DiscoveryWarningCode {
             // Scan settings: the duration to raise.
             | Self::ScanTimeLimitWithEstimate
             | Self::ScanTimeLimit
-            | Self::WarningsTruncated
             // The cutoff to lower, or the subnet to narrow or take out of the scan's targets.
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
@@ -374,6 +373,9 @@ impl DiscoveryWarningCode {
             | Self::DcpSweepTimedOut
             | Self::IcmpSweepTimedOut
             | Self::ReverseDnsTimedOut
+            // The run raised more warnings than its record holds. A later run that raises fewer
+            // records them all.
+            | Self::WarningsTruncated
             // The pass covers the whole site on the server and normally takes well under a
             // second, so no scan setting moves it. The next scan runs it again, and a repeat is a
             // fault to report.

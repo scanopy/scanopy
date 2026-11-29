@@ -8848,6 +8848,12 @@ export interface components {
             if_descr: string;
             /**
              * Format: uuid
+             * @description The port. `None` in a warning recorded before ports were named by id, or once the port
+             *     has been deleted.
+             */
+            interface_id: string | null;
+            /**
+             * Format: uuid
              * @description The device the person set. `None` once that host has been deleted.
              */
             remote_host_id: string | null;

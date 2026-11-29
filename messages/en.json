@@ -1029,6 +1029,8 @@
 	"discovery_fixLowerArpCutoff": "Lower the ARP Scan Cutoff",
 	"discovery_fixNarrowScan": "Narrow the scan",
 	"discovery_fixOpenCredential": "Open the credential",
+	"discovery_fixOpenPort": "Open the port",
+	"discovery_fixOpenPorts": "Open the ports",
 	"discovery_fixRaiseFdLimitGuide": "How to raise the limit",
 	"discovery_fixRaiseTimeLimit": "Raise the time limit",
 	"discovery_fixReenterCredential": "Re-enter the credential",
