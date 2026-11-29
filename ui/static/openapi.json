@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.0\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.0\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.0)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.1)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -12801,127 +12801,23 @@
       }
     },
     "/api/v1/licenses/install-command": {
-      "get": {
+      "post": {
         "tags": [
           "internal"
         ],
         "summary": "Build self-hosted server install commands",
-        "description": "One bash command per install method, with `SCANOPY_LICENSE_KEY` set to the\n`<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database\npassword is generated on the host when the command runs. Nothing in the query is stored.",
-        "operationId": "get_server_install_command",
-        "parameters": [
-          {
-            "name": "public_url",
-            "in": "query",
-            "description": "The address users reach the server at. Invite links, email links and Daemon Poll install\ncommands are built from it.",
-            "required": false,
-            "schema": {
-              "type": "string"
+        "description": "One bash command per install method (two for an air-gapped server: a download step and an\ninstall step), with `SCANOPY_LICENSE_KEY` set to the\n`<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database\npassword is generated on the host when the command runs. Nothing in the request is stored, and\nthe settings travel in the body so no URL carries them.",
+        "operationId": "build_server_install_command",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerInstallSettings"
+              }
             }
           },
-          {
-            "name": "use_secure_session_cookies",
-            "in": "query",
-            "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure.",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "smtp_relay",
-            "in": "query",
-            "description": "SMTP relay host. Email is off when unset.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "smtp_port",
-            "in": "query",
-            "description": "SMTP port. The server defaults to 465.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "smtp_username",
-            "in": "query",
-            "description": "SMTP username.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "smtp_email",
-            "in": "query",
-            "description": "The address emails are sent from.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "disable_registration",
-            "in": "query",
-            "description": "Only invited users can sign up.",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "server_admin_contact_email",
-            "in": "query",
-            "description": "Shown to users who can't create an organization because the server is at its limit.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "snapshot_retention_days_override",
-            "in": "query",
-            "description": "Days to keep topology snapshots. Unset uses the plan's retention window.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
-            "name": "disable_update_check",
-            "in": "query",
-            "description": "No release check against GitHub.",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "disable_download_gateway",
-            "in": "query",
-            "description": "Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net.",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "air_gapped",
-            "in": "query",
-            "description": "The server has no internet access, so the command splits into a download step on a\nmachine that has it and an install step on the server.",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Install commands",
@@ -24121,12 +24017,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.0"
+            "example": "0.20.1"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.0"
+          "server_version": "0.20.1"
         }
       },
       "ApiResponse": {
@@ -24258,19 +24154,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-20T18:46:52.266512Z",
+              "created_at": "2026-11-29T22:58:02.602023Z",
               "first_discovery_id": null,
-              "id": "64eca7bc-56e3-4cf6-a098-10c4515e583f",
+              "id": "d3a44217-1709-4f91-9bd7-188ee6e2b7f5",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-20T18:46:52.266512Z",
+              "last_seen_at": "2026-11-29T22:58:02.602023Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-20T18:46:52.266512Z",
-              "valid_from": "2026-11-20T18:46:52.266512Z",
+              "updated_at": "2026-11-29T22:58:02.602023Z",
+              "valid_from": "2026-11-29T22:58:02.602023Z",
               "valid_to": null
             }
           },
@@ -26136,19 +26032,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-20T18:46:52.222126Z",
+                      "created_at": "2026-11-29T22:58:02.520564Z",
                       "first_discovery_id": null,
-                      "id": "d82715c2-10f1-4c29-bc18-d88474af4b65",
+                      "id": "aece7436-326c-47d6-b314-a4adc249884c",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-20T18:46:52.222126Z",
+                      "last_seen_at": "2026-11-29T22:58:02.520564Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-20T18:46:52.222126Z",
-                      "valid_from": "2026-11-20T18:46:52.222126Z",
+                      "updated_at": "2026-11-29T22:58:02.520564Z",
+                      "valid_from": "2026-11-29T22:58:02.520564Z",
                       "valid_to": null
                     }
                   ],
@@ -26161,7 +26057,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Skype For Business Server",
+                  "service_definition": "HP System Management Homepage",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -27810,19 +27706,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-20T18:46:52.260452Z",
+                  "created_at": "2026-11-29T22:58:02.589088Z",
                   "first_discovery_id": null,
-                  "id": "4331a2f6-b8f2-4c2c-b243-9cac9469611a",
+                  "id": "145a95b0-ee04-4e74-965d-85105621c7b7",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-20T18:46:52.260452Z",
+                  "last_seen_at": "2026-11-29T22:58:02.589088Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-20T18:46:52.260452Z",
-                  "valid_from": "2026-11-20T18:46:52.260452Z",
+                  "updated_at": "2026-11-29T22:58:02.589088Z",
+                  "valid_from": "2026-11-29T22:58:02.589088Z",
                   "valid_to": null
                 }
               ],
@@ -27835,7 +27731,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "HP System Management Homepage",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -31347,6 +31243,20 @@
             }
           },
           {
+            "type": "object",
+            "title": "ClientPort",
+            "description": "A controller's client list naming the switch port or AP radio it sees each client on, read\nover [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or\nInstant On's client summary. Recorded as a port's forwarding table, because the controller\nstates where a client is reached, not that a cable joins them: the client can sit behind an\nunmanaged switch. It outranks a port that only learned the MAC when the server picks the\nport a MAC is placed on ([`Self::is_client_port`]).",
+            "required": [
+              "ClientPort"
+            ],
+            "properties": {
+              "ClientPort": {
+                "$ref": "#/components/schemas/ClientProbe",
+                "description": "A controller's client list naming the switch port or AP radio it sees each client on, read\nover [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or\nInstant On's client summary. Recorded as a port's forwarding table, because the controller\nstates where a client is reached, not that a cable joins them: the client can sit behind an\nunmanaged switch. It outranks a port that only learned the MAC when the server picks the\nport a MAC is placed on ([`Self::is_client_port`])."
+              }
+            }
+          },
+          {
             "type": "string",
             "description": "A person asserted it in Scanopy. Nothing discovery reads displaces it.",
             "enum": [
@@ -31354,7 +31264,7 @@
             ]
           }
         ],
-        "description": "How a discovered value reached us.\n\nEvery variant here has something that writes it. Sources with no producer are deliberately\nabsent: a rung the applier can never see is a rung nothing can be tested against, and the tier\ndecision is better made by whoever writes the reader than guessed in advance.\n\n**Do not derive `Ord`.** A derive compares the variant and then the payload, which would make\n`Probe(Docker) < Probe(Snmp)` on declaration order alone. Ordering is only ever [`Self::rank`].\n\n**Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three\nof these variants carry nothing, and a tag on a variant with no content is a key that distinguishes\nnothing — `\"Unspecified\"`, not `{\"type\":\"Unspecified\"}`, in every row of every column. The two\nthat do carry a [`ClientProbe`] keep it under their own name, `{\"Probe\":\"Snmp\"}`, which tells them\napart from each other and from every bare name."
+        "description": "How a discovered value reached us.\n\nEvery variant here has something that writes it. Sources with no producer are deliberately\nabsent: a rung the applier can never see is a rung nothing can be tested against, and the tier\ndecision is better made by whoever writes the reader than guessed in advance.\n\n**Do not derive `Ord`.** A derive compares the variant and then the payload, which would make\n`Probe(Docker) < Probe(Snmp)` on declaration order alone. Ordering is only ever [`Self::rank`].\n\n**Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three\nof these variants carry nothing, and a tag on a variant with no content is a key that distinguishes\nnothing — `\"Unspecified\"`, not `{\"type\":\"Unspecified\"}`, in every row of every column. The three\nthat do carry a [`ClientProbe`] keep it under their own name, `{\"Probe\":\"Snmp\"}`, which tells them\napart from each other and from every bare name."
       },
       "AvailableUpgrade": {
         "type": "object",
@@ -31713,19 +31623,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-20T18:46:52.225618Z",
+          "created_at": "2026-11-29T22:58:02.522284Z",
           "first_discovery_id": null,
-          "id": "aec10768-ad26-4342-9c4c-4d5ed23c48f1",
+          "id": "6a3a40bf-20be-486c-8460-38ac19d5c141",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-20T18:46:52.225618Z",
+          "last_seen_at": "2026-11-29T22:58:02.522284Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-20T18:46:52.225618Z",
-          "valid_from": "2026-11-20T18:46:52.225618Z",
+          "updated_at": "2026-11-29T22:58:02.522284Z",
+          "valid_from": "2026-11-29T22:58:02.522284Z",
           "valid_to": null
         }
       },
@@ -32811,7 +32721,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "HP System Management Homepage",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -41726,19 +41636,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-20T18:46:52.221147Z",
+                  "created_at": "2026-11-29T22:58:02.518840Z",
                   "first_discovery_id": null,
-                  "id": "094999ea-c422-4104-acee-6c1277b640ab",
+                  "id": "cfb505bc-9612-4b25-86d6-9886637eb959",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-20T18:46:52.221147Z",
+                  "last_seen_at": "2026-11-29T22:58:02.518840Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-20T18:46:52.221147Z",
-                  "valid_from": "2026-11-20T18:46:52.221147Z",
+                  "updated_at": "2026-11-29T22:58:02.518840Z",
+                  "valid_from": "2026-11-29T22:58:02.518840Z",
                   "valid_to": null
                 }
               ],
@@ -41751,7 +41661,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Skype For Business Server",
+              "service_definition": "HP System Management Homepage",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -45410,7 +45320,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.0"
+            "example": "0.20.1"
           }
         },
         "example": {
@@ -45421,7 +45331,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.0"
+          "server_version": "0.20.1"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -46373,19 +46283,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-20T18:46:52.202585Z",
+                        "created_at": "2026-11-29T22:58:02.476182Z",
                         "first_discovery_id": null,
-                        "id": "9b67a67c-2c54-4531-9f57-5fdafdcc8b87",
+                        "id": "aa1aef01-fd06-46e4-a4ab-67120b8dbd76",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-20T18:46:52.202585Z",
+                        "last_seen_at": "2026-11-29T22:58:02.476182Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-20T18:46:52.202585Z",
-                        "valid_from": "2026-11-20T18:46:52.202585Z",
+                        "updated_at": "2026-11-29T22:58:02.476182Z",
+                        "valid_from": "2026-11-29T22:58:02.476182Z",
                         "valid_to": null
                       }
                     ],
@@ -46398,7 +46308,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Skype For Business Server",
+                    "service_definition": "HP System Management Homepage",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -46645,19 +46555,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-20T18:46:52.259207Z",
+                    "created_at": "2026-11-29T22:58:02.586958Z",
                     "first_discovery_id": null,
-                    "id": "ba6b1d2f-83c2-4507-9592-f9b9754873e0",
+                    "id": "3c49abca-ce4e-4d2f-b1c8-c8466ca9ec8d",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-20T18:46:52.259207Z",
+                    "last_seen_at": "2026-11-29T22:58:02.586958Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-20T18:46:52.259207Z",
-                    "valid_from": "2026-11-20T18:46:52.259207Z",
+                    "updated_at": "2026-11-29T22:58:02.586958Z",
+                    "valid_from": "2026-11-29T22:58:02.586958Z",
                     "valid_to": null
                   }
                 ],
@@ -46670,7 +46580,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Skype For Business Server",
+                "service_definition": "HP System Management Homepage",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -49572,7 +49482,7 @@
               "string",
               "null"
             ],
-            "description": "SMTP relay host. Email is off when unset."
+            "description": "SMTP relay host. Email is off when unset, and the other SMTP settings are then ignored."
           },
           "smtp_username": {
             "type": [
@@ -49681,19 +49591,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-20T18:46:52.225115Z",
+              "created_at": "2026-11-29T22:58:02.521543Z",
               "first_discovery_id": null,
-              "id": "d0db72fa-489d-4cfa-a2f5-42da10dfe724",
+              "id": "a28b4234-f452-48cb-afee-1733e7ad41c4",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-20T18:46:52.225115Z",
+              "last_seen_at": "2026-11-29T22:58:02.521543Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-20T18:46:52.225115Z",
-              "valid_from": "2026-11-20T18:46:52.225115Z",
+              "updated_at": "2026-11-29T22:58:02.521543Z",
+              "valid_from": "2026-11-29T22:58:02.521543Z",
               "valid_to": null
             }
           ],
@@ -49706,7 +49616,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Skype For Business Server",
+          "service_definition": "HP System Management Homepage",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -53026,7 +52936,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "439d7ead-655d-4b26-a2d3-023fced2e0be",
+                  "id": "e572b809-19b0-43d9-b22e-bd93469766d9",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -53036,23 +52946,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+                  "id": "8bbb3bc9-e422-46c6-8012-b9412e206988",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "75d93859-1e0a-41d7-a463-b793b0ed7fd1",
+                  "id": "cb7dfe05-962c-4d93-a0b0-35cfa06c2eb6",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "b7a43477-899a-4413-9b36-8d559f7e0110",
+                  "id": "7ea217d0-93ce-4473-bf21-0ec0751c9dc3",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+                  "id": "8bbb3bc9-e422-46c6-8012-b9412e206988",
                   "rule": "ByHost"
                 }
               ]
@@ -53082,19 +52992,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "fa35e0f1-c417-4c22-a981-82e6f2df3847",
+                "id": "fc4d2b7d-9fd1-4b95-8888-c961fbf371d1",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "e3b9b19d-7226-4769-88f9-fc082e86286d",
+                "id": "3897fa3c-b994-4a10-be79-c328eae5d753",
                 "rule": "ByVLAN"
               },
               {
-                "id": "b7fd4635-f3da-4260-b550-61f6e99c55d5",
+                "id": "5f7b1bf0-8a66-4bab-9d9d-f585e5304837",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "e1c0f940-7ef8-432d-9f59-971e8820fc77",
+                "id": "6356c8fe-cc81-4194-a3ef-9439118db06e",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -53115,7 +53025,7 @@
                 }
               },
               {
-                "id": "997fa815-929b-472f-8c85-d8eb386670d1",
+                "id": "269c395a-e064-4b18-a627-0fe12a86933e",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -53124,19 +53034,19 @@
                 }
               },
               {
-                "id": "2d45d76f-8da3-48c5-ad91-7bafd21fbab9",
+                "id": "585cebeb-809d-4110-8c0f-7c42c91fedf0",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "f3cf9570-5d0a-4494-a14e-609c0a9d927a",
+                "id": "3d635acd-9650-429b-ac92-7a0e16a402c2",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "ab6c811a-2581-47e5-b8fb-61d2a2c0f42a",
+                "id": "f4d299cd-8dcf-4f30-b219-f0621ed4d300",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "55882564-f8ff-4445-80b7-a71b6ad6e7e3",
+                "id": "355a89d9-e6aa-4e61-b0e7-4be95b38114e",
                 "rule": "ByStack"
               }
             ]

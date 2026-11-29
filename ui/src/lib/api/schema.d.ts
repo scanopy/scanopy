@@ -2572,11 +2572,10 @@ export interface paths {
          * @description One bash command per install method (two for an air-gapped server: a download step and an
          *     install step), with `SCANOPY_LICENSE_KEY` set to the
          *     `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
-         *     password is generated on the host when the command runs. Nothing in the query is stored.
+         *     password is generated on the host when the command runs. Nothing in the request is stored, and
+         *     the settings travel in the body so no URL carries them.
          */
-        get: operations["get_server_install_command"];
-        put?: never;
-        post?: never;
+        post: operations["build_server_install_command"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24529,7 +24528,7 @@ export interface operations {
             };
         };
     };
-    get_server_install_command: {
+    build_server_install_command: {
         parameters: {
             query?: {
                 /**
@@ -24567,7 +24566,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerInstallSettings"];
+            };
+        };
         responses: {
             /** @description Install commands */
             200: {
