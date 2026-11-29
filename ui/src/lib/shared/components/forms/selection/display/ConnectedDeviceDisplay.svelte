@@ -44,7 +44,6 @@
 			return host ? hostDisplayName(host) : '';
 		},
 		getDescription: (device, context) => {
-			const warnings = context?.warnings.get(device.id) ?? [];
 			const far = device.interface_id
 				? context?.interfaces.find((i) => i.id === device.interface_id)
 				: null;
@@ -59,8 +58,9 @@
 			const identity = host
 				? HostDisplay.getDescription!(host, { ipAddresses: context?.ipAddresses ?? [] })
 				: '';
-			return [interfaceName, identity, ...warnings].filter(Boolean).join(' · ');
+			return [interfaceName, identity].filter(Boolean).join(' · ');
 		},
+		getWarnings: (device, context) => context?.warnings.get(device.id) ?? [],
 		getIcon: (device, context) => {
 			const host = context?.hosts.find((h) => h.id === device.host_id);
 			return host ? hostTile(host) : entities.getIconComponent('Host');

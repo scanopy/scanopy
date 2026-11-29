@@ -73,6 +73,7 @@
 
 		// Item interaction
 		allowDuplicates?: boolean;
+		/** What a click on a row's card does. `null` leaves editing to the row's edit button. */
 		itemClickAction?: 'edit' | 'select' | null;
 		/** Whether the list offers editing at all. A per-item refusal goes in `itemEditUnavailable`. */
 		allowItemEdit?: boolean;
@@ -406,6 +407,7 @@
 				{@const removeUnavailable = itemRemoveUnavailable(item)}
 				{@const reorderUnavailable = itemReorderUnavailable(item)}
 				{@const canEdit = allowItemEdit && !editUnavailable}
+				{@const clickEdits = canEdit && itemClickAction == 'edit'}
 				{@const disabledReason = getItemDisabledReason(item)}
 
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -426,7 +428,7 @@
 						if (allowSelection && itemClickAction == 'select') {
 							// A non-selectable or disabled row in selection mode only reports the click.
 							if (selectable && !selectionDisabledReason) toggleItemSelection(item);
-						} else if (canEdit) {
+						} else if (clickEdits) {
 							if (!itemSnippet && itemDisplayComponent.supportsInlineEdit) {
 								// Toggle inline editing for this item
 								editingIndex = editingIndex === index ? null : index;
@@ -435,8 +437,8 @@
 							}
 						}
 					}}
-					tabindex={canEdit || selectable ? 0 : -1}
-					role={selectable ? 'checkbox' : canEdit ? 'button' : undefined}
+					tabindex={clickEdits || selectable ? 0 : -1}
+					role={selectable ? 'checkbox' : clickEdits ? 'button' : undefined}
 					aria-checked={selectable ? isItemSelected(item) : undefined}
 				>
 					<!-- Selection checkbox -->
