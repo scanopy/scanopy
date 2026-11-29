@@ -1,15 +1,26 @@
 <script lang="ts">
 	import { createForm } from '@tanstack/svelte-form';
-	import { AlertTriangle, CheckCircle2, Copy, Check, Mail, Server } from '@lucide/svelte';
+	import {
+		AlertTriangle,
+		BellOff,
+		CheckCircle2,
+		Contact,
+		Copy,
+		Check,
+		Download,
+		Globe,
+		Lock,
+		Mail,
+		Server,
+		UserCheck
+	} from '@lucide/svelte';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
-	import Checkbox from '#lib/shared/components/forms/input/Checkbox.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
@@ -17,12 +28,14 @@
 		CONNECTION_POLL_MS,
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
+	import FeatureCard from './FeatureCard.svelte';
 	import ServerTroubleshootingChecklist, {
 		VERIFY_COMMAND
 	} from './ServerTroubleshootingChecklist.svelte';
 	import { required } from '#lib/shared/components/forms/validators.ts';
 	import { closeModal, modalState, openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
+	import { entities } from '#lib/shared/stores/metadata.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
@@ -37,11 +50,13 @@
 	} from '#lib/features/billing/queries.ts';
 	import {
 		common_advanced,
+		common_back,
 		common_close,
 		common_configure,
 		common_copied,
 		common_done,
 		common_failedToCopy,
+		common_features,
 		common_install,
 		common_next,
 		daemons_emailInstallCommand,
@@ -49,7 +64,6 @@
 		daemons_installCopyCommand,
 		daemons_installIveRunCommand,
 		daemons_installReturnToCommands,
-		daemons_mode_daemonPollDescription,
 		settings_billing_license_installLinkText,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedComposeDescription,
@@ -61,28 +75,51 @@
 		settings_serverSetup_configureIntro,
 		settings_serverSetup_connectedDesc,
 		settings_serverSetup_connectedTitle,
-		settings_serverSetup_contactEmailHelp,
 		settings_serverSetup_contactEmailLabel,
-		settings_serverSetup_daemonPollLabel,
 		settings_serverSetup_defaultsHint,
-		settings_serverSetup_disableDownloadGatewayLabel,
-		settings_serverSetup_disableRegistrationLabel,
-		settings_serverSetup_disableUpdateCheckLabel,
-		settings_serverSetup_emailHelp,
-		settings_serverSetup_emailLabel,
-		settings_serverSetup_httpsHelp,
-		settings_serverSetup_httpsLabel,
-		settings_serverSetup_installDocsHint,
-		settings_serverSetup_invitesHelp,
-		settings_serverSetup_invitesLabel,
-		settings_serverSetup_linuxBinary,
 		settings_serverSetup_dockerCompose,
+		settings_serverSetup_featureAdminContactDescription,
+		settings_serverSetup_featureAdminContactTitle,
+		settings_serverSetup_featureAdminContactWithout,
+		settings_serverSetup_featureDaemonPollDescription,
+		settings_serverSetup_featureDaemonPollLinkText,
+		settings_serverSetup_featureDaemonPollTitle,
+		settings_serverSetup_featureDaemonPollWithout,
+		settings_serverSetup_featureDownloadGatewayDescription,
+		settings_serverSetup_featureDownloadGatewayTitle,
+		settings_serverSetup_featureDownloadGatewayWithout,
+		settings_serverSetup_featureEmailDescription,
+		settings_serverSetup_featureEmailLinkText,
+		settings_serverSetup_featureEmailTitle,
+		settings_serverSetup_featureEmailWithout,
+		settings_serverSetup_featureHttpsDescription,
+		settings_serverSetup_featureHttpsLinkText,
+		settings_serverSetup_featureHttpsTitle,
+		settings_serverSetup_featureHttpsWithout,
+		settings_serverSetup_featureInviteOnlyDescription,
+		settings_serverSetup_featureInviteOnlyTitle,
+		settings_serverSetup_featureInviteOnlyWithout,
+		settings_serverSetup_featureInvitesDescription,
+		settings_serverSetup_featureInvitesLinkText,
+		settings_serverSetup_featureInvitesTitle,
+		settings_serverSetup_featureInvitesWithout,
+		settings_serverSetup_featureRetentionDescription,
+		settings_serverSetup_featureRetentionLinkText,
+		settings_serverSetup_featureRetentionTitle,
+		settings_serverSetup_featureRetentionWithout,
+		settings_serverSetup_featureUpdateCheckDescription,
+		settings_serverSetup_featureUpdateCheckLinkText,
+		settings_serverSetup_featureUpdateCheckTitle,
+		settings_serverSetup_featureUpdateCheckWithout,
+		settings_serverSetup_featuresIntro,
+		settings_serverSetup_installDocsHint,
+		settings_serverSetup_linuxBinary,
 		settings_serverSetup_oidcHint,
 		settings_serverSetup_oidcLinkText,
 		settings_serverSetup_openLicense,
 		settings_serverSetup_publicUrlHelp,
 		settings_serverSetup_publicUrlLabel,
-		settings_serverSetup_retentionHelp,
+		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_retentionLabel,
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordNote,
@@ -99,11 +136,11 @@
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 
 	/**
-	 * Installs an org's self-hosted server: the features it should have, then the command Cloud
-	 * builds from them with the license key filled in, then a wait for the server's first
-	 * check-in. Same flow as the daemon install wizard, and the same waiting and troubleshooting
-	 * views. An air-gapped (offline-key) server never checks in, so it ends on a local check
-	 * instead of the wait.
+	 * Installs an org's self-hosted server: the features it should have, then the settings those
+	 * features need, then the command Cloud builds from them with the license key filled in, then
+	 * a wait for the server's first check-in. Same flow as the daemon install wizard, and the same
+	 * waiting and troubleshooting views. An air-gapped (offline-key) server never checks in, so it
+	 * ends on a local check instead of the wait.
 	 */
 
 	/** Mirrors the backend's `LICENSE_KEY_PLACEHOLDER`, as `API_KEY_PLACEHOLDER` does for daemons. */
@@ -121,15 +158,11 @@
 	let airGapped = $derived(keyQuery.data?.key_type === 'Offline');
 	const emailMutation = useEmailServerInstallCommandMutation();
 
-	let activeTab = $state<'configure' | 'install'>('configure');
+	type Step = 'features' | 'configure' | 'install';
+	let activeTab = $state<Step>('features');
 	let method = $state<ServerInstallMethod>('compose');
-	// The settings the install step builds from, set when Configure is submitted. The form's
-	// own values aren't tracked by Svelte, so the step and the field list read these.
+	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
-	let invites = $state(false);
-	let daemonPoll = $state(false);
-	let sendEmail = $state(false);
-	let needsPublicUrl = $derived(invites || daemonPoll || sendEmail);
 	let hasCopied = $state(false);
 	let status = $state<ConnectionStatus>('idle');
 	// Air-gapped only: the command ran, so show the local check in place of the wait.
@@ -158,16 +191,18 @@
 			daemon_poll: false,
 			send_email: false,
 			use_secure_session_cookies: false,
+			disable_registration: false,
+			admin_contact: false,
+			retention: false,
+			disable_update_check: false,
+			disable_download_gateway: false,
 			public_url: '',
 			smtp_relay: '',
 			smtp_port: '',
 			smtp_username: '',
 			smtp_email: '',
-			disable_registration: false,
 			server_admin_contact_email: '',
-			snapshot_retention_days_override: '',
-			disable_update_check: false,
-			disable_download_gateway: false
+			snapshot_retention_days_override: ''
 		},
 		onSubmit: ({ value }) => {
 			const text = (v: string) => v.trim() || null;
@@ -181,8 +216,12 @@
 				smtp_username: email ? text(value.smtp_username) : null,
 				smtp_email: email ? text(value.smtp_email) : null,
 				disable_registration: value.disable_registration,
-				server_admin_contact_email: text(value.server_admin_contact_email),
-				snapshot_retention_days_override: number(value.snapshot_retention_days_override),
+				server_admin_contact_email: value.admin_contact
+					? text(value.server_admin_contact_email)
+					: null,
+				snapshot_retention_days_override: value.retention
+					? number(value.snapshot_retention_days_override)
+					: null,
 				disable_update_check: value.disable_update_check,
 				disable_download_gateway: value.disable_download_gateway,
 				air_gapped: airGapped
@@ -196,13 +235,141 @@
 				smtp: email,
 				secure_cookies: value.use_secure_session_cookies,
 				disable_registration: value.disable_registration,
+				admin_contact: value.admin_contact,
+				retention: value.retention,
 				disable_update_check: value.disable_update_check,
 				disable_download_gateway: value.disable_download_gateway
 			});
 		}
 	}));
 
-	// An air-gapped server can't reach GitHub or get.scanopy.net, so those calls start off.
+	// The form's values aren't tracked by `$derived`, so the chosen features are mirrored here.
+	let values = $state({ ...form.state.values });
+	$effect(() => {
+		const { unsubscribe } = form.store.subscribe(() => {
+			values = { ...form.state.values };
+		});
+		return unsubscribe;
+	});
+
+	let needsPublicUrl = $derived(values.invites || values.daemon_poll || values.send_email);
+	// Features that need nothing typed in skip the Configure step.
+	let needsSettings = $derived(needsPublicUrl || values.admin_contact || values.retention);
+
+	type FeatureField =
+		| 'invites'
+		| 'daemon_poll'
+		| 'send_email'
+		| 'use_secure_session_cookies'
+		| 'disable_registration'
+		| 'admin_contact'
+		| 'retention'
+		| 'disable_update_check'
+		| 'disable_download_gateway';
+
+	interface Feature {
+		field: FeatureField;
+		Icon: IconComponent;
+		title: () => string;
+		description: () => string;
+		without: () => string;
+		docs?: { path: string; linkText: () => string };
+	}
+
+	const FEATURES: Feature[] = [
+		{
+			field: 'invites',
+			Icon: entities.getIconComponent('Invite'),
+			title: () => settings_serverSetup_featureInvitesTitle(),
+			description: () => settings_serverSetup_featureInvitesDescription(),
+			without: () => settings_serverSetup_featureInvitesWithout(),
+			docs: {
+				path: '/docs/using-scanopy/organization/',
+				linkText: () => settings_serverSetup_featureInvitesLinkText()
+			}
+		},
+		{
+			field: 'daemon_poll',
+			Icon: entities.getIconComponent('Daemon'),
+			title: () => settings_serverSetup_featureDaemonPollTitle(),
+			description: () => settings_serverSetup_featureDaemonPollDescription(),
+			without: () => settings_serverSetup_featureDaemonPollWithout(),
+			docs: {
+				path: '/docs/plan-your-deployment/daemons/#choosing-a-polling-mode',
+				linkText: () => settings_serverSetup_featureDaemonPollLinkText()
+			}
+		},
+		{
+			field: 'send_email',
+			Icon: Mail as IconComponent,
+			title: () => settings_serverSetup_featureEmailTitle(),
+			description: () => settings_serverSetup_featureEmailDescription(),
+			without: () => settings_serverSetup_featureEmailWithout(),
+			docs: {
+				path: '/docs/reference/server-configuration/#smtp-configuration',
+				linkText: () => settings_serverSetup_featureEmailLinkText()
+			}
+		},
+		{
+			field: 'use_secure_session_cookies',
+			Icon: Lock as IconComponent,
+			title: () => settings_serverSetup_featureHttpsTitle(),
+			description: () => settings_serverSetup_featureHttpsDescription(),
+			without: () => settings_serverSetup_featureHttpsWithout(),
+			docs: {
+				path: '/docs/troubleshooting/self-hosted-server/#reverse-proxy-setup',
+				linkText: () => settings_serverSetup_featureHttpsLinkText()
+			}
+		}
+	];
+
+	const ADVANCED: Feature[] = [
+		{
+			field: 'disable_registration',
+			Icon: UserCheck as IconComponent,
+			title: () => settings_serverSetup_featureInviteOnlyTitle(),
+			description: () => settings_serverSetup_featureInviteOnlyDescription(),
+			without: () => settings_serverSetup_featureInviteOnlyWithout()
+		},
+		{
+			field: 'admin_contact',
+			Icon: Contact as IconComponent,
+			title: () => settings_serverSetup_featureAdminContactTitle(),
+			description: () => settings_serverSetup_featureAdminContactDescription(),
+			without: () => settings_serverSetup_featureAdminContactWithout()
+		},
+		{
+			field: 'retention',
+			Icon: entities.getIconComponent('Snapshot'),
+			title: () => settings_serverSetup_featureRetentionTitle(),
+			description: () => settings_serverSetup_featureRetentionDescription(),
+			without: () => settings_serverSetup_featureRetentionWithout(),
+			docs: {
+				path: '/docs/using-scanopy/topology/#snapshots',
+				linkText: () => settings_serverSetup_featureRetentionLinkText()
+			}
+		},
+		{
+			field: 'disable_update_check',
+			Icon: BellOff as IconComponent,
+			title: () => settings_serverSetup_featureUpdateCheckTitle(),
+			description: () => settings_serverSetup_featureUpdateCheckDescription(),
+			without: () => settings_serverSetup_featureUpdateCheckWithout(),
+			docs: {
+				path: '/docs/self-hosted-server/upgrading/',
+				linkText: () => settings_serverSetup_featureUpdateCheckLinkText()
+			}
+		},
+		{
+			field: 'disable_download_gateway',
+			Icon: Download as IconComponent,
+			title: () => settings_serverSetup_featureDownloadGatewayTitle(),
+			description: () => settings_serverSetup_featureDownloadGatewayDescription(),
+			without: () => settings_serverSetup_featureDownloadGatewayWithout()
+		}
+	];
+
+	// An air-gapped server can't reach GitHub or Scanopy's download servers, so those start on.
 	let airGappedDefaultsApplied = $state(false);
 	$effect(() => {
 		if (!isOpen || airGappedDefaultsApplied || keyQuery.data == null) return;
@@ -214,7 +381,8 @@
 	});
 
 	let tabs = $derived<ModalTab[]>([
-		{ id: 'configure', label: common_configure() },
+		{ id: 'features', label: common_features() },
+		{ id: 'configure', label: common_configure(), disabled: !needsSettings },
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
 
@@ -224,10 +392,19 @@
 	}
 
 	function handleTabChange(id: string) {
-		if (id === 'configure' || (id === 'install' && settings != null)) {
+		if (
+			id === 'features' ||
+			(id === 'configure' && needsSettings) ||
+			(id === 'install' && settings != null)
+		) {
 			activeTab = id;
 			resetProgress();
 		}
+	}
+
+	function handleFeaturesNext() {
+		if (needsSettings) activeTab = 'configure';
+		else form.handleSubmit();
 	}
 
 	async function handleCopy() {
@@ -285,7 +462,7 @@
 	}
 
 	function handleOpen() {
-		activeTab = 'configure';
+		activeTab = 'features';
 		resetProgress();
 		hasCopied = false;
 		trackEvent('server_setup_opened', {});
@@ -296,8 +473,14 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
+		if (activeTab === 'features') {
+			return [{ role: 'primary', label: common_next(), onClick: handleFeaturesNext }];
+		}
 		if (activeTab === 'configure') {
-			return [{ role: 'primary', label: common_next(), onClick: () => form.handleSubmit() }];
+			return [
+				{ role: 'secondary', label: common_back(), onClick: () => (activeTab = 'features') },
+				{ role: 'primary', label: common_next(), onClick: () => form.handleSubmit() }
+			];
 		}
 		if (status === 'connected') {
 			return [{ role: 'primary', label: common_close(), onClick: handleClose }];
@@ -360,6 +543,35 @@
 	);
 </script>
 
+{#snippet featureCards(features: Feature[])}
+	<div class="grid gap-3 lg:grid-cols-2">
+		{#each features as feature (feature.field)}
+			<form.Field name={feature.field}>
+				{#snippet children(field)}
+					<FeatureCard
+						{field}
+						id="server-setup-{feature.field}"
+						Icon={feature.Icon}
+						title={feature.title()}
+						description={feature.description()}
+						without={feature.without()}
+						docs={feature.docs
+							? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
+							: undefined}
+					/>
+				{/snippet}
+			</form.Field>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet sectionHeading(Icon: IconComponent, title: string)}
+	<div class="flex items-center gap-2">
+		<Icon class="h-4 w-4 text-secondary" />
+		<h3 class="text-sm font-semibold text-primary">{title}</h3>
+	</div>
+{/snippet}
+
 <GenericModal
 	{isOpen}
 	name="server-setup"
@@ -380,190 +592,158 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
 		<div class="flex-1 space-y-4 overflow-auto p-4 sm:p-6">
-			{#if activeTab === 'configure'}
-				<p class="text-sm text-secondary">{settings_serverSetup_configureIntro()}</p>
-				<form.Field name="invites" listeners={{ onChange: ({ value }) => (invites = value) }}>
-					{#snippet children(field)}
-						<Checkbox
-							id="server-setup-invites"
-							label={settings_serverSetup_invitesLabel()}
-							helpText={settings_serverSetup_invitesHelp()}
-							{field}
-						/>
-					{/snippet}
-				</form.Field>
-				<form.Field
-					name="daemon_poll"
-					listeners={{ onChange: ({ value }) => (daemonPoll = value) }}
-				>
-					{#snippet children(field)}
-						<Checkbox
-							id="server-setup-daemon-poll"
-							label={settings_serverSetup_daemonPollLabel()}
-							helpText={daemons_mode_daemonPollDescription()}
-							{field}
-						/>
-					{/snippet}
-				</form.Field>
-				<form.Field name="send_email" listeners={{ onChange: ({ value }) => (sendEmail = value) }}>
-					{#snippet children(field)}
-						<Checkbox
-							id="server-setup-email"
-							label={settings_serverSetup_emailLabel()}
-							helpText={settings_serverSetup_emailHelp()}
-							{field}
-						/>
-					{/snippet}
-				</form.Field>
-				<form.Field name="use_secure_session_cookies">
-					{#snippet children(field)}
-						<Checkbox
-							id="server-setup-https"
-							label={settings_serverSetup_httpsLabel()}
-							helpText={settings_serverSetup_httpsHelp()}
-							{field}
-						/>
-					{/snippet}
-				</form.Field>
+			{#if activeTab === 'features'}
+				<p class="text-sm text-secondary">{settings_serverSetup_featuresIntro()}</p>
+				{@render featureCards(FEATURES)}
 
-				{#if needsPublicUrl}
-					<form.Field
-						name="public_url"
-						validators={{
-							onBlur: ({ value }) => (needsPublicUrl ? required(value) : undefined),
-							onSubmit: ({ value }) => (needsPublicUrl ? required(value) : undefined)
-						}}
-					>
-						{#snippet children(field)}
-							<TextInput
-								label={settings_serverSetup_publicUrlLabel()}
-								id="server-setup-public-url"
-								placeholder="http://your-server:60072"
-								helpText={settings_serverSetup_publicUrlHelp()}
-								required
-								{field}
-							/>
-						{/snippet}
-					</form.Field>
-				{/if}
-				{#if sendEmail}
-					<div class="grid gap-4 sm:grid-cols-2">
-						<form.Field
-							name="smtp_relay"
-							validators={{
-								onBlur: ({ value }) => (sendEmail ? required(value) : undefined),
-								onSubmit: ({ value }) => (sendEmail ? required(value) : undefined)
-							}}
-						>
-							{#snippet children(field)}
-								<TextInput
-									label={settings_serverSetup_smtpRelayLabel()}
-									id="server-setup-smtp-relay"
-									placeholder="smtp.example.com"
-									required
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						<form.Field name="smtp_port">
-							{#snippet children(field)}
-								<TextInput
-									label={settings_serverSetup_smtpPortLabel()}
-									id="server-setup-smtp-port"
-									type="number"
-									placeholder="465"
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						<form.Field name="smtp_username">
-							{#snippet children(field)}
-								<TextInput
-									label={settings_serverSetup_smtpUsernameLabel()}
-									id="server-setup-smtp-username"
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						<form.Field name="smtp_email">
-							{#snippet children(field)}
-								<TextInput
-									label={settings_serverSetup_smtpFromLabel()}
-									id="server-setup-smtp-from"
-									placeholder="scanopy@example.com"
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-					</div>
-				{/if}
+				<h3 class="pt-2 text-sm font-semibold text-primary">{common_advanced()}</h3>
+				{@render featureCards(ADVANCED)}
 
-				<CollapsibleCard title={common_advanced()} expanded={false}>
-					<div class="space-y-4">
-						<form.Field name="disable_registration">
-							{#snippet children(field)}
-								<Checkbox
-									id="server-setup-disable-registration"
-									label={settings_serverSetup_disableRegistrationLabel()}
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						<form.Field name="disable_update_check">
-							{#snippet children(field)}
-								<Checkbox
-									id="server-setup-disable-update-check"
-									label={settings_serverSetup_disableUpdateCheckLabel()}
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						<form.Field name="disable_download_gateway">
-							{#snippet children(field)}
-								<Checkbox
-									id="server-setup-disable-download-gateway"
-									label={settings_serverSetup_disableDownloadGatewayLabel()}
-									{field}
-								/>
-							{/snippet}
-						</form.Field>
-						<div class="grid gap-4 sm:grid-cols-2">
-							<form.Field name="server_admin_contact_email">
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_contactEmailLabel()}
-										id="server-setup-contact-email"
-										placeholder="it@example.com"
-										helpText={settings_serverSetup_contactEmailHelp()}
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-							<form.Field name="snapshot_retention_days_override">
-								{#snippet children(field)}
-									<TextInput
-										label={settings_serverSetup_retentionLabel()}
-										id="server-setup-retention"
-										type="number"
-										helpText={settings_serverSetup_retentionHelp()}
-										{field}
-									/>
-								{/snippet}
-							</form.Field>
-						</div>
-						<DocsHint
-							text={settings_serverSetup_oidcHint()}
-							href={docsUrl('/docs/guides/operations/oidc/')}
-							linkText={settings_serverSetup_oidcLinkText()}
-						/>
-					</div>
-				</CollapsibleCard>
-
+				<DocsHint
+					text={settings_serverSetup_oidcHint()}
+					href={docsUrl('/docs/guides/operations/oidc/')}
+					linkText={settings_serverSetup_oidcLinkText()}
+				/>
 				<DocsHint
 					text={settings_serverSetup_defaultsHint()}
 					href={docsUrl('/docs/reference/server-configuration/')}
 					linkText={settings_serverSetup_configLinkText()}
 				/>
+			{:else if activeTab === 'configure'}
+				<p class="text-sm text-secondary">{settings_serverSetup_configureIntro()}</p>
+
+				{#if needsPublicUrl}
+					<section class="space-y-3">
+						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
+						<form.Field
+							name="public_url"
+							validators={{
+								onBlur: ({ value }) => (needsPublicUrl ? required(value) : undefined),
+								onSubmit: ({ value }) => (needsPublicUrl ? required(value) : undefined)
+							}}
+						>
+							{#snippet children(field)}
+								<TextInput
+									label={settings_serverSetup_publicUrlLabel()}
+									id="server-setup-public-url"
+									placeholder="http://your-server:60072"
+									helpText={settings_serverSetup_publicUrlHelp()}
+									required
+									{field}
+								/>
+							{/snippet}
+						</form.Field>
+					</section>
+				{/if}
+
+				{#if values.send_email}
+					<section class="space-y-3">
+						{@render sectionHeading(
+							Mail as IconComponent,
+							settings_serverSetup_featureEmailTitle()
+						)}
+						<div class="grid gap-4 sm:grid-cols-2">
+							<form.Field
+								name="smtp_relay"
+								validators={{
+									onBlur: ({ value }) => (values.send_email ? required(value) : undefined),
+									onSubmit: ({ value }) => (values.send_email ? required(value) : undefined)
+								}}
+							>
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_smtpRelayLabel()}
+										id="server-setup-smtp-relay"
+										placeholder="smtp.example.com"
+										required
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field name="smtp_port">
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_smtpPortLabel()}
+										id="server-setup-smtp-port"
+										type="number"
+										placeholder="465"
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field name="smtp_username">
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_smtpUsernameLabel()}
+										id="server-setup-smtp-username"
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field name="smtp_email">
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_smtpFromLabel()}
+										id="server-setup-smtp-from"
+										placeholder="scanopy@example.com"
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+						</div>
+					</section>
+				{/if}
+
+				{#if values.admin_contact}
+					<section class="space-y-3">
+						{@render sectionHeading(
+							Contact as IconComponent,
+							settings_serverSetup_featureAdminContactTitle()
+						)}
+						<form.Field
+							name="server_admin_contact_email"
+							validators={{
+								onSubmit: ({ value }) => (values.admin_contact ? required(value) : undefined)
+							}}
+						>
+							{#snippet children(field)}
+								<TextInput
+									label={settings_serverSetup_contactEmailLabel()}
+									id="server-setup-contact-email"
+									placeholder="it@example.com"
+									required
+									{field}
+								/>
+							{/snippet}
+						</form.Field>
+					</section>
+				{/if}
+
+				{#if values.retention}
+					<section class="space-y-3">
+						{@render sectionHeading(
+							entities.getIconComponent('Snapshot'),
+							settings_serverSetup_featureRetentionTitle()
+						)}
+						<form.Field
+							name="snapshot_retention_days_override"
+							validators={{
+								onSubmit: ({ value }) => (values.retention ? required(value) : undefined)
+							}}
+						>
+							{#snippet children(field)}
+								<TextInput
+									label={settings_serverSetup_retentionLabel()}
+									id="server-setup-retention"
+									type="number"
+									placeholder="90"
+									required
+									{field}
+								/>
+							{/snippet}
+						</form.Field>
+					</section>
+				{/if}
 			{:else if verifying}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
