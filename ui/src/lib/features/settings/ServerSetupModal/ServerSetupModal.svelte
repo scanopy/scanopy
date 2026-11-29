@@ -73,7 +73,6 @@
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_configLinkText,
-		settings_serverSetup_configureIntro,
 		settings_serverSetup_connectedDesc,
 		settings_serverSetup_connectedTitle,
 		settings_serverSetup_contactEmailLabel,
@@ -112,11 +111,8 @@
 		settings_serverSetup_featureUpdateCheckLinkText,
 		settings_serverSetup_featureUpdateCheckTitle,
 		settings_serverSetup_featureUpdateCheckWithout,
-		settings_serverSetup_featuresIntro,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
-		settings_serverSetup_oidcHint,
-		settings_serverSetup_oidcLinkText,
 		settings_serverSetup_openLicense,
 		settings_serverSetup_publicUrlHelp,
 		settings_serverSetup_publicUrlLabel,
@@ -597,7 +593,6 @@
 	<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
 		<div class="flex-1 space-y-4 overflow-auto p-4 sm:p-6">
 			{#if activeTab === 'features'}
-				<p class="text-sm text-secondary">{settings_serverSetup_featuresIntro()}</p>
 				{@render featureCards(FEATURES)}
 
 				<button
@@ -612,20 +607,7 @@
 				{#if showAdvanced}
 					{@render featureCards(ADVANCED)}
 				{/if}
-
-				<DocsHint
-					text={settings_serverSetup_oidcHint()}
-					href={docsUrl('/docs/guides/operations/oidc/')}
-					linkText={settings_serverSetup_oidcLinkText()}
-				/>
-				<DocsHint
-					text={settings_serverSetup_defaultsHint()}
-					href={docsUrl('/docs/reference/server-configuration/')}
-					linkText={settings_serverSetup_configLinkText()}
-				/>
 			{:else if activeTab === 'configure'}
-				<p class="text-sm text-secondary">{settings_serverSetup_configureIntro()}</p>
-
 				{#if needsPublicUrl}
 					<section class="space-y-3">
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
@@ -758,6 +740,12 @@
 						</form.Field>
 					</section>
 				{/if}
+
+				<DocsHint
+					text={settings_serverSetup_defaultsHint()}
+					href={docsUrl('/docs/reference/server-configuration/')}
+					linkText={settings_serverSetup_configLinkText()}
+				/>
 			{:else if verifying}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
