@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::server::shared::types::api::ApiJson;
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum_client_ip::ClientIp;
 use governor::{Quota, RateLimiter, clock::DefaultClock, state::keyed::DashMapStateStore};
@@ -49,7 +49,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(get_entitlement))
         .routes(routes!(get_current_license_key))
-        .routes(routes!(get_server_install_command))
+        .routes(routes!(build_server_install_command))
         .routes(routes!(email_server_install_command))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
@@ -423,12 +423,13 @@ async fn current_license_key(
 /// One bash command per install method (two for an air-gapped server: a download step and an
 /// install step), with `SCANOPY_LICENSE_KEY` set to the
 /// `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
-/// password is generated on the host when the command runs. Nothing in the query is stored.
+/// password is generated on the host when the command runs. Nothing in the request is stored, and
+/// the settings travel in the body so no URL carries them.
 #[utoipa::path(
-    get,
+    post,
     path = "/install-command",
     tags = [api_tags::INTERNAL],
-    params(ServerInstallSettings),
+    request_body = ServerInstallSettings,
     responses(
         (status = 200, description = "Install commands", body = ApiResponse<ServerInstallArtifacts>),
         (status = 400, description = "A setting the command can't carry", body = ApiErrorResponse),
@@ -436,10 +437,10 @@ async fn current_license_key(
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
-pub async fn get_server_install_command(
+pub async fn build_server_install_command(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<License, Read>>>,
-    Query(settings): Query<ServerInstallSettings>,
+    ApiJson(settings): ApiJson<ServerInstallSettings>,
 ) -> ApiResult<Json<ApiResponse<ServerInstallArtifacts>>> {
     let organization_id = auth.require_organization_id()?;
     load_licensed_organization(&state, organization_id).await?;

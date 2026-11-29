@@ -24,6 +24,7 @@
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import {
 		CONNECTION_POLL_MS,
@@ -33,7 +34,13 @@
 	import ServerTroubleshootingChecklist, {
 		VERIFY_COMMAND
 	} from './ServerTroubleshootingChecklist.svelte';
-	import { required } from '#lib/shared/components/forms/validators.ts';
+	import {
+		email as emailFormat,
+		hostnameFormat,
+		port,
+		required,
+		type FormValue
+	} from '#lib/shared/components/forms/validators.ts';
 	import { closeModal, modalState, openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { entities } from '#lib/shared/stores/metadata.ts';
@@ -115,12 +122,15 @@
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_openLicense,
 		settings_serverSetup_publicUrlHelp,
-		settings_serverSetup_publicUrlLabel,
+		daemons_config_serverUrl,
 		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_retentionLabel,
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordNote,
-		settings_serverSetup_smtpNotSaved,
+		settings_serverSetup_notSaved,
+		settings_serverSetup_retentionInvalid,
+		settings_serverSetup_serverUrlInvalid,
+		settings_serverSetup_valueInvalid,
 		settings_serverSetup_smtpPasswordHelp,
 		settings_serverSetup_smtpPasswordInvalid,
 		settings_serverSetup_smtpPasswordLabel,
@@ -148,12 +158,39 @@
 	const LICENSE_KEY_PLACEHOLDER = '<LICENSE_KEY>';
 	const SMTP_PASSWORD_PLACEHOLDER = '<SMTP_PASSWORD>';
 
-	// The command writes the password into an unquoted heredoc and then an env file, so it takes
-	// only the characters the backend allows in other install settings (`is_plain` in
-	// license/install_artifacts.rs). The password never reaches the backend to check there.
+	// The command writes each value into an unquoted heredoc and then an env file, so it takes only
+	// the characters the backend accepts (`is_plain` in license/install_artifacts.rs). Checked here
+	// first so the field shows the problem, and for the SMTP password, which never reaches the
+	// backend.
 	const PLAIN = /^[A-Za-z0-9\-._~:\/?#[\]@!&()*+,;=%]*$/;
-	function smtpPasswordError(value: string): string | undefined {
-		return PLAIN.test(value) ? undefined : settings_serverSetup_smtpPasswordInvalid();
+	type Rule = (value: FormValue) => string | undefined;
+	const plain: Rule = (value) =>
+		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_valueInvalid();
+	const smtpPasswordRule: Rule = (value) =>
+		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_smtpPasswordInvalid();
+	const serverUrl: Rule = (value) => {
+		const text = String(value ?? '').trim();
+		if (!text) return undefined;
+		try {
+			const { protocol } = new URL(text);
+			if ((protocol === 'http:' || protocol === 'https:') && PLAIN.test(text)) return undefined;
+		} catch {
+			// Falls through to the message.
+		}
+		return settings_serverSetup_serverUrlInvalid();
+	};
+	const retentionDays: Rule = (value) => {
+		if (value === '' || value == null) return undefined;
+		const days = Number(value);
+		return Number.isInteger(days) && days >= 0
+			? undefined
+			: settings_serverSetup_retentionInvalid();
+	};
+	/** A field's rules, checked on blur and submit while the feature it belongs to is chosen. */
+	function rules(active: () => boolean, ...checks: Rule[]) {
+		const check = ({ value }: { value: FormValue }) =>
+			active() ? checks.map((c) => c(value)).find(Boolean) : undefined;
+		return { onBlur: check, onSubmit: check };
 	}
 	let smtpPassword = $state('');
 	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
@@ -178,10 +215,22 @@
 	// Air-gapped only: the command ran, so show the local check in place of the wait.
 	let verifying = $state(false);
 
+	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
+	// the step they submitted from instead of landing on an empty Install step.
 	const commandQuery = useServerInstallCommandQuery(
 		() => settings,
-		() => isOpen && activeTab === 'install'
+		() => isOpen
 	);
+	let advancing = $state(false);
+	$effect(() => {
+		if (!advancing) return;
+		if (commandQuery.isSuccess) {
+			advancing = false;
+			activeTab = 'install';
+		} else if (commandQuery.isError) {
+			advancing = false;
+		}
+	});
 
 	// The key and the SMTP password are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
@@ -244,19 +293,14 @@
 				air_gapped: airGapped
 			};
 			hasCopied = false;
-			activeTab = 'install';
-			trackEvent('server_setup_configured', {
-				air_gapped: airGapped,
-				invites: value.invites,
-				daemon_poll: value.daemon_poll,
-				smtp: email,
-				secure_cookies: value.use_secure_session_cookies,
-				disable_registration: value.disable_registration,
-				admin_contact: value.admin_contact,
-				retention: value.retention,
-				disable_update_check: value.disable_update_check,
-				disable_download_gateway: value.disable_download_gateway
-			});
+			advancing = true;
+			// Features with nothing to fill in submit straight from Features, which has its own event.
+			if (activeTab === 'configure') {
+				trackEvent('server_setup_step_completed', {
+					step: 'configure',
+					smtp_password_filled: email && smtpPassword !== ''
+				});
+			}
 		}
 	}));
 
@@ -423,7 +467,41 @@
 		}
 	}
 
+	// One event per step shown, for the step-by-step dropoff funnel.
+	let lastViewedStep = $state<Step | null>(null);
+	$effect(() => {
+		if (!isOpen) {
+			lastViewedStep = null;
+			return;
+		}
+		if (activeTab !== lastViewedStep) {
+			lastViewedStep = activeTab;
+			trackEvent('server_setup_step_viewed', { step: activeTab });
+		}
+	});
+
+	// The features chosen, sent when the user leaves Features, so the choice is recorded even
+	// when they stop on the next step.
 	function handleFeaturesNext() {
+		const chosen = {
+			invites: values.invites,
+			daemon_poll: values.daemon_poll,
+			send_email: values.send_email,
+			https: values.use_secure_session_cookies,
+			invite_only: values.disable_registration,
+			admin_contact: values.admin_contact,
+			retention: values.retention,
+			skip_update_check: values.disable_update_check,
+			github_downloads: values.disable_download_gateway
+		};
+		trackEvent('server_setup_step_completed', {
+			step: 'features',
+			...chosen,
+			feature_count: Object.values(chosen).filter(Boolean).length,
+			advanced_opened: showAdvanced,
+			air_gapped: airGapped,
+			needs_configure: needsSettings
+		});
 		if (needsSettings) activeTab = 'configure';
 		else form.handleSubmit();
 	}
@@ -484,23 +562,40 @@
 
 	function handleOpen() {
 		activeTab = 'features';
+		advancing = false;
 		resetProgress();
 		hasCopied = false;
 		trackEvent('server_setup_opened', {});
 	}
 
 	function handleClose() {
+		trackEvent('server_setup_closed', {
+			step: activeTab,
+			status: verifying ? 'verifying' : status
+		});
 		closeModal();
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
 		if (activeTab === 'features') {
-			return [{ role: 'primary', label: common_next(), onClick: handleFeaturesNext }];
+			return [
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: handleFeaturesNext,
+					disabled: advancing
+				}
+			];
 		}
 		if (activeTab === 'configure') {
 			return [
 				{ role: 'secondary', label: common_back(), onClick: () => (activeTab = 'features') },
-				{ role: 'primary', label: common_next(), onClick: () => form.handleSubmit() }
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: () => form.handleSubmit(),
+					disabled: advancing
+				}
 			];
 		}
 		if (status === 'connected') {
@@ -629,19 +724,17 @@
 					{@render featureCards(ADVANCED)}
 				{/if}
 			{:else if activeTab === 'configure'}
+				<InlineInfo title={settings_serverSetup_notSaved()} />
 				{#if needsPublicUrl}
 					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
 						<form.Field
 							name="public_url"
-							validators={{
-								onBlur: ({ value }) => (needsPublicUrl ? required(value) : undefined),
-								onSubmit: ({ value }) => (needsPublicUrl ? required(value) : undefined)
-							}}
+							validators={rules(() => needsPublicUrl, required, serverUrl)}
 						>
 							{#snippet children(field)}
 								<TextInput
-									label={settings_serverSetup_publicUrlLabel()}
+									label={daemons_config_serverUrl()}
 									id="server-setup-public-url"
 									placeholder="http://your-server:60072"
 									helpText={settings_serverSetup_publicUrlHelp()}
@@ -659,14 +752,10 @@
 							Mail as IconComponent,
 							settings_serverSetup_featureEmailTitle()
 						)}
-						<p class="text-sm text-secondary">{settings_serverSetup_smtpNotSaved()}</p>
 						<div class="grid gap-4 sm:grid-cols-2">
 							<form.Field
 								name="smtp_relay"
-								validators={{
-									onBlur: ({ value }) => (values.send_email ? required(value) : undefined),
-									onSubmit: ({ value }) => (values.send_email ? required(value) : undefined)
-								}}
+								validators={rules(() => values.send_email, required, hostnameFormat)}
 							>
 								{#snippet children(field)}
 									<TextInput
@@ -678,7 +767,7 @@
 									/>
 								{/snippet}
 							</form.Field>
-							<form.Field name="smtp_port">
+							<form.Field name="smtp_port" validators={rules(() => values.send_email, port)}>
 								{#snippet children(field)}
 									<TextInput
 										label={settings_serverSetup_smtpPortLabel()}
@@ -689,7 +778,10 @@
 									/>
 								{/snippet}
 							</form.Field>
-							<form.Field name="smtp_username">
+							<form.Field
+								name="smtp_username"
+								validators={rules(() => values.send_email, required, plain)}
+							>
 								{#snippet children(field)}
 									<TextInput
 										label={settings_serverSetup_smtpUsernameLabel()}
@@ -698,7 +790,10 @@
 									/>
 								{/snippet}
 							</form.Field>
-							<form.Field name="smtp_email">
+							<form.Field
+								name="smtp_email"
+								validators={rules(() => values.send_email, required, emailFormat)}
+							>
 								{#snippet children(field)}
 									<TextInput
 										label={settings_serverSetup_smtpFromLabel()}
@@ -710,11 +805,7 @@
 							</form.Field>
 							<form.Field
 								name="smtp_password"
-								validators={{
-									onBlur: ({ value }) => smtpPasswordError(value),
-									onSubmit: ({ value }) =>
-										values.send_email ? smtpPasswordError(value) : undefined
-								}}
+								validators={rules(() => values.send_email, smtpPasswordRule)}
 							>
 								{#snippet children(field)}
 									<TextInput
@@ -738,9 +829,7 @@
 						)}
 						<form.Field
 							name="server_admin_contact_email"
-							validators={{
-								onSubmit: ({ value }) => (values.admin_contact ? required(value) : undefined)
-							}}
+							validators={rules(() => values.admin_contact, required, emailFormat)}
 						>
 							{#snippet children(field)}
 								<TextInput
@@ -763,9 +852,7 @@
 						)}
 						<form.Field
 							name="snapshot_retention_days_override"
-							validators={{
-								onSubmit: ({ value }) => (values.retention ? required(value) : undefined)
-							}}
+							validators={rules(() => values.retention, required, retentionDays)}
 						>
 							{#snippet children(field)}
 								<TextInput
@@ -838,6 +925,7 @@
 					onchange={(value) => {
 						method = value as ServerInstallMethod;
 						hasCopied = false;
+						trackEvent('server_setup_method_selected', { method });
 					}}
 					size="md"
 				/>
