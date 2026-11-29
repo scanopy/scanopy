@@ -3548,7 +3548,7 @@
 	"settings_serverSetup_featureAdminContactDescription": "Once the server has as many organizations as your plan allows, people whose sign-up is turned away see your address and can ask you for an invite.",
 	"settings_serverSetup_featureAdminContactTitle": "Contact address for turned-away sign-ups",
 	"settings_serverSetup_featureAdminContactWithout": "Without it, they're told the server is full, with no one to contact.",
-	"settings_serverSetup_featureDaemonPollDescription": "Daemons connect out to the server, so they work behind NAT and firewalls.",
+	"settings_serverSetup_featureDaemonPollDescription": "Daemons connect out to the server, so they work behind NAT and firewalls without opening or forwarding a port.",
 	"settings_serverSetup_featureDaemonPollLinkText": "polling mode guide",
 	"settings_serverSetup_featureDaemonPollTitle": "Daemon Poll daemons",
 	"settings_serverSetup_featureDaemonPollWithout": "Without it, you use Server Poll daemons only, so the server connects to each daemon and needs to reach its port.",
