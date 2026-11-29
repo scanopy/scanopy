@@ -11,7 +11,7 @@
 //! table, so the command can't set a variable the server doesn't read.
 
 use serde::{Deserialize, Serialize};
-use utoipa::{IntoParams, ToSchema};
+use utoipa::ToSchema;
 
 use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
@@ -45,8 +45,7 @@ const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installa
 
 /// The settings the server starts with. Each server setting is named after the `ServerCli` flag
 /// it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
-#[derive(Deserialize, Serialize, Debug, Clone, Default, IntoParams, ToSchema)]
-#[into_params(parameter_in = Query)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default, ToSchema)]
 pub struct ServerInstallSettings {
     /// The address users reach the server at. Invite links, email links and Daemon Poll install
     /// commands are built from it.

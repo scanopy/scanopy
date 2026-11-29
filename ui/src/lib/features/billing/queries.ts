@@ -265,27 +265,9 @@ export function useServerInstallCommandQuery(
 		queryKey: queryKeys.licenses.installCommand(settings()),
 		enabled: enabled() && settings() != null,
 		queryFn: async () => {
-			const s = settings()!;
-			// Query params take a value or nothing, not null.
+			// A POST body, so none of the settings land in a URL.
 			return unwrapData(
-				await apiClient.GET('/api/v1/licenses/install-command', {
-					params: {
-						query: {
-							public_url: s.public_url ?? undefined,
-							use_secure_session_cookies: s.use_secure_session_cookies,
-							smtp_relay: s.smtp_relay ?? undefined,
-							smtp_port: s.smtp_port ?? undefined,
-							smtp_username: s.smtp_username ?? undefined,
-							smtp_email: s.smtp_email ?? undefined,
-							disable_registration: s.disable_registration,
-							server_admin_contact_email: s.server_admin_contact_email ?? undefined,
-							snapshot_retention_days_override: s.snapshot_retention_days_override ?? undefined,
-							disable_update_check: s.disable_update_check,
-							disable_download_gateway: s.disable_download_gateway,
-							air_gapped: s.air_gapped
-						}
-					}
-				})
+				await apiClient.POST('/api/v1/licenses/install-command', { body: settings()! })
 			);
 		}
 	}));
