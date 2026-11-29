@@ -606,9 +606,7 @@
 					aria-expanded={showAdvanced}
 					onclick={() => (showAdvanced = !showAdvanced)}
 				>
-					<ChevronRight
-						class="h-4 w-4 transition-transform {showAdvanced ? 'rotate-90' : ''}"
-					/>
+					<ChevronRight class="h-4 w-4 transition-transform {showAdvanced ? 'rotate-90' : ''}" />
 					{common_advanced()}
 				</button>
 				{#if showAdvanced}

@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
-	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
+	import { ExternalLink } from '@lucide/svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import { discovery_learnMoreDocs } from '#lib/paraglide/messages.js';
 
 	/**
 	 * One server feature on the setup modal's Features step: what turning it on does, what the
-	 * server does without it, and where the docs cover it. The checkbox is the feature's boolean
-	 * form field; the settings it needs are asked for on the next step.
+	 * server does without it, and where the docs cover it, as one paragraph. The checkbox is the
+	 * feature's boolean form field; the settings it needs are asked for on the next step.
 	 */
 	let {
 		field,
@@ -28,10 +28,12 @@
 	} = $props();
 
 	let checked = $derived(field.state.value === true);
+	// DocsHint's sentence, set inline so the docs link continues the paragraph.
+	const docsParts = discovery_learnMoreDocs().split('%link%');
 </script>
 
-<div class="card-static card flex flex-col p-0 {checked ? 'card-selected' : ''}">
-	<label class="flex flex-1 cursor-pointer items-start gap-3 p-4" for={id}>
+<div class="card-static card p-0 {checked ? 'card-selected' : ''}">
+	<label class="flex cursor-pointer items-start gap-3 p-4" for={id}>
 		<input
 			type="checkbox"
 			{id}
@@ -46,18 +48,21 @@
 		>
 			<Icon class="h-5 w-5" />
 		</div>
-		<div class="min-w-0 space-y-1">
+		<div class="min-w-0">
 			<div class="text-sm font-medium text-primary">{title}</div>
-			<p class="text-sm text-secondary">{description}</p>
-			<p class="text-xs text-tertiary">{without}</p>
+			<p class="mt-1 text-sm text-secondary">
+				{description}
+				{without}
+				{#if docs}
+					{docsParts[0]}<a
+						href={docs.href}
+						target="_blank"
+						rel="external noopener noreferrer"
+						class="text-blue-500 hover:underline"
+						>{docs.linkText}<ExternalLink class="ml-0.5 inline h-3 w-3" /></a
+					>{docsParts[1] ?? ''}
+				{/if}
+			</p>
 		</div>
 	</label>
-	{#if docs}
-		<DocsHint
-			class="px-4 pb-3 pl-[5.75rem]"
-			text={discovery_learnMoreDocs()}
-			href={docs.href}
-			linkText={docs.linkText}
-		/>
-	{/if}
 </div>
