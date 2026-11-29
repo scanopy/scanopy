@@ -3521,7 +3521,7 @@
 	"settings_serverSetup_featureDaemonPollDescription": "Daemons connect out to the server, so they work behind NAT and firewalls.",
 	"settings_serverSetup_featureDaemonPollLinkText": "polling mode guide",
 	"settings_serverSetup_featureDaemonPollTitle": "Daemon Poll daemons",
-	"settings_serverSetup_featureDaemonPollWithout": "Without it, you use Server Poll daemons only. The server connects to each daemon, so each daemon's port has to be reachable from the server.",
+	"settings_serverSetup_featureDaemonPollWithout": "Without it, you use Server Poll daemons only, so the server connects to each daemon and needs to reach its port.",
 	"settings_serverSetup_featureDownloadGatewayDescription": "Daemon install and upgrade commands download from GitHub instead of Scanopy's download servers.",
 	"settings_serverSetup_featureDownloadGatewayTitle": "Daemon downloads from GitHub",
 	"settings_serverSetup_featureDownloadGatewayWithout": "Without it, daemons download from get.scanopy.net and docker.scanopy.net.",
