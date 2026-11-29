@@ -17,7 +17,6 @@
 		IPAddress
 	} from '#lib/features/hosts/types/base.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
-	import { interfaceDisplayName } from '#lib/features/hosts/interface-display-name.ts';
 	import { useHostPicker } from '#lib/features/hosts/host-picker.svelte.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import {
@@ -105,14 +104,15 @@
 	);
 
 	function warningText(warning: ManualNeighbourWarningType, deviceName: string): string {
-		const port = interfaceDisplayName(iface);
+		// The row sits in the port's own list, so the copy says "this port". A port's display name
+		// is often its description, such as the device it serves, which would misread here.
 		switch (warning) {
 			case 'PortDown':
-				return hosts_interfaces_warningPortDown({ port, device: deviceName });
+				return hosts_interfaces_warningPortDown({ device: deviceName });
 			case 'NotInForwardingTable':
-				return hosts_interfaces_warningNotInForwardingTable({ port, device: deviceName });
+				return hosts_interfaces_warningNotInForwardingTable({ device: deviceName });
 			case 'AlsoDiscovered':
-				return hosts_interfaces_warningAlsoDiscovered({ port, device: deviceName });
+				return hosts_interfaces_warningAlsoDiscovered({ device: deviceName });
 		}
 	}
 

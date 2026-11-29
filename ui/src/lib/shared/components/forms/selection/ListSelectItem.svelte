@@ -2,7 +2,7 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
-	import { Pencil, TagPlus, Trash2 } from '@lucide/svelte';
+	import { AlertTriangle, Pencil, TagPlus, Trash2 } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { common_delete, common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
@@ -40,6 +40,7 @@
 	let tags = $derived(displayTags(displayComponent, item, context));
 	let label = $derived(displayComponent.getLabel(item, context));
 	let description = $derived(displayComponent.getDescription?.(item, context) || '');
+	let warnings = $derived(displayComponent.getWarnings?.(item, context) ?? []);
 	let contextFields = $derived(
 		context && typeof context === 'object' ? (context as Record<string, unknown>) : null
 	);
@@ -193,6 +194,12 @@
 			{#if showSubtitle && description.length > 0}
 				<span class="mt-1 block text-xs text-tertiary">{description}</span>
 			{/if}
+			{#each warnings as warning, i (`${i}-${warning}`)}
+				<span class="mt-1 flex items-start gap-1.5 text-xs text-warning">
+					<AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" />
+					<span class="min-w-0">{warning}</span>
+				</span>
+			{/each}
 		</div>
 
 		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete}
