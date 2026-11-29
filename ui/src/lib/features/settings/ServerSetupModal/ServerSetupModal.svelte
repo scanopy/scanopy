@@ -115,7 +115,7 @@
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_openLicense,
 		settings_serverSetup_publicUrlHelp,
-		settings_serverSetup_publicUrlLabel,
+		daemons_config_serverUrl,
 		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_retentionLabel,
 		settings_serverSetup_smtpFromLabel,
@@ -641,7 +641,7 @@
 						>
 							{#snippet children(field)}
 								<TextInput
-									label={settings_serverSetup_publicUrlLabel()}
+									label={daemons_config_serverUrl()}
 									id="server-setup-public-url"
 									placeholder="http://your-server:60072"
 									helpText={settings_serverSetup_publicUrlHelp()}
