@@ -7,6 +7,7 @@
 		Contact,
 		Copy,
 		Check,
+		ChevronRight,
 		Download,
 		Globe,
 		Lock,
@@ -370,11 +371,14 @@
 	];
 
 	// An air-gapped server can't reach GitHub or Scanopy's download servers, so those start on.
+	// Advanced starts open for air-gapped orgs, so the cards checked for them are in view.
+	let showAdvanced = $state(false);
 	let airGappedDefaultsApplied = $state(false);
 	$effect(() => {
 		if (!isOpen || airGappedDefaultsApplied || keyQuery.data == null) return;
 		airGappedDefaultsApplied = true;
 		if (airGapped) {
+			showAdvanced = true;
 			form.setFieldValue('disable_update_check', true);
 			form.setFieldValue('disable_download_gateway', true);
 		}
@@ -544,7 +548,7 @@
 </script>
 
 {#snippet featureCards(features: Feature[])}
-	<div class="grid gap-3 lg:grid-cols-2">
+	<div class="grid gap-3">
 		{#each features as feature (feature.field)}
 			<form.Field name={feature.field}>
 				{#snippet children(field)}
@@ -596,8 +600,20 @@
 				<p class="text-sm text-secondary">{settings_serverSetup_featuresIntro()}</p>
 				{@render featureCards(FEATURES)}
 
-				<h3 class="pt-2 text-sm font-semibold text-primary">{common_advanced()}</h3>
-				{@render featureCards(ADVANCED)}
+				<button
+					type="button"
+					class="flex items-center gap-1 text-sm text-link hover:underline"
+					aria-expanded={showAdvanced}
+					onclick={() => (showAdvanced = !showAdvanced)}
+				>
+					<ChevronRight
+						class="h-4 w-4 transition-transform {showAdvanced ? 'rotate-90' : ''}"
+					/>
+					{common_advanced()}
+				</button>
+				{#if showAdvanced}
+					{@render featureCards(ADVANCED)}
+				{/if}
 
 				<DocsHint
 					text={settings_serverSetup_oidcHint()}
