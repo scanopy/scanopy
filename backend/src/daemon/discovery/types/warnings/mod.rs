@@ -1026,6 +1026,11 @@ pub struct ConnectedDeviceNotSeen {
     pub host_id: Option<Uuid>,
     /// The port, by its display name.
     pub if_descr: String,
+    /// The port. `None` in a warning recorded before ports were named by id, or once the port
+    /// has been deleted.
+    #[serde(default)]
+    #[schema(required)]
+    pub interface_id: Option<Uuid>,
     /// The device the person set. `None` once that host has been deleted.
     #[serde(default)]
     #[schema(required)]

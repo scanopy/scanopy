@@ -33413,6 +33413,7 @@
         "required": [
           "host_id",
           "if_descr",
+          "interface_id",
           "remote_host_id"
         ],
         "properties": {
@@ -33427,6 +33428,14 @@
           "if_descr": {
             "type": "string",
             "description": "The port, by its display name."
+          },
+          "interface_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The port. `None` in a warning recorded before ports were named by id, or once the port\nhas been deleted."
           },
           "remote_host_id": {
             "type": [

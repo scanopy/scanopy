@@ -15,6 +15,15 @@ pub struct EntityIdSlots<'a> {
 }
 
 impl DiscoveryWarning {
+    /// The host this warning is about, from its host slot. `None` for a warning about a
+    /// credential, a subnet or the scan itself.
+    pub fn host_id(&self) -> Option<Uuid> {
+        self.clone()
+            .entity_id_slots()
+            .host_id
+            .and_then(|slot| *slot)
+    }
+
     pub fn entity_id_slots(&mut self) -> EntityIdSlots<'_> {
         let mut slots = EntityIdSlots {
             credential_id: None,
