@@ -120,6 +120,7 @@
 		settings_serverSetup_retentionLabel,
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordNote,
+		settings_serverSetup_smtpNotSaved,
 		settings_serverSetup_smtpPasswordHelp,
 		settings_serverSetup_smtpPasswordInvalid,
 		settings_serverSetup_smtpPasswordLabel,
@@ -658,6 +659,7 @@
 							Mail as IconComponent,
 							settings_serverSetup_featureEmailTitle()
 						)}
+						<p class="text-sm text-secondary">{settings_serverSetup_smtpNotSaved()}</p>
 						<div class="grid gap-4 sm:grid-cols-2">
 							<form.Field
 								name="smtp_relay"
