@@ -3551,7 +3551,7 @@
 	"settings_serverSetup_featureUpdateCheckWithout": "Without it, admins see a banner when an upgrade is available.",
 	"settings_serverSetup_installDocsHint": "Learn what each step of the command does in the %link%.",
 	"settings_serverSetup_linuxBinary": "Linux binary",
-	"settings_serverSetup_notSaved": "Scanopy Cloud uses these settings to build your install command and doesn't save them. Your SMTP password stays in your browser.",
+	"settings_serverSetup_notSaved": "Scanopy Cloud uses these settings to build your install command and doesn't store them.",
 	"settings_serverSetup_openLicense": "View your license",
 	"settings_serverSetup_problemsIntro": "What each license_problem value means:",
 	"settings_serverSetup_publicUrlHelp": "The address other machines use to reach this server, for example http://scanopy.example.com:60072.",
