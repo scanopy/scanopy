@@ -382,7 +382,8 @@
 
 	let tabs = $derived<ModalTab[]>([
 		{ id: 'features', label: common_features() },
-		{ id: 'configure', label: common_configure(), disabled: !needsSettings },
+		// Shown only when a chosen feature needs details; otherwise Features leads to Install.
+		...(needsSettings ? [{ id: 'configure', label: common_configure() }] : []),
 		{ id: 'install', label: common_install(), disabled: settings == null }
 	]);
 
@@ -609,7 +610,7 @@
 				{/if}
 			{:else if activeTab === 'configure'}
 				{#if needsPublicUrl}
-					<section class="space-y-3">
+					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
 						<form.Field
 							name="public_url"
@@ -633,7 +634,7 @@
 				{/if}
 
 				{#if values.send_email}
-					<section class="space-y-3">
+					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(
 							Mail as IconComponent,
 							settings_serverSetup_featureEmailTitle()
@@ -691,7 +692,7 @@
 				{/if}
 
 				{#if values.admin_contact}
-					<section class="space-y-3">
+					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(
 							Contact as IconComponent,
 							settings_serverSetup_featureAdminContactTitle()
@@ -716,7 +717,7 @@
 				{/if}
 
 				{#if values.retention}
-					<section class="space-y-3">
+					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(
 							entities.getIconComponent('Snapshot'),
 							settings_serverSetup_featureRetentionTitle()
