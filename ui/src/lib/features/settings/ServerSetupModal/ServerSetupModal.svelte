@@ -707,7 +707,16 @@
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-		<div class="flex-1 space-y-4 overflow-auto p-4 sm:p-6">
+		<!-- A form, so Enter submits a step and the password field sits in one, as browsers expect. -->
+		<form
+			class="flex-1 space-y-4 overflow-auto p-4 sm:p-6"
+			onsubmit={(e) => {
+				e.preventDefault();
+				if (advancing) return;
+				if (activeTab === 'features') handleFeaturesNext();
+				else if (activeTab === 'configure') form.handleSubmit();
+			}}
+		>
 			{#if activeTab === 'features'}
 				{@render featureCards(FEATURES)}
 
@@ -812,6 +821,7 @@
 										label={settings_serverSetup_smtpPasswordLabel()}
 										id="server-setup-smtp-password"
 										type="password"
+										autocomplete="new-password"
 										helpText={settings_serverSetup_smtpPasswordHelp()}
 										{field}
 									/>
@@ -966,6 +976,6 @@
 					linkText={settings_billing_license_installLinkText()}
 				/>
 			{/if}
-		</div>
+		</form>
 	</div>
 </GenericModal>

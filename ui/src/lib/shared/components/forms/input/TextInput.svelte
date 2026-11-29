@@ -23,6 +23,8 @@
 		 */
 		disabledReason?: string | null;
 		autofocus?: boolean;
+		/** Browser autofill hint, such as `new-password` for a password that isn't a login. */
+		autocomplete?: HTMLInputElement['autocomplete'];
 		/** The field's accessible name when `label` is empty because a label is drawn beside it. */
 		ariaLabel?: string;
 	}
@@ -39,6 +41,7 @@
 		disabled = false,
 		disabledReason = null,
 		autofocus = false,
+		autocomplete = undefined,
 		ariaLabel = undefined
 	}: Props = $props();
 
@@ -67,6 +70,7 @@
 				field.handleChange(type === 'number' ? (value === '' ? '' : Number(value)) : value);
 			}}
 			{placeholder}
+			{autocomplete}
 			aria-label={ariaLabel}
 			disabled={disabled || !!disabledReason}
 			class="input-field"
