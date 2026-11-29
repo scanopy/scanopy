@@ -23,7 +23,7 @@
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
+	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import {
 		CONNECTION_POLL_MS,
@@ -120,6 +120,9 @@
 		settings_serverSetup_retentionLabel,
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordNote,
+		settings_serverSetup_smtpPasswordHelp,
+		settings_serverSetup_smtpPasswordInvalid,
+		settings_serverSetup_smtpPasswordLabel,
 		settings_serverSetup_smtpPortLabel,
 		settings_serverSetup_smtpRelayLabel,
 		settings_serverSetup_smtpUsernameLabel,
@@ -143,6 +146,15 @@
 	/** Mirrors the backend's `LICENSE_KEY_PLACEHOLDER`, as `API_KEY_PLACEHOLDER` does for daemons. */
 	const LICENSE_KEY_PLACEHOLDER = '<LICENSE_KEY>';
 	const SMTP_PASSWORD_PLACEHOLDER = '<SMTP_PASSWORD>';
+
+	// The command writes the password into an unquoted heredoc and then an env file, so it takes
+	// only the characters the backend allows in other install settings (`is_plain` in
+	// license/install_artifacts.rs). The password never reaches the backend to check there.
+	const PLAIN = /^[A-Za-z0-9\-._~:\/?#[\]@!&()*+,;=%]*$/;
+	function smtpPasswordError(value: string): string | undefined {
+		return PLAIN.test(value) ? undefined : settings_serverSetup_smtpPasswordInvalid();
+	}
+	let smtpPassword = $state('');
 	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
 
 	let isOpen = $derived($modalState.name === 'server-setup');
@@ -170,16 +182,19 @@
 		() => isOpen && activeTab === 'install'
 	);
 
-	function withKey(text: string): string {
+	// The key and the SMTP password are filled in here, so Cloud builds the command without them.
+	function withSecrets(text: string): string {
 		const key = keyQuery.data?.key;
-		return key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
+		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
+		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
+		return filled;
 	}
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
 		if (!artifacts || !keyQuery.data?.key) return null;
 		const { prepare, install } = artifacts[method];
-		return { prepare: prepare ?? null, install: withKey(install) };
+		return { prepare: prepare ?? null, install: withSecrets(install) };
 	});
 
 	const form = createForm(() => ({
@@ -198,6 +213,7 @@
 			smtp_port: '',
 			smtp_username: '',
 			smtp_email: '',
+			smtp_password: '',
 			server_admin_contact_email: '',
 			snapshot_retention_days_override: ''
 		},
@@ -206,6 +222,8 @@
 			// Number inputs hand back a number once typed in, and '' while empty.
 			const number = (v: string | number) => (String(v).trim() ? Number(v) : null);
 			const email = value.send_email;
+			// Kept in the browser: it goes into the copied command, never into `settings`.
+			smtpPassword = email ? value.smtp_password : '';
 			settings = {
 				public_url: needsPublicUrl ? text(value.public_url) : null,
 				use_secure_session_cookies: value.use_secure_session_cookies,
@@ -688,6 +706,24 @@
 									/>
 								{/snippet}
 							</form.Field>
+							<form.Field
+								name="smtp_password"
+								validators={{
+									onBlur: ({ value }) => smtpPasswordError(value),
+									onSubmit: ({ value }) =>
+										values.send_email ? smtpPasswordError(value) : undefined
+								}}
+							>
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_smtpPasswordLabel()}
+										id="server-setup-smtp-password"
+										type="password"
+										helpText={settings_serverSetup_smtpPasswordHelp()}
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
 						</div>
 					</section>
 				{/if}
@@ -805,6 +841,9 @@
 				/>
 				<p class="text-sm text-secondary">{methodDescription}</p>
 				{#if command}
+					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
+						<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
+					{/if}
 					{#if command.prepare}
 						<p class="text-sm font-medium text-primary">
 							{settings_serverSetup_airGappedPrepareLabel()}
@@ -828,9 +867,6 @@
 						onCopy={onCopied}
 						preventSelect={true}
 					/>
-					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
-						<InlineInfo title={settings_serverSetup_smtpPasswordNote()} />
-					{/if}
 				{/if}
 				<DocsHint
 					text={settings_serverSetup_installDocsHint()}
