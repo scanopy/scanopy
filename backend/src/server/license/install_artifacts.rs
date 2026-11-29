@@ -249,13 +249,16 @@ pub fn build_server_install_artifacts(
 /// created with, because PostgreSQL reads it only on the first start.
 fn compose_start(env: &str, up_flags: &str) -> String {
     format!(
-        r#"DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
+        r#"# Generate a database password, or keep the one from an earlier run
+DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
 [ -n "$DB_PASSWORD" ] || DB_PASSWORD="$({GENERATE_PASSWORD})"
+# Write your settings and license key to .env
 cat > .env <<EOF
 {env}
 {POSTGRES_PASSWORD_VAR}=$DB_PASSWORD
 EOF
 chmod 600 .env
+# Start Scanopy
 docker compose -f {COMPOSE_FILE} up -d{up_flags}
 # Once the server is up (about a minute), this shows "commercial":
 {VERIFY_COMMAND}"#
@@ -266,7 +269,7 @@ docker compose -f {COMPOSE_FILE} up -d{up_flags}
 fn compose_install(env: &str, source: DownloadSource) -> String {
     let compose_url = source.server_compose_url();
     format!(
-        "mkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
+        "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
         compose_start(env, "")
     )
 }
@@ -276,8 +279,11 @@ fn compose_install(env: &str, source: DownloadSource) -> String {
 fn compose_prepare(source: DownloadSource) -> String {
     let compose_url = source.server_compose_url();
     format!(
-        r#"mkdir -p scanopy && cd scanopy
+        r#"# Download the compose file into a scanopy folder
+mkdir -p scanopy && cd scanopy
 curl -fsSLO {compose_url}
+# Pull the images and save them to {IMAGES_ARCHIVE}. Compose reads the file only with a
+# license key set, and any value works for this step.
 export SCANOPY_LICENSE_KEY=unused
 docker compose -f {COMPOSE_FILE} pull
 docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
@@ -288,7 +294,7 @@ docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --imag
 /// Loads the images the download step saved and starts the stack without pulling.
 fn compose_offline_install(env: &str) -> String {
     format!(
-        "# Run inside the scanopy directory you copied over.\ndocker load -i {IMAGES_ARCHIVE}\n{}",
+        "# Run inside the scanopy directory you copied over.\n# Load the saved images\ndocker load -i {IMAGES_ARCHIVE}\n{}",
         compose_start(env, " --pull never")
     )
 }
@@ -297,14 +303,17 @@ fn compose_offline_install(env: &str) -> String {
 /// run again: the role's password is reset to the one written.
 fn binary_configure(env: &str) -> String {
     format!(
-        r#"DB_PASSWORD="$({GENERATE_PASSWORD})"
+        r#"# Create the scanopy database and its user, with a generated password
+DB_PASSWORD="$({GENERATE_PASSWORD})"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'"
 sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null || true
+# Write your settings and license key to {NATIVE_ENV_FILE}
 sudo tee {NATIVE_ENV_FILE} >/dev/null <<EOF
 {env}
 EOF
 sudo chown scanopy:scanopy {NATIVE_ENV_FILE}
 sudo chmod 600 {NATIVE_ENV_FILE}
+# Run the server as a systemd service
 sudo tee /etc/systemd/system/scanopy-server.service >/dev/null <<'EOF'
 [Unit]
 Description=Scanopy Server
@@ -328,7 +337,8 @@ sudo systemctl enable --now scanopy-server
     )
 }
 
-const BINARY_USER_AND_DIRS: &str = r#"ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+const BINARY_USER_AND_DIRS: &str = r#"# Create the scanopy user and folders
+ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
 sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
 sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 
@@ -338,9 +348,11 @@ fn binary_install(env: &str, source: DownloadSource) -> String {
     format!(
         r#"# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}
 {BINARY_USER_AND_DIRS}
+# Download the server binary
 sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy
+# Install PostgreSQL
 sudo apt-get update && sudo apt-get install -y postgresql
 {}"#,
         binary_configure(env)
@@ -356,7 +368,7 @@ fn binary_prepare(source: DownloadSource) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "mkdir -p scanopy && cd scanopy\n{downloads}\n# Copy this scanopy directory to the server, then run the server command inside it."
+        "# Download the server binary for each architecture into a scanopy folder\nmkdir -p scanopy && cd scanopy\n{downloads}\n# Copy this scanopy directory to the server, then run the server command inside it."
     )
 }
 
@@ -367,6 +379,7 @@ fn binary_offline_install(env: &str) -> String {
         r#"# Run inside the scanopy directory you copied over. Needs PostgreSQL installed: {BINARY_GUIDE}
 if ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again."; else
 {BINARY_USER_AND_DIRS}
+# Install the copied server binary
 sudo install -m 755 "scanopy-server-linux-$ARCH" /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy
 {}
