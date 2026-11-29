@@ -203,7 +203,8 @@
 		},
 		onSubmit: ({ value }) => {
 			const text = (v: string) => v.trim() || null;
-			const number = (v: string) => (v.trim() ? Number(v) : null);
+			// Number inputs hand back a number once typed in, and '' while empty.
+			const number = (v: string | number) => (String(v).trim() ? Number(v) : null);
 			const email = value.send_email;
 			settings = {
 				public_url: needsPublicUrl ? text(value.public_url) : null,
