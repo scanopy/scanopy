@@ -542,8 +542,21 @@
 		}
 	];
 	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
+	// How many organizations the plan lets the server hold: null is no cap. The server caps
+	// sign-up by the same field.
+	let includedOrgs = $derived(organizationQuery.data?.plan?.included_orgs ?? null);
+	// Invite-only matters only when sign-up could start another organization. The contact address
+	// matters whenever a cap can turn someone away, so the full-server screen has a next step.
+	let hiddenFeatures = $derived(
+		new Set<FeatureField>([
+			...(includedOrgs != null && includedOrgs <= 1 ? (['disable_registration'] as const) : []),
+			...(includedOrgs == null ? (['admin_contact'] as const) : [])
+		])
+	);
 	const groupFeatures = (fields: FeatureField[]) =>
-		fields.flatMap((field) => featureByField.get(field) ?? []);
+		fields
+			.filter((field) => !hiddenFeatures.has(field))
+			.flatMap((field) => featureByField.get(field) ?? []);
 
 	// The deployment starts at the org's key type.
 	let deploymentApplied = $state(false);
@@ -1130,7 +1143,7 @@
 			{#if activeTab === 'deployment'}
 				{@render deploymentCards()}
 			{:else if activeTab === 'features'}
-				{#each FEATURE_GROUPS as group (group.fields[0])}
+				{#each FEATURE_GROUPS.filter((group) => groupFeatures(group.fields).length > 0) as group (group.fields[0])}
 					<section class="space-y-3">
 						<h3 class="text-sm font-semibold text-primary">{group.title()}</h3>
 						{@render featureCards(groupFeatures(group.fields))}
