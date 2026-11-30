@@ -10,7 +10,6 @@
 		Contact,
 		Copy,
 		Check,
-		ChevronRight,
 		Download,
 		ExternalLink,
 		Globe,
@@ -74,9 +73,11 @@
 		type ServerInstallSettings
 	} from '#lib/features/billing/queries.ts';
 	import {
-		common_advanced,
 		common_arm64,
 		common_back,
+		common_daemons,
+		common_email,
+		common_server,
 		common_close,
 		common_configure,
 		common_copied,
@@ -158,6 +159,7 @@
 		settings_serverSetup_featureUpdateCheckLinkText,
 		settings_serverSetup_featureUpdateCheckTitle,
 		settings_serverSetup_featureUpdateCheckWithout,
+		settings_serverSetup_groupUsers,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_osDebian12,
@@ -479,10 +481,7 @@
 				path: '/docs/self-hosted-server/installation/?edition=commercial#integrated-daemon',
 				linkText: () => settings_serverSetup_featureIntegratedDaemonLinkText()
 			}
-		}
-	];
-
-	const ADVANCED: Feature[] = [
+		},
 		{
 			field: 'disable_registration',
 			Icon: UserCheck as IconComponent,
@@ -528,9 +527,24 @@
 		}
 	];
 
-	// The deployment starts at the org's key type. Advanced starts open for an air-gapped key, so
-	// the cards locked on for it are in view.
-	let showAdvanced = $state(false);
+	// Every feature shows at once, grouped by what it concerns.
+	const FEATURE_GROUPS: { title: () => string; fields: FeatureField[] }[] = [
+		{
+			title: () => common_daemons(),
+			fields: ['integrated_daemon', 'daemon_poll', 'disable_download_gateway']
+		},
+		{
+			title: () => settings_serverSetup_groupUsers(),
+			fields: ['invites', 'disable_registration', 'admin_contact', 'use_secure_session_cookies']
+		},
+		{ title: () => common_email(), fields: ['send_email'] },
+		{ title: () => common_server(), fields: ['retention', 'disable_update_check'] }
+	];
+	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
+	const groupFeatures = (fields: FeatureField[]) =>
+		fields.flatMap((field) => featureByField.get(field) ?? []);
+
+	// The deployment starts at the org's key type.
 	let deploymentApplied = $state(false);
 	$effect(() => {
 		if (!isOpen) {
@@ -541,12 +555,10 @@
 		if (deploymentApplied || keyQuery.data == null) return;
 		deploymentApplied = true;
 		deployment = keyQuery.data.key_type;
-		showAdvanced = deployment === 'Offline';
 	});
 
 	function chooseDeployment(type: LicenseKeyType) {
 		deployment = type;
-		if (type === 'Offline') showAdvanced = true;
 	}
 
 	// Both keep the setup open beneath: the plan picker and the payment dialog stack on it, and
@@ -666,7 +678,6 @@
 			step: 'features',
 			...chosen,
 			feature_count: Object.values(chosen).filter(Boolean).length,
-			advanced_opened: showAdvanced,
 			air_gapped: airGapped,
 			needs_configure: needsSettings
 		});
@@ -1118,20 +1129,12 @@
 			{#if activeTab === 'deployment'}
 				{@render deploymentCards()}
 			{:else if activeTab === 'features'}
-				{@render featureCards(FEATURES)}
-
-				<button
-					type="button"
-					class="flex items-center gap-1 text-sm text-link hover:underline"
-					aria-expanded={showAdvanced}
-					onclick={() => (showAdvanced = !showAdvanced)}
-				>
-					<ChevronRight class="h-4 w-4 transition-transform {showAdvanced ? 'rotate-90' : ''}" />
-					{common_advanced()}
-				</button>
-				{#if showAdvanced}
-					{@render featureCards(ADVANCED)}
-				{/if}
+				{#each FEATURE_GROUPS as group (group.fields[0])}
+					<section class="space-y-3">
+						<h3 class="text-sm font-semibold text-primary">{group.title()}</h3>
+						{@render featureCards(groupFeatures(group.fields))}
+					</section>
+				{/each}
 			{:else if activeTab === 'configure'}
 				<InlineInfo title={settings_serverSetup_notSaved()} />
 				{#if needsPublicUrl}
