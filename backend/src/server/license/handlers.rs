@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::install_artifacts::{
     LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallMethod, ServerInstallSettings,
-    build_server_install_artifacts,
+    build_server_install_artifacts_with_license_server,
 };
 use super::instances::LicenseInstance;
 use super::instances::service::CheckIn;
@@ -451,8 +451,11 @@ pub async fn build_server_install_command(
     let organization_id = auth.require_organization_id()?;
     load_licensed_organization(&state, organization_id).await?;
     settings.validate()?;
-    let artifacts =
-        build_server_install_artifacts(&settings, DownloadSource::for_server(&state).await);
+    let artifacts = build_server_install_artifacts_with_license_server(
+        &settings,
+        DownloadSource::for_server(&state).await,
+        state.config.license_server_url.as_deref(),
+    );
     Ok(Json(ApiResponse::success(artifacts)))
 }
 
@@ -499,8 +502,11 @@ pub async fn email_server_install_command(
     request.settings.validate()?;
 
     let current = current_license_key(&state, &auth.entity, organization_id).await?;
-    let artifacts =
-        build_server_install_artifacts(&request.settings, DownloadSource::for_server(&state).await);
+    let artifacts = build_server_install_artifacts_with_license_server(
+        &request.settings,
+        DownloadSource::for_server(&state).await,
+        state.config.license_server_url.as_deref(),
+    );
     let command = artifacts.command(request.method);
     let install = command
         .install

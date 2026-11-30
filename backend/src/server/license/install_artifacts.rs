@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::server::config::ServerCli;
+use crate::server::config::{ServerCli, env_var};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 
 /// Stands in for the license key in a built command.
@@ -317,14 +317,30 @@ pub fn build_server_install_artifacts(
     settings: &ServerInstallSettings,
     source: DownloadSource,
 ) -> ServerInstallArtifacts {
-    let compose_env = env_file(&ServerCli::from(settings));
+    build_server_install_artifacts_with_license_server(settings, source, None)
+}
+
+/// [`build_server_install_artifacts`], with an online server told to check in at
+/// `license_server_url` in place of Scanopy Cloud. A Cloud other than production (a dev or staging
+/// server) passes its own `SCANOPY_LICENSE_SERVER_URL`, so the keys it issues check in with it. An
+/// air-gapped server never checks in, so its command leaves the URL out.
+pub fn build_server_install_artifacts_with_license_server(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    license_server_url: Option<&str>,
+) -> ServerInstallArtifacts {
+    let license_server = license_server_url
+        .filter(|_| !settings.air_gapped)
+        .map(|url| format!("\n{}={url}", env_var("license_server_url")))
+        .unwrap_or_default();
+    let compose_env = env_file(&ServerCli::from(settings)) + &license_server;
     let binary_env = env_file(&ServerCli {
         database_url: Some(NATIVE_DATABASE_URL.to_string()),
         integrated_daemon_url: settings
             .integrated_daemon
             .then(|| NATIVE_DAEMON_URL.to_string()),
         ..ServerCli::from(settings)
-    });
+    }) + &license_server;
     let daemon = settings.integrated_daemon;
     if settings.air_gapped {
         ServerInstallArtifacts {
@@ -812,6 +828,41 @@ mod tests {
                 .install
                 .contains("sudo apt-get install -y ./postgresql/*.deb")
         );
+    }
+
+    /// A dev or staging Cloud's keys check in with it: the online command tells the server where,
+    /// and the air-gapped one, which never checks in, doesn't.
+    #[test]
+    fn a_non_production_cloud_points_online_servers_at_itself() {
+        let url = "http://192.168.65.254:60072";
+        let online = build_server_install_artifacts_with_license_server(
+            &settings(),
+            DownloadSource::Scarf,
+            Some(url),
+        );
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            let env = heredoc_env(&online.command(method).install);
+            let config = load_server_config(&env);
+            assert_eq!(
+                config.license_server_url.as_deref(),
+                Some(url),
+                "{method:?}"
+            );
+        }
+        let air_gapped = build_server_install_artifacts_with_license_server(
+            &ServerInstallSettings {
+                air_gapped: true,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+            Some(url),
+        );
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            assert!(
+                !air_gapped.command(method).install.contains(url),
+                "{method:?}"
+            );
+        }
     }
 
     /// The integrated daemon runs only when chosen: the compose profile and the daemon download

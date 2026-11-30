@@ -1,4 +1,4 @@
-.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config
+.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -335,6 +335,35 @@ dev-daemon: daemon-build
 
 dev-ui:
 	cd ui && npm run dev
+
+# The dev Cloud for running the server setup wizard end to end against a stand-in customer
+# machine (tools/self-hosted-host/host.sh). Online install commands it builds tell the server to
+# check in here, at the address the stand-in machine reaches this Mac at.
+dev-server-selfhosted:
+	make generate-fixtures
+	@export DATABASE_URL="postgresql://postgres:password@localhost:5432/scanopy" && \
+	export SCANOPY_LICENSE_SERVER_URL="$$(tools/self-hosted-host/host.sh cloud-url)" && \
+	echo "Install commands will check in at $$SCANOPY_LICENSE_SERVER_URL" && \
+	cd backend && $(OP_RUN) cargo run --bin server -- --log-level debug
+
+selfhosted-host-compose:
+	@tools/self-hosted-host/host.sh up compose
+
+selfhosted-host-binary:
+	@tools/self-hosted-host/host.sh up binary
+
+selfhosted-host-shell:
+	@tools/self-hosted-host/host.sh shell
+
+# Air-gapped: make selfhosted-host-copy DIR=path/to/scanopy, then make selfhosted-host-offline.
+selfhosted-host-copy:
+	@tools/self-hosted-host/host.sh copy "$(DIR)"
+
+selfhosted-host-offline:
+	@tools/self-hosted-host/host.sh offline
+
+selfhosted-host-down:
+	@tools/self-hosted-host/host.sh down
 
 dev-container:
 	docker compose -f docker-compose.test.yml up
