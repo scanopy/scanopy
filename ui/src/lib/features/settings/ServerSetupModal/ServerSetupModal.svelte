@@ -94,6 +94,7 @@
 		settings_billing_license_installLinkText,
 		common_airGapped,
 		common_online,
+		settings_billing_changePlan,
 		settings_billing_license_onlineLockedUntil,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
@@ -602,6 +603,11 @@
 		});
 	}
 
+	// Opens the plan picker on the Self-Hosted tab, over the setup.
+	function changePlan() {
+		triggerUpgrade({ source: 'server_setup', surface: 'server_setup', hosting: 'self_hosted' });
+	}
+
 	function addCardForAirGapped() {
 		airGappedRequested = true;
 		const org = organizationQuery.data;
@@ -1046,6 +1052,10 @@
 			? settings_serverSetup_airGappedTrialCharge({ amount: access.chargeAmount })
 			: settings_serverSetup_airGappedCommitment()}
 	</p>
+	<!-- Before committing, the user can still pick another plan, such as back to Standard. -->
+	<button type="button" class="text-sm text-link hover:underline" onclick={changePlan}>
+		{settings_billing_changePlan()}
+	</button>
 {/snippet}
 
 <!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
