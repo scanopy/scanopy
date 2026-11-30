@@ -75,7 +75,7 @@
 	import {
 		common_arm64,
 		common_back,
-		common_daemons,
+		common_scanning,
 		common_email,
 		common_server,
 		common_close,
@@ -530,7 +530,7 @@
 	// Every feature shows at once, grouped by what it concerns.
 	const FEATURE_GROUPS: { title: () => string; fields: FeatureField[] }[] = [
 		{
-			title: () => common_daemons(),
+			title: () => common_scanning(),
 			fields: ['integrated_daemon', 'daemon_poll', 'disable_download_gateway']
 		},
 		{
