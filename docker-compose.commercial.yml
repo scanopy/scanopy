@@ -1,8 +1,14 @@
 # Scanopy Commercial Edition. Deployment guide: https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial
+#
+# The integrated daemon, which scans the networks this host is on, is off by default. To run it,
+# add these two lines to the .env next to this file before the first account is created:
+#   COMPOSE_PROFILES=integrated-daemon
+#   SCANOPY_INTEGRATED_DAEMON_URL=http://host.docker.internal:60073
 name: scanopy
 
 services:
   daemon:
+    profiles: [integrated-daemon]
     # Pull fails? https://scanopy.net/docs/setting-up-daemons/troubleshooting-setup/#docker-pull-or-download-fails
     image: docker.scanopy.net/scanopy/scanopy/daemon:latest
     container_name: scanopy-daemon
@@ -64,7 +70,6 @@ services:
       SCANOPY_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scanopy
       SCANOPY_WEB_EXTERNAL_PATH: /app/static
       SCANOPY_PUBLIC_URL: ${SCANOPY_PUBLIC_URL:-http://localhost:60072}
-      SCANOPY_INTEGRATED_DAEMON_URL: http://host.docker.internal:60073
       # Any SCANOPY_<NAME> can instead be read from a file with SCANOPY_<NAME>_FILE. Set one or
       # the other, never both. The database URL embeds the Postgres password, so with secrets,
       # replace SCANOPY_DATABASE_URL above with:
@@ -82,6 +87,8 @@ services:
         condition: service_healthy
       daemon:
         condition: service_started
+        # Only when the integrated-daemon profile runs it.
+        required: false
     restart: unless-stopped
     networks:
       - scanopy

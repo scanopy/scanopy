@@ -142,6 +142,10 @@
 		settings_serverSetup_featureInviteOnlyDescription,
 		settings_serverSetup_featureInviteOnlyTitle,
 		settings_serverSetup_featureInviteOnlyWithout,
+		settings_serverSetup_featureIntegratedDaemonDescription,
+		settings_serverSetup_featureIntegratedDaemonLinkText,
+		settings_serverSetup_featureIntegratedDaemonTitle,
+		settings_serverSetup_featureIntegratedDaemonWithout,
 		settings_serverSetup_featureInvitesDescription,
 		settings_serverSetup_featureInvitesLinkText,
 		settings_serverSetup_featureInvitesTitle,
@@ -162,6 +166,8 @@
 		settings_serverSetup_osUbuntu2204,
 		settings_serverSetup_osUbuntu2404,
 		settings_serverSetup_openLicense,
+		settings_serverSetup_openServer,
+		settings_serverSetup_serverAddressUnknown,
 		settings_serverSetup_publicUrlHelp,
 		daemons_config_serverUrl,
 		settings_serverSetup_publicUrlTitle,
@@ -327,6 +333,7 @@
 
 	const form = createForm(() => ({
 		defaultValues: {
+			integrated_daemon: false,
 			invites: false,
 			daemon_poll: false,
 			send_email: false,
@@ -368,7 +375,8 @@
 					: null,
 				disable_update_check: value.disable_update_check,
 				disable_download_gateway: value.disable_download_gateway,
-				air_gapped: airGapped
+				air_gapped: airGapped,
+				integrated_daemon: value.integrated_daemon
 			};
 			resetCopied();
 			advancing = true;
@@ -396,6 +404,7 @@
 	let needsSettings = $derived(needsPublicUrl || values.admin_contact || values.retention);
 
 	type FeatureField =
+		| 'integrated_daemon'
 		| 'invites'
 		| 'daemon_poll'
 		| 'send_email'
@@ -458,6 +467,17 @@
 			docs: {
 				path: '/docs/troubleshooting/self-hosted-server/#reverse-proxy-setup',
 				linkText: () => settings_serverSetup_featureHttpsLinkText()
+			}
+		},
+		{
+			field: 'integrated_daemon',
+			Icon: Server as IconComponent,
+			title: () => settings_serverSetup_featureIntegratedDaemonTitle(),
+			description: () => settings_serverSetup_featureIntegratedDaemonDescription(),
+			without: () => settings_serverSetup_featureIntegratedDaemonWithout(),
+			docs: {
+				path: '/docs/self-hosted-server/installation/?edition=commercial#integrated-daemon',
+				linkText: () => settings_serverSetup_featureIntegratedDaemonLinkText()
 			}
 		}
 	];
@@ -631,6 +651,7 @@
 	// when they stop on the next step.
 	function handleFeaturesNext() {
 		const chosen = {
+			integrated_daemon: values.integrated_daemon,
 			invites: values.invites,
 			daemon_poll: values.daemon_poll,
 			send_email: values.send_email,
@@ -942,6 +963,25 @@
 {/snippet}
 
 <!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
+<!-- Where the server is: the address the user set, or how to find it. -->
+{#snippet serverAddress()}
+	{#if settings?.public_url}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		<a
+			href={settings.public_url}
+			target="_blank"
+			rel="external noopener noreferrer"
+			class="mt-2 inline-flex items-center gap-1 text-sm text-link font-medium hover:underline"
+			>{settings_serverSetup_openServer({ url: settings.public_url })}<ExternalLink
+				class="h-3 w-3"
+			/></a
+		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{:else}
+		<p class="mt-2 text-sm text-secondary">{settings_serverSetup_serverAddressUnknown()}</p>
+	{/if}
+{/snippet}
+
 <!-- Where to go once the server runs: first use, then keeping it running. -->
 {#snippet nextSteps()}
 	<div class="flex flex-col items-center gap-1 text-sm">
@@ -1250,6 +1290,7 @@
 						<h3 class="text-base font-semibold text-primary">
 							{settings_serverSetup_runningTitle()}
 						</h3>
+						{@render serverAddress()}
 						<p class="mt-1 text-sm text-secondary">{settings_serverSetup_connectedDesc()}</p>
 					</div>
 					{@render nextSteps()}
@@ -1292,6 +1333,7 @@
 							<h3 class="text-base font-semibold text-primary">
 								{settings_serverSetup_connectedTitle()}
 							</h3>
+							{@render serverAddress()}
 							<p class="mt-1 text-sm text-secondary">{settings_serverSetup_connectedDesc()}</p>
 						</div>
 						{@render nextSteps()}

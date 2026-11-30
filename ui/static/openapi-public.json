@@ -16097,19 +16097,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-30T19:18:57.154141Z",
+              "created_at": "2026-11-30T20:29:00.219239Z",
               "first_discovery_id": null,
-              "id": "147621d5-618f-4185-86ab-9bc0ecb99029",
+              "id": "59a0c7f9-1a2c-4e96-9f43-340dfdf81d98",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T19:18:57.154141Z",
+              "last_seen_at": "2026-11-30T20:29:00.219239Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T19:18:57.154141Z",
-              "valid_from": "2026-11-30T19:18:57.154141Z",
+              "updated_at": "2026-11-30T20:29:00.219239Z",
+              "valid_from": "2026-11-30T20:29:00.219239Z",
               "valid_to": null
             }
           },
@@ -17975,19 +17975,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-30T19:18:57.119489Z",
+                      "created_at": "2026-11-30T20:29:00.186321Z",
                       "first_discovery_id": null,
-                      "id": "ab10868e-f1cc-4a50-a213-cc4724c6b3bb",
+                      "id": "ba0cf1c5-3bf5-4a8e-ae6e-ffc5bf9ddfc3",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-30T19:18:57.119489Z",
+                      "last_seen_at": "2026-11-30T20:29:00.186321Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-30T19:18:57.119489Z",
-                      "valid_from": "2026-11-30T19:18:57.119489Z",
+                      "updated_at": "2026-11-30T20:29:00.186321Z",
+                      "valid_from": "2026-11-30T20:29:00.186321Z",
                       "valid_to": null
                     }
                   ],
@@ -18000,7 +18000,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "CockroachDB",
+                  "service_definition": "Ivanti Endpoint Manager Agent",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19594,19 +19594,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T19:18:57.148951Z",
+                  "created_at": "2026-11-30T20:29:00.214255Z",
                   "first_discovery_id": null,
-                  "id": "51f3dd82-4596-444e-b150-78bf271d562b",
+                  "id": "9c2de763-3fa0-4b19-91b1-1fcd4c31e0a6",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T19:18:57.148951Z",
+                  "last_seen_at": "2026-11-30T20:29:00.214255Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T19:18:57.148951Z",
-                  "valid_from": "2026-11-30T19:18:57.148951Z",
+                  "updated_at": "2026-11-30T20:29:00.214255Z",
+                  "valid_from": "2026-11-30T20:29:00.214255Z",
                   "valid_to": null
                 }
               ],
@@ -19619,7 +19619,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "CockroachDB",
+              "service_definition": "Ivanti Endpoint Manager Agent",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23059,19 +23059,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T19:18:57.116482Z",
+                        "created_at": "2026-11-30T20:29:00.183348Z",
                         "first_discovery_id": null,
-                        "id": "b5844787-56a3-48be-959c-69c87c156d21",
+                        "id": "85b4e329-d0fe-4f03-a4eb-b642ba00ed24",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T19:18:57.116482Z",
+                        "last_seen_at": "2026-11-30T20:29:00.183348Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T19:18:57.116482Z",
-                        "valid_from": "2026-11-30T19:18:57.116482Z",
+                        "updated_at": "2026-11-30T20:29:00.183348Z",
+                        "valid_from": "2026-11-30T20:29:00.183348Z",
                         "valid_to": null
                       }
                     ],
@@ -23084,7 +23084,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "CockroachDB",
+                    "service_definition": "Ivanti Endpoint Manager Agent",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24362,19 +24362,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-30T19:18:57.120190Z",
+          "created_at": "2026-11-30T20:29:00.187008Z",
           "first_discovery_id": null,
-          "id": "415ac94c-5fcd-4f93-a299-5bc4b49f0cd5",
+          "id": "33932265-8d31-46ca-b57a-f258809a92d0",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-30T19:18:57.120190Z",
+          "last_seen_at": "2026-11-30T20:29:00.187008Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-30T19:18:57.120190Z",
-          "valid_from": "2026-11-30T19:18:57.120190Z",
+          "updated_at": "2026-11-30T20:29:00.187008Z",
+          "valid_from": "2026-11-30T20:29:00.187008Z",
           "valid_to": null
         }
       },
@@ -25500,7 +25500,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "CockroachDB",
+              "service_definition": "Ivanti Endpoint Manager Agent",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34503,19 +34503,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T19:18:57.118660Z",
+                  "created_at": "2026-11-30T20:29:00.185493Z",
                   "first_discovery_id": null,
-                  "id": "177dbd0a-49f5-481b-9669-69b33c5101c9",
+                  "id": "551356a9-5d11-4158-81cf-3c9437f25990",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T19:18:57.118660Z",
+                  "last_seen_at": "2026-11-30T20:29:00.185493Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T19:18:57.118660Z",
-                  "valid_from": "2026-11-30T19:18:57.118660Z",
+                  "updated_at": "2026-11-30T20:29:00.185493Z",
+                  "valid_from": "2026-11-30T20:29:00.185493Z",
                   "valid_to": null
                 }
               ],
@@ -34528,7 +34528,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "CockroachDB",
+              "service_definition": "Ivanti Endpoint Manager Agent",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39216,19 +39216,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T19:18:57.097174Z",
+                        "created_at": "2026-11-30T20:29:00.164984Z",
                         "first_discovery_id": null,
-                        "id": "1e38bfd4-0e13-4d24-ad76-1c8564d515e0",
+                        "id": "43cd0855-1339-4aa2-9e93-ce167a11d31f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T19:18:57.097174Z",
+                        "last_seen_at": "2026-11-30T20:29:00.164984Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T19:18:57.097174Z",
-                        "valid_from": "2026-11-30T19:18:57.097174Z",
+                        "updated_at": "2026-11-30T20:29:00.164984Z",
+                        "valid_from": "2026-11-30T20:29:00.164984Z",
                         "valid_to": null
                       }
                     ],
@@ -39241,7 +39241,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "CockroachDB",
+                    "service_definition": "Ivanti Endpoint Manager Agent",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -39488,19 +39488,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-30T19:18:57.148038Z",
+                    "created_at": "2026-11-30T20:29:00.213414Z",
                     "first_discovery_id": null,
-                    "id": "55a20847-2dda-49ad-a4a8-dae488d20691",
+                    "id": "76d455b3-0b74-483f-81db-42b06ca4b91b",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-30T19:18:57.148038Z",
+                    "last_seen_at": "2026-11-30T20:29:00.213414Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-30T19:18:57.148038Z",
-                    "valid_from": "2026-11-30T19:18:57.148038Z",
+                    "updated_at": "2026-11-30T20:29:00.213414Z",
+                    "valid_from": "2026-11-30T20:29:00.213414Z",
                     "valid_to": null
                   }
                 ],
@@ -39513,7 +39513,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "CockroachDB",
+                "service_definition": "Ivanti Endpoint Manager Agent",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -42407,6 +42407,10 @@
             "$ref": "#/components/schemas/ServerDistro",
             "description": "Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages\nare downloaded for."
           },
+          "integrated_daemon": {
+            "type": "boolean",
+            "description": "Run a daemon on the server's host, which the server provisions for the first site at\nsignup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon\ninstalled as a systemd service."
+          },
           "public_url": {
             "type": [
               "string",
@@ -42551,19 +42555,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-30T19:18:57.119922Z",
+              "created_at": "2026-11-30T20:29:00.186744Z",
               "first_discovery_id": null,
-              "id": "bddedb4c-ae78-4434-9607-be0d17a4b9d6",
+              "id": "a225289e-8235-4bc4-8b16-44323bb28087",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T19:18:57.119922Z",
+              "last_seen_at": "2026-11-30T20:29:00.186744Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T19:18:57.119922Z",
-              "valid_from": "2026-11-30T19:18:57.119922Z",
+              "updated_at": "2026-11-30T20:29:00.186744Z",
+              "valid_from": "2026-11-30T20:29:00.186744Z",
               "valid_to": null
             }
           ],
@@ -42576,7 +42580,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "CockroachDB",
+          "service_definition": "Ivanti Endpoint Manager Agent",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -45961,7 +45965,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "32fd787a-04c5-4e3b-84ba-bdfabb9c2b08",
+                  "id": "38d20db2-ee48-4a01-b1cf-5c8cd21697d5",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -45971,23 +45975,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "ba13d80c-a2a9-467f-9c53-535dee2daac0",
+                  "id": "656e7075-1af5-4d4c-a4c4-0719f8ced38f",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "f9050157-56d9-4ac7-a936-da95cd2ae8bc",
+                  "id": "ccff4826-f638-40ef-bc37-eba8f6b1a5f9",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "34817e49-5f04-4b6e-8195-617f2c25659c",
+                  "id": "541abf90-119f-4043-b38a-00836c43524f",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "ba13d80c-a2a9-467f-9c53-535dee2daac0",
+                  "id": "656e7075-1af5-4d4c-a4c4-0719f8ced38f",
                   "rule": "ByHost"
                 }
               ]
@@ -46017,19 +46021,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "136c7b2d-a1ba-4933-8f33-d602d7360577",
+                "id": "81b7f436-6627-4c7b-b6ae-1f18638085ef",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "42f30d2a-7b50-44c7-a772-52b18dafb7f3",
+                "id": "1c7786d4-9fac-4c1d-b4cb-e006976043c6",
                 "rule": "ByVLAN"
               },
               {
-                "id": "eeb5533f-cf24-4076-99a4-9bd13739991e",
+                "id": "6a8d75b4-b7b8-42e5-9b42-2d4d52c115a5",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "2d499f8f-ea74-4296-b976-0ed30ca5008e",
+                "id": "1f3998c4-36d0-4925-a22a-3537eac32dde",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -46050,7 +46054,7 @@
                 }
               },
               {
-                "id": "7b7ee8e2-1e34-4238-a7df-ca2ef39ba976",
+                "id": "8a254348-fa0a-4a81-a016-7d2a736faccf",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -46059,19 +46063,19 @@
                 }
               },
               {
-                "id": "9b291972-4117-4267-aeae-d48c8ae0bf39",
+                "id": "8c51ec89-a9e9-4b72-899a-7bbd4f18658d",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "02a230bb-676c-4b80-8a2e-dc2fa00b2166",
+                "id": "ab061d9c-4508-4ab0-bb0a-2c9646f66b93",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "58f57af6-4c76-4b58-9daa-c4d9ff20759f",
+                "id": "56cb827b-b902-424e-b2ec-40f23faa9762",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "d942f137-46aa-4d78-b5ff-9ec78d8e82b3",
+                "id": "751aba0b-1119-4513-8a15-66b5d7d602fe",
                 "rule": "ByStack"
               }
             ]

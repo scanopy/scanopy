@@ -27,6 +27,17 @@ const COMPOSE_GITHUB_URL: &str = "https://raw.githubusercontent.com/scanopy/scan
 const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-linux";
 const BINARY_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
+const DAEMON_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-daemon-linux";
+const DAEMON_GITHUB_URL: &str =
+    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-daemon-linux";
+/// The compose profile that runs the integrated daemon. Off unless `.env` names it.
+const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
+/// Where the server reaches the integrated daemon: from its container, and on the host.
+const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
+const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
+/// Installs the daemon binary at `$1` as a systemd service that waits for the server to provision
+/// it, on the port the server dials.
+const NATIVE_DAEMON_INSTALL: &str = "--server-url http://127.0.0.1:60072 --daemon-port 60073";
 /// The air-gapped compose install carries its images in this file.
 const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
@@ -81,6 +92,11 @@ pub struct ServerInstallSettings {
     /// machine that has it and an install step on the server.
     #[serde(default)]
     pub air_gapped: bool,
+    /// Run a daemon on the server's host, which the server provisions for the first site at
+    /// signup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon
+    /// installed as a systemd service.
+    #[serde(default)]
+    pub integrated_daemon: bool,
     /// Air-gapped only: the server's CPU architecture. The download step runs on another machine,
     /// so it fetches the binary and images for this one.
     #[serde(default)]
@@ -250,6 +266,9 @@ impl From<&ServerInstallSettings> for ServerCli {
             disable_registration: settings.disable_registration.then_some(true),
             server_admin_contact_email: settings.server_admin_contact_email.clone(),
             snapshot_retention_days_override: settings.snapshot_retention_days_override,
+            integrated_daemon_url: settings
+                .integrated_daemon
+                .then(|| COMPOSE_DAEMON_URL.to_string()),
             // An air-gapped server reaches neither GitHub nor the download gateway, so both are
             // off for it whatever the request says.
             disable_update_check: (settings.disable_update_check || settings.air_gapped)
@@ -284,6 +303,13 @@ impl DownloadSource {
             Self::Github => BINARY_GITHUB_URL,
         }
     }
+
+    fn daemon_binary_url(self) -> &'static str {
+        match self {
+            Self::Scarf => DAEMON_SCARF_URL,
+            Self::Github => DAEMON_GITHUB_URL,
+        }
+    }
 }
 
 /// Builds both install commands from `settings`. Call [`ServerInstallSettings::validate`] first.
@@ -294,36 +320,56 @@ pub fn build_server_install_artifacts(
     let compose_env = env_file(&ServerCli::from(settings));
     let binary_env = env_file(&ServerCli {
         database_url: Some(NATIVE_DATABASE_URL.to_string()),
+        integrated_daemon_url: settings
+            .integrated_daemon
+            .then(|| NATIVE_DAEMON_URL.to_string()),
         ..ServerCli::from(settings)
     });
+    let daemon = settings.integrated_daemon;
     if settings.air_gapped {
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
-                prepare: Some(compose_prepare(source, settings.arch)),
-                install: compose_offline_install(&compose_env, settings.arch),
+                prepare: Some(compose_prepare(source, settings.arch, daemon)),
+                install: compose_offline_install(&compose_env, settings.arch, daemon),
             },
             binary: ServerInstallCommand {
-                prepare: Some(binary_prepare(source, settings.arch, settings.distro)),
-                install: binary_offline_install(&binary_env, settings.arch, settings.distro),
+                prepare: Some(binary_prepare(
+                    source,
+                    settings.arch,
+                    settings.distro,
+                    daemon,
+                )),
+                install: binary_offline_install(
+                    &binary_env,
+                    settings.arch,
+                    settings.distro,
+                    daemon,
+                ),
             },
         }
     } else {
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
                 prepare: None,
-                install: compose_install(&compose_env, source),
+                install: compose_install(&compose_env, source, daemon),
             },
             binary: ServerInstallCommand {
                 prepare: None,
-                install: binary_install(&binary_env, source),
+                install: binary_install(&binary_env, source, daemon),
             },
         }
     }
 }
 
 /// Writes `.env` and starts the stack. A second run keeps the database password the volume was
-/// created with, because PostgreSQL reads it only on the first start.
-fn compose_start(env: &str, up_flags: &str) -> String {
+/// created with, because PostgreSQL reads it only on the first start. With the integrated daemon,
+/// `.env` turns on its profile.
+fn compose_start(env: &str, up_flags: &str, daemon: bool) -> String {
+    let profile = if daemon {
+        format!("\n{DAEMON_PROFILE}")
+    } else {
+        String::new()
+    };
     format!(
         r#"# Generate a database password, or keep the one from an earlier run
 DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
@@ -331,7 +377,7 @@ DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
 # Write your settings and license key to .env
 cat > .env <<EOF
 {env}
-{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD
+{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD{profile}
 EOF
 chmod 600 .env
 # Start Scanopy
@@ -343,27 +389,32 @@ docker compose -f {COMPOSE_FILE} up -d{up_flags}
 }
 
 /// Run in an empty directory, or again in the same one.
-fn compose_install(env: &str, source: DownloadSource) -> String {
+fn compose_install(env: &str, source: DownloadSource, daemon: bool) -> String {
     let compose_url = source.server_compose_url();
     format!(
         "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
-        compose_start(env, "")
+        compose_start(env, "", daemon)
     )
 }
 
 /// Downloads the compose file and saves every image it names into one archive, for the server's
 /// architecture rather than this machine's. Compose refuses to read the file without a license key
 /// set, though nothing here uses it.
-fn compose_prepare(source: DownloadSource, arch: ServerArch) -> String {
+fn compose_prepare(source: DownloadSource, arch: ServerArch, daemon: bool) -> String {
     let compose_url = source.server_compose_url();
     let platform = arch.slug();
+    let profile = if daemon {
+        format!("\n# Include the integrated daemon's image\nexport {DAEMON_PROFILE}")
+    } else {
+        String::new()
+    };
     format!(
         r#"# Download the compose file into a scanopy folder
 mkdir -p scanopy && cd scanopy
 curl -fsSLO {compose_url}
 # Pull the {platform} images and save them to {IMAGES_ARCHIVE}. Compose reads the file only
 # with a license key set, and any value works for this step.
-export SCANOPY_LICENSE_KEY=unused
+export SCANOPY_LICENSE_KEY=unused{profile}
 DOCKER_DEFAULT_PLATFORM=linux/{platform} docker compose -f {COMPOSE_FILE} pull
 docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
 # Copy this scanopy directory to the server, then run the server command inside it."#
@@ -371,7 +422,7 @@ docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --imag
 }
 
 /// Loads the images the download step saved and starts the stack without pulling.
-fn compose_offline_install(env: &str, arch: ServerArch) -> String {
+fn compose_offline_install(env: &str, arch: ServerArch, daemon: bool) -> String {
     let uname = arch.uname();
     format!(
         r#"# Run inside the scanopy directory you copied over.
@@ -381,7 +432,7 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
 docker load -i {IMAGES_ARCHIVE}
 {}
 fi"#,
-        compose_start(env, " --pull never")
+        compose_start(env, " --pull never", daemon)
     )
 }
 
@@ -429,8 +480,16 @@ sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/d
 sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 
 /// Debian and Ubuntu: installs PostgreSQL from apt.
-fn binary_install(env: &str, source: DownloadSource) -> String {
+fn binary_install(env: &str, source: DownloadSource, daemon: bool) -> String {
     let binary_url = source.server_binary_url();
+    let daemon_url = source.daemon_binary_url();
+    let daemon_step = if daemon {
+        format!(
+            "\n# Install the daemon that scans this host's networks, as a systemd service\ncurl -fsSL -o /tmp/scanopy-daemon \"{daemon_url}-$ARCH\"\nchmod +x /tmp/scanopy-daemon\nsudo /tmp/scanopy-daemon install {NATIVE_DAEMON_INSTALL}"
+        )
+    } else {
+        String::new()
+    };
     format!(
         r#"# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}
 {BINARY_USER_AND_DIRS}
@@ -438,7 +497,7 @@ fn binary_install(env: &str, source: DownloadSource) -> String {
 ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
 sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
-sudo chown -R scanopy:scanopy /opt/scanopy
+sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 # Install PostgreSQL
 sudo apt-get update && sudo apt-get install -y postgresql
 {}"#,
@@ -449,16 +508,29 @@ sudo apt-get update && sudo apt-get install -y postgresql
 /// Downloads the server binary for the server's architecture and, on a Debian or Ubuntu release,
 /// PostgreSQL's packages for it. The packages come from a container of that release, so this
 /// machine can run any OS.
-fn binary_prepare(source: DownloadSource, arch: ServerArch, distro: ServerDistro) -> String {
+fn binary_prepare(
+    source: DownloadSource,
+    arch: ServerArch,
+    distro: ServerDistro,
+    daemon: bool,
+) -> String {
     let binary_url = source.server_binary_url();
     let platform = arch.slug();
+    let daemon_download = if daemon {
+        format!(
+            "\n# Download the integrated daemon\ncurl -fsSL -o scanopy-daemon \"{}-{platform}\"",
+            source.daemon_binary_url()
+        )
+    } else {
+        String::new()
+    };
     let copy =
         "# Copy this scanopy directory to the server, then run the server command inside it.";
     match distro.packaged() {
         Some(PackagedRelease { image, .. }) => format!(
             r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
 mkdir -p scanopy/postgresql && cd scanopy
-curl -fsSL -o scanopy-server "{binary_url}-{platform}"
+curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
 # Download PostgreSQL and its dependencies in a {image} container
 docker run --rm --platform linux/{platform} -v "$PWD/postgresql:/out" {image} sh -c 'apt-get update && apt-get install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'
 {copy}"#
@@ -466,7 +538,7 @@ docker run --rm --platform linux/{platform} -v "$PWD/postgresql:/out" {image} sh
         None => format!(
             r#"# Download the {platform} server binary into a scanopy folder
 mkdir -p scanopy && cd scanopy
-curl -fsSL -o scanopy-server "{binary_url}-{platform}"
+curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
 {copy}"#
         ),
     }
@@ -475,8 +547,20 @@ curl -fsSL -o scanopy-server "{binary_url}-{platform}"
 /// Installs PostgreSQL from the copied packages, or checks the user installed it, then the copied
 /// binary. Stops before changing anything when the server isn't the architecture and release the
 /// files were downloaded for.
-fn binary_offline_install(env: &str, arch: ServerArch, distro: ServerDistro) -> String {
+fn binary_offline_install(
+    env: &str,
+    arch: ServerArch,
+    distro: ServerDistro,
+    daemon: bool,
+) -> String {
     let uname = arch.uname();
+    let daemon_step = if daemon {
+        format!(
+            "\n# Install the copied daemon, which scans this host's networks, as a systemd service\nchmod +x scanopy-daemon\nsudo ./scanopy-daemon install {NATIVE_DAEMON_INSTALL}"
+        )
+    } else {
+        String::new()
+    };
     let checks = match distro.packaged() {
         Some(PackagedRelease { os_release, .. }) => format!(
             r#"# Check the files were downloaded for this server's architecture and OS
@@ -496,7 +580,7 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
 {BINARY_USER_AND_DIRS}
 # Install the copied server binary
 sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
-sudo chown -R scanopy:scanopy /opt/scanopy
+sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 {}
 fi"#,
         binary_configure(env)
@@ -525,6 +609,7 @@ mod tests {
             air_gapped: false,
             arch: ServerArch::Amd64,
             distro: ServerDistro::Debian12,
+            integrated_daemon: false,
         }
     }
 
@@ -561,9 +646,15 @@ mod tests {
     /// Each chosen setting comes back from the server's real config loader, under both methods.
     #[test]
     fn the_server_loads_every_chosen_setting_from_the_env_file() {
-        let settings = settings();
+        let settings = ServerInstallSettings {
+            integrated_daemon: true,
+            ..settings()
+        };
         let artifacts = build_server_install_artifacts(&settings, DownloadSource::Scarf);
-        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+        for (method, daemon_url) in [
+            (ServerInstallMethod::Compose, COMPOSE_DAEMON_URL),
+            (ServerInstallMethod::Binary, NATIVE_DAEMON_URL),
+        ] {
             let env: Vec<_> = heredoc_env(&artifacts.command(method).install)
                 .into_iter()
                 .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
@@ -592,6 +683,7 @@ mod tests {
             assert_eq!(config.snapshot_retention_days_override, Some(14));
             assert!(config.disable_update_check);
             assert!(config.disable_download_gateway);
+            assert_eq!(config.integrated_daemon_url.as_deref(), Some(daemon_url));
         }
     }
 
@@ -720,6 +812,58 @@ mod tests {
                 .install
                 .contains("sudo apt-get install -y ./postgresql/*.deb")
         );
+    }
+
+    /// The integrated daemon runs only when chosen: the compose profile and the daemon download
+    /// appear, and the server is told where to reach it, on both methods and both deployments.
+    #[test]
+    fn the_integrated_daemon_is_opt_in() {
+        for air_gapped in [false, true] {
+            let off = build_server_install_artifacts(
+                &ServerInstallSettings {
+                    air_gapped,
+                    ..settings()
+                },
+                DownloadSource::Scarf,
+            );
+            let on = build_server_install_artifacts(
+                &ServerInstallSettings {
+                    air_gapped,
+                    integrated_daemon: true,
+                    ..settings()
+                },
+                DownloadSource::Scarf,
+            );
+            for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+                let off_text = all_text(off.command(method));
+                let on_text = all_text(on.command(method));
+                assert!(
+                    !off_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
+                    "{method:?}"
+                );
+                assert!(!off_text.contains("integrated-daemon"), "{method:?}");
+                assert!(!off_text.contains("scanopy-daemon"), "{method:?}");
+                assert!(
+                    on_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
+                    "{method:?}"
+                );
+            }
+            let compose = all_text(&on.compose);
+            assert!(compose.contains(DAEMON_PROFILE));
+            assert!(compose.contains(COMPOSE_DAEMON_URL));
+            let binary = all_text(&on.binary);
+            assert!(binary.contains(NATIVE_DAEMON_URL));
+            assert!(binary.contains(&format!("scanopy-daemon install {NATIVE_DAEMON_INSTALL}")));
+            assert!(binary.contains("scanopy-daemon-linux-"));
+        }
+    }
+
+    fn all_text(command: &ServerInstallCommand) -> String {
+        format!(
+            "{}\n{}",
+            command.prepare.as_deref().unwrap_or(""),
+            command.install
+        )
     }
 
     /// On an OS with no packaged PostgreSQL, the download needs no Docker and the server step
