@@ -34,6 +34,7 @@
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import FeatureCard from './FeatureCard.svelte';
+	import FeatureRow from './FeatureRow.svelte';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
@@ -76,8 +77,6 @@
 	import {
 		common_arm64,
 		common_back,
-		common_scanning,
-		common_server,
 		common_close,
 		common_configure,
 		common_copied,
@@ -159,7 +158,8 @@
 		settings_serverSetup_featureUpdateCheckLinkText,
 		settings_serverSetup_featureUpdateCheckTitle,
 		settings_serverSetup_featureUpdateCheckWithout,
-		settings_serverSetup_groupUsers,
+		settings_serverSetup_alreadyOnTitle,
+		settings_serverSetup_choicesTitle,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_osDebian12,
@@ -551,26 +551,59 @@
 		}
 	];
 
-	// Every feature shows at once, grouped by what it concerns.
-	const FEATURE_GROUPS: { title: () => string; fields: FeatureField[] }[] = [
-		{
-			title: () => common_scanning(),
-			fields: ['integrated_daemon', 'daemon_poll', 'disable_download_gateway']
-		},
-		{
-			title: () => settings_serverSetup_groupUsers(),
-			fields: ['invites', 'disable_registration', 'admin_contact']
-		},
-		{
-			title: () => common_server(),
-			fields: ['send_email', 'use_secure_session_cookies', 'retention', 'disable_update_check']
-		}
+	// What a feature's card or row shows.
+	function featureProps(feature: Feature) {
+		return {
+			id: `server-setup-${feature.field}`,
+			Icon: feature.Icon,
+			title: feature.title(),
+			description: feature.description(),
+			without: feature.without(),
+			docs: feature.docs
+				? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
+				: undefined,
+			lockedReason:
+				chosenAirGapped && ON_FOR_AIR_GAPPED.has(feature.field)
+					? settings_serverSetup_lockedAirGapped()
+					: undefined
+		};
+	}
+
+	// The order features show in, within either section.
+	const FEATURE_ORDER: FeatureField[] = [
+		'integrated_daemon',
+		'invites',
+		'daemon_poll',
+		'disable_registration',
+		'admin_contact',
+		'send_email',
+		'use_secure_session_cookies',
+		'retention',
+		'disable_update_check',
+		'disable_download_gateway'
 	];
+	// Features that start on show as compact rows, so the choices still to make stand out. A feature
+	// stays in its section when toggled, so nothing moves under the pointer. On an air-gapped server
+	// the two it requires join them, locked on.
+	const DEFAULT_ON = new Set<FeatureField>([
+		'integrated_daemon',
+		'invites',
+		'daemon_poll',
+		'disable_registration',
+		'admin_contact'
+	]);
 	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
-	const groupFeatures = (fields: FeatureField[]) =>
-		fields
-			.filter((field) => !hiddenFeatures.has(field))
-			.flatMap((field) => featureByField.get(field) ?? []);
+	let visibleFields = $derived(FEATURE_ORDER.filter((field) => !hiddenFeatures.has(field)));
+	let startsOn = (field: FeatureField) =>
+		DEFAULT_ON.has(field) || (chosenAirGapped && ON_FOR_AIR_GAPPED.has(field));
+	let onFeatures = $derived(
+		visibleFields.filter(startsOn).flatMap((field) => featureByField.get(field) ?? [])
+	);
+	let choiceFeatures = $derived(
+		visibleFields
+			.filter((field) => !startsOn(field))
+			.flatMap((field) => featureByField.get(field) ?? [])
+	);
 
 	// Invite-only and the contact address start on wherever the plan shows them, with the contact
 	// address filled in with the user's own email. Applied once per open, once the org and user load.
@@ -1119,20 +1152,7 @@
 		{#each features as feature (feature.field)}
 			<form.Field name={feature.field}>
 				{#snippet children(field)}
-					<FeatureCard
-						{field}
-						id="server-setup-{feature.field}"
-						Icon={feature.Icon}
-						title={feature.title()}
-						description={feature.description()}
-						without={feature.without()}
-						docs={feature.docs
-							? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
-							: undefined}
-						lockedReason={chosenAirGapped && ON_FOR_AIR_GAPPED.has(feature.field)
-							? settings_serverSetup_lockedAirGapped()
-							: undefined}
-					/>
+					<FeatureCard {field} {...featureProps(feature)} />
 				{/snippet}
 			</form.Field>
 		{/each}
@@ -1179,12 +1199,24 @@
 			{#if activeTab === 'deployment'}
 				{@render deploymentCards()}
 			{:else if activeTab === 'features'}
-				{#each FEATURE_GROUPS.filter((group) => groupFeatures(group.fields).length > 0) as group (group.fields[0])}
-					<section class="space-y-3">
-						<h3 class="text-sm font-semibold text-primary">{group.title()}</h3>
-						{@render featureCards(groupFeatures(group.fields))}
-					</section>
-				{/each}
+				<section class="space-y-2">
+					<h3 class="text-sm font-semibold text-primary">
+						{settings_serverSetup_alreadyOnTitle()}
+					</h3>
+					<div class="card-static card divide-y divide-gray-200 p-0 dark:divide-gray-700">
+						{#each onFeatures as feature (feature.field)}
+							<form.Field name={feature.field}>
+								{#snippet children(field)}
+									<FeatureRow {field} {...featureProps(feature)} />
+								{/snippet}
+							</form.Field>
+						{/each}
+					</div>
+				</section>
+				<section class="space-y-2">
+					<h3 class="text-sm font-semibold text-primary">{settings_serverSetup_choicesTitle()}</h3>
+					{@render featureCards(choiceFeatures)}
+				</section>
 			{:else if activeTab === 'configure'}
 				<InlineInfo title={settings_serverSetup_notSaved()} />
 				{#if needsPublicUrl}
