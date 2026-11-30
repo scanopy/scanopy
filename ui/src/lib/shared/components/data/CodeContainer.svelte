@@ -24,7 +24,8 @@
 		maxHeight = 'max-h-80',
 		onCopy,
 		hideCopyButton = false,
-		preventSelect = false
+		preventSelect = false,
+		showLineNumbers = true
 	}: {
 		code: string;
 		expandable?: boolean;
@@ -34,6 +35,8 @@
 		onCopy?: () => void;
 		hideCopyButton?: boolean;
 		preventSelect?: boolean;
+		/** Off for a shell command to paste, where wrapped lines push the numbers out of step. */
+		showLineNumbers?: boolean;
 	} = $props();
 
 	const configQuery = useConfigQuery();
@@ -95,7 +98,7 @@
 	{#if expanded}
 		<div translate="no" class="code-wrapper {maxHeight ? maxHeight + ' overflow-y-auto' : ''}">
 			<div class="min-w-0 flex-1 {shouldPreventSelect ? 'prevent-select' : ''}">
-				<Prism {language} showCopyButton={false} source={code} showLineNumbers={true} />
+				<Prism {language} showCopyButton={false} source={code} {showLineNumbers} />
 			</div>
 			{#if isSecureContext && !hideCopyButton}
 				<div class="copy-column">

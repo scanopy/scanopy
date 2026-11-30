@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** Asks the running server which edition it runs as and why its last check-in failed. */
 	export const VERIFY_COMMAND =
-		"curl -s http://localhost:60072/api/config | jq '.data | {deployment_type, license_status, license_problem}'";
+		'curl -s http://localhost:60072/api/config | grep -oE \'"(deployment_type|license_status|license_problem)":("[^"]*"|null)\'';
 </script>
 
 <script lang="ts">

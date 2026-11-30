@@ -890,7 +890,13 @@
 					</h3>
 					<p class="mt-1 text-sm text-secondary">{settings_serverSetup_verifyDesc()}</p>
 				</div>
-				<CodeContainer language="bash" expandable={false} maxHeight="" code={VERIFY_COMMAND} />
+				<CodeContainer
+					language="bash"
+					expandable={false}
+					maxHeight=""
+					showLineNumbers={false}
+					code={VERIFY_COMMAND}
+				/>
 				<ServerTroubleshootingChecklist {method} airGapped={true} />
 			{:else if status !== 'idle'}
 				<ConnectionWait {status} onTimeout={handleTimeout}>
@@ -952,6 +958,7 @@
 							language="bash"
 							expandable={false}
 							maxHeight=""
+							showLineNumbers={false}
 							code={command.prepare}
 							onCopy={() => pushSuccess(common_copied())}
 						/>
@@ -963,6 +970,7 @@
 						language="bash"
 						expandable={false}
 						maxHeight=""
+						showLineNumbers={false}
 						code={command.install}
 						onCopy={onCopied}
 						preventSelect={true}
