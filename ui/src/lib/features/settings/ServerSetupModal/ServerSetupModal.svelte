@@ -63,6 +63,7 @@
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
+	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 	import {
 		useCurrentLicenseKeyQuery,
 		useEmailServerInstallCommandMutation,
@@ -340,8 +341,9 @@
 		defaultValues: {
 			// On unless the user unchecks it, so a first scan starts without installing a daemon.
 			integrated_daemon: true,
-			invites: false,
-			daemon_poll: false,
+			// On by default, since they ask for the same server address: a team server needs both.
+			invites: true,
+			daemon_poll: true,
 			send_email: false,
 			use_secure_session_cookies: false,
 			disable_registration: false,
@@ -372,10 +374,12 @@
 				smtp_port: email ? number(value.smtp_port) : null,
 				smtp_username: email ? text(value.smtp_username) : null,
 				smtp_email: email ? text(value.smtp_email) : null,
-				disable_registration: value.disable_registration,
-				server_admin_contact_email: value.admin_contact
-					? text(value.server_admin_contact_email)
-					: null,
+				disable_registration:
+					value.disable_registration && !hiddenFeatures.has('disable_registration'),
+				server_admin_contact_email:
+					value.admin_contact && !hiddenFeatures.has('admin_contact')
+						? text(value.server_admin_contact_email)
+						: null,
 				snapshot_retention_days_override: value.retention
 					? number(value.snapshot_retention_days_override)
 					: null,
@@ -405,9 +409,25 @@
 		return unsubscribe;
 	});
 
+	// How many organizations the plan lets the server hold: null is no cap. The server caps
+	// sign-up by the same field.
+	let includedOrgs = $derived(organizationQuery.data?.plan?.included_orgs ?? null);
+	// Invite-only matters only when sign-up could start another organization. The contact address
+	// matters whenever a cap can turn someone away, so the full-server screen has a next step.
+	let hiddenFeatures = $derived(
+		new Set<FeatureField>([
+			...(includedOrgs != null && includedOrgs <= 1 ? (['disable_registration'] as const) : []),
+			...(includedOrgs == null ? (['admin_contact'] as const) : [])
+		])
+	);
+
 	let needsPublicUrl = $derived(values.invites || values.daemon_poll || values.send_email);
 	// Features that need nothing typed in skip the Configure step.
-	let needsSettings = $derived(needsPublicUrl || values.admin_contact || values.retention);
+	let needsSettings = $derived(
+		needsPublicUrl ||
+			(values.admin_contact && !hiddenFeatures.has('admin_contact')) ||
+			values.retention
+	);
 
 	type FeatureField =
 		| 'integrated_daemon'
@@ -547,21 +567,29 @@
 		}
 	];
 	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
-	// How many organizations the plan lets the server hold: null is no cap. The server caps
-	// sign-up by the same field.
-	let includedOrgs = $derived(organizationQuery.data?.plan?.included_orgs ?? null);
-	// Invite-only matters only when sign-up could start another organization. The contact address
-	// matters whenever a cap can turn someone away, so the full-server screen has a next step.
-	let hiddenFeatures = $derived(
-		new Set<FeatureField>([
-			...(includedOrgs != null && includedOrgs <= 1 ? (['disable_registration'] as const) : []),
-			...(includedOrgs == null ? (['admin_contact'] as const) : [])
-		])
-	);
 	const groupFeatures = (fields: FeatureField[]) =>
 		fields
 			.filter((field) => !hiddenFeatures.has(field))
 			.flatMap((field) => featureByField.get(field) ?? []);
+
+	// Invite-only and the contact address start on wherever the plan shows them, with the contact
+	// address filled in with the user's own email. Applied once per open, once the org and user load.
+	const currentUserQuery = useCurrentUserQuery();
+	let planDefaultsApplied = $state(false);
+	$effect(() => {
+		if (!isOpen) {
+			planDefaultsApplied = false;
+			return;
+		}
+		if (planDefaultsApplied || organizationQuery.data == null || currentUserQuery.data == null)
+			return;
+		planDefaultsApplied = true;
+		form.setFieldValue('disable_registration', !hiddenFeatures.has('disable_registration'));
+		form.setFieldValue('admin_contact', !hiddenFeatures.has('admin_contact'));
+		if (!form.state.values.server_admin_contact_email) {
+			form.setFieldValue('server_admin_contact_email', currentUserQuery.data.email ?? '');
+		}
+	});
 
 	// The deployment starts at the org's key type.
 	let deploymentApplied = $state(false);
@@ -1256,7 +1284,7 @@
 					</section>
 				{/if}
 
-				{#if values.admin_contact}
+				{#if values.admin_contact && !hiddenFeatures.has('admin_contact')}
 					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(
 							Contact as IconComponent,
@@ -1264,7 +1292,11 @@
 						)}
 						<form.Field
 							name="server_admin_contact_email"
-							validators={rules(() => values.admin_contact, required, emailFormat)}
+							validators={rules(
+								() => values.admin_contact && !hiddenFeatures.has('admin_contact'),
+								required,
+								emailFormat
+							)}
 						>
 							{#snippet children(field)}
 								<TextInput
