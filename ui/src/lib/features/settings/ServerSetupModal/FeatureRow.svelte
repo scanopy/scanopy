@@ -2,6 +2,7 @@
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
 	import { ChevronDown, ExternalLink } from '@lucide/svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { common_details, discovery_learnMoreDocs } from '#lib/paraglide/messages.js';
 
 	/**
@@ -37,7 +38,8 @@
 </script>
 
 <div class="px-3 py-2 {lockedReason ? 'opacity-60' : ''}">
-	<div class="flex items-center gap-3">
+	<!-- The reason sits on the row, not the checkbox: a disabled input fires no pointer events. -->
+	<div class="flex items-center gap-3" use:tooltip data-tooltip={lockedReason ?? null}>
 		<input
 			type="checkbox"
 			{id}
