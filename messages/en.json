@@ -3581,7 +3581,7 @@
 	"settings_serverSetup_featureHttpsWithout": "If you leave this off, signing in also works over plain HTTP. Leave this off if users open Scanopy at an http:// address, or they can't sign in.",
 	"settings_serverSetup_featureIntegratedDaemonDescription": "Install a daemon, the agent that scans your network, on the same host as the server. It starts scanning that host's networks when you create your account.",
 	"settings_serverSetup_featureIntegratedDaemonLinkText": "installation guide",
-	"settings_serverSetup_featureIntegratedDaemonTitle": "Start scanning as soon as you create your account",
+	"settings_serverSetup_featureIntegratedDaemonTitle": "Auto-scan your network upon account creation",
 	"settings_serverSetup_featureIntegratedDaemonWithout": "If you leave this off, you install a daemon yourself after creating your account, on a host that reaches the networks you want to scan.",
 	"settings_serverSetup_featureInviteOnlyDescription": "Let people create an account only from an invite.",
 	"settings_serverSetup_featureInviteOnlyTitle": "Limit sign-up to invites",
