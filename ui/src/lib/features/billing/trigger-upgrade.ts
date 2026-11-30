@@ -95,14 +95,7 @@ export function triggerUpgrade(options: TriggerUpgradeOptions): void {
 		return;
 	}
 
-	// The picker marks the cheapest plan that includes the gated feature.
-	const entityData =
-		options.hosting || options.feature
-			? {
-					...(options.hosting ? { hosting: options.hosting } : {}),
-					...(options.feature ? { requiredFeature: options.feature } : {})
-				}
-			: undefined;
+	const entityData = options.hosting ? { hosting: options.hosting } : undefined;
 
 	// Over a form, the plan picker stacks on it and the form keeps what was entered.
 	if (billingOpensOverModal()) {

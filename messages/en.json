@@ -88,7 +88,6 @@
 	"billing_hostingCloudTooltip": "We host Scanopy. You map your networks in this app.",
 	"billing_hostingSelfHostedTooltip": "You run Scanopy on your own server. This account then holds only your license key and billing, and the rest of the cloud app is locked.",
 	"billing_includedCount": "{count} included",
-	"billing_includesFeature": "Includes {feature}",
 	"billing_invoice_acceptCta": "Accept quote and send invoice",
 	"billing_invoice_accepted": "Quote accepted. Stripe emails the invoice to your billing address.",
 	"billing_invoice_addressIncomplete": "Enter the billing entity's name and address.",

@@ -149,14 +149,6 @@
 				? $modalState.entityData?.hosting
 				: undefined) as PlanPickerHosting | undefined) ?? null
 	);
-	// A gated control can name the feature it needs, and the picker marks the cheapest plan with it.
-	let requiredFeature = $derived(
-		(($billingOverModal?.modal === 'billing-plan'
-			? $billingOverModal.entityData?.requiredFeature
-			: $modalState.name === name
-				? $modalState.entityData?.requiredFeature
-				: undefined) as string | undefined) ?? null
-	);
 	let initialHosting = $derived<PlanPickerHosting>(
 		!signingAvailable
 			? 'cloud'
@@ -293,7 +285,6 @@
 			{currentPlanType}
 			currentPlanLapsed={organization != null && isPlanLapsed(organization)}
 			recommendation={organization?.plan_recommendation ?? null}
-			{requiredFeature}
 		/>
 	</div>
 </GenericModal>

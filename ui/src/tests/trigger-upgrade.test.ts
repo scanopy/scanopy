@@ -67,13 +67,7 @@ describe('billing modals opened from inside another modal', () => {
 		expect(get(modalState).name).toBe('server-setup');
 		expect(get(billingOverModal)).toEqual({
 			modal: 'billing-plan',
-			entityData: { hosting: 'self_hosted', requiredFeature: 'air_gapped_deployment' }
+			entityData: { hosting: 'self_hosted' }
 		});
-	});
-
-	it('names the gated feature to the plan picker', () => {
-		triggerUpgrade({ source: 'test', surface: 'export_modal', feature: 'air_gapped_deployment' });
-
-		expect(get(modalState).entityData).toEqual({ requiredFeature: 'air_gapped_deployment' });
 	});
 });
