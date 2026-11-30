@@ -38,6 +38,7 @@
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
 		useKeyTypeSwitch,
@@ -173,6 +174,9 @@
 		settings_serverSetup_publicUrlHelp,
 		daemons_config_serverUrl,
 		settings_serverSetup_publicUrlTitle,
+		settings_serverSetup_publicUrlUseDaemonPoll,
+		settings_serverSetup_publicUrlUseEmail,
+		settings_serverSetup_publicUrlUseInvites,
 		settings_serverSetup_retentionLabel,
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordNote,
@@ -422,6 +426,17 @@
 	);
 
 	let needsPublicUrl = $derived(values.invites || values.daemon_poll || values.send_email);
+	// The address field is shared, so its help names the chosen features that need it.
+	let publicUrlUses = $derived(
+		joinList(
+			[
+				...(values.invites ? [settings_serverSetup_publicUrlUseInvites()] : []),
+				...(values.daemon_poll ? [settings_serverSetup_publicUrlUseDaemonPoll()] : []),
+				...(values.send_email ? [settings_serverSetup_publicUrlUseEmail()] : [])
+			],
+			'conjunction'
+		)
+	);
 	// Features that need nothing typed in skip the Configure step.
 	let needsSettings = $derived(
 		needsPublicUrl ||
@@ -1231,7 +1246,7 @@
 									label={daemons_config_serverUrl()}
 									id="server-setup-public-url"
 									placeholder="http://your-server:60072"
-									helpText={settings_serverSetup_publicUrlHelp()}
+									helpText={settings_serverSetup_publicUrlHelp({ features: publicUrlUses })}
 									required
 									{field}
 								/>
