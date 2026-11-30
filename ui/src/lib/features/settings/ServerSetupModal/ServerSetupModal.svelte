@@ -337,7 +337,8 @@
 
 	const form = createForm(() => ({
 		defaultValues: {
-			integrated_daemon: false,
+			// On unless the user unchecks it, so a first scan starts without installing a daemon.
+			integrated_daemon: true,
 			invites: false,
 			daemon_poll: false,
 			send_email: false,
