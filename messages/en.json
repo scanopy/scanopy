@@ -1405,6 +1405,7 @@
 	"hosts_networkIdentity_tagTitle": "An address and MAC that {guestName} presents from one of its own interfaces. It may be an emulated device, a virtual IP or a second address of that host.",
 	"hosts_networkIdentity_tagTitleUnresolved": "An address and MAC that another host presents from one of its own interfaces. It may be an emulated device, a virtual IP or a second address of that host.",
 	"hosts_noInterfaces": "No interfaces",
+	"hosts_macVendor": "MAC Vendor (IEEE)",
 	"hosts_noMacAddress": "No MAC address",
 	"hosts_notVirtualized": "Not Virtualized",
 	"hosts_ports_configSubtitle": "Configure the port number and protocol",

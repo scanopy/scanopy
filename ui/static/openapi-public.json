@@ -32512,6 +32512,14 @@
           "interfaces"
         ],
         "properties": {
+          "mac_vendors": {
+            "type": "array",
+            "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer.",
+            "items": {
+              "$ref": "#/components/schemas/MacVendor"
+            },
+            "readOnly": true
+          },
           "asset_tag": {
             "type": [
               "string",
@@ -35660,6 +35668,24 @@
             "format": "password",
             "description": "The account password.",
             "writeOnly": true
+          }
+        }
+      },
+      "MacVendor": {
+        "type": "object",
+        "description": "The IEEE assignment holder associated with one MAC address.",
+        "required": [
+          "mac_address"
+        ],
+        "properties": {
+          "mac_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

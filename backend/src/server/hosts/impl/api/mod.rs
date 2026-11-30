@@ -914,6 +914,11 @@ pub struct UpdateHostRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[schema(example = crate::server::shared::types::examples::host_response)]
 pub struct HostResponse {
+    /// IEEE registrants for the MAC addresses included in this response. A missing vendor means
+    /// the address is local, special, or has no known assignment; it is not a device manufacturer.
+    #[serde(default)]
+    #[schema(read_only)]
+    pub mac_vendors: Vec<MacVendor>,
     // Host identity
     /// Server-assigned unique identifier.
     pub id: Uuid,
@@ -1161,4 +1166,11 @@ pub struct HostResponse {
     pub services: Vec<Service>,
     /// SNMP ifTable entries
     pub interfaces: Vec<Interface>,
+}
+
+/// The IEEE assignment holder associated with one MAC address.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct MacVendor {
+    pub mac_address: String,
+    pub vendor: Option<String>,
 }
