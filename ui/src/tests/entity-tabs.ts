@@ -361,6 +361,7 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				),
 				hostname: 'hostname',
 				last_seen_at: 'last_seen_at',
+				mac_vendors: 'mac_vendors',
 				management_url: 'management_url',
 				manufacturer: 'manufacturer',
 				model: 'model',
