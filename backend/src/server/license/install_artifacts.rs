@@ -342,19 +342,19 @@ pub fn build_server_install_artifacts_with_license_server(
         ..ServerCli::from(settings)
     }) + &license_server;
     let daemon = settings.integrated_daemon;
-    if settings.air_gapped {
+    let artifacts = if settings.air_gapped {
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
-                prepare: Some(in_bash(&compose_prepare(source, settings.arch, daemon))),
+                prepare: Some(compose_prepare(source, settings.arch, daemon)),
                 install: compose_offline_install(&compose_env, settings.arch, daemon),
             },
             binary: ServerInstallCommand {
-                prepare: Some(in_bash(&binary_prepare(
+                prepare: Some(binary_prepare(
                     source,
                     settings.arch,
                     settings.distro,
                     daemon,
-                ))),
+                )),
                 install: binary_offline_install(
                     &binary_env,
                     settings.arch,
@@ -374,6 +374,10 @@ pub fn build_server_install_artifacts_with_license_server(
                 install: binary_install(&binary_env, source, daemon),
             },
         }
+    };
+    ServerInstallArtifacts {
+        compose: artifacts.compose.in_bash(),
+        binary: artifacts.binary.in_bash(),
     }
 }
 
@@ -413,14 +417,28 @@ fn compose_install(env: &str, source: DownloadSource, daemon: bool) -> String {
     )
 }
 
-/// Ends the download step's heredoc. No line of the step reads like it.
-const DOWNLOAD_SCRIPT_END: &str = "SCANOPY_DOWNLOAD";
+/// Ends the heredoc each command's script is passed in. No line of a script reads like it.
+const SCRIPT_END: &str = "SCANOPY_SCRIPT";
 
-/// Runs `script` in bash whatever shell it is pasted into. The download step runs on any machine
-/// with internet access, often a Mac, where zsh runs a pasted `#` comment line as a command named
-/// `#`. Every command in the step leaves stdin alone, so the heredoc reaches bash whole.
+impl ServerInstallCommand {
+    /// Each step, run by bash whatever shell it is pasted into. zsh, the macOS default and some
+    /// admins' login shell, runs a pasted `#` comment line as a command named `#`. The script is
+    /// written to a temporary file with a plain heredoc and bash runs the file, so a step that
+    /// prompts (sudo, apt, the daemon installer) reads the terminal. A heredoc inside `$(...)`
+    /// would do the same in one line, but bash 3.2, the one macOS ships, misparses an apostrophe
+    /// or parenthesis inside it.
+    fn in_bash(self) -> Self {
+        Self {
+            prepare: self.prepare.as_deref().map(in_bash),
+            install: in_bash(&self.install),
+        }
+    }
+}
+
 fn in_bash(script: &str) -> String {
-    format!("bash <<'{DOWNLOAD_SCRIPT_END}'\n{script}\n{DOWNLOAD_SCRIPT_END}")
+    format!(
+        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\""
+    )
 }
 
 /// Downloads the compose file and saves every image it names into one archive, for the server's
@@ -875,35 +893,34 @@ mod tests {
         }
     }
 
-    /// The download step is pasted on a machine of any OS, so bash runs it, comments included,
-    /// whatever shell the user pastes it into.
+    /// Every step is pasted into whatever shell the machine has, so bash runs it, comments
+    /// included, with the terminal left as stdin.
     #[test]
-    fn the_download_step_runs_in_bash_from_any_shell() {
-        let artifacts = build_server_install_artifacts(
-            &ServerInstallSettings {
-                air_gapped: true,
-                integrated_daemon: true,
-                ..settings()
-            },
-            DownloadSource::Scarf,
-        );
-        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
-            let prepare = artifacts.command(method).prepare.as_deref().unwrap();
-            let lines: Vec<_> = prepare.lines().collect();
-            assert_eq!(
-                lines.first(),
-                Some(&"bash <<'SCANOPY_DOWNLOAD'"),
-                "{method:?}"
+    fn every_step_runs_in_bash_from_any_shell() {
+        for air_gapped in [false, true] {
+            let artifacts = build_server_install_artifacts(
+                &ServerInstallSettings {
+                    air_gapped,
+                    integrated_daemon: true,
+                    ..settings()
+                },
+                DownloadSource::Scarf,
             );
-            assert_eq!(lines.last(), Some(&DOWNLOAD_SCRIPT_END), "{method:?}");
-            assert_eq!(
-                lines
-                    .iter()
-                    .filter(|line| **line == DOWNLOAD_SCRIPT_END)
-                    .count(),
-                1,
-                "{method:?}"
-            );
+            for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+                let command = artifacts.command(method);
+                for step in command.prepare.iter().chain([&command.install]) {
+                    let lines: Vec<_> = step.lines().collect();
+                    assert_eq!(
+                        lines.first(),
+                        Some(&"SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'SCANOPY_SCRIPT'")
+                    );
+                    assert_eq!(
+                        lines.last(),
+                        Some(&"bash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\"")
+                    );
+                    assert_eq!(lines.iter().filter(|line| **line == SCRIPT_END).count(), 1);
+                }
+            }
         }
     }
 
