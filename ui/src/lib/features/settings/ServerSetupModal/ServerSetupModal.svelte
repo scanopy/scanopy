@@ -35,6 +35,9 @@
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import FeatureCard from './FeatureCard.svelte';
+	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
+	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import {
 		useKeyTypeAccess,
 		useKeyTypeSwitch,
@@ -85,19 +88,12 @@
 		daemons_installIveRunCommand,
 		daemons_installReturnToCommands,
 		settings_billing_license_installLinkText,
-		billing_addPaymentMethod,
 		common_airGapped,
 		common_online,
-		common_upgrade,
 		discovery_learnMoreDocs,
-		settings_billing_license_airGappedNeedsCard,
-		settings_billing_license_airGappedOpenInvoice,
-		settings_billing_license_airGappedPastDue,
-		settings_billing_license_offlineKeyUpsell,
 		settings_billing_license_onlineLockedUntil,
 		settings_billing_license_switchAirGappedConfirm,
 		settings_billing_license_switchConfirm,
-		settings_billing_payInvoice,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_serverTypeStep,
@@ -772,51 +768,68 @@
 	title: string,
 	description: string,
 	disabled: boolean,
+	why: { tooltip?: string; popover?: Snippet },
 	details: Snippet | null
 )}
 	{@const selected = deployment === type}
-	<div class="card-static card p-0 {selected ? 'card-selected' : ''}">
-		<label
-			class="flex items-start gap-3 p-4 {disabled ? 'cursor-default' : 'cursor-pointer'}"
-			for="server-setup-deployment-{type}"
+	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
+	<HoverPopover content={why.popover ?? null} class="flex">
+		<div
+			class="card-static card flex-1 p-0 {selected ? 'card-selected' : ''} {disabled
+				? 'opacity-60'
+				: ''}"
+			use:tooltip
+			data-tooltip={why.tooltip ?? null}
 		>
-			<input
-				type="radio"
-				id="server-setup-deployment-{type}"
-				name="server-setup-deployment"
-				class="checkbox-card mt-1 h-4 w-4 shrink-0"
-				checked={selected}
-				{disabled}
-				onchange={() => chooseDeployment(type)}
-			/>
-			<div
-				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {selected
-					? 'bg-blue-500/20 text-blue-400'
-					: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}"
+			<label
+				class="flex h-full items-start gap-3 p-4 {disabled
+					? 'cursor-not-allowed'
+					: 'cursor-pointer'}"
+				for="server-setup-deployment-{type}"
 			>
-				<Icon class="h-5 w-5" />
-			</div>
-			<div class="min-w-0 space-y-2">
-				<div>
-					<div class="text-sm font-medium text-primary">{title}</div>
-					<p class="mt-1 text-sm text-secondary">{description}</p>
+				<input
+					type="radio"
+					id="server-setup-deployment-{type}"
+					name="server-setup-deployment"
+					class="checkbox-card mt-1 h-4 w-4 shrink-0"
+					checked={selected}
+					{disabled}
+					onchange={() => chooseDeployment(type)}
+				/>
+				<div
+					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {selected
+						? 'bg-blue-500/20 text-blue-400'
+						: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}"
+				>
+					<Icon class="h-5 w-5" />
 				</div>
-				{#if details}
-					{@render details()}
-				{/if}
-			</div>
-		</label>
-	</div>
+				<div class="min-w-0 space-y-2">
+					<div>
+						<div class="text-sm font-medium text-primary">{title}</div>
+						<p class="mt-1 text-sm text-secondary">{description}</p>
+					</div>
+					{#if details}
+						{@render details()}
+					{/if}
+				</div>
+			</label>
+		</div>
+	</HoverPopover>
 {/snippet}
 
-<!-- What the online card can't do while an air-gapped key is current. -->
-{#snippet onlineDetails()}
-	<p class="text-sm text-tertiary">
-		{settings_billing_license_onlineLockedUntil({ date: access.switchBackDate ?? '' })}
-	</p>
+<!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
+{#snippet airGappedPopover()}
+	{#if access.blocker}
+		<AirGappedBlockerNotice
+			blocker={access.blocker}
+			openInvoiceUrl={access.openInvoiceUrl}
+			onChangePlan={upgradeForAirGapped}
+			onAddPaymentMethod={addCardForAirGapped}
+		/>
+	{/if}
 {/snippet}
 
-<!-- What the air-gapped card needs before it can be used, or what choosing it does. -->
+<!-- Where the air-gapped install is covered, and on a trial what choosing it charges. -->
 {#snippet airGappedDetails()}
 	<div class="space-y-2 text-sm">
 		<p class="text-secondary">
@@ -830,39 +843,7 @@
 				/></a
 			>{docsParts[1] ?? ''}
 		</p>
-		{#if !airGapped && access.blocker === 'plan'}
-			<p class="text-tertiary">
-				{settings_billing_license_offlineKeyUpsell()}
-				<button type="button" class="text-link hover:underline" onclick={upgradeForAirGapped}>
-					{common_upgrade()}
-				</button>
-			</p>
-		{:else if !airGapped && access.blocker === 'payment'}
-			<p class="text-tertiary">
-				{settings_billing_license_airGappedNeedsCard()}
-				<button type="button" class="text-link hover:underline" onclick={addCardForAirGapped}>
-					{billing_addPaymentMethod()}
-				</button>
-			</p>
-		{:else if !airGapped && access.blocker === 'pastDue'}
-			<p class="text-tertiary">{settings_billing_license_airGappedPastDue()}</p>
-		{:else if !airGapped && access.blocker === 'openInvoice'}
-			<p class="text-tertiary">
-				{settings_billing_license_airGappedOpenInvoice()}
-				{#if access.openInvoiceUrl}
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
-						href={access.openInvoiceUrl}
-						target="_blank"
-						rel="external noopener noreferrer"
-						class="text-link hover:underline"
-					>
-						{settings_billing_payInvoice()}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{/if}
-			</p>
-		{:else if chosenAirGapped && !airGapped}
+		{#if chosenAirGapped && !airGapped && access.available}
 			<!-- Choosing it is a purchase on a trial, so the charge is said before Next makes it. -->
 			<p class="text-tertiary">
 				{access.isTrialing && access.chargeAmount != null
@@ -873,16 +854,21 @@
 	</div>
 {/snippet}
 
-<!-- Which key the server runs on. Air-gapped stays in view on every plan, with what unlocks it. -->
+<!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
 {#snippet deploymentCards()}
-	<div class="grid gap-3">
+	<div class="grid gap-3 sm:grid-cols-2">
 		{@render deploymentCard(
 			'Online',
 			Cloud as IconComponent,
 			common_online(),
 			settings_serverSetup_deploymentOnlineDescription(),
 			access.switchBackDate != null,
-			access.switchBackDate != null ? onlineDetails : null
+			{
+				tooltip: access.switchBackDate
+					? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
+					: undefined
+			},
+			null
 		)}
 		{@render deploymentCard(
 			'Offline',
@@ -890,6 +876,7 @@
 			common_airGapped(),
 			settings_serverSetup_deploymentAirGappedDescription(),
 			!airGapped && access.blocker != null,
+			{ popover: !airGapped && access.blocker ? airGappedPopover : undefined },
 			airGappedDetails
 		)}
 	</div>

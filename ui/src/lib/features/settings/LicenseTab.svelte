@@ -5,6 +5,7 @@
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
+	import AirGappedBlockerNotice from './AirGappedBlockerNotice.svelte';
 	import {
 		useCurrentLicenseKeyQuery,
 		useRotateLicenseKeyMutation
@@ -31,14 +32,9 @@
 		common_never,
 		common_online,
 		common_tier,
-		settings_billing_changePlan,
 		settings_billing_license_airGappedCurrentUntil,
-		settings_billing_license_airGappedNeedsCard,
-		settings_billing_license_airGappedOpenInvoice,
-		settings_billing_license_airGappedPastDue,
 		settings_billing_license_keyTypeLabel,
 		settings_billing_license_lastCheckIn,
-		settings_billing_license_offlineKeyUpsell,
 		settings_billing_license_onlineLockedUntil,
 		settings_billing_license_trialEnds,
 		settings_billing_license_validThrough,
@@ -204,35 +200,14 @@
 </script>
 
 {#snippet airGappedPopover()}
-	<div class="space-y-2 px-3 py-2 text-xs text-secondary">
-		{#if airGappedBlocker === 'plan'}
-			<p>{settings_billing_license_offlineKeyUpsell()}</p>
-			<button type="button" class="text-link hover:underline" onclick={openPlanPicker}>
-				{settings_billing_changePlan()}
-			</button>
-		{:else if airGappedBlocker === 'payment'}
-			<p>{settings_billing_license_airGappedNeedsCard()}</p>
-			<button type="button" class="text-link hover:underline" onclick={handleAddPaymentMethod}>
-				{billing_addPaymentMethod()}
-			</button>
-		{:else if airGappedBlocker === 'pastDue'}
-			<p>{settings_billing_license_airGappedPastDue()}</p>
-		{:else if airGappedBlocker === 'openInvoice'}
-			<p>{settings_billing_license_airGappedOpenInvoice()}</p>
-			{#if openInvoiceUrl}
-				<!-- eslint-disable svelte/no-navigation-without-resolve -->
-				<a
-					href={openInvoiceUrl}
-					target="_blank"
-					rel="external noopener noreferrer"
-					class="text-link hover:underline"
-				>
-					{settings_billing_payInvoice()}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{/if}
-		{/if}
-	</div>
+	{#if airGappedBlocker}
+		<AirGappedBlockerNotice
+			blocker={airGappedBlocker}
+			{openInvoiceUrl}
+			onChangePlan={openPlanPicker}
+			onAddPaymentMethod={handleAddPaymentMethod}
+		/>
+	{/if}
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
