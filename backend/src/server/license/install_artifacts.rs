@@ -345,16 +345,16 @@ pub fn build_server_install_artifacts_with_license_server(
     if settings.air_gapped {
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
-                prepare: Some(compose_prepare(source, settings.arch, daemon)),
+                prepare: Some(in_bash(&compose_prepare(source, settings.arch, daemon))),
                 install: compose_offline_install(&compose_env, settings.arch, daemon),
             },
             binary: ServerInstallCommand {
-                prepare: Some(binary_prepare(
+                prepare: Some(in_bash(&binary_prepare(
                     source,
                     settings.arch,
                     settings.distro,
                     daemon,
-                )),
+                ))),
                 install: binary_offline_install(
                     &binary_env,
                     settings.arch,
@@ -411,6 +411,16 @@ fn compose_install(env: &str, source: DownloadSource, daemon: bool) -> String {
         "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
         compose_start(env, "", daemon)
     )
+}
+
+/// Ends the download step's heredoc. No line of the step reads like it.
+const DOWNLOAD_SCRIPT_END: &str = "SCANOPY_DOWNLOAD";
+
+/// Runs `script` in bash whatever shell it is pasted into. The download step runs on any machine
+/// with internet access, often a Mac, where zsh runs a pasted `#` comment line as a command named
+/// `#`. Every command in the step leaves stdin alone, so the heredoc reaches bash whole.
+fn in_bash(script: &str) -> String {
+    format!("bash <<'{DOWNLOAD_SCRIPT_END}'\n{script}\n{DOWNLOAD_SCRIPT_END}")
 }
 
 /// Downloads the compose file and saves every image it names into one archive, for the server's
@@ -860,6 +870,38 @@ mod tests {
         for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
             assert!(
                 !air_gapped.command(method).install.contains(url),
+                "{method:?}"
+            );
+        }
+    }
+
+    /// The download step is pasted on a machine of any OS, so bash runs it, comments included,
+    /// whatever shell the user pastes it into.
+    #[test]
+    fn the_download_step_runs_in_bash_from_any_shell() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                integrated_daemon: true,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+        );
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            let prepare = artifacts.command(method).prepare.as_deref().unwrap();
+            let lines: Vec<_> = prepare.lines().collect();
+            assert_eq!(
+                lines.first(),
+                Some(&"bash <<'SCANOPY_DOWNLOAD'"),
+                "{method:?}"
+            );
+            assert_eq!(lines.last(), Some(&DOWNLOAD_SCRIPT_END), "{method:?}");
+            assert_eq!(
+                lines
+                    .iter()
+                    .filter(|line| **line == DOWNLOAD_SCRIPT_END)
+                    .count(),
+                1,
                 "{method:?}"
             );
         }
