@@ -12,6 +12,7 @@
 		Check,
 		ChevronRight,
 		Download,
+		ExternalLink,
 		Globe,
 		Lock,
 		Mail,
@@ -79,7 +80,6 @@
 		common_close,
 		common_configure,
 		common_copied,
-		common_done,
 		common_failedToCopy,
 		common_features,
 		common_install,
@@ -116,6 +116,8 @@
 		settings_serverSetup_configLinkText,
 		settings_serverSetup_connectedDesc,
 		settings_serverSetup_connectedTitle,
+		settings_serverSetup_nextStepsMaintenance,
+		settings_serverSetup_nextStepsQuickStart,
 		settings_serverSetup_contactEmailLabel,
 		settings_serverSetup_defaultsHint,
 		settings_serverSetup_dockerCompose,
@@ -178,8 +180,12 @@
 		settings_serverSetup_smtpUsernameLabel,
 		settings_serverSetup_title,
 		settings_serverSetup_troubleTitle,
+		settings_serverSetup_runningTitle,
 		settings_serverSetup_verifyDesc,
+		settings_serverSetup_verifyNo,
 		settings_serverSetup_verifyTitle,
+		settings_serverSetup_verifyTroubleTitle,
+		settings_serverSetup_verifyYes,
 		settings_serverSetup_waitingDesc,
 		settings_serverSetup_waitingTitle
 	} from '#lib/paraglide/messages.js';
@@ -233,6 +239,8 @@
 	}
 	let smtpPassword = $state('');
 	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
+	const QUICK_START = '/docs/quick-start/?hosting=self-hosted';
+	const MAINTENANCE_GUIDE = '/docs/self-hosted-server/maintenance/?edition=commercial';
 
 	let isOpen = $derived($modalState.name === 'server-setup');
 
@@ -276,8 +284,14 @@
 		copiedPrepare = false;
 	}
 	let status = $state<ConnectionStatus>('idle');
-	// Air-gapped only: the command ran, so show the local check in place of the wait.
-	let verifying = $state(false);
+	// Air-gapped only: the command ran, so the user checks the server themselves and says whether
+	// it runs. The troubleshooting steps show only when it doesn't.
+	let verifyResult = $state<'asking' | 'running' | 'trouble' | null>(null);
+
+	function answerVerify(running: boolean) {
+		verifyResult = running ? 'running' : 'trouble';
+		trackEvent('server_setup_verified', { running, method });
+	}
 
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
 	// the step they submitted from instead of landing on an empty Install step.
@@ -563,7 +577,7 @@
 
 	function resetProgress() {
 		status = 'idle';
-		verifying = false;
+		verifyResult = null;
 	}
 
 	function handleTabChange(id: string) {
@@ -685,7 +699,7 @@
 	}
 
 	function handleInstalled() {
-		if (airGapped) verifying = true;
+		if (airGapped) verifyResult = 'asking';
 		else status = 'waiting';
 		trackEvent('server_setup_command_run', { method, air_gapped: airGapped });
 	}
@@ -719,7 +733,7 @@
 	function handleClose() {
 		trackEvent('server_setup_closed', {
 			step: activeTab,
-			status: verifying ? 'verifying' : status
+			status: verifyResult ? `verify_${verifyResult}` : status
 		});
 		closeModal();
 	}
@@ -758,19 +772,43 @@
 				}
 			];
 		}
-		if (status === 'connected') {
+		if (status === 'connected' || verifyResult === 'running') {
 			return [{ role: 'primary', label: common_close(), onClick: handleClose }];
 		}
-		if (verifying || status === 'waiting' || status === 'trouble') {
+		if (verifyResult === 'asking') {
 			return [
 				{
 					role: 'secondary',
 					label: daemons_installReturnToCommands(),
 					onClick: resetProgress
 				},
-				verifying
-					? { role: 'primary', label: common_done(), onClick: handleClose }
-					: { role: 'cancel', label: common_close(), onClick: handleClose }
+				{
+					role: 'secondary',
+					label: settings_serverSetup_verifyNo(),
+					onClick: () => answerVerify(false)
+				},
+				{
+					role: 'primary',
+					label: settings_serverSetup_verifyYes(),
+					onClick: () => answerVerify(true),
+					icon: Check
+				}
+			];
+		}
+		if (verifyResult === 'trouble') {
+			return [
+				{ role: 'secondary', label: common_back(), onClick: () => (verifyResult = 'asking') },
+				{ role: 'cancel', label: common_close(), onClick: handleClose }
+			];
+		}
+		if (status === 'waiting' || status === 'trouble') {
+			return [
+				{
+					role: 'secondary',
+					label: daemons_installReturnToCommands(),
+					onClick: resetProgress
+				},
+				{ role: 'cancel', label: common_close(), onClick: handleClose }
 			];
 		}
 		return [
@@ -904,6 +942,23 @@
 {/snippet}
 
 <!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
+<!-- Where to go once the server runs: first use, then keeping it running. -->
+{#snippet nextSteps()}
+	<div class="flex flex-col items-center gap-1 text-sm">
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		{#each [{ href: QUICK_START, label: settings_serverSetup_nextStepsQuickStart() }, { href: MAINTENANCE_GUIDE, label: settings_serverSetup_nextStepsMaintenance() }] as link (link.href)}
+			<a
+				href={docsUrl(link.href)}
+				target="_blank"
+				rel="external noopener noreferrer"
+				class="inline-flex items-center gap-1 text-link hover:underline"
+				>{link.label}<ExternalLink class="h-3 w-3" /></a
+			>
+		{/each}
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</div>
+{/snippet}
+
 {#snippet airGappedPopover()}
 	{#if access.blocker}
 		<AirGappedBlockerNotice
@@ -1188,7 +1243,26 @@
 					href={docsUrl('/docs/reference/server-configuration/')}
 					linkText={settings_serverSetup_configLinkText()}
 				/>
-			{:else if verifying}
+			{:else if verifyResult === 'running'}
+				<div class="flex flex-col items-center gap-4 py-8 text-center">
+					<CheckCircle2 class="h-10 w-10 text-green-400" />
+					<div>
+						<h3 class="text-base font-semibold text-primary">
+							{settings_serverSetup_runningTitle()}
+						</h3>
+						<p class="mt-1 text-sm text-secondary">{settings_serverSetup_connectedDesc()}</p>
+					</div>
+					{@render nextSteps()}
+				</div>
+			{:else if verifyResult === 'trouble'}
+				<div class="flex items-center gap-3">
+					<AlertTriangle class="h-8 w-8 shrink-0 text-yellow-400" />
+					<h3 class="text-base font-semibold text-primary">
+						{settings_serverSetup_verifyTroubleTitle()}
+					</h3>
+				</div>
+				<ServerTroubleshootingChecklist {method} airGapped={true} />
+			{:else if verifyResult === 'asking'}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
 						{settings_serverSetup_verifyTitle()}
@@ -1202,7 +1276,6 @@
 					showLineNumbers={false}
 					code={VERIFY_COMMAND}
 				/>
-				<ServerTroubleshootingChecklist {method} airGapped={true} />
 			{:else if status !== 'idle'}
 				<ConnectionWait {status} onTimeout={handleTimeout}>
 					{#snippet waiting()}
@@ -1221,6 +1294,7 @@
 							</h3>
 							<p class="mt-1 text-sm text-secondary">{settings_serverSetup_connectedDesc()}</p>
 						</div>
+						{@render nextSteps()}
 						<button
 							type="button"
 							class="text-sm text-link hover:underline"
