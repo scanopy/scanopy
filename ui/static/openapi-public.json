@@ -16097,19 +16097,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-30T05:16:12.735571Z",
+              "created_at": "2026-11-30T18:50:37.492127Z",
               "first_discovery_id": null,
-              "id": "d6f50f7b-3d79-4e9b-8a66-bf8f4c8211bc",
+              "id": "e8b5bb43-7ca2-430b-8119-f40d488e1125",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T05:16:12.735571Z",
+              "last_seen_at": "2026-11-30T18:50:37.492127Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T05:16:12.735571Z",
-              "valid_from": "2026-11-30T05:16:12.735571Z",
+              "updated_at": "2026-11-30T18:50:37.492127Z",
+              "valid_from": "2026-11-30T18:50:37.492127Z",
               "valid_to": null
             }
           },
@@ -17842,7 +17842,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Router",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -17975,19 +17975,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-30T05:16:12.702430Z",
+                      "created_at": "2026-11-30T18:50:37.458392Z",
                       "first_discovery_id": null,
-                      "id": "2695369e-c7c6-4858-a693-cce82d272e03",
+                      "id": "4035430d-1baa-4794-9145-6b9c20e748ab",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-30T05:16:12.702430Z",
+                      "last_seen_at": "2026-11-30T18:50:37.458392Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-30T05:16:12.702430Z",
-                      "valid_from": "2026-11-30T05:16:12.702430Z",
+                      "updated_at": "2026-11-30T18:50:37.458392Z",
+                      "valid_from": "2026-11-30T18:50:37.458392Z",
                       "valid_to": null
                     }
                   ],
@@ -18000,7 +18000,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "MikroTik",
+                  "service_definition": "OpenStack Horizon",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19594,19 +19594,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T05:16:12.730527Z",
+                  "created_at": "2026-11-30T18:50:37.486958Z",
                   "first_discovery_id": null,
-                  "id": "e6de6de9-355d-47b6-9b0c-cc20b2b24ff7",
+                  "id": "81ba8de9-86b9-47a4-b11d-e53b67d3a11d",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T05:16:12.730527Z",
+                  "last_seen_at": "2026-11-30T18:50:37.486958Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T05:16:12.730527Z",
-                  "valid_from": "2026-11-30T05:16:12.730527Z",
+                  "updated_at": "2026-11-30T18:50:37.486958Z",
+                  "valid_from": "2026-11-30T18:50:37.486958Z",
                   "valid_to": null
                 }
               ],
@@ -19619,7 +19619,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MikroTik",
+              "service_definition": "OpenStack Horizon",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -22926,7 +22926,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Router",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -23059,19 +23059,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T05:16:12.699431Z",
+                        "created_at": "2026-11-30T18:50:37.455347Z",
                         "first_discovery_id": null,
-                        "id": "21f777be-9a23-44c5-8427-e00f7e4210ab",
+                        "id": "1e588605-7fec-4469-87c5-fddd44c920cf",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T05:16:12.699431Z",
+                        "last_seen_at": "2026-11-30T18:50:37.455347Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T05:16:12.699431Z",
-                        "valid_from": "2026-11-30T05:16:12.699431Z",
+                        "updated_at": "2026-11-30T18:50:37.455347Z",
+                        "valid_from": "2026-11-30T18:50:37.455347Z",
                         "valid_to": null
                       }
                     ],
@@ -23084,7 +23084,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MikroTik",
+                    "service_definition": "OpenStack Horizon",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24362,19 +24362,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-30T05:16:12.703121Z",
+          "created_at": "2026-11-30T18:50:37.459105Z",
           "first_discovery_id": null,
-          "id": "478c3fd6-2aec-4c4b-a650-256b7cd1ea74",
+          "id": "2f3402fa-9d88-4843-b008-4ac3db863f23",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-30T05:16:12.703121Z",
+          "last_seen_at": "2026-11-30T18:50:37.459105Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-30T05:16:12.703121Z",
-          "valid_from": "2026-11-30T05:16:12.703121Z",
+          "updated_at": "2026-11-30T18:50:37.459105Z",
+          "valid_from": "2026-11-30T18:50:37.459105Z",
           "valid_to": null
         }
       },
@@ -25500,7 +25500,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "MikroTik",
+              "service_definition": "OpenStack Horizon",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34370,7 +34370,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Router",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -34503,19 +34503,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T05:16:12.701594Z",
+                  "created_at": "2026-11-30T18:50:37.457555Z",
                   "first_discovery_id": null,
-                  "id": "4675196a-63ee-47f6-8c7d-3ed0e042612b",
+                  "id": "8c69fc8f-d988-487d-96a7-68915fe8bb18",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T05:16:12.701594Z",
+                  "last_seen_at": "2026-11-30T18:50:37.457555Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T05:16:12.701594Z",
-                  "valid_from": "2026-11-30T05:16:12.701594Z",
+                  "updated_at": "2026-11-30T18:50:37.457555Z",
+                  "valid_from": "2026-11-30T18:50:37.457555Z",
                   "valid_to": null
                 }
               ],
@@ -34528,7 +34528,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "MikroTik",
+              "service_definition": "OpenStack Horizon",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39083,7 +39083,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Router",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -39216,19 +39216,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T05:16:12.680841Z",
+                        "created_at": "2026-11-30T18:50:37.436364Z",
                         "first_discovery_id": null,
-                        "id": "76f8699d-9729-4207-8448-e147757e158a",
+                        "id": "9f99bac8-abe5-40d6-9c4f-e489a43ccea6",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T05:16:12.680841Z",
+                        "last_seen_at": "2026-11-30T18:50:37.436364Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T05:16:12.680841Z",
-                        "valid_from": "2026-11-30T05:16:12.680841Z",
+                        "updated_at": "2026-11-30T18:50:37.436364Z",
+                        "valid_from": "2026-11-30T18:50:37.436364Z",
                         "valid_to": null
                       }
                     ],
@@ -39241,7 +39241,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "MikroTik",
+                    "service_definition": "OpenStack Horizon",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -39488,19 +39488,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-30T05:16:12.729676Z",
+                    "created_at": "2026-11-30T18:50:37.486058Z",
                     "first_discovery_id": null,
-                    "id": "d048f65f-7a4e-4c88-b6a3-ebd4a5792656",
+                    "id": "a0acf503-fe4a-45a6-9f5d-e235efa60457",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-30T05:16:12.729676Z",
+                    "last_seen_at": "2026-11-30T18:50:37.486058Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-30T05:16:12.729676Z",
-                    "valid_from": "2026-11-30T05:16:12.729676Z",
+                    "updated_at": "2026-11-30T18:50:37.486058Z",
+                    "valid_from": "2026-11-30T18:50:37.486058Z",
                     "valid_to": null
                   }
                 ],
@@ -39513,7 +39513,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "MikroTik",
+                "service_definition": "OpenStack Horizon",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -42280,6 +42280,14 @@
           }
         }
       },
+      "ServerArch": {
+        "type": "string",
+        "description": "A CPU architecture the server is published for.",
+        "enum": [
+          "amd64",
+          "arm64"
+        ]
+      },
       "ServerCapabilities": {
         "type": "object",
         "description": "Server capabilities returned on startup/registration",
@@ -42313,6 +42321,16 @@
             "description": "Server software version"
           }
         }
+      },
+      "ServerDistro": {
+        "type": "string",
+        "description": "A Debian or Ubuntu release the air-gapped binary install downloads PostgreSQL for.",
+        "enum": [
+          "debian12",
+          "debian13",
+          "ubuntu2204",
+          "ubuntu2404"
+        ]
       },
       "ServerInstallArtifacts": {
         "type": "object",
@@ -42368,6 +42386,10 @@
             "type": "boolean",
             "description": "The server has no internet access, so the command splits into a download step on a\nmachine that has it and an install step on the server."
           },
+          "arch": {
+            "$ref": "#/components/schemas/ServerArch",
+            "description": "Air-gapped only: the server's CPU architecture. The download step runs on another machine,\nso it fetches the binary and images for this one."
+          },
           "disable_download_gateway": {
             "type": "boolean",
             "description": "Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net."
@@ -42379,6 +42401,10 @@
           "disable_update_check": {
             "type": "boolean",
             "description": "No release check against GitHub."
+          },
+          "distro": {
+            "$ref": "#/components/schemas/ServerDistro",
+            "description": "Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages\nare downloaded for."
           },
           "public_url": {
             "type": [
@@ -42524,19 +42550,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-30T05:16:12.702855Z",
+              "created_at": "2026-11-30T18:50:37.458833Z",
               "first_discovery_id": null,
-              "id": "86e39bdb-6682-4373-bff5-b7ce05dc9158",
+              "id": "cda5c656-b41d-4276-b40a-b3a81521adda",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T05:16:12.702855Z",
+              "last_seen_at": "2026-11-30T18:50:37.458833Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T05:16:12.702855Z",
-              "valid_from": "2026-11-30T05:16:12.702855Z",
+              "updated_at": "2026-11-30T18:50:37.458833Z",
+              "valid_from": "2026-11-30T18:50:37.458833Z",
               "valid_to": null
             }
           ],
@@ -42549,7 +42575,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "MikroTik",
+          "service_definition": "OpenStack Horizon",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -45934,7 +45960,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "4386982a-059f-4147-af7b-ab4a0bec5e05",
+                  "id": "e6ad6f09-ae16-4f48-86d5-4d17b56203e3",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -45944,23 +45970,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "116426c1-456a-4e26-ac70-c9a79dcc976e",
+                  "id": "475902c3-d275-40ad-8737-5fbe33c7c18b",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "831cfd3d-e057-44b2-9604-1d077fbe928c",
+                  "id": "7c89b85a-bb17-411c-8173-b7055ca8ca66",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "c1549566-f5d8-4f2b-838a-6899eefdca4c",
+                  "id": "a57564a5-5ee0-468a-8943-03e32f07ec9d",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "116426c1-456a-4e26-ac70-c9a79dcc976e",
+                  "id": "475902c3-d275-40ad-8737-5fbe33c7c18b",
                   "rule": "ByHost"
                 }
               ]
@@ -45990,19 +46016,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "d5b36034-c96f-4502-ba32-880308481bd3",
+                "id": "06cd30d1-2835-439a-91f2-5534951d285b",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "16ec66d1-3a7f-416b-832e-cd414a325650",
+                "id": "40ce5e54-e488-40b5-bfcb-e690e8effd4f",
                 "rule": "ByVLAN"
               },
               {
-                "id": "255938bb-5627-46ac-8347-6a6a8fa5f55b",
+                "id": "ece78eaa-d851-4101-b790-34164bd99560",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "fd24af4c-a3f8-4f65-b8c8-36145f932359",
+                "id": "a6a38d02-4723-431a-8157-bddd7414d21f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -46023,7 +46049,7 @@
                 }
               },
               {
-                "id": "01ae5664-6737-4046-a577-bccfad4d51a8",
+                "id": "65e1ec4e-fb2d-4f24-9c34-2b357c40a04e",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -46032,19 +46058,19 @@
                 }
               },
               {
-                "id": "64f00f9e-b2dc-47ff-8d02-f9a22b09cd3e",
+                "id": "e5caa033-8108-47df-a433-3fce5ec0a128",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "a053dde7-7c20-4669-b8e7-cebd51766c4a",
+                "id": "486007aa-f92f-4335-b3f7-e60b4a4c6f1b",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "92eb8e93-29c0-4360-badf-b98857e617b2",
+                "id": "833e94c7-19d9-4e59-b762-bc52152e0ca2",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "8d185c9c-4995-496d-b1ea-1b927ff1b9b5",
+                "id": "861c4c99-3f45-4a82-9503-6118cd10b341",
                 "rule": "ByStack"
               }
             ]

@@ -4444,19 +4444,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-30T05:16:12.634819Z",
+             *       "created_at": "2026-11-30T18:50:37.388784Z",
              *       "first_discovery_id": null,
-             *       "id": "e2910bea-4ac9-4264-933d-492a52a68dd9",
+             *       "id": "c52f3ad1-c303-449c-8815-62785353cdc1",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-30T05:16:12.634819Z",
+             *       "last_seen_at": "2026-11-30T18:50:37.388784Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-30T05:16:12.634819Z",
-             *       "valid_from": "2026-11-30T05:16:12.634819Z",
+             *       "updated_at": "2026-11-30T18:50:37.388784Z",
+             *       "valid_from": "2026-11-30T18:50:37.388784Z",
              *       "valid_to": null
              *     }
              */
@@ -5239,7 +5239,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Router",
+             *       "device_type": "Server",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5372,19 +5372,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-30T05:16:12.596136Z",
+             *               "created_at": "2026-11-30T18:50:37.350578Z",
              *               "first_discovery_id": null,
-             *               "id": "01f02b41-7e5a-4631-94e5-f806dc13c5f8",
+             *               "id": "04e655ae-570a-45bc-bd67-59eb10c53c1a",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-30T05:16:12.596136Z",
+             *               "last_seen_at": "2026-11-30T18:50:37.350578Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-30T05:16:12.596136Z",
-             *               "valid_from": "2026-11-30T05:16:12.596136Z",
+             *               "updated_at": "2026-11-30T18:50:37.350578Z",
+             *               "valid_from": "2026-11-30T18:50:37.350578Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5397,7 +5397,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "MikroTik",
+             *           "service_definition": "OpenStack Horizon",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6471,19 +6471,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-30T05:16:12.629163Z",
+             *           "created_at": "2026-11-30T18:50:37.383014Z",
              *           "first_discovery_id": null,
-             *           "id": "4c6d41b6-a4c2-451b-b58a-3c5ea5847bcf",
+             *           "id": "e1a1f9d3-e5a2-45e3-8930-1e67b9f4d67d",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-30T05:16:12.629163Z",
+             *           "last_seen_at": "2026-11-30T18:50:37.383014Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-30T05:16:12.629163Z",
-             *           "valid_from": "2026-11-30T05:16:12.629163Z",
+             *           "updated_at": "2026-11-30T18:50:37.383014Z",
+             *           "valid_from": "2026-11-30T18:50:37.383014Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6496,7 +6496,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "MikroTik",
+             *       "service_definition": "OpenStack Horizon",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8523,19 +8523,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-30T05:16:12.596983Z",
+         *       "created_at": "2026-11-30T18:50:37.351293Z",
          *       "first_discovery_id": null,
-         *       "id": "fb79bdcd-8892-4d00-86fd-19e4c1a7da7d",
+         *       "id": "2878ca62-be12-406b-8fb1-12c688874cec",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-30T05:16:12.596983Z",
+         *       "last_seen_at": "2026-11-30T18:50:37.351293Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-30T05:16:12.596983Z",
-         *       "valid_from": "2026-11-30T05:16:12.596983Z",
+         *       "updated_at": "2026-11-30T18:50:37.351293Z",
+         *       "valid_from": "2026-11-30T18:50:37.351293Z",
          *       "valid_to": null
          *     }
          */
@@ -9006,7 +9006,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "MikroTik",
+         *           "service_definition": "OpenStack Horizon",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12312,7 +12312,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Router",
+         *       "device_type": "Server",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -12445,19 +12445,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-30T05:16:12.595152Z",
+         *               "created_at": "2026-11-30T18:50:37.349736Z",
          *               "first_discovery_id": null,
-         *               "id": "311cc258-9de9-4cdf-8d6b-d1b103d5f36e",
+         *               "id": "0b8a729a-83ee-4f5a-88ff-b3508a54ebff",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-30T05:16:12.595152Z",
+         *               "last_seen_at": "2026-11-30T18:50:37.349736Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-30T05:16:12.595152Z",
-         *               "valid_from": "2026-11-30T05:16:12.595152Z",
+         *               "updated_at": "2026-11-30T18:50:37.349736Z",
+         *               "valid_from": "2026-11-30T18:50:37.349736Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12470,7 +12470,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "MikroTik",
+         *           "service_definition": "OpenStack Horizon",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -16294,6 +16294,11 @@ export interface components {
             /** @description Value submitted when this option is chosen. */
             value: string;
         };
+        /**
+         * @description A CPU architecture the server is published for.
+         * @enum {string}
+         */
+        ServerArch: "amd64" | "arm64";
         /** @description Server capabilities returned on startup/registration */
         ServerCapabilities: {
             /** @description Deprecation warnings for the daemon */
@@ -16311,6 +16316,11 @@ export interface components {
             /** @description Server software version */
             server_version: string;
         };
+        /**
+         * @description A Debian or Ubuntu release the air-gapped binary install downloads PostgreSQL for.
+         * @enum {string}
+         */
+        ServerDistro: "debian12" | "debian13" | "ubuntu2204" | "ubuntu2404";
         /** @description The ready-to-paste install command for each method. */
         ServerInstallArtifacts: {
             /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
@@ -16343,12 +16353,22 @@ export interface components {
              *     machine that has it and an install step on the server.
              */
             air_gapped?: boolean;
+            /**
+             * @description Air-gapped only: the server's CPU architecture. The download step runs on another machine,
+             *     so it fetches the binary and images for this one.
+             */
+            arch?: components["schemas"]["ServerArch"];
             /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
             disable_download_gateway?: boolean;
             /** @description Only invited users can sign up. */
             disable_registration?: boolean;
             /** @description No release check against GitHub. */
             disable_update_check?: boolean;
+            /**
+             * @description Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
+             *     are downloaded for.
+             */
+            distro?: components["schemas"]["ServerDistro"];
             /**
              * @description The address users reach the server at. Invite links, email links and Daemon Poll install
              *     commands are built from it.
@@ -16379,19 +16399,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-30T05:16:12.596661Z",
+         *           "created_at": "2026-11-30T18:50:37.351020Z",
          *           "first_discovery_id": null,
-         *           "id": "1412bdde-b41d-4a3f-9b31-5fce5e13d245",
+         *           "id": "3b4e7167-5ab6-43da-9944-9243e038958a",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-30T05:16:12.596661Z",
+         *           "last_seen_at": "2026-11-30T18:50:37.351020Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-30T05:16:12.596661Z",
-         *           "valid_from": "2026-11-30T05:16:12.596661Z",
+         *           "updated_at": "2026-11-30T18:50:37.351020Z",
+         *           "valid_from": "2026-11-30T18:50:37.351020Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -16404,7 +16424,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "MikroTik",
+         *       "service_definition": "OpenStack Horizon",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -17948,7 +17968,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "b3c0a315-b824-4344-89f8-89578c9b1856",
+             *           "id": "29974fa6-e8c5-4b92-9dc7-3a9d0922f627",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -17958,23 +17978,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "fe5605d3-4214-4ffd-b269-07bb730835a5",
+             *           "id": "1a721f1b-a53c-4a8f-b744-85d82b7e8c60",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "b9222030-1829-48ce-bc30-9e5e6f0795b1",
+             *           "id": "b3cdf856-3892-4087-a1ba-5d59aae52d0c",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "da747f7e-be1c-4c01-bad4-bf6dcefe06d7",
+             *           "id": "59c40252-5ec9-419f-afa5-96e5c6ebdfcc",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "fe5605d3-4214-4ffd-b269-07bb730835a5",
+             *           "id": "1a721f1b-a53c-4a8f-b744-85d82b7e8c60",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -17988,19 +18008,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "bd6d6154-cae2-41d0-ad4d-f7e0ae948435",
+             *         "id": "842a5171-7d1d-4435-ae7a-bfeab3c1cb59",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "36a615ec-40b0-44f6-bd43-ad2590264124",
+             *         "id": "e52b235f-e907-480a-828f-8ac447fae034",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "29fd8ad6-e32e-4de8-99a3-a11868a10917",
+             *         "id": "a9eec2cb-6fc1-423a-98ef-2436e30de0b5",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b745cbbb-7739-4043-8d42-62684d95310d",
+             *         "id": "d6787545-9d0d-48bd-87c2-beb581a30bd3",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18021,7 +18041,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "69aa5d8b-4be0-4fbe-a950-b971401d500f",
+             *         "id": "03b26354-de47-4c85-aeed-b05876e21a95",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18030,19 +18050,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "fc9985d7-6c0b-4d9c-b16c-dad57878defa",
+             *         "id": "24e39763-277a-4cf3-87c0-20712aa0fe26",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "8b786e0d-76c2-454b-bbf7-05ab32a0fe15",
+             *         "id": "13b63a5c-e68c-41c9-9294-7056d88b5564",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "fa2fc254-f0f6-4e21-bdb8-33d1a1675864",
+             *         "id": "761addba-50e2-433f-af0e-94d058029c33",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "a872cbe5-464a-4fb0-8069-a550e4d557b9",
+             *         "id": "c6035015-0d5d-428d-9b23-c733dc123ae6",
              *         "rule": "ByStack"
              *       }
              *     ]

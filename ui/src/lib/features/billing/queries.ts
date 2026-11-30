@@ -252,6 +252,8 @@ export function useCurrentLicenseKeyQuery(enabled: () => boolean = () => true) {
 
 export type ServerInstallSettings = components['schemas']['ServerInstallSettings'];
 export type ServerInstallMethod = components['schemas']['ServerInstallMethod'];
+export type ServerArch = components['schemas']['ServerArch'];
+export type ServerDistro = components['schemas']['ServerDistro'];
 
 /**
  * Query hook for the server install command built from `settings`, one per method, with the

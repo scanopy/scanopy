@@ -67,11 +67,14 @@
 		useCurrentLicenseKeyQuery,
 		useEmailServerInstallCommandMutation,
 		useServerInstallCommandQuery,
+		type ServerArch,
+		type ServerDistro,
 		type ServerInstallMethod,
 		type ServerInstallSettings
 	} from '#lib/features/billing/queries.ts';
 	import {
 		common_advanced,
+		common_arm64,
 		common_back,
 		common_close,
 		common_configure,
@@ -81,6 +84,7 @@
 		common_features,
 		common_install,
 		common_next,
+		common_x86,
 		daemons_emailInstallCommand,
 		daemons_installCommandEmailed,
 		daemons_installCopyCommand,
@@ -101,6 +105,10 @@
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedInstallLabel,
 		settings_serverSetup_airGappedPrepareLabel,
+		settings_serverSetup_archLabel,
+		settings_serverSetup_copyDownloadCommand,
+		settings_serverSetup_copyServerCommand,
+		settings_serverSetup_detectHint,
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_configLinkText,
@@ -144,6 +152,11 @@
 		settings_serverSetup_featureUpdateCheckWithout,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_linuxBinary,
+		settings_serverSetup_osDebian12,
+		settings_serverSetup_osDebian13,
+		settings_serverSetup_osLabel,
+		settings_serverSetup_osUbuntu2204,
+		settings_serverSetup_osUbuntu2404,
 		settings_serverSetup_openLicense,
 		settings_serverSetup_publicUrlHelp,
 		daemons_config_serverUrl,
@@ -248,6 +261,18 @@
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
+	// Air-gapped only: the server's architecture and OS, picked on the install step. The download
+	// runs on another machine, so it can't detect them.
+	let arch = $state<ServerArch>('amd64');
+	let distro = $state<ServerDistro>('debian12');
+	let requestSettings = $derived(settings && { ...settings, arch, distro });
+	// Air-gapped only: the download command was copied, so the footer offers the server command.
+	let copiedPrepare = $state(false);
+
+	function resetCopied() {
+		hasCopied = false;
+		copiedPrepare = false;
+	}
 	let status = $state<ConnectionStatus>('idle');
 	// Air-gapped only: the command ran, so show the local check in place of the wait.
 	let verifying = $state(false);
@@ -255,7 +280,7 @@
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
 	// the step they submitted from instead of landing on an empty Install step.
 	const commandQuery = useServerInstallCommandQuery(
-		() => settings,
+		() => requestSettings,
 		() => isOpen
 	);
 	let advancing = $state(false);
@@ -329,7 +354,7 @@
 				disable_download_gateway: value.disable_download_gateway,
 				air_gapped: airGapped
 			};
-			hasCopied = false;
+			resetCopied();
 			advancing = true;
 			// Features with nothing to fill in submit straight from Features, which has its own event.
 			if (activeTab === 'configure') {
@@ -622,6 +647,21 @@
 		}
 	}
 
+	async function handleCopyPrepare() {
+		if (!command?.prepare) return;
+		try {
+			await copyText(command.prepare);
+			onPrepareCopied();
+		} catch (error) {
+			pushWarning(common_failedToCopy({ error: String(error) }));
+		}
+	}
+
+	function onPrepareCopied() {
+		copiedPrepare = true;
+		pushSuccess(common_copied());
+	}
+
 	// The install command carries the key, so a copy of it is a copy of the key.
 	function onCopied() {
 		hasCopied = true;
@@ -635,9 +675,9 @@
 	}
 
 	function handleEmail() {
-		if (!settings) return;
+		if (!requestSettings) return;
 		emailMutation.mutate(
-			{ settings, method },
+			{ settings: requestSettings, method },
 			{ onSuccess: () => pushSuccess(daemons_installCommandEmailed()) }
 		);
 	}
@@ -670,7 +710,7 @@
 		activeTab = 'deployment';
 		advancing = false;
 		resetProgress();
-		hasCopied = false;
+		resetCopied();
 		trackEvent('server_setup_opened', {});
 	}
 
@@ -743,6 +783,8 @@
 						}
 					]
 				: []),
+			// An air-gapped install copies the download command, then the server command, in the
+			// order they run.
 			hasCopied
 				? {
 						role: 'primary' as const,
@@ -750,13 +792,22 @@
 						onClick: handleInstalled,
 						icon: Check
 					}
-				: {
-						role: 'primary' as const,
-						label: daemons_installCopyCommand(),
-						onClick: handleCopy,
-						disabled: command == null,
-						icon: Copy
-					}
+				: command?.prepare && !copiedPrepare
+					? {
+							role: 'primary' as const,
+							label: settings_serverSetup_copyDownloadCommand(),
+							onClick: handleCopyPrepare,
+							icon: Copy
+						}
+					: {
+							role: 'primary' as const,
+							label: command?.prepare
+								? settings_serverSetup_copyServerCommand()
+								: daemons_installCopyCommand(),
+							onClick: handleCopy,
+							disabled: command == null,
+							icon: Copy
+						}
 		];
 	});
 
@@ -765,6 +816,21 @@
 		{ value: 'compose', label: settings_serverSetup_dockerCompose() },
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
+
+	const archOptions: { value: ServerArch; label: string }[] = [
+		{ value: 'amd64', label: common_x86() },
+		{ value: 'arm64', label: common_arm64() }
+	];
+	const distroOptions: { value: ServerDistro; label: string }[] = [
+		{ value: 'debian12', label: settings_serverSetup_osDebian12() },
+		{ value: 'debian13', label: settings_serverSetup_osDebian13() },
+		{ value: 'ubuntu2204', label: settings_serverSetup_osUbuntu2204() },
+		{ value: 'ubuntu2404', label: settings_serverSetup_osUbuntu2404() }
+	];
+	// Run on the server to see which architecture and OS to pick.
+	let detectCommand = $derived(
+		method === 'binary' ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m'
+	);
 
 	let methodDescription = $derived(
 		method === 'compose'
@@ -1174,12 +1240,48 @@
 					selected={method}
 					onchange={(value) => {
 						method = value as ServerInstallMethod;
-						hasCopied = false;
+						resetCopied();
 						trackEvent('server_setup_method_selected', { method });
 					}}
 					size="md"
 				/>
 				<p class="text-sm text-secondary">{methodDescription}</p>
+				{#if airGapped}
+					<div class="flex flex-wrap gap-6">
+						<div class="space-y-2">
+							<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
+							<SegmentedControl
+								options={archOptions}
+								selected={arch}
+								onchange={(value) => {
+									arch = value as ServerArch;
+									resetCopied();
+								}}
+								size="md"
+							/>
+						</div>
+						{#if method === 'binary'}
+							<div class="space-y-2">
+								<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
+								<SegmentedControl
+									options={distroOptions}
+									selected={distro}
+									onchange={(value) => {
+										distro = value as ServerDistro;
+										resetCopied();
+									}}
+									size="md"
+								/>
+							</div>
+						{/if}
+					</div>
+					<p class="text-sm text-secondary">
+						{settings_serverSetup_detectHint()}
+						<code class="rounded bg-gray-100 px-1 py-0.5 font-mono text-xs dark:bg-gray-800"
+							>{detectCommand}</code
+						>
+					</p>
+				{/if}
 				{#if command}
 					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
 						<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
@@ -1194,7 +1296,7 @@
 							maxHeight=""
 							showLineNumbers={false}
 							code={command.prepare}
-							onCopy={() => pushSuccess(common_copied())}
+							onCopy={onPrepareCopied}
 						/>
 						<p class="text-sm font-medium text-primary">
 							{settings_serverSetup_airGappedInstallLabel()}

@@ -27,8 +27,6 @@ const COMPOSE_GITHUB_URL: &str = "https://raw.githubusercontent.com/scanopy/scan
 const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-linux";
 const BINARY_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
-/// Architectures a server binary is published for, as `uname -m` maps them.
-const BINARY_ARCHES: [&str; 2] = ["amd64", "arm64"];
 /// The air-gapped compose install carries its images in this file.
 const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
@@ -83,6 +81,74 @@ pub struct ServerInstallSettings {
     /// machine that has it and an install step on the server.
     #[serde(default)]
     pub air_gapped: bool,
+    /// Air-gapped only: the server's CPU architecture. The download step runs on another machine,
+    /// so it fetches the binary and images for this one.
+    #[serde(default)]
+    pub arch: ServerArch,
+    /// Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
+    /// are downloaded for.
+    #[serde(default)]
+    pub distro: ServerDistro,
+}
+
+/// A CPU architecture the server is published for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerArch {
+    #[default]
+    Amd64,
+    Arm64,
+}
+
+impl ServerArch {
+    /// The suffix of the published binary and the Docker platform.
+    fn slug(self) -> &'static str {
+        match self {
+            Self::Amd64 => "amd64",
+            Self::Arm64 => "arm64",
+        }
+    }
+
+    /// What `uname -m` prints on it.
+    fn uname(self) -> &'static str {
+        match self {
+            Self::Amd64 => "x86_64",
+            Self::Arm64 => "aarch64",
+        }
+    }
+}
+
+/// A Debian or Ubuntu release the air-gapped binary install downloads PostgreSQL for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerDistro {
+    #[default]
+    Debian12,
+    Debian13,
+    Ubuntu2204,
+    Ubuntu2404,
+}
+
+impl ServerDistro {
+    /// The Docker image the packages are downloaded in.
+    fn image(self) -> &'static str {
+        match self {
+            Self::Debian12 => "debian:12",
+            Self::Debian13 => "debian:13",
+            Self::Ubuntu2204 => "ubuntu:22.04",
+            Self::Ubuntu2404 => "ubuntu:24.04",
+        }
+    }
+
+    /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
+    fn os_release(self) -> &'static str {
+        match self {
+            Self::Debian12 => "debian 12",
+            Self::Debian13 => "debian 13",
+            Self::Ubuntu2204 => "ubuntu 22.04",
+            Self::Ubuntu2404 => "ubuntu 24.04",
+        }
+    }
 }
 
 /// How the server is installed.
@@ -231,12 +297,12 @@ pub fn build_server_install_artifacts(
     if settings.air_gapped {
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
-                prepare: Some(compose_prepare(source)),
-                install: compose_offline_install(&compose_env),
+                prepare: Some(compose_prepare(source, settings.arch)),
+                install: compose_offline_install(&compose_env, settings.arch),
             },
             binary: ServerInstallCommand {
-                prepare: Some(binary_prepare(source)),
-                install: binary_offline_install(&binary_env),
+                prepare: Some(binary_prepare(source, settings.arch, settings.distro)),
+                install: binary_offline_install(&binary_env, settings.arch, settings.distro),
             },
         }
     } else {
@@ -283,27 +349,36 @@ fn compose_install(env: &str, source: DownloadSource) -> String {
     )
 }
 
-/// Downloads the compose file and saves every image it names into one archive. Compose refuses to
-/// read the file without a license key set, though nothing here uses it.
-fn compose_prepare(source: DownloadSource) -> String {
+/// Downloads the compose file and saves every image it names into one archive, for the server's
+/// architecture rather than this machine's. Compose refuses to read the file without a license key
+/// set, though nothing here uses it.
+fn compose_prepare(source: DownloadSource, arch: ServerArch) -> String {
     let compose_url = source.server_compose_url();
+    let platform = arch.slug();
     format!(
         r#"# Download the compose file into a scanopy folder
 mkdir -p scanopy && cd scanopy
 curl -fsSLO {compose_url}
-# Pull the images and save them to {IMAGES_ARCHIVE}. Compose reads the file only with a
-# license key set, and any value works for this step.
+# Pull the {platform} images and save them to {IMAGES_ARCHIVE}. Compose reads the file only
+# with a license key set, and any value works for this step.
 export SCANOPY_LICENSE_KEY=unused
-docker compose -f {COMPOSE_FILE} pull
+DOCKER_DEFAULT_PLATFORM=linux/{platform} docker compose -f {COMPOSE_FILE} pull
 docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
 # Copy this scanopy directory to the server, then run the server command inside it."#
     )
 }
 
 /// Loads the images the download step saved and starts the stack without pulling.
-fn compose_offline_install(env: &str) -> String {
+fn compose_offline_install(env: &str, arch: ServerArch) -> String {
+    let uname = arch.uname();
     format!(
-        "# Run inside the scanopy directory you copied over.\n# Load the saved images\ndocker load -i {IMAGES_ARCHIVE}\n{}",
+        r#"# Run inside the scanopy directory you copied over.
+# Check the images were downloaded for this server's architecture
+if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else
+# Load the saved images
+docker load -i {IMAGES_ARCHIVE}
+{}
+fi"#,
         compose_start(env, " --pull never")
     )
 }
@@ -348,7 +423,6 @@ sudo systemctl enable --now scanopy-server
 }
 
 const BINARY_USER_AND_DIRS: &str = r#"# Create the scanopy user and folders
-ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
 sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
 sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 
@@ -358,7 +432,8 @@ fn binary_install(env: &str, source: DownloadSource) -> String {
     format!(
         r#"# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}
 {BINARY_USER_AND_DIRS}
-# Download the server binary
+# Download the server binary for this machine's architecture
+ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
 sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy
@@ -369,28 +444,37 @@ sudo apt-get update && sudo apt-get install -y postgresql
     )
 }
 
-/// Downloads the binary for each published architecture, since the server's isn't known here.
-fn binary_prepare(source: DownloadSource) -> String {
+/// Downloads the server binary and PostgreSQL's packages for the server's architecture and
+/// release. The packages come from a container of that release, so this machine can run any OS.
+fn binary_prepare(source: DownloadSource, arch: ServerArch, distro: ServerDistro) -> String {
     let binary_url = source.server_binary_url();
-    let downloads = BINARY_ARCHES
-        .iter()
-        .map(|arch| format!("curl -fsSL -o scanopy-server-linux-{arch} \"{binary_url}-{arch}\""))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let platform = arch.slug();
+    let image = distro.image();
     format!(
-        "# Download the server binary for each architecture into a scanopy folder\nmkdir -p scanopy && cd scanopy\n{downloads}\n# Copy this scanopy directory to the server, then run the server command inside it."
+        r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
+mkdir -p scanopy/postgresql && cd scanopy
+curl -fsSL -o scanopy-server "{binary_url}-{platform}"
+# Download PostgreSQL and its dependencies in a {image} container
+docker run --rm --platform linux/{platform} -v "$PWD/postgresql:/out" {image} sh -c 'apt-get update && apt-get install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'
+# Copy this scanopy directory to the server, then run the server command inside it."#
     )
 }
 
-/// Installs the copied binary. PostgreSQL has to come from the host's own packages, so the
-/// command stops before changing anything when `psql` is missing.
-fn binary_offline_install(env: &str) -> String {
+/// Installs PostgreSQL from the copied packages and the copied binary. Stops before changing
+/// anything when the server isn't the architecture and release the files were downloaded for.
+fn binary_offline_install(env: &str, arch: ServerArch, distro: ServerDistro) -> String {
+    let uname = arch.uname();
+    let os_release = distro.os_release();
     format!(
-        r#"# Run inside the scanopy directory you copied over. Needs PostgreSQL installed: {BINARY_GUIDE}
-if ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again."; else
+        r#"# Run inside the scanopy directory you copied over.
+# Check the files were downloaded for this server's architecture and OS
+. /etc/os-release
+if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
+# Install PostgreSQL from the copied packages
+sudo apt-get install -y ./postgresql/*.deb
 {BINARY_USER_AND_DIRS}
 # Install the copied server binary
-sudo install -m 755 "scanopy-server-linux-$ARCH" /opt/scanopy/scanopy-server
+sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy
 {}
 fi"#,
@@ -418,6 +502,8 @@ mod tests {
             disable_update_check: true,
             disable_download_gateway: true,
             air_gapped: false,
+            arch: ServerArch::Amd64,
+            distro: ServerDistro::Debian12,
         }
     }
 
@@ -585,7 +671,8 @@ mod tests {
                 .replace(VERIFY_COMMAND, "");
             for network in [
                 "curl",
-                "apt-get",
+                "apt-get update",
+                "apt-get install -y postgresql",
                 "docker compose -f docker-compose.commercial.yml pull",
             ] {
                 assert!(
@@ -604,12 +691,45 @@ mod tests {
         );
         assert!(compose.install.contains("--pull never"));
         let binary = &artifacts.binary;
-        for arch in BINARY_ARCHES {
-            let file = format!("scanopy-server-linux-{arch}");
-            assert!(binary.prepare.as_deref().unwrap().contains(&file));
-        }
-        assert!(binary.install.contains("\"scanopy-server-linux-$ARCH\""));
-        assert!(binary.install.contains("command -v psql"));
+        let prepare = binary.prepare.as_deref().unwrap();
+        assert_eq!(prepare.matches("curl ").count(), 1, "one binary download");
+        assert!(prepare.contains("--download-only postgresql"));
+        assert!(
+            binary
+                .install
+                .contains("sudo apt-get install -y ./postgresql/*.deb")
+        );
+    }
+
+    /// The download runs on another machine, so it fetches for the server's chosen architecture
+    /// and release, and the server step refuses to run on any other.
+    #[test]
+    fn an_air_gapped_download_is_for_the_chosen_architecture_and_release() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                arch: ServerArch::Arm64,
+                distro: ServerDistro::Ubuntu2404,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+        );
+        let binary_prepare = artifacts.binary.prepare.as_deref().unwrap();
+        assert!(binary_prepare.contains("scanopy-server-linux-arm64\""));
+        assert!(!binary_prepare.contains("amd64"));
+        assert!(binary_prepare.contains("--platform linux/arm64"));
+        assert!(binary_prepare.contains("ubuntu:24.04"));
+        let compose_prepare = artifacts.compose.prepare.as_deref().unwrap();
+        assert!(compose_prepare.contains("DOCKER_DEFAULT_PLATFORM=linux/arm64 docker compose"));
+        assert!(artifacts.binary.install.contains(
+            r#"[ "$(uname -m)" != "aarch64" ] || [ "$ID $VERSION_ID" != "ubuntu 24.04" ]"#
+        ));
+        assert!(
+            artifacts
+                .compose
+                .install
+                .contains(r#"[ "$(uname -m)" != "aarch64" ]"#)
+        );
     }
 
     #[test]
