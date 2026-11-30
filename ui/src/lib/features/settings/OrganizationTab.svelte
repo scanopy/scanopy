@@ -5,7 +5,8 @@
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import { licenseProblemMessage } from './license-problem';
+	import { licenseBannerLinks, licenseProblemMessage } from './license-problem';
+	import MessageWithLinks from '#lib/shared/components/data/MessageWithLinks.svelte';
 	import {
 		useOrganizationQuery,
 		useUpdateOrganizationMutation,
@@ -263,7 +264,10 @@
 						{/if}
 						{#if configQuery.data?.license_problem}
 							<InfoRow label={settings_org_licenseStatus()}>
-								{licenseProblemMessage(configQuery.data.license_problem)}
+								<MessageWithLinks
+									text={licenseProblemMessage(configQuery.data.license_problem)}
+									links={licenseBannerLinks()}
+								/>
 							</InfoRow>
 						{/if}
 						{#if configQuery.data?.deployment_type === 'community'}

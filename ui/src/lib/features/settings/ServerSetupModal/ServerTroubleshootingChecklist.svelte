@@ -9,13 +9,22 @@
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
-	import { LICENSE_PROBLEMS, licenseProblemMessage } from '../license-problem';
+	import {
+		LICENSE_PROBLEMS,
+		licenseProblemExternalLinks,
+		licenseProblemMessage
+	} from '../license-problem';
+	import MessageWithSlots from '#lib/shared/components/data/MessageWithSlots.svelte';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
+	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type { ServerInstallMethod } from '#lib/features/billing/queries.ts';
 	import {
 		common_error,
 		common_fix,
 		common_troubleshooting,
+		license_problem_licenseLinkText,
+		license_problem_plansLinkText,
 		settings_serverSetup_checkEditionCompose,
 		settings_serverSetup_checkEditionBinary,
 		settings_serverSetup_checkEditionLabel,
@@ -129,7 +138,9 @@
 							{#each LICENSE_PROBLEMS as problem (problem)}
 								<tr>
 									<td class="py-1.5 pr-3 font-mono">{problem}</td>
-									<td class="py-1.5">{licenseProblemMessage(problem)}</td>
+									<td class="py-1.5">
+										<MessageWithSlots text={licenseProblemMessage(problem)} part={problemLink} />
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -144,3 +155,33 @@
 		{/snippet}
 	</ChecklistItem>
 </TroubleshootingPanel>
+
+<!-- In Scanopy Cloud the license and the plan picker are here, so those open in place. -->
+{#snippet problemLink(key: string)}
+	{@const external = licenseProblemExternalLinks()[key]}
+	{#if key === 'license'}
+		<button
+			type="button"
+			class="text-link underline hover:no-underline"
+			onclick={() => openModal('settings', { tab: 'license' })}
+			>{license_problem_licenseLinkText()}</button
+		>
+	{:else if key === 'plans'}
+		<button
+			type="button"
+			class="text-link underline hover:no-underline"
+			onclick={() =>
+				triggerUpgrade({ source: 'server_setup', surface: 'server_setup', hosting: 'self_hosted' })}
+			>{license_problem_plansLinkText()}</button
+		>
+	{:else if external}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		<a
+			href={external.href}
+			target="_blank"
+			rel="external noopener noreferrer"
+			class="text-link underline hover:no-underline">{external.label}</a
+		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+{/snippet}
