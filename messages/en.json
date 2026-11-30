@@ -3528,6 +3528,7 @@
 	"settings_org_updateName": "Update your organization's display name",
 	"settings_org_updated": "Organization updated successfully",
 	"settings_serverSetup_airGappedBinaryDescription": "Run the first command on a machine with internet access and Docker. It downloads the server binary and PostgreSQL's packages for the architecture and OS you picked into a scanopy folder. A machine of another architecture needs Docker's QEMU emulation, which Docker Desktop includes. Copy that folder to the server, then run the second command inside it.",
+	"settings_serverSetup_airGappedBinaryOtherDescription": "Run the first command on a machine with internet access. It downloads the server binary for the architecture you picked into a scanopy folder. Copy that folder to the server, install PostgreSQL from your distribution's packages, then run the second command inside the folder.",
 	"settings_serverSetup_airGappedCommitment": "You can't move to another self-hosted plan or switch to an Online key until the period you have paid for ends.",
 	"settings_serverSetup_airGappedComposeDescription": "Run the first command on a machine with internet access. It downloads the compose file and saves the images for the architecture you picked into a scanopy folder. Copy that folder to the Docker host, then run the second command inside it.",
 	"settings_serverSetup_airGappedInstallLabel": "On the server, inside the copied scanopy folder",

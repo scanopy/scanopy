@@ -16097,19 +16097,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-30T18:50:37.492127Z",
+              "created_at": "2026-11-30T19:18:57.154141Z",
               "first_discovery_id": null,
-              "id": "e8b5bb43-7ca2-430b-8119-f40d488e1125",
+              "id": "147621d5-618f-4185-86ab-9bc0ecb99029",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T18:50:37.492127Z",
+              "last_seen_at": "2026-11-30T19:18:57.154141Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T18:50:37.492127Z",
-              "valid_from": "2026-11-30T18:50:37.492127Z",
+              "updated_at": "2026-11-30T19:18:57.154141Z",
+              "valid_from": "2026-11-30T19:18:57.154141Z",
               "valid_to": null
             }
           },
@@ -17975,19 +17975,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-30T18:50:37.458392Z",
+                      "created_at": "2026-11-30T19:18:57.119489Z",
                       "first_discovery_id": null,
-                      "id": "4035430d-1baa-4794-9145-6b9c20e748ab",
+                      "id": "ab10868e-f1cc-4a50-a213-cc4724c6b3bb",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-30T18:50:37.458392Z",
+                      "last_seen_at": "2026-11-30T19:18:57.119489Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-30T18:50:37.458392Z",
-                      "valid_from": "2026-11-30T18:50:37.458392Z",
+                      "updated_at": "2026-11-30T19:18:57.119489Z",
+                      "valid_from": "2026-11-30T19:18:57.119489Z",
                       "valid_to": null
                     }
                   ],
@@ -18000,7 +18000,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "OpenStack Horizon",
+                  "service_definition": "CockroachDB",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19594,19 +19594,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T18:50:37.486958Z",
+                  "created_at": "2026-11-30T19:18:57.148951Z",
                   "first_discovery_id": null,
-                  "id": "81ba8de9-86b9-47a4-b11d-e53b67d3a11d",
+                  "id": "51f3dd82-4596-444e-b150-78bf271d562b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T18:50:37.486958Z",
+                  "last_seen_at": "2026-11-30T19:18:57.148951Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T18:50:37.486958Z",
-                  "valid_from": "2026-11-30T18:50:37.486958Z",
+                  "updated_at": "2026-11-30T19:18:57.148951Z",
+                  "valid_from": "2026-11-30T19:18:57.148951Z",
                   "valid_to": null
                 }
               ],
@@ -19619,7 +19619,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "OpenStack Horizon",
+              "service_definition": "CockroachDB",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23059,19 +23059,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T18:50:37.455347Z",
+                        "created_at": "2026-11-30T19:18:57.116482Z",
                         "first_discovery_id": null,
-                        "id": "1e588605-7fec-4469-87c5-fddd44c920cf",
+                        "id": "b5844787-56a3-48be-959c-69c87c156d21",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T18:50:37.455347Z",
+                        "last_seen_at": "2026-11-30T19:18:57.116482Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T18:50:37.455347Z",
-                        "valid_from": "2026-11-30T18:50:37.455347Z",
+                        "updated_at": "2026-11-30T19:18:57.116482Z",
+                        "valid_from": "2026-11-30T19:18:57.116482Z",
                         "valid_to": null
                       }
                     ],
@@ -23084,7 +23084,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "OpenStack Horizon",
+                    "service_definition": "CockroachDB",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24362,19 +24362,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-30T18:50:37.459105Z",
+          "created_at": "2026-11-30T19:18:57.120190Z",
           "first_discovery_id": null,
-          "id": "2f3402fa-9d88-4843-b008-4ac3db863f23",
+          "id": "415ac94c-5fcd-4f93-a299-5bc4b49f0cd5",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-30T18:50:37.459105Z",
+          "last_seen_at": "2026-11-30T19:18:57.120190Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-30T18:50:37.459105Z",
-          "valid_from": "2026-11-30T18:50:37.459105Z",
+          "updated_at": "2026-11-30T19:18:57.120190Z",
+          "valid_from": "2026-11-30T19:18:57.120190Z",
           "valid_to": null
         }
       },
@@ -25500,7 +25500,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "OpenStack Horizon",
+              "service_definition": "CockroachDB",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34503,19 +34503,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T18:50:37.457555Z",
+                  "created_at": "2026-11-30T19:18:57.118660Z",
                   "first_discovery_id": null,
-                  "id": "8c69fc8f-d988-487d-96a7-68915fe8bb18",
+                  "id": "177dbd0a-49f5-481b-9669-69b33c5101c9",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T18:50:37.457555Z",
+                  "last_seen_at": "2026-11-30T19:18:57.118660Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T18:50:37.457555Z",
-                  "valid_from": "2026-11-30T18:50:37.457555Z",
+                  "updated_at": "2026-11-30T19:18:57.118660Z",
+                  "valid_from": "2026-11-30T19:18:57.118660Z",
                   "valid_to": null
                 }
               ],
@@ -34528,7 +34528,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "OpenStack Horizon",
+              "service_definition": "CockroachDB",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39216,19 +39216,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T18:50:37.436364Z",
+                        "created_at": "2026-11-30T19:18:57.097174Z",
                         "first_discovery_id": null,
-                        "id": "9f99bac8-abe5-40d6-9c4f-e489a43ccea6",
+                        "id": "1e38bfd4-0e13-4d24-ad76-1c8564d515e0",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T18:50:37.436364Z",
+                        "last_seen_at": "2026-11-30T19:18:57.097174Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T18:50:37.436364Z",
-                        "valid_from": "2026-11-30T18:50:37.436364Z",
+                        "updated_at": "2026-11-30T19:18:57.097174Z",
+                        "valid_from": "2026-11-30T19:18:57.097174Z",
                         "valid_to": null
                       }
                     ],
@@ -39241,7 +39241,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "OpenStack Horizon",
+                    "service_definition": "CockroachDB",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -39488,19 +39488,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-30T18:50:37.486058Z",
+                    "created_at": "2026-11-30T19:18:57.148038Z",
                     "first_discovery_id": null,
-                    "id": "a0acf503-fe4a-45a6-9f5d-e235efa60457",
+                    "id": "55a20847-2dda-49ad-a4a8-dae488d20691",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-30T18:50:37.486058Z",
+                    "last_seen_at": "2026-11-30T19:18:57.148038Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-30T18:50:37.486058Z",
-                    "valid_from": "2026-11-30T18:50:37.486058Z",
+                    "updated_at": "2026-11-30T19:18:57.148038Z",
+                    "valid_from": "2026-11-30T19:18:57.148038Z",
                     "valid_to": null
                   }
                 ],
@@ -39513,7 +39513,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "OpenStack Horizon",
+                "service_definition": "CockroachDB",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -42324,12 +42324,13 @@
       },
       "ServerDistro": {
         "type": "string",
-        "description": "A Debian or Ubuntu release the air-gapped binary install downloads PostgreSQL for.",
+        "description": "The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL\ndownloaded with the binary. On any other OS, the user installs PostgreSQL themselves.",
         "enum": [
           "debian12",
           "debian13",
           "ubuntu2204",
-          "ubuntu2404"
+          "ubuntu2404",
+          "other"
         ]
       },
       "ServerInstallArtifacts": {
@@ -42550,19 +42551,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-30T18:50:37.458833Z",
+              "created_at": "2026-11-30T19:18:57.119922Z",
               "first_discovery_id": null,
-              "id": "cda5c656-b41d-4276-b40a-b3a81521adda",
+              "id": "bddedb4c-ae78-4434-9607-be0d17a4b9d6",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T18:50:37.458833Z",
+              "last_seen_at": "2026-11-30T19:18:57.119922Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T18:50:37.458833Z",
-              "valid_from": "2026-11-30T18:50:37.458833Z",
+              "updated_at": "2026-11-30T19:18:57.119922Z",
+              "valid_from": "2026-11-30T19:18:57.119922Z",
               "valid_to": null
             }
           ],
@@ -42575,7 +42576,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "OpenStack Horizon",
+          "service_definition": "CockroachDB",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -45960,7 +45961,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "e6ad6f09-ae16-4f48-86d5-4d17b56203e3",
+                  "id": "32fd787a-04c5-4e3b-84ba-bdfabb9c2b08",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -45970,23 +45971,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "475902c3-d275-40ad-8737-5fbe33c7c18b",
+                  "id": "ba13d80c-a2a9-467f-9c53-535dee2daac0",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "7c89b85a-bb17-411c-8173-b7055ca8ca66",
+                  "id": "f9050157-56d9-4ac7-a936-da95cd2ae8bc",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "a57564a5-5ee0-468a-8943-03e32f07ec9d",
+                  "id": "34817e49-5f04-4b6e-8195-617f2c25659c",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "475902c3-d275-40ad-8737-5fbe33c7c18b",
+                  "id": "ba13d80c-a2a9-467f-9c53-535dee2daac0",
                   "rule": "ByHost"
                 }
               ]
@@ -46016,19 +46017,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "06cd30d1-2835-439a-91f2-5534951d285b",
+                "id": "136c7b2d-a1ba-4933-8f33-d602d7360577",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "40ce5e54-e488-40b5-bfcb-e690e8effd4f",
+                "id": "42f30d2a-7b50-44c7-a772-52b18dafb7f3",
                 "rule": "ByVLAN"
               },
               {
-                "id": "ece78eaa-d851-4101-b790-34164bd99560",
+                "id": "eeb5533f-cf24-4076-99a4-9bd13739991e",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "a6a38d02-4723-431a-8157-bddd7414d21f",
+                "id": "2d499f8f-ea74-4296-b976-0ed30ca5008e",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -46049,7 +46050,7 @@
                 }
               },
               {
-                "id": "65e1ec4e-fb2d-4f24-9c34-2b357c40a04e",
+                "id": "7b7ee8e2-1e34-4238-a7df-ca2ef39ba976",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -46058,19 +46059,19 @@
                 }
               },
               {
-                "id": "e5caa033-8108-47df-a433-3fce5ec0a128",
+                "id": "9b291972-4117-4267-aeae-d48c8ae0bf39",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "486007aa-f92f-4335-b3f7-e60b4a4c6f1b",
+                "id": "02a230bb-676c-4b80-8a2e-dc2fa00b2166",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "833e94c7-19d9-4e59-b762-bc52152e0ca2",
+                "id": "58f57af6-4c76-4b58-9daa-c4d9ff20759f",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "861c4c99-3f45-4a82-9503-6118cd10b341",
+                "id": "d942f137-46aa-4d78-b5ff-9ec78d8e82b3",
                 "rule": "ByStack"
               }
             ]

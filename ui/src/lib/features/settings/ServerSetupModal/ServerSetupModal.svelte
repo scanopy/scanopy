@@ -84,6 +84,7 @@
 		common_features,
 		common_install,
 		common_next,
+		common_other,
 		common_x86,
 		daemons_emailInstallCommand,
 		daemons_installCommandEmailed,
@@ -102,6 +103,7 @@
 		settings_serverSetup_airGappedTrialCharge,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
+		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedInstallLabel,
 		settings_serverSetup_airGappedPrepareLabel,
@@ -825,7 +827,8 @@
 		{ value: 'debian12', label: settings_serverSetup_osDebian12() },
 		{ value: 'debian13', label: settings_serverSetup_osDebian13() },
 		{ value: 'ubuntu2204', label: settings_serverSetup_osUbuntu2204() },
-		{ value: 'ubuntu2404', label: settings_serverSetup_osUbuntu2404() }
+		{ value: 'ubuntu2404', label: settings_serverSetup_osUbuntu2404() },
+		{ value: 'other', label: common_other() }
 	];
 	// Run on the server to see which architecture and OS to pick.
 	let detectCommand = $derived(
@@ -838,7 +841,9 @@
 				? settings_serverSetup_airGappedComposeDescription()
 				: settings_serverSetup_composeDescription()
 			: airGapped
-				? settings_serverSetup_airGappedBinaryDescription()
+				? distro === 'other'
+					? settings_serverSetup_airGappedBinaryOtherDescription()
+					: settings_serverSetup_airGappedBinaryDescription()
 				: settings_serverSetup_binaryDescription()
 	);
 </script>

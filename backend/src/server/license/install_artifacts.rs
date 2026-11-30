@@ -118,7 +118,8 @@ impl ServerArch {
     }
 }
 
-/// A Debian or Ubuntu release the air-gapped binary install downloads PostgreSQL for.
+/// The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
+/// downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerDistro {
@@ -127,27 +128,28 @@ pub enum ServerDistro {
     Debian13,
     Ubuntu2204,
     Ubuntu2404,
+    Other,
+}
+
+/// A release PostgreSQL's packages are downloaded for.
+struct PackagedRelease {
+    /// The Docker image the packages are downloaded in.
+    image: &'static str,
+    /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
+    os_release: &'static str,
 }
 
 impl ServerDistro {
-    /// The Docker image the packages are downloaded in.
-    fn image(self) -> &'static str {
-        match self {
-            Self::Debian12 => "debian:12",
-            Self::Debian13 => "debian:13",
-            Self::Ubuntu2204 => "ubuntu:22.04",
-            Self::Ubuntu2404 => "ubuntu:24.04",
-        }
-    }
-
-    /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
-    fn os_release(self) -> &'static str {
-        match self {
-            Self::Debian12 => "debian 12",
-            Self::Debian13 => "debian 13",
-            Self::Ubuntu2204 => "ubuntu 22.04",
-            Self::Ubuntu2404 => "ubuntu 24.04",
-        }
+    /// The release PostgreSQL is downloaded for, or `None` when the user installs it.
+    fn packaged(self) -> Option<PackagedRelease> {
+        let (image, os_release) = match self {
+            Self::Debian12 => ("debian:12", "debian 12"),
+            Self::Debian13 => ("debian:13", "debian 13"),
+            Self::Ubuntu2204 => ("ubuntu:22.04", "ubuntu 22.04"),
+            Self::Ubuntu2404 => ("ubuntu:24.04", "ubuntu 24.04"),
+            Self::Other => return None,
+        };
+        Some(PackagedRelease { image, os_release })
     }
 }
 
@@ -444,34 +446,53 @@ sudo apt-get update && sudo apt-get install -y postgresql
     )
 }
 
-/// Downloads the server binary and PostgreSQL's packages for the server's architecture and
-/// release. The packages come from a container of that release, so this machine can run any OS.
+/// Downloads the server binary for the server's architecture and, on a Debian or Ubuntu release,
+/// PostgreSQL's packages for it. The packages come from a container of that release, so this
+/// machine can run any OS.
 fn binary_prepare(source: DownloadSource, arch: ServerArch, distro: ServerDistro) -> String {
     let binary_url = source.server_binary_url();
     let platform = arch.slug();
-    let image = distro.image();
-    format!(
-        r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
+    let copy =
+        "# Copy this scanopy directory to the server, then run the server command inside it.";
+    match distro.packaged() {
+        Some(PackagedRelease { image, .. }) => format!(
+            r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
 mkdir -p scanopy/postgresql && cd scanopy
 curl -fsSL -o scanopy-server "{binary_url}-{platform}"
 # Download PostgreSQL and its dependencies in a {image} container
 docker run --rm --platform linux/{platform} -v "$PWD/postgresql:/out" {image} sh -c 'apt-get update && apt-get install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'
-# Copy this scanopy directory to the server, then run the server command inside it."#
-    )
+{copy}"#
+        ),
+        None => format!(
+            r#"# Download the {platform} server binary into a scanopy folder
+mkdir -p scanopy && cd scanopy
+curl -fsSL -o scanopy-server "{binary_url}-{platform}"
+{copy}"#
+        ),
+    }
 }
 
-/// Installs PostgreSQL from the copied packages and the copied binary. Stops before changing
-/// anything when the server isn't the architecture and release the files were downloaded for.
+/// Installs PostgreSQL from the copied packages, or checks the user installed it, then the copied
+/// binary. Stops before changing anything when the server isn't the architecture and release the
+/// files were downloaded for.
 fn binary_offline_install(env: &str, arch: ServerArch, distro: ServerDistro) -> String {
     let uname = arch.uname();
-    let os_release = distro.os_release();
-    format!(
-        r#"# Run inside the scanopy directory you copied over.
-# Check the files were downloaded for this server's architecture and OS
+    let checks = match distro.packaged() {
+        Some(PackagedRelease { os_release, .. }) => format!(
+            r#"# Check the files were downloaded for this server's architecture and OS
 . /etc/os-release
 if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
 # Install PostgreSQL from the copied packages
-sudo apt-get install -y ./postgresql/*.deb
+sudo apt-get install -y ./postgresql/*.deb"#
+        ),
+        None => format!(
+            r#"# Check the binary was downloaded for this server's architecture, and PostgreSQL is installed
+if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; elif ! command -v psql >/dev/null; then echo "Install PostgreSQL from your distribution's packages, then run this again: {BINARY_GUIDE}"; else"#
+        ),
+    };
+    format!(
+        r#"# Run inside the scanopy directory you copied over.
+{checks}
 {BINARY_USER_AND_DIRS}
 # Install the copied server binary
 sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
@@ -699,6 +720,28 @@ mod tests {
                 .install
                 .contains("sudo apt-get install -y ./postgresql/*.deb")
         );
+    }
+
+    /// On an OS with no packaged PostgreSQL, the download needs no Docker and the server step
+    /// stops until the user has installed PostgreSQL.
+    #[test]
+    fn an_air_gapped_binary_on_another_os_leaves_postgresql_to_the_user() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                distro: ServerDistro::Other,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+        );
+        let binary = &artifacts.binary;
+        let prepare = binary.prepare.as_deref().unwrap();
+        assert!(prepare.contains("scanopy-server-linux-amd64\""));
+        assert!(!prepare.contains("docker"));
+        assert!(binary.install.contains(r#"[ "$(uname -m)" != "x86_64" ]"#));
+        assert!(binary.install.contains("! command -v psql"));
+        assert!(!binary.install.contains("apt-get"));
+        assert!(!binary.install.contains("os-release"));
     }
 
     /// The download runs on another machine, so it fetches for the server's chosen architecture
