@@ -76,7 +76,6 @@
 		common_arm64,
 		common_back,
 		common_scanning,
-		common_email,
 		common_server,
 		common_close,
 		common_configure,
@@ -535,10 +534,12 @@
 		},
 		{
 			title: () => settings_serverSetup_groupUsers(),
-			fields: ['invites', 'disable_registration', 'admin_contact', 'use_secure_session_cookies']
+			fields: ['invites', 'disable_registration', 'admin_contact']
 		},
-		{ title: () => common_email(), fields: ['send_email'] },
-		{ title: () => common_server(), fields: ['retention', 'disable_update_check'] }
+		{
+			title: () => common_server(),
+			fields: ['send_email', 'use_secure_session_cookies', 'retention', 'disable_update_check']
+		}
 	];
 	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
 	const groupFeatures = (fields: FeatureField[]) =>
