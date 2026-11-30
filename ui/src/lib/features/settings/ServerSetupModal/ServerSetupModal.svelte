@@ -12,7 +12,6 @@
 		Check,
 		ChevronRight,
 		Download,
-		ExternalLink,
 		Globe,
 		Lock,
 		Mail,
@@ -239,7 +238,6 @@
 	let chosenAirGapped = $derived(deployment === 'Offline');
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
 	let deploymentBlocked = $derived(chosenAirGapped && !airGapped && !access.available);
-	const docsParts = discovery_learnMoreDocs().split('%link%');
 	// An air-gapped server can't reach GitHub or the download servers, so these stay on for it.
 	const ALWAYS_ON_AIR_GAPPED = new Set(['disable_update_check', 'disable_download_gateway']);
 	const emailMutation = useEmailServerInstallCommandMutation();
@@ -829,33 +827,23 @@
 	{/if}
 {/snippet}
 
-<!-- Where the air-gapped install is covered, and on a trial what choosing it charges. -->
+<!-- On a trial, what choosing air-gapped charges, said before Next makes the charge. -->
 {#snippet airGappedDetails()}
-	<div class="space-y-2 text-sm">
-		<p class="text-secondary">
-			{docsParts[0]}<a
-				href={docsUrl(INSTALL_GUIDE)}
-				target="_blank"
-				rel="external noopener noreferrer"
-				class="text-blue-500 hover:underline"
-				>{settings_billing_license_installLinkText()}<ExternalLink
-					class="ml-0.5 inline h-3 w-3"
-				/></a
-			>{docsParts[1] ?? ''}
-		</p>
-		{#if chosenAirGapped && !airGapped && access.available}
-			<!-- Choosing it is a purchase on a trial, so the charge is said before Next makes it. -->
-			<p class="text-tertiary">
-				{access.isTrialing && access.chargeAmount != null
-					? settings_billing_license_switchConfirm({ amount: access.chargeAmount })
-					: settings_billing_license_switchAirGappedConfirm()}
-			</p>
-		{/if}
-	</div>
+	<p class="text-sm text-tertiary">
+		{access.isTrialing && access.chargeAmount != null
+			? settings_billing_license_switchConfirm({ amount: access.chargeAmount })
+			: settings_billing_license_switchAirGappedConfirm()}
+	</p>
 {/snippet}
 
 <!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
 {#snippet deploymentCards()}
+	<!-- Outside the cards, so a disabled card doesn't make the link look disabled too. -->
+	<DocsHint
+		text={discovery_learnMoreDocs()}
+		href={docsUrl(INSTALL_GUIDE)}
+		linkText={settings_billing_license_installLinkText()}
+	/>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{@render deploymentCard(
 			'Online',
@@ -877,7 +865,7 @@
 			settings_serverSetup_deploymentAirGappedDescription(),
 			!airGapped && access.blocker != null,
 			{ popover: !airGapped && access.blocker ? airGappedPopover : undefined },
-			airGappedDetails
+			chosenAirGapped && !airGapped && access.available ? airGappedDetails : null
 		)}
 	</div>
 {/snippet}
