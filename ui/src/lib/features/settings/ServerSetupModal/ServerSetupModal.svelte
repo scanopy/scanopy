@@ -89,12 +89,12 @@
 		settings_billing_license_installLinkText,
 		common_airGapped,
 		common_online,
-		discovery_learnMoreDocs,
 		settings_billing_license_onlineLockedUntil,
 		settings_billing_license_switchAirGappedConfirm,
 		settings_billing_license_switchConfirm,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_serverTypeDocsHint,
 		settings_serverSetup_serverTypeStep,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -840,7 +840,7 @@
 {#snippet deploymentCards()}
 	<!-- Outside the cards, so a disabled card doesn't make the link look disabled too. -->
 	<DocsHint
-		text={discovery_learnMoreDocs()}
+		text={settings_serverSetup_serverTypeDocsHint()}
 		href={docsUrl(INSTALL_GUIDE)}
 		linkText={settings_billing_license_installLinkText()}
 	/>

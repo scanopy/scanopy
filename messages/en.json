@@ -3592,6 +3592,7 @@
 	"settings_serverSetup_publicUrlTitle": "Server address",
 	"settings_serverSetup_retentionInvalid": "Enter a whole number of days, 0 or more.",
 	"settings_serverSetup_retentionLabel": "Snapshot retention (days)",
+	"settings_serverSetup_serverTypeDocsHint": "Learn how online and air-gapped servers differ in the %link%.",
 	"settings_serverSetup_serverTypeStep": "Server type",
 	"settings_serverSetup_serverUrlInvalid": "Enter an http:// or https:// address, such as http://scanopy.example.com:60072. Spaces, quotes, $, ` and \\ aren't allowed.",
 	"settings_serverSetup_smtpFromLabel": "Send from",
