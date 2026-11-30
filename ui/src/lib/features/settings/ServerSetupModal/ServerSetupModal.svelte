@@ -284,15 +284,24 @@
 
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
 	let activeTab = $state<Step>('deployment');
-	let method = $state<ServerInstallMethod>('compose');
+	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
+	// the user picks every one before the command shows.
+	let method = $state<ServerInstallMethod | null>(null);
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
 	// Air-gapped only: the server's architecture and OS, picked on the install step. The download
 	// runs on another machine, so it can't detect them.
-	let arch = $state<ServerArch>('amd64');
-	let distro = $state<ServerDistro>('debian12');
-	let requestSettings = $derived(settings && { ...settings, arch, distro });
+	let arch = $state<ServerArch | null>(null);
+	let distro = $state<ServerDistro | null>(null);
+	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
+	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
+	let requestSettings = $derived(
+		settings && { ...settings, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
+	);
+	let choicesComplete = $derived(
+		method != null && (!airGapped || (arch != null && (method === 'compose' || distro != null)))
+	);
 	// Air-gapped only: the download command was copied, so the footer offers the server command.
 	let copiedPrepare = $state(false);
 
@@ -337,7 +346,7 @@
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
-		if (!artifacts || !keyQuery.data?.key) return null;
+		if (!artifacts || !keyQuery.data?.key || !choicesComplete || method == null) return null;
 		const { prepare, install } = artifacts[method];
 		return { prepare: prepare ?? null, install: withSecrets(install) };
 	});
@@ -824,7 +833,7 @@
 	}
 
 	function handleEmail() {
-		if (!requestSettings) return;
+		if (!requestSettings || !choicesComplete || method == null) return;
 		emailMutation.mutate(
 			{ settings: requestSettings, method },
 			{ onSuccess: () => pushSuccess(daemons_installCommandEmailed()) }
@@ -857,6 +866,9 @@
 
 	function handleOpen() {
 		activeTab = 'deployment';
+		method = null;
+		arch = null;
+		distro = null;
 		advancing = false;
 		resetProgress();
 		resetCopied();
@@ -951,7 +963,7 @@
 							role: 'secondary' as const,
 							label: daemons_emailInstallCommand(),
 							onClick: handleEmail,
-							disabled: emailMutation.isPending || settings == null,
+							disabled: emailMutation.isPending || settings == null || !choicesComplete,
 							icon: Mail
 						}
 					]
@@ -1013,11 +1025,13 @@
 			? airGapped
 				? settings_serverSetup_airGappedComposeDescription()
 				: settings_serverSetup_composeDescription()
-			: airGapped
-				? distro === 'other'
-					? settings_serverSetup_airGappedBinaryOtherDescription()
-					: settings_serverSetup_airGappedBinaryDescription()
-				: settings_serverSetup_binaryDescription()
+			: method === 'binary'
+				? airGapped
+					? distro === 'other'
+						? settings_serverSetup_airGappedBinaryOtherDescription()
+						: settings_serverSetup_airGappedBinaryDescription()
+					: settings_serverSetup_binaryDescription()
+				: null
 	);
 </script>
 
@@ -1409,7 +1423,7 @@
 						{settings_serverSetup_verifyTroubleTitle()}
 					</h3>
 				</div>
-				<ServerTroubleshootingChecklist {method} airGapped={true} />
+				{#if method}<ServerTroubleshootingChecklist {method} airGapped={true} />{/if}
 			{:else if verifyResult === 'asking'}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
@@ -1459,13 +1473,13 @@
 								{settings_serverSetup_troubleTitle()}
 							</h3>
 						</div>
-						<ServerTroubleshootingChecklist {method} airGapped={false} />
+						{#if method}<ServerTroubleshootingChecklist {method} airGapped={false} />{/if}
 					{/snippet}
 				</ConnectionWait>
 			{:else}
 				<SegmentedControl
 					options={methodOptions}
-					selected={method}
+					selected={method ?? ''}
 					onchange={(value) => {
 						method = value as ServerInstallMethod;
 						resetCopied();
@@ -1474,27 +1488,29 @@
 					size="md"
 				/>
 				<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
-				<p class="text-sm text-secondary">
-					{methodDescription}
-					{installDocsParts[0]}<a
-						href={docsUrl(
-							method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
-						)}
-						target="_blank"
-						rel="external noopener noreferrer"
-						class="text-link hover:underline"
-						>{settings_billing_license_installLinkText()}<ExternalLink
-							class="ml-0.5 inline h-3 w-3"
-						/></a
-					>{installDocsParts[1] ?? ''}
-				</p>
-				{#if airGapped}
+				{#if methodDescription}
+					<p class="text-sm text-secondary">
+						{methodDescription}
+						{installDocsParts[0]}<a
+							href={docsUrl(
+								method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
+							)}
+							target="_blank"
+							rel="external noopener noreferrer"
+							class="text-link hover:underline"
+							>{settings_billing_license_installLinkText()}<ExternalLink
+								class="ml-0.5 inline h-3 w-3"
+							/></a
+						>{installDocsParts[1] ?? ''}
+					</p>
+				{/if}
+				{#if airGapped && method}
 					<div class="flex flex-wrap gap-6">
 						<div class="space-y-2">
 							<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
 							<SegmentedControl
 								options={archOptions}
-								selected={arch}
+								selected={arch ?? ''}
 								onchange={(value) => {
 									arch = value as ServerArch;
 									resetCopied();
@@ -1507,7 +1523,7 @@
 								<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
 								<SegmentedControl
 									options={distroOptions}
-									selected={distro}
+									selected={distro ?? ''}
 									onchange={(value) => {
 										distro = value as ServerDistro;
 										resetCopied();

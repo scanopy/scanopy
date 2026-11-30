@@ -153,19 +153,46 @@ struct PackagedRelease {
     image: &'static str,
     /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
     os_release: &'static str,
+    /// The release's apt sources for one architecture.
+    apt_sources: Vec<String>,
 }
 
 impl ServerDistro {
-    /// The release PostgreSQL is downloaded for, or `None` when the user installs it.
-    fn packaged(self) -> Option<PackagedRelease> {
-        let (image, os_release) = match self {
-            Self::Debian12 => ("debian:12", "debian 12"),
-            Self::Debian13 => ("debian:13", "debian 13"),
-            Self::Ubuntu2204 => ("ubuntu:22.04", "ubuntu 22.04"),
-            Self::Ubuntu2404 => ("ubuntu:24.04", "ubuntu 24.04"),
+    /// The release PostgreSQL is downloaded for on `arch`, or `None` when the user installs it.
+    fn packaged(self, arch: ServerArch) -> Option<PackagedRelease> {
+        let (image, os_release, codename) = match self {
+            Self::Debian12 => ("debian:12", "debian 12", "bookworm"),
+            Self::Debian13 => ("debian:13", "debian 13", "trixie"),
+            Self::Ubuntu2204 => ("ubuntu:22.04", "ubuntu 22.04", "jammy"),
+            Self::Ubuntu2404 => ("ubuntu:24.04", "ubuntu 24.04", "noble"),
             Self::Other => return None,
         };
-        Some(PackagedRelease { image, os_release })
+        // Debian serves every architecture from one mirror. Ubuntu serves amd64 from its archive
+        // and every other architecture from its ports mirror.
+        let (main, security) = match (self, arch) {
+            (Self::Debian12 | Self::Debian13, _) => (
+                "http://deb.debian.org/debian",
+                format!("http://deb.debian.org/debian-security {codename}-security"),
+            ),
+            (_, ServerArch::Amd64) => (
+                "http://archive.ubuntu.com/ubuntu",
+                format!("http://security.ubuntu.com/ubuntu {codename}-security"),
+            ),
+            (_, ServerArch::Arm64) => (
+                "http://ports.ubuntu.com/ubuntu-ports",
+                format!("http://ports.ubuntu.com/ubuntu-ports {codename}-security"),
+            ),
+        };
+        let apt_sources = vec![
+            format!("deb {main} {codename} main"),
+            format!("deb {main} {codename}-updates main"),
+            format!("deb {security} main"),
+        ];
+        Some(PackagedRelease {
+            image,
+            os_release,
+            apt_sources,
+        })
     }
 }
 
@@ -551,7 +578,9 @@ sudo apt-get update && sudo apt-get install -y postgresql
 
 /// Downloads the server binary for the server's architecture and, on a Debian or Ubuntu release,
 /// PostgreSQL's packages for it. The packages come from a container of that release, so this
-/// machine can run any OS.
+/// machine can run any OS. The container runs in this machine's own architecture and asks apt for
+/// the server's, so no emulation is needed. An empty package status makes apt resolve every
+/// dependency for the server's architecture instead of counting the container's own packages.
 fn binary_prepare(
     source: DownloadSource,
     arch: ServerArch,
@@ -570,15 +599,24 @@ fn binary_prepare(
     };
     let copy =
         "# Copy this scanopy directory to the server, then run the server command inside it.";
-    match distro.packaged() {
-        Some(PackagedRelease { image, .. }) => format!(
-            r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
+    match distro.packaged(arch) {
+        Some(PackagedRelease {
+            image, apt_sources, ..
+        }) => {
+            let sources = apt_sources
+                .iter()
+                .map(|line| format!("\"{line}\""))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!(
+                r#"# Download the server binary and PostgreSQL for {platform} {image} into a scanopy folder
 mkdir -p scanopy/postgresql && cd scanopy
 curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
-# Download PostgreSQL and its dependencies in a {image} container
-docker run --rm --platform linux/{platform} -v "$PWD/postgresql:/out" {image} sh -c 'apt-get update && apt-get install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'
+# Download PostgreSQL and its dependencies for {platform} {image}, in a container in this machine's own architecture
+docker run --rm --platform "linux/$(docker info -f '{{{{.Architecture}}}}' | sed 's/x86_64/amd64/;s/aarch64/arm64/')" -v "$PWD/postgresql:/out" {image} sh -c 'printf "%s\n" {sources} > /tmp/sources.list && mkdir -p /tmp/parts && touch /tmp/status && O="-o APT::Architecture={platform} -o APT::Architectures={platform} -o Dir::State::Status=/tmp/status -o Dir::Etc::SourceList=/tmp/sources.list -o Dir::Etc::SourceParts=/tmp/parts" && apt-get $O update && apt-get $O install -y --download-only postgresql && cp /var/cache/apt/archives/*.deb /out'
 {copy}"#
-        ),
+            )
+        }
         None => format!(
             r#"# Download the {platform} server binary into a scanopy folder
 mkdir -p scanopy && cd scanopy
@@ -605,7 +643,7 @@ fn binary_offline_install(
     } else {
         String::new()
     };
-    let checks = match distro.packaged() {
+    let checks = match distro.packaged(arch) {
         Some(PackagedRelease { os_release, .. }) => format!(
             r#"# Check the files were downloaded for this server's architecture and OS
 . /etc/os-release
@@ -912,7 +950,9 @@ mod tests {
                     let lines: Vec<_> = step.lines().collect();
                     assert_eq!(
                         lines.first(),
-                        Some(&"SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'SCANOPY_SCRIPT'")
+                        Some(
+                            &"SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'SCANOPY_SCRIPT'"
+                        )
                     );
                     assert_eq!(
                         lines.last(),
@@ -1013,8 +1053,12 @@ mod tests {
         );
         let binary_prepare = artifacts.binary.prepare.as_deref().unwrap();
         assert!(binary_prepare.contains("scanopy-server-linux-arm64\""));
-        assert!(!binary_prepare.contains("amd64"));
-        assert!(binary_prepare.contains("--platform linux/arm64"));
+        assert!(!binary_prepare.contains("-linux-amd64"));
+        // The packages are asked for in the server's architecture, from the mirror that serves it,
+        // by a container in the download machine's own architecture.
+        assert!(binary_prepare.contains("-o APT::Architecture=arm64"));
+        assert!(binary_prepare.contains("deb http://ports.ubuntu.com/ubuntu-ports noble main"));
+        assert!(binary_prepare.contains("--platform \"linux/$(docker info"));
         assert!(binary_prepare.contains("ubuntu:24.04"));
         let compose_prepare = artifacts.compose.prepare.as_deref().unwrap();
         assert!(compose_prepare.contains("DOCKER_DEFAULT_PLATFORM=linux/arm64 docker compose"));
