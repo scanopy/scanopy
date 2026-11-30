@@ -3574,7 +3574,7 @@
 	"settings_serverSetup_featureEmailDescription": "Send password resets, invites, daemon alerts and scan summaries by email.",
 	"settings_serverSetup_featureEmailLinkText": "email setup guide",
 	"settings_serverSetup_featureEmailTitle": "Send email",
-	"settings_serverSetup_featureEmailWithout": "If you leave this off, nobody can reset a forgotten password, and you send invite links yourself.",
+	"settings_serverSetup_featureEmailWithout": "If you leave this off, nobody can reset a forgotten password, and you manually share invite links yourself.",
 	"settings_serverSetup_featureHttpsDescription": "Turn this on if a reverse proxy you run, such as Nginx, Caddy or Traefik, serves Scanopy at an https:// address. Browsers then keep users signed in over HTTPS only.",
 	"settings_serverSetup_featureHttpsLinkText": "reverse proxy guide",
 	"settings_serverSetup_featureHttpsTitle": "Serve Scanopy over HTTPS through your reverse proxy",
