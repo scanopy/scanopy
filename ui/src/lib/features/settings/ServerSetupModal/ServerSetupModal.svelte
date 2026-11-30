@@ -97,7 +97,6 @@
 		settings_billing_license_onlineLockedUntil,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
-		settings_serverSetup_serverTypeDocsHint,
 		settings_serverSetup_serverTypeStep,
 		settings_serverSetup_airGappedCommitment,
 		settings_serverSetup_airGappedTrialCharge,
@@ -1046,12 +1045,6 @@
 
 <!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
 {#snippet deploymentCards()}
-	<!-- Outside the cards, so a disabled card doesn't make the link look disabled too. -->
-	<DocsHint
-		text={settings_serverSetup_serverTypeDocsHint()}
-		href={docsUrl(INSTALL_GUIDE)}
-		linkText={settings_billing_license_installLinkText()}
-	/>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{@render deploymentCard(
 			'Online',
