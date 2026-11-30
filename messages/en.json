@@ -3638,7 +3638,7 @@
 	"settings_serverSetup_verifyTitle": "Check that your server is running",
 	"settings_serverSetup_verifyTroubleTitle": "What's stopping your server",
 	"settings_serverSetup_verifyYes": "Yes, it's running",
-	"settings_serverSetup_waitingDesc": "A server with your key connects within a minute of starting.",
+	"settings_serverSetup_waitingDesc": "Downloading and starting the server takes a few minutes. It connects to Scanopy Cloud as soon as it starts.",
 	"settings_serverSetup_waitingTitle": "Waiting for your server to connect...",
 	"settings_system_copyright": "© {year} Scanopy LLC",
 	"settings_system_dateAndTime": "Date and time",

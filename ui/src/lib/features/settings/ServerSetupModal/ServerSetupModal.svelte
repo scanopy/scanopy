@@ -245,6 +245,10 @@
 	}
 	let smtpPassword = $state('');
 	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
+	// A first install downloads the server's images or binary before it starts, which took about two
+	// minutes in testing, and the command then waits up to three more for the server to come up. The
+	// daemon's 45 seconds would show the troubleshooting steps while the command is still running.
+	const SERVER_CONNECTION_WAIT_MS = 5 * 60_000;
 	const QUICK_START = '/docs/quick-start/?hosting=self-hosted';
 	const MAINTENANCE_GUIDE = '/docs/self-hosted-server/maintenance/?edition=commercial';
 
@@ -1328,7 +1332,7 @@
 					code={VERIFY_COMMAND}
 				/>
 			{:else if status !== 'idle'}
-				<ConnectionWait {status} onTimeout={handleTimeout}>
+				<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} onTimeout={handleTimeout}>
 					{#snippet waiting()}
 						<div>
 							<h3 class="text-base font-semibold text-primary">
