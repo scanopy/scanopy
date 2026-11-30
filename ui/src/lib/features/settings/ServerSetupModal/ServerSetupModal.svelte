@@ -100,6 +100,7 @@
 		settings_billing_payInvoice,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_serverTypeStep,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedComposeDescription,
@@ -236,8 +237,8 @@
 		() => keyQuery.data?.key_type ?? 'Online'
 	);
 	const keySwitch = useKeyTypeSwitch();
-	// The key type chosen for this server. Leaving Features switches the org's key to it, so the
-	// command is built for that key.
+	// The key type chosen for this server. Leaving the server type step switches the org's key to
+	// it, so the features and the command are for that key.
 	let deployment = $state<LicenseKeyType>('Online');
 	let chosenAirGapped = $derived(deployment === 'Offline');
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
@@ -247,8 +248,8 @@
 	const ALWAYS_ON_AIR_GAPPED = new Set(['disable_update_check', 'disable_download_gateway']);
 	const emailMutation = useEmailServerInstallCommandMutation();
 
-	type Step = 'features' | 'configure' | 'install';
-	let activeTab = $state<Step>('features');
+	type Step = 'deployment' | 'features' | 'configure' | 'install';
+	let activeTab = $state<Step>('deployment');
 	let method = $state<ServerInstallMethod>('compose');
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
@@ -510,8 +511,13 @@
 		startSetupPayment({ org, source: 'server_setup', trialDaysLeft: getTrialDaysLeft(org) });
 	}
 
+	// The key the org holds. Features opens once the chosen server type matches it, since leaving
+	// the server type step is what switches the key.
+	let keyMatchesDeployment = $derived(deployment === (keyQuery.data?.key_type ?? 'Online'));
+
 	let tabs = $derived<ModalTab[]>([
-		{ id: 'features', label: common_features() },
+		{ id: 'deployment', label: settings_serverSetup_serverTypeStep() },
+		{ id: 'features', label: common_features(), disabled: !keyMatchesDeployment },
 		// Shown only when a chosen feature needs details; otherwise Features leads to Install.
 		...(needsSettings ? [{ id: 'configure', label: common_configure() }] : []),
 		{ id: 'install', label: common_install(), disabled: settings == null }
@@ -524,7 +530,8 @@
 
 	function handleTabChange(id: string) {
 		if (
-			id === 'features' ||
+			id === 'deployment' ||
+			(id === 'features' && keyMatchesDeployment) ||
 			(id === 'configure' && needsSettings) ||
 			(id === 'install' && settings != null)
 		) {
@@ -546,11 +553,11 @@
 		}
 	});
 
-	// The features chosen, sent when the user leaves Features, so the choice is recorded even
-	// when they stop on the next step.
-	async function handleFeaturesNext() {
+	// Leaving the server type step switches the key when the type chosen isn't the one held, so
+	// the features and the command that follow are for that key.
+	async function handleDeploymentNext() {
 		if (deploymentBlocked || keySwitch.switching) return;
-		const keySwitched = deployment !== (keyQuery.data?.key_type ?? 'Online');
+		const keySwitched = !keyMatchesDeployment;
 		if (
 			keySwitched &&
 			!(await keySwitch.switchKeyType(deployment, {
@@ -560,6 +567,17 @@
 		) {
 			return;
 		}
+		trackEvent('server_setup_step_completed', {
+			step: 'deployment',
+			deployment: chosenAirGapped ? 'air_gapped' : 'online',
+			key_switched: keySwitched
+		});
+		activeTab = 'features';
+	}
+
+	// The features chosen, sent when the user leaves Features, so the choice is recorded even
+	// when they stop on the next step.
+	function handleFeaturesNext() {
 		const chosen = {
 			invites: values.invites,
 			daemon_poll: values.daemon_poll,
@@ -576,9 +594,7 @@
 			...chosen,
 			feature_count: Object.values(chosen).filter(Boolean).length,
 			advanced_opened: showAdvanced,
-			air_gapped: chosenAirGapped,
-			deployment: chosenAirGapped ? 'air_gapped' : 'online',
-			key_switched: keySwitched,
+			air_gapped: airGapped,
 			needs_configure: needsSettings
 		});
 		if (needsSettings) activeTab = 'configure';
@@ -640,7 +656,7 @@
 	}
 
 	function handleOpen() {
-		activeTab = 'features';
+		activeTab = 'deployment';
 		advancing = false;
 		resetProgress();
 		hasCopied = false;
@@ -656,14 +672,25 @@
 	}
 
 	let actions = $derived.by<ModalAction[]>(() => {
-		if (activeTab === 'features') {
+		if (activeTab === 'deployment') {
 			return [
 				{
 					role: 'primary',
 					label: common_next(),
-					onClick: handleFeaturesNext,
+					onClick: handleDeploymentNext,
 					busy: keySwitch.switching,
-					disabled: advancing || keySwitch.switching || deploymentBlocked
+					disabled: keySwitch.switching || deploymentBlocked
+				}
+			];
+		}
+		if (activeTab === 'features') {
+			return [
+				{ role: 'secondary', label: common_back(), onClick: () => (activeTab = 'deployment') },
+				{
+					role: 'primary',
+					label: common_next(),
+					onClick: handleFeaturesNext,
+					disabled: advancing
 				}
 			];
 		}
@@ -925,12 +952,14 @@
 			onsubmit={(e) => {
 				e.preventDefault();
 				if (advancing) return;
-				if (activeTab === 'features') handleFeaturesNext();
+				if (activeTab === 'deployment') handleDeploymentNext();
+				else if (activeTab === 'features') handleFeaturesNext();
 				else if (activeTab === 'configure') form.handleSubmit();
 			}}
 		>
-			{#if activeTab === 'features'}
+			{#if activeTab === 'deployment'}
 				{@render deploymentCards()}
+			{:else if activeTab === 'features'}
 				{@render featureCards(FEATURES)}
 
 				<button
