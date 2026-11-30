@@ -35,9 +35,15 @@
 		</button>
 	{:else if blocker === 'payment'}
 		<p>{settings_billing_license_airGappedNeedsCard()}</p>
-		<button type="button" class="text-link hover:underline" onclick={onAddPaymentMethod}>
-			{billing_addPaymentMethod()}
-		</button>
+		<!-- A Plus trial with no card: add one, or move to another plan, such as back to Standard. -->
+		<div class="flex flex-wrap gap-x-4 gap-y-1">
+			<button type="button" class="text-link hover:underline" onclick={onAddPaymentMethod}>
+				{billing_addPaymentMethod()}
+			</button>
+			<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
+				{settings_billing_changePlan()}
+			</button>
+		</div>
 	{:else if blocker === 'pastDue'}
 		<p>{settings_billing_license_airGappedPastDue()}</p>
 	{:else if blocker === 'openInvoice'}
