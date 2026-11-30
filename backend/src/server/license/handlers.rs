@@ -288,18 +288,12 @@ pub async fn create_license_key(
     let organization_id = auth.require_organization_id()?;
     let organization = load_licensed_organization(&state, organization_id).await?;
     let issuer = license_issuer(&state)?;
-    // Refuse an offline key before switching to it, so a refusal (unpaid
-    // invoice, no payment) leaves the org's current key in service.
-    if request.key_type == LicenseKeyType::Offline {
-        mint_key(
-            &state,
-            &auth.entity,
-            issuer,
-            &organization,
-            LicenseKeyType::Offline,
-        )
-        .await?;
-    }
+    // Read from Stripe once, for both the check under the lock and the key
+    // minted after it. A second read cost a full Stripe round trip.
+    let unpaid_from = match request.key_type {
+        LicenseKeyType::Offline => offline_unpaid_from(&state, organization.id).await?,
+        LicenseKeyType::Online => None,
+    };
     // Asking for the type already issued is a re-read and changes nothing, so
     // copying the key twice returns the same string. A real switch retires the
     // previous key.
@@ -318,23 +312,35 @@ pub async fn create_license_key(
                     .map_err(|_| MintError::KeyVersionOutOfRange),
                 // An air-gapped key validates offline for good once handed
                 // over, so its full eligibility (plan, feature, card, paid
-                // subscription) is settled before the type is persisted.
+                // subscription) is settled before the type is persisted. A refusal
+                // (unpaid invoice, no payment) leaves the current key in service.
                 LicenseKeyType::Offline => issuer
-                    .mint_offline_key(candidate, crate::server::shared::clock::now(), None)
+                    .mint_offline_key(candidate, crate::server::shared::clock::now(), unpaid_from)
                     .map(|_| ()),
             },
         )
         .await
         .map_err(switch_error)?;
 
-    let key = mint_key(
-        &state,
-        &auth.entity,
-        issuer,
-        &organization,
-        request.key_type,
-    )
-    .await?;
+    let key = match request.key_type {
+        LicenseKeyType::Offline => issuer
+            .mint_offline_key(
+                &organization,
+                crate::server::shared::clock::now(),
+                unpaid_from,
+            )
+            .map_err(mint_error)?,
+        LicenseKeyType::Online => {
+            mint_key(
+                &state,
+                &auth.entity,
+                issuer,
+                &organization,
+                LicenseKeyType::Online,
+            )
+            .await?
+        }
+    };
 
     Ok(Json(ApiResponse::success(LicenseKeyResponse {
         key,
@@ -514,6 +520,20 @@ pub async fn email_server_install_command(
     Ok(Json(ApiResponse::success(())))
 }
 
+/// When the org's unpaid license period starts, read from Stripe rather than
+/// the org row: while an invoice is unpaid the row's paid-through date is
+/// provisional. A Stripe failure refuses the key rather than minting past what
+/// was paid.
+async fn offline_unpaid_from(
+    state: &AppState,
+    organization_id: Uuid,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, ApiError> {
+    Ok(match state.services.billing_service.as_ref() {
+        Some(billing) => billing.license_unpaid_from(organization_id).await?,
+        None => None,
+    })
+}
+
 /// `authentication` is the owner asking, whom the org's first issue is
 /// attributed to.
 async fn mint_key(
@@ -535,13 +555,7 @@ async fn mint_key(
             issuer.mint_online_key(organization, issued_at)
         }
         LicenseKeyType::Offline => {
-            // Read from Stripe, not the org row: while an invoice is unpaid
-            // the row's paid-through date is provisional. A Stripe failure
-            // refuses the key rather than minting past what was paid.
-            let unpaid_from = match state.services.billing_service.as_ref() {
-                Some(billing) => billing.license_unpaid_from(organization.id).await?,
-                None => None,
-            };
+            let unpaid_from = offline_unpaid_from(state, organization.id).await?;
             issuer.mint_offline_key(
                 organization,
                 crate::server::shared::clock::now(),

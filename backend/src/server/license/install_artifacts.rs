@@ -182,8 +182,12 @@ impl From<&ServerInstallSettings> for ServerCli {
             disable_registration: settings.disable_registration.then_some(true),
             server_admin_contact_email: settings.server_admin_contact_email.clone(),
             snapshot_retention_days_override: settings.snapshot_retention_days_override,
-            disable_update_check: settings.disable_update_check.then_some(true),
-            disable_download_gateway: settings.disable_download_gateway.then_some(true),
+            // An air-gapped server reaches neither GitHub nor the download gateway, so both are
+            // off for it whatever the request says.
+            disable_update_check: (settings.disable_update_check || settings.air_gapped)
+                .then_some(true),
+            disable_download_gateway: (settings.disable_download_gateway || settings.air_gapped)
+                .then_some(true),
             ..Default::default()
         }
     }
@@ -481,6 +485,28 @@ mod tests {
             assert_eq!(config.snapshot_retention_days_override, Some(14));
             assert!(config.disable_update_check);
             assert!(config.disable_download_gateway);
+        }
+    }
+
+    /// An air-gapped server skips release checks and the download gateway even when the request
+    /// leaves both unchecked.
+    #[test]
+    fn an_air_gapped_server_always_skips_release_checks_and_the_gateway() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                ..ServerInstallSettings::default()
+            },
+            DownloadSource::Scarf,
+        );
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            let env: Vec<_> = heredoc_env(&artifacts.command(method).install)
+                .into_iter()
+                .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
+                .collect();
+            let config = load_server_config(&env);
+            assert!(config.disable_update_check, "{method:?}");
+            assert!(config.disable_download_gateway, "{method:?}");
         }
     }
 
