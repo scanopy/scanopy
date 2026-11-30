@@ -23,6 +23,7 @@
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
+	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
@@ -1001,6 +1002,8 @@
 		{ value: 'other', label: common_other() }
 	];
 	// Run on the server to see which architecture and OS to pick.
+	// The install docs sentence, split where the link goes.
+	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
 	let detectCommand = $derived(
 		method === 'binary' ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m'
 	);
@@ -1470,7 +1473,21 @@
 					}}
 					size="md"
 				/>
-				<p class="text-sm text-secondary">{methodDescription}</p>
+				<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
+				<p class="text-sm text-secondary">
+					{methodDescription}
+					{installDocsParts[0]}<a
+						href={docsUrl(
+							method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
+						)}
+						target="_blank"
+						rel="external noopener noreferrer"
+						class="text-link hover:underline"
+						>{settings_billing_license_installLinkText()}<ExternalLink
+							class="ml-0.5 inline h-3 w-3"
+						/></a
+					>{installDocsParts[1] ?? ''}
+				</p>
 				{#if airGapped}
 					<div class="flex flex-wrap gap-6">
 						<div class="space-y-2">
@@ -1502,9 +1519,7 @@
 					</div>
 					<p class="text-sm text-secondary">
 						{settings_serverSetup_detectHint()}
-						<code class="rounded bg-gray-100 px-1 py-0.5 font-mono text-xs dark:bg-gray-800"
-							>{detectCommand}</code
-						>
+						<CopyableValue variant="inline" value={detectCommand} />
 					</p>
 				{/if}
 				{#if command}
@@ -1537,13 +1552,6 @@
 						preventSelect={true}
 					/>
 				{/if}
-				<DocsHint
-					text={settings_serverSetup_installDocsHint()}
-					href={docsUrl(
-						method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
-					)}
-					linkText={settings_billing_license_installLinkText()}
-				/>
 			{/if}
 		</form>
 	</div>
