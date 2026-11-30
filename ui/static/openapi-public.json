@@ -16097,19 +16097,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-28T12:14:27.107940Z",
+              "created_at": "2026-11-30T05:16:12.735571Z",
               "first_discovery_id": null,
-              "id": "79ff8fa0-f591-4b0e-931e-6136900ac2bf",
+              "id": "d6f50f7b-3d79-4e9b-8a66-bf8f4c8211bc",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-28T12:14:27.107940Z",
+              "last_seen_at": "2026-11-30T05:16:12.735571Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-28T12:14:27.107940Z",
-              "valid_from": "2026-11-28T12:14:27.107940Z",
+              "updated_at": "2026-11-30T05:16:12.735571Z",
+              "valid_from": "2026-11-30T05:16:12.735571Z",
               "valid_to": null
             }
           },
@@ -17842,7 +17842,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "Router",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -17975,19 +17975,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-28T12:14:27.074475Z",
+                      "created_at": "2026-11-30T05:16:12.702430Z",
                       "first_discovery_id": null,
-                      "id": "67671d26-de60-45fe-9d4c-a18c817ea86f",
+                      "id": "2695369e-c7c6-4858-a693-cce82d272e03",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-28T12:14:27.074475Z",
+                      "last_seen_at": "2026-11-30T05:16:12.702430Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-28T12:14:27.074475Z",
-                      "valid_from": "2026-11-28T12:14:27.074475Z",
+                      "updated_at": "2026-11-30T05:16:12.702430Z",
+                      "valid_from": "2026-11-30T05:16:12.702430Z",
                       "valid_to": null
                     }
                   ],
@@ -18000,7 +18000,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Zimbra",
+                  "service_definition": "MikroTik",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19594,19 +19594,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-28T12:14:27.102795Z",
+                  "created_at": "2026-11-30T05:16:12.730527Z",
                   "first_discovery_id": null,
-                  "id": "49b43569-8dba-4ac7-a3a5-1a09537d492f",
+                  "id": "e6de6de9-355d-47b6-9b0c-cc20b2b24ff7",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-28T12:14:27.102795Z",
+                  "last_seen_at": "2026-11-30T05:16:12.730527Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-28T12:14:27.102795Z",
-                  "valid_from": "2026-11-28T12:14:27.102795Z",
+                  "updated_at": "2026-11-30T05:16:12.730527Z",
+                  "valid_from": "2026-11-30T05:16:12.730527Z",
                   "valid_to": null
                 }
               ],
@@ -19619,7 +19619,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Zimbra",
+              "service_definition": "MikroTik",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -22926,7 +22926,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Router",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -23059,19 +23059,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-28T12:14:27.071437Z",
+                        "created_at": "2026-11-30T05:16:12.699431Z",
                         "first_discovery_id": null,
-                        "id": "2c3c0d91-d65a-4731-99c4-ea3a214db73f",
+                        "id": "21f777be-9a23-44c5-8427-e00f7e4210ab",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-28T12:14:27.071437Z",
+                        "last_seen_at": "2026-11-30T05:16:12.699431Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-28T12:14:27.071437Z",
-                        "valid_from": "2026-11-28T12:14:27.071437Z",
+                        "updated_at": "2026-11-30T05:16:12.699431Z",
+                        "valid_from": "2026-11-30T05:16:12.699431Z",
                         "valid_to": null
                       }
                     ],
@@ -23084,7 +23084,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Zimbra",
+                    "service_definition": "MikroTik",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24362,19 +24362,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-28T12:14:27.075181Z",
+          "created_at": "2026-11-30T05:16:12.703121Z",
           "first_discovery_id": null,
-          "id": "42ce77c7-e19d-40b1-9eea-3419c47d348e",
+          "id": "478c3fd6-2aec-4c4b-a650-256b7cd1ea74",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-28T12:14:27.075181Z",
+          "last_seen_at": "2026-11-30T05:16:12.703121Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-28T12:14:27.075181Z",
-          "valid_from": "2026-11-28T12:14:27.075181Z",
+          "updated_at": "2026-11-30T05:16:12.703121Z",
+          "valid_from": "2026-11-30T05:16:12.703121Z",
           "valid_to": null
         }
       },
@@ -25500,7 +25500,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Zimbra",
+              "service_definition": "MikroTik",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34370,7 +34370,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "Router",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -34503,19 +34503,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-28T12:14:27.073611Z",
+                  "created_at": "2026-11-30T05:16:12.701594Z",
                   "first_discovery_id": null,
-                  "id": "ec83f084-bb65-45be-8096-da77cb42ffea",
+                  "id": "4675196a-63ee-47f6-8c7d-3ed0e042612b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-28T12:14:27.073611Z",
+                  "last_seen_at": "2026-11-30T05:16:12.701594Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-28T12:14:27.073611Z",
-                  "valid_from": "2026-11-28T12:14:27.073611Z",
+                  "updated_at": "2026-11-30T05:16:12.701594Z",
+                  "valid_from": "2026-11-30T05:16:12.701594Z",
                   "valid_to": null
                 }
               ],
@@ -34528,7 +34528,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Zimbra",
+              "service_definition": "MikroTik",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39083,7 +39083,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Router",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -39216,19 +39216,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-28T12:14:27.052697Z",
+                        "created_at": "2026-11-30T05:16:12.680841Z",
                         "first_discovery_id": null,
-                        "id": "79768da0-32cc-4268-a43e-88fb6b4e3195",
+                        "id": "76f8699d-9729-4207-8448-e147757e158a",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-28T12:14:27.052697Z",
+                        "last_seen_at": "2026-11-30T05:16:12.680841Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-28T12:14:27.052697Z",
-                        "valid_from": "2026-11-28T12:14:27.052697Z",
+                        "updated_at": "2026-11-30T05:16:12.680841Z",
+                        "valid_from": "2026-11-30T05:16:12.680841Z",
                         "valid_to": null
                       }
                     ],
@@ -39241,7 +39241,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Zimbra",
+                    "service_definition": "MikroTik",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -39488,19 +39488,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-28T12:14:27.101883Z",
+                    "created_at": "2026-11-30T05:16:12.729676Z",
                     "first_discovery_id": null,
-                    "id": "1682efbf-873f-4005-a0c0-3d0083b9bbbc",
+                    "id": "d048f65f-7a4e-4c88-b6a3-ebd4a5792656",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-28T12:14:27.101883Z",
+                    "last_seen_at": "2026-11-30T05:16:12.729676Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-28T12:14:27.101883Z",
-                    "valid_from": "2026-11-28T12:14:27.101883Z",
+                    "updated_at": "2026-11-30T05:16:12.729676Z",
+                    "valid_from": "2026-11-30T05:16:12.729676Z",
                     "valid_to": null
                   }
                 ],
@@ -39513,7 +39513,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Zimbra",
+                "service_definition": "MikroTik",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -42524,19 +42524,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-28T12:14:27.074910Z",
+              "created_at": "2026-11-30T05:16:12.702855Z",
               "first_discovery_id": null,
-              "id": "fee2956a-fa32-4239-947e-406aee2afaa7",
+              "id": "86e39bdb-6682-4373-bff5-b7ce05dc9158",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-28T12:14:27.074910Z",
+              "last_seen_at": "2026-11-30T05:16:12.702855Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-28T12:14:27.074910Z",
-              "valid_from": "2026-11-28T12:14:27.074910Z",
+              "updated_at": "2026-11-30T05:16:12.702855Z",
+              "valid_from": "2026-11-30T05:16:12.702855Z",
               "valid_to": null
             }
           ],
@@ -42549,7 +42549,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Zimbra",
+          "service_definition": "MikroTik",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -45934,7 +45934,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "b90c18a0-75c5-44eb-be8a-779ff1cabe45",
+                  "id": "4386982a-059f-4147-af7b-ab4a0bec5e05",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -45944,23 +45944,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "c5f13812-bed9-471e-88a2-414c7433fed3",
+                  "id": "116426c1-456a-4e26-ac70-c9a79dcc976e",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "1fa4415e-dd72-42e6-9394-a8baf3472f95",
+                  "id": "831cfd3d-e057-44b2-9604-1d077fbe928c",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "b7910209-97f5-4f6c-85fc-dad9623798f6",
+                  "id": "c1549566-f5d8-4f2b-838a-6899eefdca4c",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "c5f13812-bed9-471e-88a2-414c7433fed3",
+                  "id": "116426c1-456a-4e26-ac70-c9a79dcc976e",
                   "rule": "ByHost"
                 }
               ]
@@ -45990,19 +45990,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "c0650c55-58da-4fca-a7f1-0839a58022ec",
+                "id": "d5b36034-c96f-4502-ba32-880308481bd3",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "762ac9cf-e45c-4b41-bd85-1606b371683d",
+                "id": "16ec66d1-3a7f-416b-832e-cd414a325650",
                 "rule": "ByVLAN"
               },
               {
-                "id": "7c776933-73b4-408f-befe-e0bc9e2e92e5",
+                "id": "255938bb-5627-46ac-8347-6a6a8fa5f55b",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "357e8665-21dc-47bd-b5cc-f00facad99cd",
+                "id": "fd24af4c-a3f8-4f65-b8c8-36145f932359",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -46023,7 +46023,7 @@
                 }
               },
               {
-                "id": "fde7e6ae-cd7f-4323-a3aa-c16617b9ccbf",
+                "id": "01ae5664-6737-4046-a577-bccfad4d51a8",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -46032,19 +46032,19 @@
                 }
               },
               {
-                "id": "8a6272e8-9139-4d45-82d8-df4e9d3865c8",
+                "id": "64f00f9e-b2dc-47ff-8d02-f9a22b09cd3e",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "c279d659-eed3-41ba-90fd-c5fdd7fa5a49",
+                "id": "a053dde7-7c20-4669-b8e7-cebd51766c4a",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "ecb09850-352b-4147-b7ba-ae05c18f70e1",
+                "id": "92eb8e93-29c0-4360-badf-b98857e617b2",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "5b2e227f-8f98-4fe6-b3ad-09d5655bb830",
+                "id": "8d185c9c-4995-496d-b1ea-1b927ff1b9b5",
                 "rule": "ByStack"
               }
             ]

@@ -2582,16 +2582,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Build self-hosted server install commands
          * @description One bash command per install method (two for an air-gapped server: a download step and an
          *     install step), with `SCANOPY_LICENSE_KEY` set to the
          *     `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
-         *     password is generated on the host when the command runs. Nothing in the query is stored.
+         *     password is generated on the host when the command runs. Nothing in the request is stored, and
+         *     the settings travel in the body so no URL carries them.
          */
-        get: operations["get_server_install_command"];
-        put?: never;
-        post?: never;
+        post: operations["build_server_install_command"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4443,19 +4444,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-28T12:14:27.006428Z",
+             *       "created_at": "2026-11-30T05:16:12.634819Z",
              *       "first_discovery_id": null,
-             *       "id": "1e396752-5409-4b49-9cd4-3d2657af4f9a",
+             *       "id": "e2910bea-4ac9-4264-933d-492a52a68dd9",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-28T12:14:27.006428Z",
+             *       "last_seen_at": "2026-11-30T05:16:12.634819Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-28T12:14:27.006428Z",
-             *       "valid_from": "2026-11-28T12:14:27.006428Z",
+             *       "updated_at": "2026-11-30T05:16:12.634819Z",
+             *       "valid_from": "2026-11-30T05:16:12.634819Z",
              *       "valid_to": null
              *     }
              */
@@ -5238,7 +5239,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "Router",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5371,19 +5372,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-28T12:14:26.968511Z",
+             *               "created_at": "2026-11-30T05:16:12.596136Z",
              *               "first_discovery_id": null,
-             *               "id": "81392a73-3971-4f43-9a9a-bf2236f89d4d",
+             *               "id": "01f02b41-7e5a-4631-94e5-f806dc13c5f8",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-28T12:14:26.968511Z",
+             *               "last_seen_at": "2026-11-30T05:16:12.596136Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-28T12:14:26.968511Z",
-             *               "valid_from": "2026-11-28T12:14:26.968511Z",
+             *               "updated_at": "2026-11-30T05:16:12.596136Z",
+             *               "valid_from": "2026-11-30T05:16:12.596136Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5396,7 +5397,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Zimbra",
+             *           "service_definition": "MikroTik",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6470,19 +6471,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-28T12:14:27.000713Z",
+             *           "created_at": "2026-11-30T05:16:12.629163Z",
              *           "first_discovery_id": null,
-             *           "id": "5932e350-1647-4dd4-a137-5b8dc2a474d2",
+             *           "id": "4c6d41b6-a4c2-451b-b58a-3c5ea5847bcf",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-28T12:14:27.000713Z",
+             *           "last_seen_at": "2026-11-30T05:16:12.629163Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-28T12:14:27.000713Z",
-             *           "valid_from": "2026-11-28T12:14:27.000713Z",
+             *           "updated_at": "2026-11-30T05:16:12.629163Z",
+             *           "valid_from": "2026-11-30T05:16:12.629163Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6495,7 +6496,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Zimbra",
+             *       "service_definition": "MikroTik",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8522,19 +8523,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-28T12:14:26.969219Z",
+         *       "created_at": "2026-11-30T05:16:12.596983Z",
          *       "first_discovery_id": null,
-         *       "id": "5ebeb708-d52f-4440-ba84-e2baacf34276",
+         *       "id": "fb79bdcd-8892-4d00-86fd-19e4c1a7da7d",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-28T12:14:26.969219Z",
+         *       "last_seen_at": "2026-11-30T05:16:12.596983Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-28T12:14:26.969219Z",
-         *       "valid_from": "2026-11-28T12:14:26.969219Z",
+         *       "updated_at": "2026-11-30T05:16:12.596983Z",
+         *       "valid_from": "2026-11-30T05:16:12.596983Z",
          *       "valid_to": null
          *     }
          */
@@ -9005,7 +9006,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Zimbra",
+         *           "service_definition": "MikroTik",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12311,7 +12312,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "Router",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -12444,19 +12445,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-28T12:14:26.967644Z",
+         *               "created_at": "2026-11-30T05:16:12.595152Z",
          *               "first_discovery_id": null,
-         *               "id": "e6d8e401-33a6-4bc7-bc90-7f38ce30b285",
+         *               "id": "311cc258-9de9-4cdf-8d6b-d1b103d5f36e",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-28T12:14:26.967644Z",
+         *               "last_seen_at": "2026-11-30T05:16:12.595152Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-28T12:14:26.967644Z",
-         *               "valid_from": "2026-11-28T12:14:26.967644Z",
+         *               "updated_at": "2026-11-30T05:16:12.595152Z",
+         *               "valid_from": "2026-11-30T05:16:12.595152Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12469,7 +12470,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Zimbra",
+         *           "service_definition": "MikroTik",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -16378,19 +16379,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-28T12:14:26.968948Z",
+         *           "created_at": "2026-11-30T05:16:12.596661Z",
          *           "first_discovery_id": null,
-         *           "id": "ef553ab6-507c-4d1a-a6b2-30fb8cc4e4f2",
+         *           "id": "1412bdde-b41d-4a3f-9b31-5fce5e13d245",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-28T12:14:26.968948Z",
+         *           "last_seen_at": "2026-11-30T05:16:12.596661Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-28T12:14:26.968948Z",
-         *           "valid_from": "2026-11-28T12:14:26.968948Z",
+         *           "updated_at": "2026-11-30T05:16:12.596661Z",
+         *           "valid_from": "2026-11-30T05:16:12.596661Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -16403,7 +16404,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Zimbra",
+         *       "service_definition": "MikroTik",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -17947,7 +17948,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "306f0899-1102-4fd3-9d77-70ce47bf6b52",
+             *           "id": "b3c0a315-b824-4344-89f8-89578c9b1856",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -17957,23 +17958,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "baed1421-55fc-4dff-a0ef-49083100d8b1",
+             *           "id": "fe5605d3-4214-4ffd-b269-07bb730835a5",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "3839efaf-a71a-408b-9c09-d50dece28a26",
+             *           "id": "b9222030-1829-48ce-bc30-9e5e6f0795b1",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "426ee82e-3c6e-4178-aaa6-2afaeea4a773",
+             *           "id": "da747f7e-be1c-4c01-bad4-bf6dcefe06d7",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "baed1421-55fc-4dff-a0ef-49083100d8b1",
+             *           "id": "fe5605d3-4214-4ffd-b269-07bb730835a5",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -17987,19 +17988,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "75dfafdd-e37b-461b-8fc6-93dd41a1c6be",
+             *         "id": "bd6d6154-cae2-41d0-ad4d-f7e0ae948435",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "10fdac2c-f425-482a-94f6-e47867dd417f",
+             *         "id": "36a615ec-40b0-44f6-bd43-ad2590264124",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "037707a6-75f8-4b96-b7c4-cac27fdc59ef",
+             *         "id": "29fd8ad6-e32e-4de8-99a3-a11868a10917",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "a097edcf-6797-4eca-87a2-1e99a373e3e1",
+             *         "id": "b745cbbb-7739-4043-8d42-62684d95310d",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18020,7 +18021,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "219d216b-9948-439e-9a23-3fb75678a1f1",
+             *         "id": "69aa5d8b-4be0-4fbe-a950-b971401d500f",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18029,19 +18030,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "112e5ede-4089-49bc-bb0f-d592e174cfef",
+             *         "id": "fc9985d7-6c0b-4d9c-b16c-dad57878defa",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "6147cda0-b102-49ca-b434-bbcf13bf225b",
+             *         "id": "8b786e0d-76c2-454b-bbf7-05ab32a0fe15",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "df24545d-bad1-4716-beaa-a90dc6825192",
+             *         "id": "fa2fc254-f0f6-4e21-bdb8-33d1a1675864",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "b3b9dafb-285a-4150-ba9c-9472c1106a92",
+             *         "id": "a872cbe5-464a-4fb0-8069-a550e4d557b9",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -25022,45 +25023,18 @@ export interface operations {
             };
         };
     };
-    get_server_install_command: {
+    build_server_install_command: {
         parameters: {
-            query?: {
-                /**
-                 * @description The address users reach the server at. Invite links, email links and Daemon Poll install
-                 *     commands are built from it.
-                 */
-                public_url?: string;
-                /** @description The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure. */
-                use_secure_session_cookies?: boolean;
-                /** @description SMTP relay host. Email is off when unset, and the other SMTP settings are then ignored. */
-                smtp_relay?: string;
-                /** @description SMTP port. The server defaults to 465. */
-                smtp_port?: number;
-                /** @description SMTP username. The command leaves a password placeholder next to it. */
-                smtp_username?: string;
-                /** @description The address emails are sent from. */
-                smtp_email?: string;
-                /** @description Only invited users can sign up. */
-                disable_registration?: boolean;
-                /** @description Shown to users who can't create an organization because the server is at its limit. */
-                server_admin_contact_email?: string;
-                /** @description Days to keep topology snapshots. Unset uses the plan's retention window. */
-                snapshot_retention_days_override?: number;
-                /** @description No release check against GitHub. */
-                disable_update_check?: boolean;
-                /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
-                disable_download_gateway?: boolean;
-                /**
-                 * @description The server has no internet access, so the command splits into a download step on a
-                 *     machine that has it and an install step on the server.
-                 */
-                air_gapped?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerInstallSettings"];
+            };
+        };
         responses: {
             /** @description Install commands */
             200: {
