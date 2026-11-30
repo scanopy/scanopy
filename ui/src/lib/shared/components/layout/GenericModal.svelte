@@ -250,8 +250,8 @@
 	let wasOpen = $state(false);
 
 	// Stacking order: a dialog opened over this one takes Escape and the arrow keys, not both.
-	// A modal opened over another leaves the darkening to the one beneath, so stacking doesn't
-	// shroud the page twice.
+	// A modal opened over another dims the one beneath with a lighter shroud, so the page under
+	// both isn't darkened at full strength twice.
 	const stackToken = Symbol();
 	let stacked = $derived(isStackedModal($openModalStack, stackToken));
 	$effect(() => {
@@ -535,13 +535,15 @@
 {#if isOpen || keepMounted}
 	<!-- Modal backdrop -->
 	<div
-		class="{showBackdrop && !stacked ? 'modal-page modal-background' : 'modal-page'} {stacked
-			? 'p-4'
-			: ''} {anchor === 'container' ? 'modal-page-anchored' : ''} {compactPadding
-			? 'px-2! py-1! sm:px-4! sm:py-4!'
-			: ''} {listOrder ? 'sm:px-16!' : ''} {showBackButton ? 'max-sm:pt-16!' : ''} {isOpen
-			? ''
-			: 'invisible'}"
+		class="modal-page {showBackdrop
+			? stacked
+				? 'modal-background-stacked'
+				: 'modal-background'
+			: ''} {stacked ? 'p-4' : ''} {anchor === 'container'
+			? 'modal-page-anchored'
+			: ''} {compactPadding ? 'px-2! py-1! sm:px-4! sm:py-4!' : ''} {listOrder
+			? 'sm:px-16!'
+			: ''} {showBackButton ? 'max-sm:pt-16!' : ''} {isOpen ? '' : 'invisible'}"
 		inert={!isOpen}
 		aria-hidden={!isOpen}
 		onclick={handleBackdropClick}

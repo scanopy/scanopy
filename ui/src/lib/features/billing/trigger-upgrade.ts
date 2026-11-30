@@ -36,7 +36,8 @@ export type PaywallSurface =
 	| 'shares_modal'
 	| 'topology_tab'
 	| 'credential_form'
-	| 'app_banner';
+	| 'app_banner'
+	| 'server_setup';
 
 export type PaywallGateType = 'limit_hit' | 'plan_required';
 
@@ -94,7 +95,14 @@ export function triggerUpgrade(options: TriggerUpgradeOptions): void {
 		return;
 	}
 
-	const entityData = options.hosting ? { hosting: options.hosting } : undefined;
+	// The picker marks the cheapest plan that includes the gated feature.
+	const entityData =
+		options.hosting || options.feature
+			? {
+					...(options.hosting ? { hosting: options.hosting } : {}),
+					...(options.feature ? { requiredFeature: options.feature } : {})
+				}
+			: undefined;
 
 	// Over a form, the plan picker stacks on it and the form keeps what was entered.
 	if (billingOpensOverModal()) {

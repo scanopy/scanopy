@@ -16,7 +16,8 @@
 		title,
 		description,
 		without,
-		docs
+		docs,
+		lockedReason
 	}: {
 		field: AnyFieldApi;
 		id: string;
@@ -25,20 +26,26 @@
 		description: string;
 		without: string;
 		docs?: { href: string; linkText: string };
+		/** Why the feature is always on here. Checks and locks the card, in place of the without-it line. */
+		lockedReason?: string;
 	} = $props();
 
-	let checked = $derived(field.state.value === true);
+	let checked = $derived(lockedReason != null || field.state.value === true);
 	// DocsHint's sentence, set inline so the docs link continues the paragraph.
 	const docsParts = discovery_learnMoreDocs().split('%link%');
 </script>
 
 <div class="card-static card p-0 {checked ? 'card-selected' : ''}">
-	<label class="flex cursor-pointer items-start gap-3 p-4" for={id}>
+	<label
+		class="flex items-start gap-3 p-4 {lockedReason ? 'cursor-default' : 'cursor-pointer'}"
+		for={id}
+	>
 		<input
 			type="checkbox"
 			{id}
 			class="checkbox-card mt-1 h-4 w-4 shrink-0"
 			{checked}
+			disabled={lockedReason != null}
 			onchange={(e) => field.handleChange(e.currentTarget.checked)}
 		/>
 		<div
@@ -52,7 +59,7 @@
 			<div class="text-sm font-medium text-primary">{title}</div>
 			<p class="mt-1 text-sm text-secondary">
 				{description}
-				{without}
+				{lockedReason ?? without}
 				{#if docs}
 					{docsParts[0]}<a
 						href={docs.href}

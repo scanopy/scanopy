@@ -12,7 +12,14 @@
 	 * (`ChecklistItem`s), and the support options at the end. The intro and footer read the same
 	 * for anything installed, so they keep the daemon checklist's text.
 	 */
-	let { children }: { children: Snippet } = $props();
+	let {
+		children,
+		guide
+	}: {
+		children: Snippet;
+		/** The docs the support options link first, when not the daemon setup guide. */
+		guide?: { url: string; description: string };
+	} = $props();
 </script>
 
 <div class="card-static card divide-y divide-gray-200 dark:divide-gray-700">
@@ -24,7 +31,7 @@
 		<h3 class="text-sm font-semibold text-primary">{daemons_troubleshoot_stillStuck()}</h3>
 		<p class="mt-0.5 text-xs text-tertiary">{daemons_troubleshoot_stillStuckDesc()}</p>
 		<div class="mt-3">
-			<SupportOptions isTroubleshooting={true} />
+			<SupportOptions isTroubleshooting={true} {guide} />
 		</div>
 	</div>
 </div>

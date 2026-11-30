@@ -53,4 +53,27 @@ describe('billing modals opened from inside another modal', () => {
 		expect(get(billingOverModal)).toBeNull();
 		expect(beforeModal).toHaveBeenCalled();
 	});
+
+	it('stacks over the server setup, which stays open to finish on the new plan', () => {
+		openModal('server-setup');
+
+		triggerUpgrade({
+			source: 'server_setup_air_gapped',
+			surface: 'server_setup',
+			feature: 'air_gapped_deployment',
+			hosting: 'self_hosted'
+		});
+
+		expect(get(modalState).name).toBe('server-setup');
+		expect(get(billingOverModal)).toEqual({
+			modal: 'billing-plan',
+			entityData: { hosting: 'self_hosted', requiredFeature: 'air_gapped_deployment' }
+		});
+	});
+
+	it('names the gated feature to the plan picker', () => {
+		triggerUpgrade({ source: 'test', surface: 'export_modal', feature: 'air_gapped_deployment' });
+
+		expect(get(modalState).entityData).toEqual({ requiredFeature: 'air_gapped_deployment' });
+	});
 });

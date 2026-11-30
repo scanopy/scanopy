@@ -26,6 +26,8 @@
 		confirmText?: string;
 		/** Label for the type-to-confirm input. */
 		confirmPlaceholder?: string;
+		/** The confirmed action is running: Confirm spins, and nothing closes the dialog until it ends. */
+		busy?: boolean;
 		onConfirm: () => void;
 		onCancel: () => void;
 		/** Called when modal is dismissed via X or backdrop click. Required - should close the modal without side effects. */
@@ -42,6 +44,7 @@
 		variant = 'warning',
 		confirmText,
 		confirmPlaceholder,
+		busy = false,
 		onConfirm,
 		onCancel,
 		onClose
@@ -72,18 +75,27 @@
 	});
 
 	let actions = $derived<ModalAction[]>([
-		{ role: 'cancel', label: resolvedCancelLabel, onClick: onCancel },
+		{ role: 'cancel', label: resolvedCancelLabel, onClick: onCancel, disabled: busy },
 		{
 			role: 'primary',
 			label: resolvedConfirmLabel,
 			tone: variant === 'danger' ? 'danger' : undefined,
 			onClick: onConfirm,
-			disabled: confirmText != null && typed !== confirmText
+			busy,
+			disabled: busy || (confirmText != null && typed !== confirmText)
 		}
 	]);
 </script>
 
-<GenericModal {isOpen} title={resolvedTitle} {onClose} size="sm" {actions}>
+<GenericModal
+	{isOpen}
+	title={resolvedTitle}
+	onClose={() => {
+		if (!busy) onClose();
+	}}
+	size="sm"
+	{actions}
+>
 	<div class="space-y-4 p-6">
 		{#if variant === 'danger'}
 			<InlineDanger title={resolvedMessage} body={detailsBody} />

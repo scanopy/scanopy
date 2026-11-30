@@ -6,31 +6,25 @@
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
-		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
-		useEndTrialMutation,
-		useInvoiceBillingStatusQuery,
 		useRotateLicenseKeyMutation
 	} from '#lib/features/billing/queries.ts';
-	import { priceToCharge } from '#lib/features/billing/pricing.ts';
+	import { useKeyTypeAccess, useKeyTypeSwitch } from './license-key-type.svelte.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
-	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { canPay, getTrialDaysLeft, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
-	import { pushError, pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
+	import { getTrialDaysLeft, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
+	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
-	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import type { components } from '#lib/api/schema';
 	import {
 		apiKeys_rotateKey,
 		billing_addPaymentMethod,
-		billing_requestAccepted,
 		common_airGapped,
 		common_continue,
 		common_license,
@@ -42,7 +36,6 @@
 		settings_billing_license_airGappedNeedsCard,
 		settings_billing_license_airGappedOpenInvoice,
 		settings_billing_license_airGappedPastDue,
-		settings_billing_license_keyTypeChanged,
 		settings_billing_license_keyTypeLabel,
 		settings_billing_license_lastCheckIn,
 		settings_billing_license_offlineKeyUpsell,
@@ -50,7 +43,6 @@
 		settings_billing_license_trialEnds,
 		settings_billing_license_validThrough,
 		settings_billing_license_viewSelfHostedPlans,
-		settings_billing_license_paymentDeclined,
 		settings_billing_license_rotateConfirm,
 		settings_billing_license_rotateTitle,
 		settings_billing_license_rotated,
@@ -80,9 +72,7 @@
 	const configQuery = useConfigQuery();
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 
-	const createKeyMutation = useCreateLicenseKeyMutation();
 	const rotateMutation = useRotateLicenseKeyMutation();
-	const endTrialMutation = useEndTrialMutation();
 
 	// Wait for the real org to carry the plan: minting before the checkout webhook
 	// lands returns 403 NotLicensed. The tab opens on a provisional signal from the
@@ -101,81 +91,36 @@
 	let hasCheckedIn = $derived(org?.license_checkin_at != null);
 
 	let planType = $derived(org?.plan?.type ?? null);
-	let airGappedIncluded = $derived(
-		billingPlans.getMetadata(planType).features?.air_gapped_deployment === true
+	const access = useKeyTypeAccess(
+		() => org,
+		() => keyType,
+		() => preview
 	);
-	// Either way to pay: an air-gapped key needs a paid subscription, and a
-	// buyer paying against a purchase order gets there without a card.
-	let hasCard = $derived(canPay(org));
-	let isTrialing = $derived(org?.plan_status === 'trialing');
-	let isPastDue = $derived(org?.plan_status === 'past_due');
+	const keySwitch = useKeyTypeSwitch();
+	let isTrialing = $derived(access.isTrialing);
+	let openInvoiceUrl = $derived(access.openInvoiceUrl);
+	let airGappedBlocker = $derived(access.blocker);
+	let airGappedCurrentUntil = $derived(access.currentUntil);
 	// A lapsed org is told its plan ended and its key has stopped by
 	// PlanLapsedBanner, which renders in this modal's frame. No date is quoted on
 	// the card: after a write-off it is in the past, and after an ordinary lapse
 	// it is a deadline the org can no longer act on.
 	let isLapsed = $derived(!preview && org != null && isPlanLapsed(org));
-	// The server also refuses an air-gapped mint until the subscription is out of
-	// trial, but choosing the option during a trial is what ends the trial. A card
-	// on file is the one thing the user has to do first.
-	//
-	// A declined card stays attached, so `hasCard` on its own keeps the option
-	// live for an org whose payment just failed. The server would then refuse the
-	// mint after the switch had already retired their online key.
-	//
-	// An open invoice is the same story ahead of time: the server caps an
-	// air-gapped key at what has been paid for, so while one is outstanding
-	// there is nothing left to mint.
-	const invoiceBillingQuery = useInvoiceBillingStatusQuery(
-		() => isCloudDeployment && org != null && hasLicensedPlan(org)
-	);
-	let hasOpenInvoice = $derived(invoiceBillingQuery.data?.open_invoice != null);
-	let openInvoiceUrl = $derived(invoiceBillingQuery.data?.open_invoice?.hosted_invoice_url ?? null);
-	let airGappedAvailable = $derived(airGappedIncluded && hasCard && !isPastDue && !hasOpenInvoice);
-	// The date an air-gapped key stays current until, which is also the date both
-	// locks lift: the plan change and the switch back to an online key. Read from
-	// the org rather than recomputed, so this line cannot disagree with the
-	// server's refusal.
-	let airGappedCurrentUntil = $derived(org?.air_gapped_key_current_until ?? null);
 	let missingCard = $derived(isMissingPaymentMethod(org, isCloudDeployment));
-	let chargeAmount = $derived(priceToCharge(org));
-
-	// An air-gapped key carries its expiry, so an org running one stays on it until
-	// the period it has paid for is over. The server enforces the refusal; the
-	// disabled option says so before the click.
-	let switchBackDate = $derived(
-		keyType === 'Offline' &&
-			org?.license_paid_through != null &&
-			Date.now() < Date.parse(org.license_paid_through)
-			? formatLongDate(org.license_paid_through)
-			: null
-	);
-
-	// Why Air-gapped can't be picked, in the order the server would refuse it.
-	// Shown in a popover on the option itself, with the action that unlocks it.
-	// Nothing when the org already holds an air-gapped key: the line under the
-	// selector says what that key locks instead.
-	let airGappedBlocker = $derived.by((): 'plan' | 'payment' | 'pastDue' | 'openInvoice' | null => {
-		if (preview || airGappedCurrentUntil) return null;
-		if (!airGappedIncluded) return 'plan';
-		if (!hasCard) return 'payment';
-		if (isPastDue) return 'pastDue';
-		if (hasOpenInvoice) return 'openInvoice';
-		return null;
-	});
 
 	let keyTypeOptions = $derived([
 		{
 			value: 'Online',
 			label: common_online(),
-			disabled: switchBackDate != null,
-			tooltip: switchBackDate
-				? settings_billing_license_onlineLockedUntil({ date: switchBackDate })
+			disabled: access.switchBackDate != null,
+			tooltip: access.switchBackDate
+				? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
 				: undefined
 		},
 		{
 			value: 'Offline',
 			label: common_airGapped(),
-			disabled: !airGappedAvailable,
+			disabled: !access.available,
 			popover: airGappedBlocker ? airGappedPopover : undefined
 		}
 	]);
@@ -194,12 +139,11 @@
 
 	let showRotateConfirm = $state(false);
 	let pendingType = $state<LicenseKeyType | null>(null);
-	let switching = $state(false);
 
 	let switchConfirmMessage = $derived.by(() => {
 		if (pendingType === 'Online') return settings_billing_license_switchOnlineConfirm();
-		if (isTrialing && chargeAmount != null) {
-			return settings_billing_license_switchConfirm({ amount: chargeAmount });
+		if (isTrialing && access.chargeAmount != null) {
+			return settings_billing_license_switchConfirm({ amount: access.chargeAmount });
 		}
 		return settings_billing_license_switchAirGappedConfirm();
 	});
@@ -217,66 +161,17 @@
 
 	function handleTypeChange(value: string) {
 		const next = value as LicenseKeyType;
-		if (switching || next === keyType) return;
+		if (keySwitch.switching || next === keyType) return;
 		pendingType = next;
 	}
 
-	/** The invoice for the first cycle has been paid, past whatever the trial covered. */
-	function paidPastTrial(o: Organization): boolean {
-		if (!o.license_paid_through) return false;
-		if (!o.trial_end_date) return true;
-		return new Date(o.license_paid_through).getTime() > new Date(o.trial_end_date).getTime();
-	}
-
+	// The dialog stays open, its Continue spinning, until the key lands or the switch fails:
+	// going air-gapped on a trial charges the card and waits for the payment first.
 	async function handleConfirmSwitch() {
 		const target = pendingType;
-		pendingType = null;
 		if (!target) return;
-		switching = true;
-		try {
-			if (target === 'Offline' && isTrialing) {
-				// The server refuses an air-gapped key until the subscription is paid, so
-				// charge first and let the webhooks land before asking for the key.
-				await endTrialMutation.mutateAsync();
-				// Both outcomes end the wait. A decline advances neither paid-through
-				// nor the status to active, so waiting only on success burns every
-				// attempt and then reports the opposite of what happened.
-				//
-				// The flag rides on an object because a plain boolean would be
-				// narrowed to its initial value: the assignment happens inside the
-				// predicate, where TypeScript cannot see it.
-				const outcome = { declined: false };
-				const settled = await waitForOrgUpdate(
-					(o) => {
-						if (o.plan_status === 'past_due') {
-							outcome.declined = true;
-							return true;
-						}
-						return o.plan_status === 'active' && paidPastTrial(o);
-					},
-					{ intervalMs: 500 }
-				);
-				// Neither outcome landed inside the window. The charge may still go
-				// through, so this cannot claim it either way.
-				if (!settled) {
-					pushWarning(billing_requestAccepted());
-					return;
-				}
-				// Leave the key type alone. The switch retires the key they are
-				// running, and nothing has been paid for the one they asked for.
-				if (outcome.declined) {
-					pushError(settings_billing_license_paymentDeclined());
-					return;
-				}
-			}
-			await createKeyMutation.mutateAsync(target);
-			pushSuccess(settings_billing_license_keyTypeChanged());
-			trackEvent('license_key_type_changed', { key_type: target });
-		} catch {
-			// The API client toasts the failure.
-		} finally {
-			switching = false;
-		}
+		await keySwitch.switchKeyType(target, { isTrialing, source: 'license_tab' });
+		pendingType = null;
 	}
 
 	function handleAddPaymentMethod() {
@@ -296,6 +191,8 @@
 	function openPlanPicker() {
 		triggerUpgrade({
 			source: 'settings_license',
+			feature: 'air_gapped_deployment',
+			hosting: 'self_hosted',
 			surface: 'billing_tab',
 			reopenSettings: true,
 			beforeModal: () => onClose()
@@ -409,7 +306,7 @@
 										selected={keyType}
 										onchange={handleTypeChange}
 										size="md"
-										disabled={preview || switching || createKeyMutation.isPending}
+										disabled={preview || keySwitch.switching}
 									/>
 								</div>
 							</div>
@@ -483,6 +380,7 @@
 	message={switchConfirmMessage}
 	confirmLabel={common_continue()}
 	variant="info"
+	busy={keySwitch.switching}
 	onConfirm={handleConfirmSwitch}
 	onCancel={() => (pendingType = null)}
 	onClose={() => (pendingType = null)}
