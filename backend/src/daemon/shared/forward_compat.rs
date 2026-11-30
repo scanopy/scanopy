@@ -210,6 +210,8 @@ impl DaemonResponse for HostResponse {
         let instance = examples::host_response();
         // Compile guard.
         let HostResponse {
+            // Derived for display; older daemons ignore this field.
+            mac_vendors: _,
             id: _,
             created_at: _,
             updated_at: _,

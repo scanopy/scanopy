@@ -16656,19 +16656,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-19T19:29:36.660245Z",
+              "created_at": "2026-12-20T17:02:33.038178Z",
               "first_discovery_id": null,
-              "id": "379efe1c-356e-4495-84a3-c100cbece4ac",
+              "id": "8238bb2d-cc4a-4565-b4d7-eb6e705d36ec",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-19T19:29:36.660245Z",
+              "last_seen_at": "2026-12-20T17:02:33.038178Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-19T19:29:36.660245Z",
-              "valid_from": "2026-12-19T19:29:36.660245Z",
+              "updated_at": "2026-12-20T17:02:33.038178Z",
+              "valid_from": "2026-12-20T17:02:33.038178Z",
               "valid_to": null
             }
           },
@@ -18160,6 +18160,14 @@
                 "format": "date-time",
                 "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
               },
+              "mac_vendors": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MacVendor",
+                  "readOnly": true
+                },
+                "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+              },
               "management_url": {
                 "type": [
                   "string",
@@ -18527,6 +18535,12 @@
               ],
               "last_discovery_id": null,
               "last_seen_at": "2026-01-15T10:30:00Z",
+              "mac_vendors": [
+                {
+                  "mac_address": "DE:AD:BE:EF:CA:FE",
+                  "vendor": null
+                }
+              ],
               "management_url_source": "Unspecified",
               "manufacturer_source": "Unspecified",
               "model_source": "Unspecified",
@@ -18586,19 +18600,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-19T19:29:36.623533Z",
+                      "created_at": "2026-12-20T17:02:32.901230Z",
                       "first_discovery_id": null,
-                      "id": "fee4842e-5f2a-4c33-9269-f32c44b73c38",
+                      "id": "828a2c57-095a-4e8f-9c7b-54e4946f12aa",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-19T19:29:36.623533Z",
+                      "last_seen_at": "2026-12-20T17:02:32.901230Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-19T19:29:36.623533Z",
-                      "valid_from": "2026-12-19T19:29:36.623533Z",
+                      "updated_at": "2026-12-20T17:02:32.901230Z",
+                      "valid_from": "2026-12-20T17:02:32.901230Z",
                       "valid_to": null
                     }
                   ],
@@ -18611,7 +18625,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "VMware Site Recovery Manager",
+                  "service_definition": "Elastic APM",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19071,6 +19085,13 @@
                 },
                 "description": "Every distinct LLDP/CDP record heard on this interface, resolved or not."
               },
+              "far_end_neighbours": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/InterfaceNeighborRow"
+                },
+                "description": "Links the topology draws on this interface that only the far device reports: another\ndevice's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names\nthe far end from this interface. A person edits them on the device that stores them."
+              },
               "manual_neighbour_warnings": {
                 "type": "array",
                 "items": {
@@ -19083,7 +19104,7 @@
                 "items": {
                   "$ref": "#/components/schemas/NeighbourProtocol"
                 },
-                "description": "How each adjacency is known, by row: the protocol the topology labels its link with."
+                "description": "How each adjacency is known, by row: the protocol the topology labels its link with.\nCovers `far_end_neighbours` too."
               },
               "neighbours": {
                 "type": "array",
@@ -20597,19 +20618,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-19T19:29:36.653215Z",
+                  "created_at": "2026-12-20T17:02:33.012061Z",
                   "first_discovery_id": null,
-                  "id": "e2caba90-472f-4b8d-b367-853bfb8820a7",
+                  "id": "25862fbb-c7d0-4e62-9d4d-c73c91fe5d9a",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-19T19:29:36.653215Z",
+                  "last_seen_at": "2026-12-20T17:02:33.012061Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-19T19:29:36.653215Z",
-                  "valid_from": "2026-12-19T19:29:36.653215Z",
+                  "updated_at": "2026-12-20T17:02:33.012061Z",
+                  "valid_from": "2026-12-20T17:02:33.012061Z",
                   "valid_to": null
                 }
               ],
@@ -20622,7 +20643,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "VMware Site Recovery Manager",
+              "service_definition": "Elastic APM",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23758,6 +23779,14 @@
                   "format": "date-time",
                   "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
                 },
+                "mac_vendors": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MacVendor",
+                    "readOnly": true
+                  },
+                  "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+                },
                 "management_url": {
                   "type": [
                     "string",
@@ -24125,6 +24154,12 @@
                 ],
                 "last_discovery_id": null,
                 "last_seen_at": "2026-01-15T10:30:00Z",
+                "mac_vendors": [
+                  {
+                    "mac_address": "DE:AD:BE:EF:CA:FE",
+                    "vendor": null
+                  }
+                ],
                 "management_url_source": "Unspecified",
                 "manufacturer_source": "Unspecified",
                 "model_source": "Unspecified",
@@ -24184,19 +24219,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-19T19:29:36.620324Z",
+                        "created_at": "2026-12-20T17:02:32.887564Z",
                         "first_discovery_id": null,
-                        "id": "254e5fe0-3ce0-4009-b90d-d5ca4b3248f1",
+                        "id": "5b96fc23-77cd-4d26-829f-a021bf3c389f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-19T19:29:36.620324Z",
+                        "last_seen_at": "2026-12-20T17:02:32.887564Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-19T19:29:36.620324Z",
-                        "valid_from": "2026-12-19T19:29:36.620324Z",
+                        "updated_at": "2026-12-20T17:02:32.887564Z",
+                        "valid_from": "2026-12-20T17:02:32.887564Z",
                         "valid_to": null
                       }
                     ],
@@ -24209,7 +24244,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "VMware Site Recovery Manager",
+                    "service_definition": "Elastic APM",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -25511,19 +25546,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-19T19:29:36.624290Z",
+          "created_at": "2026-12-20T17:02:32.904308Z",
           "first_discovery_id": null,
-          "id": "f3cccbc5-2ba2-461f-9385-d329c8b2c93f",
+          "id": "9294854a-d15c-487b-8352-fcbe5058446e",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-19T19:29:36.624290Z",
+          "last_seen_at": "2026-12-20T17:02:32.904308Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-19T19:29:36.624290Z",
-          "valid_from": "2026-12-19T19:29:36.624290Z",
+          "updated_at": "2026-12-20T17:02:32.904308Z",
+          "valid_from": "2026-12-20T17:02:32.904308Z",
           "valid_to": null
         }
       },
@@ -26710,7 +26745,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "VMware Site Recovery Manager",
+              "service_definition": "Elastic APM",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -33553,7 +33588,7 @@
           },
           "searchable": {
             "type": "boolean",
-            "description": "Matched by free-text search (global search, list search and the topology search): a value\nthat names or identifies the entity. Searched where it is stored, a column, a JSON path, or\none hop to related rows matched on their own searchable columns (`storage::filter::search`)."
+            "description": "`search` worked out for this field, for the UI. Set only by [`EntityField::resolve_search`],\nwhich `EntityDiscriminants::fields` runs on every field it hands out."
           },
           "source_field": {
             "type": [
@@ -35635,6 +35670,14 @@
             "format": "date-time",
             "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
           },
+          "mac_vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MacVendor",
+              "readOnly": true
+            },
+            "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+          },
           "management_url": {
             "type": [
               "string",
@@ -36002,6 +36045,12 @@
           ],
           "last_discovery_id": null,
           "last_seen_at": "2026-01-15T10:30:00Z",
+          "mac_vendors": [
+            {
+              "mac_address": "DE:AD:BE:EF:CA:FE",
+              "vendor": null
+            }
+          ],
           "management_url_source": "Unspecified",
           "manufacturer_source": "Unspecified",
           "model_source": "Unspecified",
@@ -36061,19 +36110,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-19T19:29:36.622644Z",
+                  "created_at": "2026-12-20T17:02:32.897650Z",
                   "first_discovery_id": null,
-                  "id": "6d6d3c00-851e-49fa-aa7c-8feb552b0402",
+                  "id": "c0840107-5ef0-4a08-8985-94a2f17e1fa5",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-19T19:29:36.622644Z",
+                  "last_seen_at": "2026-12-20T17:02:32.897650Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-19T19:29:36.622644Z",
-                  "valid_from": "2026-12-19T19:29:36.622644Z",
+                  "updated_at": "2026-12-20T17:02:32.897650Z",
+                  "valid_from": "2026-12-20T17:02:32.897650Z",
                   "valid_to": null
                 }
               ],
@@ -36086,7 +36135,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "VMware Site Recovery Manager",
+              "service_definition": "Elastic APM",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -38388,6 +38437,13 @@
             },
             "description": "Every distinct LLDP/CDP record heard on this interface, resolved or not."
           },
+          "far_end_neighbours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterfaceNeighborRow"
+            },
+            "description": "Links the topology draws on this interface that only the far device reports: another\ndevice's row naming it, or a forwarding table placing it (`fdb::far_end_rows`). Each names\nthe far end from this interface. A person edits them on the device that stores them."
+          },
           "manual_neighbour_warnings": {
             "type": "array",
             "items": {
@@ -38400,7 +38456,7 @@
             "items": {
               "$ref": "#/components/schemas/NeighbourProtocol"
             },
-            "description": "How each adjacency is known, by row: the protocol the topology labels its link with."
+            "description": "How each adjacency is known, by row: the protocol the topology labels its link with.\nCovers `far_end_neighbours` too."
           },
           "neighbours": {
             "type": "array",
@@ -41503,6 +41559,24 @@
           }
         }
       },
+      "MacVendor": {
+        "type": "object",
+        "description": "The IEEE assignment holder associated with one MAC address.",
+        "required": [
+          "mac_address"
+        ],
+        "properties": {
+          "mac_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "MalformedNeighbourConsequence": {
         "type": "string",
         "description": "What discarding a device's malformed neighbour records cost it.\n\nA slot value rather than two codes per reason: losing every link and losing some of them is a\ndifference in severity, not in failure mode, and the metric asks about mode. Splitting it into\ncodes would double the enum to say something the operator reads in one clause.",
@@ -43273,6 +43347,14 @@
                   "format": "date-time",
                   "description": "Last time discovery observed this host. User-facing (drives the \"Last\nseen\" column and the stale badge), which is why it is carried here while\nthe version-history columns are not."
                 },
+                "mac_vendors": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MacVendor",
+                    "readOnly": true
+                  },
+                  "description": "IEEE registrants for the MAC addresses included in this response. A missing vendor means\nthe address is local, special, or has no known assignment; it is not a device manufacturer."
+                },
                 "management_url": {
                   "type": [
                     "string",
@@ -43640,6 +43722,12 @@
                 ],
                 "last_discovery_id": null,
                 "last_seen_at": "2026-01-15T10:30:00Z",
+                "mac_vendors": [
+                  {
+                    "mac_address": "DE:AD:BE:EF:CA:FE",
+                    "vendor": null
+                  }
+                ],
                 "management_url_source": "Unspecified",
                 "manufacturer_source": "Unspecified",
                 "model_source": "Unspecified",
@@ -43699,19 +43787,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-19T19:29:36.600624Z",
+                        "created_at": "2026-12-20T17:02:32.804070Z",
                         "first_discovery_id": null,
-                        "id": "134a39f6-4f17-4f2c-bcee-ec4a4dc31fdc",
+                        "id": "933935ed-71e9-44ce-b7cd-b711c55791b2",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-19T19:29:36.600624Z",
+                        "last_seen_at": "2026-12-20T17:02:32.804070Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-19T19:29:36.600624Z",
-                        "valid_from": "2026-12-19T19:29:36.600624Z",
+                        "updated_at": "2026-12-20T17:02:32.804070Z",
+                        "valid_from": "2026-12-20T17:02:32.804070Z",
                         "valid_to": null
                       }
                     ],
@@ -43724,7 +43812,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "VMware Site Recovery Manager",
+                    "service_definition": "Elastic APM",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -44061,19 +44149,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-19T19:29:36.652283Z",
+                    "created_at": "2026-12-20T17:02:33.008177Z",
                     "first_discovery_id": null,
-                    "id": "1c929cb1-3067-4764-abe1-be643846298f",
+                    "id": "cbf7f009-374f-4cf3-b7d0-33e29705fb3f",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-19T19:29:36.652283Z",
+                    "last_seen_at": "2026-12-20T17:02:33.008177Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-19T19:29:36.652283Z",
-                    "valid_from": "2026-12-19T19:29:36.652283Z",
+                    "updated_at": "2026-12-20T17:02:33.008177Z",
+                    "valid_from": "2026-12-20T17:02:33.008177Z",
                     "valid_to": null
                   }
                 ],
@@ -44086,7 +44174,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "VMware Site Recovery Manager",
+                "service_definition": "Elastic APM",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -47439,19 +47527,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-19T19:29:36.623980Z",
+              "created_at": "2026-12-20T17:02:32.903175Z",
               "first_discovery_id": null,
-              "id": "3ff4be01-59d7-443b-9ba7-64b1771d77a3",
+              "id": "5c03c96e-be57-42c2-b6b8-7fb4b5f0f1ba",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-19T19:29:36.623980Z",
+              "last_seen_at": "2026-12-20T17:02:32.903175Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-19T19:29:36.623980Z",
-              "valid_from": "2026-12-19T19:29:36.623980Z",
+              "updated_at": "2026-12-20T17:02:32.903175Z",
+              "valid_from": "2026-12-20T17:02:32.903175Z",
               "valid_to": null
             }
           ],
@@ -47464,7 +47552,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "VMware Site Recovery Manager",
+          "service_definition": "Elastic APM",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -50646,7 +50734,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "0774fd73-6ecc-4afe-a2a0-3db4c2b20447",
+                  "id": "23a11036-e108-4544-ab6d-cd7e18bf5af3",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -50656,23 +50744,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "a5335ed2-d0e1-4eb8-b80d-4cf982ee1d83",
+                  "id": "187079ac-d7d8-4e2c-9c68-f86ce1492251",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "5442b858-4c66-4263-abce-1857fc14c6cc",
+                  "id": "e6b040d5-2777-4e97-b53e-1ecaabafdf52",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "186aab49-6afc-46e1-b0fc-445b485ec594",
+                  "id": "3fa8d898-cda2-404c-b68b-ccaef8bb4d23",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "a5335ed2-d0e1-4eb8-b80d-4cf982ee1d83",
+                  "id": "187079ac-d7d8-4e2c-9c68-f86ce1492251",
                   "rule": "ByHost"
                 }
               ]
@@ -50702,19 +50790,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "cb1595a5-a703-4d11-82f8-f4b2acd0944b",
+                "id": "d3100525-011a-4748-b10f-068286536da3",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "cb640edf-dadf-4fad-941f-a568eec5991b",
+                "id": "37ff0bcd-6595-4cee-918b-eaaa955ad56a",
                 "rule": "ByVLAN"
               },
               {
-                "id": "e72d49d6-5d8e-49f4-8822-9edc7b3c5193",
+                "id": "d3ad6e9c-996e-40f1-a645-dfaf97c78120",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "a0b0f03a-efe2-4fbb-9593-bdd3c824d1ba",
+                "id": "1f8b865d-3824-48db-9e76-70b94fbcc577",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -50735,7 +50823,7 @@
                 }
               },
               {
-                "id": "7127b2d3-33d2-4a0f-b44a-ed9d6246cfbe",
+                "id": "90e21c5f-1b2b-4eca-aa4d-e5819a362e3b",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -50744,19 +50832,19 @@
                 }
               },
               {
-                "id": "f17a170a-fd5e-4d2e-b475-ec4ffab67c6f",
+                "id": "365cbf41-a270-4210-88ee-2a50d1e3b6ba",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "e32fbe5a-30f1-43a8-894e-30b453cd02f7",
+                "id": "6992ec92-3cbe-4c83-9724-60ff44706ad9",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "32c0af0d-8219-4d14-9d38-75e86e45eef1",
+                "id": "47e713be-891f-4487-9556-64cd124ad42e",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "926e11ae-529c-4db5-b13e-58ee69246788",
+                "id": "65222bd6-e88a-4e36-883c-8f32d580f12d",
                 "rule": "ByStack"
               }
             ]

@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-20T16:15:52.176080Z",
+             *       "created_at": "2026-12-20T17:02:32.508804Z",
              *       "first_discovery_id": null,
-             *       "id": "0c87dcfa-a780-480c-971e-aefef104ad8b",
+             *       "id": "cdfd2150-bdc6-454f-a5d5-f05909e2f117",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-20T16:15:52.176080Z",
+             *       "last_seen_at": "2026-12-20T17:02:32.508804Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-20T16:15:52.176080Z",
-             *       "valid_from": "2026-12-20T16:15:52.176080Z",
+             *       "updated_at": "2026-12-20T17:02:32.508804Z",
+             *       "valid_from": "2026-12-20T17:02:32.508804Z",
              *       "valid_to": null
              *     }
              */
@@ -5604,6 +5604,12 @@ export interface components {
              *       ],
              *       "last_discovery_id": null,
              *       "last_seen_at": "2026-01-15T10:30:00Z",
+             *       "mac_vendors": [
+             *         {
+             *           "mac_address": "DE:AD:BE:EF:CA:FE",
+             *           "vendor": null
+             *         }
+             *       ],
              *       "management_url_source": "Unspecified",
              *       "manufacturer_source": "Unspecified",
              *       "model_source": "Unspecified",
@@ -5663,19 +5669,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-20T16:15:52.129462Z",
+             *               "created_at": "2026-12-20T17:02:32.325371Z",
              *               "first_discovery_id": null,
-             *               "id": "675ff76f-99c3-4ddf-8240-193cb653be28",
+             *               "id": "29ee7364-0b85-45b2-856c-7d24abd22648",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-20T16:15:52.129462Z",
+             *               "last_seen_at": "2026-12-20T17:02:32.325371Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-20T16:15:52.129462Z",
-             *               "valid_from": "2026-12-20T16:15:52.129462Z",
+             *               "updated_at": "2026-12-20T17:02:32.325371Z",
+             *               "valid_from": "2026-12-20T17:02:32.325371Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5694,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Ghost",
+             *           "service_definition": "Elastic APM",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -5820,6 +5826,11 @@ export interface components {
                  *     the version-history columns are not.
                  */
                 last_seen_at: string;
+                /**
+                 * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+                 *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+                 */
+                mac_vendors?: components["schemas"]["MacVendor"][];
                 /** @description Link to the host's own management interface. */
                 management_url?: string | null;
                 /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -6989,19 +7000,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-20T16:15:52.167410Z",
+             *           "created_at": "2026-12-20T17:02:32.475958Z",
              *           "first_discovery_id": null,
-             *           "id": "72b898f2-89de-41e1-a15d-e40f602e1416",
+             *           "id": "e4d3576c-5d7a-40fd-9edc-039271e49055",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-20T16:15:52.167410Z",
+             *           "last_seen_at": "2026-12-20T17:02:32.475958Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-20T16:15:52.167410Z",
-             *           "valid_from": "2026-12-20T16:15:52.167410Z",
+             *           "updated_at": "2026-12-20T17:02:32.475958Z",
+             *           "valid_from": "2026-12-20T17:02:32.475958Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -7014,7 +7025,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Ghost",
+             *       "service_definition": "Elastic APM",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8596,6 +8607,11 @@ export interface components {
                  *     the version-history columns are not.
                  */
                 last_seen_at: string;
+                /**
+                 * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+                 *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+                 */
+                mac_vendors?: components["schemas"]["MacVendor"][];
                 /** @description Link to the host's own management interface. */
                 management_url?: string | null;
                 /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -9108,19 +9124,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-20T16:15:52.130314Z",
+         *       "created_at": "2026-12-20T17:02:32.328210Z",
          *       "first_discovery_id": null,
-         *       "id": "b2abcc6e-61ab-48c8-ae8c-f6cf8910a879",
+         *       "id": "523cb611-b819-4fc5-9e6b-6f730009b2ba",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-20T16:15:52.130314Z",
+         *       "last_seen_at": "2026-12-20T17:02:32.328210Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-20T16:15:52.130314Z",
-         *       "valid_from": "2026-12-20T16:15:52.130314Z",
+         *       "updated_at": "2026-12-20T17:02:32.328210Z",
+         *       "valid_from": "2026-12-20T17:02:32.328210Z",
          *       "valid_to": null
          *     }
          */
@@ -9620,7 +9636,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ghost",
+         *           "service_definition": "Elastic APM",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -13136,6 +13152,12 @@ export interface components {
          *       ],
          *       "last_discovery_id": null,
          *       "last_seen_at": "2026-01-15T10:30:00Z",
+         *       "mac_vendors": [
+         *         {
+         *           "mac_address": "DE:AD:BE:EF:CA:FE",
+         *           "vendor": null
+         *         }
+         *       ],
          *       "management_url_source": "Unspecified",
          *       "manufacturer_source": "Unspecified",
          *       "model_source": "Unspecified",
@@ -13195,19 +13217,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-20T16:15:52.128447Z",
+         *               "created_at": "2026-12-20T17:02:32.321029Z",
          *               "first_discovery_id": null,
-         *               "id": "ae30549a-ef33-4d30-a3d1-11c3ac0c92ea",
+         *               "id": "d458207b-7376-44cc-a4ec-6826832c4edf",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-20T16:15:52.128447Z",
+         *               "last_seen_at": "2026-12-20T17:02:32.321029Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-20T16:15:52.128447Z",
-         *               "valid_from": "2026-12-20T16:15:52.128447Z",
+         *               "updated_at": "2026-12-20T17:02:32.321029Z",
+         *               "valid_from": "2026-12-20T17:02:32.321029Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13220,7 +13242,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ghost",
+         *           "service_definition": "Elastic APM",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13352,6 +13374,11 @@ export interface components {
              *     the version-history columns are not.
              */
             last_seen_at: string;
+            /**
+             * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+             *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+             */
+            mac_vendors?: components["schemas"]["MacVendor"][];
             /** @description Link to the host's own management interface. */
             management_url?: string | null;
             /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -15541,6 +15568,11 @@ export interface components {
             mac_address?: string;
             mac_address_source?: components["schemas"]["AttributeSource"];
         };
+        /** @description The IEEE assignment holder associated with one MAC address. */
+        MacVendor: {
+            mac_address: string;
+            vendor?: string | null;
+        };
         /**
          * @description What discarding a device's malformed neighbour records cost it.
          *
@@ -16385,6 +16417,11 @@ export interface components {
                  *     the version-history columns are not.
                  */
                 last_seen_at: string;
+                /**
+                 * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+                 *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+                 */
+                mac_vendors?: components["schemas"]["MacVendor"][];
                 /** @description Link to the host's own management interface. */
                 management_url?: string | null;
                 /** @description What produced the management URL. Read-only: decided by whichever source read it. */
@@ -18234,19 +18271,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-20T16:15:52.129989Z",
+         *           "created_at": "2026-12-20T17:02:32.327209Z",
          *           "first_discovery_id": null,
-         *           "id": "e0683388-68a8-48b5-9869-12de3ce9b9f7",
+         *           "id": "e8e9143b-62c3-4658-a9a2-32fb965b038a",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-20T16:15:52.129989Z",
+         *           "last_seen_at": "2026-12-20T17:02:32.327209Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-20T16:15:52.129989Z",
-         *           "valid_from": "2026-12-20T16:15:52.129989Z",
+         *           "updated_at": "2026-12-20T17:02:32.327209Z",
+         *           "valid_from": "2026-12-20T17:02:32.327209Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18259,7 +18296,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Ghost",
+         *       "service_definition": "Elastic APM",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19741,7 +19778,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "ccaa5363-1245-4af4-9856-4f612c9ce694",
+             *           "id": "cefd3f60-b7c2-485e-81ac-7c132159096e",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19751,23 +19788,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
+             *           "id": "c39b134b-e7ad-4f40-902f-1ef84d7b8c4f",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "41497e3b-d097-4a8c-898c-3ebfbdf79087",
+             *           "id": "1689341f-7373-434e-bef0-66d45793d839",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "81db98bd-899d-4fde-a51f-25d5d809f665",
+             *           "id": "2d813e87-b88e-4e2b-9d6f-e2799edc6c95",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "e6ab541b-116e-4d35-b1e4-c6c1d238690a",
+             *           "id": "c39b134b-e7ad-4f40-902f-1ef84d7b8c4f",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19781,19 +19818,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "d1f7662c-dc2b-4259-9623-6e56a7d39c50",
+             *         "id": "18bd701a-7d39-4ae9-8b49-470c64ffc6f2",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "691fb77c-8016-4009-97d2-1524f3d81ec2",
+             *         "id": "90a0dbf4-428a-45b9-8584-a6603b3d57e5",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "f3dbb66d-2f6c-4cb6-90af-cded666a19e1",
+             *         "id": "0b42e14d-ae5f-451c-a9f8-a040a9408003",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "ed5ad63f-edfc-4bd1-93d2-2e26561f4441",
+             *         "id": "b93071f8-5f97-46a2-95ba-c712e1646bfa",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19814,7 +19851,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f9bb666f-b717-4e18-8b78-97be125653b0",
+             *         "id": "afb924fc-0711-4e50-816b-acb2b0be4a95",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19823,19 +19860,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "67c6b37b-f46b-4413-9059-7dca6715e607",
+             *         "id": "651bc608-0b90-49ea-8454-8bf7e1fd74bb",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "fb3ec367-ff36-42a5-ab6c-032a33d8b232",
+             *         "id": "cf22e145-b398-434b-bb69-a257e0919391",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "17d269d1-49aa-468d-8657-15460de390f5",
+             *         "id": "51a6025f-d398-4b89-8ec6-b5dac0a7c2c0",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "a184b004-2470-4e38-b866-4feddb3a5356",
+             *         "id": "6cc3a85d-ea6c-48ce-a904-8d4ac4a9052a",
              *         "rule": "ByStack"
              *       }
              *     ]
