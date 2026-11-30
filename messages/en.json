@@ -3557,7 +3557,7 @@
 	"settings_serverSetup_copyDownloadCommand": "Copy download command",
 	"settings_serverSetup_copyServerCommand": "Copy server command",
 	"settings_serverSetup_defaultsHint": "Every other setting starts at a working default. The %link% lists them all.",
-	"settings_serverSetup_deploymentAirGappedDescription": "The server makes no connections to the internet, to Scanopy Cloud or anywhere else, apart from services you point it at, such as your email server. Its license key has its own end date, so you replace the key after each renewal. You install from files downloaded on a machine with internet access.",
+	"settings_serverSetup_deploymentAirGappedDescription": "The server makes no connections to the internet, to Scanopy Cloud or anywhere else, apart from services you point it at, such as your email server. Its license key has its own end date, so you replace the key after each renewal.",
 	"settings_serverSetup_deploymentOnlineDescription": "The server connects to Scanopy Cloud every few hours to keep its license current, so it needs outbound HTTPS to app.scanopy.net.",
 	"settings_serverSetup_detectHint": "Not sure which to pick? Run this on the server:",
 	"settings_serverSetup_dockerCompose": "Docker Compose",
