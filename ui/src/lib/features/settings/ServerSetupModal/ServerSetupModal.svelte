@@ -90,12 +90,12 @@
 		common_airGapped,
 		common_online,
 		settings_billing_license_onlineLockedUntil,
-		settings_billing_license_switchAirGappedConfirm,
-		settings_billing_license_switchConfirm,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_serverTypeDocsHint,
 		settings_serverSetup_serverTypeStep,
+		settings_serverSetup_airGappedCommitment,
+		settings_serverSetup_airGappedTrialCharge,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedComposeDescription,
@@ -238,8 +238,8 @@
 	let chosenAirGapped = $derived(deployment === 'Offline');
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
 	let deploymentBlocked = $derived(chosenAirGapped && !airGapped && !access.available);
-	// An air-gapped server can't reach GitHub or the download servers, so these stay on for it.
-	const ALWAYS_ON_AIR_GAPPED = new Set(['disable_update_check', 'disable_download_gateway']);
+	// An air-gapped server can't reach GitHub or the download servers, so the command turns these on.
+	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check', 'disable_download_gateway']);
 	const emailMutation = useEmailServerInstallCommandMutation();
 
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
@@ -474,6 +474,7 @@
 	$effect(() => {
 		if (!isOpen) {
 			deploymentApplied = false;
+			airGappedRequested = false;
 			return;
 		}
 		if (deploymentApplied || keyQuery.data == null) return;
@@ -489,8 +490,19 @@
 
 	// Both keep the setup open beneath: the plan picker and the payment dialog stack on it, and
 	// the air-gapped card unlocks once the org has the plan and a way to pay.
+	// The user asked for an air-gapped server through the plan picker or the payment dialog. The
+	// card is selected once the org can have the key, not before: an upgrade with no card on file
+	// leaves it blocked on the payment method.
+	let airGappedRequested = $state(false);
+	$effect(() => {
+		if (airGappedRequested && access.available) {
+			airGappedRequested = false;
+			chooseDeployment('Offline');
+		}
+	});
+
 	function upgradeForAirGapped() {
-		chooseDeployment('Offline');
+		airGappedRequested = true;
 		triggerUpgrade({
 			source: 'server_setup',
 			surface: 'server_setup',
@@ -500,9 +512,14 @@
 	}
 
 	function addCardForAirGapped() {
-		chooseDeployment('Offline');
+		airGappedRequested = true;
 		const org = organizationQuery.data;
-		startSetupPayment({ org, source: 'server_setup', trialDaysLeft: getTrialDaysLeft(org) });
+		startSetupPayment({
+			org,
+			source: 'server_setup',
+			trialDaysLeft: getTrialDaysLeft(org),
+			forAirGapped: true
+		});
 	}
 
 	// The key the org holds. Features opens once the chosen server type matches it, since leaving
@@ -831,8 +848,8 @@
 {#snippet airGappedDetails()}
 	<p class="text-sm text-tertiary">
 		{access.isTrialing && access.chargeAmount != null
-			? settings_billing_license_switchConfirm({ amount: access.chargeAmount })
-			: settings_billing_license_switchAirGappedConfirm()}
+			? settings_serverSetup_airGappedTrialCharge({ amount: access.chargeAmount })
+			: settings_serverSetup_airGappedCommitment()}
 	</p>
 {/snippet}
 
@@ -885,7 +902,7 @@
 						docs={feature.docs
 							? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
 							: undefined}
-						lockedReason={chosenAirGapped && ALWAYS_ON_AIR_GAPPED.has(feature.field)
+						lockedReason={chosenAirGapped && ON_FOR_AIR_GAPPED.has(feature.field)
 							? settings_serverSetup_lockedAirGapped()
 							: undefined}
 					/>

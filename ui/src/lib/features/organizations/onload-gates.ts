@@ -21,7 +21,8 @@ export function isShellReady(organization: QueryOutcome, config: QueryOutcome): 
 /**
  * Whether Settings opens for a licensed self-hosted plan it hasn't opened for yet. Not while a
  * terms or email-verification gate covers the app: the open would happen invisibly and use up
- * the once-per-plan marker, so the tab the user verifies in would never show it.
+ * the once-per-plan marker, so the tab the user verifies in would never show it. A tab that
+ * showed the gate passes no stored marker, since the verifying tab may have written it.
  */
 export function shouldOpenLicenseSettings(state: {
 	locked: boolean;

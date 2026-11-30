@@ -299,6 +299,12 @@
 	// it leaves the sidebar, and a reload keeps it closed. Cleared when the org
 	// leaves the plan.
 	let licenseSettingsOpenedFor = $state<string | null>(null);
+	// This tab showed the terms or verify gate. The marker it would read can come from another tab,
+	// the one the user verified in, so this tab opens the landing once its own gate lifts.
+	let sawGate = $state(false);
+	$effect(() => {
+		if (termsGated || verificationGated) sawGate = true;
+	});
 	$effect(() => {
 		if (organization == null) return;
 		// A license org whose trial never started is the billing gate's, above.
@@ -313,7 +319,9 @@
 				locked,
 				gated: termsGated || verificationGated,
 				planType,
-				openedFor: licenseSettingsOpenedFor ?? storedLicenseSettingsOpenedFor(organization.id),
+				openedFor:
+					licenseSettingsOpenedFor ??
+					(sawGate ? null : storedLicenseSettingsOpenedFor(organization.id)),
 				appInitialized,
 				planPickerShowing: showBillingModal,
 				modalName: $modalState.name

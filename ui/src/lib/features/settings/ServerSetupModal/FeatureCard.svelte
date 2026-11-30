@@ -35,9 +35,11 @@
 	const docsParts = discovery_learnMoreDocs().split('%link%');
 </script>
 
-<div class="card-static card p-0 {checked ? 'card-selected' : ''}">
+<div
+	class="card-static card p-0 {checked ? 'card-selected' : ''} {lockedReason ? 'opacity-60' : ''}"
+>
 	<label
-		class="flex items-start gap-3 p-4 {lockedReason ? 'cursor-default' : 'cursor-pointer'}"
+		class="flex items-start gap-3 p-4 {lockedReason ? 'cursor-not-allowed' : 'cursor-pointer'}"
 		for={id}
 	>
 		<input

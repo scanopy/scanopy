@@ -174,6 +174,15 @@
 		startSetupPayment({ org, source: 'license_tab', trialDaysLeft: getTrialDaysLeft(org) });
 	}
 
+	function addCardForAirGapped() {
+		startSetupPayment({
+			org,
+			source: 'license_tab',
+			trialDaysLeft: getTrialDaysLeft(org),
+			forAirGapped: true
+		});
+	}
+
 	function openSelfHostedPlans() {
 		triggerUpgrade({
 			source: 'settings_license_preview',
@@ -205,7 +214,7 @@
 			blocker={airGappedBlocker}
 			{openInvoiceUrl}
 			onChangePlan={openPlanPicker}
-			onAddPaymentMethod={handleAddPaymentMethod}
+			onAddPaymentMethod={addCardForAirGapped}
 		/>
 	{/if}
 {/snippet}

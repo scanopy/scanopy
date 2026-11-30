@@ -30,6 +30,11 @@ interface StartSetupPaymentArgs {
 	plan?: Organization['plan'];
 	source: SetupPaymentSource;
 	trialDaysLeft: number | null;
+	/**
+	 * The card is for an air-gapped key, which ends a trial and charges at once, so the dialog
+	 * leaves out its "not charged until your trial ends" notice.
+	 */
+	forAirGapped?: boolean;
 }
 
 /**
@@ -41,7 +46,8 @@ export function startSetupPayment({
 	org,
 	plan,
 	source,
-	trialDaysLeft
+	trialDaysLeft,
+	forAirGapped = false
 }: StartSetupPaymentArgs): void {
 	trackEvent('add_payment_cta_clicked', {
 		source,
@@ -52,7 +58,11 @@ export function startSetupPayment({
 	// The License tab lives inside Settings, which this modal replaces in the
 	// registry. Record where to go back to so the two match again afterwards.
 	reopenSettingsTabAfterPayment.set(source === 'license_tab' ? 'license' : null);
-	openBillingModal('payment-method', plan ? { plan, source } : { source });
+	openBillingModal('payment-method', {
+		...(plan ? { plan } : {}),
+		source,
+		...(forAirGapped ? { forAirGapped } : {})
+	});
 }
 
 /** Where in the payment-method dialog a failure happened. */
