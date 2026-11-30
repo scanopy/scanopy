@@ -11,7 +11,8 @@ export type SetupPaymentSource =
 	| 'no_payment_banner'
 	| 'sidebar_trial_pill'
 	| 'billing_tab'
-	| 'license_tab';
+	| 'license_tab'
+	| 'server_setup';
 
 /**
  * Every surface that opens the payment-method dialog. The plan picker opens it

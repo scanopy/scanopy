@@ -628,7 +628,11 @@
 				reopenSettingsAfterBilling.set(false);
 				licenseSettingsOpenedFor = selectedPlan.type;
 				if (organization) markLicenseSettingsOpened(organization.id, selectedPlan.type);
-				openModal('settings', { tab: licenseLockTab });
+				// Picked from the server setup, which stays open beneath to finish the install
+				// on the new plan.
+				if (!(overModal && $modalState.name === 'server-setup')) {
+					openModal('settings', { tab: licenseLockTab });
+				}
 			} else if ($reopenSettingsAfterBilling) {
 				reopenSettingsAfterBilling.set(false);
 				openModal('settings', { tab: 'billing' });

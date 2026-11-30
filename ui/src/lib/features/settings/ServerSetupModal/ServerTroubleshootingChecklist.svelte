@@ -26,7 +26,8 @@
 		settings_serverSetup_checkReachDesc,
 		settings_serverSetup_checkReachLabel,
 		settings_serverSetup_problemsIntro,
-		settings_serverSetup_troubleshootingHint
+		settings_serverSetup_troubleshootingHint,
+		support_serverGuideDesc
 	} from '#lib/paraglide/messages.js';
 
 	/**
@@ -58,7 +59,12 @@
 	}
 </script>
 
-<TroubleshootingPanel>
+<TroubleshootingPanel
+	guide={{
+		url: docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial'),
+		description: support_serverGuideDesc()
+	}}
+>
 	<ChecklistItem
 		label={settings_serverSetup_checkEditionLabel()}
 		checked={!!checked['edition']}

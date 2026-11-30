@@ -329,6 +329,11 @@
 		@apply bg-black/70 p-4 backdrop-blur-xs;
 	}
 
+	/* A modal over another dims the one beneath, lighter than the page shroud it already has. */
+	.modal-background-stacked {
+		@apply bg-black/40;
+	}
+
 	.modal-page {
 		@apply fixed inset-0 z-50 flex items-center justify-center overscroll-contain px-2 py-2 sm:px-0 sm:py-16;
 	}

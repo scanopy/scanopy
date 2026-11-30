@@ -48,6 +48,7 @@
 		common_unlimited,
 		common_yearly,
 		common_recommended,
+		billing_includesFeature,
 		billing_recommendationReason
 	} from '#lib/paraglide/messages.js';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
@@ -109,6 +110,11 @@
 		showHosting?: boolean;
 		/** The plan the org's signup intents call for on each hosting tab, with why. */
 		recommendation?: PlanRecommendations | null;
+		/**
+		 * A feature the user asked for and their plan lacks. The cheapest plan on the shown tab that
+		 * includes it is marked in place of the signup recommendation.
+		 */
+		requiredFeature?: string | null;
 		/** Tab the Cloud / Self-Hosted toggle opens on (only used with showHosting). */
 		initialHosting?: PlanPickerHosting;
 		class?: string;
@@ -143,7 +149,8 @@
 		isCurrentlyTrialing = false,
 		currentPlanType = null,
 		currentPlanLapsed = false,
-		recommendation = null
+		recommendation = null,
+		requiredFeature = null
 	}: Props = $props();
 
 	/** One line per intent behind a recommendation: the intent, and the features it needs. */
@@ -212,6 +219,29 @@
 		});
 		return result;
 	});
+
+	// The cards run cheapest first, so the first that includes the required feature is the
+	// cheapest way to get it.
+	let requiredPlanType = $derived(
+		requiredFeature
+			? (filteredPlans.find(
+					(plan) =>
+						(billingPlanHelpers.getMetadata(plan.type)?.features as Record<string, unknown>)?.[
+							requiredFeature
+						] === true
+				)?.type ?? null)
+			: null
+	);
+
+	/** The tag on a plan's card: the required feature's plan, else the signup recommendation. */
+	function planTag(planType: string): string | null {
+		if (requiredPlanType) {
+			return planType === requiredPlanType
+				? billing_includesFeature({ feature: featureHelpers.getName(requiredFeature) })
+				: null;
+		}
+		return recommendationFor(recommendation, planType) ? common_recommended() : null;
+	}
 
 	function formatCents(cents: number): string {
 		const dollars = cents / 100;
@@ -721,8 +751,8 @@
 								<span class="text-base font-semibold text-primary lg:text-lg">
 									{billingPlanHelpers.getName(plan.type)}
 								</span>
-								{#if recommendationFor(recommendation, plan.type)}
-									<Tag label={common_recommended()} color="Blue" pill />
+								{#if planTag(plan.type)}
+									<Tag label={planTag(plan.type) ?? ''} color="Blue" pill />
 								{/if}
 							</div>
 						</div>

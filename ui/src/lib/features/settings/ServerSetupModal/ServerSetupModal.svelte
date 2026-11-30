@@ -1,14 +1,18 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import {
 		AlertTriangle,
 		BellOff,
 		CheckCircle2,
+		Cloud,
+		CloudOff,
 		Contact,
 		Copy,
 		Check,
 		ChevronRight,
 		Download,
+		ExternalLink,
 		Globe,
 		Lock,
 		Mail,
@@ -31,6 +35,14 @@
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import FeatureCard from './FeatureCard.svelte';
+	import {
+		useKeyTypeAccess,
+		useKeyTypeSwitch,
+		type LicenseKeyType
+	} from '../license-key-type.svelte.ts';
+	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
+	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
+	import { getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import ServerTroubleshootingChecklist, {
 		VERIFY_COMMAND
 	} from './ServerTroubleshootingChecklist.svelte';
@@ -73,6 +85,22 @@
 		daemons_installIveRunCommand,
 		daemons_installReturnToCommands,
 		settings_billing_license_installLinkText,
+		billing_addPaymentMethod,
+		common_airGapped,
+		common_online,
+		common_upgrade,
+		discovery_learnMoreDocs,
+		settings_billing_license_airGappedNeedsCard,
+		settings_billing_license_airGappedOpenInvoice,
+		settings_billing_license_airGappedPastDue,
+		settings_billing_license_offlineKeyUpsell,
+		settings_billing_license_onlineLockedUntil,
+		settings_billing_license_switchAirGappedConfirm,
+		settings_billing_license_switchConfirm,
+		settings_billing_payInvoice,
+		settings_serverSetup_deploymentAirGappedDescription,
+		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedInstallLabel,
@@ -162,7 +190,7 @@
 	// the characters the backend accepts (`is_plain` in license/install_artifacts.rs). Checked here
 	// first so the field shows the problem, and for the SMTP password, which never reaches the
 	// backend.
-	const PLAIN = /^[A-Za-z0-9\-._~:\/?#[\]@!&()*+,;=%]*$/;
+	const PLAIN = /^[A-Za-z0-9\-._~:/?#[\]@!&()*+,;=%]*$/;
 	type Rule = (value: FormValue) => string | undefined;
 	const plain: Rule = (value) =>
 		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_valueInvalid();
@@ -203,6 +231,20 @@
 	let checkedIn = $derived(organizationQuery.data?.license_checkin_at != null);
 	const keyQuery = useCurrentLicenseKeyQuery(() => isOpen);
 	let airGapped = $derived(keyQuery.data?.key_type === 'Offline');
+	const access = useKeyTypeAccess(
+		() => organizationQuery.data,
+		() => keyQuery.data?.key_type ?? 'Online'
+	);
+	const keySwitch = useKeyTypeSwitch();
+	// The key type chosen for this server. Leaving Features switches the org's key to it, so the
+	// command is built for that key.
+	let deployment = $state<LicenseKeyType>('Online');
+	let chosenAirGapped = $derived(deployment === 'Offline');
+	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
+	let deploymentBlocked = $derived(chosenAirGapped && !airGapped && !access.available);
+	const docsParts = discovery_learnMoreDocs().split('%link%');
+	// An air-gapped server can't reach GitHub or the download servers, so these stay on for it.
+	const ALWAYS_ON_AIR_GAPPED = new Set(['disable_update_check', 'disable_download_gateway']);
 	const emailMutation = useEmailServerInstallCommandMutation();
 
 	type Step = 'features' | 'configure' | 'install';
@@ -430,19 +472,43 @@
 		}
 	];
 
-	// An air-gapped server can't reach GitHub or Scanopy's download servers, so those start on.
-	// Advanced starts open for air-gapped orgs, so the cards checked for them are in view.
+	// The deployment starts at the org's key type. Advanced starts open for an air-gapped key, so
+	// the cards locked on for it are in view.
 	let showAdvanced = $state(false);
-	let airGappedDefaultsApplied = $state(false);
+	let deploymentApplied = $state(false);
 	$effect(() => {
-		if (!isOpen || airGappedDefaultsApplied || keyQuery.data == null) return;
-		airGappedDefaultsApplied = true;
-		if (airGapped) {
-			showAdvanced = true;
-			form.setFieldValue('disable_update_check', true);
-			form.setFieldValue('disable_download_gateway', true);
+		if (!isOpen) {
+			deploymentApplied = false;
+			return;
 		}
+		if (deploymentApplied || keyQuery.data == null) return;
+		deploymentApplied = true;
+		deployment = keyQuery.data.key_type;
+		showAdvanced = deployment === 'Offline';
 	});
+
+	function chooseDeployment(type: LicenseKeyType) {
+		deployment = type;
+		if (type === 'Offline') showAdvanced = true;
+	}
+
+	// Both keep the setup open beneath: the plan picker and the payment dialog stack on it, and
+	// the air-gapped card unlocks once the org has the plan and a way to pay.
+	function upgradeForAirGapped() {
+		chooseDeployment('Offline');
+		triggerUpgrade({
+			source: 'server_setup',
+			surface: 'server_setup',
+			feature: 'air_gapped_deployment',
+			hosting: 'self_hosted'
+		});
+	}
+
+	function addCardForAirGapped() {
+		chooseDeployment('Offline');
+		const org = organizationQuery.data;
+		startSetupPayment({ org, source: 'server_setup', trialDaysLeft: getTrialDaysLeft(org) });
+	}
 
 	let tabs = $derived<ModalTab[]>([
 		{ id: 'features', label: common_features() },
@@ -482,7 +548,18 @@
 
 	// The features chosen, sent when the user leaves Features, so the choice is recorded even
 	// when they stop on the next step.
-	function handleFeaturesNext() {
+	async function handleFeaturesNext() {
+		if (deploymentBlocked || keySwitch.switching) return;
+		const keySwitched = deployment !== (keyQuery.data?.key_type ?? 'Online');
+		if (
+			keySwitched &&
+			!(await keySwitch.switchKeyType(deployment, {
+				isTrialing: access.isTrialing,
+				source: 'server_setup'
+			}))
+		) {
+			return;
+		}
 		const chosen = {
 			invites: values.invites,
 			daemon_poll: values.daemon_poll,
@@ -491,15 +568,17 @@
 			invite_only: values.disable_registration,
 			admin_contact: values.admin_contact,
 			retention: values.retention,
-			skip_update_check: values.disable_update_check,
-			github_downloads: values.disable_download_gateway
+			skip_update_check: values.disable_update_check || chosenAirGapped,
+			github_downloads: values.disable_download_gateway || chosenAirGapped
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
 			...chosen,
 			feature_count: Object.values(chosen).filter(Boolean).length,
 			advanced_opened: showAdvanced,
-			air_gapped: airGapped,
+			air_gapped: chosenAirGapped,
+			deployment: chosenAirGapped ? 'air_gapped' : 'online',
+			key_switched: keySwitched,
 			needs_configure: needsSettings
 		});
 		if (needsSettings) activeTab = 'configure';
@@ -583,7 +662,8 @@
 					role: 'primary',
 					label: common_next(),
 					onClick: handleFeaturesNext,
-					disabled: advancing
+					busy: keySwitch.switching,
+					disabled: advancing || keySwitch.switching || deploymentBlocked
 				}
 			];
 		}
@@ -659,6 +739,135 @@
 	);
 </script>
 
+{#snippet deploymentCard(
+	type: LicenseKeyType,
+	Icon: IconComponent,
+	title: string,
+	description: string,
+	disabled: boolean,
+	details: Snippet | null
+)}
+	{@const selected = deployment === type}
+	<div class="card-static card p-0 {selected ? 'card-selected' : ''}">
+		<label
+			class="flex items-start gap-3 p-4 {disabled ? 'cursor-default' : 'cursor-pointer'}"
+			for="server-setup-deployment-{type}"
+		>
+			<input
+				type="radio"
+				id="server-setup-deployment-{type}"
+				name="server-setup-deployment"
+				class="checkbox-card mt-1 h-4 w-4 shrink-0"
+				checked={selected}
+				{disabled}
+				onchange={() => chooseDeployment(type)}
+			/>
+			<div
+				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {selected
+					? 'bg-blue-500/20 text-blue-400'
+					: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}"
+			>
+				<Icon class="h-5 w-5" />
+			</div>
+			<div class="min-w-0 space-y-2">
+				<div>
+					<div class="text-sm font-medium text-primary">{title}</div>
+					<p class="mt-1 text-sm text-secondary">{description}</p>
+				</div>
+				{#if details}
+					{@render details()}
+				{/if}
+			</div>
+		</label>
+	</div>
+{/snippet}
+
+<!-- What the online card can't do while an air-gapped key is current. -->
+{#snippet onlineDetails()}
+	<p class="text-sm text-tertiary">
+		{settings_billing_license_onlineLockedUntil({ date: access.switchBackDate ?? '' })}
+	</p>
+{/snippet}
+
+<!-- What the air-gapped card needs before it can be used, or what choosing it does. -->
+{#snippet airGappedDetails()}
+	<div class="space-y-2 text-sm">
+		<p class="text-secondary">
+			{docsParts[0]}<a
+				href={docsUrl(INSTALL_GUIDE)}
+				target="_blank"
+				rel="external noopener noreferrer"
+				class="text-blue-500 hover:underline"
+				>{settings_billing_license_installLinkText()}<ExternalLink
+					class="ml-0.5 inline h-3 w-3"
+				/></a
+			>{docsParts[1] ?? ''}
+		</p>
+		{#if !airGapped && access.blocker === 'plan'}
+			<p class="text-tertiary">
+				{settings_billing_license_offlineKeyUpsell()}
+				<button type="button" class="text-link hover:underline" onclick={upgradeForAirGapped}>
+					{common_upgrade()}
+				</button>
+			</p>
+		{:else if !airGapped && access.blocker === 'payment'}
+			<p class="text-tertiary">
+				{settings_billing_license_airGappedNeedsCard()}
+				<button type="button" class="text-link hover:underline" onclick={addCardForAirGapped}>
+					{billing_addPaymentMethod()}
+				</button>
+			</p>
+		{:else if !airGapped && access.blocker === 'pastDue'}
+			<p class="text-tertiary">{settings_billing_license_airGappedPastDue()}</p>
+		{:else if !airGapped && access.blocker === 'openInvoice'}
+			<p class="text-tertiary">
+				{settings_billing_license_airGappedOpenInvoice()}
+				{#if access.openInvoiceUrl}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<a
+						href={access.openInvoiceUrl}
+						target="_blank"
+						rel="external noopener noreferrer"
+						class="text-link hover:underline"
+					>
+						{settings_billing_payInvoice()}
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{/if}
+			</p>
+		{:else if chosenAirGapped && !airGapped}
+			<!-- Choosing it is a purchase on a trial, so the charge is said before Next makes it. -->
+			<p class="text-tertiary">
+				{access.isTrialing && access.chargeAmount != null
+					? settings_billing_license_switchConfirm({ amount: access.chargeAmount })
+					: settings_billing_license_switchAirGappedConfirm()}
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
+<!-- Which key the server runs on. Air-gapped stays in view on every plan, with what unlocks it. -->
+{#snippet deploymentCards()}
+	<div class="grid gap-3">
+		{@render deploymentCard(
+			'Online',
+			Cloud as IconComponent,
+			common_online(),
+			settings_serverSetup_deploymentOnlineDescription(),
+			access.switchBackDate != null,
+			access.switchBackDate != null ? onlineDetails : null
+		)}
+		{@render deploymentCard(
+			'Offline',
+			CloudOff as IconComponent,
+			common_airGapped(),
+			settings_serverSetup_deploymentAirGappedDescription(),
+			!airGapped && access.blocker != null,
+			airGappedDetails
+		)}
+	</div>
+{/snippet}
+
 {#snippet featureCards(features: Feature[])}
 	<div class="grid gap-3">
 		{#each features as feature (feature.field)}
@@ -673,6 +882,9 @@
 						without={feature.without()}
 						docs={feature.docs
 							? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
+							: undefined}
+						lockedReason={chosenAirGapped && ALWAYS_ON_AIR_GAPPED.has(feature.field)
+							? settings_serverSetup_lockedAirGapped()
 							: undefined}
 					/>
 				{/snippet}
@@ -718,6 +930,7 @@
 			}}
 		>
 			{#if activeTab === 'features'}
+				{@render deploymentCards()}
 				{@render featureCards(FEATURES)}
 
 				<button
