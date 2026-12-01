@@ -510,7 +510,6 @@ impl OidcService {
         user.base.oidc_provider = None;
         user.base.oidc_subject = None;
         user.base.oidc_linked_at = None;
-        user.updated_at = crate::server::shared::clock::now();
 
         let authentication: AuthenticatedEntity = user.clone().into();
 

@@ -235,6 +235,10 @@ impl ChangeTriggersTopologyStaleness<Share> for Share {
 
 impl Storable for Share {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = ShareBase;
 
     fn table_name() -> &'static str {
@@ -364,9 +368,5 @@ impl Entity for Share {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }

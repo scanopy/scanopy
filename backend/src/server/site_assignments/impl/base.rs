@@ -77,6 +77,9 @@ impl Display for SiteAssignment {
 
 impl Storable for SiteAssignment {
     const HAS_SCD2: bool = false;
+
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: DateTime<Utc>) {}
     type BaseData = SiteAssignmentBase;
 
     fn table_name() -> &'static str {

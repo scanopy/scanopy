@@ -17,6 +17,10 @@ use crate::server::{
 
 impl Storable for Discovery {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = DiscoveryBase;
 
     fn table_name() -> &'static str {
@@ -170,10 +174,6 @@ impl Entity for Discovery {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

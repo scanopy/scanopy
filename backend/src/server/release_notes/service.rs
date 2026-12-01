@@ -460,7 +460,6 @@ impl ReleaseNotesService {
             }
         }
         row.base.email_sent_at = Some(crate::server::shared::clock::now());
-        row.updated_at = crate::server::shared::clock::now();
         self.storage.update(&mut row).await?;
         Ok(())
     }
