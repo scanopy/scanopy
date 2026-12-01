@@ -52,6 +52,8 @@ up() {
 		until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done
 		# The command expects curl and iptables, which this image leaves out.
 		docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables >/dev/null'
+		# The image stops installed packages from starting services, which a real server doesn't.
+		docker exec "$NAME" rm -f /usr/sbin/policy-rc.d
 		;;
 	*) usage ;;
 	esac

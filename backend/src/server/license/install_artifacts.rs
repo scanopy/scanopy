@@ -464,7 +464,7 @@ impl ServerInstallCommand {
 
 fn in_bash(script: &str) -> String {
     format!(
-        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\""
+        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\""
     )
 }
 
@@ -511,7 +511,8 @@ fi"#,
 /// run again: the role's password is reset to the one written.
 fn binary_configure(env: &str) -> String {
     format!(
-        r#"# Create the scanopy database and its user, with a generated password
+        r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
+sudo systemctl enable --now postgresql
 DB_PASSWORD="$({GENERATE_PASSWORD})"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'"
 sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null || true
@@ -648,8 +649,14 @@ fn binary_offline_install(
             r#"# Check the files were downloaded for this server's architecture and OS
 . /etc/os-release
 if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
-# Install PostgreSQL from the copied packages
-sudo apt-get install -y ./postgresql/*.deb"#
+# Install PostgreSQL from the copied packages, skipping any this server already has so nothing
+# installed is upgraded or removed. apt reads only the copied files, as root, since it can't
+# reach its usual sources and its _apt user can't read a folder in /root.
+PACKAGES=()
+for deb in ./postgresql/*.deb; do
+  dpkg-query -W -f='${{Status}}' "$(dpkg-deb -f "$deb" Package)" 2>/dev/null | grep -q 'ok installed' || PACKAGES+=("$deb")
+done
+sudo apt-get install -y -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null -o APT::Sandbox::User=root "${{PACKAGES[@]}}""#
         ),
         None => format!(
             r#"# Check the binary was downloaded for this server's architecture, and PostgreSQL is installed
@@ -889,11 +896,15 @@ mod tests {
         let prepare = binary.prepare.as_deref().unwrap();
         assert_eq!(prepare.matches("curl ").count(), 1, "one binary download");
         assert!(prepare.contains("--download-only postgresql"));
+        // Only the copied files, and only those the server doesn't already have.
+        assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
         assert!(
             binary
                 .install
-                .contains("sudo apt-get install -y ./postgresql/*.deb")
+                .contains("-o Dir::Etc::SourceList=/dev/null")
         );
+        assert!(binary.install.contains("\"${PACKAGES[@]}\""));
+        assert!(binary.install.contains("\nset -e\n"));
     }
 
     /// A dev or staging Cloud's keys check in with it: the online command tells the server where,
