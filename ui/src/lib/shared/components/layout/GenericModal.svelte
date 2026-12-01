@@ -239,6 +239,24 @@
 		row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
 	});
 
+	// A new tab opens at its top. Each modal's scroll area wraps every tab's content and stays
+	// mounted while they swap, so without this a step opens scrolled as far as the last one was.
+	let content = $state<HTMLElement | null>(null);
+	let scrolledTab: string | null = null;
+	$effect(() => {
+		if (!isOpen || !content) {
+			scrolledTab = null;
+			return;
+		}
+		const tab = activeTab;
+		if (scrolledTab != null && tab !== scrolledTab) {
+			for (const el of [content, ...content.querySelectorAll<HTMLElement>('*')]) {
+				if (el.scrollTop > 0) el.scrollTop = 0;
+			}
+		}
+		scrolledTab = tab;
+	});
+
 	let showBackButton = $derived(
 		name != null && $modalState.name === name && $modalState.returnUrl != null
 	);
@@ -711,7 +729,7 @@
 			{/snippet}
 
 			<!-- Content slot -->
-			<div class="modal-content">
+			<div class="modal-content" bind:this={content}>
 				{@render children?.(instanceKey)}
 			</div>
 
