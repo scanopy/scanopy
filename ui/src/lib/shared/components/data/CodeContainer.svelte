@@ -6,6 +6,7 @@
 	import 'prismjs/components/prism-yaml';
 	import 'prismjs/components/prism-json';
 	import 'prismjs/components/prism-bash';
+	import '#lib/shared/utils/prism-bash-heredoc.ts';
 	import 'prismjs/components/prism-powershell';
 	import 'prismjs/themes/prism-twilight.css';
 	import {
