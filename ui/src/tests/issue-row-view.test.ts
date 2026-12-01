@@ -8,6 +8,7 @@ vi.mock('#lib/shared/stores/modal-registry.ts', () => ({
 vi.mock('#lib/shared/stores/url-state.ts', () => ({ openTab: vi.fn() }));
 
 import issueActionsJson from '#lib/data/issue-actions.json';
+import credentialIntegrationsJson from '#lib/data/credential-integrations.json';
 import { openModal } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import {
@@ -152,6 +153,18 @@ describe('Account and Server rows', () => {
 		expect(ctx.onAddPaymentMethod).toHaveBeenCalled();
 	});
 
+	it('offers the trial extension beside the payment prompt only when the org can take it', () => {
+		const trial: Issue = { type: 'TrialEndingWithoutPayment', trial_end: '2026-12-03T00:00:00Z' };
+		expect(issueRowView(trial, ctx).alternative).toBeUndefined();
+		const onExtendTrial = vi.fn();
+		const view = issueRowView(trial, { ...ctx, onExtendTrial });
+		view.alternative?.run();
+		expect(onExtendTrial).toHaveBeenCalled();
+		expect(
+			issueRowView({ type: 'MissingPaymentMethod' }, { ...ctx, onExtendTrial }).alternative
+		).toBeUndefined();
+	});
+
 	it('lists the variables a server setting needs, and its button opens their docs', () => {
 		const view = issueRowView(
 			{ type: 'PublicUrlNotSet', public_url: 'http://localhost:60072', email: false, oidc: false },
@@ -162,5 +175,18 @@ describe('Account and Server rows', () => {
 		view.fix.run();
 		expect(open).toHaveBeenCalled();
 		expect(view.guide).toBeUndefined();
+	});
+});
+
+describe('Credential rows', () => {
+	it("names the integration on an uncovered integration's create button", () => {
+		const view = issueRowView(
+			{ type: 'UncoveredIntegration', integration: 'Snmp', host_ids: [], site_ids: [SITE] },
+			ctx
+		);
+		const snmp = credentialIntegrationsJson.find((i) => i.id === 'Snmp')?.name ?? '';
+		expect(snmp).toBeTruthy();
+		expect(view.fix.label).toContain(snmp);
+		expect(view.fix.label).not.toContain('{');
 	});
 });

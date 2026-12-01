@@ -219,10 +219,22 @@ impl EmailCategory {
             Self::Legal => "legal",
         }
     }
+
+    /// The pausable category a one-click unsubscribe URL names: by its current id, or by the id
+    /// it had when an email already sent was rendered.
+    pub fn from_unsubscribe_id(id: &str) -> Option<Self> {
+        let id = match id {
+            // IssueAlerts was DaemonAlerts until the Issue email replaced the daemon emails.
+            "daemon_alerts" => Self::IssueAlerts.id(),
+            id => id,
+        };
+        <Self as strum::IntoEnumIterator>::iter().find(|c| c.pausable() && c.id() == id)
+    }
 }
 
 /// The id is also the category segment of the one-click unsubscribe URL, so
-/// renaming a pausable variant breaks the links in emails already sent.
+/// renaming a pausable variant breaks the links in emails already sent. A
+/// renamed variant's old id goes in [`EmailCategory::from_unsubscribe_id`].
 impl HasId for EmailCategory {
     fn id(&self) -> &'static str {
         self.into()
@@ -588,7 +600,7 @@ mod tests {
                 about: "Office LAN on daemon-1".to_string(),
                 priority: crate::server::issues::types::IssuePriority::Broken,
                 fix: "The run shows its error, and the command that prints the daemon's log lines for it.".to_string(),
-                action: "Open the run",
+                action: "Open the run".to_string(),
                 docs_url: None,
                 log_command: Some(
                     "sudo grep -h '0b8f7c52-4d1e-4f3a-9a77-1c2d3e4f5a6b' /var/log/scanopy/*.log | sort -u"
@@ -600,7 +612,7 @@ mod tests {
                 about: "daemon-2 on Home (Deprecated)".to_string(),
                 priority: crate::server::issues::types::IssuePriority::Deadline,
                 fix: "Support for the daemon's release ends on its sunset date. It ends on November 1, 2026.".to_string(),
-                action: "Upgrade daemon",
+                action: "Upgrade daemon".to_string(),
                 docs_url: Some("https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/"),
                 log_command: None,
             },

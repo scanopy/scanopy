@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, BookOpen } from '@lucide/svelte';
+	import { ArrowRight, BookOpen, CalendarPlus } from '@lucide/svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
@@ -9,7 +9,9 @@
 	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
-	import { getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
+	import { canExtendTrial, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
+	import { useExtendTrial } from '#lib/features/billing/extend-trial.ts';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import { downloadCsvFrom } from '#lib/shared/utils/csvExport.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
 	import { useInitiateDiscoveryMutation } from '#lib/features/discovery/queries.ts';
@@ -43,6 +45,14 @@
 	let sites = $derived(sitesQuery.data ?? []);
 	const lookups = issueLookups(() => issues);
 	const organizationQuery = useOrganizationQuery();
+	const can = useCan();
+	const extendTrial = useExtendTrial();
+	// The one self-serve extension, offered beside the card prompt to whoever can act on billing.
+	let mayExtendTrial = $derived(
+		can('Billing', 'Write') &&
+			!extendTrial.isPending &&
+			canExtendTrial(organizationQuery.data, getTrialDaysLeft(organizationQuery.data))
+	);
 
 	const startScan = useInitiateDiscoveryMutation();
 	const daemonsQuery = useDaemonsQuery();
@@ -61,17 +71,19 @@
 			onAddPaymentMethod: () => {
 				const org = organizationQuery.data;
 				startSetupPayment({ org, source: 'issues', trialDaysLeft: getTrialDaysLeft(org) });
-			}
+			},
+			onExtendTrial: mayExtendTrial ? extendTrial.extend : undefined
 		});
 	}
 
 	/**
-	 * An Issue's fix, named on the row as its primary button, and the docs section for a fix the
-	 * button can't make beside it when there is one. Only the buttons run them.
+	 * An Issue's fix, named on the row as its primary button, a second action that also clears it
+	 * when there is one, and the docs section for a fix the button can't make beside them. Only the
+	 * buttons run them.
 	 */
 	function issueActions(entry: IssueEntry): RowAction[] {
-		const { fix, guide } = viewOf(entry);
-		const tracked = (action: 'fix' | 'guide') => ({
+		const { fix, alternative, guide } = viewOf(entry);
+		const tracked = (action: 'fix' | 'alternative' | 'guide') => ({
 			issue_type: entry.item.type,
 			fix_action: issueFixOf(entry.item).action.type,
 			action
@@ -87,6 +99,19 @@
 					fix.run();
 				}
 			},
+			...(alternative
+				? [
+						{
+							label: alternative.label,
+							icon: CalendarPlus,
+							showLabel: true,
+							onClick: () => {
+								trackEvent('issue_action_clicked', tracked('alternative'));
+								alternative.run();
+							}
+						}
+					]
+				: []),
 			...(guide
 				? [
 						{

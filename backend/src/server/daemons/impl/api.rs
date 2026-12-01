@@ -727,7 +727,14 @@ impl DaemonHealth {
 
     /// The connection or check-in state `daemon` is in, if any: the states that outrank its
     /// version's.
+    ///
+    /// A daemon that has never connected is AwaitingConnection even when the poll loop marked it
+    /// unreachable: a provisioned ServerPoll daemon fails its first polls while it is still being
+    /// installed, and that is setup in progress, not a lost connection.
     fn connection_state(daemon: &DaemonBase) -> Option<Self> {
+        if daemon.last_seen.is_none() {
+            return Some(Self::AwaitingConnection);
+        }
         if daemon.is_unreachable {
             return Some(Self::Unreachable);
         }
@@ -740,9 +747,6 @@ impl DaemonHealth {
         }
         if daemon.standby {
             return Some(Self::Standby);
-        }
-        if daemon.last_seen.is_none() {
-            return Some(Self::AwaitingConnection);
         }
         None
     }
@@ -1325,6 +1329,29 @@ mod health_tests {
             }
         }
         assert_eq!(reached.len(), DaemonHealth::iter().count());
+    }
+
+    /// A provisioned ServerPoll daemon that fails its first polls is still being installed: it
+    /// reads AwaitingConnection, a Degraded Issue, not a Broken Unreachable one. Once it has
+    /// connected, the same failure is Unreachable.
+    #[test]
+    fn a_never_connected_daemon_the_poller_gave_up_on_is_awaiting_connection() {
+        let status = DaemonVersionPolicy::default()
+            .evaluate(Some(&env!("CARGO_PKG_VERSION").parse().unwrap()));
+        let mut base = DaemonBase {
+            mode: DaemonMode::ServerPoll,
+            is_unreachable: true,
+            last_seen: None,
+            ..Default::default()
+        };
+        let health = DaemonHealth::of(&base, &status, false);
+        assert_eq!(health, DaemonHealth::AwaitingConnection);
+        assert_eq!(health.issue_priority(), Some(IssuePriority::Degraded));
+
+        base.last_seen = Some(crate::server::shared::clock::now());
+        let health = DaemonHealth::of(&base, &status, false);
+        assert_eq!(health, DaemonHealth::Unreachable);
+        assert_eq!(health.issue_priority(), Some(IssuePriority::Broken));
     }
 
     /// Only a daemon that polls the server can stop checking in. The server polls a ServerPoll

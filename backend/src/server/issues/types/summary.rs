@@ -21,6 +21,7 @@ pub struct IssueSummary {
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq, Eq)]
 pub struct IssuePriorityCount {
     pub priority: IssuePriority,
+    /// How many open Issues the caller sees at this priority.
     pub count: u64,
 }
 

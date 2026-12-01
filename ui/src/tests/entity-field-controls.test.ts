@@ -177,6 +177,9 @@ const DECISIONS: Record<string, TabDecisions> = {
 			container_id: none(
 				'Identifier, unique per container; Containerized by groups and filters containers'
 			),
+			deployed_with: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
 			compose_project: none(
 				'Read from the container metadata, which the server does not order or filter on'
 			),

@@ -3160,7 +3160,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the Setup list
+         * Get Setup list
          * @description The organization's Setup steps that apply to the caller, each with its state. A step the
          *     organization's rows show done is recorded as done on the way.
          */
@@ -6394,6 +6394,13 @@ export interface components {
                  *     and links built from it point at localhost.
                  */
                 public_url_configured: boolean;
+                /**
+                 * @description Whether links built from `public_url` point somewhere other than where this request came
+                 *     from: `public_url` is unset and the app is open at another address. Invite links and
+                 *     Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+                 *     the same rule.
+                 */
+                public_url_mismatched: boolean;
                 /**
                  * Format: email
                  * @description Admin contact email to show users blocked by `org_limit_reached`,
@@ -11654,10 +11661,10 @@ export interface components {
          *     JSON.
          */
         EmailSettings: {
-            /** @description Send an alert when a daemon stops reporting. */
-            daemon_alerts?: boolean;
             /** @description Send a periodic summary of what discovery found. */
             discovery_digest: boolean;
+            /** @description Send an email when an Issue needs attention, plus the weekly Issue summary. */
+            issue_alerts?: boolean;
             /** @description Send getting-started guidance. */
             product_onboarding?: boolean;
             /** @description Send the release notes when this server upgrades. */
@@ -11811,13 +11818,16 @@ export interface components {
         };
         /** @description An existing PostgreSQL database for the server, without its password. */
         ExternalDatabase: {
+            /** @description The PostgreSQL server's host name or address. */
             host: string;
+            /** @description The database the server uses. */
             name: string;
             /**
              * Format: int32
              * @description PostgreSQL's default, 5432, when unset.
              */
             port?: number | null;
+            /** @description The PostgreSQL user the server connects as. */
             username: string;
         };
         /** @description A scan on an [`Issue::FailedScans`] row, and the run of it that didn't finish. */
@@ -13897,14 +13907,175 @@ export interface components {
             site_id: string;
             /** @enum {string} */
             type: "UnconfirmedSubnets";
+        } | {
+            /** @enum {string} */
+            type: "MissingPaymentMethod";
+        } | {
+            /**
+             * Format: date-time
+             * @description When the trial ends.
+             */
+            trial_end: string;
+            /** @enum {string} */
+            type: "TrialEndingWithoutPayment";
+        } | {
+            /** @enum {string} */
+            type: "BillingPastDue";
+        } | {
+            /**
+             * Format: date-time
+             * @description When the key stops working and the server locks.
+             */
+            lockout_at: string;
+            /** @enum {string} */
+            type: "LicenseExpiring";
+            /**
+             * Format: date-time
+             * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /**
+             * Format: date-time
+             * @description When the key stops working and the server locks.
+             */
+            lockout_at: string;
+            /** @enum {string} */
+            type: "LicenseGrace";
+            /**
+             * Format: date-time
+             * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /**
+             * Format: int32
+             * @description The servers the key is active on, production or non-production, whichever is over.
+             */
+            active: number;
+            /**
+             * Format: int32
+             * @description The servers of that kind the key covers.
+             */
+            limit: number;
+            /** @enum {string} */
+            type: "LicenseInstanceLimit";
+        } | {
+            /** @description That release's page on the public changelog. */
+            release_notes_url: string;
+            /** @enum {string} */
+            type: "UpgradeAvailable";
+            /**
+             * @description The newest release.
+             * @example 0.19.0
+             */
+            version: string;
+        } | {
+            /** @description The error the most recent send failed with. `None` once a send succeeds. */
+            error?: string | null;
+            /** @description `SCANOPY_SMTP_PASSWORD` is still the setup wizard's placeholder. */
+            placeholder_password: boolean;
+            /** @enum {string} */
+            type: "EmailDeliveryFailing";
+        } | {
+            /** @description Email is on, so verification and password reset links point there too. */
+            email: boolean;
+            /** @description OIDC sign-in is on, so its callback points there too. */
+            oidc: boolean;
+            /** @description The address links point at now. */
+            public_url: string;
+            /** @enum {string} */
+            type: "PublicUrlNotSet";
+        } | {
+            /** @enum {string} */
+            type: "DefaultDatabasePassword";
+        } | {
+            /** @enum {string} */
+            type: "InsecureSessionCookies";
+        } | {
+            /** @enum {string} */
+            type: "ClientIpSourceNotSet";
+        };
+        /**
+         * @description What the user does to clear an Issue. The Issue row carries the ids the action needs (the
+         *     daemon to open, the hosts to pre-assign), so an action holds only what the row doesn't.
+         */
+        IssueAction: {
+            /** @enum {string} */
+            type: "OpenDaemon";
+        } | {
+            /** @enum {string} */
+            type: "TroubleshootConnection";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeDaemon";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeDaemonBeforeSunset";
+        } | {
+            /** @enum {string} */
+            type: "WakeDaemon";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnSite";
+        } | {
+            /** @enum {string} */
+            type: "CreateCredential";
+        } | {
+            /** @enum {string} */
+            type: "AssignCredentialTargets";
+        } | {
+            /** @enum {string} */
+            type: "ReassignCredential";
+        } | {
+            /** @enum {string} */
+            type: "FixWarning";
+        } | {
+            /** @enum {string} */
+            type: "RetryScan";
+        } | {
+            /** @enum {string} */
+            type: "OpenRun";
+        } | {
+            /** @enum {string} */
+            type: "RescheduleScan";
+        } | {
+            /** @enum {string} */
+            type: "RaiseMaxDuration";
+        } | {
+            /** @enum {string} */
+            type: "ReviewUnconfirmedHosts";
+        } | {
+            /** @enum {string} */
+            type: "ReviewUnconfirmedSubnets";
+        } | {
+            /** @enum {string} */
+            type: "AddPaymentMethod";
+        } | {
+            /** @enum {string} */
+            type: "OpenBilling";
+        } | {
+            /** @enum {string} */
+            type: "RenewLicense";
+        } | {
+            /** @enum {string} */
+            type: "ManageLicenseServers";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeServer";
+        } | {
+            /** @enum {string} */
+            type: "SetServerEnv";
+            /** @description The variables to set. */
+            vars: string[];
         };
         /**
          * @description What an Issue's fix is about, which groups the Issues list, in display order.
          * @enum {string}
          */
-        IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review";
+        IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
         /** @enum {string} */
-        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets";
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseGrace" | "LicenseInstanceLimit" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
         IssueEntry: {
             item: components["schemas"]["Issue"];
@@ -13915,6 +14086,12 @@ export interface components {
              *     the whole org, which shows whatever sites are picked.
              */
             site_ids: string[];
+        };
+        /** @description The action that clears an Issue, and the docs section that explains it. */
+        IssueFix: {
+            action: components["schemas"]["IssueAction"];
+            /** @description A docs section for a fix the action can't make on its own. */
+            docs_url?: string | null;
         };
         /** @description One Issue's identity across sweeps and page loads. */
         IssueKey: {
@@ -13945,6 +14122,10 @@ export interface components {
             reason: components["schemas"]["DiscoveryTerminalReason"];
             /** @enum {string} */
             type: "FailedScans";
+        } | {
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            /** @enum {string} */
+            type: "Org";
         };
         /**
          * @description What the Issues list sorts and groups by. Derived in Rust, so its `to_sql` is never read.
@@ -13958,7 +14139,10 @@ export interface components {
         IssuePriority: "Broken" | "Degraded" | "Deadline" | "Improvement";
         /** @description How many of the caller's Issues have one priority. */
         IssuePriorityCount: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How many open Issues the caller sees at this priority.
+             */
             count: number;
             priority: components["schemas"]["IssuePriority"];
         };
@@ -16121,6 +16305,13 @@ export interface components {
              */
             public_url_configured: boolean;
             /**
+             * @description Whether links built from `public_url` point somewhere other than where this request came
+             *     from: `public_url` is unset and the app is open at another address. Invite links and
+             *     Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+             *     the same rule.
+             */
+            public_url_mismatched: boolean;
+            /**
              * Format: email
              * @description Admin contact email to show users blocked by `org_limit_reached`,
              *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -16396,11 +16587,6 @@ export interface components {
              */
             percent_off: number;
         };
-        /**
-         * @description What the Issues row for a scan that didn't finish offers, by why it ended.
-         * @enum {string}
-         */
-        ScanFailureFix: "RetryScan" | "OpenRun" | "TroubleshootConnection" | "RescheduleScan" | "RaiseMaxDuration";
         /**
          * @description Scan performance settings. Lives on the discovery entity.
          *     Numeric fields are `Option<T>` — `None` means "use daemon default".

@@ -118,10 +118,13 @@ pub struct ServerInstallSettings {
 /// An existing PostgreSQL database for the server, without its password.
 #[derive(Deserialize, Serialize, Debug, Clone, ToSchema)]
 pub struct ExternalDatabase {
+    /// The PostgreSQL server's host name or address.
     pub host: String,
     /// PostgreSQL's default, 5432, when unset.
     pub port: Option<u16>,
+    /// The database the server uses.
     pub name: String,
+    /// The PostgreSQL user the server connects as.
     pub username: String,
 }
 

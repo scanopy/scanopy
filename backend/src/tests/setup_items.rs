@@ -23,7 +23,7 @@ use crate::server::{
     discovery::r#impl::types::DiscoveryType,
     issues::{
         service::IssueService,
-        types::{Issue, IssueDiscriminants},
+        types::{Issue, IssueCategory, IssueDiscriminants},
     },
     organizations::{demo_data::DemoData, demo_seed::insert_demo_data, r#impl::base::Organization},
     setup::types::{SetupItemDiscriminants, SetupItemState},
@@ -393,6 +393,13 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
         .unwrap()
         .into_iter()
         .map(|e| e.item)
+        // Account and Server Issues come from this server's plan and config, not the demo data.
+        .filter(|issue| {
+            !matches!(
+                issue.issue_category(),
+                IssueCategory::Account | IssueCategory::Server
+            )
+        })
         .collect();
     let types: HashSet<IssueDiscriminants> = issues.iter().map(IssueDiscriminants::from).collect();
     assert_eq!(

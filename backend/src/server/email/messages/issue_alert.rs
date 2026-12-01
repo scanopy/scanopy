@@ -13,7 +13,7 @@ pub struct IssueLine {
     /// The fix sentence, with the date it names filled in.
     pub fix: String,
     /// The label of the fix button on the Issue's row in the app.
-    pub action: &'static str,
+    pub action: String,
     /// A docs section for the fix.
     pub docs_url: Option<&'static str>,
     /// The command that prints the failed run's log lines on the daemon's host.
@@ -39,7 +39,7 @@ pub(super) fn issue_block(mut content: Content, line: &IssueLine) -> Content {
     let mut actions = format!(
         r#"<a href="{}" style="color: #2563eb; font-weight: 500;">{}</a>"#,
         links::APP_ISSUES,
-        html_escape(line.action)
+        html_escape(&line.action)
     );
     if let Some(docs_url) = line.docs_url {
         actions.push_str(&format!(
@@ -108,7 +108,7 @@ pub(super) mod tests {
             about: about.to_string(),
             priority,
             fix: "Install the current release on the daemon's machine.".to_string(),
-            action: "Upgrade daemon",
+            action: "Upgrade daemon".to_string(),
             docs_url: Some("https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/"),
             log_command: None,
         }

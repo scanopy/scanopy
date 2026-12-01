@@ -15760,7 +15760,7 @@
         "tags": [
           "internal"
         ],
-        "summary": "Get the Setup list",
+        "summary": "Get Setup list",
         "description": "The organization's Setup steps that apply to the caller, each with its state. A step the\norganization's rows show done is recorded as done on the way.",
         "operationId": "get_setup_items",
         "responses": {
@@ -27548,6 +27548,7 @@
               "has_email_service",
               "public_url",
               "public_url_configured",
+              "public_url_mismatched",
               "needs_cookie_consent",
               "deployment_type",
               "non_production",
@@ -27730,6 +27731,10 @@
               "public_url_configured": {
                 "type": "boolean",
                 "description": "Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,\nand links built from it point at localhost."
+              },
+              "public_url_mismatched": {
+                "type": "boolean",
+                "description": "Whether links built from `public_url` point somewhere other than where this request came\nfrom: `public_url` is unset and the app is open at another address. Invite links and\nDaemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads\nthe same rule."
               },
               "server_admin_contact_email": {
                 "type": "string",
@@ -40442,13 +40447,13 @@
           "discovery_digest"
         ],
         "properties": {
-          "daemon_alerts": {
-            "type": "boolean",
-            "description": "Send an alert when a daemon stops reporting."
-          },
           "discovery_digest": {
             "type": "boolean",
             "description": "Send a periodic summary of what discovery found."
+          },
+          "issue_alerts": {
+            "type": "boolean",
+            "description": "Send an email when an Issue needs attention, plus the weekly Issue summary."
           },
           "product_onboarding": {
             "type": "boolean",
@@ -40832,10 +40837,12 @@
         ],
         "properties": {
           "host": {
-            "type": "string"
+            "type": "string",
+            "description": "The PostgreSQL server's host name or address."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The database the server uses."
           },
           "port": {
             "type": [
@@ -40847,7 +40854,8 @@
             "minimum": 0
           },
           "username": {
-            "type": "string"
+            "type": "string",
+            "description": "The PostgreSQL user the server connects as."
           }
         }
       },
@@ -45307,9 +45315,648 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "title": "MissingPaymentMethod",
+            "description": "A Stripe-managed plan with no way to pay its next invoice: no card on file, no invoice\nbilling and no quote out. Cloud only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "MissingPaymentMethod"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "TrialEndingWithoutPayment",
+            "description": "A trial in its last 3 days with no way to pay once it ends. Cloud only.",
+            "required": [
+              "trial_end",
+              "type"
+            ],
+            "properties": {
+              "trial_end": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the trial ends."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TrialEndingWithoutPayment"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "BillingPastDue",
+            "description": "A subscription whose last payment failed. Cloud only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "BillingPastDue"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicenseExpiring",
+            "description": "The server's license key reaches its user-visible expiry within 7 days.",
+            "required": [
+              "valid_through",
+              "lockout_at",
+              "type"
+            ],
+            "properties": {
+              "lockout_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the key stops working and the server locks."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseExpiring"
+                ]
+              },
+              "valid_through": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The end of the paid period."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicenseGrace",
+            "description": "The server's license key is past its user-visible expiry, in its grace period.",
+            "required": [
+              "valid_through",
+              "lockout_at",
+              "type"
+            ],
+            "properties": {
+              "lockout_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the key stops working and the server locks."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseGrace"
+                ]
+              },
+              "valid_through": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The end of the paid period."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicenseInstanceLimit",
+            "description": "The server's license key is in use on more servers than its plan covers. Each server past\nthe limit is read-only, so a server that still holds a slot reports it.",
+            "required": [
+              "active",
+              "limit",
+              "type"
+            ],
+            "properties": {
+              "active": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The servers the key is active on, production or non-production, whichever is over.",
+                "minimum": 0
+              },
+              "limit": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The servers of that kind the key covers.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseInstanceLimit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeAvailable",
+            "description": "A newer Scanopy release than the one this server runs.",
+            "required": [
+              "version",
+              "release_notes_url",
+              "type"
+            ],
+            "properties": {
+              "release_notes_url": {
+                "type": "string",
+                "description": "That release's page on the public changelog."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeAvailable"
+                ]
+              },
+              "version": {
+                "type": "string",
+                "description": "The newest release.",
+                "example": "0.19.0"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "EmailDeliveryFailing",
+            "description": "Email is configured but can't be sent. Self-hosted only.",
+            "required": [
+              "placeholder_password",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The error the most recent send failed with. `None` once a send succeeds."
+              },
+              "placeholder_password": {
+                "type": "boolean",
+                "description": "`SCANOPY_SMTP_PASSWORD` is still the setup wizard's placeholder."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "EmailDeliveryFailing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "PublicUrlNotSet",
+            "description": "`SCANOPY_PUBLIC_URL` isn't set, and the server is open at another address, so links it\nbuilds point at its localhost default. Self-hosted only.",
+            "required": [
+              "public_url",
+              "email",
+              "oidc",
+              "type"
+            ],
+            "properties": {
+              "email": {
+                "type": "boolean",
+                "description": "Email is on, so verification and password reset links point there too."
+              },
+              "oidc": {
+                "type": "boolean",
+                "description": "OIDC sign-in is on, so its callback points there too."
+              },
+              "public_url": {
+                "type": "string",
+                "description": "The address links point at now."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "PublicUrlNotSet"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "DefaultDatabasePassword",
+            "description": "The database password in `SCANOPY_DATABASE_URL` is `password`. Self-hosted only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "DefaultDatabasePassword"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InsecureSessionCookies",
+            "description": "The server is served over HTTPS and its session cookies aren't marked secure. Self-hosted\nonly.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InsecureSessionCookies"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ClientIpSourceNotSet",
+            "description": "Requests come through a proxy that sets `X-Forwarded-For` or `Forwarded`, and\n`SCANOPY_CLIENT_IP_SOURCE` isn't set, so the server reads the proxy's address as every\nclient's. Self-hosted only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ClientIpSourceNotSet"
+                ]
+              }
+            }
           }
         ],
         "description": "One problem on the org to fix. It stays open while its condition holds, and clears once the\ncondition clears."
+      },
+      "IssueAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "OpenDaemon",
+            "description": "Open the daemon's page.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "TroubleshootConnection",
+            "description": "Check that the daemon runs and reaches the server, with the connection help.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TroubleshootConnection"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeDaemon",
+            "description": "Install the current release on the daemon's machine.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeDaemonBeforeSunset",
+            "description": "Upgrade the daemon before its release's sunset date.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeDaemonBeforeSunset"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "WakeDaemon",
+            "description": "Run one of the daemon's scans, which takes it off standby.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "WakeDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InstallDaemonOnSite",
+            "description": "Install a daemon on the Issue's site.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallDaemonOnSite"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CreateCredential",
+            "description": "Create a credential for the integration, pre-assigned to the Issue's hosts or sites.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CreateCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AssignCredentialTargets",
+            "description": "Give the credential a site, host or discovery to be sent to.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AssignCredentialTargets"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReassignCredential",
+            "description": "Move the credential off the daemon's own host, onto the hosts that run the integration.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReassignCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "FixWarning",
+            "description": "The fix the warning code names in the UI's per-code table.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "FixWarning"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RetryScan",
+            "description": "Run the scans again.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RetryScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenRun",
+            "description": "Open the run, whose error and the daemon's logs say what failed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenRun"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RescheduleScan",
+            "description": "Move the scan's schedule off another scan's on the same daemon.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RescheduleScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RaiseMaxDuration",
+            "description": "Give the scan more time, or split its subnets across daemons.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RaiseMaxDuration"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReviewUnconfirmedHosts",
+            "description": "Open the site's hosts that only other devices reported.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReviewUnconfirmedHosts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReviewUnconfirmedSubnets",
+            "description": "Open the site's subnets that only other devices reported.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReviewUnconfirmedSubnets"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AddPaymentMethod",
+            "description": "Open the payment method dialog.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AddPaymentMethod"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenBilling",
+            "description": "Open Settings, Billing, to update the payment method.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenBilling"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RenewLicense",
+            "description": "Renew the license under License in Scanopy Cloud.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RenewLicense"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ManageLicenseServers",
+            "description": "Delete retired servers under License in Scanopy Cloud, or mark test servers non-production.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ManageLicenseServers"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeServer",
+            "description": "Upgrade this server to the latest release.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeServer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SetServerEnv",
+            "description": "Set environment variables on the server, then restart it.",
+            "required": [
+              "vars",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SetServerEnv"
+                ]
+              },
+              "vars": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The variables to set."
+              }
+            }
+          }
+        ],
+        "description": "What the user does to clear an Issue. The Issue row carries the ids the action needs (the\ndaemon to open, the hosts to pre-assign), so an action holds only what the row doesn't."
       },
       "IssueCategory": {
         "type": "string",
@@ -45319,7 +45966,9 @@
           "Credentials",
           "Devices",
           "Scans",
-          "Review"
+          "Review",
+          "Account",
+          "Server"
         ]
       },
       "IssueDiscriminants": {
@@ -45333,7 +45982,19 @@
           "RunWarnings",
           "FailedScans",
           "UnconfirmedHosts",
-          "UnconfirmedSubnets"
+          "UnconfirmedSubnets",
+          "MissingPaymentMethod",
+          "TrialEndingWithoutPayment",
+          "BillingPastDue",
+          "LicenseExpiring",
+          "LicenseGrace",
+          "LicenseInstanceLimit",
+          "UpgradeAvailable",
+          "EmailDeliveryFailing",
+          "PublicUrlNotSet",
+          "DefaultDatabasePassword",
+          "InsecureSessionCookies",
+          "ClientIpSourceNotSet"
         ]
       },
       "IssueEntry": {
@@ -45359,6 +46020,25 @@
               "format": "uuid"
             },
             "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+          }
+        }
+      },
+      "IssueFix": {
+        "type": "object",
+        "description": "The action that clears an Issue, and the docs section that explains it.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/IssueAction"
+          },
+          "docs_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A docs section for a fix the action can't make on its own."
           }
         }
       },
@@ -45441,6 +46121,26 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "title": "Org",
+            "description": "An Issue about the org or its server as a whole, of which there is at most one per type:\nits billing, the server's license, a server setting.",
+            "required": [
+              "issue_type",
+              "type"
+            ],
+            "properties": {
+              "issue_type": {
+                "$ref": "#/components/schemas/IssueDiscriminants"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Org"
+                ]
+              }
+            }
           }
         ],
         "description": "One Issue's identity across sweeps and page loads."
@@ -45475,6 +46175,7 @@
           "count": {
             "type": "integer",
             "format": "int64",
+            "description": "How many open Issues the caller sees at this priority.",
             "minimum": 0
           },
           "priority": {
@@ -50114,6 +50815,7 @@
           "has_email_service",
           "public_url",
           "public_url_configured",
+          "public_url_mismatched",
           "needs_cookie_consent",
           "deployment_type",
           "non_production",
@@ -50296,6 +50998,10 @@
           "public_url_configured": {
             "type": "boolean",
             "description": "Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,\nand links built from it point at localhost."
+          },
+          "public_url_mismatched": {
+            "type": "boolean",
+            "description": "Whether links built from `public_url` point somewhere other than where this request came\nfrom: `public_url` is unset and the app is open at another address. Invite links and\nDaemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads\nthe same rule."
           },
           "server_admin_contact_email": {
             "type": "string",
@@ -50806,17 +51512,6 @@
             "description": "Discount applied by the retention offer."
           }
         }
-      },
-      "ScanFailureFix": {
-        "type": "string",
-        "description": "What the Issues row for a scan that didn't finish offers, by why it ended.",
-        "enum": [
-          "RetryScan",
-          "OpenRun",
-          "TroubleshootConnection",
-          "RescheduleScan",
-          "RaiseMaxDuration"
-        ]
       },
       "ScanSettings": {
         "type": "object",

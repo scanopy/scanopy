@@ -181,7 +181,8 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::UpgradeDaemon | Self::UpgradeDaemonBeforeSunset => "Upgrade daemon",
             Self::WakeDaemon => "Run a scan",
             Self::InstallDaemonOnSite => "Install a daemon on this site",
-            Self::CreateCredential => "Create credential",
+            // The row and the email fill the slot with the Issue's integration.
+            Self::CreateCredential => "Create {integration} credential",
             Self::AssignCredentialTargets => "Add target",
             Self::ReassignCredential => "Reassign credential",
             Self::FixWarning => "Fix the warning",

@@ -26,17 +26,22 @@ import {
 } from '#lib/shared/stores/metadata.ts';
 import { LICENSE_PORTAL_URL } from '#lib/shared/utils/site-links.ts';
 import { formatLongDate } from '#lib/shared/utils/formatting.ts';
+import { metaNameWith } from '#lib/i18n/metadata.ts';
 import { VERSION } from '#lib/version.ts';
 import {
 	common_openScanThatFoundIt,
 	common_releaseNotes,
 	common_troubleshoot,
 	issues_emailError,
+	issues_extendTrial,
 	issues_licenseInstanceCounts,
 	issues_licenseLockout,
 	issues_nextRunFull,
 	issues_publicUrlPointsAt,
 	issues_readGuide,
+	issues_securitySoftwareGuide,
+	issues_splitScansGuide,
+	issues_trialEndsOn,
 	issues_unansweredOnDaemonHost,
 	issues_unansweredOnDaemonHostWithHosts,
 	issues_unconfirmedHostsDescription,
@@ -85,6 +90,8 @@ export interface IssueRowView {
 	/** Server settings to change, which the row lists for copying. */
 	envVars: string[];
 	fix: IssueRowButton;
+	/** A second action beside the fix that also clears the Issue: extending the trial. */
+	alternative?: IssueRowButton;
 	/** A second link beside the fix: the docs section for a fix the button can't make. */
 	guide?: IssueRowButton;
 }
@@ -98,6 +105,8 @@ export interface IssueRowContext {
 	onRetryScans: (scanIds: string[]) => void;
 	/** Opens the payment method dialog. */
 	onAddPaymentMethod: () => void;
+	/** Takes the org's one self-serve 7-day trial extension. Absent when the org or user can't. */
+	onExtendTrial?: () => void;
 }
 
 function go(tab: string, modal?: string, opts?: Parameters<typeof openModal>[1]) {
@@ -285,8 +294,9 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 				sentence: issues_unconfirmedSubnetsDescription({ count: item.count }),
 				subjects: []
 			};
-		case 'MissingPaymentMethod':
 		case 'TrialEndingWithoutPayment':
+			return plain(issues_trialEndsOn({ date: formatLongDate(item.trial_end) }));
+		case 'MissingPaymentMethod':
 		case 'BillingPastDue':
 		case 'DefaultDatabasePassword':
 		case 'InsecureSessionCookies':
@@ -440,12 +450,33 @@ export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowCo
 	}
 }
 
+/**
+ * The fix button's label: the action's name, with the Issue's integration filled into the slot a
+ * name carries (`Create {integration} credential`).
+ */
+export function issueActionLabel(action: IssueAction, item: Issue): string {
+	const params =
+		'integration' in item ? { integration: credentialIntegrations.getName(item.integration) } : {};
+	return metaNameWith('issue_actions', action.type, params, issueActions.getName(action.type));
+}
+
+/** The docs link's label: what the section teaches, where the row names it. */
+function guideLabel(action: IssueAction, item: Issue): string {
+	// A daemon that never connected can't report why; security software blocking it is the cause
+	// the docs single out.
+	if (item.type === 'DaemonHealth' && item.health === 'awaiting_connection')
+		return issues_securitySoftwareGuide();
+	// The section teaches splitting a scan that runs too long across daemons.
+	if (action.type === 'RaiseMaxDuration') return issues_splitScansGuide();
+	return issues_readGuide();
+}
+
 /** What the row for `item` says and does. */
 export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 	const { title, sentence, subjects } = contentOf(item, ctx.lookups);
 	const { action, docs_url: docsUrl } = issueFixOf(item);
 	let fix: IssueRowButton = {
-		label: issueActions.getName(action.type),
+		label: issueActionLabel(action, item),
 		run: issueActionRun(action, item, ctx)
 	};
 
@@ -480,7 +511,7 @@ export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 		item.type === 'UpgradeAvailable'
 			? { label: common_releaseNotes(), run: () => openExternal(item.release_notes_url) }
 			: docsUrl && !fixOpensDocs
-				? { label: issues_readGuide(), run: () => openExternal(docsUrl) }
+				? { label: guideLabel(action, item), run: () => openExternal(docsUrl) }
 				: undefined;
 
 	return {
@@ -490,6 +521,10 @@ export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 		subjects,
 		envVars: action.type === 'SetServerEnv' ? action.vars : [],
 		fix,
+		alternative:
+			item.type === 'TrialEndingWithoutPayment' && ctx.onExtendTrial
+				? { label: issues_extendTrial(), run: ctx.onExtendTrial }
+				: undefined,
 		guide
 	};
 }

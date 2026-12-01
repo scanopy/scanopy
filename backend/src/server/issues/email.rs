@@ -170,6 +170,19 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> String {
     }
 }
 
+/// The fix button's label for `issue`, with its integration filled into the slot a label names.
+fn action_label(issue: &Issue) -> String {
+    let label = IssueActionDiscriminants::from(&issue.fix().action).name();
+    match issue {
+        Issue::UncoveredIntegration { integration, .. }
+        | Issue::TargetlessCredential { integration, .. }
+        | Issue::CredentialUnansweredOnDaemonHost { integration, .. } => {
+            label.replace("{integration}", integration.name())
+        }
+        _ => label.to_string(),
+    }
+}
+
 /// The fix sentence for `issue`, with the sunset date a Deprecated daemon faces.
 fn fix_sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
     let action = IssueActionDiscriminants::from(&issue.fix().action);
@@ -265,7 +278,7 @@ impl IssueService {
                 about: about(issue, sites),
                 priority: issue.priority(),
                 fix: fix_sentence(issue, &daemons),
-                action: IssueActionDiscriminants::from(&fix.action).name(),
+                action: action_label(issue),
                 docs_url: fix.docs_url,
                 log_command: self.log_command(issue, &daemons).await?,
             });
@@ -341,6 +354,7 @@ mod tests {
         daemon::discovery::types::{base::DiscoveryTerminalReason, warnings::DiscoveryWarningCode},
         server::{
             billing::plans::get_enterprise_plan,
+            credentials::r#impl::types::CredentialIntegration,
             issues::types::{FailedScan, IssueKey, IssuePriority},
         },
     };
@@ -477,6 +491,28 @@ mod tests {
             recipients(None, &[installer.clone()]),
             [installer.base.email]
         );
+    }
+
+    /// A fix label with an integration slot names the Issue's integration, and no Issue's label
+    /// keeps a slot unfilled.
+    #[test]
+    fn a_create_credential_label_names_the_integration() {
+        let integration = CredentialIntegration::Snmp;
+        let uncovered = Issue::UncoveredIntegration {
+            integration,
+            host_ids: vec![Uuid::new_v4()],
+            site_ids: vec![Uuid::new_v4()],
+        };
+        let label = action_label(&uncovered);
+        assert!(label.contains(integration.name()), "{label}");
+        for issue in [
+            uncovered,
+            daemon_issue(DaemonHealth::Unreachable).item,
+            failed_scans().item,
+            run_warnings().item,
+        ] {
+            assert!(!action_label(&issue).contains('{'), "{issue:?}");
+        }
     }
 
     /// Each emailed Issue names what it is about from the gathered names, with its site.
