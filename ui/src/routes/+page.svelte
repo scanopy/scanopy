@@ -337,7 +337,7 @@
 	// the License tab, and Settings otherwise.
 	function openLicenseLanding() {
 		if (licenseLockTab === 'license' && organization?.license_checkin_at == null) {
-			openModal('server-setup');
+			openModal('server-setup', { entityData: { source: 'signup_landing' } });
 		} else {
 			openModal('settings', { tab: licenseLockTab });
 		}
