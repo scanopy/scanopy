@@ -36,7 +36,7 @@
 		common_entityName,
 		common_name,
 		common_never,
-		common_offline,
+		common_airGapped,
 		common_online,
 		common_organization,
 		common_plan,
@@ -259,7 +259,7 @@
 							<InfoRow label={settings_org_licenseKeyType()}>
 								{configQuery.data.license_key_type === 'Online'
 									? common_online()
-									: common_offline()}
+									: common_airGapped()}
 							</InfoRow>
 						{/if}
 						{#if configQuery.data?.license_problem}
