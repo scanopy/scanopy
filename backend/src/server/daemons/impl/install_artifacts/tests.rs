@@ -978,3 +978,165 @@ fn only_community_servers_download_outside_scarf() {
         }
     }
 }
+
+const SERVER_URL: &str = "https://scanopy.example.com";
+
+fn from_server() -> DaemonDownload {
+    DaemonDownload::Server {
+        url: SERVER_URL.to_string(),
+        version: semver::Version::new(0, 18, 2),
+    }
+}
+
+/// Every command an offline daemon host is given: each OS's install for both modes, the docker
+/// load and compose, and every upgrade step for a current and a pre-install-engine daemon.
+fn offline_commands() -> Vec<(String, String)> {
+    let mut commands = Vec::new();
+    for mode in [DaemonMode::DaemonPoll, DaemonMode::ServerPoll] {
+        let install = build_install_artifacts(
+            SERVER_URL,
+            &daemon(mode, "http://10.0.0.5:60073"),
+            None,
+            &[],
+            InstallCommandType::Install,
+            from_server(),
+        );
+        commands.extend([
+            (format!("{mode:?} linux"), install.linux),
+            (format!("{mode:?} macos"), install.macos),
+            (format!("{mode:?} freebsd"), install.freebsd),
+            (format!("{mode:?} windows"), install.windows),
+            (
+                format!("{mode:?} docker load"),
+                install
+                    .docker
+                    .load
+                    .expect("an offline install loads the image"),
+            ),
+            (
+                format!("{mode:?} compose"),
+                install.docker.compose.expect("an install yields a compose"),
+            ),
+        ]);
+    }
+    for version in [Some("0.17.4"), Some("0.17.5")] {
+        let upgrade = build_upgrade_artifacts(&daemon_at(version, "edge-01"), from_server());
+        for (os, steps) in [
+            ("linux", upgrade.linux),
+            ("macos", upgrade.macos),
+            ("freebsd", upgrade.freebsd),
+            ("windows", upgrade.windows),
+        ] {
+            commands.extend(steps.into_iter().map(|s| {
+                (
+                    format!("{version:?} upgrade {os} {:?}", s.r#type),
+                    s.command,
+                )
+            }));
+        }
+        commands.push((
+            format!("{version:?} upgrade docker load"),
+            upgrade
+                .docker
+                .load
+                .expect("an offline upgrade loads the image"),
+        ));
+        commands.push((
+            format!("{version:?} upgrade docker up"),
+            upgrade.docker.pull,
+        ));
+        commands.push((
+            format!("{version:?} upgrade pinned image"),
+            upgrade.docker.pinned_image,
+        ));
+    }
+    commands
+}
+
+/// The inverse of [`only_community_servers_download_outside_scarf`]: offline, every URL in every
+/// command is the server's, and no command fetches from an internet host or pulls an image.
+#[test]
+fn offline_commands_download_only_from_the_server() {
+    let internet = [
+        "github.com",
+        "githubusercontent.com",
+        "get.scanopy.net",
+        "docker.scanopy.net",
+        "install.sh",
+        "docker pull",
+        "docker compose pull",
+    ];
+    for (name, command) in offline_commands() {
+        for host in internet {
+            assert!(!command.contains(host), "{name} reaches {host}: {command}");
+        }
+        for url in command
+            .split(|c: char| c.is_whitespace() || c == '"')
+            .filter(|token| token.starts_with("http://") || token.starts_with("https://"))
+        {
+            // The server's own address (a Daemon Poll `--server-url`), or a bundle file on it.
+            assert!(
+                url == SERVER_URL
+                    || url.starts_with(&format!("{SERVER_URL}{DAEMON_BUNDLE_ROUTE}/")),
+                "{name} reaches {url}"
+            );
+        }
+        // The image is named by its registry, but loaded from the bundle and never pulled.
+        if command.contains("image: ") {
+            assert!(command.contains("pull_policy: never"), "{name}: {command}");
+            assert!(command.contains(":v0.18.2"), "{name}: {command}");
+        }
+    }
+}
+
+/// Each OS's offline command picks among that OS's binaries, by names the server serves.
+#[test]
+fn offline_commands_name_bundle_files_for_their_os() {
+    for (name, command) in offline_commands() {
+        let picked: Vec<DaemonBundleFile> = command
+            .split_whitespace()
+            .filter_map(|token| token.strip_prefix("F="))
+            .filter(|file| !file.starts_with("\"unsupported"))
+            .map(|file| {
+                file.parse().unwrap_or_else(|_| {
+                    panic!("{name} picks {file}, which the server doesn't serve")
+                })
+            })
+            .collect();
+        // Upgrade steps other than the download and the image load fetch nothing.
+        if name.contains("upgrade") && !name.contains("Download") && !name.contains("load") {
+            continue;
+        }
+        let prefix = if name.contains("docker") {
+            "scanopy-daemon-image-"
+        } else if name.contains("linux") {
+            "scanopy-daemon-linux-"
+        } else if name.contains("macos") {
+            "scanopy-daemon-darwin-"
+        } else if name.contains("freebsd") {
+            "scanopy-daemon-freebsd-"
+        } else {
+            continue;
+        };
+        assert!(!picked.is_empty(), "{name} picks no file: {command}");
+        for file in picked {
+            assert!(file.to_string().starts_with(prefix), "{name} picks {file}");
+        }
+    }
+}
+
+/// An offline Docker install sent as one text, such as by email, still loads the image first.
+#[test]
+fn an_offline_docker_command_carries_its_load_step() {
+    let install = build_install_artifacts(
+        SERVER_URL,
+        &daemon(DaemonMode::DaemonPoll, ""),
+        None,
+        &[],
+        InstallCommandType::Install,
+        from_server(),
+    );
+    let command = install.command(DaemonOs::Linux, true).unwrap();
+    assert!(command.contains(install.docker.load.as_deref().unwrap()));
+    assert!(command.ends_with(install.docker.compose.as_deref().unwrap()));
+}

@@ -1661,6 +1661,55 @@
         }
       }
     },
+    "/api/daemon-bundle/{file}": {
+      "get": {
+        "tags": [
+          "Daemons",
+          "internal"
+        ],
+        "summary": "Download daemon bundle file",
+        "description": "Streams one file of the server's daemon bundle to a daemon host with no internet access. Needs\nno authentication: the files are the public release assets GitHub serves, and a daemon host has\nno session. Only the bundle's own file names resolve.",
+        "operationId": "get_daemon_bundle_file",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "description": "bundle file name, such as scanopy-daemon-linux-amd64",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a bundle file, or the server doesn't have it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/daemons/register": {
       "post": {
         "tags": [
@@ -5107,6 +5156,36 @@
         ]
       }
     },
+    "/api/v1/daemons/bundle": {
+      "get": {
+        "tags": [
+          "Daemons"
+        ],
+        "summary": "Get daemon bundle",
+        "description": "Whether this server holds the daemon files it gives daemon hosts with no internet access, the\nversion they are for, and how to download them. Read from the server's folder on each call.\n`null` on Scanopy Cloud, which has no bundle.",
+        "operationId": "get_daemon_bundle",
+        "responses": {
+          "200": {
+            "description": "The server's daemon bundle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Option_DaemonBundleStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/daemons/email-install-command": {
       "post": {
         "tags": [
@@ -6238,6 +6317,15 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "offline",
+            "in": "query",
+            "description": "The daemon host has no internet access: download from this server's daemon bundle.\nRefused on Scanopy Cloud and on a server with no bundle.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6351,6 +6439,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "offline",
+            "in": "query",
+            "description": "The daemon host has no internet access: download from this server's daemon bundle.\nRefused on Scanopy Cloud and on a server with no bundle.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -27047,6 +27144,66 @@
           }
         }
       },
+      "ApiResponse_Option_DaemonBundleStatus": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "description": "The server's daemon bundle, and how to add one.",
+                "required": [
+                  "path",
+                  "server_version",
+                  "download_command",
+                  "contents"
+                ],
+                "properties": {
+                  "contents": {
+                    "$ref": "#/components/schemas/DaemonBundleContents"
+                  },
+                  "download_command": {
+                    "type": "string",
+                    "description": "Run on a machine with internet access: downloads the bundle for `server_version` into a\n`daemon-bundle` folder, to copy to `path`."
+                  },
+                  "path": {
+                    "type": "string",
+                    "description": "The folder the server reads the bundle from."
+                  },
+                  "server_version": {
+                    "type": "string",
+                    "description": "This server's version. Daemons should run the same one."
+                  }
+                }
+              }
+            ],
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_Option_SaveOfferCoupon": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -35277,6 +35434,75 @@
           }
         }
       },
+      "DaemonBundleContents": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Absent",
+            "description": "No `version` file: the download step never ran, or its folder wasn't copied to the server.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "absent"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Present",
+            "description": "Every file, downloaded for `version`.",
+            "required": [
+              "version",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "present"
+                ]
+              },
+              "version": {
+                "type": "string",
+                "description": "The release the download step wrote to the bundle's `version` file. Offline Docker\ncommands name the image by it, since that is the image the archive loads."
+              }
+            }
+          }
+        ],
+        "description": "What the server's bundle folder holds."
+      },
+      "DaemonBundleStatus": {
+        "type": "object",
+        "description": "The server's daemon bundle, and how to add one.",
+        "required": [
+          "path",
+          "server_version",
+          "download_command",
+          "contents"
+        ],
+        "properties": {
+          "contents": {
+            "$ref": "#/components/schemas/DaemonBundleContents"
+          },
+          "download_command": {
+            "type": "string",
+            "description": "Run on a machine with internet access: downloads the bundle for `server_version` into a\n`daemon-bundle` folder, to copy to `path`."
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder the server reads the bundle from."
+          },
+          "server_version": {
+            "type": "string",
+            "description": "This server's version. Daemons should run the same one."
+          }
+        }
+      },
       "DaemonHealth": {
         "type": "string",
         "description": "A daemon's status, the most severe that applies, in that order.\n\nUnsupported ranks above Unreachable: a rejected daemon can't connect, so its unreachability is a\nsymptom and the version is the actionable cause. The daemons list sorts and groups by it, and\nfilters on its value, which reads the same in every language.",
@@ -39478,6 +39704,13 @@
               "type": "string"
             },
             "description": "The `SCANOPY_*` environment variables (`KEY=value`) this daemon is configured with. For a\nreconfigure these are exactly the vars that changed, so the UI can show them as a swap-in."
+          },
+          "load": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Run before `compose`, when the image comes from the server: downloads and loads it."
           }
         }
       },
@@ -39496,13 +39729,20 @@
             ],
             "description": "Copies the daemon's config onto the `daemon-config` volume before the recreate. Set for\nimages that keep config outside the volume, where the recreate would otherwise erase it."
           },
+          "load": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "From the server: downloads and loads the bundle's image, before `pinned_image` is swapped\nin. `None` from the internet."
+          },
           "pinned_image": {
             "type": "string",
             "description": "The compose `image:` line pinned to this server's version."
           },
           "pull": {
             "type": "string",
-            "description": "Pulls and recreates on the `latest` tag."
+            "description": "Recreates the container: on the `latest` tag after a pull from the internet, or on the\nswapped-in `pinned_image` after `load` from the server."
           }
         }
       },
@@ -40651,6 +40891,38 @@
           "vsdx_export": {
             "type": "boolean",
             "description": "Viewer may export the diagram as an editable Visio (VSDX) file."
+          }
+        }
+      },
+      "ExternalDatabase": {
+        "type": "object",
+        "description": "An existing PostgreSQL database for the server, without its password.",
+        "required": [
+          "host",
+          "name",
+          "username"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Hostname or IPv4 address of the PostgreSQL server."
+          },
+          "name": {
+            "type": "string",
+            "description": "The database the server uses."
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "PostgreSQL's default, 5432, when unset.",
+            "minimum": 0
+          },
+          "username": {
+            "type": "string",
+            "description": "The PostgreSQL user the server connects as."
           }
         }
       },
@@ -43706,6 +43978,10 @@
             ],
             "description": "Log verbosity the daemon should run at (e.g. `info`, `debug`)."
           },
+          "offline": {
+            "type": "boolean",
+            "description": "The daemon host has no internet access: download from this server's daemon bundle.\nRefused on Scanopy Cloud and on a server with no bundle."
+          },
           "purpose": {
             "$ref": "#/components/schemas/InstallCommandType",
             "description": "`install` or `rekey` (with the api-key placeholder), or `reconfigure` (credential-free)."
@@ -45847,6 +46123,13 @@
           "omitted_config_keys"
         ],
         "properties": {
+          "download_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "From the server: the MSI's path on this server, for the browser to download. `None`\ndownloads it from the internet through `/api/install/windows-msi`."
+          },
           "filename": {
             "type": "string",
             "description": "Filename encoding this daemon's non-secret config. Save or rename the downloaded MSI to\nthis name to pre-fill the installer — parse-filename.js decodes it. The api key is never\nencoded. Renaming a signed MSI doesn't affect its signature."
@@ -50705,6 +50988,17 @@
           "distro": {
             "$ref": "#/components/schemas/ServerDistro",
             "description": "Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages\nare downloaded for."
+          },
+          "external_database": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExternalDatabase",
+                "description": "A PostgreSQL database the user already runs. The install then sets up none of its own. The\npassword stays out of the request: the command carries [`DATABASE_PASSWORD_PLACEHOLDER`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "integrated_daemon": {
             "type": "boolean",

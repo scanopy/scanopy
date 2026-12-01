@@ -1,7 +1,9 @@
 use crate::server::auth::middleware::billing::require_billing_for_users;
 use crate::server::auth::middleware::fixture_capture::capture_fixtures_middleware;
 use crate::server::config::{__path_get_public_config, get_public_config};
-use crate::server::daemons::handlers::{__path_get_windows_msi, get_windows_msi};
+use crate::server::daemons::handlers::{
+    __path_get_daemon_bundle_file, __path_get_windows_msi, get_daemon_bundle_file, get_windows_msi,
+};
 #[allow(deprecated)]
 use crate::server::github::handlers::{__path_get_stars, get_stars};
 use crate::server::openapi::tags as api_tags;
@@ -148,6 +150,7 @@ fn create_exempt_openapi_routes() -> OpenApiRouter<Arc<AppState>> {
         // plan need these while the billed routes are closed to them.
         .nest("/api/v1/licenses", license_handlers::create_router())
         .routes(utoipa_axum::routes!(get_version))
+        .routes(utoipa_axum::routes!(get_daemon_bundle_file))
         // Metrics endpoint for Prometheus scraping (external service auth)
         .route(
             "/api/metrics",

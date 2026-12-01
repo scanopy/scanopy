@@ -88,6 +88,9 @@ services:
     #   - license_key
     volumes:
       - ./data:/data
+      # Daemon files the server gives daemon hosts with no internet access. The air-gapped
+      # download step puts them in this folder.
+      - ./daemon-bundle:/app/daemon-bundle:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

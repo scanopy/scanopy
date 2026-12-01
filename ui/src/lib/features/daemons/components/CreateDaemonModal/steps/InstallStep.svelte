@@ -14,6 +14,10 @@
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import OsSelector from '../../OsSelector.svelte';
+	import OfflineInstallChoice, {
+		offlineCommandsReady,
+		type DaemonBundleStatus
+	} from '../../OfflineInstallChoice.svelte';
 	import {
 		Download,
 		Loader2,
@@ -38,6 +42,8 @@
 		daemons_msiOmittedConfigBody,
 		daemons_msiOmittedConfigTitle,
 		daemons_msiRenameHint,
+		daemons_offline_dockerCompose,
+		daemons_offline_dockerLoad,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
@@ -91,6 +97,11 @@
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
 		onCopied?: () => void;
+		/** The daemon host has no internet access. */
+		offline?: boolean;
+		onOfflineChange?: (offline: boolean) => void;
+		/** The server's daemon bundle. `null` on Scanopy Cloud. */
+		bundle?: DaemonBundleStatus | null;
 	}
 
 	let {
@@ -118,12 +129,19 @@
 		onProgressComplete,
 		onReviewCommands,
 		onEnableSelfSigned,
-		onCopied
+		onCopied,
+		offline = false,
+		onOfflineChange,
+		bundle = null
 	}: Props = $props();
 
 	const configQuery = useConfigQuery();
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	let serverUrl = $derived(configQuery.data?.public_url ?? '');
+	let publicUrlConfigured = $derived(configQuery.data?.public_url_configured ?? false);
+	// Offline with no bundle (or no address to reach it at): the choice explains how to add one,
+	// and no command shows, since any command here would download from the internet.
+	let offlineBlocked = $derived(offline && !offlineCommandsReady(bundle, publicUrlConfigured));
 
 	// MSI support is hidden for now (revisit later) — flip this back on to restore the
 	// Windows exe/msi toggle. Nothing else is removed; this just stops OsSelector from
@@ -216,7 +234,10 @@
 	async function handleDownloadMsi(filename: string) {
 		isDownloadingMsi = true;
 		try {
-			const savedUnderFilename = await downloadDaemonMsi(filename);
+			const savedUnderFilename = await downloadDaemonMsi(
+				filename,
+				artifacts?.msi.download_path ?? null
+			);
 			msiNeedsRename = !savedUnderFilename;
 			trackEvent('daemon_install_msi_downloaded', { renamed: !savedUnderFilename });
 		} finally {
@@ -394,7 +415,18 @@
 						{/if}
 					</div>
 				{/snippet}
-				{#if selectedOS === 'linux'}
+				{#if onOfflineChange}
+					<OfflineInstallChoice
+						{offline}
+						{onOfflineChange}
+						{bundle}
+						publicUrl={serverUrl}
+						{publicUrlConfigured}
+					/>
+				{/if}
+				{#if offlineBlocked}
+					<!-- OfflineInstallChoice says how to add the bundle. -->
+				{:else if selectedOS === 'linux'}
 					{#if linuxMethod === 'binary'}
 						<p class="text-sm text-secondary">
 							{daemons_installCommandDescription()}
@@ -413,6 +445,18 @@
 							href="https://scanopy.net/docs/guides/networking/macvlan-setup/"
 							linkText={daemons_docsMacvlanLinkText()}
 						/>
+						{#if artifacts?.docker.load}
+							<p class="text-sm text-secondary">{daemons_offline_dockerLoad()}</p>
+							<CodeContainer
+								language="bash"
+								expandable={false}
+								maxHeight=""
+								code={artifacts.docker.load}
+								onCopy={() => handleCopy('docker-load')}
+								preventSelect={true}
+							/>
+							<p class="text-sm text-secondary">{daemons_offline_dockerCompose()}</p>
+						{/if}
 						<CodeContainer
 							language="yaml"
 							expandable={false}

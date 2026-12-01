@@ -68,6 +68,9 @@ services:
     #   - database_url
     volumes:
       - ./data:/data
+      # Daemon files the server gives daemon hosts with no internet access. The daemon install
+      # window shows how to download them into this folder.
+      - ./daemon-bundle:/app/daemon-bundle:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
