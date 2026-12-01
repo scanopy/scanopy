@@ -795,18 +795,25 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!(target: LOG_TARGET, "  WARNING: metrics_token is set but external_service_allowed_ips is empty — all IPs can access metrics endpoint");
     }
     if !state.config.public_url_configured {
-        // Links these features build point at the localhost default, which works only for a
-        // browser on this host.
+        // Every address these build points at the localhost default, which only a browser or
+        // daemon on this host can reach. Invites and daemon install commands are always on.
         let affected: Vec<&str> = [
+            (true, "invite links"),
+            (
+                true,
+                "install commands for daemons that connect to this server",
+            ),
             (state.services.email_service.is_some(), "links in emails"),
             (state.services.oidc_service.is_some(), "the OIDC callback"),
         ]
         .into_iter()
         .filter_map(|(on, feature)| on.then_some(feature))
         .collect();
-        if !affected.is_empty() {
-            tracing::warn!(target: LOG_TARGET, "  WARNING: SCANOPY_PUBLIC_URL is not set, so {} point at {}. Set it to the address users reach this server at.", affected.join(" and "), public_url);
-        }
+        let listed = match affected.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => affected.concat(),
+        };
+        tracing::warn!(target: LOG_TARGET, "  WARNING: SCANOPY_PUBLIC_URL is not set, so {listed} point at {public_url}, which only a browser or daemon on this host can reach. Set it to the address users reach this server at.");
     }
 
     // Background tasks are running. A binary that can't query its database exits here, so a
