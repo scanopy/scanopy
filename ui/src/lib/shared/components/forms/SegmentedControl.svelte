@@ -46,7 +46,7 @@
 </script>
 
 <div
-	class="rounded-md border border-gray-600"
+	class="divide-x divide-gray-600 overflow-hidden rounded-md border border-gray-600"
 	class:inline-flex={!fullWidth}
 	class:flex={fullWidth}
 	class:opacity-50={disabled}
@@ -66,10 +66,12 @@
 				<button
 					type="button"
 					disabled={optionDisabled}
-					class="{sizeClasses} flex items-center justify-center gap-1 transition-colors {selected ===
+					class="{sizeClasses} flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 {selected ===
 					option.value
 						? 'bg-blue-600 text-white'
-						: 'text-secondary hover:text-primary'} {option.disabled
+						: optionDisabled
+							? 'text-secondary'
+							: 'cursor-pointer text-secondary hover:bg-gray-100 hover:text-primary dark:hover:bg-gray-800'} {option.disabled
 						? 'cursor-not-allowed opacity-50'
 						: ''}"
 					class:w-full={fullWidth}

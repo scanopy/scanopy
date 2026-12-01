@@ -169,6 +169,11 @@
 		settings_serverSetup_osDebian12,
 		settings_serverSetup_osDebian13,
 		settings_serverSetup_osLabel,
+		settings_serverSetup_pickArch,
+		settings_serverSetup_pickArchAndOs,
+		settings_serverSetup_pickMethod,
+		settings_serverSetup_pickMethodAndArch,
+		settings_serverSetup_pickOs,
 		settings_serverSetup_osUbuntu2204,
 		settings_serverSetup_osUbuntu2404,
 		settings_serverSetup_openLicense,
@@ -304,6 +309,16 @@
 	let choicesComplete = $derived(
 		method != null && (!airGapped || (arch != null && (method === 'compose' || distro != null)))
 	);
+	// Names the choices still missing, where the commands will appear once they are made.
+	let pickHint = $derived.by(() => {
+		const needArch = airGapped && arch == null;
+		const needOs = airGapped && method === 'binary' && distro == null;
+		if (method == null)
+			return needArch ? settings_serverSetup_pickMethodAndArch() : settings_serverSetup_pickMethod();
+		if (needArch) return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
+		if (needOs) return settings_serverSetup_pickOs();
+		return null;
+	});
 	// Air-gapped only: the download command was copied, so the footer offers the server command.
 	let copiedPrepare = $state(false);
 
@@ -1576,6 +1591,8 @@
 						onCopy={onCopied}
 						preventSelect={true}
 					/>
+				{:else if pickHint}
+					<p class="text-sm text-secondary">{pickHint}</p>
 				{/if}
 			{/if}
 		</form>
