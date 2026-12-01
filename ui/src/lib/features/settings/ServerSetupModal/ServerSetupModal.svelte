@@ -10,6 +10,7 @@
 		Contact,
 		Copy,
 		Check,
+		Database,
 		Download,
 		ExternalLink,
 		Globe,
@@ -105,7 +106,20 @@
 		settings_serverSetup_airGappedTrialCharge,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
+		settings_serverSetup_airGappedBinaryExistingDbDescription,
 		settings_serverSetup_airGappedBinaryOtherDescription,
+		settings_serverSetup_binaryExistingDbDescription,
+		settings_serverSetup_databaseHostLabel,
+		settings_serverSetup_databaseNameHelp,
+		settings_serverSetup_databaseNameLabel,
+		settings_serverSetup_databasePartInvalid,
+		settings_serverSetup_databasePasswordLabel,
+		settings_serverSetup_databasePasswordNote,
+		settings_serverSetup_databasePortLabel,
+		settings_serverSetup_databaseUsernameLabel,
+		settings_serverSetup_featureExternalDatabaseDescription,
+		settings_serverSetup_featureExternalDatabaseTitle,
+		settings_serverSetup_featureExternalDatabaseWithout,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedInstallLabel,
 		settings_serverSetup_airGappedPrepareLabel,
@@ -189,10 +203,11 @@
 		settings_serverSetup_smtpFromLabel,
 		settings_serverSetup_smtpPasswordNote,
 		settings_serverSetup_notSaved,
+		settings_serverSetup_notSavedPasswords,
+		settings_serverSetup_passwordHelp,
 		settings_serverSetup_retentionInvalid,
 		settings_serverSetup_serverUrlInvalid,
 		settings_serverSetup_valueInvalid,
-		settings_serverSetup_smtpPasswordHelp,
 		settings_serverSetup_smtpPasswordInvalid,
 		settings_serverSetup_smtpPasswordLabel,
 		settings_serverSetup_smtpPortLabel,
@@ -222,6 +237,19 @@
 	/** Mirrors the backend's `LICENSE_KEY_PLACEHOLDER`, as `API_KEY_PLACEHOLDER` does for daemons. */
 	const LICENSE_KEY_PLACEHOLDER = '<LICENSE_KEY>';
 	const SMTP_PASSWORD_PLACEHOLDER = '<SMTP_PASSWORD>';
+	/** Mirrors the backend's `DATABASE_PASSWORD_PLACEHOLDER`, inside the database URL. */
+	const DATABASE_PASSWORD_PLACEHOLDER = '<DATABASE_PASSWORD>';
+	/**
+	 * The password as it sits in the database URL: every character but letters, digits and `-._~`
+	 * percent-encoded, so `@`, `/` or `:` can't end it early and a quote, `$` or space can't change
+	 * the env file or heredoc it's written in. Any password then works.
+	 */
+	function encodeUrlPassword(password: string): string {
+		return encodeURIComponent(password).replace(
+			/[!'()*]/g,
+			(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+		);
+	}
 
 	// The command writes each value into an unquoted heredoc and then an env file, so it takes only
 	// the characters the backend accepts (`is_plain` in license/install_artifacts.rs). Checked here
@@ -231,6 +259,11 @@
 	type Rule = (value: FormValue) => string | undefined;
 	const plain: Rule = (value) =>
 		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_valueInvalid();
+	// A database name or user sits in the URL as typed (`ExternalDatabase::validate`).
+	const databasePart: Rule = (value) =>
+		/^[A-Za-z0-9._-]*$/.test(String(value ?? '').trim())
+			? undefined
+			: settings_serverSetup_databasePartInvalid();
 	const smtpPasswordRule: Rule = (value) =>
 		PLAIN.test(String(value ?? '')) ? undefined : settings_serverSetup_smtpPasswordInvalid();
 	const serverUrl: Rule = (value) => {
@@ -258,6 +291,7 @@
 		return { onBlur: check, onSubmit: check };
 	}
 	let smtpPassword = $state('');
+	let databasePassword = $state('');
 	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
 	// A first install downloads the server's images or binary before it starts, which took about two
 	// minutes in testing, and the command then waits up to three more for the server to come up. The
@@ -306,16 +340,24 @@
 	let requestSettings = $derived(
 		settings && { ...settings, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
 	);
+	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
+	let existingDatabase = $derived(settings?.external_database != null);
+	let asksOs = $derived(airGapped && method === 'binary' && !existingDatabase);
 	let choicesComplete = $derived(
-		method != null && (!airGapped || (arch != null && (method === 'compose' || distro != null)))
+		method != null && (!airGapped || (arch != null && (!asksOs || distro != null)))
 	);
+	// The air-gapped platform picks, for the install events. An online install picks neither.
+	let platform = $derived(airGapped ? { arch, distro: asksOs ? distro : null } : {});
 	// Names the choices still missing, where the commands will appear once they are made.
 	let pickHint = $derived.by(() => {
 		const needArch = airGapped && arch == null;
-		const needOs = airGapped && method === 'binary' && distro == null;
+		const needOs = asksOs && distro == null;
 		if (method == null)
-			return needArch ? settings_serverSetup_pickMethodAndArch() : settings_serverSetup_pickMethod();
-		if (needArch) return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
+			return needArch
+				? settings_serverSetup_pickMethodAndArch()
+				: settings_serverSetup_pickMethod();
+		if (needArch)
+			return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
 		if (needOs) return settings_serverSetup_pickOs();
 		return null;
 	});
@@ -333,7 +375,7 @@
 
 	function answerVerify(running: boolean) {
 		verifyResult = running ? 'running' : 'trouble';
-		trackEvent('server_setup_verified', { running, method });
+		trackEvent('server_setup_verified', { running, method, ...platform });
 	}
 
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
@@ -353,11 +395,16 @@
 		}
 	});
 
-	// The key and the SMTP password are filled in here, so Cloud builds the command without them.
+	// The key and the passwords are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
 		const key = keyQuery.data?.key;
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
+		if (databasePassword)
+			filled = filled.replaceAll(
+				DATABASE_PASSWORD_PLACEHOLDER,
+				encodeUrlPassword(databasePassword)
+			);
 		return filled;
 	}
 
@@ -382,7 +429,13 @@
 			retention: false,
 			disable_update_check: false,
 			disable_download_gateway: false,
+			external_database: false,
 			public_url: '',
+			database_host: '',
+			database_port: '',
+			database_name: 'scanopy',
+			database_username: 'scanopy',
+			database_password: '',
 			smtp_relay: '',
 			smtp_port: '',
 			smtp_username: '',
@@ -391,6 +444,13 @@
 			server_admin_contact_email: '',
 			snapshot_retention_days_override: ''
 		},
+		// Which fields kept the user on the configure step. Names only, never values.
+		onSubmitInvalid: ({ formApi }) => {
+			const invalidFields = Object.entries(formApi.state.fieldMeta)
+				.filter(([, meta]) => (meta?.errors?.length ?? 0) > 0)
+				.map(([name]) => name);
+			trackEvent('server_setup_step_blocked', { step: 'configure', invalid_fields: invalidFields });
+		},
 		onSubmit: ({ value }) => {
 			const text = (v: string) => v.trim() || null;
 			// Number inputs hand back a number once typed in, and '' while empty.
@@ -398,7 +458,17 @@
 			const email = value.send_email;
 			// Kept in the browser: it goes into the copied command, never into `settings`.
 			smtpPassword = email ? value.smtp_password : '';
+			const database = value.external_database;
+			databasePassword = database ? value.database_password : '';
 			settings = {
+				external_database: database
+					? {
+							host: value.database_host.trim(),
+							port: number(value.database_port),
+							name: value.database_name.trim(),
+							username: value.database_username.trim()
+						}
+					: null,
 				public_url: needsPublicUrl ? text(value.public_url) : null,
 				use_secure_session_cookies: value.use_secure_session_cookies,
 				smtp_relay: email ? text(value.smtp_relay) : null,
@@ -425,7 +495,8 @@
 			if (activeTab === 'configure') {
 				trackEvent('server_setup_step_completed', {
 					step: 'configure',
-					smtp_password_filled: email && smtpPassword !== ''
+					smtp_password_filled: email && smtpPassword !== '',
+					database_password_filled: database && databasePassword !== ''
 				});
 			}
 		}
@@ -468,7 +539,8 @@
 	let needsSettings = $derived(
 		needsPublicUrl ||
 			(values.admin_contact && !hiddenFeatures.has('admin_contact')) ||
-			values.retention
+			values.retention ||
+			values.external_database
 	);
 
 	type FeatureField =
@@ -477,6 +549,7 @@
 		| 'daemon_poll'
 		| 'send_email'
 		| 'use_secure_session_cookies'
+		| 'external_database'
 		| 'disable_registration'
 		| 'admin_contact'
 		| 'retention'
@@ -536,6 +609,13 @@
 				path: '/docs/troubleshooting/self-hosted-server/#reverse-proxy-setup',
 				linkText: () => settings_serverSetup_featureHttpsLinkText()
 			}
+		},
+		{
+			field: 'external_database',
+			Icon: Database as IconComponent,
+			title: () => settings_serverSetup_featureExternalDatabaseTitle(),
+			description: () => settings_serverSetup_featureExternalDatabaseDescription(),
+			without: () => settings_serverSetup_featureExternalDatabaseWithout()
 		},
 		{
 			field: 'integrated_daemon',
@@ -620,6 +700,7 @@
 		'admin_contact',
 		'send_email',
 		'use_secure_session_cookies',
+		'external_database',
 		'retention',
 		'disable_update_check',
 		'disable_download_gateway'
@@ -835,6 +916,7 @@
 	function onPrepareCopied() {
 		copiedPrepare = true;
 		pushSuccess(common_copied());
+		trackEvent('server_setup_download_copied', { method, ...platform });
 	}
 
 	// The install command carries the key, so a copy of it is a copy of the key.
@@ -845,7 +927,8 @@
 			key_type: keyQuery.data?.key_type ?? null,
 			license_paid_through: organizationQuery.data?.license_paid_through ?? null,
 			source: 'server_setup',
-			method
+			method,
+			...platform
 		});
 	}
 
@@ -853,14 +936,23 @@
 		if (!requestSettings || !choicesComplete || method == null) return;
 		emailMutation.mutate(
 			{ settings: requestSettings, method },
-			{ onSuccess: () => pushSuccess(daemons_installCommandEmailed()) }
+			{
+				onSuccess: () => {
+					pushSuccess(daemons_installCommandEmailed());
+					trackEvent('server_setup_command_emailed', {
+						method,
+						air_gapped: airGapped,
+						...platform
+					});
+				}
+			}
 		);
 	}
 
 	function handleInstalled() {
 		if (airGapped) verifyResult = 'asking';
 		else status = 'waiting';
-		trackEvent('server_setup_command_run', { method, air_gapped: airGapped });
+		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, ...platform });
 	}
 
 	// Poll the org while waiting, and on after the wait runs out, so a late check-in still lands.
@@ -889,7 +981,9 @@
 		advancing = false;
 		resetProgress();
 		resetCopied();
-		trackEvent('server_setup_opened', {});
+		// Opened from a link or a restored URL carries no source.
+		const source = $modalState.entityData?.source;
+		trackEvent('server_setup_opened', { source: typeof source === 'string' ? source : 'link' });
 	}
 
 	function handleClose() {
@@ -1033,9 +1127,7 @@
 	// Run on the server to see which architecture and OS to pick.
 	// The install docs sentence, split where the link goes.
 	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
-	let detectCommand = $derived(
-		method === 'binary' ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m'
-	);
+	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
 	let methodDescription = $derived(
 		method === 'compose'
@@ -1044,10 +1136,14 @@
 				: settings_serverSetup_composeDescription()
 			: method === 'binary'
 				? airGapped
-					? distro === 'other'
-						? settings_serverSetup_airGappedBinaryOtherDescription()
-						: settings_serverSetup_airGappedBinaryDescription()
-					: settings_serverSetup_binaryDescription()
+					? existingDatabase
+						? settings_serverSetup_airGappedBinaryExistingDbDescription()
+						: distro === 'other'
+							? settings_serverSetup_airGappedBinaryOtherDescription()
+							: settings_serverSetup_airGappedBinaryDescription()
+					: existingDatabase
+						? settings_serverSetup_binaryExistingDbDescription()
+						: settings_serverSetup_binaryDescription()
 				: null
 	);
 </script>
@@ -1267,7 +1363,12 @@
 					{@render featureCards(choiceFeatures)}
 				</section>
 			{:else if activeTab === 'configure'}
-				<InlineInfo title={settings_serverSetup_notSaved()} />
+				<!-- Passwords are filled in here, so where one can be typed, say it never leaves the browser. -->
+				<InlineInfo
+					title={values.send_email || values.external_database
+						? settings_serverSetup_notSavedPasswords()
+						: settings_serverSetup_notSaved()}
+				/>
 				{#if needsPublicUrl}
 					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
@@ -1356,7 +1457,85 @@
 										id="server-setup-smtp-password"
 										type="password"
 										autocomplete="new-password"
-										helpText={settings_serverSetup_smtpPasswordHelp()}
+										helpText={settings_serverSetup_passwordHelp()}
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+						</div>
+					</section>
+				{/if}
+
+				{#if values.external_database}
+					<section class="card-static card space-y-3 p-4">
+						{@render sectionHeading(
+							Database as IconComponent,
+							settings_serverSetup_featureExternalDatabaseTitle()
+						)}
+						<div class="grid gap-4 sm:grid-cols-2">
+							<form.Field
+								name="database_host"
+								validators={rules(() => values.external_database, required, hostnameFormat)}
+							>
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_databaseHostLabel()}
+										id="server-setup-database-host"
+										placeholder="db.example.com"
+										required
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field
+								name="database_port"
+								validators={rules(() => values.external_database, port)}
+							>
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_databasePortLabel()}
+										id="server-setup-database-port"
+										type="number"
+										placeholder="5432"
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field
+								name="database_name"
+								validators={rules(() => values.external_database, required, databasePart)}
+							>
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_databaseNameLabel()}
+										id="server-setup-database-name"
+										helpText={settings_serverSetup_databaseNameHelp()}
+										required
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field
+								name="database_username"
+								validators={rules(() => values.external_database, required, databasePart)}
+							>
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_databaseUsernameLabel()}
+										id="server-setup-database-username"
+										required
+										{field}
+									/>
+								{/snippet}
+							</form.Field>
+							<form.Field name="database_password">
+								{#snippet children(field)}
+									<TextInput
+										label={settings_serverSetup_databasePasswordLabel()}
+										id="server-setup-database-password"
+										type="password"
+										autocomplete="new-password"
+										helpText={settings_serverSetup_passwordHelp()}
 										{field}
 									/>
 								{/snippet}
@@ -1521,7 +1700,7 @@
 								size="md"
 							/>
 						</div>
-						{#if method === 'binary'}
+						{#if asksOs}
 							<div class="space-y-2">
 								<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
 								<SegmentedControl
@@ -1539,9 +1718,7 @@
 				</div>
 				{#if airGapped}
 					<p class="text-sm text-secondary">
-						{method === 'binary'
-							? settings_serverSetup_detectHintWithOs()
-							: settings_serverSetup_detectHint()}
+						{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
 						<CopyableValue variant="inline" value={detectCommand} />
 					</p>
 				{/if}
@@ -1565,6 +1742,9 @@
 					{/if}
 					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
 						<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
+					{/if}
+					{#if command.install.includes(DATABASE_PASSWORD_PLACEHOLDER)}
+						<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
 					{/if}
 					{#if command.prepare}
 						<p class="text-sm font-medium text-primary">

@@ -18,6 +18,7 @@
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
+	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import type { ServerInstallMethod } from '#lib/features/billing/queries.ts';
 	import {
 		common_error,
@@ -63,8 +64,16 @@
 	);
 
 	let checked = $state<Record<string, boolean>>({});
+	// Which checks people tick shows where a server that never checked in got stuck.
 	function toggle(id: string) {
 		checked[id] = !checked[id];
+		if (checked[id]) {
+			trackEvent('server_setup_troubleshooting_checked', {
+				item: id,
+				method,
+				air_gapped: airGapped
+			});
+		}
 	}
 </script>
 
