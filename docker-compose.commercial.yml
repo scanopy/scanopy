@@ -4,6 +4,11 @@
 # add these two lines to the .env next to this file before the first account is created:
 #   COMPOSE_PROFILES=integrated-daemon
 #   SCANOPY_INTEGRATED_DAEMON_URL=http://host.docker.internal:60073
+#
+# To use a PostgreSQL database you already run instead of the one below, add these two lines to
+# the .env, with the password percent-encoded (@ becomes %40, for example):
+#   POSTGRES_REPLICAS=0
+#   SCANOPY_DATABASE_URL=postgresql://<user>:<password>@<host>:5432/<database>
 name: scanopy
 
 services:
@@ -30,6 +35,9 @@ services:
 
   postgres:
     image: postgres:17-alpine
+    deploy:
+      # 0 when the server uses an existing database (see the top of this file).
+      replicas: ${POSTGRES_REPLICAS:-1}
     environment:
       POSTGRES_DB: scanopy
       POSTGRES_USER: postgres
@@ -67,7 +75,7 @@ services:
     environment:
       SCANOPY_LOG_LEVEL: ${SCANOPY_LOG_LEVEL:-info}
       SCANOPY_LICENSE_KEY: ${SCANOPY_LICENSE_KEY:?SCANOPY_LICENSE_KEY is required for the commercial edition}
-      SCANOPY_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scanopy
+      SCANOPY_DATABASE_URL: ${SCANOPY_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/scanopy}
       SCANOPY_WEB_EXTERNAL_PATH: /app/static
       SCANOPY_PUBLIC_URL: ${SCANOPY_PUBLIC_URL:-http://localhost:60072}
       # Any SCANOPY_<NAME> can instead be read from a file with SCANOPY_<NAME>_FILE. Set one or
@@ -85,6 +93,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # Only when the file runs it, not on an existing database.
+        required: false
       daemon:
         condition: service_started
         # Only when the integrated-daemon profile runs it.

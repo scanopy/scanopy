@@ -20,6 +20,8 @@ use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 pub const LICENSE_KEY_PLACEHOLDER: &str = "<LICENSE_KEY>";
 /// Stands in for the SMTP password, which the reader fills in by hand.
 pub const SMTP_PASSWORD_PLACEHOLDER: &str = "<SMTP_PASSWORD>";
+/// Stands in for an existing database's password, percent-encoded, inside its URL.
+pub const DATABASE_PASSWORD_PLACEHOLDER: &str = "<DATABASE_PASSWORD>";
 
 const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
 const COMPOSE_SCARF_URL: &str = "https://get.scanopy.net/docker-compose.commercial.yml";
@@ -43,6 +45,8 @@ const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
 /// a server setting, so it has no `ServerConfig` field.
 const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
+/// Set to 0 to run the compose file without its PostgreSQL, for a server on an existing database.
+const POSTGRES_REPLICAS_VAR: &str = "POSTGRES_REPLICAS";
 const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
 /// The native install's database URL. `$DB_PASSWORD` expands in the env-file heredoc.
 const NATIVE_DATABASE_URL: &str = "postgresql://scanopy:$DB_PASSWORD@localhost:5432/scanopy";
@@ -97,6 +101,10 @@ pub struct ServerInstallSettings {
     /// installed as a systemd service.
     #[serde(default)]
     pub integrated_daemon: bool,
+    /// A PostgreSQL database the user already runs. The install then sets up none of its own. The
+    /// password stays out of the request: the command carries [`DATABASE_PASSWORD_PLACEHOLDER`].
+    #[serde(default)]
+    pub external_database: Option<ExternalDatabase>,
     /// Air-gapped only: the server's CPU architecture. The download step runs on another machine,
     /// so it fetches the binary and images for this one.
     #[serde(default)]
@@ -105,6 +113,29 @@ pub struct ServerInstallSettings {
     /// are downloaded for.
     #[serde(default)]
     pub distro: ServerDistro,
+}
+
+/// An existing PostgreSQL database for the server, without its password.
+#[derive(Deserialize, Serialize, Debug, Clone, ToSchema)]
+pub struct ExternalDatabase {
+    pub host: String,
+    /// PostgreSQL's default, 5432, when unset.
+    pub port: Option<u16>,
+    pub name: String,
+    pub username: String,
+}
+
+impl ExternalDatabase {
+    /// The server's database URL, with the password as a placeholder.
+    fn url(&self) -> String {
+        format!(
+            "postgresql://{}:{DATABASE_PASSWORD_PLACEHOLDER}@{}:{}/{}",
+            self.username,
+            self.host,
+            self.port.unwrap_or(5432),
+            self.name
+        )
+    }
 }
 
 /// A CPU architecture the server is published for.
@@ -272,6 +303,33 @@ impl ServerInstallSettings {
                 );
             }
         }
+        if let Some(database) = &self.external_database {
+            // Each part sits inside a URL as typed, so only characters a URL reads literally.
+            let host_ok = !database.host.is_empty()
+                && database
+                    .host
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-".contains(c));
+            if !host_ok {
+                crate::bail_validation!(
+                    "external_database.host must be a hostname or IPv4 address"
+                );
+            }
+            for (field, value) in [
+                ("external_database.name", &database.name),
+                ("external_database.username", &database.username),
+            ] {
+                if value.is_empty()
+                    || !value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+                {
+                    crate::bail_validation!(
+                        "{field} may hold only letters, digits, periods, hyphens and underscores"
+                    );
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -282,6 +340,10 @@ impl From<&ServerInstallSettings> for ServerCli {
         let smtp = settings.smtp_relay.is_some();
         ServerCli {
             license_key: Some(LICENSE_KEY_PLACEHOLDER.to_string()),
+            database_url: settings
+                .external_database
+                .as_ref()
+                .map(ExternalDatabase::url),
             public_url: settings.public_url.clone(),
             use_secure_session_cookies: settings.use_secure_session_cookies.then_some(true),
             smtp_relay: settings.smtp_relay.clone(),
@@ -362,18 +424,24 @@ pub fn build_server_install_artifacts_with_license_server(
         .unwrap_or_default();
     let compose_env = env_file(&ServerCli::from(settings)) + &license_server;
     let binary_env = env_file(&ServerCli {
-        database_url: Some(NATIVE_DATABASE_URL.to_string()),
+        database_url: Some(
+            settings
+                .external_database
+                .as_ref()
+                .map_or_else(|| NATIVE_DATABASE_URL.to_string(), ExternalDatabase::url),
+        ),
         integrated_daemon_url: settings
             .integrated_daemon
             .then(|| NATIVE_DAEMON_URL.to_string()),
         ..ServerCli::from(settings)
     }) + &license_server;
     let daemon = settings.integrated_daemon;
+    let local_db = settings.external_database.is_none();
     let artifacts = if settings.air_gapped {
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
                 prepare: Some(compose_prepare(source, settings.arch, daemon)),
-                install: compose_offline_install(&compose_env, settings.arch, daemon),
+                install: compose_offline_install(&compose_env, settings.arch, daemon, local_db),
             },
             binary: ServerInstallCommand {
                 prepare: Some(binary_prepare(
@@ -381,12 +449,14 @@ pub fn build_server_install_artifacts_with_license_server(
                     settings.arch,
                     settings.distro,
                     daemon,
+                    local_db,
                 )),
                 install: binary_offline_install(
                     &binary_env,
                     settings.arch,
                     settings.distro,
                     daemon,
+                    local_db,
                 ),
             },
         }
@@ -394,11 +464,11 @@ pub fn build_server_install_artifacts_with_license_server(
         ServerInstallArtifacts {
             compose: ServerInstallCommand {
                 prepare: None,
-                install: compose_install(&compose_env, source, daemon),
+                install: compose_install(&compose_env, source, daemon, local_db),
             },
             binary: ServerInstallCommand {
                 prepare: None,
-                install: binary_install(&binary_env, source, daemon),
+                install: binary_install(&binary_env, source, daemon, local_db),
             },
         }
     };
@@ -410,21 +480,29 @@ pub fn build_server_install_artifacts_with_license_server(
 
 /// Writes `.env` and starts the stack. A second run keeps the database password the volume was
 /// created with, because PostgreSQL reads it only on the first start. With the integrated daemon,
-/// `.env` turns on its profile.
-fn compose_start(env: &str, up_flags: &str, daemon: bool) -> String {
+/// `.env` turns on its profile. On an existing database, `.env` turns the file's PostgreSQL off
+/// and the server's database URL points at that database.
+fn compose_start(env: &str, up_flags: &str, daemon: bool, local_db: bool) -> String {
     let profile = if daemon {
         format!("\n{DAEMON_PROFILE}")
     } else {
         String::new()
     };
+    let (password, database) = if local_db {
+        (
+            format!(
+                "# Generate a database password, or keep the one from an earlier run\nDB_PASSWORD=\"$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)\"\n[ -n \"$DB_PASSWORD\" ] || DB_PASSWORD=\"$({GENERATE_PASSWORD})\"\n"
+            ),
+            format!("{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD"),
+        )
+    } else {
+        (String::new(), format!("{POSTGRES_REPLICAS_VAR}=0"))
+    };
     format!(
-        r#"# Generate a database password, or keep the one from an earlier run
-DB_PASSWORD="$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)"
-[ -n "$DB_PASSWORD" ] || DB_PASSWORD="$({GENERATE_PASSWORD})"
-# Write your settings and license key to .env
+        r#"{password}# Write your settings and license key to .env
 cat > .env <<EOF
 {env}
-{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD{profile}
+{database}{profile}
 EOF
 chmod 600 .env
 # Start Scanopy
@@ -436,11 +514,11 @@ docker compose -f {COMPOSE_FILE} up -d{up_flags}
 }
 
 /// Run in an empty directory, or again in the same one.
-fn compose_install(env: &str, source: DownloadSource, daemon: bool) -> String {
+fn compose_install(env: &str, source: DownloadSource, daemon: bool, local_db: bool) -> String {
     let compose_url = source.server_compose_url();
     format!(
         "# Download the compose file into a scanopy folder\nmkdir -p scanopy && cd scanopy\ncurl -fsSLO {compose_url}\n{}",
-        compose_start(env, "", daemon)
+        compose_start(env, "", daemon, local_db)
     )
 }
 
@@ -493,7 +571,7 @@ docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --imag
 }
 
 /// Loads the images the download step saved and starts the stack without pulling.
-fn compose_offline_install(env: &str, arch: ServerArch, daemon: bool) -> String {
+fn compose_offline_install(env: &str, arch: ServerArch, daemon: bool, local_db: bool) -> String {
     let uname = arch.uname();
     format!(
         r#"# Run inside the scanopy directory you copied over.
@@ -503,21 +581,21 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
 docker load -i {IMAGES_ARCHIVE}
 {}
 fi"#,
-        compose_start(env, " --pull never", daemon)
+        compose_start(env, " --pull never", daemon, local_db)
     )
 }
 
 /// Creates the database, writes the env file and a systemd unit, and starts the server. Safe to
-/// run again: the role's password is reset to the one written.
-fn binary_configure(env: &str) -> String {
+/// run again: the role's password is reset to the one written. On an existing database, only the
+/// env file and the unit.
+fn binary_configure(env: &str, local_db: bool) -> String {
+    let database = if local_db {
+        local_database()
+    } else {
+        String::new()
+    };
     format!(
-        r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
-sudo systemctl enable --now postgresql
-DB_PASSWORD="$({GENERATE_PASSWORD})"
-# From /, since the postgres user can't open a folder in /root
-(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
-(cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
-# Write your settings and license key to {NATIVE_ENV_FILE}
+        r#"{database}# Write your settings and license key to {NATIVE_ENV_FILE}
 sudo tee {NATIVE_ENV_FILE} >/dev/null <<EOF
 {env}
 EOF
@@ -548,12 +626,26 @@ sudo systemctl enable --now scanopy-server
     )
 }
 
+/// Starts PostgreSQL and creates the scanopy database and its user, with a generated password.
+fn local_database() -> String {
+    format!(
+        r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
+sudo systemctl enable --now postgresql
+DB_PASSWORD="$({GENERATE_PASSWORD})"
+# From /, since the postgres user can't open a folder in /root
+(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
+(cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
+"#
+    )
+}
+
 const BINARY_USER_AND_DIRS: &str = r#"# Create the scanopy user and folders
 sudo useradd --system --home /opt/scanopy --shell /usr/sbin/nologin scanopy 2>/dev/null || true
 sudo mkdir -p /opt/scanopy /etc/scanopy"#;
 
-/// Debian and Ubuntu: installs PostgreSQL from apt.
-fn binary_install(env: &str, source: DownloadSource, daemon: bool) -> String {
+/// Debian and Ubuntu: installs PostgreSQL from apt. On an existing database, any Linux with
+/// systemd.
+fn binary_install(env: &str, source: DownloadSource, daemon: bool, local_db: bool) -> String {
     let binary_url = source.server_binary_url();
     let daemon_url = source.daemon_binary_url();
     let daemon_step = if daemon {
@@ -563,18 +655,27 @@ fn binary_install(env: &str, source: DownloadSource, daemon: bool) -> String {
     } else {
         String::new()
     };
+    let (platform, postgres) = if local_db {
+        (
+            format!("# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}"),
+            "\n# Install PostgreSQL\nsudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql",
+        )
+    } else {
+        (
+            "# Any Linux with systemd, on your existing PostgreSQL database".to_string(),
+            "",
+        )
+    };
     format!(
-        r#"# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}
+        r#"{platform}
 {BINARY_USER_AND_DIRS}
 # Download the server binary for this machine's architecture
 ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
 sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
-sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
-# Install PostgreSQL
-sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql
+sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}{postgres}
 {}"#,
-        binary_configure(env)
+        binary_configure(env, local_db)
     )
 }
 
@@ -582,12 +683,14 @@ sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y po
 /// PostgreSQL's packages for it. The packages come from a container of that release, so this
 /// machine can run any OS. The container runs in this machine's own architecture and asks apt for
 /// the server's, so no emulation is needed. An empty package status makes apt resolve every
-/// dependency for the server's architecture instead of counting the container's own packages.
+/// dependency for the server's architecture instead of counting the container's own packages. On
+/// an existing database, the binary alone.
 fn binary_prepare(
     source: DownloadSource,
     arch: ServerArch,
     distro: ServerDistro,
     daemon: bool,
+    local_db: bool,
 ) -> String {
     let binary_url = source.server_binary_url();
     let platform = arch.slug();
@@ -601,7 +704,7 @@ fn binary_prepare(
     };
     let copy =
         "# Copy this scanopy directory to the server, then run the server command inside it.";
-    match distro.packaged(arch) {
+    match distro.packaged(arch).filter(|_| local_db) {
         Some(PackagedRelease {
             image, apt_sources, ..
         }) => {
@@ -630,12 +733,13 @@ curl -fsSL -o scanopy-server "{binary_url}-{platform}"{daemon_download}
 
 /// Installs PostgreSQL from the copied packages, or checks the user installed it, then the copied
 /// binary. Stops before changing anything when the server isn't the architecture and release the
-/// files were downloaded for.
+/// files were downloaded for. On an existing database, the binary alone.
 fn binary_offline_install(
     env: &str,
     arch: ServerArch,
     distro: ServerDistro,
     daemon: bool,
+    local_db: bool,
 ) -> String {
     let uname = arch.uname();
     let daemon_step = if daemon {
@@ -645,7 +749,7 @@ fn binary_offline_install(
     } else {
         String::new()
     };
-    let checks = match distro.packaged(arch) {
+    let checks = match distro.packaged(arch).filter(|_| local_db) {
         Some(PackagedRelease { os_release, .. }) => format!(
             r#"# Check the files were downloaded for this server's architecture and OS
 . /etc/os-release
@@ -658,6 +762,10 @@ for deb in ./postgresql/*.deb; do
   dpkg-query -W -f='${{Status}}' "$(dpkg-deb -f "$deb" Package)" 2>/dev/null | grep -q 'ok installed' || PACKAGES+=("$deb")
 done
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null -o APT::Sandbox::User=root "${{PACKAGES[@]}}""#
+        ),
+        None if !local_db => format!(
+            r#"# Check the binary was downloaded for this server's architecture
+if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else"#
         ),
         None => format!(
             r#"# Check the binary was downloaded for this server's architecture, and PostgreSQL is installed
@@ -673,7 +781,7 @@ sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 {}
 fi"#,
-        binary_configure(env)
+        binary_configure(env, local_db)
     )
 }
 
@@ -700,6 +808,7 @@ mod tests {
             arch: ServerArch::Amd64,
             distro: ServerDistro::Debian12,
             integrated_daemon: false,
+            external_database: None,
         }
     }
 
@@ -839,6 +948,95 @@ mod tests {
         );
     }
 
+    fn existing_database() -> ExternalDatabase {
+        ExternalDatabase {
+            host: "db.example.com".into(),
+            port: None,
+            name: "scanopy".into(),
+            username: "scanopy_app".into(),
+        }
+    }
+
+    /// On an existing database, both methods point the server at it and set up no PostgreSQL of
+    /// their own, online or air-gapped. The compose file turns its PostgreSQL off only if it reads
+    /// the variable the command writes, and takes the server's URL only if `.env` can set it.
+    #[test]
+    fn an_existing_database_replaces_the_local_one() {
+        let compose_file = include_str!("../../../../docker-compose.commercial.yml");
+        assert!(compose_file.contains(&format!("replicas: ${{{POSTGRES_REPLICAS_VAR}:-1}}")));
+        assert!(compose_file.contains("SCANOPY_DATABASE_URL: ${SCANOPY_DATABASE_URL:-"));
+        let url = "postgresql://scanopy_app:<DATABASE_PASSWORD>@db.example.com:5432/scanopy";
+        for air_gapped in [false, true] {
+            let artifacts = build_server_install_artifacts(
+                &ServerInstallSettings {
+                    air_gapped,
+                    external_database: Some(existing_database()),
+                    ..settings()
+                },
+                DownloadSource::Scarf,
+            );
+            for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+                let command = artifacts.command(method);
+                let env = heredoc_env(&command.install);
+                assert!(env.iter().all(|(key, _)| key != POSTGRES_PASSWORD_VAR));
+                let server_env: Vec<_> = env
+                    .iter()
+                    .filter(|(key, _)| key.starts_with("SCANOPY_"))
+                    .cloned()
+                    .collect();
+                assert_eq!(
+                    load_server_config(&server_env).database_url,
+                    url,
+                    "{method:?} air_gapped={air_gapped}"
+                );
+                let text = all_text(command);
+                for local in ["apt-get", "psql", "createdb", "postgresql/", "DB_PASSWORD"] {
+                    assert!(
+                        !text.contains(local),
+                        "{method:?} air_gapped={air_gapped}: {local}"
+                    );
+                }
+            }
+            let compose_env: HashMap<_, _> = heredoc_env(&artifacts.compose.install)
+                .into_iter()
+                .collect();
+            assert_eq!(compose_env[POSTGRES_REPLICAS_VAR], "0");
+        }
+    }
+
+    #[test]
+    fn an_existing_database_takes_only_url_safe_parts() {
+        for database in [
+            ExternalDatabase {
+                host: "db example".into(),
+                ..existing_database()
+            },
+            ExternalDatabase {
+                host: String::new(),
+                ..existing_database()
+            },
+            ExternalDatabase {
+                name: "scan/opy".into(),
+                ..existing_database()
+            },
+            ExternalDatabase {
+                username: "me@corp".into(),
+                ..existing_database()
+            },
+        ] {
+            let settings = ServerInstallSettings {
+                external_database: Some(database.clone()),
+                ..ServerInstallSettings::default()
+            };
+            assert!(settings.validate().is_err(), "{database:?}");
+        }
+        let settings = ServerInstallSettings {
+            external_database: Some(existing_database()),
+            ..ServerInstallSettings::default()
+        };
+        assert!(settings.validate().is_ok());
+    }
+
     #[test]
     fn email_settings_need_a_relay() {
         let no_relay = ServerInstallSettings {
@@ -899,11 +1097,7 @@ mod tests {
         assert!(prepare.contains("--download-only postgresql"));
         // Only the copied files, and only those the server doesn't already have.
         assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
-        assert!(
-            binary
-                .install
-                .contains("-o Dir::Etc::SourceList=/dev/null")
-        );
+        assert!(binary.install.contains("-o Dir::Etc::SourceList=/dev/null"));
         assert!(binary.install.contains("\"${PACKAGES[@]}\""));
         assert!(binary.install.contains("\nset -e\n"));
     }
