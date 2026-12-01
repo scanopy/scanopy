@@ -71,6 +71,8 @@ shell() {
 
 copy() {
 	local dir="${1:-}"
+	# zsh leaves a ~ after `DIR=` unexpanded, so expand it here.
+	dir="${dir/#\~/$HOME}"
 	[ -d "$dir" ] || { echo "Pass the scanopy folder the download command created."; exit 1; }
 	running || { echo "No stand-in machine is running."; exit 1; }
 	docker cp "$dir" "$NAME:/root/"
