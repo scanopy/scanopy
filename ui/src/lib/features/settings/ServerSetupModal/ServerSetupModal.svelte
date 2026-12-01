@@ -1733,6 +1733,7 @@
 					{#if methodDescription}
 						<p class="text-sm text-secondary">
 							{methodDescription}
+							{#if command.prepare}{settings_serverSetup_airGappedDaemonBundle()}{/if}
 							{installDocsParts[0]}<a
 								href={docsUrl(
 									method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
@@ -1756,7 +1757,6 @@
 						<p class="text-sm font-medium text-primary">
 							{settings_serverSetup_airGappedPrepareLabel()}
 						</p>
-						<p class="text-sm text-secondary">{settings_serverSetup_airGappedDaemonBundle()}</p>
 						<CodeContainer
 							language="bash"
 							expandable={false}
