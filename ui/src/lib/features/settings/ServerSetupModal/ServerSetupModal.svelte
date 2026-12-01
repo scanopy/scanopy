@@ -114,6 +114,7 @@
 		settings_serverSetup_copyDownloadCommand,
 		settings_serverSetup_copyServerCommand,
 		settings_serverSetup_detectHint,
+		settings_serverSetup_detectHintWithOs,
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_configLinkText,
@@ -1523,7 +1524,9 @@
 				</div>
 				{#if airGapped}
 					<p class="text-sm text-secondary">
-						{settings_serverSetup_detectHint()}
+						{method === 'binary'
+							? settings_serverSetup_detectHintWithOs()
+							: settings_serverSetup_detectHint()}
 						<CopyableValue variant="inline" value={detectCommand} />
 					</p>
 				{/if}
