@@ -1542,7 +1542,7 @@
 	"license_instanceRefusedBanner": "This license key is in use on {active} servers, and your plan covers {limit}, so this server is in read-only mode. Delete a server you no longer run under License at {link} and restart this one. A staging or test server can run with SCANOPY_NON_PRODUCTION=true instead.",
 	"license_invalidBanner": "Your Scanopy license key is invalid. The server is in read-only mode. Check your key at {link}.",
 	"license_nonProductionBanner": "This is a non-production server. Use it for staging, testing or recovery, not for your live network documentation.",
-	"license_pendingBanner": "This server has not reached {link} to activate its license, so it is in read-only mode until it does. It keeps retrying. A server without internet access needs an offline key, available on plans with air-gapped deployment.",
+	"license_pendingBanner": "This server has not reached {link} to activate its license, so it is in read-only mode until it does. It keeps retrying. A server without internet access needs an air-gapped key, available on plans with air-gapped deployment.",
 	"license_problem_certificateDates": "This server rejected the license server's certificate as outside its validity dates, so it stays read-only. Check this server's clock. It keeps retrying.",
 	"license_problem_connect": "This server could not connect to app.scanopy.net, so it stays read-only. Allow outbound HTTPS to it, or set {proxy} if your network requires a proxy. It keeps retrying.",
 	"license_problem_dns": "This server could not resolve app.scanopy.net, so it stays read-only. Check its DNS settings. It keeps retrying.",
