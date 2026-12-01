@@ -110,6 +110,7 @@
 		settings_serverSetup_airGappedInstallLabel,
 		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_archLabel,
+		settings_serverSetup_methodLabel,
 		settings_serverSetup_copyDownloadCommand,
 		settings_serverSetup_copyServerCommand,
 		settings_serverSetup_detectHint,
@@ -1477,35 +1478,21 @@
 					{/snippet}
 				</ConnectionWait>
 			{:else}
-				<SegmentedControl
-					options={methodOptions}
-					selected={method ?? ''}
-					onchange={(value) => {
-						method = value as ServerInstallMethod;
-						resetCopied();
-						trackEvent('server_setup_method_selected', { method });
-					}}
-					size="md"
-				/>
-				<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
-				{#if methodDescription}
-					<p class="text-sm text-secondary">
-						{methodDescription}
-						{installDocsParts[0]}<a
-							href={docsUrl(
-								method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
-							)}
-							target="_blank"
-							rel="external noopener noreferrer"
-							class="text-link hover:underline"
-							>{settings_billing_license_installLinkText()}<ExternalLink
-								class="ml-0.5 inline h-3 w-3"
-							/></a
-						>{installDocsParts[1] ?? ''}
-					</p>
-				{/if}
-				{#if airGapped && method}
-					<div class="flex flex-wrap gap-6">
+				<div class="flex gap-6">
+					<div class="space-y-2">
+						<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
+						<SegmentedControl
+							options={methodOptions}
+							selected={method ?? ''}
+							onchange={(value) => {
+								method = value as ServerInstallMethod;
+								resetCopied();
+								trackEvent('server_setup_method_selected', { method });
+							}}
+							size="md"
+						/>
+					</div>
+					{#if airGapped}
 						<div class="space-y-2">
 							<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
 							<SegmentedControl
@@ -1532,13 +1519,32 @@
 								/>
 							</div>
 						{/if}
-					</div>
+					{/if}
+				</div>
+				{#if airGapped}
 					<p class="text-sm text-secondary">
 						{settings_serverSetup_detectHint()}
 						<CopyableValue variant="inline" value={detectCommand} />
 					</p>
 				{/if}
 				{#if command}
+					<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
+					{#if methodDescription}
+						<p class="text-sm text-secondary">
+							{methodDescription}
+							{installDocsParts[0]}<a
+								href={docsUrl(
+									method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
+								)}
+								target="_blank"
+								rel="external noopener noreferrer"
+								class="text-link hover:underline"
+								>{settings_billing_license_installLinkText()}<ExternalLink
+									class="ml-0.5 inline h-3 w-3"
+								/></a
+							>{installDocsParts[1] ?? ''}
+						</p>
+					{/if}
 					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
 						<InlineWarning title={settings_serverSetup_smtpPasswordNote()} />
 					{/if}

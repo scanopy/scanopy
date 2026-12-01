@@ -3601,6 +3601,7 @@
 	"settings_serverSetup_installDocsHint": "Learn what each step of the command does in the %link%.",
 	"settings_serverSetup_linuxBinary": "Linux binary",
 	"settings_serverSetup_lockedAirGapped": "Required for air-gapped servers, which can't reach GitHub or Scanopy's download servers.",
+	"settings_serverSetup_methodLabel": "Install method",
 	"settings_serverSetup_nextStepsMaintenance": "Back up, upgrade and renew your license",
 	"settings_serverSetup_nextStepsQuickStart": "Get started on your server",
 	"settings_serverSetup_notSaved": "Scanopy Cloud uses these settings to build your install command and doesn't store them.",
