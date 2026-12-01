@@ -240,6 +240,18 @@ pub async fn rate_limit_middleware(
     request: Request,
     next: Next,
 ) -> Result<Response, Response> {
+    // With no `SCANOPY_CLIENT_IP_SOURCE`, `ip` is the connection's peer. A request that names its
+    // client in a forwarding header came through a proxy, so that peer is the proxy, and every
+    // client shares its limit. The ClientIpSourceNotSet Issue reports it.
+    if state.config.client_ip_source.is_none()
+        && (request.headers().contains_key("x-forwarded-for")
+            || request
+                .headers()
+                .contains_key(axum::http::header::FORWARDED))
+    {
+        state.services.issue_service.saw_forwarded_header();
+    }
+
     #[cfg(feature = "generate-fixtures")]
     {
         let _ = (state, ip);

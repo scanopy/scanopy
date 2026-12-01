@@ -1,14 +1,16 @@
 //! The Issues an org can have and their metadata. Each Issue's identity and list entry live in
-//! [`key`], its priority in [`priority`], its events in [`operation`], the Issues list's grouping
-//! and query in [`category`], and the Bell's summary in [`summary`].
+//! [`key`], its priority in [`priority`], what clears it in [`fix`], its events in [`operation`],
+//! the Issues list's grouping and query in [`category`], and the Bell's summary in [`summary`].
 
 mod category;
+mod fix;
 mod key;
 mod operation;
 mod priority;
 mod summary;
 
 pub use category::*;
+pub use fix::*;
 pub use key::*;
 pub use operation::*;
 pub use priority::*;
@@ -42,6 +44,7 @@ use crate::{
             entities::EntityDiscriminants,
             handlers::query::{OrderDirection, PaginationParams},
         },
+        users::r#impl::permissions::UserOrgPermissions,
     },
 };
 
@@ -178,6 +181,84 @@ pub enum Issue {
         /// The unconfirmed subnets on the site.
         count: u64,
     },
+    /// A Stripe-managed plan with no way to pay its next invoice: no card on file, no invoice
+    /// billing and no quote out. Cloud only.
+    #[schema(title = "MissingPaymentMethod")]
+    MissingPaymentMethod {},
+    /// A trial in its last 3 days with no way to pay once it ends. Cloud only.
+    #[schema(title = "TrialEndingWithoutPayment")]
+    TrialEndingWithoutPayment {
+        /// When the trial ends.
+        trial_end: DateTime<Utc>,
+    },
+    /// A subscription whose last payment failed. Cloud only.
+    #[schema(title = "BillingPastDue")]
+    BillingPastDue {},
+    /// The server's license key reaches its user-visible expiry within 7 days.
+    #[schema(title = "LicenseExpiring")]
+    LicenseExpiring {
+        /// The end of the paid period.
+        valid_through: DateTime<Utc>,
+        /// When the key stops working and the server locks.
+        lockout_at: DateTime<Utc>,
+    },
+    /// The server's license key is past its user-visible expiry, in its grace period.
+    #[schema(title = "LicenseGrace")]
+    LicenseGrace {
+        /// The end of the paid period.
+        valid_through: DateTime<Utc>,
+        /// When the key stops working and the server locks.
+        lockout_at: DateTime<Utc>,
+    },
+    /// The server's license key is in use on more servers than its plan covers. Each server past
+    /// the limit is read-only, so a server that still holds a slot reports it.
+    #[schema(title = "LicenseInstanceLimit")]
+    LicenseInstanceLimit {
+        /// The servers the key is active on, production or non-production, whichever is over.
+        active: u32,
+        /// The servers of that kind the key covers.
+        limit: u32,
+    },
+    /// A newer Scanopy release than the one this server runs.
+    #[schema(title = "UpgradeAvailable")]
+    UpgradeAvailable {
+        /// The newest release.
+        #[schema(value_type = String, example = "0.19.0")]
+        version: semver::Version,
+        /// That release's page on the public changelog.
+        release_notes_url: String,
+    },
+    /// Email is configured but can't be sent. Self-hosted only.
+    #[schema(title = "EmailDeliveryFailing")]
+    EmailDeliveryFailing {
+        /// `SCANOPY_SMTP_PASSWORD` is still the setup wizard's placeholder.
+        placeholder_password: bool,
+        /// The error the most recent send failed with. `None` once a send succeeds.
+        error: Option<String>,
+    },
+    /// `SCANOPY_PUBLIC_URL` isn't set, and the server is open at another address, so links it
+    /// builds point at its localhost default. Self-hosted only.
+    #[schema(title = "PublicUrlNotSet")]
+    PublicUrlNotSet {
+        /// The address links point at now.
+        public_url: String,
+        /// Email is on, so verification and password reset links point there too.
+        email: bool,
+        /// OIDC sign-in is on, so its callback points there too.
+        oidc: bool,
+    },
+    /// The database password in `SCANOPY_DATABASE_URL` is `password`. Self-hosted only.
+    #[schema(title = "DefaultDatabasePassword")]
+    DefaultDatabasePassword {},
+    /// The server is served over HTTPS and its session cookies aren't marked secure. Self-hosted
+    /// only.
+    #[schema(title = "InsecureSessionCookies")]
+    InsecureSessionCookies {},
+    /// Requests come through a proxy that sets `X-Forwarded-For` or `Forwarded`, and
+    /// `SCANOPY_CLIENT_IP_SOURCE` isn't set, so the server reads the proxy's address as every
+    /// client's. Self-hosted only.
+    #[schema(title = "ClientIpSourceNotSet")]
+    ClientIpSourceNotSet {},
 }
 
 /// A scan on an [`Issue::FailedScans`] row, and the run of it that didn't finish.
@@ -230,6 +311,29 @@ impl Issue {
                 daemon_id: *daemon_id,
                 reason: *reason,
             },
+            Self::MissingPaymentMethod { .. }
+            | Self::TrialEndingWithoutPayment { .. }
+            | Self::BillingPastDue { .. }
+            | Self::LicenseExpiring { .. }
+            | Self::LicenseGrace { .. }
+            | Self::LicenseInstanceLimit { .. }
+            | Self::UpgradeAvailable { .. }
+            | Self::EmailDeliveryFailing { .. }
+            | Self::PublicUrlNotSet { .. }
+            | Self::DefaultDatabasePassword { .. }
+            | Self::InsecureSessionCookies { .. }
+            | Self::ClientIpSourceNotSet { .. } => IssueKey::Org { issue_type },
+        }
+    }
+
+    /// What clears this Issue: its type's fix, except a daemon's, which follows its health, and a
+    /// failed scan's, which follows why the run ended.
+    pub fn fix(&self) -> IssueFix {
+        let type_fix = || IssueDiscriminants::from(self).fix();
+        match self {
+            Self::DaemonHealth { health, .. } => health.issue_fix().unwrap_or_else(type_fix),
+            Self::FailedScans { reason, .. } => reason.issue_fix().unwrap_or_else(type_fix),
+            _ => type_fix(),
         }
     }
 
@@ -255,7 +359,7 @@ impl Issue {
     }
 
     /// The sites this Issue is about. Empty for one about the whole org: a credential with no
-    /// target.
+    /// target, the org's billing, the server's license and settings.
     pub fn site_ids(&self) -> Vec<Uuid> {
         match self {
             Self::DaemonHealth { site_id, .. }
@@ -266,7 +370,19 @@ impl Issue {
             | Self::UnconfirmedSubnets { site_id, .. } => vec![*site_id],
             Self::UncoveredIntegration { site_ids, .. }
             | Self::CredentialUnansweredOnDaemonHost { site_ids, .. } => site_ids.clone(),
-            Self::TargetlessCredential { .. } => Vec::new(),
+            Self::TargetlessCredential { .. }
+            | Self::MissingPaymentMethod { .. }
+            | Self::TrialEndingWithoutPayment { .. }
+            | Self::BillingPastDue { .. }
+            | Self::LicenseExpiring { .. }
+            | Self::LicenseGrace { .. }
+            | Self::LicenseInstanceLimit { .. }
+            | Self::UpgradeAvailable { .. }
+            | Self::EmailDeliveryFailing { .. }
+            | Self::PublicUrlNotSet { .. }
+            | Self::DefaultDatabasePassword { .. }
+            | Self::InsecureSessionCookies { .. }
+            | Self::ClientIpSourceNotSet { .. } => Vec::new(),
         }
     }
 
@@ -318,6 +434,19 @@ impl Issue {
                 add(*daemon_id);
                 scans.iter().map(|s| s.scan_id).for_each(add);
             }
+            // About the org or the server, which no row in a list marks.
+            Self::MissingPaymentMethod { .. }
+            | Self::TrialEndingWithoutPayment { .. }
+            | Self::BillingPastDue { .. }
+            | Self::LicenseExpiring { .. }
+            | Self::LicenseGrace { .. }
+            | Self::LicenseInstanceLimit { .. }
+            | Self::UpgradeAvailable { .. }
+            | Self::EmailDeliveryFailing { .. }
+            | Self::PublicUrlNotSet { .. }
+            | Self::DefaultDatabasePassword { .. }
+            | Self::InsecureSessionCookies { .. }
+            | Self::ClientIpSourceNotSet { .. } => {}
         }
         ids
     }
@@ -349,6 +478,21 @@ impl Issue {
             }
             Self::UnconfirmedHosts { site_id, .. } => on_site(Resource::Host, site_id),
             Self::UnconfirmedSubnets { site_id, .. } => on_site(Resource::Subnet, site_id),
+            Self::MissingPaymentMethod { .. }
+            | Self::TrialEndingWithoutPayment { .. }
+            | Self::BillingPastDue { .. } => entity.can(Resource::Billing, Action::Read),
+            Self::LicenseExpiring { .. }
+            | Self::LicenseGrace { .. }
+            | Self::LicenseInstanceLimit { .. }
+            | Self::UpgradeAvailable { .. } => entity.can(Resource::License, Action::Read),
+            // No role runs the server, and on a self-hosted server the org's owner does.
+            Self::EmailDeliveryFailing { .. }
+            | Self::PublicUrlNotSet { .. }
+            | Self::DefaultDatabasePassword { .. }
+            | Self::InsecureSessionCookies { .. }
+            | Self::ClientIpSourceNotSet { .. } => {
+                entity.permissions() == Some(UserOrgPermissions::Owner)
+            }
         }
     }
 }
@@ -364,6 +508,33 @@ impl IssueDiscriminants {
             | Self::CredentialUnansweredOnDaemonHost => IssueCategory::Credentials,
             Self::RunWarnings | Self::FailedScans => IssueCategory::Scans,
             Self::UnconfirmedHosts | Self::UnconfirmedSubnets => IssueCategory::Review,
+            Self::MissingPaymentMethod
+            | Self::TrialEndingWithoutPayment
+            | Self::BillingPastDue
+            | Self::LicenseExpiring
+            | Self::LicenseGrace
+            | Self::LicenseInstanceLimit
+            | Self::UpgradeAvailable => IssueCategory::Account,
+            Self::EmailDeliveryFailing
+            | Self::PublicUrlNotSet
+            | Self::DefaultDatabasePassword
+            | Self::InsecureSessionCookies
+            | Self::ClientIpSourceNotSet => IssueCategory::Server,
+        }
+    }
+
+    /// Whether an Issue of this type is emailed when it crosses its priority's threshold. Account
+    /// Issues aren't: Stripe, license and release emails already cover them. Server Issues
+    /// aren't either: with email failing the email can't arrive, and the rest are settings the
+    /// operator changes at the server. The sweep reports neither stuck.
+    pub fn emails(self) -> bool {
+        match self.issue_category() {
+            IssueCategory::Daemons
+            | IssueCategory::Credentials
+            | IssueCategory::Devices
+            | IssueCategory::Scans
+            | IssueCategory::Review => true,
+            IssueCategory::Account | IssueCategory::Server => false,
         }
     }
 
@@ -381,6 +552,18 @@ impl IssueDiscriminants {
             | Self::UncoveredIntegration
             | Self::UnconfirmedHosts
             | Self::UnconfirmedSubnets => IssuePriority::Improvement,
+            Self::LicenseInstanceLimit => IssuePriority::Broken,
+            Self::EmailDeliveryFailing
+            | Self::PublicUrlNotSet
+            | Self::DefaultDatabasePassword
+            | Self::InsecureSessionCookies
+            | Self::ClientIpSourceNotSet => IssuePriority::Degraded,
+            Self::MissingPaymentMethod
+            | Self::TrialEndingWithoutPayment
+            | Self::BillingPastDue
+            | Self::LicenseExpiring
+            | Self::LicenseGrace => IssuePriority::Deadline,
+            Self::UpgradeAvailable => IssuePriority::Improvement,
         }
     }
 
@@ -395,6 +578,18 @@ impl IssueDiscriminants {
             Self::RunWarnings | Self::FailedScans => EntityDiscriminants::Discovery,
             Self::UnconfirmedHosts => EntityDiscriminants::Host,
             Self::UnconfirmedSubnets => EntityDiscriminants::Subnet,
+            Self::MissingPaymentMethod
+            | Self::TrialEndingWithoutPayment
+            | Self::BillingPastDue
+            | Self::LicenseExpiring
+            | Self::LicenseGrace
+            | Self::LicenseInstanceLimit
+            | Self::UpgradeAvailable
+            | Self::EmailDeliveryFailing
+            | Self::PublicUrlNotSet
+            | Self::DefaultDatabasePassword
+            | Self::InsecureSessionCookies
+            | Self::ClientIpSourceNotSet => EntityDiscriminants::Organization,
         }
     }
 }
@@ -429,6 +624,18 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::FailedScans => "Scan didn't finish",
             Self::UnconfirmedHosts => "Review unconfirmed hosts",
             Self::UnconfirmedSubnets => "Review unconfirmed subnets",
+            Self::MissingPaymentMethod => "No payment method on file",
+            Self::TrialEndingWithoutPayment => "Trial ends with no payment method",
+            Self::BillingPastDue => "Payment past due",
+            Self::LicenseExpiring => "License expires soon",
+            Self::LicenseGrace => "License expired",
+            Self::LicenseInstanceLimit => "License in use on too many servers",
+            Self::UpgradeAvailable => "Server upgrade available",
+            Self::EmailDeliveryFailing => "Email isn't being sent",
+            Self::PublicUrlNotSet => "Server address isn't set",
+            Self::DefaultDatabasePassword => "Database uses the default password",
+            Self::InsecureSessionCookies => "Session cookies aren't secure",
+            Self::ClientIpSourceNotSet => "Client address source isn't set",
         }
     }
 
@@ -455,6 +662,38 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::UnconfirmedSubnets => {
                 "Other devices reported these subnets, and no scan has reached them yet. Confirm, merge or dismiss them."
             }
+            Self::MissingPaymentMethod => {
+                "The subscription has no payment method on file, so it stops at the next renewal."
+            }
+            Self::TrialEndingWithoutPayment => {
+                "The trial ends within 3 days, and no payment method is on file to continue it."
+            }
+            Self::BillingPastDue => "The last payment failed, and the subscription is past due.",
+            Self::LicenseExpiring => {
+                "The license key reaches its expiry within 7 days. The server locks once its grace period ends."
+            }
+            Self::LicenseGrace => {
+                "The license key is past its expiry. The server locks once its grace period ends."
+            }
+            Self::LicenseInstanceLimit => {
+                "The license key is in use on more servers than the plan covers, so the newest server past the limit is read-only."
+            }
+            Self::UpgradeAvailable => "A newer Scanopy release is out.",
+            Self::EmailDeliveryFailing => {
+                "Password reset, verification and Issue emails don't arrive. The SMTP password is still the setup wizard's placeholder, or the last send failed."
+            }
+            Self::PublicUrlNotSet => {
+                "SCANOPY_PUBLIC_URL isn't set, so invites and Daemon Poll are blocked, and email links and OIDC sign-in point at its localhost default."
+            }
+            Self::DefaultDatabasePassword => {
+                "The PostgreSQL password is \"password\", so anyone who can reach the database can read it."
+            }
+            Self::InsecureSessionCookies => {
+                "The server is served over HTTPS, and its session cookies are also sent over plain HTTP."
+            }
+            Self::ClientIpSourceNotSet => {
+                "Requests reach the server through a proxy, so every user shares one login rate limit, and auth logs show the proxy's address."
+            }
         }
     }
 
@@ -464,9 +703,16 @@ impl TypeMetadataProvider for IssueDiscriminants {
         self.issue_category().id()
     }
 
-    /// `priority`: the type's [`IssuePriority`]. `daemon-healths.json` overrides it per status for
-    /// DaemonHealth.
+    /// `priority`: the type's [`IssuePriority`]. `fix`: the type's [`IssueFix`]. `emails`: whether
+    /// the sweep reports it stuck and emails it ([`IssueDiscriminants::emails`]).
+    /// `daemon-healths.json` overrides `priority` and `fix` per status for DaemonHealth
+    /// (`issue_priority`, `issue_fix`), and `discovery-terminal-reasons.json` overrides `fix` per
+    /// reason for FailedScans (`issue_fix`).
     fn metadata(&self) -> serde_json::Value {
-        serde_json::json!({ "priority": self.priority() })
+        serde_json::json!({
+            "priority": self.priority(),
+            "fix": self.fix(),
+            "emails": self.emails(),
+        })
     }
 }

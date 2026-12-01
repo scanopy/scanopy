@@ -1,24 +1,27 @@
-use std::sync::Arc;
+use std::{convert::Infallible, sync::Arc};
 
 use axum::{
-    extract::State,
+    extract::{FromRequestParts, State},
+    http::request::Parts,
     response::{IntoResponse, Json},
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
     export::issues_csv,
-    service::IssueList,
+    service::{IssueList, IssueRequest},
     types::{IssueEntry, IssueFilterQuery, IssueSummary},
 };
 use crate::server::openapi::tags as api_tags;
 use crate::server::{
     auth::middleware::permissions::{Authorized, InOrganization},
-    config::AppState,
+    config::{AppState, get_deployment_type},
+    github::latest_release,
     organizations::r#impl::base::Organization,
     shared::{
-        extractors::Query,
+        extractors::{Query, RequestOrigin},
         handlers::{
+            cache::AppCache,
             csv::csv_response,
             list::{computed_page, computed_rows},
         },
@@ -50,9 +53,10 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 async fn get_issues(
     State(state): State<Arc<AppState>>,
     auth: Authorized<InOrganization>,
+    request: IssueRequest,
     Query(query): Query<IssueFilterQuery>,
 ) -> ApiResult<Json<PaginatedApiResponse<IssueEntry>>> {
-    let (_, issues) = issues_for(&state, &auth).await?;
+    let (_, issues) = issues_for(&state, &auth, request).await?;
     Ok(Json(computed_page::<IssueList>(
         issues,
         &query,
@@ -76,8 +80,9 @@ async fn get_issues(
 async fn get_issue_summary(
     State(state): State<Arc<AppState>>,
     auth: Authorized<InOrganization>,
+    request: IssueRequest,
 ) -> ApiResult<Json<ApiResponse<IssueSummary>>> {
-    let (_, issues) = issues_for(&state, &auth).await?;
+    let (_, issues) = issues_for(&state, &auth, request).await?;
     Ok(Json(ApiResponse::success(IssueSummary::of(&issues))))
 }
 
@@ -98,9 +103,10 @@ async fn get_issue_summary(
 async fn export_issues_csv(
     State(state): State<Arc<AppState>>,
     auth: Authorized<InOrganization>,
+    request: IssueRequest,
     Query(query): Query<IssueFilterQuery>,
 ) -> ApiResult<impl IntoResponse> {
-    let (organization, issues) = issues_for(&state, &auth).await?;
+    let (organization, issues) = issues_for(&state, &auth, request).await?;
     let issues = computed_rows::<IssueList>(issues, &query);
     let source = ServiceSource {
         services: &state.services,
@@ -122,6 +128,7 @@ async fn export_issues_csv(
 async fn issues_for(
     state: &AppState,
     auth: &Authorized<InOrganization>,
+    request: IssueRequest,
 ) -> ApiResult<(Organization, Vec<IssueEntry>)> {
     let organization_id = auth
         .organization_id()
@@ -135,8 +142,33 @@ async fn issues_for(
     let issues = state
         .services
         .issue_service
-        .for_user(&organization, &auth.entity)
+        .for_user(&organization, &auth.entity, &request)
         .await
         .map_err(|e| ApiError::internal_error(&e.to_string()))?;
     Ok((organization, issues))
+}
+
+/// The request's origin and the release check's answer, which the Server and Account Issues read.
+/// The release check's answer lives in the router's cache, so a router without one (a test's)
+/// reads no upgrade.
+impl FromRequestParts<Arc<AppState>> for IssueRequest {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let RequestOrigin(origin) = RequestOrigin::from_headers(&parts.headers);
+        let cache = parts.extensions.get::<Arc<AppCache>>().cloned();
+        let available_upgrade = match cache {
+            Some(cache) if get_deployment_type(&state.config).is_self_hosted() => {
+                latest_release::available_upgrade(&cache).await
+            }
+            _ => None,
+        };
+        Ok(Self {
+            origin,
+            available_upgrade,
+        })
+    }
 }

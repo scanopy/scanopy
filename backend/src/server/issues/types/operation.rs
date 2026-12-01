@@ -76,6 +76,7 @@ impl IssueOperation {
             IssueKey::FailedScans { daemon_id, reason } => {
                 (None, Some(*daemon_id), None, Some(*reason))
             }
+            IssueKey::Org { .. } => (None, None, None, None),
         };
         IssueOperationMetadata {
             operation: self.into(),

@@ -3,7 +3,10 @@
 use std::{
     collections::{BTreeSet, HashMap},
     net::IpAddr,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::Result;
@@ -11,8 +14,8 @@ use strum::{IntoDiscriminant, IntoEnumIterator};
 use uuid::Uuid;
 
 use super::items::{
-    DaemonHostCredential, IssueContext, IssueDaemon, IssueSite, TargetlessCredential,
-    UncoveredIntegration,
+    BillingFacts, DaemonHostCredential, IssueContext, IssueDaemon, IssueSite, LicenseFacts,
+    ServerFacts, ServerState, TargetlessCredential, UncoveredIntegration,
 };
 use super::types::{
     IssueCategory, IssueDiscriminants, IssueEntry, IssueFilterQuery, IssueOrderField, IssuePriority,
@@ -26,6 +29,8 @@ use crate::server::{
         access::{Action, Resource},
         middleware::auth::AuthenticatedEntity,
     },
+    billing::service::BillingService,
+    config::{DeploymentType, ServerConfig},
     credentials::{
         r#impl::{
             base::Credential,
@@ -39,7 +44,10 @@ use crate::server::{
         service::DaemonService,
     },
     discovery::service::DiscoveryService,
+    email::service::EmailService,
+    github::latest_release::AvailableUpgrade,
     hosts::service::HostService,
+    license::service::LicenseService,
     organizations::{r#impl::base::Organization, service::OrganizationService},
     services::{r#impl::base::Service, service::ServiceService},
     setup::types::SetupItemDiscriminants,
@@ -63,18 +71,95 @@ pub struct IssueService {
     pub organization_service: Arc<OrganizationService>,
     /// Reads the org's owner, whose address a Stuck report carries.
     pub user_service: Arc<UserService>,
+    /// Reads whether a license-plan org has a quote out. Scanopy Cloud only.
+    pub billing_service: Option<Arc<BillingService>>,
+    /// Reads the server's license. A server with a license key only.
+    pub license_service: Option<Arc<LicenseService>>,
+    /// Reads the last send's outcome. A server with email set up only.
+    pub email_service: Option<Arc<EmailService>>,
+    /// The server's settings, which the Server Issues read.
+    pub config: ServerConfig,
+    pub deployment_type: DeploymentType,
+    /// An OIDC provider is set up, so its callback uses the public URL.
+    pub oidc_on: bool,
+    /// A request carried a forwarding header while `SCANOPY_CLIENT_IP_SOURCE` was unset. Set by
+    /// `rate_limit_middleware`, which reads the client address of every request, and kept until
+    /// restart, since setting the variable takes one.
+    pub forwarded_header_seen: AtomicBool,
+}
+
+/// What a request adds to the facts the sweep reads: where it came from, and the release check's
+/// answer, which only the router's cache holds.
+#[derive(Debug, Clone, Default)]
+pub struct IssueRequest {
+    /// The request's origin ([`RequestOrigin`](crate::server::shared::extractors::RequestOrigin)).
+    pub origin: Option<String>,
+    /// A newer release than this server's. `None` on Scanopy Cloud.
+    pub available_upgrade: Option<AvailableUpgrade>,
 }
 
 impl IssueService {
+    /// Record a request that named its client in a forwarding header while
+    /// `SCANOPY_CLIENT_IP_SOURCE` was unset.
+    pub fn saw_forwarded_header(&self) {
+        self.forwarded_header_seen.store(true, Ordering::Relaxed);
+    }
+
     /// The org's facts. `entity` is the user the list is for, whose writable resources decide
-    /// which Issues apply and whose readable sites count the unconfirmed rows. `None` for the
-    /// sweep.
+    /// which Issues apply and whose readable sites count the unconfirmed rows. `request` adds the
+    /// server's license, release and settings. Both are `None` for the sweep, which reads the
+    /// org's own facts only.
     pub async fn gather(
         &self,
         org: &Organization,
         entity: Option<&AuthenticatedEntity>,
+        request: Option<&IssueRequest>,
     ) -> Result<IssueContext> {
         let org_id = org.id;
+        let now = crate::server::shared::clock::now();
+        let mut billing = BillingFacts::of(org, self.deployment_type == DeploymentType::Cloud);
+        // A Stripe call, so only for a request, and only when the card prompts would show.
+        if entity.is_some()
+            && billing.may_need_a_card()
+            && let Some(billing_service) = &self.billing_service
+        {
+            billing.pending_quote = billing_service
+                .has_open_quote(org)
+                .await
+                .inspect_err(|e| {
+                    tracing::warn!(
+                        organization_id = %org_id,
+                        error = %e,
+                        "Could not read whether the organization has a quote out"
+                    )
+                })
+                .unwrap_or(false);
+        }
+        let license = match (request, &self.license_service) {
+            (Some(_), Some(license_service)) => Some(LicenseFacts {
+                status: license_service.current_status().await,
+                instances: license_service.instance_usage().await,
+            }),
+            _ => None,
+        };
+        let self_hosted = self.deployment_type.is_self_hosted();
+        let server = request.filter(|_| self_hosted).map(|request| {
+            ServerFacts::read(ServerState {
+                config: &self.config,
+                request_origin: request.origin.as_deref(),
+                last_send_error: self
+                    .email_service
+                    .as_ref()
+                    .and_then(|email| email.last_send_error()),
+                email_on: self.email_service.is_some(),
+                oidc_on: self.oidc_on,
+                forwarded_header_seen: self.forwarded_header_seen.load(Ordering::Relaxed),
+            })
+        });
+        let available_upgrade = request
+            .filter(|_| self_hosted)
+            .and_then(|request| request.available_upgrade.clone());
+
         let sites: Vec<IssueSite> = self
             .site_service
             .get_all(StorableFilter::<Site>::new_from_org_id(&org_id))
@@ -185,6 +270,11 @@ impl IssueService {
                     .filter(|r| e.can(*r, Action::Write))
                     .collect::<BTreeSet<_>>()
             }),
+            billing,
+            license,
+            available_upgrade,
+            server,
+            now,
         })
     }
 
@@ -196,13 +286,14 @@ impl IssueService {
             .collect()
     }
 
-    /// The Issues `entity` may read.
+    /// The Issues `entity` may read, with the server's own for `request`.
     pub async fn for_user(
         &self,
         org: &Organization,
         entity: &AuthenticatedEntity,
+        request: &IssueRequest,
     ) -> Result<Vec<IssueEntry>> {
-        let ctx = self.gather(org, Some(entity)).await?;
+        let ctx = self.gather(org, Some(entity), Some(request)).await?;
         Ok(Self::for_reader(Self::list(&ctx), entity))
     }
 
@@ -440,11 +531,15 @@ mod tests {
     use email_address::EmailAddress;
 
     fn member_on(site_ids: &[Uuid]) -> AuthenticatedEntity {
+        user_on(UserOrgPermissions::Member, site_ids)
+    }
+
+    fn user_on(role: UserOrgPermissions, site_ids: &[Uuid]) -> AuthenticatedEntity {
         AuthenticatedEntity::User {
             user_id: Uuid::new_v4(),
             organization_id: Uuid::new_v4(),
-            permissions: UserOrgPermissions::Member,
-            access: crate::tests::access_on(UserOrgPermissions::Member, site_ids),
+            permissions: role,
+            access: crate::tests::access_on(role, site_ids),
             email: EmailAddress::new_unchecked("member@example.test"),
             email_verified: true,
             terms_accepted_at: None,
@@ -735,5 +830,47 @@ mod tests {
                 .top_priority
                 .is_none()
         );
+    }
+
+    /// Billing, license and server Issues show to the org's owner, who manages billing, the
+    /// license and the server, and to no one else, and the owner's summary counts them.
+    #[test]
+    fn account_and_server_issues_show_only_to_the_owner() {
+        let site = Uuid::new_v4();
+        let entries = vec![
+            entry(Issue::BillingPastDue {}),
+            entry(Issue::LicenseInstanceLimit {
+                active: 3,
+                limit: 2,
+            }),
+            entry(Issue::DefaultDatabasePassword {}),
+            entry(unconfirmed_hosts(site)),
+        ];
+        let types = |role| -> Vec<IssueDiscriminants> {
+            IssueService::for_reader(entries.clone(), &user_on(role, &[site]))
+                .iter()
+                .map(|e| e.item.discriminant())
+                .collect()
+        };
+        assert_eq!(
+            types(UserOrgPermissions::Owner),
+            [
+                IssueDiscriminants::BillingPastDue,
+                IssueDiscriminants::LicenseInstanceLimit,
+                IssueDiscriminants::DefaultDatabasePassword,
+                IssueDiscriminants::UnconfirmedHosts,
+            ]
+        );
+        for role in [UserOrgPermissions::Admin, UserOrgPermissions::Member] {
+            assert_eq!(types(role), [IssueDiscriminants::UnconfirmedHosts]);
+        }
+
+        let owner = IssueService::for_reader(entries, &user_on(UserOrgPermissions::Owner, &[site]));
+        let summary = super::super::types::IssueSummary::of(&owner);
+        assert_eq!(summary.count, 4);
+        assert_eq!(summary.top_priority, Some(IssuePriority::Broken));
+        // Org-wide, so they add no site and mark no entity.
+        assert_eq!(summary.site_ids, [site]);
+        assert!(summary.open[..3].iter().all(|o| o.entity_ids.is_empty()));
     }
 }

@@ -13,7 +13,6 @@ use utoipa::openapi::schema::Schema;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa::openapi::{Components, OpenApi, PathItem};
 
-use crate::daemon::discovery::types::base::ScanFailureFix;
 use crate::daemon::discovery::types::warnings::SnmpCheck;
 use crate::server::auth::access::DisplayAction;
 use crate::server::bindings::r#impl::base::Binding;
@@ -38,7 +37,9 @@ use crate::server::hosts::r#impl::virtualization::HostVirtualizationState;
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::invites::r#impl::base::Invite;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
-use crate::server::issues::types::{IssueCategory, IssueOrderField, IssuePriority};
+use crate::server::issues::types::{
+    IssueAction, IssueCategory, IssueFix, IssueOrderField, IssuePriority,
+};
 use crate::server::live_updates::types::{LiveDaemonUpdate, LiveTopologyUpdate, LiveUpdate};
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::ports::r#impl::base::Port;
@@ -131,10 +132,11 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         // What a role holds on a resource. Travels inside the resources fixture's untyped
         // `TypeMetadata.metadata`, so nothing else pulls it into the schema.
         DisplayAction,
-        // The fix an Issues row for a scan that didn't finish offers. Travels inside the terminal
-        // reasons fixture's untyped `TypeMetadata.metadata` as `issue_fix`, so nothing else pulls
-        // it into the schema.
-        ScanFailureFix,
+        // What clears an Issue. Travels inside the issue types', daemon healths' and terminal
+        // reasons' untyped `TypeMetadata.metadata` (`fix`, `issue_fix`), so nothing else pulls it
+        // into the schema; the Issues list dispatches on `IssueAction`'s `type` from here.
+        IssueFix,
+        IssueAction,
         // A view's element hierarchy, filters and element marks. Travels inside the views fixture's
         // untyped `TypeMetadata.metadata`, so nothing else pulls it into the schema; the topology
         // types its colour marks and filters from here.

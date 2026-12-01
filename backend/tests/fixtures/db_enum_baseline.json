@@ -399,12 +399,25 @@
     "RunWarnings",
     "FailedScans",
     "UnconfirmedHosts",
-    "UnconfirmedSubnets"
+    "UnconfirmedSubnets",
+    "MissingPaymentMethod",
+    "TrialEndingWithoutPayment",
+    "BillingPastDue",
+    "LicenseExpiring",
+    "LicenseGrace",
+    "LicenseInstanceLimit",
+    "UpgradeAvailable",
+    "EmailDeliveryFailing",
+    "PublicUrlNotSet",
+    "DefaultDatabasePassword",
+    "InsecureSessionCookies",
+    "ClientIpSourceNotSet"
   ],
   "IssueKey": [
     "Entity",
     "RunWarning",
-    "FailedScans"
+    "FailedScans",
+    "Org"
   ],
   "LldpChassisId": [
     "ChassisComponent",

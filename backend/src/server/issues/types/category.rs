@@ -24,6 +24,10 @@ pub enum IssueCategory {
     Devices,
     Scans,
     Review,
+    /// The org's billing and the server's license.
+    Account,
+    /// The self-hosted server's settings.
+    Server,
 }
 
 impl IssueCategory {
@@ -34,6 +38,7 @@ impl IssueCategory {
             Self::Credentials => EntityDiscriminants::Credential,
             Self::Devices | Self::Review => EntityDiscriminants::Host,
             Self::Scans => EntityDiscriminants::Discovery,
+            Self::Account | Self::Server => EntityDiscriminants::Organization,
         }
     }
 }
@@ -62,6 +67,8 @@ impl TypeMetadataProvider for IssueCategory {
             Self::Devices => "Devices",
             Self::Scans => "Scans",
             Self::Review => "Review",
+            Self::Account => "Account",
+            Self::Server => "Server",
         }
     }
 
@@ -72,6 +79,8 @@ impl TypeMetadataProvider for IssueCategory {
             Self::Devices => "Devices that answered a scan with less than they hold.",
             Self::Scans => "Scans that stopped early or couldn't reach part of the network.",
             Self::Review => "Hosts and subnets other devices reported, to confirm or dismiss.",
+            Self::Account => "Billing and license problems to fix before they lock the app.",
+            Self::Server => "Server settings the install guide recommends.",
         }
     }
 }

@@ -1,4 +1,4 @@
-use crate::server::issues::types::IssuePriority;
+use crate::server::issues::types::{IssueAction, IssueFix, IssuePriority, docs as fix_docs};
 use crate::{
     daemon::discovery::types::{
         base::{
@@ -766,6 +766,27 @@ impl DaemonHealth {
             Self::Healthy => return None,
         })
     }
+
+    /// What clears the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
+    pub fn issue_fix(self) -> Option<IssueFix> {
+        use IssueAction as A;
+        Some(match self {
+            Self::AwaitingConnection => {
+                IssueFix::with_docs(A::TroubleshootConnection, fix_docs::SECURITY_SOFTWARE)
+            }
+            Self::Unreachable | Self::NotCheckingIn => {
+                IssueFix::with_docs(A::TroubleshootConnection, fix_docs::DAEMON_STATUS)
+            }
+            Self::Standby => IssueFix::new(A::WakeDaemon),
+            Self::Deprecated => {
+                IssueFix::with_docs(A::UpgradeDaemonBeforeSunset, fix_docs::UPGRADE_DAEMON)
+            }
+            Self::Unsupported | Self::Outdated | Self::Unknown => {
+                IssueFix::with_docs(A::UpgradeDaemon, fix_docs::UPGRADE_DAEMON)
+            }
+            Self::Healthy => return None,
+        })
+    }
 }
 
 impl HasId for DaemonHealth {
@@ -843,12 +864,14 @@ impl TypeMetadataProvider for DaemonHealth {
         }
     }
 
-    /// `issue_priority`: the priority of the Issue this status raises, overriding the DaemonHealth
-    /// type's own in `issue-types.json`. Absent for Healthy.
+    /// `issue_priority` and `issue_fix`: the priority and fix of the Issue this status raises,
+    /// overriding the DaemonHealth type's own in `issue-types.json`. Absent for Healthy.
     fn metadata(&self) -> serde_json::Value {
-        match self.issue_priority() {
-            Some(priority) => serde_json::json!({ "issue_priority": priority }),
-            None => serde_json::json!({}),
+        match (self.issue_priority(), self.issue_fix()) {
+            (Some(priority), Some(fix)) => {
+                serde_json::json!({ "issue_priority": priority, "issue_fix": fix })
+            }
+            _ => serde_json::json!({}),
         }
     }
 }

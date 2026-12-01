@@ -4,18 +4,23 @@
 //! [`super::service::IssueService::gather`] fills through each entity's service, so every arm is
 //! tested from a hand-built context.
 
+mod account;
 mod daemon_host;
 mod scans;
+mod server;
 #[cfg(test)]
 mod tests;
 
+pub use account::{BillingFacts, LicenseFacts};
 pub use daemon_host::DaemonHostCredential;
 use daemon_host::{covered_by_daemon_host_item, unanswered_daemon_host_items};
 pub use scans::is_issue_warning;
 use scans::{failed_scan_items, run_warning_items};
+pub use server::{ServerFacts, ServerState};
 
 use std::collections::BTreeSet;
 
+use chrono::{DateTime, Utc};
 use semver::Version;
 use uuid::Uuid;
 
@@ -27,7 +32,7 @@ use crate::{
     },
     server::{
         auth::access::Resource, credentials::r#impl::types::CredentialIntegration,
-        daemons::r#impl::api::DaemonHealth,
+        daemons::r#impl::api::DaemonHealth, github::latest_release::AvailableUpgrade,
     },
 };
 
@@ -116,6 +121,17 @@ pub struct IssueContext {
     /// The resources the user may write. `None` in the sweep, which acts for the whole org and
     /// passes every write check.
     pub can_write: Option<BTreeSet<Resource>>,
+    /// The org's billing.
+    pub billing: BillingFacts,
+    /// The server's license. `None` on a server with no license key, and in the sweep.
+    pub license: Option<LicenseFacts>,
+    /// A newer release than this server's. `None` on Scanopy Cloud, when the update check is off
+    /// or hasn't answered, and in the sweep.
+    pub available_upgrade: Option<AvailableUpgrade>,
+    /// The self-hosted server's settings. `None` on Scanopy Cloud, and in the sweep.
+    pub server: Option<ServerFacts>,
+    /// When the facts were read.
+    pub now: DateTime<Utc>,
 }
 
 impl IssueContext {
@@ -187,6 +203,18 @@ impl IssueDiscriminants {
                 .map(|&(site_id, count)| Issue::UnconfirmedSubnets { site_id, count })
                 .collect(),
             T::UnconfirmedHosts | T::UnconfirmedSubnets => Vec::new(),
+            T::MissingPaymentMethod => account::missing_payment_items(ctx),
+            T::TrialEndingWithoutPayment => account::trial_ending_items(ctx),
+            T::BillingPastDue => account::past_due_items(ctx),
+            T::LicenseExpiring => account::license_expiring_items(ctx),
+            T::LicenseGrace => account::license_grace_items(ctx),
+            T::LicenseInstanceLimit => account::instance_limit_items(ctx),
+            T::UpgradeAvailable => account::upgrade_items(ctx),
+            T::EmailDeliveryFailing => server::email_items(ctx),
+            T::PublicUrlNotSet => server::public_url_items(ctx),
+            T::DefaultDatabasePassword => server::database_password_items(ctx),
+            T::InsecureSessionCookies => server::session_cookie_items(ctx),
+            T::ClientIpSourceNotSet => server::client_ip_items(ctx),
         }
     }
 }

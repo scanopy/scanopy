@@ -93,7 +93,7 @@ async fn fixture(
 async fn list(services: &ServiceFactory, f: &Fixture) -> Vec<Issue> {
     let ctx = services
         .issue_service
-        .gather(&f.org, Some(&owner_on(&f.org, &[f.site_id])))
+        .gather(&f.org, Some(&owner_on(&f.org, &[f.site_id])), None)
         .await
         .unwrap();
     IssueService::list(&ctx)
@@ -388,7 +388,7 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
 
     let issues: Vec<Issue> = services
         .issue_service
-        .for_user(&org, &owner_on(&org, &site_ids))
+        .for_user(&org, &owner_on(&org, &site_ids), &Default::default())
         .await
         .unwrap()
         .into_iter()

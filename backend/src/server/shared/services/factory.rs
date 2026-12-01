@@ -550,17 +550,8 @@ impl ServiceFactory {
             deployment_type,
         });
 
-        let issue_service = Arc::new(IssueService {
-            site_service: site_service.clone(),
-            daemon_service: daemon_service.clone(),
-            discovery_service: discovery_service.clone(),
-            credential_service: credential_service.clone(),
-            host_service: host_service.clone(),
-            subnet_service: subnet_service.clone(),
-            service_service: service_service.clone(),
-            organization_service: organization_service.clone(),
-            user_service: user_service.clone(),
-        });
+        // The Server Issues read the settings; later steps move parts of `config`.
+        let issue_config = config.clone();
 
         let release_notes_service = Arc::new(ReleaseNotesService::new(
             storage.release_announcements.clone(),
@@ -652,6 +643,27 @@ impl ServiceFactory {
                 .map(Arc::new)
             })
             .transpose()?;
+
+        let issue_service = Arc::new(IssueService {
+            site_service: site_service.clone(),
+            daemon_service: daemon_service.clone(),
+            discovery_service: discovery_service.clone(),
+            credential_service: credential_service.clone(),
+            host_service: host_service.clone(),
+            subnet_service: subnet_service.clone(),
+            service_service: service_service.clone(),
+            organization_service: organization_service.clone(),
+            user_service: user_service.clone(),
+            billing_service: billing_service.clone(),
+            license_service: license_service.clone(),
+            email_service: email_service.clone(),
+            config: issue_config,
+            deployment_type,
+            oidc_on: oidc_service
+                .as_ref()
+                .is_some_and(|oidc| !oidc.list_providers().is_empty()),
+            forwarded_header_seen: Default::default(),
+        });
 
         let factory = Self {
             user_service,

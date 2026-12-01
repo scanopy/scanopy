@@ -22,15 +22,17 @@
 --                                      FailedScans keys carry over as they are. `open_since` carries
 --                                      over.
 --   setup_items_reported, Org key   -> setup_items_reported ["item_type"].
---   setup_items_reported, others    -> issues_reported [{"key": IssueKey, "resolved_at"}].
---                                      `resolved_at` is null while the key is still open, and the
---                                      migration time otherwise, so its priority's re-email cooldown
---                                      runs from now.
+--   setup_items_reported, others    -> issues_reported [{"key": IssueKey, "priority",
+--                                      "resolved_at"}]. `priority` is the key's priority now (see
+--                                      below), the one the sweep holds it reported at. `resolved_at`
+--                                      is null while the key is still open, and the migration time
+--                                      otherwise, so that priority's re-email cooldown runs from now.
 --   (new)                           -> issues_reported also gains every Issue open at migration
 --                                      time that is already past its priority's email threshold and
---                                      not reported, with `resolved_at` null. The old daemon emails
---                                      covered those Issues, so the first Issue sweep doesn't email
---                                      them again. The thresholds (`IssuePriority::stuck_after`):
+--                                      not reported, at that priority, with `resolved_at` null. The
+--                                      old daemon emails covered those Issues, so the first Issue
+--                                      sweep doesn't email them again. Each key's priority and its
+--                                      threshold (`IssuePriority::stuck_after`):
 --                                        Broken (FailedScans)                       at once
 --                                        Degraded (RunWarnings, SiteWithoutDaemon,
 --                                          CredentialUnansweredOnDaemonHost)        open 24 h
@@ -38,21 +40,22 @@
 --                                          UncoveredIntegration, UnconfirmedHosts,
 --                                          UnconfirmedSubnets)                      never
 --                                      A DaemonHealth key's priority follows the daemon's status,
---                                      read from `daemons`:
+--                                      read from `daemons` in `DaemonHealth::of`'s order:
+--                                        version at or below 0.11.9 (Unsupported)   Broken, at once
 --                                        unreachable, or a DaemonPoll daemon silent
 --                                          over 15 minutes                          Broken, at once
 --                                        on standby, or never connected             Degraded, 24 h
---                                        otherwise                                  marked reported
---                                      The last row covers the version-derived statuses, which SQL
---                                      can't evaluate without the version policy: Unsupported
---                                      (Broken) and Deprecated (Deadline) both email at once, and
---                                      their sunset emails already went out; Outdated and Unknown
---                                      (Improvement) never email, so marking them reported changes
---                                      nothing they send. A key whose daemon is gone is marked
---                                      reported too: it resolves on the first sweep.
+--                                        otherwise (Outdated, Unknown)              Improvement, never
+--                                      This release announces no daemon sunset
+--                                      (`scheduled_sunsets()` is empty), so Unsupported is exactly
+--                                      the 0.11.9 baseline and no daemon is Deprecated. A key whose
+--                                      daemon is gone is Broken: it resolves on the first sweep.
+--                                      A reported key holds the priority it was reported at, so an
+--                                      Outdated daemon that later goes unreachable is emailed then.
 --
 -- Nothing is dropped. An Org key with an Issue type, or an Entity key with a step type, has no
--- place in the new shape (every Issue names an entity, and every step is org-wide), so the
+-- place in the new shape (every Issue the old shape held names an entity, and every step is
+-- org-wide), so the
 -- migration raises an error before changing anything if it finds one.
 --
 -- Updates run in batches of 1000 rows with a COMMIT per batch (hence `-- no-transaction`),
@@ -164,36 +167,57 @@ BEGIN
                                  'issue_type', e.value->'item_type',
                                  'entity_id', e.value->'entity_id')
                         ELSE e.value END AS new_key,
+                   CASE e.value->>'type'
+                        WHEN 'Entity' THEN e.value->>'item_type'
+                        WHEN 'RunWarning' THEN 'RunWarnings'
+                        WHEN 'FailedScans' THEN 'FailedScans' END AS issue_type,
                    s.open_list @> jsonb_build_array(jsonb_build_object('key', e.value)) AS still_open
               FROM old_shape s,
                    jsonb_array_elements(s.reported_list) WITH ORDINALITY e(value, ord)
              WHERE jsonb_typeof(e.value) = 'object' AND e.value->>'type' <> 'Org'
         ),
+        -- Each moved key's priority now: its type's, or for a DaemonHealth key its daemon's
+        -- status's, in `DaemonHealth::of`'s order.
+        key_priority AS (
+            SELECT k.id,
+                   k.new_key,
+                   CASE
+                       WHEN k.issue_type = 'FailedScans' THEN 'Broken'
+                       WHEN k.issue_type IN ('RunWarnings', 'SiteWithoutDaemon',
+                                             'CredentialUnansweredOnDaemonHost') THEN 'Degraded'
+                       WHEN k.issue_type = 'DaemonHealth' THEN
+                           CASE
+                               WHEN d.id IS NULL THEN 'Broken'
+                               WHEN substring(d.version from '^(\d+\.\d+\.\d+)') IS NOT NULL
+                                    AND string_to_array(
+                                            substring(d.version from '^(\d+\.\d+\.\d+)'), '.'
+                                        )::int[] <= ARRAY[0, 11, 9] THEN 'Broken'
+                               WHEN d.is_unreachable THEN 'Broken'
+                               WHEN lower(trim(both '"' from d.mode)) IN ('daemon_poll', 'pull')
+                                    AND d.last_seen < now() - interval '15 minutes' THEN 'Broken'
+                               WHEN d.standby OR d.last_seen IS NULL THEN 'Degraded'
+                               ELSE 'Improvement'
+                           END
+                       ELSE 'Improvement'
+                   END AS priority
+              FROM (SELECT id, new_key, issue_type FROM moved_open
+                    UNION
+                    SELECT id, new_key, issue_type FROM moved_reported) k
+              LEFT JOIN daemons d
+                     ON k.issue_type = 'DaemonHealth'
+                    AND d.id = (k.new_key->>'entity_id')::uuid
+        ),
         -- Open Issues not reported before and already past their priority's threshold.
         past_threshold AS (
-            SELECT m.id, m.ord, m.new_key
+            SELECT m.id, m.ord, m.new_key, p.priority
               FROM moved_open m
               JOIN old_shape s ON s.id = m.id
-              LEFT JOIN daemons d
-                     ON m.issue_type = 'DaemonHealth'
-                    AND d.id = (m.old_key->>'entity_id')::uuid
+              JOIN key_priority p ON p.id = m.id AND p.new_key = m.new_key
              WHERE NOT s.reported_list @> jsonb_build_array(m.old_key)
-               AND CASE
-                       WHEN m.issue_type = 'FailedScans' THEN TRUE
-                       WHEN m.issue_type IN ('RunWarnings', 'SiteWithoutDaemon',
-                                             'CredentialUnansweredOnDaemonHost')
+               AND CASE p.priority
+                       WHEN 'Broken' THEN TRUE
+                       WHEN 'Degraded'
                            THEN (m.open_since #>> '{}')::timestamptz <= now() - interval '24 hours'
-                       WHEN m.issue_type = 'DaemonHealth' THEN
-                           CASE
-                               WHEN d.id IS NULL THEN TRUE
-                               WHEN d.is_unreachable THEN TRUE
-                               WHEN lower(trim(both '"' from d.mode)) IN ('daemon_poll', 'pull')
-                                    AND d.last_seen < now() - interval '15 minutes' THEN TRUE
-                               WHEN d.standby OR d.last_seen IS NULL
-                                   THEN (m.open_since #>> '{}')::timestamptz
-                                        <= now() - interval '24 hours'
-                               ELSE TRUE
-                           END
                        ELSE FALSE
                    END
         ),
@@ -230,14 +254,19 @@ BEGIN
                        SELECT jsonb_agg(
                                   jsonb_build_object(
                                       'key', r.new_key,
+                                      'priority', p.priority,
                                       'resolved_at', CASE WHEN r.still_open THEN 'null'::jsonb
                                                           ELSE to_jsonb(now_text) END)
                                   ORDER BY r.ord)
                          FROM moved_reported r
+                         JOIN key_priority p ON p.id = r.id AND p.new_key = r.new_key
                         WHERE r.id = s.id
                    ), '[]'::jsonb) || COALESCE((
                        SELECT jsonb_agg(
-                                  jsonb_build_object('key', p.new_key, 'resolved_at', 'null'::jsonb)
+                                  jsonb_build_object(
+                                      'key', p.new_key,
+                                      'priority', p.priority,
+                                      'resolved_at', 'null'::jsonb)
                                   ORDER BY p.ord)
                          FROM past_threshold p
                         WHERE p.id = s.id

@@ -54,7 +54,7 @@ impl IssueService {
         if org.base.plan.license_plan().is_some() {
             return Ok(0);
         }
-        let ctx = self.gather(&org, None).await?;
+        let ctx = self.gather(&org, None, None).await?;
         let listed: BTreeMap<IssueKey, IssuePriority> = Self::list(&ctx)
             .into_iter()
             .map(|entry| (entry.key, entry.item.priority()))
@@ -132,12 +132,16 @@ pub(crate) struct Account {
 ///   longer listed to read it from. A reported key gets its `resolved_at`.
 /// - Opened for each listed key not yet open. A reported key reopening is open again.
 /// - Stuck for each open key past its priority's `stuck_after` and not reported, which is then
-///   recorded as reported.
+///   recorded as reported at that priority. A reported key whose priority is now more urgent than
+///   the one it was reported at is reported again once its new priority's `stuck_after` has
+///   passed since it opened, and its recorded priority rises; at the same or a lower priority it
+///   isn't reported again. A type that doesn't email ([`IssueDiscriminants::emails`]) is never
+///   reported stuck.
 ///
-/// A reported key is dropped once it has been resolved for its priority's `reemail_after`, so its
-/// next stay is reported again. The priority of a reported key is its type's
-/// ([`IssueKey::issue_type`]): a DaemonHealth key takes the type's Broken cooldown whatever the
-/// daemon's status was.
+/// A reported key is dropped once it has been resolved for its reported priority's
+/// `reemail_after`, so its next stay is reported again.
+///
+/// [`IssueDiscriminants::emails`]: super::types::IssueDiscriminants::emails
 pub(crate) fn sweep(
     notifications: &mut OrgNotifications,
     listed: &BTreeMap<IssueKey, IssuePriority>,
@@ -170,7 +174,7 @@ pub(crate) fn sweep(
     notifications.issues_reported.retain(|reported| {
         reported
             .resolved_at
-            .is_none_or(|at| now - at < reported.key.issue_type().priority().reemail_after())
+            .is_none_or(|at| now - at < reported.priority.reemail_after())
     });
 
     for (key, priority) in listed {
@@ -197,19 +201,36 @@ pub(crate) fn sweep(
         let Some(&priority) = listed.get(&open.key) else {
             continue;
         };
+        if !open.key.issue_type().emails() {
+            continue;
+        }
         let Some(stuck_after) = priority.stuck_after() else {
             continue;
         };
-        if now - open.open_since >= stuck_after
-            && !notifications
-                .issues_reported
-                .iter()
-                .any(|r| r.key == open.key)
-        {
-            notifications.issues_reported.push(ReportedIssue {
-                key: open.key.clone(),
-                resolved_at: None,
-            });
+        if now - open.open_since < stuck_after {
+            continue;
+        }
+        let reported = notifications
+            .issues_reported
+            .iter_mut()
+            .find(|r| r.key == open.key);
+        let report = match reported {
+            None => {
+                notifications.issues_reported.push(ReportedIssue {
+                    key: open.key.clone(),
+                    priority,
+                    resolved_at: None,
+                });
+                true
+            }
+            // More urgent than when it was reported: a daemon on standby that went unreachable.
+            Some(reported) if priority < reported.priority => {
+                reported.priority = priority;
+                true
+            }
+            Some(_) => false,
+        };
+        if report {
             operations.push(IssueOperation::Stuck {
                 key: open.key.clone(),
                 priority,
@@ -395,15 +416,86 @@ mod tests {
         assert_eq!(org.at(61 + 24 * 7, &[run_warning()]), [Opened]);
         assert_eq!(org.at(62 + 24 * 8, &[run_warning()]), [Stuck]);
 
-        // A daemon's Deadline row is reported at once, and its key takes the DaemonHealth type's
-        // Broken cooldown in the reported list.
+        // A daemon's cooldown is the one of the priority it was reported at: a Deadline row has
+        // none, so a reopen is a new sunset and is reported again.
         let mut org = Org::new();
         let sunset = [(daemon(Uuid::new_v4()), IssuePriority::Deadline)];
-        org.at_priority(0, &sunset);
+        assert_eq!(org.at_priority(0, &sunset), [Opened, Stuck]);
         org.at_priority(1, &[]);
-        assert_eq!(org.at_priority(2, &sunset), [Opened]);
-        org.at_priority(3, &[]);
-        assert_eq!(org.at_priority(28, &sunset), [Opened, Stuck]);
+        assert_eq!(org.at_priority(2, &sunset), [Opened, Stuck]);
+    }
+
+    /// An open, reported Issue that turns more urgent is reported again at its new priority, once
+    /// that priority's threshold has passed since it opened, and then takes that priority's
+    /// cooldown.
+    #[test]
+    fn an_issue_that_turns_more_urgent_is_reported_again() {
+        let key = daemon(Uuid::new_v4());
+        let standby = [(key.clone(), IssuePriority::Degraded)];
+        let unreachable = [(key.clone(), IssuePriority::Broken)];
+        let mut org = Org::new();
+        assert_eq!(org.at_priority(0, &standby), [Opened]);
+        assert_eq!(org.at_priority(24, &standby), [Stuck]);
+        let operations = org.sweep_at(30, &unreachable);
+        assert!(matches!(
+            operations.as_slice(),
+            [IssueOperation::Stuck {
+                priority: IssuePriority::Broken,
+                ..
+            }]
+        ));
+        assert!(org.at_priority(31, &unreachable).is_empty());
+        assert_eq!(
+            org.notifications.issues_reported[0].priority,
+            IssuePriority::Broken
+        );
+        // Broken's cooldown, not Degraded's: a reopen two days later is reported again.
+        org.at_priority(32, &[]);
+        assert_eq!(org.at_priority(32 + 48, &unreachable), [Opened, Stuck]);
+
+        // The new priority's threshold counts from when the Issue opened: an Improvement row that
+        // turns Degraded 12 hours in is reported once it has been open 24 hours.
+        let mut org = Org::new();
+        let outdated = [(key.clone(), IssuePriority::Improvement)];
+        org.at_priority(0, &outdated);
+        assert_eq!(org.at_priority(12, &standby), Vec::new());
+        assert_eq!(org.at_priority(24, &standby), [Stuck]);
+    }
+
+    /// A reported Issue at the same or a lower priority isn't reported again.
+    #[test]
+    fn an_issue_at_the_same_or_a_lower_priority_is_not_reported_again() {
+        let key = daemon(Uuid::new_v4());
+        let mut org = Org::new();
+        assert_eq!(
+            org.at_priority(0, &[(key.clone(), IssuePriority::Broken)]),
+            [Opened, Stuck]
+        );
+        assert!(
+            org.at_priority(30, &[(key.clone(), IssuePriority::Degraded)])
+                .is_empty()
+        );
+        assert!(
+            org.at_priority(31, &[(key.clone(), IssuePriority::Broken)])
+                .is_empty()
+        );
+        assert_eq!(
+            org.notifications.issues_reported[0].priority,
+            IssuePriority::Broken
+        );
+    }
+
+    /// An Account Issue opens and resolves like any other, and is never reported stuck.
+    #[test]
+    fn an_issue_that_does_not_email_is_never_reported_stuck() {
+        let key = IssueKey::Org {
+            issue_type: IssueDiscriminants::BillingPastDue,
+        };
+        let mut org = Org::new();
+        assert_eq!(org.at(0, &[key.clone()]), [Opened]);
+        assert!(org.at(24 * 10, &[key.clone()]).is_empty());
+        assert!(org.notifications.issues_reported.is_empty());
+        assert_eq!(org.at(24 * 11, &[]), [Resolved]);
     }
 
     #[test]

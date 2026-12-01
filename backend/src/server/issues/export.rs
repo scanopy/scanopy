@@ -160,7 +160,24 @@ impl IssueCsvRow {
                     host_ids.extend(slots.remote_host_id.and_then(|id| *id));
                 }
             }
-            _ => {}
+            Issue::FailedScans { .. }
+            | Issue::SiteWithoutDaemon { .. }
+            | Issue::UnconfirmedHosts { .. }
+            | Issue::UnconfirmedSubnets { .. } => {}
+            // About the org or its server: the Issue column names it, and no entity column has
+            // anything to add.
+            Issue::MissingPaymentMethod { .. }
+            | Issue::TrialEndingWithoutPayment { .. }
+            | Issue::BillingPastDue { .. }
+            | Issue::LicenseExpiring { .. }
+            | Issue::LicenseGrace { .. }
+            | Issue::LicenseInstanceLimit { .. }
+            | Issue::UpgradeAvailable { .. }
+            | Issue::EmailDeliveryFailing { .. }
+            | Issue::PublicUrlNotSet { .. }
+            | Issue::DefaultDatabasePassword { .. }
+            | Issue::InsecureSessionCookies { .. }
+            | Issue::ClientIpSourceNotSet { .. } => {}
         }
         Self {
             issue,

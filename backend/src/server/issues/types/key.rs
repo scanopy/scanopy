@@ -41,13 +41,17 @@ pub enum IssueKey {
         daemon_id: Uuid,
         reason: DiscoveryTerminalReason,
     },
+    /// An Issue about the org or its server as a whole, of which there is at most one per type:
+    /// its billing, the server's license, a server setting.
+    #[schema(title = "Org")]
+    Org { issue_type: IssueDiscriminants },
 }
 
 impl IssueKey {
     /// The type of the Issue this key identifies.
     pub fn issue_type(&self) -> IssueDiscriminants {
         match self {
-            Self::Entity { issue_type, .. } => *issue_type,
+            Self::Entity { issue_type, .. } | Self::Org { issue_type } => *issue_type,
             Self::RunWarning { .. } => IssueDiscriminants::RunWarnings,
             Self::FailedScans { .. } => IssueDiscriminants::FailedScans,
         }
@@ -83,12 +87,14 @@ pub struct OpenIssue {
 }
 
 /// An Issue the sweep reported stuck. It stays on the reported list while open, so it is reported
-/// once however long it stays open, and for its priority's
+/// once however long it stays open at that priority, and for that priority's
 /// [`IssuePriority::reemail_after`] once it clears, so a reopen inside that window isn't
-/// reported again.
+/// reported again. An open Issue that turns more urgent is reported again at its new priority.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ReportedIssue {
     pub key: IssueKey,
+    /// The priority it was last reported at.
+    pub priority: IssuePriority,
     /// When the Issue last cleared. `None` while it is open.
     #[serde(default)]
     pub resolved_at: Option<DateTime<Utc>>,

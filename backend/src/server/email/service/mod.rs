@@ -122,6 +122,9 @@ pub struct EmailService {
     /// HTTP client for fetching invoice PDFs from Stripe's public links before
     /// attaching them to billing emails.
     http: reqwest::Client,
+    /// The error the most recent send failed with, cleared by the next send that succeeds. In
+    /// memory only, for the `EmailDeliveryFailing` Issue.
+    last_send_error: std::sync::RwLock<Option<String>>,
 }
 
 impl EmailService {
@@ -148,6 +151,7 @@ impl EmailService {
             public_url,
             deployment_type,
             http: reqwest::Client::new(),
+            last_send_error: std::sync::RwLock::new(None),
         }
     }
 
@@ -188,7 +192,8 @@ impl EmailService {
         // header on to the recipient.
         let ses_tags = (!self.deployment_type.is_self_hosted())
             .then(|| ses_message_tags(email, recipient.as_ref().map(|user| user.id)));
-        self.transport
+        let sent = self
+            .transport
             .send(
                 to,
                 email,
@@ -197,7 +202,9 @@ impl EmailService {
                 unsubscribe_url.as_deref(),
                 ses_tags.as_deref(),
             )
-            .await?;
+            .await;
+        self.record_send(sent.as_ref().err().map(|e| format!("{e:#}")));
+        sent?;
 
         // A recipient without an account (verification, invite) has no org
         // to attribute the send to.
@@ -205,6 +212,22 @@ impl EmailService {
             self.publish_email_sent(&user, email).await;
         }
         Ok(())
+    }
+
+    /// Keep the outcome of a send: its error, or `None` for one that went out.
+    fn record_send(&self, error: Option<String>) {
+        if let Ok(mut last) = self.last_send_error.write() {
+            *last = error;
+        }
+    }
+
+    /// The error the most recent send failed with. `None` before any send, and once a send
+    /// succeeds.
+    pub fn last_send_error(&self) -> Option<String> {
+        self.last_send_error
+            .read()
+            .ok()
+            .and_then(|last| last.clone())
     }
 
     /// `user`'s unsubscribe link for `category`. Best-effort: if the token

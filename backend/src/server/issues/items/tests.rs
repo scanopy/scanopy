@@ -5,6 +5,15 @@ use crate::daemon::discovery::types::warnings::CredentialAttempt;
 use crate::server::credentials::r#impl::{
     capability::CapabilityGap, mapping::CredentialQueryPayloadDiscriminants,
 };
+use crate::server::{
+    billing::types::base::PlanStatus,
+    config::ServerConfig,
+    issues::types::IssueCategory,
+    license::{
+        online::InstanceUsage,
+        types::{LicenseClaims, LicenseStatus},
+    },
+};
 use IssueDiscriminants as T;
 use strum::IntoEnumIterator;
 
@@ -39,6 +48,11 @@ fn ctx() -> IssueContext {
         unconfirmed_subnets: Vec::new(),
         install_daemon_recorded: true,
         can_write: Some(Resource::iter().collect()),
+        billing: BillingFacts::default(),
+        license: None,
+        available_upgrade: None,
+        server: None,
+        now: crate::server::shared::clock::now(),
     }
 }
 
@@ -536,4 +550,264 @@ fn loopback_is_the_daemon_host_only_in_its_own_daemons_runs() {
         ))],
     )];
     assert_eq!(count(T::CredentialUnansweredOnDaemonHost, &ctx), 0);
+}
+
+// Account Issues
+
+fn billing(plan_status: Option<PlanStatus>, can_pay: bool) -> BillingFacts {
+    BillingFacts {
+        cloud: true,
+        stripe_managed: true,
+        plan_status,
+        can_pay,
+        trial_end: None,
+        pending_quote: false,
+    }
+}
+
+fn account_types(ctx: &IssueContext) -> Vec<T> {
+    T::iter()
+        .filter(|t| t.issue_category() == IssueCategory::Account)
+        .flat_map(|t| t.items(ctx))
+        .map(|i| T::from(&i))
+        .collect()
+}
+
+/// Exactly one card prompt shows: an active plan with no way to pay is missing a payment method,
+/// a trial in its last 3 days is ending without one, and a past-due plan is past due. A quote
+/// out, a card on file, a self-hosted server or a plan Stripe doesn't bill shows none.
+#[test]
+fn each_billing_state_raises_its_one_card_prompt() {
+    let mut ctx = ctx();
+    let now = ctx.now;
+
+    ctx.billing = billing(Some(PlanStatus::Active), false);
+    assert_eq!(account_types(&ctx), [T::MissingPaymentMethod]);
+
+    ctx.billing = billing(Some(PlanStatus::PastDue), false);
+    assert_eq!(account_types(&ctx), [T::BillingPastDue]);
+    // Dunning needs attention with a card on file too.
+    ctx.billing = billing(Some(PlanStatus::PastDue), true);
+    assert_eq!(account_types(&ctx), [T::BillingPastDue]);
+
+    let trial = |days: i64| BillingFacts {
+        trial_end: Some(now + chrono::Duration::days(days) - chrono::Duration::hours(1)),
+        ..billing(Some(PlanStatus::Trialing), false)
+    };
+    ctx.billing = trial(3);
+    assert_eq!(account_types(&ctx), [T::TrialEndingWithoutPayment]);
+    ctx.billing = trial(5);
+    assert!(account_types(&ctx).is_empty());
+
+    for quiet in [
+        billing(Some(PlanStatus::Active), true),
+        BillingFacts {
+            pending_quote: true,
+            ..billing(Some(PlanStatus::Active), false)
+        },
+        BillingFacts {
+            pending_quote: true,
+            ..trial(1)
+        },
+        BillingFacts {
+            cloud: false,
+            ..billing(Some(PlanStatus::Active), false)
+        },
+        BillingFacts {
+            stripe_managed: false,
+            ..billing(Some(PlanStatus::Active), false)
+        },
+        billing(None, false),
+    ] {
+        ctx.billing = quiet;
+        assert!(account_types(&ctx).is_empty(), "{:?}", ctx.billing);
+    }
+}
+
+fn license_claims(now: DateTime<Utc>, intended_in: chrono::Duration) -> LicenseClaims {
+    let intended = now + intended_in;
+    LicenseClaims {
+        sub: "scanopy-license".to_string(),
+        iss: "scanopy".to_string(),
+        iat: (now - chrono::Duration::days(300)).timestamp(),
+        exp: (intended + chrono::Duration::days(7)).timestamp(),
+        intended_exp: intended.timestamp(),
+        org_id: None,
+        plan: None,
+        paid_through: None,
+    }
+}
+
+fn licensed(status: LicenseStatus, instances: Option<InstanceUsage>) -> Option<LicenseFacts> {
+    Some(LicenseFacts { status, instances })
+}
+
+/// A valid key 3 days from its expiry is expiring, one past it is in its grace period, and one a
+/// month out raises nothing. A key over its server count raises the limit unless it is invalid.
+#[test]
+fn license_states_raise_their_issues() {
+    let mut ctx = ctx();
+    let now = ctx.now;
+    let valid = |days: i64| LicenseStatus::Valid(license_claims(now, chrono::Duration::days(days)));
+
+    ctx.license = licensed(valid(3), None);
+    assert_eq!(account_types(&ctx), [T::LicenseExpiring]);
+    ctx.license = licensed(valid(-2), None);
+    assert_eq!(account_types(&ctx), [T::LicenseGrace]);
+    ctx.license = licensed(valid(30), None);
+    assert!(account_types(&ctx).is_empty());
+
+    let over = InstanceUsage {
+        active: 3,
+        limit: Some(2),
+        non_production_active: 0,
+        non_production_limit: None,
+    };
+    ctx.license = licensed(valid(30), Some(over));
+    assert!(matches!(
+        items(T::LicenseInstanceLimit, &ctx).as_slice(),
+        [Issue::LicenseInstanceLimit {
+            active: 3,
+            limit: 2
+        }]
+    ));
+    let non_production_over = InstanceUsage {
+        active: 1,
+        limit: Some(2),
+        non_production_active: 4,
+        non_production_limit: Some(1),
+    };
+    ctx.license = licensed(valid(30), Some(non_production_over));
+    assert!(matches!(
+        items(T::LicenseInstanceLimit, &ctx).as_slice(),
+        [Issue::LicenseInstanceLimit {
+            active: 4,
+            limit: 1
+        }]
+    ));
+    ctx.license = licensed(LicenseStatus::Invalid("rejected".into()), Some(over));
+    assert!(account_types(&ctx).is_empty());
+    ctx.license = None;
+    assert!(account_types(&ctx).is_empty());
+}
+
+#[test]
+fn a_newer_release_is_an_upgrade_issue() {
+    let mut ctx = ctx();
+    assert_eq!(count(T::UpgradeAvailable, &ctx), 0);
+    ctx.available_upgrade = Some(AvailableUpgrade {
+        version: Version::new(99, 0, 0),
+        release_notes_url: "https://scanopy.net/changelog/v99.0.0".to_string(),
+    });
+    assert_eq!(count(T::UpgradeAvailable, &ctx), 1);
+}
+
+// Server Issues
+
+/// A self-hosted server set up the way the install guide recommends.
+fn recommended_config() -> ServerConfig {
+    ServerConfig {
+        public_url: "https://scanopy.example.com".to_string(),
+        public_url_configured: true,
+        use_secure_session_cookies: true,
+        database_url: "postgresql://postgres:s3cret@db:5432/scanopy".to_string(),
+        client_ip_source: Some("RightmostXForwardedFor".to_string()),
+        smtp_relay: Some("smtp.example.com".to_string()),
+        smtp_password: Some("app-password".to_string()),
+        ..ServerConfig::default()
+    }
+}
+
+fn server_types(config: &ServerConfig, origin: &str, state: impl Fn(&mut ServerFacts)) -> Vec<T> {
+    let mut facts = ServerFacts::read(ServerState {
+        config,
+        request_origin: Some(origin),
+        last_send_error: None,
+        email_on: true,
+        oidc_on: false,
+        forwarded_header_seen: true,
+    });
+    state(&mut facts);
+    let mut ctx = ctx();
+    ctx.server = Some(facts);
+    T::iter()
+        .filter(|t| t.issue_category() == IssueCategory::Server)
+        .flat_map(|t| t.items(&ctx))
+        .map(|i| T::from(&i))
+        .collect()
+}
+
+/// A server set up as the guide recommends raises nothing; each setting left as the compose
+/// file's default, or a placeholder left in, raises its own Issue.
+#[test]
+fn each_unrecommended_server_setting_raises_its_issue() {
+    let origin = "https://scanopy.example.com";
+    let none = |_: &mut ServerFacts| {};
+    assert!(server_types(&recommended_config(), origin, none).is_empty());
+
+    let config = ServerConfig {
+        smtp_password: Some(
+            crate::server::license::install_artifacts::SMTP_PASSWORD_PLACEHOLDER.to_string(),
+        ),
+        ..recommended_config()
+    };
+    assert_eq!(
+        server_types(&config, origin, none),
+        [T::EmailDeliveryFailing]
+    );
+    let failed = |f: &mut ServerFacts| f.last_send_error = Some("535 authentication failed".into());
+    assert_eq!(
+        server_types(&recommended_config(), origin, failed),
+        [T::EmailDeliveryFailing]
+    );
+    // No relay, no email to fail.
+    let config = ServerConfig {
+        smtp_relay: None,
+        ..recommended_config()
+    };
+    assert!(server_types(&config, origin, failed).is_empty());
+
+    let config = ServerConfig {
+        database_url: "postgresql://postgres:password@db:5432/scanopy".to_string(),
+        ..recommended_config()
+    };
+    assert_eq!(
+        server_types(&config, origin, none),
+        [T::DefaultDatabasePassword]
+    );
+
+    let config = ServerConfig {
+        use_secure_session_cookies: false,
+        ..recommended_config()
+    };
+    assert_eq!(
+        server_types(&config, origin, none),
+        [T::InsecureSessionCookies]
+    );
+    // Plain HTTP has nothing to mark secure.
+    let config = ServerConfig {
+        public_url: "http://10.0.0.5:60072".to_string(),
+        use_secure_session_cookies: false,
+        ..recommended_config()
+    };
+    assert!(server_types(&config, "http://10.0.0.5:60072", none).is_empty());
+
+    let config = ServerConfig {
+        client_ip_source: None,
+        ..recommended_config()
+    };
+    assert_eq!(
+        server_types(&config, origin, none),
+        [T::ClientIpSourceNotSet]
+    );
+    let unseen = |f: &mut ServerFacts| f.forwarded_without_ip_source = false;
+    assert!(server_types(&config, origin, unseen).is_empty());
+
+    let config = ServerConfig {
+        public_url: ServerConfig::default().public_url,
+        public_url_configured: false,
+        use_secure_session_cookies: false,
+        ..recommended_config()
+    };
+    assert_eq!(server_types(&config, origin, none), [T::PublicUrlNotSet]);
 }
