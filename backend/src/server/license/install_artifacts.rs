@@ -514,8 +514,9 @@ fn binary_configure(env: &str) -> String {
         r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
 sudo systemctl enable --now postgresql
 DB_PASSWORD="$({GENERATE_PASSWORD})"
-sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'"
-sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null || true
+# From /, since the postgres user can't open a folder in /root
+(cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
+(cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
 # Write your settings and license key to {NATIVE_ENV_FILE}
 sudo tee {NATIVE_ENV_FILE} >/dev/null <<EOF
 {env}
@@ -571,7 +572,7 @@ sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
 sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 # Install PostgreSQL
-sudo apt-get update && sudo apt-get install -y postgresql
+sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql
 {}"#,
         binary_configure(env)
     )
@@ -656,7 +657,7 @@ PACKAGES=()
 for deb in ./postgresql/*.deb; do
   dpkg-query -W -f='${{Status}}' "$(dpkg-deb -f "$deb" Package)" 2>/dev/null | grep -q 'ok installed' || PACKAGES+=("$deb")
 done
-sudo apt-get install -y -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null -o APT::Sandbox::User=root "${{PACKAGES[@]}}""#
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=/dev/null -o APT::Sandbox::User=root "${{PACKAGES[@]}}""#
         ),
         None => format!(
             r#"# Check the binary was downloaded for this server's architecture, and PostgreSQL is installed
