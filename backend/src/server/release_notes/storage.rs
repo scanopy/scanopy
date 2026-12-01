@@ -34,6 +34,10 @@ impl Display for ReleaseAnnouncement {
 
 impl Storable for ReleaseAnnouncement {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = ReleaseAnnouncementBase;
 
     fn table_name() -> &'static str {

@@ -519,9 +519,9 @@ impl LegacyHostWithServicesResponse {
 #[derive(Debug, Clone)]
 pub enum HostCreateRequestBody {
     /// New format from updated daemons and API users
-    New(super::api::CreateHostRequest),
+    New(Box<super::api::CreateHostRequest>),
     /// Legacy format from old daemons
-    Legacy(LegacyHostWithServicesRequest),
+    Legacy(Box<LegacyHostWithServicesRequest>),
 }
 
 impl<'de> Deserialize<'de> for HostCreateRequestBody {
@@ -533,13 +533,13 @@ impl<'de> Deserialize<'de> for HostCreateRequestBody {
 
         // Try new format first
         match serde_json::from_value::<super::api::CreateHostRequest>(value.clone()) {
-            Ok(new) => return Ok(Self::New(new)),
+            Ok(new) => return Ok(Self::New(Box::new(new))),
             Err(e) => tracing::debug!("Not new format: {}", e),
         }
 
         // Try legacy format
         match serde_json::from_value::<LegacyHostWithServicesRequest>(value.clone()) {
-            Ok(legacy) => return Ok(Self::Legacy(legacy)),
+            Ok(legacy) => return Ok(Self::Legacy(Box::new(legacy))),
             Err(e) => tracing::warn!("Legacy format parse error: {}", e),
         }
 

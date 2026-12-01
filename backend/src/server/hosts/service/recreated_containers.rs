@@ -186,7 +186,7 @@ mod tests {
             )),
             ..Default::default()
         });
-        host.last_seen_at = chrono::Utc::now();
+        host.last_seen_at = crate::server::shared::clock::now();
         host
     }
 

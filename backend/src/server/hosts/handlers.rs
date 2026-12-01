@@ -906,7 +906,7 @@ async fn create_host(
             )
             .await?;
 
-            let host_response = host_service.create_from_request(request, entity).await?;
+            let host_response = host_service.create_from_request(*request, entity).await?;
 
             // Sync credential assignments to junction table
             state
@@ -931,7 +931,7 @@ async fn create_host(
                 "Legacy daemon request to POST /api/hosts - daemon should be updated"
             );
 
-            let discovery_request = legacy_request.into_discovery_request();
+            let discovery_request = (*legacy_request).into_discovery_request();
 
             // Validate daemon has access to the site
             validate_site_access(

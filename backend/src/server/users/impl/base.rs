@@ -300,6 +300,10 @@ impl ChangeTriggersTopologyStaleness<User> for User {
 
 impl Storable for User {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = UserBase;
 
     fn table_name() -> &'static str {
@@ -504,10 +508,6 @@ impl Entity for User {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }
 

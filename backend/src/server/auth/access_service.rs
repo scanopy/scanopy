@@ -191,7 +191,7 @@ impl AccessService {
                 after.base.permissions = role;
                 let role_changed = before.base.permissions != role;
                 if role_changed {
-                    self.user_service.update_in_tx(&after, &mut tx).await?;
+                    self.user_service.update_in_tx(&mut after, &mut tx).await?;
                 }
                 self.site_assignments
                     .replace_in_tx(
@@ -220,7 +220,7 @@ impl AccessService {
                 let mut tx = self.site_assignments.begin().await?;
                 if role_changed {
                     self.user_api_key_service
-                        .update_in_tx(&after, &mut tx)
+                        .update_in_tx(&mut after, &mut tx)
                         .await?;
                 }
                 self.site_assignments
@@ -244,7 +244,9 @@ impl AccessService {
                 let role_changed = before.base.permissions != role;
                 let mut tx = self.site_assignments.begin().await?;
                 if role_changed {
-                    self.invite_service.update_in_tx(&after, &mut tx).await?;
+                    self.invite_service
+                        .update_in_tx(&mut after, &mut tx)
+                        .await?;
                 }
                 self.site_assignments
                     .replace_in_tx(before.base.organization_id, principal, assignments, &mut tx)
@@ -278,7 +280,7 @@ impl AccessService {
         let mut after = before.clone();
         after.base.organization_id = organization_id;
         after.base.permissions = role;
-        self.user_service.update_in_tx(&after, &mut tx).await?;
+        self.user_service.update_in_tx(&mut after, &mut tx).await?;
         self.site_assignments
             .replace_in_tx(
                 organization_id,

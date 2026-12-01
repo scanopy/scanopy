@@ -712,7 +712,6 @@ impl HostService {
         let ids: Vec<Uuid> = hosts.iter().map(|h| h.id).collect();
         for mut host in hosts {
             settle(&mut host);
-            host.updated_at = crate::server::shared::clock::now();
             self.update(
                 &mut host,
                 authentication.clone(),

@@ -325,7 +325,7 @@ impl<T: Snapshotable + Display> GenericPostgresStorage<T> {
         {
             let mut closed = row.clone();
             closed.set_valid_to(Some(now));
-            tx.update(&mut closed).await?;
+            tx.rewrite(&closed).await?;
         }
         for member_id in member_ids.iter().filter(|id| !held.contains(id)) {
             tx.create(&new_row(*member_id)).await?;
@@ -346,7 +346,7 @@ impl<T: Snapshotable + Display> GenericPostgresStorage<T> {
         for row in rows.iter_mut() {
             row.set_valid_to(Some(now));
         }
-        self.update_many(&rows).await?;
+        self.rewrite_many(&rows).await?;
         Ok(rows.len())
     }
 }

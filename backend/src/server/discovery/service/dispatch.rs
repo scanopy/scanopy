@@ -189,7 +189,6 @@ impl DiscoveryService {
             .base
             .run_type
             .set_last_run(crate::server::shared::clock::now());
-        discovery.updated_at = crate::server::shared::clock::now();
         if let Err(e) = self.discovery_storage.update(&mut discovery).await {
             tracing::error!(
                 "Failed to update last_run for discovery {}: {}",
@@ -427,7 +426,6 @@ impl DiscoveryService {
                 .map(|credential_id| IntegrationTarget::Site { credential_id })
                 .collect();
         }
-        parent_discovery.updated_at = crate::server::shared::clock::now();
         tx.update(&mut parent_discovery).await?;
         tx.commit().await?;
         Ok(())
