@@ -241,14 +241,6 @@
 			await registerMutation.mutateAsync(data);
 			setLastLoginMethod('email');
 
-			// Before clearing onboarding store, get state for tracking
-			const state = onboardingStore.getState();
-
-			// Track successful registration with context
-			trackEvent('onboarding_registration_completed', {
-				use_case: state.useCase
-			});
-
 			// Fetch organization data before navigating
 			await fetchOrganization();
 
