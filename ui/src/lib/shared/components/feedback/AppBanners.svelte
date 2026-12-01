@@ -38,14 +38,16 @@
 	let organization = $derived(organizationQuery.data);
 	// Whoever runs the organization's users runs the upgrade; nobody else can act on the banner.
 	let canUpgrade = $derived(can('Member', 'Read'));
-	// Links in emails and the OIDC callback come from the server address. Only someone who runs the
-	// server can set it, so only they see the banner.
+	// Invite links, daemon install commands, email links and the OIDC callback come from the server
+	// address. Only someone who runs the server can set it, so only they see the banner.
 	let publicUrlProblem = $derived.by(() => {
 		const config = configQuery.data;
 		if (!canUpgrade || !config || !publicUrlUnset(config, window.location.origin)) return null;
-		const email = config.has_email_service;
-		const oidc = config.oidc_providers.length > 0;
-		return email || oidc ? { url: config.public_url, email, oidc } : null;
+		return {
+			url: config.public_url,
+			email: config.has_email_service,
+			oidc: config.oidc_providers.length > 0
+		};
 	});
 	// The production or non-production count that is over its limit. A null
 	// limit is a plan with no cap.
