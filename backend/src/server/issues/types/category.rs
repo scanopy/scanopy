@@ -80,8 +80,10 @@ impl TypeMetadataProvider for IssueCategory {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, ToSchema, EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum IssueOrderField {
-    /// The Issue's [`IssueCategory`].
+    /// The Issue's [`IssuePriority`], most urgent first.
     #[default]
+    Priority,
+    /// The Issue's [`IssueCategory`].
     Category,
     /// The Issue's type.
     Type,
@@ -102,8 +104,10 @@ pub struct IssueFilterQuery {
     pub site_ids: Option<Vec<Uuid>>,
     /// Only Issues in one of these categories. Repeat for several.
     pub categories: Option<Vec<IssueCategory>>,
+    /// Only Issues of one of these priorities. Repeat for several.
+    pub priorities: Option<Vec<IssuePriority>>,
     /// Only Issues of one of these types. Repeat for several.
-    pub types: Option<Vec<SetupItemDiscriminants>>,
+    pub types: Option<Vec<IssueDiscriminants>>,
     /// What the list is grouped by.
     pub group_by: Option<IssueOrderField>,
     /// What the list sorts by, inside its groups.

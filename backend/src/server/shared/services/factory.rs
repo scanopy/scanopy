@@ -27,6 +27,7 @@ use crate::server::{
     interfaces::service::InterfaceService,
     invites::service::InviteService,
     ip_addresses::service::IPAddressService,
+    issues::service::IssueService,
     logging::service::LoggingService,
     metrics::service::MetricsService,
     organizations::{service::OrganizationService, setup::OrgSetupService},
@@ -104,6 +105,7 @@ pub struct ServiceFactory {
     pub discovery_digest_service: Arc<DiscoveryDigestService>,
     pub release_notes_service: Arc<ReleaseNotesService>,
     pub setup_service: Arc<SetupService>,
+    pub issue_service: Arc<IssueService>,
     /// Present only when a license key applies (self-hosted commercial). A
     /// keyless deployment (community or cloud) has no license service —
     /// licensing is "not required".
@@ -537,19 +539,27 @@ impl ServiceFactory {
         let setup_service = Arc::new(SetupService {
             site_service: site_service.clone(),
             daemon_service: daemon_service.clone(),
-            discovery_service: discovery_service.clone(),
             credential_service: credential_service.clone(),
-            host_service: host_service.clone(),
-            subnet_service: subnet_service.clone(),
             dependency_service: dependency_service.clone(),
             share_service: share_service.clone(),
             user_api_key_service: user_api_key_service.clone(),
             user_service: user_service.clone(),
             invite_service: invite_service.clone(),
             tag_service: tag_service.clone(),
-            service_service: service_service.clone(),
             organization_service: organization_service.clone(),
             deployment_type,
+        });
+
+        let issue_service = Arc::new(IssueService {
+            site_service: site_service.clone(),
+            daemon_service: daemon_service.clone(),
+            discovery_service: discovery_service.clone(),
+            credential_service: credential_service.clone(),
+            host_service: host_service.clone(),
+            subnet_service: subnet_service.clone(),
+            service_service: service_service.clone(),
+            organization_service: organization_service.clone(),
+            user_service: user_service.clone(),
         });
 
         let release_notes_service = Arc::new(ReleaseNotesService::new(
@@ -685,6 +695,7 @@ impl ServiceFactory {
             discovery_digest_service,
             release_notes_service,
             setup_service,
+            issue_service,
             license_service,
             license_instance_service,
             trusted_ca,
@@ -749,7 +760,8 @@ impl ServiceFactory {
             vlan_service,
             discovery_digest_service,
             release_notes_service: _, // not a Subscriber: run at boot and by its handlers
-            setup_service: _,         // not a Subscriber: read by the dashboard
+            setup_service: _,         // not a Subscriber: read by the Setup handler and the sweep
+            issue_service: _,         // not a Subscriber: read by the Issues handlers and the sweep
             license_service: _,       // not a Subscriber: bespoke service, no EventBusService impl
             license_instance_service: _, // not a Subscriber: called by the license handlers
             trusted_ca: _,            // not a service; shared TLS roots

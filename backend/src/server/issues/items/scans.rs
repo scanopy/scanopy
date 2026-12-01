@@ -7,8 +7,8 @@ use super::*;
 /// completed runs and the credential warnings of failed runs since them. A daemon deleted since has
 /// nothing to fix. A credential withheld from a daemon too old for it clears once the daemon is
 /// upgraded past the gap, before the next run says so.
-pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
-    let mut items: Vec<SetupItem> = Vec::new();
+pub(super) fn run_warning_items(ctx: &IssueContext) -> Vec<Issue> {
+    let mut items: Vec<Issue> = Vec::new();
     for run in &ctx.run_warnings {
         let Some(daemon) = ctx.daemons.iter().find(|d| d.id == run.daemon_id) else {
             continue;
@@ -31,7 +31,7 @@ pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
             }
             let code = warning.code();
             let existing = items.iter_mut().find_map(|item| match item {
-                SetupItem::RunWarnings {
+                Issue::RunWarnings {
                     daemon_id,
                     code: c,
                     warnings,
@@ -44,7 +44,7 @@ pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
                 // failure. It is one fact about the credential, so it is listed once.
                 Some(warnings) if code.concerns_credential() && warnings.contains(warning) => {}
                 Some(warnings) => warnings.push(warning.clone()),
-                None => items.push(SetupItem::RunWarnings {
+                None => items.push(Issue::RunWarnings {
                     daemon_id: daemon.id,
                     daemon_name: daemon.name.clone(),
                     site_id: daemon.site_id,
@@ -68,8 +68,8 @@ pub(super) fn run_warning_items(ctx: &SetupContext) -> Vec<SetupItem> {
 ///   reconnects, the scan, still not finished, is listed here with its own fix.
 /// - A one-off the next run usually gets past ([`DiscoveryTerminalReason::clears_on_next_run`]),
 ///   until it happens twice in a row or no schedule will run the scan again.
-pub(super) fn failed_scan_items(ctx: &SetupContext) -> Vec<SetupItem> {
-    let mut items: Vec<SetupItem> = Vec::new();
+pub(super) fn failed_scan_items(ctx: &IssueContext) -> Vec<Issue> {
+    let mut items: Vec<Issue> = Vec::new();
     for run in &ctx.failed_scans {
         let Some(daemon) = ctx.daemons.iter().find(|d| d.id == run.daemon_id) else {
             continue;
@@ -88,7 +88,7 @@ pub(super) fn failed_scan_items(ctx: &SetupContext) -> Vec<SetupItem> {
             next_run_full: run.next_run_full,
         };
         let existing = items.iter_mut().find_map(|item| match item {
-            SetupItem::FailedScans {
+            Issue::FailedScans {
                 daemon_id,
                 reason,
                 scans,
@@ -98,7 +98,7 @@ pub(super) fn failed_scan_items(ctx: &SetupContext) -> Vec<SetupItem> {
         });
         match existing {
             Some(scans) => scans.push(scan),
-            None => items.push(SetupItem::FailedScans {
+            None => items.push(Issue::FailedScans {
                 daemon_id: daemon.id,
                 daemon_name: daemon.name.clone(),
                 site_id: daemon.site_id,
@@ -110,9 +110,9 @@ pub(super) fn failed_scan_items(ctx: &SetupContext) -> Vec<SetupItem> {
     items
 }
 
-/// Whether a stored run warning still belongs on the Setup list: its code is a setup issue, and a
+/// Whether a stored run warning still belongs on the Issues list: its code is an Issue, and a
 /// credential warning still names its credential (one deleted since has nothing to fix).
-pub fn is_setup_issue_warning(warning: &DiscoveryWarning) -> bool {
+pub fn is_issue_warning(warning: &DiscoveryWarning) -> bool {
     let code: DiscoveryWarningCode = warning.code();
     code.is_setup_issue() && (!code.concerns_credential() || warning.credential_id().is_some())
 }

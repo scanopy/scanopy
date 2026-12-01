@@ -18,6 +18,7 @@ use crate::{
     },
     server::{
         billing::recommendation::PlanRecommendations,
+        issues::types::IssueOperation,
         organizations::r#impl::{base::UseCase, intent::SignupIntent},
         posthog::service::PosthogService,
         setup::types::SetupOperation,
@@ -329,6 +330,24 @@ impl Subscriber<SetupOperation> for PosthogService {
     }
 }
 inventory::submit!(SubscriberRegistration::new::<PosthogService, SetupOperation>());
+
+#[async_trait]
+impl Subscriber<IssueOperation> for PosthogService {
+    /// Every Issue event, grouped on its organization like every other event. Same reasoning as
+    /// the billing filter: an allowlist lets a new variant go missing from analytics.
+    fn filter(&self) -> EventFilter<IssueOperation> {
+        EventFilter::all()
+    }
+
+    async fn handle(&self, events: Vec<Event<IssueOperation>>) -> Result<(), Error> {
+        failures_to_result(self.capture_all(&events).await)
+    }
+
+    fn debounce_window_ms(&self) -> u64 {
+        5000
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<PosthogService, IssueOperation>());
 
 #[async_trait]
 impl Subscriber<AnalyticsOperation> for PosthogService {

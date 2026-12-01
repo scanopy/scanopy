@@ -37,21 +37,16 @@ pub enum SetupOperation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         answers: Option<SetupAnswers>,
     },
-    /// The sweep saw an item open that it hadn't seen open before.
-    Opened {
-        key: SetupItemKey,
-        tier: SetupItemTier,
-    },
-    /// The sweep saw an open item clear.
+    /// The sweep saw a first step open that it hadn't seen open before.
+    Opened { item_type: SetupItemDiscriminants },
+    /// The sweep saw an open first step clear.
     Resolved {
-        key: SetupItemKey,
-        tier: SetupItemTier,
+        item_type: SetupItemDiscriminants,
         hours_open: u32,
     },
-    /// The sweep saw an item stay open 24 h on a trialing org.
+    /// The sweep saw a first step stay open 24 h on a trialing org.
     Stuck {
-        key: SetupItemKey,
-        tier: SetupItemTier,
+        item_type: SetupItemDiscriminants,
         plan: BillingPlan,
         trial_end: DateTime<Utc>,
         hours_open: u32,
@@ -68,81 +63,9 @@ impl SetupOperation {
         }
     }
 
-    /// The fields consumers outside the server receive. A sweep event spreads its key into
-    /// single-level fields, so a PostHog insight breaks down on `metadata.item_type` with no
-    /// nested lookup.
-    pub fn metadata(&self) -> SetupOperationMetadata<'_> {
-        let (key, tier, plan, trial_end, hours_open) = match self {
-            Self::Completed { .. } => {
-                return SetupOperationMetadata::Recorded(self);
-            }
-            Self::Opened { key, tier } => (key, tier, None, None, None),
-            Self::Resolved {
-                key,
-                tier,
-                hours_open,
-            } => (key, tier, None, None, Some(*hours_open)),
-            Self::Stuck {
-                key,
-                tier,
-                plan,
-                trial_end,
-                hours_open,
-            } => (key, tier, Some(plan), Some(*trial_end), Some(*hours_open)),
-        };
-        let (entity_id, daemon_id, warning_code, reason) = match key {
-            SetupItemKey::Org { .. } => (None, None, None, None),
-            SetupItemKey::Entity { entity_id, .. } => (Some(*entity_id), None, None, None),
-            SetupItemKey::RunWarning { daemon_id, code } => {
-                (None, Some(*daemon_id), Some(*code), None)
-            }
-            SetupItemKey::FailedScans { daemon_id, reason } => {
-                (None, Some(*daemon_id), None, Some(*reason))
-            }
-        };
-        SetupOperationMetadata::Swept(SweptItemMetadata {
-            operation: self.into(),
-            item_type: key.item_type(),
-            entity_id,
-            daemon_id,
-            warning_code,
-            reason,
-            tier: *tier,
-            plan,
-            trial_end,
-            hours_open,
-        })
+    /// The fields consumers outside the server receive: the operation as it serializes, so a
+    /// PostHog insight breaks down on `metadata.item_type` with no nested lookup.
+    pub fn metadata(&self) -> &Self {
+        self
     }
-}
-
-/// See [`SetupOperation::metadata`].
-#[derive(Serialize)]
-#[serde(untagged)]
-pub enum SetupOperationMetadata<'a> {
-    Recorded(&'a SetupOperation),
-    Swept(SweptItemMetadata<'a>),
-}
-
-/// An Opened, Resolved or Stuck event with its key's fields at the top level.
-#[derive(Serialize)]
-pub struct SweptItemMetadata<'a> {
-    #[serde(rename = "type")]
-    operation: SetupOperationDiscriminants,
-    item_type: SetupItemDiscriminants,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    entity_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    daemon_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    warning_code: Option<DiscoveryWarningCode>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<DiscoveryTerminalReason>,
-    tier: SetupItemTier,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    plan: Option<&'a BillingPlan>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    trial_end: Option<DateTime<Utc>>,
-    /// Hours since the sweep first saw the item open. Absent on Opened.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    hours_open: Option<u32>,
 }

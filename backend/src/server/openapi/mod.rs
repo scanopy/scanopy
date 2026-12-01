@@ -38,12 +38,12 @@ use crate::server::hosts::r#impl::virtualization::HostVirtualizationState;
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::invites::r#impl::base::Invite;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
+use crate::server::issues::types::{IssueCategory, IssueOrderField, IssuePriority};
 use crate::server::live_updates::types::{LiveDaemonUpdate, LiveTopologyUpdate, LiveUpdate};
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::ports::r#impl::base::Port;
 use crate::server::services::handlers::ServiceOrderField;
 use crate::server::services::r#impl::base::Service;
-use crate::server::setup::types::{IssueCategory, IssueOrderField};
 use crate::server::shared::handlers::query::{OrderDirection, PaginationParams};
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::Stability;
@@ -122,6 +122,7 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         MemberStatus,
         IssueOrderField,
         IssueCategory,
+        IssuePriority,
         // Derived staleness status. Not a field on any entity (it's computed
         // per-request against the site's window), so nothing else pulls it
         // into the schema — but the frontend must derive its union from here

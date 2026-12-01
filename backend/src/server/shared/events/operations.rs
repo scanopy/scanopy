@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 use crate::server::{
     discovery::r#impl::types::DiscoveryType,
+    issues::types::{IssueOperation, IssueOperationDiscriminants},
     setup::types::{SetupOperation, SetupOperationDiscriminants},
     shared::{
         events::{
@@ -76,6 +77,28 @@ impl Operation for SetupOperation {
         _flags: &'a Self::Flags,
     ) -> impl Serialize + Send + 'a {
         SetupOperation::metadata(self)
+    }
+}
+
+impl Operation for IssueOperation {
+    type Scope = OrgScope;
+    type Flags = EventFlags;
+    type Filter = EventFilter<IssueOperation>;
+    fn log_level(&self) -> EventLogLevel {
+        EventLogLevel::Info
+    }
+
+    /// `issue_opened`, `issue_stuck`, ...: the bare variant names say nothing on their own.
+    fn event_name(&self, _scope: &OrgScope) -> Cow<'static, str> {
+        format!("issue_{self}").into()
+    }
+
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a OrgScope,
+        _flags: &'a Self::Flags,
+    ) -> impl Serialize + Send + 'a {
+        IssueOperation::metadata(self)
     }
 }
 
@@ -267,6 +290,7 @@ impl Operation for DiscoveryPhase {
 // write `<BillingOperation as IntoDiscriminant>::Discriminant`.
 pub type BillingDiscriminant = BillingOperationDiscriminants;
 pub type SetupDiscriminant = SetupOperationDiscriminants;
+pub type IssueDiscriminant = IssueOperationDiscriminants;
 pub type AnalyticsDiscriminant = AnalyticsOperationDiscriminants;
 pub type AuthDiscriminant = AuthOperationDiscriminants;
 pub type EntityDiscriminant = EntityOperationDiscriminants;
@@ -388,6 +412,20 @@ pub(crate) mod tests {
                         item_type: crate::server::setup::types::SetupItemDiscriminants::Tags,
                         subject_id: None,
                         answers: None,
+                    },
+                    system(),
+                ),
+                organization_id,
+            ),
+            sample(
+                Event::new(
+                    OrgScope { organization_id },
+                    IssueOperation::Opened {
+                        key: crate::server::issues::types::IssueKey::RunWarning {
+                            daemon_id,
+                            code: warning.code(),
+                        },
+                        priority: crate::server::issues::types::IssuePriority::Degraded,
                     },
                     system(),
                 ),

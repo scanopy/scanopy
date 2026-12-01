@@ -1,7 +1,7 @@
 //! A credential assigned to a daemon's own host, where nothing answered it.
 //!
 //! The daemon reports the no-answer as a run warning naming an address. Only the server knows
-//! that address is the daemon's own machine and which other hosts run the service, so the Setup
+//! that address is the daemon's own machine and which other hosts run the service, so the Issues
 //! list turns those warnings into one Issue per credential that says where the device is.
 
 use std::net::IpAddr;
@@ -60,7 +60,7 @@ impl DaemonHostCredential {
 /// Whether a `CredentialUnansweredOnDaemonHost` item carries this run warning, which then leaves
 /// the run's own item.
 pub(super) fn covered_by_daemon_host_item(
-    ctx: &SetupContext,
+    ctx: &IssueContext,
     run_daemon_id: Uuid,
     warning: &DiscoveryWarning,
 ) -> bool {
@@ -70,8 +70,8 @@ pub(super) fn covered_by_daemon_host_item(
 }
 
 /// One item per credential that nothing answered on a daemon's host in the latest runs.
-pub(super) fn unanswered_daemon_host_items(ctx: &SetupContext) -> Vec<SetupItem> {
-    let mut items: Vec<SetupItem> = Vec::new();
+pub(super) fn unanswered_daemon_host_items(ctx: &IssueContext) -> Vec<Issue> {
+    let mut items: Vec<Issue> = Vec::new();
     for credential in &ctx.daemon_host_credentials {
         let warnings: Vec<DiscoveryWarning> = ctx
             .run_warnings
@@ -87,11 +87,11 @@ pub(super) fn unanswered_daemon_host_items(ctx: &SetupContext) -> Vec<SetupItem>
             continue;
         }
         let existing = items.iter_mut().find(|item| {
-            matches!(item, SetupItem::CredentialUnansweredOnDaemonHost { credential_id, .. }
+            matches!(item, Issue::CredentialUnansweredOnDaemonHost { credential_id, .. }
                 if *credential_id == credential.id)
         });
         match existing {
-            Some(SetupItem::CredentialUnansweredOnDaemonHost {
+            Some(Issue::CredentialUnansweredOnDaemonHost {
                 daemon_host_ids,
                 host_ids,
                 site_ids,
@@ -107,7 +107,7 @@ pub(super) fn unanswered_daemon_host_items(ctx: &SetupContext) -> Vec<SetupItem>
                     }
                 }
             }
-            _ => items.push(SetupItem::CredentialUnansweredOnDaemonHost {
+            _ => items.push(Issue::CredentialUnansweredOnDaemonHost {
                 credential_id: credential.id,
                 name: credential.name.clone(),
                 integration: credential.integration,

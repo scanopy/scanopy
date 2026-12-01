@@ -347,16 +347,21 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Setup items opening and clearing, on every org (hourly). A trialing org's item left open
-    // 24 hours is also reported, once.
+    // Setup steps and Issues opening and clearing, on every org (hourly). A trialing org's first
+    // step left open 24 hours is reported, once, and so is an Issue past its priority's threshold.
     {
         let setup = state.services.setup_service.clone();
+        let issues = state.services.issue_service.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
             loop {
                 interval.tick().await;
-                if let Err(e) = setup.sweep_all(scanopy::server::shared::clock::now()).await {
+                let now = scanopy::server::shared::clock::now();
+                if let Err(e) = setup.sweep_all(now).await {
                     tracing::error!(error = %e, "Setup sweep failed");
+                }
+                if let Err(e) = issues.sweep_all(now).await {
+                    tracing::error!(error = %e, "Issue sweep failed");
                 }
             }
         });

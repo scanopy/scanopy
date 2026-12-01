@@ -390,6 +390,22 @@
     "Site",
     "Hosts"
   ],
+  "IssueDiscriminants": [
+    "DaemonHealth",
+    "UncoveredIntegration",
+    "TargetlessCredential",
+    "CredentialUnansweredOnDaemonHost",
+    "SiteWithoutDaemon",
+    "RunWarnings",
+    "FailedScans",
+    "UnconfirmedHosts",
+    "UnconfirmedSubnets"
+  ],
+  "IssueKey": [
+    "Entity",
+    "RunWarning",
+    "FailedScans"
+  ],
   "LldpChassisId": [
     "ChassisComponent",
     "InterfaceAlias",
@@ -430,11 +446,6 @@
     "Podman"
   ],
   "SetupItemDiscriminants": [
-    "DaemonHealth",
-    "UncoveredIntegration",
-    "TargetlessCredential",
-    "SiteWithoutDaemon",
-    "RunWarnings",
     "InstallDaemon",
     "RunFirstScan",
     "OpenTopology",
@@ -450,17 +461,8 @@
     "MultiSite",
     "ApiKeys",
     "Share",
-    "FailedScans",
-    "UnconfirmedHosts",
-    "UnconfirmedSubnets",
     "ExploreViews",
     "DependencyTutorial"
-  ],
-  "SetupItemKey": [
-    "Org",
-    "Entity",
-    "RunWarning",
-    "FailedScans"
   ],
   "SnmpWalkGroup": [
     "Lldp",

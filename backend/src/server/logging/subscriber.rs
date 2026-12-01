@@ -13,6 +13,7 @@ use crate::{
     daemon::discovery::types::{base::DiscoveryPhase, warnings::DiscoveryWarningCode},
     server::{
         dependencies::r#impl::member_events::DependencyMemberChange,
+        issues::types::IssueOperation,
         logging::service::LoggingService,
         setup::types::SetupOperation,
         shared::events::{
@@ -100,6 +101,21 @@ impl Subscriber<SetupOperation> for LoggingService {
     }
 }
 inventory::submit!(SubscriberRegistration::new::<LoggingService, SetupOperation>());
+
+#[async_trait]
+impl Subscriber<IssueOperation> for LoggingService {
+    fn filter(&self) -> EventFilter<IssueOperation> {
+        EventFilter::all()
+    }
+
+    async fn handle(&self, events: Vec<Event<IssueOperation>>) -> Result<(), Error> {
+        for event in events {
+            log_event(&event);
+        }
+        Ok(())
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<LoggingService, IssueOperation>());
 
 #[async_trait]
 impl Subscriber<AnalyticsOperation> for LoggingService {

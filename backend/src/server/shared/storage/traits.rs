@@ -711,16 +711,27 @@ impl DbEnumContributor for IntegrationTarget {
     }
 }
 
-/// `OrgNotifications` holds the Setup sweep's `SetupItemKey`s, whose `type` tag nothing else
-/// stores. Its item types and warning codes are catalogued through their own columns.
+/// `OrgNotifications` holds the Issue sweep's `IssueKey`s, whose `type` tag nothing else stores,
+/// and the Issue types they name. Its step types and warning codes are catalogued through their
+/// own columns. The stored Issue type names are the serde names, as for `SetupItemDiscriminants`.
 impl DbEnumContributor for OrgNotifications {
     fn contribute(out: &mut std::collections::BTreeMap<&'static str, Vec<String>>) {
-        use crate::server::setup::types::{SetupItemKey, SetupItemKeyDiscriminants};
+        use crate::server::issues::types::{IssueDiscriminants, IssueKey, IssueKeyDiscriminants};
+        use strum::IntoEnumIterator;
         out.insert(
-            db_enum_key_for::<SetupItemKey>(),
-            <SetupItemKeyDiscriminants as ::strum::VariantNames>::VARIANTS
+            db_enum_key_for::<IssueKey>(),
+            <IssueKeyDiscriminants as ::strum::VariantNames>::VARIANTS
                 .iter()
                 .map(|s| s.to_string())
+                .collect(),
+        );
+        out.insert(
+            db_enum_key_for::<IssueDiscriminants>(),
+            IssueDiscriminants::iter()
+                .filter_map(|v| match serde_json::to_value(v) {
+                    Ok(serde_json::Value::String(name)) => Some(name),
+                    _ => None,
+                })
                 .collect(),
         );
     }

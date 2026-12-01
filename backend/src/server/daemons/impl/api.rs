@@ -1,3 +1,4 @@
+use crate::server::issues::types::IssuePriority;
 use crate::{
     daemon::discovery::types::{
         base::{
@@ -753,6 +754,18 @@ impl DaemonHealth {
             Self::Unreachable | Self::NotCheckingIn | Self::AwaitingConnection
         )
     }
+
+    /// The priority of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy,
+    /// which raises none.
+    pub fn issue_priority(self) -> Option<IssuePriority> {
+        Some(match self {
+            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Broken,
+            Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
+            Self::Deprecated => IssuePriority::Deadline,
+            Self::Outdated | Self::Unknown => IssuePriority::Improvement,
+            Self::Healthy => return None,
+        })
+    }
 }
 
 impl HasId for DaemonHealth {
@@ -827,6 +840,15 @@ impl TypeMetadataProvider for DaemonHealth {
                 "The daemon hasn't reported its version. Upgrade it to the current release."
             }
             Self::Healthy => "The daemon is connected and on the current version.",
+        }
+    }
+
+    /// `issue_priority`: the priority of the Issue this status raises, overriding the DaemonHealth
+    /// type's own in `issue-types.json`. Absent for Healthy.
+    fn metadata(&self) -> serde_json::Value {
+        match self.issue_priority() {
+            Some(priority) => serde_json::json!({ "issue_priority": priority }),
+            None => serde_json::json!({}),
         }
     }
 }

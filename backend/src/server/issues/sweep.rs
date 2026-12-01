@@ -1,0 +1,462 @@
+//! The hourly Issue sweep, over every org: reports each Issue when it opens and when it clears,
+//! with how long it stayed open, and once it stays open past its priority's
+//! [`IssuePriority::stuck_after`], reports it stuck, once per stay plus its priority's
+//! [`IssuePriority::reemail_after`] cooldown.
+
+use std::collections::BTreeMap;
+
+use anyhow::Result;
+use chrono::{DateTime, Utc};
+use email_address::EmailAddress;
+
+use super::service::IssueService;
+use super::types::{IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedIssue};
+use crate::server::{
+    auth::middleware::auth::AuthenticatedEntity,
+    billing::types::base::{BillingPlan, PlanStatus},
+    organizations::r#impl::base::{OrgNotifications, Organization},
+    shared::{
+        events::{
+            traits::{Event, OrgScope},
+            types::UpdateReason,
+        },
+        services::traits::{CrudService, EventBusService},
+        storage::filter::StorableFilter,
+    },
+};
+
+impl IssueService {
+    /// Sweep every org's Issues at `now`. Returns the events published. One org's failure is
+    /// logged and the sweep moves on.
+    pub async fn sweep_all(&self, now: DateTime<Utc>) -> Result<usize> {
+        let organizations = self
+            .organization_service
+            .get_all(StorableFilter::<Organization>::new())
+            .await?;
+        let mut published = 0;
+        for org in organizations {
+            let organization_id = org.id;
+            match self.sweep_org(org, now).await {
+                Ok(count) => published += count,
+                Err(e) => tracing::warn!(
+                    organization_id = %organization_id,
+                    error = %e,
+                    "Issue sweep failed for an organization"
+                ),
+            }
+        }
+        Ok(published)
+    }
+
+    async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
+        // A license plan runs its app on the org's own server, and Cloud serves it only
+        // Settings, so none of its Cloud Issues can be worked or reported.
+        if org.base.plan.license_plan().is_some() {
+            return Ok(0);
+        }
+        let ctx = self.gather(&org, None).await?;
+        let listed: BTreeMap<IssueKey, IssuePriority> = Self::list(&ctx)
+            .into_iter()
+            .map(|entry| (entry.key, entry.item.priority()))
+            .collect();
+
+        let Some(mut locked) = self.organization_service.lock_for_update(org.id).await? else {
+            return Ok(0);
+        };
+        let before = locked.org.base.notifications.clone();
+        let base = &locked.org.base;
+        let account = Account {
+            plan: base.plan,
+            trial_end: match (base.plan_status, base.trial_end_date) {
+                (Some(PlanStatus::Trialing), Some(trial_end)) => Some(trial_end),
+                _ => None,
+            },
+        };
+        let mut operations = sweep(&mut locked.org.base.notifications, &listed, now, &account);
+        if locked.org.base.notifications == before {
+            locked.release().await?;
+        } else {
+            locked
+                .save(
+                    AuthenticatedEntity::System,
+                    UpdateReason::OrganizationNotificationRecorded,
+                )
+                .await?;
+        }
+
+        if operations
+            .iter()
+            .any(|op| matches!(op, IssueOperation::Stuck { .. }))
+        {
+            let owner = self.owner_email(&org).await?;
+            for operation in &mut operations {
+                if let IssueOperation::Stuck { owner_email, .. } = operation {
+                    *owner_email = owner.clone();
+                }
+            }
+        }
+
+        let count = operations.len();
+        for operation in operations {
+            self.organization_service
+                .event_bus()
+                .publish(Event::new(
+                    OrgScope {
+                        organization_id: org.id,
+                    },
+                    operation,
+                    AuthenticatedEntity::System,
+                ))
+                .await;
+        }
+        Ok(count)
+    }
+
+    /// The address of the org's first owner, which the staff alert on a Stuck report shows.
+    async fn owner_email(&self, org: &Organization) -> Result<Option<EmailAddress>> {
+        let mut owners = self.user_service.get_organization_owners(&org.id).await?;
+        owners.sort_by_key(|u| u.created_at);
+        Ok(owners.into_iter().next().map(|u| u.base.email))
+    }
+}
+
+/// The org's plan and trial, which Stuck reports carry.
+pub(crate) struct Account {
+    pub plan: BillingPlan,
+    /// When the trial ends, on a trialing org.
+    pub trial_end: Option<DateTime<Utc>>,
+}
+
+/// Advance `notifications` to the keys `listed` now, and return what to report:
+/// - Resolved for each open key no longer listed, at its type's priority, since the Issue is no
+///   longer listed to read it from. A reported key gets its `resolved_at`.
+/// - Opened for each listed key not yet open. A reported key reopening is open again.
+/// - Stuck for each open key past its priority's `stuck_after` and not reported, which is then
+///   recorded as reported.
+///
+/// A reported key is dropped once it has been resolved for its priority's `reemail_after`, so its
+/// next stay is reported again. The priority of a reported key is its type's
+/// ([`IssueKey::issue_type`]): a DaemonHealth key takes the type's Broken cooldown whatever the
+/// daemon's status was.
+pub(crate) fn sweep(
+    notifications: &mut OrgNotifications,
+    listed: &BTreeMap<IssueKey, IssuePriority>,
+    now: DateTime<Utc>,
+    account: &Account,
+) -> Vec<IssueOperation> {
+    let hours_open = |open_since: DateTime<Utc>| (now - open_since).num_hours().max(0) as u32;
+    let mut operations = Vec::new();
+
+    let (still_open, cleared): (Vec<OpenIssue>, Vec<OpenIssue>) =
+        std::mem::take(&mut notifications.issues_open)
+            .into_iter()
+            .partition(|open| listed.contains_key(&open.key));
+    for open in cleared {
+        if let Some(reported) = notifications
+            .issues_reported
+            .iter_mut()
+            .find(|r| r.key == open.key)
+        {
+            reported.resolved_at = Some(now);
+        }
+        operations.push(IssueOperation::Resolved {
+            priority: open.key.issue_type().priority(),
+            hours_open: hours_open(open.open_since),
+            key: open.key,
+        });
+    }
+    notifications.issues_open = still_open;
+
+    notifications.issues_reported.retain(|reported| {
+        reported
+            .resolved_at
+            .is_none_or(|at| now - at < reported.key.issue_type().priority().reemail_after())
+    });
+
+    for (key, priority) in listed {
+        if !notifications.issues_open.iter().any(|o| &o.key == key) {
+            notifications.issues_open.push(OpenIssue {
+                key: key.clone(),
+                open_since: now,
+            });
+            if let Some(reported) = notifications
+                .issues_reported
+                .iter_mut()
+                .find(|r| &r.key == key)
+            {
+                reported.resolved_at = None;
+            }
+            operations.push(IssueOperation::Opened {
+                key: key.clone(),
+                priority: *priority,
+            });
+        }
+    }
+
+    for open in &notifications.issues_open {
+        let Some(&priority) = listed.get(&open.key) else {
+            continue;
+        };
+        let Some(stuck_after) = priority.stuck_after() else {
+            continue;
+        };
+        if now - open.open_since >= stuck_after
+            && !notifications
+                .issues_reported
+                .iter()
+                .any(|r| r.key == open.key)
+        {
+            notifications.issues_reported.push(ReportedIssue {
+                key: open.key.clone(),
+                resolved_at: None,
+            });
+            operations.push(IssueOperation::Stuck {
+                key: open.key.clone(),
+                priority,
+                hours_open: hours_open(open.open_since),
+                plan: account.plan,
+                trial_end: account.trial_end,
+                owner_email: None,
+            });
+        }
+    }
+    operations
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        daemon::discovery::types::{base::DiscoveryTerminalReason, warnings::DiscoveryWarningCode},
+        server::{
+            billing::plans::get_enterprise_plan,
+            issues::types::{IssueDiscriminants, IssueOperationDiscriminants},
+        },
+    };
+    use chrono::Duration;
+    use strum::IntoDiscriminant;
+    use uuid::Uuid;
+
+    use IssueOperationDiscriminants::{Opened, Resolved, Stuck};
+
+    /// A key of each priority's type-level cooldown: FailedScans (Broken), RunWarnings
+    /// (Degraded), TargetlessCredential (Improvement).
+    fn failed_scans() -> IssueKey {
+        IssueKey::FailedScans {
+            daemon_id: Uuid::nil(),
+            reason: DiscoveryTerminalReason::SessionSilent,
+        }
+    }
+
+    fn run_warning() -> IssueKey {
+        IssueKey::RunWarning {
+            daemon_id: Uuid::nil(),
+            code: DiscoveryWarningCode::ScanTimeLimit,
+        }
+    }
+
+    fn targetless() -> IssueKey {
+        IssueKey::Entity {
+            issue_type: IssueDiscriminants::TargetlessCredential,
+            entity_id: Uuid::nil(),
+        }
+    }
+
+    fn daemon(entity_id: Uuid) -> IssueKey {
+        IssueKey::Entity {
+            issue_type: IssueDiscriminants::DaemonHealth,
+            entity_id,
+        }
+    }
+
+    /// Runs the sweep against one org's bookkeeping, starting at `start`.
+    struct Org {
+        notifications: OrgNotifications,
+        start: DateTime<Utc>,
+        trialing: bool,
+    }
+
+    impl Org {
+        fn new() -> Self {
+            Self {
+                notifications: OrgNotifications::default(),
+                start: crate::server::shared::clock::now(),
+                trialing: false,
+            }
+        }
+
+        /// The operations the sweep `hours` after the start reports, with `listed` open at the
+        /// priority of each key's type.
+        fn at(&mut self, hours: i64, listed: &[IssueKey]) -> Vec<IssueOperationDiscriminants> {
+            let listed: Vec<(IssueKey, IssuePriority)> = listed
+                .iter()
+                .map(|k| (k.clone(), k.issue_type().priority()))
+                .collect();
+            self.at_priority(hours, &listed)
+        }
+
+        fn at_priority(
+            &mut self,
+            hours: i64,
+            listed: &[(IssueKey, IssuePriority)],
+        ) -> Vec<IssueOperationDiscriminants> {
+            self.sweep_at(hours, listed)
+                .iter()
+                .map(|op| op.discriminant())
+                .collect()
+        }
+
+        fn sweep_at(
+            &mut self,
+            hours: i64,
+            listed: &[(IssueKey, IssuePriority)],
+        ) -> Vec<IssueOperation> {
+            let now = self.start + Duration::hours(hours);
+            let account = Account {
+                plan: get_enterprise_plan(),
+                trial_end: self.trialing.then(|| now + Duration::days(10)),
+            };
+            sweep(
+                &mut self.notifications,
+                &listed.iter().cloned().collect(),
+                now,
+                &account,
+            )
+        }
+    }
+
+    /// A Broken or Deadline Issue is reported stuck on the sweep that first sees it, a Degraded one
+    /// a day after it opened, and an Improvement never.
+    #[test]
+    fn each_priority_is_reported_stuck_at_its_threshold() {
+        let mut org = Org::new();
+        assert_eq!(org.at(0, &[failed_scans()]), [Opened, Stuck]);
+
+        let mut org = Org::new();
+        let sunset = [(daemon(Uuid::new_v4()), IssuePriority::Deadline)];
+        assert_eq!(org.at_priority(0, &sunset), [Opened, Stuck]);
+
+        let mut org = Org::new();
+        assert_eq!(org.at(0, &[run_warning()]), [Opened]);
+        assert!(org.at(23, &[run_warning()]).is_empty());
+        assert_eq!(org.at(24, &[run_warning()]), [Stuck]);
+
+        let mut org = Org::new();
+        assert_eq!(org.at(0, &[targetless()]), [Opened]);
+        assert!(org.at(24 * 30, &[targetless()]).is_empty());
+        assert!(org.notifications.issues_reported.is_empty());
+    }
+
+    /// An Issue that stays open is reported once however long it stays.
+    #[test]
+    fn a_stuck_issue_is_reported_once_while_it_stays_open() {
+        let mut org = Org::new();
+        org.at(0, &[failed_scans()]);
+        assert!(org.at(1, &[failed_scans()]).is_empty());
+        assert!(org.at(24 * 10, &[failed_scans()]).is_empty());
+    }
+
+    /// Stuck fires on every org, carrying the trial end only on a trial.
+    #[test]
+    fn stuck_fires_off_a_trial_with_no_trial_end() {
+        for trialing in [false, true] {
+            let mut org = Org::new();
+            org.trialing = trialing;
+            let operations = org.sweep_at(0, &[(failed_scans(), IssuePriority::Broken)]);
+            assert!(matches!(
+                operations.as_slice(),
+                [IssueOperation::Opened { .. }, IssueOperation::Stuck { trial_end, .. }]
+                    if trial_end.is_some() == trialing
+            ));
+        }
+    }
+
+    /// A reopen inside the priority's cooldown isn't reported again, and stays covered while it is
+    /// open. A reopen after the cooldown is.
+    #[test]
+    fn a_reopen_inside_the_cooldown_is_not_reported_again() {
+        // Broken: 24 hours.
+        let mut org = Org::new();
+        org.at(0, &[failed_scans()]);
+        assert_eq!(org.at(2, &[]), [Resolved]);
+        assert_eq!(org.at(10, &[failed_scans()]), [Opened]);
+        assert!(org.at(40, &[failed_scans()]).is_empty());
+        assert_eq!(org.at(41, &[]), [Resolved]);
+        assert_eq!(org.at(66, &[failed_scans()]), [Opened, Stuck]);
+
+        // Degraded: 7 days.
+        let mut org = Org::new();
+        org.at(0, &[run_warning()]);
+        org.at(24, &[run_warning()]);
+        assert_eq!(org.at(25, &[]), [Resolved]);
+        org.at(26, &[run_warning()]);
+        assert!(org.at(60, &[run_warning()]).is_empty());
+        org.at(61, &[]);
+        assert_eq!(org.at(61 + 24 * 7, &[run_warning()]), [Opened]);
+        assert_eq!(org.at(62 + 24 * 8, &[run_warning()]), [Stuck]);
+
+        // A daemon's Deadline row is reported at once, and its key takes the DaemonHealth type's
+        // Broken cooldown in the reported list.
+        let mut org = Org::new();
+        let sunset = [(daemon(Uuid::new_v4()), IssuePriority::Deadline)];
+        org.at_priority(0, &sunset);
+        org.at_priority(1, &[]);
+        assert_eq!(org.at_priority(2, &sunset), [Opened]);
+        org.at_priority(3, &[]);
+        assert_eq!(org.at_priority(28, &sunset), [Opened, Stuck]);
+    }
+
+    #[test]
+    fn an_issue_that_clears_is_resolved_with_its_hours_open() {
+        let mut org = Org::new();
+        org.at(0, &[targetless()]);
+        let operations = org.sweep_at(5, &[]);
+        assert!(matches!(
+            operations.as_slice(),
+            [IssueOperation::Resolved { hours_open: 5, key, priority: IssuePriority::Improvement }]
+                if *key == targetless()
+        ));
+        assert!(org.notifications.issues_open.is_empty());
+    }
+
+    /// Each key keeps its own clock: a second Issue opening later is reported a day after it
+    /// opened, not with the first.
+    #[test]
+    fn each_issue_is_timed_from_when_it_opened() {
+        let mut org = Org::new();
+        let other = IssueKey::RunWarning {
+            daemon_id: Uuid::new_v4(),
+            code: DiscoveryWarningCode::ScanTimeLimit,
+        };
+        org.at(0, &[run_warning()]);
+        assert_eq!(org.at(24, &[run_warning(), other.clone()]), [Opened, Stuck]);
+        assert_eq!(org.at(48, &[run_warning(), other]), [Stuck]);
+    }
+
+    /// A sweep's key lands as single-level metadata fields, so PostHog breaks down on them.
+    #[test]
+    fn a_stuck_event_sends_its_key_as_flat_fields() {
+        let daemon_id = Uuid::new_v4();
+        let operation = IssueOperation::Stuck {
+            key: IssueKey::RunWarning {
+                daemon_id,
+                code: DiscoveryWarningCode::ScanTimeLimit,
+            },
+            priority: IssuePriority::Degraded,
+            hours_open: 24,
+            plan: get_enterprise_plan(),
+            trial_end: None,
+            owner_email: Some(EmailAddress::new_unchecked("owner@example.test")),
+        };
+        let sent = serde_json::to_value(operation.metadata()).unwrap();
+        assert_eq!(sent["type"], "Stuck");
+        assert_eq!(sent["issue_type"], "RunWarnings");
+        assert_eq!(sent["daemon_id"], daemon_id.to_string());
+        assert!(sent["warning_code"].is_string());
+        assert_eq!(sent["priority"], "Degraded");
+        assert!(sent["plan"]["type"].is_string());
+        assert!(sent.get("trial_end").is_none());
+        assert_eq!(sent["owner_email"], "owner@example.test");
+        assert_eq!(sent["hours_open"], 24);
+    }
+}
