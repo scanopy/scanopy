@@ -716,6 +716,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/daemon-bundle/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download daemon bundle file
+         * @description Streams one file of the server's daemon bundle to a daemon host with no internet access. Needs
+         *     no authentication: the files are the public release assets GitHub serves, and a daemon host has
+         *     no session. Only the bundle's own file names resolve.
+         */
+        get: operations["get_daemon_bundle_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/daemons/register": {
         parameters: {
             query?: never;
@@ -1298,6 +1320,28 @@ export interface paths {
          *     and nothing changes, if any daemon isn't a ServerPoll daemon.
          */
         post: operations["bulk_retry_daemon_connections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/daemons/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get daemon bundle
+         * @description Whether this server holds the daemon files it gives daemon hosts with no internet access, the
+         *     version they are for, and how to download them. Read from the server's folder on each call.
+         *     `null` on Scanopy Cloud, which has no bundle.
+         */
+        get: operations["get_daemon_bundle"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6019,6 +6063,34 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Option_DaemonBundleStatus: {
+            /** @description The result payload. Omitted on failure. */
+            data?: null | {
+                contents: components["schemas"]["DaemonBundleContents"];
+                /**
+                 * @description Run on a machine with internet access: downloads the bundle for `server_version` into a
+                 *     `daemon-bundle` folder, to copy to `path`.
+                 */
+                download_command: string;
+                /** @description The folder the server reads the bundle from. */
+                path: string;
+                /** @description This server's version. Daemons should run the same one. */
+                server_version: string;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Option_SaveOfferCoupon: {
             /** @description The result payload. Omitted on failure. */
             data?: null | {
@@ -9659,6 +9731,32 @@ export interface components {
              */
             version?: string | null;
         };
+        /** @description What the server's bundle folder holds. */
+        DaemonBundleContents: {
+            /** @enum {string} */
+            type: "absent";
+        } | {
+            /** @enum {string} */
+            type: "present";
+            /**
+             * @description The release the download step wrote to the bundle's `version` file. Offline Docker
+             *     commands name the image by it, since that is the image the archive loads.
+             */
+            version: string;
+        };
+        /** @description The server's daemon bundle, and how to add one. */
+        DaemonBundleStatus: {
+            contents: components["schemas"]["DaemonBundleContents"];
+            /**
+             * @description Run on a machine with internet access: downloads the bundle for `server_version` into a
+             *     `daemon-bundle` folder, to copy to `path`.
+             */
+            download_command: string;
+            /** @description The folder the server reads the bundle from. */
+            path: string;
+            /** @description This server's version. Daemons should run the same one. */
+            server_version: string;
+        };
         /**
          * @description A daemon's status, the most severe that applies, in that order.
          *
@@ -11217,6 +11315,8 @@ export interface components {
              *     reconfigure these are exactly the vars that changed, so the UI can show them as a swap-in.
              */
             env: string[];
+            /** @description Run before `compose`, when the image comes from the server: downloads and loads it. */
+            load?: string | null;
         };
         /** @description The docker upgrade method. */
         DockerUpgrade: {
@@ -11225,9 +11325,17 @@ export interface components {
              *     images that keep config outside the volume, where the recreate would otherwise erase it.
              */
             config_copy?: string | null;
+            /**
+             * @description From the server: downloads and loads the bundle's image, before `pinned_image` is swapped
+             *     in. `None` from the internet.
+             */
+            load?: string | null;
             /** @description The compose `image:` line pinned to this server's version. */
             pinned_image: string;
-            /** @description Pulls and recreates on the `latest` tag. */
+            /**
+             * @description Recreates the container: on the `latest` tag after a pull from the internet, or on the
+             *     swapped-in `pinned_image` after `load` from the server.
+             */
             pull: string;
         };
         DockerVirtualization: {
@@ -11736,6 +11844,20 @@ export interface components {
             svg_export: boolean;
             /** @description Viewer may export the diagram as an editable Visio (VSDX) file. */
             vsdx_export: boolean;
+        };
+        /** @description An existing PostgreSQL database for the server, without its password. */
+        ExternalDatabase: {
+            /** @description Hostname or IPv4 address of the PostgreSQL server. */
+            host: string;
+            /** @description The database the server uses. */
+            name: string;
+            /**
+             * Format: int32
+             * @description PostgreSQL's default, 5432, when unset.
+             */
+            port?: number | null;
+            /** @description The PostgreSQL user the server connects as. */
+            username: string;
         };
         /** @description A scan on a [`SetupItem::FailedScans`] row, and the run of it that didn't finish. */
         FailedScan: {
@@ -13075,6 +13197,11 @@ export interface components {
             log_file?: string | null;
             /** @description Log verbosity the daemon should run at (e.g. `info`, `debug`). */
             log_level?: string | null;
+            /**
+             * @description The daemon host has no internet access: download from this server's daemon bundle.
+             *     Refused on Scanopy Cloud and on a server with no bundle.
+             */
+            offline?: boolean;
             /** @description `install` or `rekey` (with the api-key placeholder), or `reconfigure` (credential-free). */
             purpose: components["schemas"]["InstallCommandType"];
         };
@@ -14135,6 +14262,11 @@ export interface components {
          *     the per-daemon pre-fill data is tenant-specific.
          */
         MsiInstall: {
+            /**
+             * @description From the server: the MSI's path on this server, for the browser to download. `None`
+             *     downloads it from the internet through `/api/install/windows-msi`.
+             */
+            download_path?: string | null;
             /**
              * @description Filename encoding this daemon's non-secret config. Save or rename the downloaded MSI to
              *     this name to pre-fill the installer — parse-filename.js decodes it. The api key is never
@@ -16370,6 +16502,7 @@ export interface components {
              *     are downloaded for.
              */
             distro?: components["schemas"]["ServerDistro"];
+            external_database?: components["schemas"]["ExternalDatabase"] | null;
             /**
              * @description Run a daemon on the server's host, which the server provisions for the first site at
              *     signup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon
@@ -20154,6 +20287,38 @@ export interface operations {
             };
         };
     };
+    get_daemon_bundle_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description bundle file name, such as scanopy-daemon-linux-amd64 */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Not a bundle file, or the server doesn't have it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     register_daemon: {
         parameters: {
             query?: never;
@@ -21658,6 +21823,26 @@ export interface operations {
             };
         };
     };
+    get_daemon_bundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's daemon bundle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Option_DaemonBundleStatus"];
+                };
+            };
+        };
+    };
     email_install_command: {
         parameters: {
             query?: never;
@@ -22094,6 +22279,11 @@ export interface operations {
                 interfaces?: string | null;
                 /** @description Comma-separated credential/integration tokens (for the docker-compose env). */
                 credential_refs?: string | null;
+                /**
+                 * @description The daemon host has no internet access: download from this server's daemon bundle.
+                 *     Refused on Scanopy Cloud and on a server with no bundle.
+                 */
+                offline?: boolean;
             };
             header?: never;
             path: {
@@ -22167,7 +22357,13 @@ export interface operations {
     };
     get_daemon_upgrade_command: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The daemon host has no internet access: download from this server's daemon bundle.
+                 *     Refused on Scanopy Cloud and on a server with no bundle.
+                 */
+                offline?: boolean;
+            };
             header?: never;
             path: {
                 /** @description daemon ID */

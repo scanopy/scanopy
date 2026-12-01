@@ -14,7 +14,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::server::config::{ServerCli, env_var};
-use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
+use crate::server::daemons::r#impl::install_artifacts::{
+    DAEMON_BUNDLE_FOLDER, DownloadSource, daemon_bundle_download,
+};
 
 /// Stands in for the license key in a built command.
 pub const LICENSE_KEY_PLACEHOLDER: &str = "<LICENSE_KEY>";
@@ -118,10 +120,13 @@ pub struct ServerInstallSettings {
 /// An existing PostgreSQL database for the server, without its password.
 #[derive(Deserialize, Serialize, Debug, Clone, ToSchema)]
 pub struct ExternalDatabase {
+    /// Hostname or IPv4 address of the PostgreSQL server.
     pub host: String,
     /// PostgreSQL's default, 5432, when unset.
     pub port: Option<u16>,
+    /// The database the server uses.
     pub name: String,
+    /// The PostgreSQL user the server connects as.
     pub username: String,
 }
 
@@ -358,12 +363,13 @@ impl From<&ServerInstallSettings> for ServerCli {
             integrated_daemon_url: settings
                 .integrated_daemon
                 .then(|| COMPOSE_DAEMON_URL.to_string()),
-            // An air-gapped server reaches neither GitHub nor the download gateway, so both are
-            // off for it whatever the request says.
+            // An air-gapped server can't reach GitHub, so the release check is off for it whatever
+            // the request says. The download gateway stays the request's choice: it picks the
+            // internet host only for daemon hosts that have internet access, and the others
+            // download from the server's daemon bundle.
             disable_update_check: (settings.disable_update_check || settings.air_gapped)
                 .then_some(true),
-            disable_download_gateway: (settings.disable_download_gateway || settings.air_gapped)
-                .then_some(true),
+            disable_download_gateway: settings.disable_download_gateway.then_some(true),
             ..Default::default()
         }
     }
@@ -540,7 +546,7 @@ impl ServerInstallCommand {
     }
 }
 
-fn in_bash(script: &str) -> String {
+pub(crate) fn in_bash(script: &str) -> String {
     format!(
         "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\""
     )
@@ -566,8 +572,21 @@ curl -fsSLO {compose_url}
 export SCANOPY_LICENSE_KEY=unused{profile}
 DOCKER_DEFAULT_PLATFORM=linux/{platform} docker compose -f {COMPOSE_FILE} pull
 docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
-# Copy this scanopy directory to the server, then run the server command inside it."#
+{}
+# Copy this scanopy directory to the server, then run the server command inside it."#,
+        daemon_bundle()
     )
+}
+
+/// Finds the latest release from GitHub's redirect, which needs no API token, into `$TAG`. The
+/// server binary and images come from `latest` at the same moment, so the bundle matches the
+/// server, and the server reports any mismatch.
+const RESOLVE_LATEST_TAG: &str = "# Find the latest release, which the daemon files are downloaded for\nTAG=\"$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/scanopy/scanopy/releases/latest | sed 's#.*/##')\"";
+
+/// Downloads the daemon bundle for the latest release into `daemon-bundle`, for the server to
+/// give daemon hosts with no internet access.
+fn daemon_bundle() -> String {
+    format!("{RESOLVE_LATEST_TAG}\n{}", daemon_bundle_download("$TAG"))
 }
 
 /// Loads the images the download step saved and starts the stack without pulling.
@@ -702,8 +721,10 @@ fn binary_prepare(
     } else {
         String::new()
     };
-    let copy =
-        "# Copy this scanopy directory to the server, then run the server command inside it.";
+    let copy = format!(
+        "{}\n# Copy this scanopy directory to the server, then run the server command inside it.",
+        daemon_bundle()
+    );
     match distro.packaged(arch).filter(|_| local_db) {
         Some(PackagedRelease {
             image, apt_sources, ..
@@ -776,8 +797,9 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
         r#"# Run inside the scanopy directory you copied over.
 {checks}
 {BINARY_USER_AND_DIRS}
-# Install the copied server binary
+# Install the copied server binary, and the daemon files it gives daemon hosts
 sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
+sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/
 sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 {}
 fi"#,
@@ -889,7 +911,7 @@ mod tests {
     /// An air-gapped server skips release checks and the download gateway even when the request
     /// leaves both unchecked.
     #[test]
-    fn an_air_gapped_server_always_skips_release_checks_and_the_gateway() {
+    fn an_air_gapped_server_always_skips_release_checks() {
         let artifacts = build_server_install_artifacts(
             &ServerInstallSettings {
                 air_gapped: true,
@@ -904,8 +926,40 @@ mod tests {
                 .collect();
             let config = load_server_config(&env);
             assert!(config.disable_update_check, "{method:?}");
-            assert!(config.disable_download_gateway, "{method:?}");
+            // Daemon hosts with no internet use the bundle, so the gateway is the request's call.
+            assert!(!config.disable_download_gateway, "{method:?}");
         }
+    }
+
+    /// The air-gapped download fetches the daemon bundle into the folder the server reads it
+    /// from: next to the compose file, or copied to the binary's working directory.
+    #[test]
+    fn an_air_gapped_server_gets_the_daemon_bundle() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+        );
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            let prepare = artifacts.command(method).prepare.clone().unwrap();
+            let tag = prepare.find("TAG=").expect("the latest tag is resolved");
+            let bundle = prepare
+                .find(&daemon_bundle_download("$TAG"))
+                .expect("the bundle is downloaded for that tag");
+            assert!(tag < bundle, "{method:?}");
+        }
+        let compose = include_str!("../../../../docker-compose.commercial.yml");
+        assert!(compose.contains(&format!(
+            "./{DAEMON_BUNDLE_FOLDER}:/app/{DAEMON_BUNDLE_FOLDER}"
+        )));
+        assert!(
+            artifacts
+                .binary
+                .install
+                .contains(&format!("sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/"))
+        );
     }
 
     /// With no features chosen the server keeps its defaults, including the localhost address,
@@ -1093,7 +1147,11 @@ mod tests {
         assert!(compose.install.contains("--pull never"));
         let binary = &artifacts.binary;
         let prepare = binary.prepare.as_deref().unwrap();
-        assert_eq!(prepare.matches("curl ").count(), 1, "one binary download");
+        assert_eq!(
+            prepare.matches("scanopy-server-linux").count(),
+            1,
+            "one server binary download"
+        );
         assert!(prepare.contains("--download-only postgresql"));
         // Only the copied files, and only those the server doesn't already have.
         assert!(binary.install.contains("for deb in ./postgresql/*.deb"));
@@ -1191,7 +1249,8 @@ mod tests {
                 DownloadSource::Scarf,
             );
             for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
-                let off_text = all_text(off.command(method));
+                // The daemon bundle names daemon files whatever the choice; it is for other hosts.
+                let off_text = all_text(off.command(method)).replace(&daemon_bundle(), "");
                 let on_text = all_text(on.command(method));
                 assert!(
                     !off_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
@@ -1237,7 +1296,7 @@ mod tests {
         let binary = &artifacts.binary;
         let prepare = binary.prepare.as_deref().unwrap();
         assert!(prepare.contains("scanopy-server-linux-amd64\""));
-        assert!(!prepare.contains("docker"));
+        assert!(!prepare.contains("docker run"), "no PostgreSQL container");
         assert!(binary.install.contains(r#"[ "$(uname -m)" != "x86_64" ]"#));
         assert!(binary.install.contains("! command -v psql"));
         assert!(!binary.install.contains("apt-get"));
@@ -1259,7 +1318,7 @@ mod tests {
         );
         let binary_prepare = artifacts.binary.prepare.as_deref().unwrap();
         assert!(binary_prepare.contains("scanopy-server-linux-arm64\""));
-        assert!(!binary_prepare.contains("-linux-amd64"));
+        assert!(!binary_prepare.contains("scanopy-server-linux-amd64"));
         // The packages are asked for in the server's architecture, from the mirror that serves it,
         // by a container in the download machine's own architecture.
         assert!(binary_prepare.contains("-o APT::Architecture=arm64"));

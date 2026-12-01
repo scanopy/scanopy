@@ -72,6 +72,7 @@ const CONTROL_EXEMPT: &[(&str, &str)] = &[
 const PUBLIC: &[&str] = &[
     "/api/auth/",
     "/api/billing/webhooks",
+    "/api/daemon-bundle/",
     "/api/config",
     "/api/email/",
     "/api/github-stars",
@@ -803,6 +804,10 @@ async fn each_action_follows_the_role_on_that_site() {
 
 /// Authenticated routes that run no `Can` check, and why.
 const NO_RESOURCE_CHECK: &[(&str, &str)] = &[
+    (
+        "get /api/v1/daemons/bundle",
+        "server-level facts about public release files, with no tenant data",
+    ),
     (
         "get /api/v1/search",
         "with no query it returns nothing; a query asks per type, covered by `global_search`",

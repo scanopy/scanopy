@@ -51,6 +51,7 @@
 	import { daemonSetupState, type DaemonConnectionStatus } from '../../stores/daemon-setup';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
 	import InstallStep from './steps/InstallStep.svelte';
+	import { useOfflineInstall } from '../../offline-install.svelte';
 	import AdvancedStep from './steps/AdvancedStep.svelte';
 	import ProvisionRefusedNotice from './ProvisionRefusedNotice.svelte';
 	import CredentialsStep, {
@@ -127,6 +128,8 @@
 
 	// Derived data
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	// A host with no internet access installs from the server's daemon bundle.
+	const offlineInstall = useOfflineInstall();
 	let org = $derived(organizationQuery.data);
 	let isFirstDaemon = $derived(!org?.daemon_connected);
 	// Snapshot: tracks whether wizard was opened as first-daemon flow.
@@ -262,7 +265,10 @@
 	// is substituted in for display. Regenerating them never rotates the key.
 	const installCommandQuery = useDaemonInstallCommandQuery(
 		() => provisionedDaemonId || null,
-		() => committedInstallParams ?? { purpose: 'install' },
+		() => ({
+			...(committedInstallParams ?? { purpose: 'install' }),
+			offline: offlineInstall.ready
+		}),
 		{ enabled: () => !!provisionedDaemonId && !!committedInstallParams }
 	);
 	let installArtifacts = $derived.by(() =>
@@ -818,6 +824,7 @@
 			{
 				daemon_id: provisionedDaemonId,
 				...committedInstallParams,
+				offline: offlineInstall.ready,
 				os: selectedOS,
 				docker: isDockerInstall,
 				api_key: keyState
@@ -978,6 +985,9 @@
 							{windowsMethod}
 							onWindowsMethodChange={(method) => (windowsMethod = method)}
 							command={currentInstallCommand}
+							offline={offlineInstall.offline}
+							onOfflineChange={offlineInstall.setOffline}
+							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}
 							{connectionStatus}

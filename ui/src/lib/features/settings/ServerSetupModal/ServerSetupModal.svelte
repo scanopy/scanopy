@@ -108,6 +108,7 @@
 		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedInstallLabel,
+		settings_serverSetup_airGappedDaemonBundle,
 		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_archLabel,
 		settings_serverSetup_methodLabel,
@@ -285,8 +286,8 @@
 	let chosenAirGapped = $derived(deployment === 'Offline');
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
 	let deploymentBlocked = $derived(chosenAirGapped && !airGapped && !access.available);
-	// An air-gapped server can't reach GitHub or the download servers, so the command turns these on.
-	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check', 'disable_download_gateway']);
+	// An air-gapped server can't reach GitHub, so the command turns the release check off.
+	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
 
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
@@ -314,8 +315,11 @@
 		const needArch = airGapped && arch == null;
 		const needOs = airGapped && method === 'binary' && distro == null;
 		if (method == null)
-			return needArch ? settings_serverSetup_pickMethodAndArch() : settings_serverSetup_pickMethod();
-		if (needArch) return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
+			return needArch
+				? settings_serverSetup_pickMethodAndArch()
+				: settings_serverSetup_pickMethod();
+		if (needArch)
+			return needOs ? settings_serverSetup_pickArchAndOs() : settings_serverSetup_pickArch();
 		if (needOs) return settings_serverSetup_pickOs();
 		return null;
 	});
@@ -415,7 +419,8 @@
 					? number(value.snapshot_retention_days_override)
 					: null,
 				disable_update_check: value.disable_update_check,
-				disable_download_gateway: value.disable_download_gateway,
+				disable_download_gateway:
+					value.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
 				air_gapped: airGapped,
 				integrated_daemon: value.integrated_daemon
 			};
@@ -448,7 +453,10 @@
 	let hiddenFeatures = $derived(
 		new Set<FeatureField>([
 			...(includedOrgs != null && includedOrgs <= 1 ? (['disable_registration'] as const) : []),
-			...(includedOrgs == null ? (['admin_contact'] as const) : [])
+			...(includedOrgs == null ? (['admin_contact'] as const) : []),
+			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
+			// of internet host doesn't apply to them.
+			...(chosenAirGapped ? (['disable_download_gateway'] as const) : [])
 		])
 	);
 
@@ -626,7 +634,7 @@
 	];
 	// Features that start on show as compact rows, so the choices still to make stand out. A feature
 	// stays in its section when toggled, so nothing moves under the pointer. On an air-gapped server
-	// the two it requires join them, locked on.
+	// the release check off joins them, locked on.
 	const DEFAULT_ON = new Set<FeatureField>([
 		'integrated_daemon',
 		'invites',
@@ -799,7 +807,8 @@
 			admin_contact: values.admin_contact,
 			retention: values.retention,
 			skip_update_check: values.disable_update_check || chosenAirGapped,
-			github_downloads: values.disable_download_gateway || chosenAirGapped
+			github_downloads:
+				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway')
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
@@ -1570,6 +1579,7 @@
 						<p class="text-sm font-medium text-primary">
 							{settings_serverSetup_airGappedPrepareLabel()}
 						</p>
+						<p class="text-sm text-secondary">{settings_serverSetup_airGappedDaemonBundle()}</p>
 						<CodeContainer
 							language="bash"
 							expandable={false}
