@@ -472,10 +472,10 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
 }
 
 /// The Issue sweep reports a Broken daemon stuck on the first sweep that sees it, on an org off a
-/// trial, and once while it stays down. An org on a license plan gets no Issue tracking.
+/// trial, and once while it stays down. (Scanopy Cloud skipping a license plan is `swept_here`'s
+/// unit test: this server is self-hosted.)
 #[tokio::test]
 async fn the_issue_sweep_reports_a_broken_daemon_once_on_any_org() {
-    use crate::server::billing::types::base::{BillingPlan, PlanConfig, PlanStatus};
     use crate::server::issues::types::IssueKey;
 
     let (storage, services, _container) = test_services().await;
@@ -487,10 +487,6 @@ async fn the_issue_sweep_reports_a_broken_daemon_once_on_any_org() {
     .await;
     f.daemon.base.is_unreachable = true;
     storage.daemons.update(&mut f.daemon).await.unwrap();
-    let mut licensed = organization();
-    licensed.base.plan = BillingPlan::SelfHostedStandard(PlanConfig::default());
-    licensed.base.plan_status = Some(PlanStatus::Active);
-    storage.organizations.create(&licensed).await.unwrap();
 
     let start = crate::server::shared::clock::now();
     let issues = &services.issue_service;
@@ -522,7 +518,4 @@ async fn the_issue_sweep_reports_a_broken_daemon_once_on_any_org() {
     );
     let reported: Vec<&IssueKey> = swept.issues_reported.iter().map(|r| &r.key).collect();
     assert_eq!(reported, [&daemon_key]);
-    let license = notifications(licensed.id).await;
-    assert!(license.issues_open.is_empty());
-    assert!(license.issues_reported.is_empty());
 }

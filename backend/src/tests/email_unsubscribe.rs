@@ -109,7 +109,7 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
 
     let _ = unsubscribe(
         State(state.clone()),
-        Path((token.to_string(), "daemon_alerts".to_string())),
+        Path((token.to_string(), "issue_alerts".to_string())),
     )
     .await
     .unwrap();
@@ -118,7 +118,7 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
     for category in EmailCategory::iter() {
         assert_eq!(
             settings.allows(category),
-            category != EmailCategory::DaemonAlerts,
+            category != EmailCategory::IssueAlerts,
             "{}",
             category.id()
         );
@@ -127,10 +127,7 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
     // An unknown token answers the same as a known one.
     let _ = unsubscribe(
         State(state.clone()),
-        Path((
-            uuid::Uuid::new_v4().to_string(),
-            "daemon_alerts".to_string(),
-        )),
+        Path((uuid::Uuid::new_v4().to_string(), "issue_alerts".to_string())),
     )
     .await
     .unwrap();

@@ -451,6 +451,34 @@ impl Issue {
         ids
     }
 
+    /// The daemon this Issue is about, whose installer the Issue emails reach along with the org's
+    /// owner. `None` for an Issue about a credential, a site or the org.
+    pub fn daemon_id(&self) -> Option<Uuid> {
+        match self {
+            Self::DaemonHealth { daemon_id, .. }
+            | Self::RunWarnings { daemon_id, .. }
+            | Self::FailedScans { daemon_id, .. } => Some(*daemon_id),
+            Self::UncoveredIntegration { .. }
+            | Self::TargetlessCredential { .. }
+            | Self::CredentialUnansweredOnDaemonHost { .. }
+            | Self::SiteWithoutDaemon { .. }
+            | Self::UnconfirmedHosts { .. }
+            | Self::UnconfirmedSubnets { .. }
+            | Self::MissingPaymentMethod { .. }
+            | Self::TrialEndingWithoutPayment { .. }
+            | Self::BillingPastDue { .. }
+            | Self::LicenseExpiring { .. }
+            | Self::LicenseGrace { .. }
+            | Self::LicenseInstanceLimit { .. }
+            | Self::UpgradeAvailable { .. }
+            | Self::EmailDeliveryFailing { .. }
+            | Self::PublicUrlNotSet { .. }
+            | Self::DefaultDatabasePassword { .. }
+            | Self::InsecureSessionCookies { .. }
+            | Self::ClientIpSourceNotSet { .. } => None,
+        }
+    }
+
     /// Whether `entity` may read what this Issue is about. An Issue names a daemon, a site, a run
     /// or a credential, so it shows only to a reader of that resource on that Issue's site.
     pub fn readable_by(&self, entity: &AuthenticatedEntity) -> bool {

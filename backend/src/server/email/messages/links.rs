@@ -35,8 +35,8 @@ pub const SERVER_SETUP: &str = "{base_url}/?modal=server-setup&{utm}";
 /// Settings → Email: per-category email preferences.
 pub const SETTINGS_EMAIL: &str = "{base_url}/?modal=settings&tab=email&{utm}";
 
-/// Daemon troubleshooting guide.
-pub const DOCS_DAEMON_TROUBLESHOOTING: &str = "https://scanopy.net/docs/reference/daemon-status/";
+/// The Issues tab.
+pub const APP_ISSUES: &str = "{base_url}/?{utm}#issues";
 
 /// The one-click unsubscribe link (RFC 8058) for one pausable category,
 /// served by `email/handlers.rs`. Built from the installed public URL rather

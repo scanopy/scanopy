@@ -1,7 +1,8 @@
 //! The hourly Issue sweep, over every org: reports each Issue when it opens and when it clears,
 //! with how long it stayed open, and once it stays open past its priority's
 //! [`IssuePriority::stuck_after`], reports it stuck, once per stay plus its priority's
-//! [`IssuePriority::reemail_after`] cooldown.
+//! [`IssuePriority::reemail_after`] cooldown. Each org gets one Issue email listing what that sweep
+//! reported stuck, and the weekly digest when it is due ([`super::email`]).
 
 use std::collections::BTreeMap;
 
@@ -9,11 +10,13 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
 
+use super::email::{due_digest, stuck_issues};
 use super::service::IssueService;
 use super::types::{IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedIssue};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingPlan, PlanStatus},
+    config::DeploymentType,
     organizations::r#impl::base::{OrgNotifications, Organization},
     shared::{
         events::{
@@ -49,17 +52,15 @@ impl IssueService {
     }
 
     async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
-        // A license plan runs its app on the org's own server, and Cloud serves it only
-        // Settings, so none of its Cloud Issues can be worked or reported.
-        if org.base.plan.license_plan().is_some() {
+        if !swept_here(self.deployment_type, &org.base.plan) {
             return Ok(0);
         }
         let ctx = self.gather(&org, None, None).await?;
-        let listed: BTreeMap<IssueKey, IssuePriority> = Self::list(&ctx)
-            .into_iter()
-            .map(|entry| (entry.key, entry.item.priority()))
+        let entries = Self::list(&ctx);
+        let listed: BTreeMap<IssueKey, IssuePriority> = entries
+            .iter()
+            .map(|entry| (entry.key.clone(), entry.item.priority()))
             .collect();
-
         let Some(mut locked) = self.organization_service.lock_for_update(org.id).await? else {
             return Ok(0);
         };
@@ -73,6 +74,19 @@ impl IssueService {
             },
         };
         let mut operations = sweep(&mut locked.org.base.notifications, &listed, now, &account);
+        // Recorded under the lock, before the send, so a sweep running alongside this one sends
+        // no second digest. A failed send waits for next week's.
+        let digest = match self.email_service {
+            Some(_) => due_digest(
+                &entries,
+                locked.org.base.notifications.issue_digest_sent_at,
+                now,
+            ),
+            None => Vec::new(),
+        };
+        if !digest.is_empty() {
+            locked.org.base.notifications.issue_digest_sent_at = Some(now);
+        }
         if locked.org.base.notifications == before {
             locked.release().await?;
         } else {
@@ -96,6 +110,7 @@ impl IssueService {
             }
         }
 
+        let stuck = stuck_issues(&entries, &operations);
         let count = operations.len();
         for operation in operations {
             self.organization_service
@@ -109,6 +124,31 @@ impl IssueService {
                 ))
                 .await;
         }
+
+        // The keys are saved as reported, so a failed send isn't retried: the Issue stays on the
+        // Issues tab and in the next digest.
+        if let Some(email) = &self.email_service {
+            if !stuck.is_empty()
+                && let Err(e) = self.send_issue_alert(&org, &stuck, &ctx.sites, email).await
+            {
+                tracing::warn!(
+                    organization_id = %org.id,
+                    error = %e,
+                    "Issue email failed"
+                );
+            }
+            if !digest.is_empty()
+                && let Err(e) = self
+                    .send_issue_digest(&org, &digest, &ctx.sites, email)
+                    .await
+            {
+                tracing::warn!(
+                    organization_id = %org.id,
+                    error = %e,
+                    "Weekly Issue digest failed"
+                );
+            }
+        }
         Ok(count)
     }
 
@@ -118,6 +158,13 @@ impl IssueService {
         owners.sort_by_key(|u| u.created_at);
         Ok(owners.into_iter().next().map(|u| u.base.email))
     }
+}
+
+/// Whether this server sweeps an org on `plan`. Scanopy Cloud skips a license plan: its app runs
+/// on the org's own server, and Cloud serves it only Settings, so none of its Cloud Issues can be
+/// worked or reported. That server holds the same plan, and sweeps it.
+pub(crate) fn swept_here(deployment_type: DeploymentType, plan: &BillingPlan) -> bool {
+    deployment_type != DeploymentType::Cloud || plan.license_plan().is_none()
 }
 
 /// The org's plan and trial, which Stuck reports carry.
@@ -523,6 +570,16 @@ mod tests {
         org.at(0, &[run_warning()]);
         assert_eq!(org.at(24, &[run_warning(), other.clone()]), [Opened, Stuck]);
         assert_eq!(org.at(48, &[run_warning(), other]), [Stuck]);
+    }
+
+    /// Scanopy Cloud skips an org on a license plan, whose Issues live on its own server, and that
+    /// server, holding the same plan, sweeps it.
+    #[test]
+    fn a_license_plan_is_swept_on_its_own_server_only() {
+        let licensed = crate::server::billing::plans::get_self_hosted_standard_plan();
+        assert!(!swept_here(DeploymentType::Cloud, &licensed));
+        assert!(swept_here(DeploymentType::Commercial, &licensed));
+        assert!(swept_here(DeploymentType::Cloud, &get_enterprise_plan()));
     }
 
     /// A sweep's key lands as single-level metadata fields, so PostHog breaks down on them.

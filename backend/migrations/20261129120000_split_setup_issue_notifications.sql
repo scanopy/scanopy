@@ -3,8 +3,10 @@
 -- Splits the Setup sweep's bookkeeping in `organizations.notifications` into a Setup half and an
 -- Issues half, after `SetupItem` lost its nine Issue types to the new `Issue` enum. Ships with
 -- `Deploy-Mode: downtime`: the readers change in the same release, and no older server reads the
--- new shape. Every other `notifications` field (the plan-limit levels, the sunset, air-gap and
--- license ratchets) is left as it is, and so is `organizations.setup`, which holds step names only.
+-- new shape. The daemon sunset ratchet moves into the Issues half (see the end of this header).
+-- Every other `notifications` field (the plan-limit levels, the air-gap and license ratchets) is
+-- left as it is, and so is `organizations.setup`, which holds step names only. The same release
+-- renames the `daemon_alerts` email setting to `issue_alerts` in `users.email_settings`.
 --
 -- Old shape:
 --   setup_items_open      [{"key": SetupItemKey, "open_since": ts}]
@@ -53,14 +55,31 @@
 --                                      A reported key holds the priority it was reported at, so an
 --                                      Outdated daemon that later goes unreachable is emailed then.
 --
+--   sunset_notified_last_unsupported -> issues_reported. The highest daemon sunset ceiling an org
+--                                      was emailed about. The Issue email now announces a sunset,
+--                                      and the reported list stops it announcing one twice. Each
+--                                      daemon Deprecated now under an announced cutover at or below
+--                                      the org's ratchet has its open DaemonHealth key added to
+--                                      issues_reported at Deadline with `resolved_at` null, since
+--                                      its announcement went out. Then the field is removed, on
+--                                      every org that holds it, set or null. The cutovers are
+--                                      `scheduled_sunsets()`, written out below as `sunsets`. It is
+--                                      empty in this release, so no daemon is Deprecated and no key
+--                                      is added: in practice only the removal changes rows.
+--   users.email_settings.daemon_alerts -> users.email_settings.issue_alerts, value carried. The
+--                                      setting now covers the Issue email and the weekly Issue
+--                                      digest, which replace the daemon alert emails. A row that
+--                                      already holds `issue_alerts` keeps it and loses the old key.
+--
 -- Nothing is dropped. An Org key with an Issue type, or an Entity key with a step type, has no
 -- place in the new shape (every Issue the old shape held names an entity, and every step is
 -- org-wide), so the
 -- migration raises an error before changing anything if it finds one.
 --
 -- Updates run in batches of 1000 rows with a COMMIT per batch (hence `-- no-transaction`),
--- keyset-paginated by `id`. Only an org still holding an old-shape entry is rewritten, so the
--- migration is idempotent: a second run changes nothing.
+-- keyset-paginated by `id`. Only an org still holding an old-shape entry or the sunset ratchet, and
+-- only a user still holding `daemon_alerts`, is rewritten, so the migration is idempotent: a second
+-- run changes nothing.
 
 SET lock_timeout = '5s';
 SET statement_timeout = '0';
@@ -282,6 +301,129 @@ BEGIN
                           'issues_reported', split.issues_reported)
           FROM split
          WHERE o.id = split.id;
+
+        last_id := batch[array_length(batch, 1)];
+        COMMIT;
+    END LOOP;
+END $$;
+
+-- The daemon sunset ratchet. Runs after the split, so `issues_open` and `issues_reported` hold the
+-- new shape.
+DO $$
+DECLARE
+    last_id UUID := '00000000-0000-0000-0000-000000000000';
+    batch UUID[];
+BEGIN
+    LOOP
+        SELECT array_agg(id ORDER BY id)
+          INTO batch
+          FROM (SELECT id FROM organizations
+                 WHERE id > last_id
+                   AND notifications ? 'sunset_notified_last_unsupported'
+                 ORDER BY id LIMIT 1000) o;
+
+        EXIT WHEN batch IS NULL;
+
+        WITH sunsets(last_unsupported, effective_on) AS (
+            -- `scheduled_sunsets()` in `daemons/impl/version.rs`, which announces none in this
+            -- release.
+            SELECT NULL::int[], NULL::timestamptz WHERE FALSE
+        ),
+        ratchet AS (
+            SELECT o.id,
+                   string_to_array(
+                       substring(o.notifications->>'sunset_notified_last_unsupported'
+                                 from '^(\d+\.\d+\.\d+)'), '.')::int[] AS notified
+              FROM organizations o
+             WHERE o.id = ANY(batch)
+               AND jsonb_typeof(o.notifications->'sunset_notified_last_unsupported') = 'string'
+        ),
+        versioned AS (
+            SELECT d.*,
+                   string_to_array(substring(d.version from '^(\d+\.\d+\.\d+)'), '.')::int[] AS v
+              FROM daemons d
+        ),
+        -- Daemons Deprecated now, in `DaemonHealth::of`'s order: past the 0.11.9 baseline and no
+        -- cutover in force, connected and not on standby, and covered by a cutover still ahead
+        -- that the org was emailed about.
+        deprecated AS (
+            SELECT DISTINCT r.id,
+                   jsonb_build_object(
+                       'type', 'Entity',
+                       'issue_type', 'DaemonHealth',
+                       'entity_id', d.id) AS key
+              FROM ratchet r
+              JOIN sites s ON s.organization_id = r.id
+              JOIN versioned d ON d.site_id = s.id
+              JOIN sunsets c ON c.effective_on > now()
+                            AND d.v <= c.last_unsupported
+                            AND c.last_unsupported <= r.notified
+             WHERE d.v IS NOT NULL
+               AND d.v > ARRAY[0, 11, 9]
+               AND NOT EXISTS (SELECT 1 FROM sunsets f
+                                WHERE f.effective_on <= now() AND d.v <= f.last_unsupported)
+               AND NOT d.is_unreachable
+               AND NOT (lower(trim(both '"' from d.mode)) IN ('daemon_poll', 'pull')
+                        AND d.last_seen < now() - interval '15 minutes')
+               AND NOT d.standby
+               AND d.last_seen IS NOT NULL
+        ),
+        announced AS (
+            SELECT dp.id,
+                   jsonb_agg(jsonb_build_object(
+                       'key', dp.key,
+                       'priority', 'Deadline',
+                       'resolved_at', 'null'::jsonb)) AS entries
+              FROM deprecated dp
+              JOIN organizations o ON o.id = dp.id
+             WHERE COALESCE(o.notifications->'issues_open', '[]'::jsonb)
+                       @> jsonb_build_array(jsonb_build_object('key', dp.key))
+               AND NOT COALESCE(o.notifications->'issues_reported', '[]'::jsonb)
+                       @> jsonb_build_array(jsonb_build_object('key', dp.key))
+             GROUP BY dp.id
+        )
+        UPDATE organizations o
+           SET notifications = CASE
+                   WHEN a.entries IS NULL THEN o.notifications - 'sunset_notified_last_unsupported'
+                   ELSE (o.notifications - 'sunset_notified_last_unsupported')
+                        || jsonb_build_object(
+                               'issues_reported',
+                               COALESCE(o.notifications->'issues_reported', '[]'::jsonb)
+                                   || a.entries)
+               END
+          FROM organizations o2
+          LEFT JOIN announced a ON a.id = o2.id
+         WHERE o.id = o2.id
+           AND o.id = ANY(batch);
+
+        last_id := batch[array_length(batch, 1)];
+        COMMIT;
+    END LOOP;
+END $$;
+
+-- `users.email_settings.daemon_alerts` -> `issue_alerts`, value carried.
+DO $$
+DECLARE
+    last_id UUID := '00000000-0000-0000-0000-000000000000';
+    batch UUID[];
+BEGIN
+    LOOP
+        SELECT array_agg(id ORDER BY id)
+          INTO batch
+          FROM (SELECT id FROM users
+                 WHERE id > last_id
+                   AND email_settings ? 'daemon_alerts'
+                 ORDER BY id LIMIT 1000) u;
+
+        EXIT WHEN batch IS NULL;
+
+        UPDATE users
+           SET email_settings = CASE
+                   WHEN email_settings ? 'issue_alerts' THEN email_settings - 'daemon_alerts'
+                   ELSE (email_settings - 'daemon_alerts')
+                        || jsonb_build_object('issue_alerts', email_settings->'daemon_alerts')
+               END
+         WHERE id = ANY(batch);
 
         last_id := batch[array_length(batch, 1)];
         COMMIT;

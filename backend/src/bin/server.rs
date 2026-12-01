@@ -213,40 +213,21 @@ async fn main() -> anyhow::Result<()> {
 
     // Start daemon polling loop for ServerPoll mode daemons
     let daemon_service = state.services.daemon_service.clone();
-    let poll_email_service = state.services.email_service.clone();
     tokio::spawn(async move {
-        daemon_service.start_polling_loop(poll_email_service).await;
+        daemon_service.start_polling_loop().await;
     });
 
     // Check for inactive daemons and put them on standby (daily)
-    let inactivity_state = state.clone();
+    let inactivity_service = state.services.daemon_service.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
         loop {
             interval.tick().await;
-            if let Err(e) = inactivity_state
-                .services
-                .daemon_service
-                .check_daemon_inactivity(inactivity_state.services.email_service.as_deref())
-                .await
-            {
+            if let Err(e) = inactivity_service.check_daemon_inactivity().await {
                 tracing::error!(error = %e, "Failed to check daemon inactivity");
             }
         }
     });
-
-    // One-shot daemon-sunset announcement at boot. Emails orgs whose active
-    // daemons run a version below the announced sunset floor; an org-level
-    // ratchet suppresses re-sends across restarts. The eligible set only changes
-    // when the server binary (and thus its release-line table) changes, so boot
-    // is the natural trigger. No-op while the sunset machinery is dormant.
-    if let Some(sunset_email) = state.services.email_service.clone() {
-        tokio::spawn(async move {
-            if let Err(e) = sunset_email.announce_daemon_sunsets().await {
-                tracing::error!(error = %e, "Daemon sunset announcement sweep failed");
-            }
-        });
-    }
 
     // Record this version and, if its release notes ask for it, email them.
     // Containers starting together contend on an advisory lock, so this runs
@@ -348,7 +329,8 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // Setup steps and Issues opening and clearing, on every org (hourly). A trialing org's first
-    // step left open 24 hours is reported, once, and so is an Issue past its priority's threshold.
+    // step left open 24 hours is reported, once, and so is an Issue past its priority's threshold,
+    // in one Issue email per org. Each org with an open Issue gets the weekly Issue digest.
     {
         let setup = state.services.setup_service.clone();
         let issues = state.services.issue_service.clone();

@@ -132,21 +132,13 @@ pub enum LimitNotificationLevel {
 }
 
 /// Per-organization notification bookkeeping stored in the `notifications`
-/// JSONB column. Started as plan-limit ratchets; now also carries the daemon
-/// sunset ratchet, hence the generalized name. Internal (never on the API).
+/// JSONB column: the plan-limit and license ratchets, and the Setup and Issue sweeps'
+/// bookkeeping. Internal (never on the API).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OrgNotifications {
     pub hosts: LimitNotificationLevel,
     pub sites: LimitNotificationLevel,
     pub seats: LimitNotificationLevel,
-    /// The **highest** announced daemon-sunset ceiling (last unsupported version) this org has
-    /// already been emailed about (e.g. "0.17.4"); every cutover at or below it counts as
-    /// communicated. Because ceilings are totally ordered, a higher one always supersedes a lower
-    /// one, so this single value ratchets monotonically even when several announced cutovers
-    /// affect one org at once — the boot-time sweep emails each org at most once per ceiling and
-    /// never oscillates. `None` until the first sunset email is sent.
-    #[serde(default)]
-    pub sunset_notified_last_unsupported: Option<Version>,
     /// The `license_paid_through` an air-gapped organization has already been
     /// warned about. The warning goes out once per licence period; a renewal
     /// moves the date, so the next period's warning sends. `None` until the
@@ -185,6 +177,10 @@ pub struct OrgNotifications {
     /// after they clear.
     #[serde(default)]
     pub issues_reported: Vec<crate::server::issues::types::ReportedIssue>,
+    /// When the hourly Issue sweep last sent the weekly Issue digest. The next one goes out 7 days
+    /// later, on a sweep that finds an open Issue that emails. `None` until the first one.
+    #[serde(default)]
+    pub issue_digest_sent_at: Option<DateTime<Utc>>,
 }
 
 #[derive(
@@ -291,7 +287,7 @@ pub struct OrganizationBase {
     /// When Scanopy Cloud last answered this instance's license check-in.
     #[serde(skip)]
     pub license_entitlement_at: Option<DateTime<Utc>>,
-    /// Per-org notification bookkeeping (plan-limit ratchets + daemon sunset).
+    /// Per-org notification bookkeeping ([`OrgNotifications`]).
     #[serde(default, skip_serializing)]
     pub notifications: OrgNotifications,
     /// Use case selection (homelab, company, msp, other)
