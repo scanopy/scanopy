@@ -35,7 +35,6 @@ jobs:
         with:
           path: |
             ui/src/lib/data/
-            ui/static/logos/catalog/
           key: ui-fixtures-${{ hashFiles('backend/src/**', 'backend/Cargo.toml', 'backend/Cargo.lock') }}
 
       - name: Install Rust
@@ -55,7 +54,7 @@ jobs:
       - name: Generate fixtures
         if: steps.fixture-cache.outputs.cache-hit != 'true'
         working-directory: .
-        run: cd backend && cargo run --release --bin generate-fixtures
+        run: cd backend && cargo run --release --bin generate-fixtures -- --verify-logos
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

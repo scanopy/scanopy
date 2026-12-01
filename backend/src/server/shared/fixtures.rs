@@ -54,12 +54,26 @@ use std::fs;
 use std::path::Path;
 use strum::{IntoDiscriminant, IntoEnumIterator};
 
+/// What the generator does with the committed logo catalog, `ui/static/logos/catalog/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogoSync {
+    /// Download new logos and ones whose URL changed, and remove files no logo maps to. A
+    /// developer runs this after adding or changing a logo, then commits the catalog.
+    Update,
+    /// Download every logo again.
+    Redownload,
+    /// Download nothing, and fail when the catalog is missing a logo, holds one from another URL
+    /// or holds a file no logo maps to. CI and the Docker build use this, so a release ships
+    /// the committed files and a CDN outage can't drop one.
+    Verify,
+}
+
 /// Generate all UI data fixture JSON files into the given output directory.
 ///
 /// This is called by:
 /// - `generate-fixtures` binary (local dev, Docker builds)
 /// - Integration tests (CI release workflow)
-pub fn generate_ui_data_fixtures(output_dir: &Path, force_logos: bool) {
+pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     println!(
         "Generating metadata fixtures to {}...",
         output_dir.display()
@@ -119,20 +133,8 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, force_logos: bool) {
     // Every logo, once, into ui/static/logos/catalog/<id>.<ext> (output_dir is ui/src/lib/data),
     // a `Paired` logo's dark-theme file beside it as <id>.dark.<ext>, and logos.json, which every
     // logo consumer looks a logo id up in.
-    let urls: Vec<(String, String)> = Logo::iter()
-        .filter(Logo::is_downloaded)
-        .flat_map(|logo| {
-            let id: &'static str = logo.into();
-            std::iter::once((id.to_string(), logo.url()))
-                .chain(logo.dark_url().map(|url| (format!("{id}.dark"), url)))
-        })
-        .collect();
-    let wanted: Vec<(String, &str)> = urls
-        .iter()
-        .map(|(stem, url)| (stem.clone(), url.as_str()))
-        .collect();
     let catalog_dir = output_dir.join("../../../static/logos/catalog");
-    download_logos(&wanted, &catalog_dir, force_logos);
+    sync_logos(&catalog_logo_urls(), &catalog_dir, logo_sync);
     // A `TextColor` logo's markup goes into logos.json, so the UI draws it inline in the text
     // colour as it draws its own icons. That only works while the file uses `currentColor`.
     let mut entries = logo_entries();
@@ -685,16 +687,36 @@ const LOGO_CACHE_FILE: &str = ".logo-cache.json";
 /// fronting Simple Icons refuse some anonymous requests from CI runners.
 pub(crate) const LOGO_FETCH_USER_AGENT: &str = "scanopy-fixtures (https://scanopy.net)";
 
-/// Whether `url` was already downloaded into `catalog_dir` as `<stem>.<ext>`: the file is there and
-/// the cache record names this URL for it, the same test `plan_logos` uses to skip a download.
-#[cfg(test)]
-pub(crate) fn logo_is_cached(catalog_dir: &Path, stem: &str, url: &str) -> bool {
-    let filename = format!("{stem}.{}", logo_ext(url));
-    let cache: BTreeMap<String, String> = fs::read(catalog_dir.join(LOGO_CACHE_FILE))
+/// Attempts per logo download before `LogoSync::Update` gives up on it.
+const LOGO_FETCH_ATTEMPTS: u32 = 3;
+
+/// Every downloaded logo as `(file stem, url)`: `<id>` for each logo, plus `<id>.dark` for a
+/// `Paired` logo's dark-theme copy.
+fn catalog_logo_urls() -> Vec<(String, String)> {
+    Logo::iter()
+        .filter(Logo::is_downloaded)
+        .flat_map(|logo| {
+            let id: &'static str = logo.into();
+            std::iter::once((id.to_string(), logo.url()))
+                .chain(logo.dark_url().map(|url| (format!("{id}.dark"), url)))
+        })
+        .collect()
+}
+
+/// The URL record and file names in a logo directory, empty when the directory doesn't exist.
+fn read_logo_dir(dir: &Path) -> (BTreeMap<String, String>, BTreeSet<String>) {
+    let cache = fs::read(dir.join(LOGO_CACHE_FILE))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
-    catalog_dir.join(&filename).is_file() && cache.get(&filename).map(String::as_str) == Some(url)
+    let files = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    (cache, files)
 }
 
 /// What `download_logos` does with a logo directory, worked out from the wanted logos, the cache
@@ -746,25 +768,55 @@ fn plan_logos(
     }
 }
 
-/// Download logos from CDN URLs to a local static directory, one `(file stem, url)` per logo.
-/// Files are saved with extensions so the static server sets correct Content-Type. Only logos
-/// that are missing or whose URL changed are fetched (all of them with `force`), and files for
-/// logos that no longer exist are removed.
+/// Bring a logo directory in line with `logos`, one `(file stem, url)` per logo, as `sync` says.
+/// Files keep their extension so the static server sets the right Content-Type.
+fn sync_logos(logos: &[(String, String)], dir: &Path, sync: LogoSync) {
+    let logos: Vec<(String, &str)> = logos
+        .iter()
+        .map(|(stem, url)| (stem.clone(), url.as_str()))
+        .collect();
+    if sync == LogoSync::Verify {
+        if let Err(problems) = verify_logo_catalog(&logos, dir) {
+            panic!("{problems}");
+        }
+        println!("  Logos: {} committed in {}", logos.len(), dir.display());
+        return;
+    }
+    download_logos(&logos, dir, sync == LogoSync::Redownload);
+}
+
+/// Every logo in `logos` has its file in `dir`, downloaded from its current URL, and `dir` holds
+/// no other file. Otherwise the error names each file to fetch or remove.
+fn verify_logo_catalog(logos: &[(String, &str)], dir: &Path) -> Result<(), String> {
+    let (cache, files) = read_logo_dir(dir);
+    let plan = plan_logos(logos, cache, &files, false);
+    if plan.download.is_empty() && plan.prune.is_empty() {
+        return Ok(());
+    }
+    let mut lines = vec![format!(
+        "The logo catalog in {} doesn't match the logos in the code. Run `make generate-fixtures` \
+         and commit ui/static/logos/catalog/.",
+        dir.display()
+    )];
+    lines.extend(
+        plan.download
+            .iter()
+            .map(|(file, url)| format!("  missing or from another URL: {file} ({url})")),
+    );
+    lines.extend(plan.prune.iter().map(|file| format!("  no logo maps to: {file}")));
+    Err(lines.join("\n"))
+}
+
+/// Download the logos that are missing or whose URL changed (all of them with `force`), and
+/// remove files for logos that no longer exist. A download that still fails after
+/// `LOGO_FETCH_ATTEMPTS` tries keeps any previous file and drops its record, so the next run
+/// fetches it again and `LogoSync::Verify` fails until it does.
 fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
     println!("Syncing logos in {}...", static_dir.display());
     fs::create_dir_all(static_dir).expect("Failed to create logos directory");
 
     let cache_path = static_dir.join(LOGO_CACHE_FILE);
-    let cache: BTreeMap<String, String> = fs::read(&cache_path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let existing_files: BTreeSet<String> = fs::read_dir(static_dir)
-        .expect("Failed to read logos directory")
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect();
+    let (cache, existing_files) = read_logo_dir(static_dir);
 
     let LogoPlan {
         download,
@@ -778,7 +830,7 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
     }
 
     let mut downloaded = 0;
-    let mut failed = 0;
+    let mut failed = Vec::new();
 
     if !download.is_empty() {
         let client = reqwest::blocking::Client::builder()
@@ -786,13 +838,23 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .expect("Failed to create HTTP client");
-
-        for (filename, url) in download {
-            let result = client
-                .get(&url)
+        let fetch = |url: &str| {
+            client
+                .get(url)
                 .send()
                 .and_then(|r| r.error_for_status())
-                .and_then(|r| r.bytes());
+                .and_then(|r| r.bytes())
+        };
+
+        for (filename, url) in download {
+            let mut result = fetch(&url);
+            for attempt in 1..LOGO_FETCH_ATTEMPTS {
+                if result.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(u64::from(attempt)));
+                result = fetch(&url);
+            }
             match result {
                 Ok(bytes) => {
                     fs::write(static_dir.join(&filename), &bytes)
@@ -801,10 +863,9 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
                     downloaded += 1;
                 }
                 Err(e) => {
-                    // Keep any previous file, but drop the record so the next run retries.
                     eprintln!("  ⚠ {filename} — {e}");
                     cache.remove(&filename);
-                    failed += 1;
+                    failed.push(filename);
                 }
             }
         }
@@ -816,10 +877,16 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
     println!(
         "  Logos: {} downloaded, {} failed, {} removed, {} unchanged",
         downloaded,
-        failed,
+        failed.len(),
         prune.len(),
         cache.len() - downloaded
     );
+    if !failed.is_empty() {
+        eprintln!(
+            "  ⚠ Run `make generate-fixtures` again to fetch {}. CI fails until the catalog has them.",
+            failed.join(", ")
+        );
+    }
 }
 
 #[cfg(test)]
@@ -860,6 +927,21 @@ mod tests {
 
     const DOCKER: &str = "https://cdn.example/docker.svg";
     const PLEX: &str = "https://cdn.example/plex.png";
+
+    /// The committed catalog holds every logo, from its current URL, and nothing else, so the
+    /// Docker build and CI, which download nothing, ship every logo.
+    #[test]
+    fn committed_logo_catalog_matches_the_logos() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/static/logos/catalog");
+        let urls = catalog_logo_urls();
+        let logos: Vec<(String, &str)> = urls
+            .iter()
+            .map(|(stem, url)| (stem.clone(), url.as_str()))
+            .collect();
+        if let Err(problems) = verify_logo_catalog(&logos, &dir) {
+            panic!("{problems}");
+        }
+    }
 
     #[test]
     fn fetches_only_missing_or_changed_logos() {

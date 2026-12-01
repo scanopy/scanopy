@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" width="48px" height="48px">
+<metadata>
+<rdf:RDF>
+<cc:Work rdf:about="">
+<dc:format>image/svg+xml</dc:format>
+<dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+<dc:title>iPhone</dc:title>
+<dc:date>Feb 2008</dc:date>
+<dc:creator>
+<cc:Agent>
+<dc:title>F.Bellaiche &lt;frederic.bellaiche@gmail.com&gt;</dc:title>
+</cc:Agent>
+</dc:creator>
+<dc:subject>
+<rdf:Bag>
+<rdf:li>device</rdf:li>
+<rdf:li>media</rdf:li>
+<rdf:li>iphone</rdf:li>
+</rdf:Bag>
+</dc:subject>
+<cc:license rdf:resource="http://creativecommons.org/licenses/GPL/2.0/"/>
+<dc:contributor>
+<cc:Agent>
+<dc:title>Jonathan Zuniga</dc:title>
+</cc:Agent>
+</dc:contributor>
+</cc:Work>
+<cc:License rdf:about="http://creativecommons.org/licenses/GPL/2.0/">
+<cc:permits rdf:resource="http://web.resource.org/cc/Reproduction"/>
+<cc:permits rdf:resource="http://web.resource.org/cc/Distribution"/>
+<cc:requires rdf:resource="http://web.resource.org/cc/Notice"/>
+<cc:permits rdf:resource="http://web.resource.org/cc/DerivativeWorks"/>
+<cc:requires rdf:resource="http://web.resource.org/cc/ShareAlike"/>
+<cc:requires rdf:resource="http://web.resource.org/cc/SourceCode"/>
+</cc:License>
+</rdf:RDF>
+</metadata>
+<rect x="11.712" y="8.7265" width=".625" height="3.8125" rx="5" ry="3.3125" fill="#fff" stroke="#000"/>
+<rect x="36.674" y="8.7265" width=".625" height="3.8125" rx="5" ry="3.3125" fill="#fff" stroke="#000"/>
+<rect x="36.674" y="13.953" width=".625" height="3.8125" rx="5" ry="3.3125" fill="#fff" stroke="#000"/>
+<rect x="12.495" y="1.5794" width="23.999" height="43.988" rx="4.9975" ry="5.2353" fill="#222" stroke="#454545" stroke-width="1.023"/>
+<rect x="15" y="8.4624" width="19" height="30.85" rx=".46316" ry=".68522" fill="#eaeef9"/>
+<rect x="14.551" y="37.568" width="19.898" height="3.1307" fill="#2e3436"/>
+<rect x="15" y="14" width="19" height="3" fill="#729fcf"/>
+<rect x="14.568" y="8.1494" width="19.864" height="33.15" rx=".9983" fill="none" stroke="#000" stroke-width="1.1964"/>
+<rect x="30.186" y="10.609" width="2" height="1" rx=".49805" ry="0" fill="#00db5b"/>
+<rect x="16" y="23.002" width="12" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="16" y="25.002" width="8" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="16" y="27.002" width="10" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="16" y="29.002" width="3.7795" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="32" y="23.002" width="1" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="32" y="25.002" width="1" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="32" y="27.002" width="1" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="32" y="29.002" width="1" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="27.54" y="38.099" width="1.9402" height="2" fill="#fff"/>
+<path transform="matrix(.16696 .10721 -.099335 .1802 18.89 35.453)" d="m1.4895 22.962-1.8615 2.9483-1.2079-3.2709-3.3793-0.85934 2.7376-2.1595-0.22698-3.4794 2.8998 1.9363 3.239-1.2911-0.94543 3.3562 2.2288 2.6815z" fill="#fff"/>
+<ellipse cx="20.749" cy="39.099" rx=".97009" ry="1" fill="#fff"/>
+<ellipse cx="31.42" cy="39.099" rx=".48504" ry=".5" fill="#fff"/>
+<ellipse cx="32.754" cy="39.099" rx=".48504" ry=".5" fill="#fff"/>
+<ellipse cx="24.629" cy="38.599" rx=".48504" ry=".5" fill="#729fcf"/>
+<rect x="23.659" y="39.099" width="1.9402" height="1" rx=".21587" fill="#729fcf"/>
+<rect x="16.583" y="10.609" width="3.7795" height="1" rx=".49805" ry="0"/>
+<rect x="15.706" y="21" width="17.669" height="1" rx="0" ry="1.2404" fill="#729fcf"/>
+<rect x="16" y="19.002" width="10" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="32" y="19.002" width="1" height=".9976" rx="0" ry="1.2374" fill="#8d8d8d"/>
+<rect x="16" y="15" width="3" height="1" rx="0" ry="1.2404" fill="#fff"/>
+<rect x="21" y="4.625" width="7" height="2" rx="1.1667" ry="1"/>
+</svg>

@@ -482,13 +482,16 @@ ifneq ($(words $(wildcard $(LOGO_CACHE_RECORDS))),$(words $(LOGO_CACHE_RECORDS))
 .PHONY: $(FIXTURE_STAMP)
 endif
 
+# CI (GitHub sets CI=true) checks the committed logo catalog and downloads nothing.
+LOGO_SYNC_ARG := $(if $(CI),--verify-logos,$(if $(filter 1,$(FORCE)),--force))
+
 generate-fixtures: $(FIXTURE_STAMP)
 	@echo "✅ Metadata fixtures in ui/src/lib/data/ are up to date"
 
 $(FIXTURE_STAMP): $(FIXTURE_INPUTS)
 	@echo "Generating metadata fixtures from backend..."
 	@mkdir -p $(@D) && touch $@.next
-	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-fixtures $(if $(filter 1,$(FORCE)),-- --force)
+	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-fixtures -- $(LOGO_SYNC_ARG)
 	@echo "Syncing meta_* i18n keys into en.json..."
 	cd ui && node scripts/generate-meta-messages.js
 	@mv $@.next $@
