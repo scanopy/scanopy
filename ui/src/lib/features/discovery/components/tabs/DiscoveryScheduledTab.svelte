@@ -5,6 +5,7 @@
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
 	import PreDaemonEmptyState from '#lib/shared/components/layout/PreDaemonEmptyState.svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import type { TableDefaults } from '#lib/shared/components/data/types.ts';
 	import type { Discovery } from '../../types/base';
 	import type { DiscoveryConfigOrderField } from '../../queries';
@@ -367,6 +368,9 @@
 			runTypeValues: () => fieldValuesQuery.data?.run_type
 		})
 	);
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
 {#snippet progressCell(discovery: Discovery)}
@@ -436,6 +440,7 @@
 			getItemTags={(item) => item.tags}
 			onCsvExport={handleCsvExport}
 			getActions={discoveryActions}
+			getRowBadges={issueBadges}
 			entityLabel={common_scans()}
 		></DataControls>
 	{/if}

@@ -50,7 +50,7 @@ export interface TagProps {
 	role?: string;
 	onmouseenter?: () => void;
 	onmouseleave?: () => void;
-	onclick?: () => void;
+	onclick?: (e: MouseEvent) => void;
 }
 
 /** An action's colour. Omitted, it renders neutral. The row and the toolbar both render from it. */

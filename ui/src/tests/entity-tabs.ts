@@ -496,18 +496,14 @@ export const COVERAGE: Record<string, TabCoverage> = {
 			})
 		]
 	},
-	'home/components/IssuesTable.svelte': {
+	'issues/components/IssuesTable.svelte': {
 		schemas: [
-			decide('SetupListEntry', {
-				// The Issue column shows the item: its title, the entities it names, its sentence.
+			decide('IssueEntry', {
+				// The Issue column shows the item: its title, the entities it names, its sentence and
+				// its fix.
 				item: 'type',
 				site_ids: 'site_ids',
-				key: excluded("The item's identity across loads; the row itself is the Issue"),
-				tier: excluded('Always Issue: the table lists Issues only'),
-				state: excluded('Always Open: an Issue is listed only while it holds'),
-				alerts_when_stuck: excluded(
-					'Whether the trial sweep reports the item; only analytics read it'
-				)
+				key: excluded("The Issue's identity across loads; the row itself is the Issue")
 			})
 		]
 	}

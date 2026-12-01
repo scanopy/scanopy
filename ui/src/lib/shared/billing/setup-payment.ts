@@ -6,9 +6,8 @@ import type { Organization } from '#lib/features/organizations/types.ts';
 /** The "Add/Update payment method" nudges that funnel through `startSetupPayment`. */
 export type SetupPaymentSource =
 	| 'trial_card'
-	| 'trial_banner'
 	| 'trial_modal'
-	| 'no_payment_banner'
+	| 'issues'
 	| 'sidebar_trial_pill'
 	| 'billing_tab'
 	| 'license_tab'

@@ -25,8 +25,9 @@ import { invalidateListPages, useListPageQuery, type ListPageParams } from '#lib
 function invalidateAssignmentTargets(queryClient: QueryClient): void {
 	queryClient.invalidateQueries({ queryKey: queryKeys.sites.all });
 	queryClient.invalidateQueries({ queryKey: queryKeys.hosts.all });
-	// Home's integration nudges re-check coverage against current assignments.
-	queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+	// Issues and Setup steps re-check coverage against current assignments.
+	queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
+	queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
 	// The credentials page reads its own page query, which the writes to the full list miss.
 	invalidateListPages(queryClient, queryKeys.credentials.all);
 }

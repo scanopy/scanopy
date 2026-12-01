@@ -4,16 +4,16 @@ import { useSitesQuery } from '#lib/features/sites/queries.ts';
 import { useCredentialsQuery } from '#lib/features/credentials/queries.ts';
 import { useDiscoveriesByIds } from '#lib/features/discovery/queries.ts';
 import { hostIdsOf } from '#lib/features/discovery/utils/warnings.ts';
-import type { SetupLookups } from './setup-row-view';
-import type { SetupListEntry } from './setup-list';
+import type { IssueLookups } from './issue-row-view';
+import type { IssueEntry } from './issue-list';
 
 /**
- * The loaded entities Setup list rows name and open. Hosts load for the rows given: an uncovered
+ * The loaded entities Issues list rows name and open. Hosts load for the rows given: an uncovered
  * integration's hosts, the daemon hosts a credential got no answer on, and the hosts a scan
  * warning concerns, one chip each. Scans load for the failed scans the rows name. Call during
  * component init.
  */
-export function setupLookups(entries: () => SetupListEntry[]): SetupLookups {
+export function issueLookups(entries: () => IssueEntry[]): IssueLookups {
 	const daemonsQuery = useDaemonsQuery();
 	const credentialsQuery = useCredentialsQuery();
 	const sitesQuery = useSitesQuery();

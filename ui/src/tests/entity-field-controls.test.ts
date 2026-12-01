@@ -339,10 +339,11 @@ const DECISIONS: Record<string, TabDecisions> = {
 			email_verified: server('email_verified')
 		}
 	},
-	'home/components/IssuesTable.svelte': {
-		listPath: '/api/v1/dashboard/issues',
+	'issues/components/IssuesTable.svelte': {
+		listPath: '/api/v1/issues',
 		columns: {
 			type: server('types'),
+			priority: server('priorities'),
 			category: server('categories'),
 			site_ids: { ...SHARED_ARRAY, filter: { param: 'site_ids' } },
 			issue_type: CSV_ONLY,

@@ -30,7 +30,7 @@ describe('billing modals opened from inside another modal', () => {
 	it('stacks the payment dialog over an open form too', () => {
 		openModal('discovery-editor');
 
-		startSetupPayment({ org: undefined, source: 'trial_banner', trialDaysLeft: null });
+		startSetupPayment({ org: undefined, source: 'trial_modal', trialDaysLeft: null });
 
 		expect(get(modalState).name).toBe('discovery-editor');
 		expect(get(billingOverModal)?.modal).toBe('payment-method');

@@ -15,8 +15,8 @@
 		settings_email_digestDescription,
 		settings_email_onboardingLabel,
 		settings_email_onboardingDescription,
-		settings_email_daemonAlertsLabel,
-		settings_email_daemonAlertsDescription,
+		settings_email_issueAlertsLabel,
+		settings_email_issueAlertsDescription,
 		settings_email_trialLabel,
 		settings_email_trialDescription,
 		common_releaseNotes,
@@ -38,7 +38,7 @@
 	const DEFAULTS = {
 		discovery_digest: true,
 		product_onboarding: true,
-		daemon_alerts: true,
+		issue_alerts: true,
 		trial_and_usage: true,
 		product_updates: true
 	};
@@ -68,7 +68,7 @@
 			const email_settings: EmailSettings = {
 				discovery_digest: value.discovery_digest,
 				product_onboarding: value.product_onboarding,
-				daemon_alerts: value.daemon_alerts,
+				issue_alerts: value.issue_alerts,
 				trial_and_usage: value.trial_and_usage,
 				product_updates: value.product_updates
 			};
@@ -92,7 +92,7 @@
 		form.reset({
 			discovery_digest: settings?.discovery_digest ?? DEFAULTS.discovery_digest,
 			product_onboarding: settings?.product_onboarding ?? DEFAULTS.product_onboarding,
-			daemon_alerts: settings?.daemon_alerts ?? DEFAULTS.daemon_alerts,
+			issue_alerts: settings?.issue_alerts ?? DEFAULTS.issue_alerts,
 			trial_and_usage: settings?.trial_and_usage ?? DEFAULTS.trial_and_usage,
 			product_updates: settings?.product_updates ?? DEFAULTS.product_updates,
 			required_emails: true
@@ -150,13 +150,13 @@
 						</form.Field>
 					{/if}
 
-					{#if categoryApplies('daemon_alerts')}
-						<form.Field name="daemon_alerts" listeners={{ onChange: scheduleSave }}>
+					{#if categoryApplies('issue_alerts')}
+						<form.Field name="issue_alerts" listeners={{ onChange: scheduleSave }}>
 							{#snippet children(field)}
 								<Checkbox
-									id="email-daemon-alerts"
-									label={settings_email_daemonAlertsLabel()}
-									helpText={settings_email_daemonAlertsDescription()}
+									id="email-issue-alerts"
+									label={settings_email_issueAlertsLabel()}
+									helpText={settings_email_issueAlertsDescription()}
 									{field}
 								/>
 							{/snippet}

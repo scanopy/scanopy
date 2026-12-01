@@ -9,7 +9,7 @@
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { common_dismiss, gettingStarted_emailNotification } from '#lib/paraglide/messages.js';
 	import type { SetupItemType, SetupListEntry } from '../setup-list';
-	import { setupRowView, type SetupLookups } from '../setup-row-view';
+	import { setupRowView } from '../setup-row-view';
 	import SetupItemSummary from './SetupItemSummary.svelte';
 
 	type DiscoveryUpdatePayload = components['schemas']['DiscoveryUpdatePayload'];
@@ -17,23 +17,18 @@
 	let {
 		entry,
 		setup,
-		lookups,
 		session = null,
 		hasEmail = false,
-		onAnswer,
-		onTroubleshoot
+		onAnswer
 	}: {
 		entry: SetupListEntry;
 		/** The org's done Setup item types. */
 		setup: SetupItemType[];
-		lookups: SetupLookups;
 		/** The running first scan, for a RunFirstScan row. */
 		session?: DiscoveryUpdatePayload | null;
 		hasEmail?: boolean;
-		/** Opens the question a question item asks. */
+		/** Opens the question a question step asks. */
 		onAnswer: (itemType: 'AnswerReferralSource' | 'AnswerProfile') => void;
-		/** Opens the connection help for one daemon. */
-		onTroubleshoot: (daemonId: string) => void;
 	} = $props();
 
 	let item = $derived(entry.item);
@@ -48,10 +43,7 @@
 	let Icon = $derived(setupItems.getIconComponent(item.type));
 	let iconColors = $derived(setupItems.getColorHelper(item.type));
 
-	// Setup steps run no scan again; only a failed-scan Issue does, on the Issues tab.
-	let view = $derived(
-		setupRowView(item, { setup, lookups, onAnswer, onTroubleshoot, onRetryScans: () => {} })
-	);
+	let view = $derived(setupRowView(item, { setup, onAnswer }));
 
 	function runFix() {
 		trackEvent('setup_item_action_clicked', { item_type: item.type });

@@ -1,0 +1,495 @@
+import type { EntityDiscriminants } from '#lib/api/entities.ts';
+import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
+import type { Daemon } from '#lib/features/daemons/types/base.ts';
+import {
+	buildWarningReport,
+	credentialIdsOf,
+	hostIdsOf,
+	integrationWithoutCredentialSentence,
+	integrationWithoutCredentialTitle,
+	remedyOf
+} from '#lib/features/discovery/utils/warnings.ts';
+import { actionFor } from '#lib/features/discovery/utils/warningActions.ts';
+import type { CredentialLookup } from '#lib/features/discovery/utils/snmpCheck.ts';
+import {
+	openCredentialCreate,
+	openCredentialReassign
+} from '#lib/features/credentials/utils/prefill.ts';
+import { navigateToEntity, openModal } from '#lib/shared/stores/modal-registry.ts';
+import { openTab } from '#lib/shared/stores/url-state.ts';
+import {
+	credentialIntegrations,
+	daemonHealths,
+	discoveryTerminalReasons,
+	issueActions,
+	issueTypes
+} from '#lib/shared/stores/metadata.ts';
+import { LICENSE_PORTAL_URL } from '#lib/shared/utils/site-links.ts';
+import { formatLongDate } from '#lib/shared/utils/formatting.ts';
+import { VERSION } from '#lib/version.ts';
+import {
+	common_openScanThatFoundIt,
+	common_releaseNotes,
+	common_troubleshoot,
+	issues_emailError,
+	issues_licenseInstanceCounts,
+	issues_licenseLockout,
+	issues_nextRunFull,
+	issues_publicUrlPointsAt,
+	issues_readGuide,
+	issues_unansweredOnDaemonHost,
+	issues_unansweredOnDaemonHostWithHosts,
+	issues_unconfirmedHostsDescription,
+	issues_unconfirmedSubnetsDescription,
+	issues_upgradeAvailableVersions
+} from '#lib/paraglide/messages.js';
+import { issueFixOf, type Issue, type IssueAction } from './issue-list';
+
+/** A button on a row: its label, and what it does. */
+export interface IssueRowButton {
+	label: string;
+	run: () => void;
+}
+
+/** The loaded entities a row names or opens. */
+export interface IssueLookups {
+	daemon: (id: string) => Daemon | undefined;
+	host: (
+		id: string
+	) => (Record<string, unknown> & Parameters<typeof hostDisplayName>[0]) | undefined;
+	site: (id: string) => Record<string, unknown> | undefined;
+	credential: CredentialLookup;
+	scan: (id: string) => object | undefined;
+}
+
+/**
+ * One chip beside a row's title: an entity the Issue is about, which the title doesn't name. A
+ * chip names exactly one entity, so an Issue about several has one chip each. Its own tooltip
+ * and click open that entity.
+ */
+export interface IssueSubject {
+	type: EntityDiscriminants;
+	id: string;
+	label: string;
+	data: object | undefined;
+}
+
+/** What an Issues list row says and does. */
+export interface IssueRowView {
+	title: string;
+	/** What is wrong. */
+	sentence: string;
+	/** What clears it: the fix action's sentence. */
+	fixSentence: string;
+	subjects: IssueSubject[];
+	/** Server settings to change, which the row lists for copying. */
+	envVars: string[];
+	fix: IssueRowButton;
+	/** A second link beside the fix: the docs section for a fix the button can't make. */
+	guide?: IssueRowButton;
+}
+
+/** What a row reads and calls besides its Issue. */
+export interface IssueRowContext {
+	lookups: IssueLookups;
+	/** Opens the connection help for one daemon. */
+	onTroubleshoot: (daemonId: string) => void;
+	/** Starts a run of each of these scans. */
+	onRetryScans: (scanIds: string[]) => void;
+	/** Opens the payment method dialog. */
+	onAddPaymentMethod: () => void;
+}
+
+function go(tab: string, modal?: string, opts?: Parameters<typeof openModal>[1]) {
+	window.location.hash = tab;
+	if (modal) openModal(modal, opts);
+}
+
+function openExternal(url: string) {
+	window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/** A chip for each of `ids` that resolves. The row truncates them for display. */
+function allOf(
+	type: EntityDiscriminants,
+	ids: string[],
+	resolve: (id: string) => { label: string; data: object | undefined } | undefined
+): IssueSubject[] {
+	return ids.flatMap((id) => {
+		const resolved = resolve(id);
+		return resolved ? [{ type, id, ...resolved }] : [];
+	});
+}
+
+/**
+ * Opens a list filtered to the Inferred source on one site, which is exactly that site's
+ * unconfirmed rows.
+ */
+function reviewInferred(tab: string, siteId: string | undefined) {
+	return () =>
+		openTab(
+			tab,
+			new URLSearchParams(
+				siteId ? { sources: 'Inferred', site_ids: siteId } : { sources: 'Inferred' }
+			)
+		);
+}
+
+/** Opens the scans list filtered to one daemon's scans. */
+function daemonScans(daemonId: string | undefined) {
+	return () =>
+		openTab(
+			'discovery-scans',
+			new URLSearchParams(daemonId ? { daemon_ids: daemonId } : undefined)
+		);
+}
+
+/** The text a daemon sent, which often ends without a full stop, as a sentence. */
+function asSentence(text: string): string {
+	return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/** What the row says about the Issue: its title, what is wrong, and the entities it names. */
+interface IssueContent {
+	title: string;
+	sentence: string;
+	subjects: IssueSubject[];
+}
+
+function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
+	const hostSubjects = (ids: string[]) =>
+		allOf('Host', ids, (id) => {
+			const host = lookups.host(id);
+			return host ? { label: hostDisplayName(host), data: host } : undefined;
+		});
+	const credentialSubjects = (ids: string[]) =>
+		allOf('Credential', ids, (id) => {
+			const credential = lookups.credential(id);
+			return credential ? { label: credential.name, data: credential } : undefined;
+		});
+	const daemonSubject = (id: string, name: string): IssueSubject => ({
+		type: 'Daemon',
+		id,
+		label: name,
+		data: lookups.daemon(id)
+	});
+
+	const title = issueTypes.getName(item.type);
+	const sentence = issueTypes.getDescription(item.type);
+	const plain = (extra?: string): IssueContent => ({
+		title,
+		sentence: extra ? `${sentence} ${extra}` : sentence,
+		subjects: []
+	});
+	switch (item.type) {
+		case 'DaemonHealth':
+			return {
+				title,
+				sentence: daemonHealths.getDescription(item.health),
+				subjects: [daemonSubject(item.daemon_id, item.name)]
+			};
+		case 'UncoveredIntegration':
+			return {
+				title: integrationWithoutCredentialTitle(item.integration),
+				sentence: integrationWithoutCredentialSentence(item.integration, item.host_ids.length),
+				subjects: hostSubjects(item.host_ids)
+			};
+		case 'TargetlessCredential':
+			// The title stays generic; the chip names the credential, once.
+			return {
+				title,
+				sentence,
+				subjects: [
+					{
+						type: 'Credential',
+						id: item.credential_id,
+						label: item.name,
+						data: lookups.credential(item.credential_id)
+					}
+				]
+			};
+		case 'CredentialUnansweredOnDaemonHost': {
+			const { credential_id: id, name, integration, daemon_host_ids, host_ids } = item;
+			const daemonHosts = hostSubjects(daemon_host_ids);
+			const params = {
+				name,
+				integration: credentialIntegrations.getName(integration),
+				daemonHost: daemonHosts.map((h) => h.label).join(', '),
+				count: host_ids.length
+			};
+			return {
+				title,
+				sentence: host_ids.length
+					? issues_unansweredOnDaemonHostWithHosts(params)
+					: issues_unansweredOnDaemonHost(params),
+				subjects: [
+					{ type: 'Credential', id, label: name, data: lookups.credential(id) },
+					...daemonHosts
+				]
+			};
+		}
+		case 'SiteWithoutDaemon':
+			return {
+				title,
+				sentence,
+				subjects: [
+					{ type: 'Site', id: item.site_id, label: item.name, data: lookups.site(item.site_id) }
+				]
+			};
+		case 'RunWarnings': {
+			const report = warningReportOf(item, lookups);
+			// The credentials and hosts the warning is about. A scan-level warning names
+			// neither, and then the chip is the daemon whose scan it was.
+			const named = report
+				? [...credentialSubjects(credentialIdsOf(report)), ...hostSubjects(hostIdsOf(report))]
+				: [];
+			return {
+				title: report?.title ?? title,
+				sentence: report?.details[0]?.sentence ?? report?.devices[0]?.sentence ?? sentence,
+				subjects: named.length > 0 ? named : [daemonSubject(item.daemon_id, item.daemon_name)]
+			};
+		}
+		case 'FailedScans': {
+			// Newest run first.
+			const newest = item.scans[0];
+			return {
+				title,
+				// What ended the run, the newest run's error, that it drew no links, and whether a full
+				// scan runs full again.
+				sentence: [
+					discoveryTerminalReasons.getDescription(item.reason),
+					...(newest?.error ? [asSentence(newest.error)] : []),
+					sentence,
+					...(item.scans.some((s) => s.next_run_full) ? [issues_nextRunFull()] : [])
+				].join(' '),
+				subjects: [
+					...item.scans.map((s) => ({
+						type: 'Discovery' as const,
+						id: s.scan_id,
+						label: s.name,
+						data: lookups.scan(s.scan_id)
+					})),
+					daemonSubject(item.daemon_id, item.daemon_name)
+				]
+			};
+		}
+		case 'UnconfirmedHosts':
+			return {
+				title,
+				sentence: issues_unconfirmedHostsDescription({ count: item.count }),
+				subjects: []
+			};
+		case 'UnconfirmedSubnets':
+			return {
+				title,
+				sentence: issues_unconfirmedSubnetsDescription({ count: item.count }),
+				subjects: []
+			};
+		case 'MissingPaymentMethod':
+		case 'TrialEndingWithoutPayment':
+		case 'BillingPastDue':
+		case 'DefaultDatabasePassword':
+		case 'InsecureSessionCookies':
+		case 'ClientIpSourceNotSet':
+			return plain();
+		case 'LicenseExpiring':
+		case 'LicenseGrace':
+			return plain(issues_licenseLockout({ lockout: formatLongDate(item.lockout_at, 'UTC') }));
+		case 'LicenseInstanceLimit':
+			return plain(issues_licenseInstanceCounts({ active: item.active, limit: item.limit }));
+		case 'UpgradeAvailable':
+			return {
+				title,
+				sentence: issues_upgradeAvailableVersions({ latest: item.version, current: VERSION }),
+				subjects: []
+			};
+		case 'EmailDeliveryFailing':
+			return plain(item.error ? issues_emailError({ error: asSentence(item.error) }) : undefined);
+		case 'PublicUrlNotSet':
+			return plain(issues_publicUrlPointsAt({ url: item.public_url }));
+		default: {
+			const _exhaustive: never = item;
+			return _exhaustive;
+		}
+	}
+}
+
+/** The first entry of a RunWarnings Issue's warning report, which its row shows. */
+function warningReportOf(item: Extract<Issue, { type: 'RunWarnings' }>, lookups: IssueLookups) {
+	return buildWarningReport(
+		item.warnings,
+		(type, id) => (type === 'Credential' ? lookups.credential(id)?.name : undefined),
+		{ name: item.daemon_name, os: lookups.daemon(item.daemon_id)?.os },
+		lookups.credential
+	)[0]?.entries[0];
+}
+
+/** The daemon an Issue is about, if it names one. */
+function daemonIdOf(item: Issue): string | undefined {
+	return 'daemon_id' in item ? item.daemon_id : undefined;
+}
+
+/** The site an Issue is about, if it names exactly one. */
+function siteIdOf(item: Issue): string | undefined {
+	return 'site_id' in item ? item.site_id : undefined;
+}
+
+/** The credential an Issue is about, if it names one. */
+function credentialIdOf(item: Issue): string | undefined {
+	return 'credential_id' in item ? item.credential_id : undefined;
+}
+
+/** The newest failed run's scan and run, for an Issue about failed scans. */
+function newestFailedScan(item: Issue) {
+	return item.type === 'FailedScans' ? item.scans[0] : undefined;
+}
+
+/**
+ * What the fix button does for `action` on the row for `item`. The action is the type's,
+ * the daemon status's or the terminal reason's ([`issueFixOf`]); the item carries the ids it
+ * opens. Exhaustive over `IssueAction`, so a new backend action fails the type check until it is
+ * handled here.
+ */
+export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowContext): () => void {
+	const daemonId = daemonIdOf(item);
+	switch (action.type) {
+		case 'OpenDaemon':
+			return daemonId
+				? () => navigateToEntity('Daemon', daemonId, ctx.lookups.daemon(daemonId))
+				: () => go('daemons');
+		case 'TroubleshootConnection':
+			return daemonId ? () => ctx.onTroubleshoot(daemonId) : () => go('daemons');
+		case 'UpgradeDaemon':
+		case 'UpgradeDaemonBeforeSunset':
+			return () => go('daemons', daemonId ? 'upgrade-daemon' : undefined, { id: daemonId });
+		case 'WakeDaemon':
+			return daemonScans(daemonId);
+		case 'InstallDaemonOnSite': {
+			const siteId = siteIdOf(item);
+			return () =>
+				go('daemons', 'create-daemon', siteId ? { prefill: { sites: siteId } } : undefined);
+		}
+		case 'CreateCredential':
+			return item.type === 'UncoveredIntegration'
+				? () =>
+						openCredentialCreate(item.integration, {
+							hostIds: item.host_ids,
+							siteIds: item.site_ids
+						})
+				: () => go('credentials', 'credential-editor');
+		case 'AssignCredentialTargets': {
+			const id = credentialIdOf(item);
+			return () => go('credentials', 'credential-editor', id ? { id, tab: 'assignments' } : {});
+		}
+		case 'ReassignCredential':
+			return item.type === 'CredentialUnansweredOnDaemonHost'
+				? () =>
+						openCredentialReassign(
+							item.credential_id,
+							item.integration,
+							{ hostIds: item.host_ids, siteIds: item.site_ids },
+							item.daemon_host_ids
+						)
+				: () => go('credentials');
+		case 'FixWarning':
+		case 'OpenRun': {
+			const runId =
+				newestFailedScan(item)?.run_id ??
+				(item.type === 'RunWarnings' ? item.discovery_id : undefined);
+			return () =>
+				go('discovery-history', runId ? 'discovery-history-detail' : undefined, { id: runId });
+		}
+		case 'RetryScan':
+			return item.type === 'FailedScans'
+				? () => ctx.onRetryScans(item.scans.map((s) => s.scan_id))
+				: () => go('discovery-scans');
+		case 'RescheduleScan':
+			return () =>
+				go('discovery-scans', 'discovery-editor', {
+					id: newestFailedScan(item)?.scan_id,
+					tab: 'schedule'
+				});
+		case 'RaiseMaxDuration':
+			return () =>
+				go('discovery-scans', 'discovery-editor', {
+					id: newestFailedScan(item)?.scan_id,
+					tab: 'performance'
+				});
+		case 'ReviewUnconfirmedHosts':
+			return reviewInferred('hosts', siteIdOf(item));
+		case 'ReviewUnconfirmedSubnets':
+			return reviewInferred('subnets', siteIdOf(item));
+		case 'AddPaymentMethod':
+			return ctx.onAddPaymentMethod;
+		case 'OpenBilling':
+			return () => openModal('settings', { tab: 'billing' });
+		case 'RenewLicense':
+		case 'ManageLicenseServers':
+			return () => openExternal(LICENSE_PORTAL_URL);
+		// The upgrade guide is the fix; the row has no button that upgrades the server.
+		case 'UpgradeServer':
+		// The row lists the variables; the button opens the section that explains them.
+		case 'SetServerEnv': {
+			const docs = issueFixOf(item).docs_url;
+			return docs ? () => openExternal(docs) : () => {};
+		}
+		default: {
+			const _exhaustive: never = action;
+			return _exhaustive;
+		}
+	}
+}
+
+/** What the row for `item` says and does. */
+export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
+	const { title, sentence, subjects } = contentOf(item, ctx.lookups);
+	const { action, docs_url: docsUrl } = issueFixOf(item);
+	let fix: IssueRowButton = {
+		label: issueActions.getName(action.type),
+		run: issueActionRun(action, item, ctx)
+	};
+
+	// A run warning's fix is its code's, from the per-code table the run report uses. Without a
+	// fix in Scanopy, the run's report is the destination: for a device-side problem it holds the
+	// commands to check the device with.
+	if (action.type === 'FixWarning' && item.type === 'RunWarnings') {
+		const report = warningReportOf(item, ctx.lookups);
+		const warningAction = report
+			? actionFor(report, {
+					daemonId: item.daemon_id,
+					siteId: item.site_id,
+					scanId: item.scan_id ?? null,
+					credentialOf: ctx.lookups.credential
+				})
+			: null;
+		fix = warningAction
+			? { label: warningAction.label, run: warningAction.run }
+			: {
+					label:
+						remedyOf(item.code) === 'CheckTheDevice'
+							? common_troubleshoot()
+							: common_openScanThatFoundIt(),
+					run: fix.run
+				};
+	}
+
+	// The button opens the docs itself for these, so a second link would repeat it. An upgrade
+	// links its release's notes instead.
+	const fixOpensDocs = action.type === 'UpgradeServer' || action.type === 'SetServerEnv';
+	const guide: IssueRowButton | undefined =
+		item.type === 'UpgradeAvailable'
+			? { label: common_releaseNotes(), run: () => openExternal(item.release_notes_url) }
+			: docsUrl && !fixOpensDocs
+				? { label: issues_readGuide(), run: () => openExternal(docsUrl) }
+				: undefined;
+
+	return {
+		title,
+		sentence,
+		fixSentence: issueActions.getDescription(action.type),
+		subjects,
+		envVars: action.type === 'SetServerEnv' ? action.vars : [],
+		fix,
+		guide
+	};
+}

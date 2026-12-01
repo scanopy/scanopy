@@ -16,6 +16,7 @@
 	import type { Credential } from '../types/base';
 	import type { CredentialOrderField } from '../types/base';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import type { TableDefaults } from '#lib/shared/components/data/types.ts';
 	import {
 		disabledWhen,
@@ -312,6 +313,9 @@
 		assignmentItems,
 		usersOfLogin
 	});
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
 <!-- The page's own actions, last in the table toolbar beside the filter and columns. -->
@@ -360,6 +364,7 @@
 			serverQuery={{ stale: false }}
 			onCsvExport={handleCsvExport}
 			getActions={credentialActions}
+			getRowBadges={issueBadges}
 			entityLabel={common_credentials()}
 		></DataControls>
 	{/if}

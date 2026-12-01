@@ -6,32 +6,32 @@
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
 	import type { RowAction, TableDefaults } from '#lib/shared/components/data/types.ts';
 	import type { components } from '#lib/api/schema';
-	import { setupItemTiers } from '#lib/shared/stores/metadata.ts';
+	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
+	import { getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
+	import { downloadCsvFrom } from '#lib/shared/utils/csvExport.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
 	import { useInitiateDiscoveryMutation } from '#lib/features/discovery/queries.ts';
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
+	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { useIssuesListQuery } from '../queries';
-	import { entryId, type SetupItemType, type SetupListEntry } from '../setup-list';
-	import { setupRowView } from '../setup-row-view';
-	import { setupLookups } from '../setup-lookups.svelte';
-	import { downloadCsvFrom } from '#lib/shared/utils/csvExport.ts';
-	import SetupItemSummary from './SetupItemSummary.svelte';
+	import { issueFixOf, issueKeyId, type IssueEntry } from '../issue-list';
+	import { issueRowView } from '../issue-row-view';
+	import { issueLookups } from '../issue-lookups.svelte';
+	import IssueSummary from './IssueSummary.svelte';
 	import { issueColumns } from './IssuesTable.columns';
 
 	type IssueOrderField = components['schemas']['IssueOrderField'];
 
 	let {
 		issueSites,
-		isActive,
-		setup
+		isActive
 	}: {
 		/** The sites the org's Issues are on. */
 		issueSites: string[];
-		/** Whether Home is on screen, which holds the Issues page until it is. */
+		/** Whether the Issues tab is on screen, which holds the Issues page until it is. */
 		isActive: boolean;
-		/** The org's done Setup item types. */
-		setup: SetupItemType[];
 	} = $props();
 
 	const page = listPageState(() => isActive);
@@ -41,7 +41,8 @@
 
 	const sitesQuery = useSitesQuery();
 	let sites = $derived(sitesQuery.data ?? []);
-	const lookups = setupLookups(() => issues);
+	const lookups = issueLookups(() => issues);
+	const organizationQuery = useOrganizationQuery();
 
 	const startScan = useInitiateDiscoveryMutation();
 	const daemonsQuery = useDaemonsQuery();
@@ -51,14 +52,16 @@
 		(daemonsQuery.data ?? []).find((d) => d.id === troubleshootDaemonId)
 	);
 
-	/** What a row says and does. Issues ask no questions, so `onAnswer` is never called. */
-	function viewOf(entry: SetupListEntry) {
-		return setupRowView(entry.item, {
-			setup,
+	/** What a row says and does. */
+	function viewOf(entry: IssueEntry) {
+		return issueRowView(entry.item, {
 			lookups,
-			onAnswer: () => {},
 			onTroubleshoot: (daemonId) => (troubleshootDaemonId = daemonId),
-			onRetryScans: (scanIds) => scanIds.forEach((id) => startScan.mutate(id))
+			onRetryScans: (scanIds) => scanIds.forEach((id) => startScan.mutate(id)),
+			onAddPaymentMethod: () => {
+				const org = organizationQuery.data;
+				startSetupPayment({ org, source: 'issues', trialDaysLeft: getTrialDaysLeft(org) });
+			}
 		});
 	}
 
@@ -66,8 +69,13 @@
 	 * An Issue's fix, named on the row as its primary button, and the docs section for a fix the
 	 * button can't make beside it when there is one. Only the buttons run them.
 	 */
-	function issueActions(entry: SetupListEntry): RowAction[] {
+	function issueActions(entry: IssueEntry): RowAction[] {
 		const { fix, guide } = viewOf(entry);
+		const tracked = (action: 'fix' | 'guide') => ({
+			issue_type: entry.item.type,
+			fix_action: issueFixOf(entry.item).action.type,
+			action
+		});
 		return [
 			{
 				label: fix.label,
@@ -75,7 +83,7 @@
 				showLabel: true,
 				primary: true,
 				onClick: () => {
-					trackEvent('setup_item_action_clicked', { item_type: entry.item.type, action: 'fix' });
+					trackEvent('issue_action_clicked', tracked('fix'));
 					fix.run();
 				}
 			},
@@ -86,10 +94,7 @@
 							icon: BookOpen,
 							showLabel: true,
 							onClick: () => {
-								trackEvent('setup_item_action_clicked', {
-									item_type: entry.item.type,
-									action: 'guide'
-								});
+								trackEvent('issue_action_clicked', tracked('guide'));
 								guide.run();
 							}
 						}
@@ -98,7 +103,11 @@
 		];
 	}
 
-	const tableDefaults: TableDefaults<IssueOrderField> = { group: 'category' };
+	// Most urgent first, and inside each priority, the categories in their order.
+	const tableDefaults: TableDefaults<IssueOrderField> = {
+		group: 'priority',
+		sort: { field: 'category', direction: 'asc' }
+	};
 
 	let fields = $derived(
 		issueColumns({ sites: () => sites, issueSites: () => issueSites, issueCell })
@@ -106,24 +115,24 @@
 
 	/** The Issues the table's filters and order select, every page. */
 	async function handleCsvExport() {
-		await downloadCsvFrom('dashboard/issues', page.listQuery);
+		await downloadCsvFrom('issues', page.listQuery);
 	}
 </script>
 
-{#snippet issueCell(entry: SetupListEntry)}
-	<SetupItemSummary view={viewOf(entry)} />
+{#snippet issueCell(entry: IssueEntry)}
+	<IssueSummary view={viewOf(entry)} />
 {/snippet}
 
 {#if issuesQuery.isPending && !issuesQuery.data}
 	<Loading />
 {:else}
 	<DataControls
-		title={setupItemTiers.getName('Issue')}
+		title={TAB_LABELS['issues']}
 		items={issues}
 		{fields}
-		storageKey="scanopy-home-issues-table-state"
+		storageKey="scanopy-issues-table-state"
 		defaults={tableDefaults}
-		getItemId={entryId}
+		getItemId={(entry) => issueKeyId(entry.key)}
 		serverPagination={pagination}
 		onPageChange={page.onPageChange}
 		onQueryChange={page.onQueryChange}

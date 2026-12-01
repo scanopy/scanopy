@@ -18,7 +18,9 @@
 	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
-	import { useDashboardQuery } from '#lib/features/home/queries.ts';
+	import { useSetupQuery } from '#lib/features/home/queries.ts';
+	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
+	import { brokenIssues } from '#lib/features/issues/issue-list.ts';
 	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
 	import ReleaseNotesModal from '#lib/features/release-notes/ReleaseNotesModal.svelte';
 	import TermsAcceptanceModal from '#lib/features/auth/components/TermsAcceptanceModal.svelte';
@@ -235,7 +237,6 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
-			subTabNotifications?: Record<string, string>;
 		}>
 	>([]);
 
@@ -246,16 +247,18 @@
 		if (activeTab) setActiveTab(activeTab);
 	});
 
-	// The tab a load with no hash opens on: Setup while steps remain, else Issues while there are
-	// any, else Topology. The sidebar shows the Setup and Issues entries on the same counts.
-	const dashboardQuery = useDashboardQuery({
+	// The tab a load with no hash opens on: Issues while a Broken Issue is open, else Setup while
+	// steps remain, else Topology. The sidebar shows the Setup and Issues entries on the same data.
+	const setupQuery = useSetupQuery({ enabled: () => isAuthenticated && mainAppAvailable });
+	const issueSummaryQuery = useIssueSummaryQuery({
 		enabled: () => isAuthenticated && mainAppAvailable
 	});
 	let landingTab = $derived.by(() => {
-		const dashboard = dashboardQuery.data;
-		if (!dashboard || !organization) return null;
-		if (setupStepsLeft(dashboard.setup_items, isPlanLapsed(organization)) > 0) return 'setup';
-		if (dashboard.issue_count > 0) return 'issues';
+		const setup = setupQuery.data;
+		const issues = issueSummaryQuery.data;
+		if (!setup || !issues || !organization) return null;
+		if (brokenIssues(issues).length > 0) return 'issues';
+		if (setupStepsLeft(setup, isPlanLapsed(organization)) > 0) return 'setup';
 		return entityUIConfig.Topology!.tabId;
 	});
 
@@ -503,7 +506,7 @@
 		     follow a dismissal. -->
 		<div class="shrink-0" bind:clientHeight={bannerHeight}>
 			{#if !isBillingBlocking && !isSelfHostedPlanLocked}
-				<AppBanners />
+				<AppBanners issuesAvailable={mainAppAvailable} />
 			{/if}
 			<ServerUnreachableBanner />
 		</div>
@@ -571,11 +574,7 @@
 										? 'relative h-0 overflow-hidden contain-[paint]'
 										: ''}
 								>
-									<ContentSubTabs
-										tabs={tab.subTabDefs}
-										bind:activeTab
-										notifications={tab.subTabNotifications}
-									/>
+									<ContentSubTabs tabs={tab.subTabDefs} bind:activeTab />
 								</div>
 							{:else}
 								<div

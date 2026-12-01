@@ -235,7 +235,7 @@
 				onClose(plan);
 				// Plan activated directly (Free or trial) is still webhook-driven, so a
 				// single refetch races the webhook and reads stale state (e.g. plan_status
-				// still null, so NoPaymentMethodBanner never appears until a reload). Poll
+				// still null, so the Billing tab offers no card until a reload). Poll
 				// like the Stripe-redirect branch until the org reflects the activation.
 				// Closing first is safe: onClose sets planJustActivated, suppressing reopen.
 				// 500 ms steps: the Settings modal opens on the picked plan's intent flag
