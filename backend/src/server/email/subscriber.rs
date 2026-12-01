@@ -1,5 +1,5 @@
-//! Email subscriber for entity (Host/Site/User Created/Deleted) and setup (the first daemon
-//! connecting) events, and failed discovery runs.
+//! Email subscriber for billing, auth, entity (Host/Site/User Created/Deleted), setup (the first
+//! daemon connecting) and discovery digest events.
 //!
 //! Triggers transactional emails: plan-limit notifications on entity
 //! create/delete, and post-onboarding guides (discovery walkthrough,
@@ -10,7 +10,6 @@ use async_trait::async_trait;
 use secrecy::ExposeSecret;
 use std::collections::HashMap;
 
-use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryPhaseDiscriminants};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::BillingReason,
@@ -795,7 +794,7 @@ impl Subscriber<DiscoveryDigestOperation> for EmailService {
         let mut failures = Vec::new();
         for event in events {
             let DiscoveryDigestOperation::Computed { payload } = event.operation;
-            if !payload.should_send() {
+            if !payload.has_changes() {
                 continue;
             }
             // A scan on a cloud org that has moved to a self-hosted plan comes
@@ -831,35 +830,3 @@ inventory::submit!(SubscriberRegistration::new::<
     EmailService,
     DiscoveryDigestOperation,
 >());
-
-#[async_trait]
-impl Subscriber<DiscoveryPhase> for EmailService {
-    fn filter(&self) -> EventFilter<DiscoveryPhase> {
-        EventFilter::ops(vec![DiscoveryPhaseDiscriminants::Failed])
-    }
-
-    /// A failed run that brings its daemon to several failures in a row emails the daemon's
-    /// recipients. Every `Failed` event is a finished run, published once its historical row is
-    /// written. Not retried: a re-run would mail recipients that already got it.
-    async fn handle(&self, events: Vec<Event<DiscoveryPhase>>) -> Result<(), Error> {
-        let mut failures = Vec::new();
-        for event in events {
-            if let Err(e) = self
-                .daemon_service
-                .send_failure_streak_notification(
-                    event.scope.session_id,
-                    event.scope.daemon_id,
-                    self,
-                )
-                .await
-            {
-                failures.push(anyhow::anyhow!(
-                    "failure streak email for session {}: {e:#}",
-                    event.scope.session_id
-                ));
-            }
-        }
-        NonRetryable::from_failures(failures).map_or(Ok(()), |e| Err(e.into()))
-    }
-}
-inventory::submit!(SubscriberRegistration::new::<EmailService, DiscoveryPhase>());

@@ -1,33 +1,30 @@
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
-use semver::Version;
 use uuid::Uuid;
 
 use super::messages::{
-    AirgapExpiring, AirgapRenewal, CancellationInitiated, CheckoutCompleted, DaemonScansFailing,
-    DaemonStandby, DaemonSunset, DaemonUnreachable, DiscoveryDigest, DiscoveryGuide, Email,
-    EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite, InvoiceCredited,
-    InvoiceFinalizationFailed, InvoiceIssued, InvoiceOverdue, LicensedServerUpgrade, OidcLinked,
-    OidcUnlinked, OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired,
-    PaymentFailed, PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged,
-    PlanLimitApproaching, PlanLimitReached, ReleaseNotes, SelfHostedLicenseEnded,
-    SelfHostedLicenseResumed, SelfHostedPaymentFailed, SelfHostedPlanChanged,
-    SelfHostedTrialEnding, SelfHostedWelcome, ServerInstallNudge, SubscriptionCancelled,
-    SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
-    TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
-    install_command::InstallTarget, links,
+    AirgapExpiring, AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest,
+    DiscoveryGuide, Email, EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite,
+    InvoiceCredited, InvoiceFinalizationFailed, InvoiceIssued, InvoiceOverdue, IssueAlert,
+    IssueDigest, IssueLine, LicensedServerUpgrade, OidcLinked, OidcUnlinked, OrganizationDeleted,
+    PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed, PaymentMethodAdded,
+    PaymentMethodRemoved, PaymentRecovered, PlanChanged, PlanLimitApproaching, PlanLimitReached,
+    ReleaseNotes, SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
+    SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, ServerInstallNudge,
+    SubscriptionCancelled, SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed,
+    TrialConverted, TrialEnding, TrialExpired, TrialExtended, TrialStarted, UsageSummary,
+    Verification, install_command::InstallTarget, links,
 };
 use super::transport::{EmailTransport, ses_message_tags};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingInvoice, BillingPlan, BillingRate},
     config::DeploymentType,
-    daemons::{r#impl::base::Daemon, service::DaemonService},
+    daemons::service::DaemonService,
     digest::payload::DiscoveryDigestPayload,
     hosts::service::HostService,
     license::types::LicenseKeyType,
@@ -122,6 +119,9 @@ pub struct EmailService {
     /// HTTP client for fetching invoice PDFs from Stripe's public links before
     /// attaching them to billing emails.
     http: reqwest::Client,
+    /// The error the most recent send failed with, cleared by the next send that succeeds. In
+    /// memory only, for the `EmailDeliveryFailing` Issue.
+    last_send_error: std::sync::RwLock<Option<String>>,
 }
 
 impl EmailService {
@@ -148,6 +148,7 @@ impl EmailService {
             public_url,
             deployment_type,
             http: reqwest::Client::new(),
+            last_send_error: std::sync::RwLock::new(None),
         }
     }
 
@@ -188,7 +189,8 @@ impl EmailService {
         // header on to the recipient.
         let ses_tags = (!self.deployment_type.is_self_hosted())
             .then(|| ses_message_tags(email, recipient.as_ref().map(|user| user.id)));
-        self.transport
+        let sent = self
+            .transport
             .send(
                 to,
                 email,
@@ -197,7 +199,9 @@ impl EmailService {
                 unsubscribe_url.as_deref(),
                 ses_tags.as_deref(),
             )
-            .await?;
+            .await;
+        self.record_send(sent.as_ref().err().map(|e| format!("{e:#}")));
+        sent?;
 
         // A recipient without an account (verification, invite) has no org
         // to attribute the send to.
@@ -205,6 +209,22 @@ impl EmailService {
             self.publish_email_sent(&user, email).await;
         }
         Ok(())
+    }
+
+    /// Keep the outcome of a send: its error, or `None` for one that went out.
+    fn record_send(&self, error: Option<String>) {
+        if let Ok(mut last) = self.last_send_error.write() {
+            *last = error;
+        }
+    }
+
+    /// The error the most recent send failed with. `None` before any send, and once a send
+    /// succeeds.
+    pub fn last_send_error(&self) -> Option<String> {
+        self.last_send_error
+            .read()
+            .ok()
+            .and_then(|last| last.clone())
     }
 
     /// `user`'s unsubscribe link for `category`. Best-effort: if the token
@@ -856,67 +876,30 @@ impl EmailService {
     }
 
     // ========================================================================
-    // Daemon emails
+    // Issue emails
     // ========================================================================
 
-    pub async fn send_daemon_standby_email(
+    /// The Issues that crossed their priority's email threshold in one sweep.
+    pub async fn send_issue_alert_email(
         &self,
         to: EmailAddress,
-        daemon_name: &str,
-        site_name: &str,
+        issues: &[IssueLine],
     ) -> Result<()> {
-        self.dispatch(
-            to,
-            &DaemonStandby {
-                daemon_name,
-                site_name,
-            },
-        )
-        .await
+        self.dispatch(to, &IssueAlert { issues }).await
     }
 
-    pub async fn send_daemon_unreachable_email(
+    /// The weekly summary of the org's open Issues.
+    pub async fn send_issue_digest_email(
         &self,
         to: EmailAddress,
-        daemon_name: &str,
-        site_name: &str,
+        issues: &[IssueLine],
     ) -> Result<()> {
-        self.dispatch(
-            to,
-            &DaemonUnreachable {
-                daemon_name,
-                site_name,
-            },
-        )
-        .await
+        self.dispatch(to, &IssueDigest { issues }).await
     }
 
-    pub async fn send_daemon_scans_failing_email(
-        &self,
-        to: EmailAddress,
-        email: &DaemonScansFailing<'_>,
-    ) -> Result<()> {
-        self.dispatch(to, email).await
-    }
-
-    /// Notify a recipient that one or more of their org's daemons will lose
-    /// support on `sunset_date`. `daemon_names` aggregates every affected daemon
-    /// so the recipient gets one email, not one per daemon.
-    pub async fn send_daemon_sunset_email(
-        &self,
-        to: EmailAddress,
-        daemon_names: &[&str],
-        sunset_date: &str,
-    ) -> Result<()> {
-        self.dispatch(
-            to,
-            &DaemonSunset {
-                daemon_names,
-                sunset_date,
-            },
-        )
-        .await
-    }
+    // ========================================================================
+    // Daemon emails
+    // ========================================================================
 
     pub async fn send_install_command_email(
         &self,
@@ -1274,186 +1257,6 @@ impl EmailService {
             )
             .await?;
 
-        Ok(())
-    }
-
-    // ========================================================================
-    // Daemon sunset sweep (boot-time)
-    // ========================================================================
-
-    /// Email each organization whose active daemons face an announced sunset
-    /// cutover. Each daemon is matched to the cutover it actually faces — the
-    /// soonest one whose ceiling covers it — and daemons are grouped per (org,
-    /// ceiling), so one aggregated email per group (naming every affected daemon)
-    /// goes to the org owner plus each distinct daemon maintainer. An org-level
-    /// ratchet on the highest ceiling already announced to that org means each org
-    /// is emailed at most once per ceiling, so this is safe to run on every server
-    /// boot — including after a new cutover is appended to the list.
-    ///
-    /// No-op while the sunset machinery is dormant (no cutover has a date yet).
-    pub async fn announce_daemon_sunsets(&self) -> Result<()> {
-        use crate::server::daemons::r#impl::version::applicable_sunset;
-
-        // Nothing announced at all — skip the sweep entirely rather than query
-        // every daemon to learn that. A version-less daemon counts as covered by every
-        // ceiling, so "not even that faces a cutover" means no cutover has a date.
-        if applicable_sunset(None).is_none() {
-            return Ok(());
-        }
-
-        // Active daemons across all orgs. A daemon that reports no version is
-        // treated as genuinely old (modern daemons always report one) and is
-        // included — as long as it has actually connected (has a last_seen); a
-        // provisioned-but-never-connected daemon has no version yet for the
-        // benign reason that it hasn't checked in, so it is skipped rather than
-        // emailed about.
-        let daemons = self
-            .daemon_service
-            .get_all(StorableFilter::<Daemon>::new_for_active_daemons())
-            .await?;
-
-        let mut by_org_ceiling: HashMap<(Uuid, Version), (DateTime<Utc>, Vec<Daemon>)> =
-            HashMap::new();
-        for daemon in daemons {
-            let version = daemon.base.version.as_ref();
-            if version.is_none() && daemon.base.last_seen.is_none() {
-                continue;
-            }
-            // Dormant cutovers yield None here, which is what makes the whole
-            // sweep a no-op before a launch date is baked in.
-            let Some((ceiling, effective_on)) = applicable_sunset(version) else {
-                continue;
-            };
-            let Some(site) = self.site_service.get_by_id(&daemon.base.site_id).await? else {
-                continue;
-            };
-            by_org_ceiling
-                .entry((site.base.organization_id, ceiling))
-                .or_insert_with(|| (effective_on, Vec::new()))
-                .1
-                .push(daemon);
-        }
-
-        // Ascending ceiling order. Once a group fails, that org's higher ceilings
-        // are skipped this sweep: emailing them would raise the ratchet past
-        // the failed ceiling and it would never be retried. The ratchet stays at
-        // the highest ceiling every recipient received, and the next boot
-        // retries from there.
-        let mut groups: Vec<_> = by_org_ceiling.into_iter().collect();
-        groups.sort_by(|((_, a_ceiling), _), ((_, b_ceiling), _)| a_ceiling.cmp(b_ceiling));
-
-        let mut failed_orgs: HashSet<Uuid> = HashSet::new();
-        for ((org_id, ceiling), (effective_on, affected)) in groups {
-            if failed_orgs.contains(&org_id) {
-                continue;
-            }
-            let sunset_display = effective_on.format("%B %-d, %Y").to_string();
-            if let Err(e) = self
-                .announce_org_sunset(org_id, &affected, &ceiling, &sunset_display)
-                .await
-            {
-                failed_orgs.insert(org_id);
-                tracing::warn!(org_id = %org_id, error = %e, "Failed to send daemon sunset notification");
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Send the aggregated sunset email to one org's owner + maintainers, then
-    /// advance the org's ratchet. Skips orgs already notified for this ceiling.
-    async fn announce_org_sunset(
-        &self,
-        org_id: Uuid,
-        affected: &[Daemon],
-        ceiling: &Version,
-        sunset_display: &str,
-    ) -> Result<()> {
-        let org = match self.organization_service.get_by_id(&org_id).await? {
-            Some(o) => o,
-            None => return Ok(()),
-        };
-        // Daemons left on the cloud org after a move to a self-hosted plan are
-        // idle: the org is locked out of the cloud app and its scans run on
-        // its own server. Skipped without advancing the ratchet, so an org
-        // that returns to a cloud plan is told on the next boot.
-        if self.self_hosted_plan_locked(Some(org.base.plan)) {
-            return Ok(());
-        }
-        // Ratchet: the stored value is the highest ceiling this org has been told
-        // about, and ceilings are totally ordered, so anything at or below it has
-        // already been communicated.
-        if org
-            .base
-            .notifications
-            .sunset_notified_last_unsupported
-            .as_ref()
-            .is_some_and(|notified| ceiling <= notified)
-        {
-            return Ok(());
-        }
-
-        let daemon_names: Vec<&str> = affected.iter().map(|d| d.base.name.as_str()).collect();
-
-        // Recipients: org owner + each distinct daemon maintainer (dedup by user
-        // id so a maintainer of several affected daemons is emailed once).
-        let owners = self.user_service.get_organization_owners(&org_id).await?;
-        let owner = owners.first();
-        let mut seen_users: HashSet<Uuid> = HashSet::new();
-        let mut recipients: Vec<EmailAddress> = Vec::new();
-        if let Some(owner) = owner {
-            seen_users.insert(owner.id);
-            recipients.push(owner.base.email.clone());
-        }
-        for daemon in affected {
-            if seen_users.insert(daemon.base.user_id)
-                && let Some(user) = self.user_service.get_by_id(&daemon.base.user_id).await?
-            {
-                recipients.push(user.base.email);
-            }
-        }
-
-        let mut failed = 0usize;
-        for to in &recipients {
-            if let Err(e) = self
-                .send_daemon_sunset_email(to.clone(), &daemon_names, sunset_display)
-                .await
-            {
-                failed += 1;
-                tracing::warn!(org_id = %org_id, error = %e, "Failed to dispatch daemon sunset email");
-            }
-        }
-
-        // Any failed recipient leaves the ratchet where it was, so the next
-        // boot sweep retries this ceiling. Recipients who already received it
-        // get it again then.
-        if failed > 0 {
-            anyhow::bail!(
-                "{failed} of {} daemon sunset emails failed to send; ceiling {ceiling} not recorded",
-                recipients.len()
-            );
-        }
-
-        // Every recipient was emailed: advance the ratchet so subsequent boots
-        // don't re-send for this ceiling (or any lower one). Monotonic: it only
-        // ever moves up.
-        self.organization_service
-            .modify(
-                org_id,
-                AuthenticatedEntity::System,
-                UpdateReason::OrganizationNotificationRecorded,
-                |org| {
-                    let notifications = &mut org.base.notifications;
-                    if notifications
-                        .sunset_notified_last_unsupported
-                        .as_ref()
-                        .is_none_or(|notified| ceiling > notified)
-                    {
-                        notifications.sunset_notified_last_unsupported = Some(ceiling.clone());
-                    }
-                },
-            )
-            .await?;
         Ok(())
     }
 

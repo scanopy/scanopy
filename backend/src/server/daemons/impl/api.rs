@@ -1,3 +1,4 @@
+use crate::server::issues::types::{IssueAction, IssueFix, IssuePriority, docs as fix_docs};
 use crate::{
     daemon::discovery::types::{
         base::{
@@ -753,6 +754,39 @@ impl DaemonHealth {
             Self::Unreachable | Self::NotCheckingIn | Self::AwaitingConnection
         )
     }
+
+    /// The priority of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy,
+    /// which raises none.
+    pub fn issue_priority(self) -> Option<IssuePriority> {
+        Some(match self {
+            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Broken,
+            Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
+            Self::Deprecated => IssuePriority::Deadline,
+            Self::Outdated | Self::Unknown => IssuePriority::Improvement,
+            Self::Healthy => return None,
+        })
+    }
+
+    /// What clears the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
+    pub fn issue_fix(self) -> Option<IssueFix> {
+        use IssueAction as A;
+        Some(match self {
+            Self::AwaitingConnection => {
+                IssueFix::with_docs(A::TroubleshootConnection, fix_docs::SECURITY_SOFTWARE)
+            }
+            Self::Unreachable | Self::NotCheckingIn => {
+                IssueFix::with_docs(A::TroubleshootConnection, fix_docs::DAEMON_STATUS)
+            }
+            Self::Standby => IssueFix::new(A::WakeDaemon),
+            Self::Deprecated => {
+                IssueFix::with_docs(A::UpgradeDaemonBeforeSunset, fix_docs::UPGRADE_DAEMON)
+            }
+            Self::Unsupported | Self::Outdated | Self::Unknown => {
+                IssueFix::with_docs(A::UpgradeDaemon, fix_docs::UPGRADE_DAEMON)
+            }
+            Self::Healthy => return None,
+        })
+    }
 }
 
 impl HasId for DaemonHealth {
@@ -827,6 +861,17 @@ impl TypeMetadataProvider for DaemonHealth {
                 "The daemon hasn't reported its version. Upgrade it to the current release."
             }
             Self::Healthy => "The daemon is connected and on the current version.",
+        }
+    }
+
+    /// `issue_priority` and `issue_fix`: the priority and fix of the Issue this status raises,
+    /// overriding the DaemonHealth type's own in `issue-types.json`. Absent for Healthy.
+    fn metadata(&self) -> serde_json::Value {
+        match (self.issue_priority(), self.issue_fix()) {
+            (Some(priority), Some(fix)) => {
+                serde_json::json!({ "issue_priority": priority, "issue_fix": fix })
+            }
+            _ => serde_json::json!({}),
         }
     }
 }

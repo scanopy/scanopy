@@ -195,10 +195,6 @@ impl OrganizationService {
         let Some(item_type) = operation.recorded_item_type() else {
             return Ok(false);
         };
-        debug_assert!(
-            item_type.recorded(),
-            "{item_type:?} is not stored in organizations.setup"
-        );
         let Some(mut locked) = self.lock_for_update(organization_id).await? else {
             return Ok(false);
         };

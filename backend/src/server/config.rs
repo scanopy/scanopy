@@ -8,6 +8,7 @@ use crate::server::license::service::{LicenseService, self_hosted_plan};
 use crate::server::license::types::LicenseKeyType;
 use crate::server::license::types::LicenseStatusDiscriminants;
 use crate::server::openapi::tags as api_tags;
+use crate::server::shared::extractors::RequestOrigin;
 use crate::server::shared::handlers::cache::AppCache;
 use crate::server::shared::types::api::ApiResponse;
 use crate::server::{
@@ -495,6 +496,11 @@ pub struct PublicConfigResponse {
     /// Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,
     /// and links built from it point at localhost.
     pub public_url_configured: bool,
+    /// Whether links built from `public_url` point somewhere other than where this request came
+    /// from: `public_url` is unset and the app is open at another address. Invite links and
+    /// Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+    /// the same rule.
+    pub public_url_mismatched: bool,
     /// Public analytics key, when analytics is enabled.
     pub posthog_key: Option<String>,
     /// Whether the client should show a cookie-consent prompt.
@@ -876,6 +882,48 @@ impl ServerConfig {
         self.database_url.to_string()
     }
 
+    /// Whether links the server builds from `public_url` point somewhere the browser didn't come
+    /// from: the operator never set the address, so it is the localhost default, and the app is
+    /// open at `request_origin`, another address ([`RequestOrigin`]). Invite links, email links,
+    /// the OIDC callback and Daemon Poll install commands then point at the wrong place. A server
+    /// only ever used at its default address isn't flagged, and an address either side that
+    /// doesn't parse counts as a mismatch. `None` (a request naming no host) isn't flagged.
+    ///
+    /// [`RequestOrigin`]: crate::server::shared::extractors::RequestOrigin
+    pub fn public_url_mismatched(&self, request_origin: Option<&str>) -> bool {
+        let Some(request_origin) = request_origin else {
+            return false;
+        };
+        if self.public_url_configured {
+            return false;
+        }
+        match (
+            url::Url::parse(&self.public_url),
+            url::Url::parse(request_origin),
+        ) {
+            (Ok(public), Ok(request)) => public.origin() != request.origin(),
+            _ => true,
+        }
+    }
+
+    /// Whether `database_url` logs in with the password `password`, the compose file's default.
+    pub fn uses_default_database_password(&self) -> bool {
+        url::Url::parse(&self.database_url).is_ok_and(|url| url.password() == Some("password"))
+    }
+
+    /// Whether SMTP is set up with the setup wizard's placeholder still in place of the password.
+    pub fn smtp_password_is_placeholder(&self) -> bool {
+        use crate::server::license::install_artifacts::SMTP_PASSWORD_PLACEHOLDER;
+        self.smtp_password.as_deref() == Some(SMTP_PASSWORD_PLACEHOLDER)
+    }
+
+    /// Whether the server is served over HTTPS and sends its session cookies without the
+    /// `Secure` flag, so a browser also sends them over plain HTTP.
+    pub fn session_cookies_insecure(&self) -> bool {
+        !self.use_secure_session_cookies
+            && url::Url::parse(&self.public_url).is_ok_and(|url| url.scheme() == "https")
+    }
+
     /// The license key that actually applies, wrapped as a [`LicenseKey`]. On
     /// cloud licensing is irrelevant, so a stray `SCANOPY_LICENSE_KEY` is
     /// ignored — it must never validate, lock, or reconfigure a cloud
@@ -972,6 +1020,7 @@ pub fn get_deployment_type(config: &ServerConfig) -> DeploymentType {
 pub async fn get_public_config(
     State(state): State<Arc<AppState>>,
     Extension(cache): Extension<Arc<AppCache>>,
+    RequestOrigin(origin): RequestOrigin,
 ) -> impl IntoResponse {
     let oidc_providers = state
         .services
@@ -1060,6 +1109,7 @@ pub async fn get_public_config(
             has_email_service: state.services.email_service.is_some(),
             public_url: state.config.public_url.clone(),
             public_url_configured: state.config.public_url_configured,
+            public_url_mismatched: state.config.public_url_mismatched(origin.as_deref()),
             posthog_key: state.config.posthog_key.clone(),
             needs_cookie_consent: state.config.posthog_key.is_some(),
             deployment_type,
@@ -1299,5 +1349,31 @@ mod deployment_tests {
                 "{name} did not set the flag"
             );
         }
+    }
+
+    /// Links point somewhere the browser didn't come from only when the operator left the address
+    /// unset and the app is open elsewhere.
+    #[test]
+    fn an_unset_public_url_is_mismatched_only_when_opened_elsewhere() {
+        let unset = ServerConfig::default();
+        assert!(unset.public_url_mismatched(Some("http://10.0.0.5:60072")));
+        assert!(unset.public_url_mismatched(Some("https://scanopy.example.com")));
+        // A server used only at its default address.
+        assert!(!unset.public_url_mismatched(Some("http://localhost:60072")));
+        // An address the operator set, wherever the browser is.
+        let set = ServerConfig {
+            public_url: "https://scanopy.example.com".to_string(),
+            public_url_configured: true,
+            ..ServerConfig::default()
+        };
+        assert!(!set.public_url_mismatched(Some("http://10.0.0.5:60072")));
+        // A request naming no host has nothing to compare.
+        assert!(!unset.public_url_mismatched(None));
+        // An address that doesn't parse can't be trusted.
+        let garbled = ServerConfig {
+            public_url: "not a url".to_string(),
+            ..ServerConfig::default()
+        };
+        assert!(garbled.public_url_mismatched(Some("http://localhost:60072")));
     }
 }

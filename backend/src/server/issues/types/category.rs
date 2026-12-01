@@ -24,6 +24,10 @@ pub enum IssueCategory {
     Devices,
     Scans,
     Review,
+    /// The org's billing and the server's license.
+    Account,
+    /// The self-hosted server's settings.
+    Server,
 }
 
 impl IssueCategory {
@@ -34,6 +38,7 @@ impl IssueCategory {
             Self::Credentials => EntityDiscriminants::Credential,
             Self::Devices | Self::Review => EntityDiscriminants::Host,
             Self::Scans => EntityDiscriminants::Discovery,
+            Self::Account | Self::Server => EntityDiscriminants::Organization,
         }
     }
 }
@@ -62,6 +67,8 @@ impl TypeMetadataProvider for IssueCategory {
             Self::Devices => "Devices",
             Self::Scans => "Scans",
             Self::Review => "Review",
+            Self::Account => "Account",
+            Self::Server => "Server",
         }
     }
 
@@ -72,6 +79,8 @@ impl TypeMetadataProvider for IssueCategory {
             Self::Devices => "Devices that answered a scan with less than they hold.",
             Self::Scans => "Scans that stopped early or couldn't reach part of the network.",
             Self::Review => "Hosts and subnets other devices reported, to confirm or dismiss.",
+            Self::Account => "Billing and license problems to fix before they lock the app.",
+            Self::Server => "Server settings the install guide recommends.",
         }
     }
 }
@@ -80,8 +89,10 @@ impl TypeMetadataProvider for IssueCategory {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, ToSchema, EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum IssueOrderField {
-    /// The Issue's [`IssueCategory`].
+    /// The Issue's [`IssuePriority`], most urgent first.
     #[default]
+    Priority,
+    /// The Issue's [`IssueCategory`].
     Category,
     /// The Issue's type.
     Type,
@@ -102,8 +113,10 @@ pub struct IssueFilterQuery {
     pub site_ids: Option<Vec<Uuid>>,
     /// Only Issues in one of these categories. Repeat for several.
     pub categories: Option<Vec<IssueCategory>>,
+    /// Only Issues of one of these priorities. Repeat for several.
+    pub priorities: Option<Vec<IssuePriority>>,
     /// Only Issues of one of these types. Repeat for several.
-    pub types: Option<Vec<SetupItemDiscriminants>>,
+    pub types: Option<Vec<IssueDiscriminants>>,
     /// What the list is grouped by.
     pub group_by: Option<IssueOrderField>,
     /// What the list sorts by, inside its groups.

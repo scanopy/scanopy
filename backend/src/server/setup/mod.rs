@@ -1,7 +1,8 @@
-//! The org's setup state: the items Home lists, the record of the Setup items the org has done
-//! (`organizations.setup`), and the `SetupOperation` events.
+//! The org's Setup steps: the steps Home lists, the record of the steps the org has done
+//! (`organizations.setup`), and the `SetupOperation` events. Problems to fix are Issues
+//! (`server::issues`).
 
-pub mod export;
+pub mod handlers;
 pub mod items;
 pub mod service;
 pub mod sweep;

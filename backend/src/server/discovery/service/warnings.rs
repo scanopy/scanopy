@@ -4,7 +4,7 @@ use super::*;
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::credentials::r#impl::base::Credential;
 use crate::server::credentials::service::{FoundIntegration, SiteTriedAt};
-use crate::server::setup::items::{DaemonRunWarnings, FailedScanRun, is_setup_issue_warning};
+use crate::server::issues::items::{DaemonRunWarnings, FailedScanRun, is_issue_warning};
 use crate::server::sites::r#impl::Site;
 
 impl DiscoveryService {
@@ -142,7 +142,7 @@ impl DiscoveryService {
                 let warnings: Vec<DiscoveryWarning> = results
                     .warnings
                     .into_iter()
-                    .filter(|w| reading.includes(w) && is_setup_issue_warning(w))
+                    .filter(|w| reading.includes(w) && is_issue_warning(w))
                     .collect();
                 (!warnings.is_empty()).then_some(DaemonRunWarnings {
                     daemon_id: *daemon_id,

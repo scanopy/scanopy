@@ -1,9 +1,7 @@
 //! Shared fixture generation logic used by both the `generate-fixtures` binary
 //! and integration tests.
 
-use crate::daemon::discovery::types::base::{
-    DiscoveryPhase, DiscoveryTerminalReason, ScanFailureFix,
-};
+use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 use crate::daemon::discovery::types::warnings::{
     ClaimSource, DesktopVm, DiscoveryWarningCode, MalformedNeighbourConsequence, SnmpWalkCause,
     SnmpWalkGroup, WarningRemedy,
@@ -216,12 +214,6 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, force_logos: bool) {
         "discovery-terminal-reasons.json",
     );
 
-    // The fix an Issues row for a scan that didn't finish offers, named by each reason's
-    // `issue_fix`.
-    let scan_failure_fixes: Vec<TypeMetadata> =
-        ScanFailureFix::iter().map(|f| f.to_metadata()).collect();
-    write_fixture(&scan_failure_fixes, output_dir, "scan-failure-fixes.json");
-
     // Scan warnings: the code carries the sentence template, and the three enums after it carry
     // the values that fill its slots. All four have to reach the UI, or the English the codes
     // replaced simply moves one level down and crosses the wire as a slot value instead.
@@ -344,20 +336,34 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, force_logos: bool) {
             .collect();
     write_fixture(&daemon_healths, output_dir, "daemon-healths.json");
 
-    // The Setup list: each item type (tier, icon, copy) and each tier (group heading).
+    // The Setup list: each step type (icon, copy).
     let setup_items: Vec<TypeMetadata> =
         crate::server::setup::types::SetupItemDiscriminants::iter()
             .map(|t| t.to_metadata())
             .collect();
     write_fixture(&setup_items, output_dir, "setup-items.json");
-    let setup_item_tiers: Vec<TypeMetadata> = crate::server::setup::types::SetupItemTier::iter()
+    // The Issues list: each Issue type (icon, copy, category, priority), each category and each
+    // priority (group headings, the Bell's color).
+    let issue_types: Vec<TypeMetadata> = crate::server::issues::types::IssueDiscriminants::iter()
         .map(|t| t.to_metadata())
         .collect();
-    write_fixture(&setup_item_tiers, output_dir, "setup-item-tiers.json");
-    let issue_categories: Vec<TypeMetadata> = crate::server::setup::types::IssueCategory::iter()
+    write_fixture(&issue_types, output_dir, "issue-types.json");
+    let issue_categories: Vec<TypeMetadata> = crate::server::issues::types::IssueCategory::iter()
         .map(|c| c.to_metadata())
         .collect();
     write_fixture(&issue_categories, output_dir, "issue-categories.json");
+    let issue_priorities: Vec<TypeMetadata> = crate::server::issues::types::IssuePriority::iter()
+        .map(|p| p.to_metadata())
+        .collect();
+    write_fixture(&issue_priorities, output_dir, "issue-priorities.json");
+    // What clears an Issue: each action's button label and fix sentence, named by the `fix` and
+    // `issue_fix` metadata above and in `daemon-healths.json` and
+    // `discovery-terminal-reasons.json`.
+    let issue_actions: Vec<TypeMetadata> =
+        crate::server::issues::types::IssueActionDiscriminants::iter()
+            .map(|a| a.to_metadata())
+            .collect();
+    write_fixture(&issue_actions, output_dir, "issue-actions.json");
 
     // A port's ifOperStatus, keyed by `IfOperStatus`: the inspector's status tag colour.
     let if_oper_statuses: Vec<TypeMetadata> =

@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::types::{OpenSetupItem, SetupItem, SetupItemDiscriminants, SetupListEntry};
+use super::types::{Issue, IssueDiscriminants, IssueEntry, OpenIssue};
 use crate::{
     daemon::discovery::types::warnings::DiscoveryWarningCode,
     server::{
@@ -31,6 +31,7 @@ use crate::{
 pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
     EntityField::new("issue", "Issue", FieldGroup::Identity),
     EntityField::new("issue_type", "Issue type", FieldGroup::Identity),
+    EntityField::new("priority", "Priority", FieldGroup::Status),
     EntityField::new("category", "Category", FieldGroup::Identity),
     EntityField::new("health", "Health", FieldGroup::Status),
     EntityField::new("integration", "Integration", FieldGroup::Identity),
@@ -83,7 +84,8 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
 #[derive(Serialize, Debug, PartialEq)]
 pub struct IssueCsvRow {
     issue: &'static str,
-    issue_type: SetupItemDiscriminants,
+    issue_type: IssueDiscriminants,
+    priority: &'static str,
     category: &'static str,
     health: Option<DaemonHealth>,
     integration: Option<CredentialIntegration>,
@@ -97,18 +99,18 @@ pub struct IssueCsvRow {
 }
 
 impl IssueCsvRow {
-    pub fn new(entry: &SetupListEntry, open: &[OpenSetupItem]) -> Self {
+    pub fn new(entry: &IssueEntry, open: &[OpenIssue]) -> Self {
         let item = &entry.item;
         let issue = match item {
-            SetupItem::RunWarnings { code, .. } => code.name(),
-            _ => SetupItemDiscriminants::from(item).name(),
+            Issue::RunWarnings { code, .. } => code.name(),
+            _ => IssueDiscriminants::from(item).name(),
         };
         let mut daemon_ids = Vec::new();
         let mut credential_ids = BTreeSet::new();
         let mut host_ids = BTreeSet::new();
         let (mut health, mut integration, mut warning_code) = (None, None, None);
         match item {
-            SetupItem::DaemonHealth {
+            Issue::DaemonHealth {
                 daemon_id,
                 health: status,
                 ..
@@ -116,7 +118,7 @@ impl IssueCsvRow {
                 daemon_ids.push(*daemon_id);
                 health = Some(*status);
             }
-            SetupItem::UncoveredIntegration {
+            Issue::UncoveredIntegration {
                 host_ids: ids,
                 integration: of,
                 ..
@@ -124,7 +126,7 @@ impl IssueCsvRow {
                 host_ids.extend(ids.iter().copied());
                 integration = Some(*of);
             }
-            SetupItem::TargetlessCredential {
+            Issue::TargetlessCredential {
                 credential_id,
                 integration: of,
                 ..
@@ -132,7 +134,7 @@ impl IssueCsvRow {
                 credential_ids.insert(*credential_id);
                 integration = Some(*of);
             }
-            SetupItem::CredentialUnansweredOnDaemonHost {
+            Issue::CredentialUnansweredOnDaemonHost {
                 credential_id,
                 integration: of,
                 daemon_host_ids,
@@ -142,7 +144,7 @@ impl IssueCsvRow {
                 host_ids.extend(daemon_host_ids.iter().copied());
                 integration = Some(*of);
             }
-            SetupItem::RunWarnings {
+            Issue::RunWarnings {
                 daemon_id,
                 code,
                 warnings,
@@ -158,12 +160,30 @@ impl IssueCsvRow {
                     host_ids.extend(slots.remote_host_id.and_then(|id| *id));
                 }
             }
-            _ => {}
+            Issue::FailedScans { .. }
+            | Issue::SiteWithoutDaemon { .. }
+            | Issue::UnconfirmedHosts { .. }
+            | Issue::UnconfirmedSubnets { .. } => {}
+            // About the org or its server: the Issue column names it, and no entity column has
+            // anything to add.
+            Issue::MissingPaymentMethod { .. }
+            | Issue::TrialEndingWithoutPayment { .. }
+            | Issue::BillingPastDue { .. }
+            | Issue::LicenseExpiring { .. }
+            | Issue::LicenseGrace { .. }
+            | Issue::LicenseInstanceLimit { .. }
+            | Issue::UpgradeAvailable { .. }
+            | Issue::EmailDeliveryFailing { .. }
+            | Issue::PublicUrlNotSet { .. }
+            | Issue::DefaultDatabasePassword { .. }
+            | Issue::InsecureSessionCookies { .. }
+            | Issue::ClientIpSourceNotSet { .. } => {}
         }
         Self {
             issue,
-            issue_type: SetupItemDiscriminants::from(item),
-            category: item.issue_category().map(|c| c.name()).unwrap_or_default(),
+            issue_type: IssueDiscriminants::from(item),
+            priority: item.priority().name(),
+            category: item.issue_category().name(),
             health,
             integration,
             warning_code,
@@ -182,8 +202,8 @@ impl IssueCsvRow {
 /// CSV bytes for `entries`, in their order. `open` is the org's sweep record of open items.
 pub async fn issues_csv<S: RelatedSource>(
     source: &S,
-    entries: &[SetupListEntry],
-    open: &[OpenSetupItem],
+    entries: &[IssueEntry],
+    open: &[OpenIssue],
 ) -> Result<Vec<u8>> {
     let roots = entries
         .iter()
@@ -195,7 +215,7 @@ pub async fn issues_csv<S: RelatedSource>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::setup::types::SetupItemState;
+    use crate::server::issues::types::IssuePriority;
     use async_trait::async_trait;
     use serde_json::{Value, json};
     use std::collections::HashMap;
@@ -241,25 +261,19 @@ mod tests {
             Uuid::new_v4(),
             Uuid::new_v4(),
         );
-        let unhealthy = SetupListEntry::new(
-            SetupItem::DaemonHealth {
-                daemon_id: daemon,
-                name: "Edge daemon".into(),
-                site_id: site,
-                health: DaemonHealth::Unreachable,
-            },
-            SetupItemState::Open,
-        );
-        let uncovered = SetupListEntry::new(
-            SetupItem::UncoveredIntegration {
-                integration: CredentialIntegration::Snmp,
-                host_ids: vec![seen_host, hidden_host],
-                site_ids: vec![site],
-            },
-            SetupItemState::Open,
-        );
+        let unhealthy = IssueEntry::new(Issue::DaemonHealth {
+            daemon_id: daemon,
+            name: "Edge daemon".into(),
+            site_id: site,
+            health: DaemonHealth::Unreachable,
+        });
+        let uncovered = IssueEntry::new(Issue::UncoveredIntegration {
+            integration: CredentialIntegration::Snmp,
+            host_ids: vec![seen_host, hidden_host],
+            site_ids: vec![site],
+        });
         let opened = crate::server::shared::clock::now();
-        let open = [OpenSetupItem {
+        let open = [OpenIssue {
             key: unhealthy.key.clone(),
             open_since: opened,
         }];
@@ -296,9 +310,12 @@ mod tests {
         assert!(!rows[0]["opened_at"].is_empty());
         assert_eq!(
             rows[0]["issue_type"],
-            wire(json!(SetupItemDiscriminants::DaemonHealth))
+            wire(json!(IssueDiscriminants::DaemonHealth))
         );
         assert_eq!(rows[0]["health"], wire(json!(DaemonHealth::Unreachable)));
+        // Each row carries its Issue's priority.
+        assert_eq!(rows[0]["priority"], IssuePriority::Broken.name());
+        assert_eq!(rows[1]["priority"], IssuePriority::Improvement.name());
         assert_eq!(rows[0]["integration"], "");
         assert_eq!(rows[1]["hosts"], "printer");
         assert_eq!(rows[1]["daemons"], "");

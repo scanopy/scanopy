@@ -1,102 +1,21 @@
-//! Each Setup item type's condition, in one exhaustive match over facts gathered once.
+//! Each Setup step's condition, in one exhaustive match over facts gathered once.
 //!
 //! [`SetupItemDiscriminants::items`] is pure: [`SetupContext`] is a plain struct
 //! [`super::service::SetupService::gather`] fills through each entity's service, so every arm is
 //! tested from a hand-built context.
 
-mod daemon_host;
-mod scans;
 #[cfg(test)]
 mod tests;
 
-pub use daemon_host::DaemonHostCredential;
-use daemon_host::{covered_by_daemon_host_item, unanswered_daemon_host_items};
-pub use scans::is_setup_issue_warning;
-use scans::{failed_scan_items, run_warning_items};
-
 use std::collections::{BTreeSet, HashSet};
 
-use semver::Version;
 use uuid::Uuid;
 
-use super::types::{
-    FailedScan, SetupItem, SetupItemDiscriminants, SetupItemState, SetupItemTier, SetupListEntry,
-};
+use super::types::{SetupItem, SetupItemDiscriminants, SetupItemState, SetupListEntry};
 use crate::server::organizations::r#impl::intent::SignupIntent;
-use crate::{
-    daemon::discovery::types::{
-        base::DiscoveryTerminalReason,
-        warnings::{DiscoveryWarning, DiscoveryWarningCode},
-    },
-    server::{
-        auth::access::Resource, billing::types::base::BillingPlan,
-        credentials::r#impl::types::CredentialIntegration, daemons::r#impl::api::DaemonHealth,
-    },
-};
+use crate::server::{auth::access::Resource, billing::types::base::BillingPlan};
 
-/// A daemon as the Setup list reads it.
-#[derive(Debug, Clone)]
-pub struct SetupDaemon {
-    pub id: Uuid,
-    pub name: String,
-    pub site_id: Uuid,
-    pub health: DaemonHealth,
-    pub version: Option<Version>,
-}
-
-#[derive(Debug, Clone)]
-pub struct SetupSite {
-    pub id: Uuid,
-    pub name: String,
-}
-
-/// A credential no scan will send to a daemon.
-#[derive(Debug, Clone)]
-pub struct TargetlessCredential {
-    pub id: Uuid,
-    pub name: String,
-    pub integration: CredentialIntegration,
-}
-
-/// An integration the latest scans found on hosts with no credential of it, still uncovered now.
-#[derive(Debug, Clone)]
-pub struct UncoveredIntegration {
-    pub integration: CredentialIntegration,
-    pub host_ids: Vec<Uuid>,
-    pub site_ids: Vec<Uuid>,
-}
-
-/// One of the runs the Setup list reads for a daemon, holding only the setup-issue warnings it reads:
-/// a latest completed run, or a failed run since one, which carries its credential warnings.
-#[derive(Debug, Clone)]
-pub struct DaemonRunWarnings {
-    pub daemon_id: Uuid,
-    pub discovery_id: Uuid,
-    /// The scan the run belongs to, whose settings answer some warnings.
-    pub scan_id: Option<Uuid>,
-    pub warnings: Vec<DiscoveryWarning>,
-}
-
-/// A scan whose latest run didn't finish.
-#[derive(Debug, Clone)]
-pub struct FailedScanRun {
-    pub daemon_id: Uuid,
-    pub scan_id: Uuid,
-    pub scan_name: String,
-    /// The latest run, which didn't finish.
-    pub run_id: Uuid,
-    pub reason: DiscoveryTerminalReason,
-    /// The error the run ended with, if it has one.
-    pub error: Option<String>,
-    /// The run before it didn't finish either.
-    pub previous_run_failed: bool,
-    /// An enabled schedule runs the scan again.
-    pub scheduled: bool,
-    /// The scan's next run is a full scan: this run was one, and didn't count.
-    pub next_run_full: bool,
-}
-
-/// Rows whose count completes a Setup item.
+/// Rows whose count completes a Setup step.
 #[derive(Debug, Clone, Default)]
 pub struct SetupCounts {
     pub dependencies: u64,
@@ -104,29 +23,20 @@ pub struct SetupCounts {
     pub shares: u64,
     pub members: u64,
     pub pending_invites: u64,
+    /// The org's sites.
+    pub sites: u64,
 }
 
-/// The facts every item type's condition reads.
+/// The facts every step's condition reads.
 #[derive(Debug, Clone)]
 pub struct SetupContext {
     /// The Setup types the org has done (`organizations.setup`).
     pub recorded: HashSet<SetupItemDiscriminants>,
-    pub daemons: Vec<SetupDaemon>,
-    pub sites: Vec<SetupSite>,
-    pub targetless_credentials: Vec<TargetlessCredential>,
-    pub uncovered_integrations: Vec<UncoveredIntegration>,
-    /// Credentials assigned to a daemon's own host, once per daemon host.
-    pub daemon_host_credentials: Vec<DaemonHostCredential>,
-    /// Each daemon's latest run of each discovery type, newest first.
-    pub run_warnings: Vec<DaemonRunWarnings>,
-    /// Each daemon's scans whose latest run didn't finish, newest first.
-    pub failed_scans: Vec<FailedScanRun>,
+    /// Some daemon was created and has never connected. Its AwaitingConnection Issue waits in the
+    /// InstallDaemon step's place.
+    pub has_daemon_awaiting_connection: bool,
     /// The first daemon to connect, which runs the first scan.
     pub first_scan_daemon_id: Option<Uuid>,
-    /// Unconfirmed hosts per site, on the sites the user reads hosts on. Sites with none are absent.
-    pub unconfirmed_hosts: Vec<(Uuid, u64)>,
-    /// Unconfirmed subnets per site, on the sites the user reads subnets on.
-    pub unconfirmed_subnets: Vec<(Uuid, u64)>,
     pub counts: SetupCounts,
     /// Some entity in the org holds a tag.
     pub has_tag_assignment: bool,
@@ -136,8 +46,8 @@ pub struct SetupContext {
     pub plan: BillingPlan,
     /// Whether this is Scanopy Cloud. The two questions are asked only there.
     pub cloud: bool,
-    /// What the signup wants Scanopy to do, which moves the Setup steps it names up the list.
-    /// Empty when never asked or skipped.
+    /// What the signup wants Scanopy to do, which moves the steps it names up the list. Empty
+    /// when never asked or skipped.
     pub intents: Vec<SignupIntent>,
     /// The resources the user may write. `None` in the sweep, which acts for the whole org and
     /// passes every write check.
@@ -155,13 +65,12 @@ impl SetupContext {
             .is_none_or(|writable| writable.contains(&resource))
     }
 
-    /// Where a type sorts in the list: Issues and the first steps (daemon, first scan, topology)
-    /// keep their place, then the Setup steps the org's intents name, then the rest. Ties keep
-    /// declaration order. Locks are unaffected, so a step moved up can still read Locked.
+    /// Where a type sorts in the list: the first steps (daemon, first scan, topology) keep their
+    /// place, then the steps the org's intents name, then the rest. Ties keep declaration order.
+    /// Locks are unaffected, so a step moved up can still read Locked.
     pub fn list_rank(&self, item_type: SetupItemDiscriminants) -> u8 {
         use SetupItemDiscriminants as T;
         match item_type {
-            _ if item_type.tier() == SetupItemTier::Issue => 0,
             T::InstallDaemon | T::RunFirstScan | T::OpenTopology => 1,
             _ if self
                 .intents
@@ -182,15 +91,13 @@ impl SetupContext {
 }
 
 impl SetupItemDiscriminants {
-    /// This type's entries for the org. Issues return one Open entry per affected entity. A
-    /// Setup type returns its one entry, or none when it doesn't apply to this org and user (a
-    /// plan feature, Scanopy Cloud, a write permission). A Setup entry is Done once recorded or
-    /// once [`Self::live_done`] holds, Locked while its prerequisite isn't recorded, and Open
+    /// This type's entry for the org, or none when it doesn't apply to this org and user (a plan
+    /// feature, Scanopy Cloud, a write permission). An entry is Done once recorded or once
+    /// [`Self::live_done`] holds, Locked while its prerequisite isn't recorded, and Open
     /// otherwise.
     pub fn items(self, ctx: &SetupContext) -> Vec<SetupListEntry> {
         use SetupItemDiscriminants as T;
         let features = ctx.plan.features();
-        let issue = |item: SetupItem| SetupListEntry::new(item, SetupItemState::Open);
         let step = |applies: bool, locked: bool, item: SetupItem| {
             if !applies {
                 return Vec::new();
@@ -205,80 +112,11 @@ impl SetupItemDiscriminants {
             vec![SetupListEntry::new(item, state)]
         };
         match self {
-            T::DaemonHealth => ctx
-                .daemons
-                .iter()
-                .filter(|d| d.health != DaemonHealth::Healthy)
-                .map(|d| {
-                    issue(SetupItem::DaemonHealth {
-                        daemon_id: d.id,
-                        name: d.name.clone(),
-                        site_id: d.site_id,
-                        health: d.health,
-                    })
-                })
-                .collect(),
-            T::UncoveredIntegration => ctx
-                .uncovered_integrations
-                .iter()
-                .map(|u| {
-                    issue(SetupItem::UncoveredIntegration {
-                        integration: u.integration,
-                        host_ids: u.host_ids.clone(),
-                        site_ids: u.site_ids.clone(),
-                    })
-                })
-                .collect(),
-            T::TargetlessCredential => ctx
-                .targetless_credentials
-                .iter()
-                .map(|c| {
-                    issue(SetupItem::TargetlessCredential {
-                        credential_id: c.id,
-                        name: c.name.clone(),
-                        integration: c.integration,
-                    })
-                })
-                .collect(),
-            T::CredentialUnansweredOnDaemonHost => unanswered_daemon_host_items(ctx)
-                .into_iter()
-                .map(issue)
-                .collect(),
-            // Before the first connection, InstallDaemon already asks for a daemon.
-            T::SiteWithoutDaemon if !ctx.has(T::InstallDaemon) => Vec::new(),
-            T::SiteWithoutDaemon => ctx
-                .sites
-                .iter()
-                .filter(|s| !ctx.daemons.iter().any(|d| d.site_id == s.id))
-                .map(|s| {
-                    issue(SetupItem::SiteWithoutDaemon {
-                        site_id: s.id,
-                        name: s.name.clone(),
-                    })
-                })
-                .collect(),
-            T::RunWarnings => run_warning_items(ctx).into_iter().map(issue).collect(),
-            T::FailedScans => failed_scan_items(ctx).into_iter().map(issue).collect(),
-            T::UnconfirmedHosts if ctx.can_write(Resource::Host) => ctx
-                .unconfirmed_hosts
-                .iter()
-                .filter(|(_, count)| *count > 0)
-                .map(|&(site_id, count)| issue(SetupItem::UnconfirmedHosts { site_id, count }))
-                .collect(),
-            T::UnconfirmedSubnets if ctx.can_write(Resource::Subnet) => ctx
-                .unconfirmed_subnets
-                .iter()
-                .filter(|(_, count)| *count > 0)
-                .map(|&(site_id, count)| issue(SetupItem::UnconfirmedSubnets { site_id, count }))
-                .collect(),
-            T::UnconfirmedHosts | T::UnconfirmedSubnets => Vec::new(),
             // A daemon created and never connected is an AwaitingConnection Issue, which waits
             // in this step's place.
             T::InstallDaemon => step(
                 true,
-                ctx.daemons
-                    .iter()
-                    .any(|d| d.health == DaemonHealth::AwaitingConnection),
+                ctx.has_daemon_awaiting_connection,
                 SetupItem::InstallDaemon,
             ),
             T::RunFirstScan => step(
@@ -360,21 +198,12 @@ impl SetupItemDiscriminants {
         }
     }
 
-    /// Whether the org's rows show this Setup type done, which records it. `false` for Issues
-    /// and for the types a request records directly (the first connection, the first scan, the
-    /// topology views, the answers).
+    /// Whether the org's rows show this step done, which records it. `false` for the types a
+    /// request records directly (the first connection, the first scan, the topology views, the
+    /// answers).
     pub fn live_done(self, ctx: &SetupContext) -> bool {
         match self {
-            Self::DaemonHealth
-            | Self::UncoveredIntegration
-            | Self::TargetlessCredential
-            | Self::CredentialUnansweredOnDaemonHost
-            | Self::SiteWithoutDaemon
-            | Self::RunWarnings
-            | Self::FailedScans
-            | Self::UnconfirmedHosts
-            | Self::UnconfirmedSubnets
-            | Self::InstallDaemon
+            Self::InstallDaemon
             | Self::RunFirstScan
             | Self::OpenTopology
             | Self::AnswerReferralSource
@@ -386,7 +215,7 @@ impl SetupItemDiscriminants {
             Self::DependencyTutorial | Self::Dependencies => ctx.counts.dependencies > 0,
             Self::InterfaceCredential => ctx.has_manual_interface_credential,
             Self::InviteTeam => ctx.counts.members > 1 || ctx.counts.pending_invites > 0,
-            Self::MultiSite => ctx.sites.len() > 1,
+            Self::MultiSite => ctx.counts.sites > 1,
             Self::ApiKeys => ctx.counts.user_api_keys > 0,
             Self::Share => ctx.counts.shares > 0,
         }
