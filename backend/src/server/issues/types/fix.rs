@@ -126,7 +126,7 @@ pub mod docs {
     pub const SMTP: &str =
         "https://scanopy.net/docs/reference/server-configuration/#smtp-configuration";
     pub const RECOMMENDED_SETTINGS: &str =
-        "https://scanopy.net/docs/self-hosted-server/installation/#4-review-recommended-settings";
+        "https://scanopy.net/docs/reference/server-configuration/#recommended-settings";
     pub const SECURE_COOKIES: &str =
         "https://scanopy.net/docs/reference/server-configuration/#secure-cookies";
     pub const REVERSE_PROXY: &str =
