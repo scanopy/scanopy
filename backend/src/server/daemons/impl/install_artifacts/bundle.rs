@@ -284,7 +284,9 @@ pub fn daemon_bundle_download(tag: &str) -> String {
             Some(arch) => {
                 let platform = arch.slug();
                 lines.push(format!("docker pull --platform linux/{platform} {image}"));
-                lines.push(format!("docker save -o {out} {image}"));
+                lines.push(format!(
+                    "docker save --platform linux/{platform} -o {out} {image}"
+                ));
             }
         }
     }
@@ -374,6 +376,15 @@ mod tests {
                 .position(|line| line.contains(&format!("-o daemon-bundle/{file} ")))
                 .unwrap_or_else(|| panic!("{file} is not downloaded"));
             assert!(docker_check < fetch && fetch < version_line, "{file}");
+            // Without --platform, a containerd image store saves every platform pulled so far,
+            // and the tar's manifest.json names the last one.
+            if let Some(arch) = file.image_arch() {
+                let save = download.lines().nth(fetch).unwrap();
+                assert!(
+                    save.contains(&format!("docker save --platform linux/{} ", arch.slug())),
+                    "{save}"
+                );
+            }
         }
         assert!(download.contains(&format!("{RELEASE_DOWNLOAD_URL}/$TAG/")));
         assert!(download.contains(&format!("{DAEMON_IMAGE_GHCR_REPO}:$TAG")));
