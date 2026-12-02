@@ -1,11 +1,11 @@
 //! The Issue emails: one per org per sweep listing every Issue the sweep reported stuck, and the
 //! weekly digest of the org's open Issues. Both go to the org's owner and the installer of each
-//! daemon an Issue names. The email lists the types that alert ([`IssueDiscriminants::alerts`]),
-//! and the digest the types it carries ([`IssueDiscriminants::in_digest`]), billing Issues among
-//! them. `EmailService::dispatch` drops an alert to a user who turned off `issue_alerts`, and a
-//! digest to one who turned off `issue_digest`. An org on a self-hosted license plan gets the
-//! digest on Scanopy Cloud too, for its billing Issues; it never gets an alert there, since none of
-//! its Cloud Issues alert.
+//! daemon an Issue names. The email lists the types that alert ([`IssueDiscriminants::alerts`]);
+//! the digest lists every Issue the sweep sees open, so a type that doesn't alert, such as a
+//! billing Issue whose live warning is a Stripe or trial email, still reaches the digest. The
+//! Issues a self-hosted server reads on a request only (license dates, upgrades, server settings)
+//! never reach the sweep, so neither email lists them. `EmailService::dispatch` drops an alert to
+//! a user who turned off `issue_alerts`, and a digest to one who turned off `issue_digest`.
 //!
 //! Each Issue reads as on its row: what is wrong and the entities it names, with a link to its
 //! fix on the Issues tab. What the fix takes is shown where it happens.
@@ -43,8 +43,7 @@ use crate::server::{
 /// How long after one weekly digest the next is due.
 const DIGEST_EVERY: chrono::Duration = chrono::Duration::days(7);
 
-/// The Issues the weekly digest lists at `now`: every open one whose type the digest carries, in
-/// list order, when the last digest went out `DIGEST_EVERY` or longer ago, or none has. Empty when
+/// The Issues the weekly digest lists at `now`: every open one, in list order, when the last digest went out `DIGEST_EVERY` or longer ago, or none has. Empty when
 /// none is due, and when none of those is open, which sends no digest that week.
 pub(crate) fn due_digest(
     entries: &[IssueEntry],
@@ -54,10 +53,7 @@ pub(crate) fn due_digest(
     if sent_at.is_some_and(|at| now - at < DIGEST_EVERY) {
         return Vec::new();
     }
-    entries
-        .iter()
-        .filter(|entry| entry.key.issue_type().in_digest())
-        .collect()
+    entries.iter().collect()
 }
 
 /// The Issues `operations` reported stuck, which the sweep's Issue email lists, in list order.
@@ -530,8 +526,8 @@ mod tests {
         assert!(stuck_issues(&entries, &[]).is_empty());
     }
 
-    /// Of the Account and Server Issues, only the server limit reaches the Issue email, reported
-    /// stuck. The digest lists it and the billing Issues, and leaves out the Server ones.
+    /// Of the Account Issues, only the server limit reaches the Issue email, reported stuck. The
+    /// digest lists it and the billing Issues.
     #[test]
     fn the_server_limit_alerts_and_billing_issues_reach_the_digest_only() {
         let entries = vec![
@@ -540,7 +536,6 @@ mod tests {
                 trial_end: crate::server::shared::clock::now(),
             }),
             IssueEntry::new(Issue::MissingPaymentMethod {}),
-            IssueEntry::new(Issue::DefaultDatabasePassword {}),
             IssueEntry::new(Issue::LicenseInstanceLimit {
                 active: 3,
                 limit: 2,
@@ -570,18 +565,6 @@ mod tests {
                 IssueDiscriminants::DaemonHealth,
             ]
         );
-    }
-
-    /// Every type the Issue email lists is also in the digest.
-    #[test]
-    fn every_alerting_type_is_in_the_digest() {
-        use strum::IntoEnumIterator;
-        for issue_type in IssueDiscriminants::iter() {
-            assert!(
-                !issue_type.alerts() || issue_type.in_digest(),
-                "{issue_type:?}"
-            );
-        }
     }
 
     /// The digest goes out with none sent yet and once 7 days have passed since the last one, when
