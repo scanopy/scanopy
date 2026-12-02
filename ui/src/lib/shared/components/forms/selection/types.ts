@@ -23,8 +23,9 @@ export interface EntityDisplayComponent<T, C> {
 
 	// Optional methods with defaults
 	getDescription?(item: T, context: C): string;
-	/** Problems with the item a person should act on, each drawn as a warning line under the row. */
-	getWarnings?(item: T, context: C): string[];
+	/** Sentences drawn under the description, one line each, such as what to do about a problem
+	 *  the item's tags flag. */
+	getNotes?(item: T, context: C): string[];
 	getIcon?(item: T, context: C): IconComponent | null;
 	getIconColor?(item: T, context: C): string | null;
 	/** The icon an `EntityTag` chip for this item draws when its caller passes none: bare, inline. */

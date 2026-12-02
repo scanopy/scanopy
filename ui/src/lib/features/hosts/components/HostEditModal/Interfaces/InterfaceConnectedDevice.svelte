@@ -16,7 +16,6 @@
 		Interface,
 		IPAddress
 	} from '#lib/features/hosts/types/base.ts';
-	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 	import { useHostPicker } from '#lib/features/hosts/host-picker.svelte.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import {
@@ -27,7 +26,8 @@
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import {
 		ConnectedDeviceDisplay,
-		type ConnectedDeviceItem
+		type ConnectedDeviceItem,
+		type ConnectedDeviceWarning
 	} from '#lib/shared/components/forms/selection/display/ConnectedDeviceDisplay.svelte';
 	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
 	import { disabledWhen, hiddenWhen } from '#lib/shared/components/data/types.ts';
@@ -38,8 +38,11 @@
 		hosts_interfaces_discoveredNeighborCannotRemove,
 		hosts_interfaces_selectDevice,
 		hosts_interfaces_warningAlsoDiscovered,
+		hosts_interfaces_warningAlsoDiscoveredTag,
 		hosts_interfaces_warningNotInForwardingTable,
-		hosts_interfaces_warningPortDown
+		hosts_interfaces_warningNotInForwardingTableTag,
+		hosts_interfaces_warningPortDown,
+		hosts_interfaces_warningPortDownTag
 	} from '#lib/paraglide/messages.js';
 
 	type ManualNeighbourWarningType = components['schemas']['ManualNeighbourWarningType'];
@@ -103,16 +106,26 @@
 		items.flatMap((d) => (d.interface_id ? [d.interface_id] : []))
 	);
 
-	function warningText(warning: ManualNeighbourWarningType, deviceName: string): string {
-		// The row sits in the port's own list, so the copy says "this port". A port's display name
-		// is often its description, such as the device it serves, which would misread here.
+	// The row sits in the port's own list and names its device, so the copy says "the port" and
+	// "this device". A port's display name is often its description, such as the device it serves,
+	// which would misread here.
+	function rowWarning(warning: ManualNeighbourWarningType): ConnectedDeviceWarning {
 		switch (warning) {
 			case 'PortDown':
-				return hosts_interfaces_warningPortDown({ device: deviceName });
+				return {
+					tag: hosts_interfaces_warningPortDownTag(),
+					remedy: hosts_interfaces_warningPortDown()
+				};
 			case 'NotInForwardingTable':
-				return hosts_interfaces_warningNotInForwardingTable({ device: deviceName });
+				return {
+					tag: hosts_interfaces_warningNotInForwardingTableTag(),
+					remedy: hosts_interfaces_warningNotInForwardingTable()
+				};
 			case 'AlsoDiscovered':
-				return hosts_interfaces_warningAlsoDiscovered({ device: deviceName });
+				return {
+					tag: hosts_interfaces_warningAlsoDiscoveredTag(),
+					remedy: hosts_interfaces_warningAlsoDiscovered()
+				};
 		}
 	}
 
@@ -124,16 +137,12 @@
 	let knownHosts: Host[] = $derived([...(hostsQuery.data ?? []), ...hostOptions]);
 	let warnings = $derived(
 		new Map(
-			items.map((device) => {
-				const host = knownHosts.find((h) => h.id === device.host_id);
-				const name = host ? hostDisplayName(host) : '';
-				return [
-					device.id,
-					(neighbours?.manual_neighbour_warnings ?? [])
-						.filter((w) => w.neighbour_id === device.id)
-						.map((w) => warningText(w.warning_type, name))
-				];
-			})
+			items.map((device) => [
+				device.id,
+				(neighbours?.manual_neighbour_warnings ?? [])
+					.filter((w) => w.neighbour_id === device.id)
+					.map((w) => rowWarning(w.warning_type))
+			])
 		)
 	);
 

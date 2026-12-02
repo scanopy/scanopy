@@ -13,6 +13,7 @@
 	import { attributeSourceTag, type AttributeSource } from '#lib/shared/utils/attribute-source.ts';
 	import { hosts_interfaces_anyInterface } from '#lib/paraglide/messages.js';
 	import type { EntityDisplayComponent } from '../types';
+	import type { TagProps } from '../../../data/types';
 	import ConnectedDeviceInlineEditor from './ConnectedDeviceInlineEditor.svelte';
 	import { HostDisplay } from './HostDisplay.svelte';
 
@@ -31,7 +32,13 @@
 		/** Addresses on the site, for each device's hostname-and-addresses line. */
 		ipAddresses: IPAddress[];
 		/** Each saved row's warnings, by row id, already worded. A staged row has none yet. */
-		warnings: Map<string, string[]>;
+		warnings: Map<string, ConnectedDeviceWarning[]>;
+	}
+
+	/** A warning on a row: a short tag beside how the link is known, and what to do about it. */
+	export interface ConnectedDeviceWarning {
+		tag: string;
+		remedy: string;
 	}
 
 	export const ConnectedDeviceDisplay: EntityDisplayComponent<
@@ -60,7 +67,6 @@
 				: '';
 			return [interfaceName, identity].filter(Boolean).join(' · ');
 		},
-		getWarnings: (device, context) => context?.warnings.get(device.id) ?? [],
 		getIcon: (device, context) => {
 			const host = context?.hosts.find((h) => h.id === device.host_id);
 			return host ? hostTile(host) : entities.getIconComponent('Host');
@@ -68,10 +74,16 @@
 		getIconColor: () => entities.getColorHelper('Host').icon,
 		// How the link is known, and for a discovered one, what reported it. A device a person set
 		// is said once, by its protocol tag.
-		getTags: (device) => [
+		// A warning adds its own tag after them.
+		getTags: (device, context) => [
 			...(device.protocol ? [discoveryProtocols.getTag(device.protocol)] : []),
-			...(device.source === 'Manual' ? [] : [attributeSourceTag(device.source)])
+			...(device.source === 'Manual' ? [] : [attributeSourceTag(device.source)]),
+			...(context?.warnings.get(device.id) ?? []).map((w): TagProps => ({
+				label: w.tag,
+				color: 'Yellow'
+			}))
 		],
+		getNotes: (device, context) => (context?.warnings.get(device.id) ?? []).map((w) => w.remedy),
 		supportsInlineEdit: true,
 		InlineEditorComponent: ConnectedDeviceInlineEditor
 	};
