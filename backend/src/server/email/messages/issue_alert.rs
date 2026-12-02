@@ -2,7 +2,7 @@ use uuid::Uuid;
 
 use super::{
     Body, Content, Email, EmailCategory,
-    components::{TagItem, render_card, render_tag, render_tag_bag},
+    components::{TagItem, render_card, render_status_tag, render_tag_bag},
     compose::html_escape,
     links,
 };
@@ -66,24 +66,13 @@ impl IssueChip {
     }
 }
 
-/// The chip for `priority`, in its color.
-pub(super) fn priority_chip(priority: IssuePriority) -> String {
-    render_tag(&TagItem {
-        label: priority.name().to_string(),
-        color: priority.color(),
-        status: Default::default(),
-        href: None,
-        logo_url: None,
-    })
-}
-
-/// `line` as a card: its name with its priority's chip, the entities it names, what is wrong, and
-/// the button that leads to the fix on the Issues tab.
+/// `line` as a card: its name with its priority's status tag beside it, the entities it names,
+/// what is wrong, and the button that leads to the fix on the Issues tab.
 pub(super) fn issue_card(line: &IssueLine) -> String {
     let header = format!(
-        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a; margin: 0 0 6px 0;">{}</div>{}"#,
+        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;"><span style="vertical-align: middle; margin-right: 8px;">{}</span>{}</div>"#,
         html_escape(line.name),
-        priority_chip(line.priority),
+        render_status_tag(line.priority.name(), line.priority.color()),
     );
     let chips: Vec<TagItem> = line.chips.iter().map(IssueChip::tag).collect();
     let about = if chips.is_empty() {
