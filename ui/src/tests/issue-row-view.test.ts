@@ -66,7 +66,7 @@ beforeEach(() => {
 
 describe('Issue actions', () => {
 	// The switch over `IssueAction` fails the type check on an action it misses; this catches a
-	// fixture that carries one the build's types don't, and a label or fix sentence left empty.
+	// fixture that carries one the build's types don't, and a label left empty.
 	it.each(issueActionsJson.map((action) => action.id))(
 		'%s has a button that does something',
 		(id) => {
@@ -78,7 +78,6 @@ describe('Issue actions', () => {
 			);
 			const fixture = issueActionsJson.find((a) => a.id === id);
 			expect(fixture?.name).toBeTruthy();
-			expect(fixture?.description).toBeTruthy();
 		}
 	);
 });
@@ -114,6 +113,14 @@ describe('Daemon rows', () => {
 });
 
 describe('Failed scan rows', () => {
+	it("runs a failed scan again, with the failed run's error beside the button", () => {
+		const view = issueRowView(failed('DaemonReportedFailure', false), ctx);
+		view.fix.run();
+		expect(ctx.onRetryScans).toHaveBeenCalledWith([SCAN]);
+		view.guide?.run();
+		expect(openModal).toHaveBeenCalledWith('discovery-history-detail', { id: RUN });
+	});
+
 	it("sends a timed-out scan to its editor's Performance tab, with the layout guide beside it", () => {
 		const view = issueRowView(failed('WatchdogTimeout', false), ctx);
 		view.fix.run();
@@ -165,12 +172,12 @@ describe('Account and Server rows', () => {
 		).toBeUndefined();
 	});
 
-	it('lists the variables a server setting needs, and its button opens their docs', () => {
+	it('opens the docs for a server setting from its button, with no settings listed in the row', () => {
 		const view = issueRowView(
 			{ type: 'PublicUrlNotSet', public_url: 'http://localhost:60072', email: false, oidc: false },
 			ctx
 		);
-		expect(view.envVars).toEqual(['SCANOPY_PUBLIC_URL']);
+		expect(view).not.toHaveProperty('envVars');
 		expect(view.sentence).toContain('http://localhost:60072');
 		view.fix.run();
 		expect(open).toHaveBeenCalled();

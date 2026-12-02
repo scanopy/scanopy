@@ -719,8 +719,7 @@ export const issueCategories = createTypeMetadataHelpers<'issue_categories', obj
 export const issuePriorities = createTypeMetadataHelpers<'issue_priorities', object>(
 	'issue_priorities'
 );
-/** What clears an Issue: each action's button label (name) and fix sentence (description), keyed
- *  by `IssueAction`'s `type`. */
+/** What clears an Issue: each action's button label (name), keyed by `IssueAction`'s `type`. */
 export const issueActions = createTypeMetadataHelpers<'issue_actions', object>('issue_actions');
 export const deviceTypes = createTypeMetadataHelpers<'device_types', object>('device_types');
 export const discoveryTypes = createTypeMetadataHelpers<'discovery_types', DiscoveryTypeMetadata>(

@@ -829,7 +829,9 @@ mod tests {
             ]
         );
         assert_eq!(summary.site_ids, [site]);
-        assert_eq!(summary.open[0].entity_ids, [site]);
+        // Unconfirmed hosts carry their own badge; a daemon is fixed on its own row.
+        assert!(summary.open[0].fix_entity_ids.is_empty());
+        assert_eq!(summary.open[1].fix_entity_ids.len(), 1);
         assert!(
             super::super::types::IssueSummary::of(&[])
                 .top_priority
@@ -876,6 +878,51 @@ mod tests {
         assert_eq!(summary.top_priority, Some(IssuePriority::Broken));
         // Org-wide, so they add no site and mark no entity.
         assert_eq!(summary.site_ids, [site]);
-        assert!(summary.open[..3].iter().all(|o| o.entity_ids.is_empty()));
+        assert!(
+            summary.open[..3]
+                .iter()
+                .all(|o| o.fix_entity_ids.is_empty())
+        );
+    }
+
+    /// A chip goes on the entity whose page holds the fix: a failed scan marks its scans and not
+    /// its daemon, a site without a daemon marks the site, and unconfirmed hosts, which carry their
+    /// own badge, and a scan warning about no credential mark nothing.
+    #[test]
+    fn chips_mark_only_the_entities_a_fix_happens_on() {
+        let site = Uuid::new_v4();
+        let (daemon_id, scan_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let failed = Issue::FailedScans {
+            daemon_id,
+            daemon_name: "edge-01".to_string(),
+            site_id: site,
+            reason: crate::daemon::discovery::types::base::DiscoveryTerminalReason::DaemonReportedFailure,
+            scans: vec![super::super::types::FailedScan {
+                scan_id,
+                name: "Office LAN".to_string(),
+                run_id: Uuid::new_v4(),
+                error: None,
+                next_run_full: false,
+            }],
+        };
+        assert_eq!(failed.fix_entity_ids(), [scan_id]);
+        let warnings = Issue::RunWarnings {
+            daemon_id,
+            daemon_name: "edge-01".to_string(),
+            site_id: site,
+            discovery_id: Uuid::new_v4(),
+            scan_id: Some(scan_id),
+            code: crate::daemon::discovery::types::warnings::DiscoveryWarningCode::ScanTimeLimit,
+            warnings: Vec::new(),
+        };
+        assert!(warnings.fix_entity_ids().is_empty());
+        assert_eq!(site_without_daemon(site).fix_entity_ids(), [site]);
+        assert!(unconfirmed_hosts(site).fix_entity_ids().is_empty());
+        let uncovered = Issue::UncoveredIntegration {
+            integration: CredentialIntegration::Snmp,
+            host_ids: vec![Uuid::new_v4()],
+            site_ids: vec![site],
+        };
+        assert!(uncovered.fix_entity_ids().is_empty());
     }
 }

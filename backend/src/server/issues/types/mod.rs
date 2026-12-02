@@ -386,9 +386,11 @@ impl Issue {
         }
     }
 
-    /// The daemons, scans, credentials, hosts and sites this Issue names, each once, which the UI
-    /// marks with the Issue's chip. A site is named only by an Issue about the site itself.
-    pub fn entity_ids(&self) -> Vec<Uuid> {
+    /// The entities whose page holds this Issue's fix, each once, which the UI marks with the
+    /// Issue's chip. An Issue whose fix happens elsewhere marks none: a host found without a
+    /// credential is fixed by a new credential, and an unconfirmed host already carries its
+    /// Unconfirmed badge.
+    pub fn fix_entity_ids(&self) -> Vec<Uuid> {
         let mut ids: Vec<Uuid> = Vec::new();
         let mut add = |id: Uuid| {
             if !ids.contains(&id) {
@@ -397,27 +399,12 @@ impl Issue {
         };
         match self {
             Self::DaemonHealth { daemon_id, .. } => add(*daemon_id),
-            Self::UncoveredIntegration { host_ids, .. } => host_ids.iter().copied().for_each(add),
-            Self::TargetlessCredential { credential_id, .. } => add(*credential_id),
-            Self::CredentialUnansweredOnDaemonHost {
-                credential_id,
-                daemon_host_ids,
-                ..
-            } => {
-                add(*credential_id);
-                daemon_host_ids.iter().copied().for_each(add);
-            }
-            Self::SiteWithoutDaemon { site_id, .. }
-            | Self::UnconfirmedHosts { site_id, .. }
-            | Self::UnconfirmedSubnets { site_id, .. } => add(*site_id),
-            Self::RunWarnings {
-                daemon_id,
-                scan_id,
-                warnings,
-                ..
-            } => {
-                add(*daemon_id);
-                scan_id.iter().copied().for_each(&mut add);
+            Self::TargetlessCredential { credential_id, .. }
+            | Self::CredentialUnansweredOnDaemonHost { credential_id, .. } => add(*credential_id),
+            Self::SiteWithoutDaemon { site_id, .. } => add(*site_id),
+            // The credentials its warnings name. A warning about the network or a device is fixed
+            // on neither the daemon nor the scan that reported it.
+            Self::RunWarnings { warnings, .. } => {
                 for warning in warnings {
                     let mut warning = warning.clone();
                     let slots = warning.entity_id_slots();
@@ -428,14 +415,13 @@ impl Issue {
                         .for_each(&mut add);
                 }
             }
-            Self::FailedScans {
-                daemon_id, scans, ..
-            } => {
-                add(*daemon_id);
-                scans.iter().map(|s| s.scan_id).for_each(add);
-            }
+            // Run again, or its settings changed, on the scan itself.
+            Self::FailedScans { scans, .. } => scans.iter().map(|s| s.scan_id).for_each(add),
+            Self::UncoveredIntegration { .. }
+            | Self::UnconfirmedHosts { .. }
+            | Self::UnconfirmedSubnets { .. }
             // About the org or the server, which no row in a list marks.
-            Self::MissingPaymentMethod { .. }
+            | Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
@@ -671,13 +657,13 @@ impl TypeMetadataProvider for IssueDiscriminants {
         match self {
             Self::DaemonHealth => "The daemon can't scan until its status is fixed.",
             Self::UncoveredIntegration => {
-                "Scans found this integration on your hosts. Add a credential to read what it reports."
+                "Scans found this integration on your hosts, and no credential lets a daemon read what it reports."
             }
             Self::TargetlessCredential => {
-                "No site, host or discovery uses this credential, so no daemon receives it. Assign it a target."
+                "No site, host or discovery uses this credential, so no daemon receives it."
             }
             Self::CredentialUnansweredOnDaemonHost => {
-                "Nothing on the machine the daemon runs on answered this credential, so it never reached a device there. Assign it to the host the device is on."
+                "Nothing on the machine the daemon runs on answered this credential, so it never reached a device there."
             }
             Self::SiteWithoutDaemon => "Nothing on this site is scanned until it has a daemon.",
             Self::RunWarnings => "The daemon's latest scan couldn't read part of your network.",
@@ -685,10 +671,10 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "Physical links weren't drawn, because a scan draws them only when it finishes."
             }
             Self::UnconfirmedHosts => {
-                "Other devices reported these hosts, and no scan has reached them yet. Confirm, merge or dismiss them."
+                "Other devices reported these hosts, and no scan has reached them yet."
             }
             Self::UnconfirmedSubnets => {
-                "Other devices reported these subnets, and no scan has reached them yet. Confirm, merge or dismiss them."
+                "Other devices reported these subnets, and no scan has reached them yet."
             }
             Self::MissingPaymentMethod => {
                 "The subscription has no payment method on file, so it stops at the next renewal."
