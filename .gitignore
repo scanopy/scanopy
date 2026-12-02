@@ -50,3 +50,6 @@ docs/*
 ui/tests/results/
 ui/tests/screenshots/
 ui/test-results/
+
+# Air-gapped daemon bundle a dev server serves (make dev-server reads backend/daemon-bundle)
+daemon-bundle/
