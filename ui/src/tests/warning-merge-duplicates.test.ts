@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('#lib/shared/stores/modal-registry.ts', () => ({
 	openModal: vi.fn(),
+	openModalOnTab: vi.fn(),
+	showTab: vi.fn(),
 	closeModal: vi.fn(),
 	navigateToEntity: vi.fn()
 }));
 vi.mock('#lib/shared/stores/url-state.ts', () => ({ openTab: vi.fn() }));
 
-import { closeModal, openModal } from '#lib/shared/stores/modal-registry.ts';
+import { closeModal, openModal, openModalOnTab } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import { actionFor, duplicateGroupsOf } from '#lib/features/discovery/utils/warningActions.ts';
 import { hostIdsOf, type WarningEntry } from '#lib/features/discovery/utils/warnings.ts';
@@ -33,6 +35,7 @@ function ambiguityRow(...neighbours: { local: string; candidates: string[] }[]):
 describe('Merge duplicate hosts', () => {
 	beforeEach(() => {
 		vi.mocked(openModal).mockClear();
+		vi.mocked(openModalOnTab).mockClear();
 		vi.mocked(closeModal).mockClear();
 		vi.stubGlobal('window', { location: { hash: '' } });
 	});
@@ -46,8 +49,7 @@ describe('Merge duplicate hosts', () => {
 		expect(duplicateGroupsOf(row)).toEqual([['oldest', 'newer']]);
 
 		actionFor(row, run)?.run();
-		expect(window.location.hash).toBe('hosts');
-		expect(openModal).toHaveBeenCalledWith('host-merge', {
+		expect(openModalOnTab).toHaveBeenCalledWith('hosts', 'host-merge', {
 			id: 'newer',
 			subEntityId: 'oldest'
 		});
@@ -62,6 +64,7 @@ describe('Merge duplicate hosts', () => {
 
 		actionFor(row, run)?.run();
 		expect(openModal).not.toHaveBeenCalled();
+		expect(openModalOnTab).not.toHaveBeenCalled();
 		expect(closeModal).toHaveBeenCalled();
 		const [tab, params] = vi.mocked(openTab).mock.calls[0];
 		expect(tab).toBe('hosts');

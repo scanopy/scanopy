@@ -6,10 +6,14 @@ import type { Node } from '@xyflow/svelte';
 import type { RenderableTopology, TopologyNode } from '#lib/features/topology/types/base.ts';
 import { nodeEntity, ownerOf } from '#lib/features/topology/resolvers.ts';
 import { editDependencyOnMap } from '#lib/features/topology/dependency-edit.ts';
-import { navigateToEntity } from '#lib/shared/stores/modal-registry.ts';
+import { navigateToEntity, openModalOnTab } from '#lib/shared/stores/modal-registry.ts';
 import { entities } from '#lib/shared/stores/metadata.ts';
 import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confirmation.ts';
-import { hosts_resolveFirst } from '#lib/paraglide/messages.js';
+import {
+	hosts_resolveFirst,
+	hosts_resolveUnconfirmed,
+	subnets_resolveRange
+} from '#lib/paraglide/messages.js';
 
 /**
  * The edit affordances every entity row in the inspector carries, read by `ListSelectItem`: the tag
@@ -22,6 +26,10 @@ export interface EntityRowContext {
 	entityEditDisabledReason?: string | null;
 	/** Deletes the entity, for a row that offers it; an icon beside the pencil. */
 	onEntityDelete?: () => void;
+	/** Opens the resolve modal for an unconfirmed entity; an icon beside the tag picker. */
+	onEntityConfirm?: () => void;
+	/** The confirm icon's tooltip and accessible name. */
+	entityConfirmLabel?: string;
 	/** The entity's own description, shown as text. It is edited in the entity's editor. */
 	entityDescription: string | null;
 	/** The section's heading already shows the entity's glyph. */
@@ -41,6 +49,8 @@ export interface RowEntity {
 	open?: () => void;
 	/** Deletes the entity, where the inspector offers that. */
 	remove?: () => void;
+	/** Resolves an unconfirmed entity: confirm, merge or dismiss a host; settle a subnet's range. */
+	confirm?: { label: string; run: () => void };
 	disabledReason: string | null;
 }
 
@@ -48,7 +58,7 @@ export interface RowEntity {
  * The row's entity, its pencil opening the editor `navigateToEntity` opens from anywhere else: its
  * own modal, or its host's for an interface. An entity the metadata says is edited through another
  * (`edited_through`, as an IP address is through its host) gets no pencil: its owner's row has one.
- * An unconfirmed host is resolved before it is edited.
+ * An unconfirmed host is resolved before it is edited, through its confirm action.
  */
 export function rowEntity(
 	entityType: EntityDiscriminants,
@@ -67,11 +77,32 @@ export function rowEntity(
 		open: editedThrough
 			? undefined
 			: () => navigateToEntity(entityType, entity.id, entity, { parentData }),
+		confirm: confirmAction(entityType, entity),
 		disabledReason:
 			entityType === 'Host' && isUnconfirmed(entity as unknown as ConfirmationSubject)
 				? hosts_resolveFirst()
 				: null
 	};
+}
+
+/**
+ * The resolve action for an unconfirmed host or subnet. Its modal lives on the entity's list tab,
+ * so it opens there, with a way back to the map.
+ */
+function confirmAction(
+	entityType: EntityDiscriminants,
+	entity: { id: string } & Record<string, unknown>
+): RowEntity['confirm'] {
+	if (!isUnconfirmed(entity as unknown as ConfirmationSubject)) return undefined;
+	const open = (tab: string, modal: string) => () =>
+		openModalOnTab(tab, modal, { id: entity.id, returnUrl: window.location.href });
+	if (entityType === 'Host') {
+		return { label: hosts_resolveUnconfirmed(), run: open('hosts', 'unconfirmed-host') };
+	}
+	if (entityType === 'Subnet') {
+		return { label: subnets_resolveRange(), run: open('subnets', 'provisional-range') };
+	}
+	return undefined;
 }
 
 /** A dependency has no editor modal: it is edited on the map, with its members selected. */
@@ -134,6 +165,8 @@ export function entityRowContext(
 		onEntityEdit: editable ? row?.open : undefined,
 		entityEditDisabledReason: editable && row?.open ? row.disabledReason : null,
 		onEntityDelete: editable ? row?.remove : undefined,
+		onEntityConfirm: editable ? row?.confirm?.run : undefined,
+		entityConfirmLabel: editable ? row?.confirm?.label : undefined,
 		entityDescription: (row?.entity.description as string | null | undefined) ?? null,
 		hideIcon: !!opts.subject,
 		hideSubtitle: !!opts.nameOnly,

@@ -287,12 +287,18 @@
 	let resolvingHost = $derived(resolvingHosts.length === 1 ? resolvingHosts[0] : null);
 	let showUnconfirmedHost = $state(false);
 
+	// The host a resolve deep link names, by id: clearing the list's narrowing still leaves it on
+	// whatever page it sorts to.
+	const unconfirmedLinkQuery = useHostsByIds(() =>
+		$modalState.name === 'unconfirmed-host' && $modalState.id ? [$modalState.id] : []
+	);
+
 	// Deep-link: resolve an unconfirmed host from anywhere that names one, such as a scan warning.
 	$effect(() => {
 		const result = resolveModalDeepLink(
 			$modalState,
 			'unconfirmed-host',
-			hostsData,
+			[...hostsData, ...(unconfirmedLinkQuery.data ?? [])],
 			showUnconfirmedHost,
 			resolvingHost?.id,
 			isUnconfirmed

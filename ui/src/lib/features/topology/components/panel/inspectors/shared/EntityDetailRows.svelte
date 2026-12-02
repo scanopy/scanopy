@@ -28,7 +28,7 @@
 	import FieldRows from './FieldRows.svelte';
 	import { getContext } from 'svelte';
 	import type { SvelteSet } from 'svelte/reactivity';
-	import { FIELD_LABELS } from './selection-layout';
+	import { FIELD_LABELS, isDetailRowField } from './selection-layout';
 
 	type Entity = components['schemas']['EntityDiscriminants'];
 
@@ -53,17 +53,17 @@
 		topology: RenderableTopology;
 		/** The panel's section list for this node. */
 		sections?: InspectorSection[];
-		/** Every single-valued field, not only the registry's summary and detail fields. */
+		/** Every single-valued field as well as the registry's summary and detail fields. */
 		allFields?: boolean;
 		/** Rows the registry cannot express, drawn after the field rows. */
 		children?: Snippet;
 	} = $props();
 
-	/** Fields the selection's row already draws: its name, and nothing else. Every other field is a
+	/** Fields the selection's row already draws: its name, and a host's description. Every other field is a
 	 *  row here, so the name and the fields each keep one style. An interface's address is drawn by
 	 *  its relation rows. */
 	const DRAWN_BY_CARD: Partial<Record<Entity, ReadonlySet<string>>> = {
-		Host: new Set(['name']),
+		Host: new Set(['name', 'description']),
 		Service: new Set(['name']),
 		Interface: new Set(['display_name', 'ip_address_id']),
 		IPAddress: new Set(['ip_address']),
@@ -102,10 +102,7 @@
 	);
 
 	function included(entityType: Entity, field: EntityField): boolean {
-		// A list of related entities (a VLAN's interfaces) is shown here, where it has room; the
-		// hover tooltip leaves it out.
-		const relatedList = field.many && field.format.type === 'Entity';
-		if (!relatedList && !(allFields ? !field.many : field.summary || field.detail)) return false;
+		if (!isDetailRowField(field, allFields)) return false;
 		if (DRAWN_BY_CARD[entityType]?.has(field.id)) return false;
 		// The owner (`Hop::owner`) is drawn as the chip above the entity, so it has no row here.
 		if (field.path.some((hop) => hop.type === 'Parent' && hop.owner)) return false;

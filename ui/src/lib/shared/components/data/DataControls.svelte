@@ -758,7 +758,13 @@
 	$effect(() =>
 		registerEntityList({
 			ids: () => orderedItems.map(getItemId),
-			isVisible: () => isOnVisiblePage(sentinelRef)
+			isVisible: () => isOnVisiblePage(sentinelRef),
+			tab: () => rootRef?.closest<HTMLElement>('[data-tab]')?.dataset.tab ?? null,
+			// A link to this tab from elsewhere (`showTab`) names an entity a narrowed list may hide.
+			clearNarrowing: () => {
+				clearAllNarrowing();
+				currentPage = 1;
+			}
 		})
 	);
 

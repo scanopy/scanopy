@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('#lib/shared/stores/modal-registry.ts', () => ({
 	openModal: vi.fn(),
+	openModalOnTab: vi.fn(),
+	showTab: vi.fn(),
 	closeModal: vi.fn(),
 	navigateToEntity: vi.fn()
 }));
@@ -9,7 +11,7 @@ vi.mock('#lib/shared/stores/url-state.ts', () => ({ openTab: vi.fn() }));
 
 import issueActionsJson from '#lib/data/issue-actions.json';
 import credentialIntegrationsJson from '#lib/data/credential-integrations.json';
-import { openModal } from '#lib/shared/stores/modal-registry.ts';
+import { openModal, openModalOnTab } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import {
 	issueActionRun,
@@ -117,7 +119,10 @@ describe('Failed scan rows', () => {
 	it("sends a timed-out scan to its editor's Performance tab, with the layout guide beside it", () => {
 		const view = issueRowView(failed('WatchdogTimeout', false), ctx);
 		view.fix.run();
-		expect(openModal).toHaveBeenCalledWith('discovery-editor', { id: SCAN, tab: 'performance' });
+		expect(openModalOnTab).toHaveBeenCalledWith('discovery-scans', 'discovery-editor', {
+			id: SCAN,
+			tab: 'performance'
+		});
 		view.guide?.run();
 		expect(open.mock.calls[0][0]).toContain('#how-many-subnets-do-you-want-to-scan-on-this-site');
 	});

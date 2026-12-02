@@ -12,8 +12,7 @@
 	} from '#lib/features/topology/resolvers.ts';
 	import type { EntityType } from '#lib/shared/entity-fields/index.ts';
 	import type { Interface } from '#lib/features/hosts/types/base.ts';
-	import type { Subnet } from '#lib/features/subnets/types/base.ts';
-	import { common_utilization, subnets_resolveRange } from '#lib/paraglide/messages.js';
+	import { common_utilization } from '#lib/paraglide/messages.js';
 	import { views } from '#lib/shared/stores/metadata.ts';
 	import { activeView } from '#lib/features/topology/queries.ts';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
@@ -21,8 +20,6 @@
 	import InterfaceRelationRows from '#lib/features/hosts/components/InterfaceRelationRows.svelte';
 	import SubnetUtilization from '#lib/features/subnets/components/SubnetUtilization.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
-	import UnconfirmedNotice from '#lib/shared/components/confirmation/UnconfirmedNotice.svelte';
-	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import EntityDetailRows from '../shared/EntityDetailRows.svelte';
 	import SelectionBlock from '../shared/SelectionBlock.svelte';
 	import { ALL_FIELDS_TYPES } from '../shared/selection-layout';
@@ -93,7 +90,7 @@
 		Record<EntityType, { before?: Snippet<[NodeEntity]>; after?: Snippet<[NodeEntity]> }>
 	> = {
 		Interface: { after: interfaceRelationRows },
-		Subnet: { before: subnetNotice, after: subnetUtilization }
+		Subnet: { before: nestedSubnets, after: subnetUtilization }
 	};
 	let extras = $derived(subject ? EXTRAS[subject.entityType] : undefined);
 </script>
@@ -102,18 +99,7 @@
 	<InterfaceRelationRows {...interfaceRelations(entity as unknown as Interface, topology)} />
 {/snippet}
 
-{#snippet subnetNotice(entity: NodeEntity)}
-	<!-- Resolving a range edits the subnet, so it is offered on the selection only, which this is. -->
-	<UnconfirmedNotice
-		entity={entity as unknown as Subnet}
-		resolveLabel={subnets_resolveRange()}
-		onResolve={editState.isEditable
-			? () => {
-					window.location.hash = 'subnets';
-					openModal('provisional-range', { id: entity.id, returnUrl: window.location.href });
-				}
-			: undefined}
-	/>
+{#snippet nestedSubnets()}
 	{#if nestedLabels.length > 0}
 		<div class="flex flex-wrap gap-1">
 			<!-- stripe-exempt: inline tags -->

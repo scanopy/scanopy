@@ -15,7 +15,7 @@ import {
 	openCredentialCreate,
 	openCredentialReassign
 } from '#lib/features/credentials/utils/prefill.ts';
-import { navigateToEntity, openModal } from '#lib/shared/stores/modal-registry.ts';
+import { navigateToEntity, openModal, openModalOnTab } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import {
 	credentialIntegrations,
@@ -109,7 +109,12 @@ export interface IssueRowContext {
 	onExtendTrial?: () => void;
 }
 
+/** Opens `tab`, and `modal` over it. A modal for one entity clears the tab's list narrowing first. */
 function go(tab: string, modal?: string, opts?: Parameters<typeof openModal>[1]) {
+	if (modal && opts?.id) {
+		openModalOnTab(tab, modal, opts);
+		return;
+	}
 	window.location.hash = tab;
 	if (modal) openModal(modal, opts);
 }

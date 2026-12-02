@@ -4,7 +4,6 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { FIELD_LABELS, UNDER_ENTITY_ICON } from './selection-layout';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
-	import type { Host } from '#lib/features/hosts/types/base.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import type { TopologyEditState } from '#lib/features/topology/state.ts';
 	import { ownerOf } from '#lib/features/topology/resolvers.ts';
@@ -12,10 +11,10 @@
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { entityUIConfig } from '#lib/shared/entity-ui-config.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import HostUnconfirmedNotice from '#lib/features/hosts/components/HostUnconfirmedNotice.svelte';
+	import { rowStatusBadges } from '#lib/shared/utils/row-badges.ts';
 	import EntityRefChip from './EntityRefChip.svelte';
 	import BranchLines from './BranchLines.svelte';
-	import { rowEntity, entityRowContext, isSelection } from './entity-row';
+	import { rowEntity, entityRowContext } from './entity-row';
 
 	/**
 	 * One entity drawn in full, the same in every view: the entity it belongs to (its owner, from
@@ -62,8 +61,6 @@
 	let row = $derived(
 		rowEntity(entityType, entity as { id: string } & Record<string, unknown>, topology)
 	);
-	let selected = $derived(isSelection(editState, row));
-
 	// What every display reads from (each takes what it needs and filters by its own entity), then
 	// the caller's additions, then the row's controls.
 	let selectionContext = $derived({
@@ -73,6 +70,11 @@
 		ports: topology.ports,
 		...context,
 		hideTagLabels: fieldLabels,
+		// The same Unconfirmed and Stale badges the entity's list row carries.
+		statusBadges: rowStatusBadges(
+			() => sitesQuery.data ?? [],
+			entityType
+		)(entity as Parameters<ReturnType<typeof rowStatusBadges>>[0]),
 		...entityRowContext(editState, topology, row, { nameOnly: true, role: 'selection' })
 	});
 
@@ -84,10 +86,6 @@
 {#snippet body()}
 	{#if display}
 		<EntityDisplayWrapper context={selectionContext} item={entity} displayComponent={display} />
-	{/if}
-	<!-- Resolving an unconfirmed host edits it, so only the selection offers it. -->
-	{#if selected && entityType === 'Host'}
-		<HostUnconfirmedNotice host={entity as unknown as Host} editable={editState.isEditable} />
 	{/if}
 	{@render children?.()}
 {/snippet}
