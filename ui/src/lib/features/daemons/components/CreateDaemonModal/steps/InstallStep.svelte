@@ -4,6 +4,7 @@
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import TroubleshootingChecklist from '../../TroubleshootingChecklist.svelte';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { downloadDaemonMsi, type DaemonOS } from '../../../utils';
@@ -437,6 +438,9 @@
 				{/if}
 				{#if offlineBlocked}
 					<!-- OfflineInstallChoice says how to add the bundle. -->
+				{:else if !command}
+					<!-- The command for a new Internet access choice is on its way. -->
+					<Loading />
 				{:else if selectedOS === 'linux'}
 					{#if linuxMethod === 'binary'}
 						<p class="text-sm text-secondary">

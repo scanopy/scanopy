@@ -191,7 +191,10 @@
 
 				<InlineInfo title="" body={daemons_upgradeConfigPreserved()} />
 
-				{#if checkedInVersion}
+				<!-- Air-gapped with no bundle shows no command, so there is no upgrade to wait for. -->
+				{#if offlineInstall.blocked}
+					<!-- OfflineInstallChoice says how to add the bundle. -->
+				{:else if checkedInVersion}
 					<InlineSuccess title="" body={daemons_upgradeUpdatedTo({ version: checkedInVersion })} />
 				{:else}
 					<InlineInfo title="" body={daemons_upgradeWaitingForCheckIn({ name: daemon.name })} />
