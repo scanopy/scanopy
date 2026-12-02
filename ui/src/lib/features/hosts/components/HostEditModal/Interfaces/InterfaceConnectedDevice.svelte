@@ -20,14 +20,17 @@
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import {
 		useInterfacesByIds,
+		useInterfacesOfHosts,
 		type InterfaceNeighbours
 	} from '#lib/features/interfaces/queries.ts';
 	import ListManager from '#lib/shared/components/forms/selection/ListManager.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import {
 		ConnectedDeviceDisplay,
+		discoveryLinks,
 		type ConnectedDeviceItem,
-		type ConnectedDeviceWarning
+		type ConnectedDeviceWarning,
+		type DiscoveredLink
 	} from '#lib/shared/components/forms/selection/display/ConnectedDeviceDisplay.svelte';
 	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
 	import { disabledWhen, hiddenWhen } from '#lib/shared/components/data/types.ts';
@@ -35,7 +38,9 @@
 	import {
 		hosts_interfaces_connectedDevice,
 		hosts_interfaces_connectedDeviceHelp,
+		hosts_interfaces_deviceAlreadySet,
 		hosts_interfaces_discoveredNeighborCannotRemove,
+		hosts_interfaces_discoveryAlreadyConnects,
 		hosts_interfaces_selectDevice,
 		hosts_interfaces_warningAlsoDiscovered,
 		hosts_interfaces_warningAlsoDiscoveredTag,
@@ -97,10 +102,25 @@
 			source: 'Manual' as const
 		}))
 	]);
-	// The far interfaces the port already links, which the interface picker refuses.
-	let linkedInterfaceIds = $derived(
-		new Set(items.flatMap((d) => (d.interface_id ? [d.interface_id] : [])))
+	// What discovery links on this port. A person's entry can't repeat it: the device with "Any
+	// interface", or the same interface. The server refuses the same (`discovery_covers`).
+	let discoveredLinks: DiscoveredLink[] = $derived(
+		discovered.map((d) => ({ host_id: d.host_id, interface_id: d.interface_id ?? null }))
 	);
+	const discoveredHostInterfaces = useInterfacesOfHosts(() => [
+		...new Set(discovered.map((d) => d.host_id))
+	]);
+	// The first of the device's interfaces discovery doesn't link here. Undefined while its
+	// interfaces load, null when discovery links every one.
+	function freeInterfaceOf(hostId: string): string | null | undefined {
+		if (!discoveryLinks(discoveredLinks, hostId)) return null;
+		const loaded = discoveredHostInterfaces.data;
+		if (!loaded) return undefined;
+		const taken = new Set(
+			discoveredLinks.filter((l) => l.host_id === hostId).map((l) => l.interface_id)
+		);
+		return loaded.find((i) => i.host_id === hostId && !taken.has(i.id))?.id ?? null;
+	}
 
 	const queryClient = useQueryClient();
 
@@ -151,13 +171,30 @@
 	);
 
 	// Devices grouped by what they are, the groups in alphabetical order.
+	// A device is set once per port, and not where discovery already links every interface it has.
+	function addRefusal(host: Host): string | null {
+		if (manual.some((d) => d.host_id === host.id)) return hosts_interfaces_deviceAlreadySet();
+		if (discoveryLinks(discoveredLinks, host.id) && freeInterfaceOf(host.id) === null) {
+			return hosts_interfaces_discoveryAlreadyConnects();
+		}
+		return null;
+	}
 	const DeviceByTypeDisplay: EntityDisplayComponent<Host, ReturnType<typeof hostPicker.context>> = {
 		...HostDisplay,
-		getCategory: (host) => deviceTypes.getName(host.device_type ?? 'Unidentified')
+		getCategory: (host) => deviceTypes.getName(host.device_type ?? 'Unidentified'),
+		getDisabled: (host, context) =>
+			!!addRefusal(host) || (HostDisplay.getDisabled?.(host, context) ?? false),
+		getDisabledReason: (host, context) =>
+			addRefusal(host) ?? HostDisplay.getDisabledReason?.(host, context) ?? null,
+		getDisabledClickable: () => false
 	};
 
+	// A device discovery already links here starts on an interface discovery doesn't link.
 	function add(hostId: string) {
-		onChange([...manual, { id: uuidv4(), host_id: hostId, interface_id: null }]);
+		const start = freeInterfaceOf(hostId);
+		if (start === undefined) return;
+		if (start === null && discoveryLinks(discoveredLinks, hostId)) return;
+		onChange([...manual, { id: uuidv4(), host_id: hostId, interface_id: start }]);
 	}
 
 	function update(item: ConnectedDeviceItem, updates: Partial<ConnectedDevice>) {
@@ -184,7 +221,7 @@
 		interfaces: farInterfacesQuery.data ?? [],
 		ipAddresses: queryClient.getQueryData<IPAddress[]>(queryKeys.ipAddresses.all) ?? [],
 		warnings,
-		linkedInterfaceIds
+		discoveredLinks
 	})}
 	showSearch={true}
 	onSearchChange={hostPicker.onSearchChange}

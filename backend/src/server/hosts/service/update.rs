@@ -1,5 +1,6 @@
 //! Host updates and child (IP/port/service) synchronization.
 use super::*;
+use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, discovery_covers};
 use crate::server::shared::relations as R;
 
 impl HostService {
@@ -443,6 +444,8 @@ impl HostService {
             .collect();
         let now = crate::server::shared::clock::now();
 
+        // Every port is checked before any is written, so a refused save changes nothing.
+        let mut checked = Vec::with_capacity(inputs.len());
         for input in inputs {
             if !own_interfaces.contains(&input.interface_id) {
                 return Err(ValidationError::new(format!(
@@ -451,6 +454,15 @@ impl HostService {
                 ))
                 .into());
             }
+            let stored = self
+                .interface_neighbor_service
+                .resolved_for_interface(&input.interface_id)
+                .await?;
+            self.check_set_devices(&input, &stored).await?;
+            checked.push((input, stored));
+        }
+
+        for (input, stored) in checked {
             let desired: HashSet<Neighbor> = input
                 .neighbours
                 .iter()
@@ -459,30 +471,6 @@ impl HostService {
                     None => Neighbor::Host(n.host_id),
                 })
                 .collect();
-
-            let stored = self
-                .interface_neighbor_service
-                .resolved_for_interface(&input.interface_id)
-                .await?;
-
-            // A far interface is linked to the port once: by discovery, or by one entry a person
-            // set. Naming it again would draw the same link twice.
-            let mut linked: HashSet<Uuid> = stored
-                .iter()
-                .filter(|row| row.source != AttributeSource::Manual)
-                .filter_map(|row| row.neighbor.interface_id())
-                .collect();
-            if input
-                .neighbours
-                .iter()
-                .filter_map(|n| n.interface_id)
-                .any(|far_interface| !linked.insert(far_interface))
-            {
-                return Err(ValidationError::new(
-                    "This interface is already connected to that port",
-                )
-                .into());
-            }
 
             let mut kept: HashSet<Neighbor> = HashSet::new();
             for row in stored
@@ -501,6 +489,71 @@ impl HostService {
                 self.interface_neighbor_service
                     .set_manual_neighbor(*site_id, input.interface_id, *neighbor, now)
                     .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a port's list of person-set devices when it names one device twice, or when a
+    /// new or changed entry repeats a link discovery already found there (see
+    /// [`discovery_covers`]). An entry already stored passes as it is: discovery reaching it
+    /// after it was set raises the "Discovered too" warning instead, and must not block saving
+    /// the host.
+    async fn check_set_devices(
+        &self,
+        input: &InterfaceNeighboursInput,
+        stored: &[InterfaceNeighborRow],
+    ) -> Result<()> {
+        let mut devices = HashSet::new();
+        if !input.neighbours.iter().all(|n| devices.insert(n.host_id)) {
+            return Err(ValidationError::new(
+                "A device can be set once per port. Change its interface instead",
+            )
+            .into());
+        }
+
+        let (manual, found): (Vec<&InterfaceNeighborRow>, Vec<&InterfaceNeighborRow>) = stored
+            .iter()
+            .partition(|row| row.source == AttributeSource::Manual);
+        let far_interface_ids: Vec<Uuid> = found
+            .iter()
+            .filter_map(|row| row.neighbor.interface_id())
+            .collect();
+        let host_of_interface: HashMap<Uuid, Uuid> = if far_interface_ids.is_empty() {
+            HashMap::new()
+        } else {
+            self.interface_service
+                .get_all(StorableFilter::<Interface>::new_from_entity_ids(
+                    &far_interface_ids,
+                ))
+                .await?
+                .into_iter()
+                .map(|i| (i.id, i.base.host_id))
+                .collect()
+        };
+        let discovered: Vec<(Uuid, Option<Uuid>)> = found
+            .iter()
+            .filter_map(|row| match row.neighbor {
+                Neighbor::Host(host) => Some((host, None)),
+                Neighbor::Interface(id) => host_of_interface.get(&id).map(|h| (*h, Some(id))),
+            })
+            .collect();
+
+        for entry in &input.neighbours {
+            let neighbor = match entry.interface_id {
+                Some(far_interface) => Neighbor::Interface(far_interface),
+                None => Neighbor::Host(entry.host_id),
+            };
+            let already_stored = manual.iter().any(|row| row.neighbor == neighbor);
+            if !already_stored
+                && discovered
+                    .iter()
+                    .any(|found| discovery_covers(*found, (entry.host_id, entry.interface_id)))
+            {
+                return Err(ValidationError::new(
+                    "Discovery already connects this device to that port",
+                )
+                .into());
             }
         }
         Ok(())

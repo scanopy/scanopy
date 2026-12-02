@@ -9,14 +9,20 @@
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import {
 		hosts_interfaces_anyInterface,
+		hosts_interfaces_discoveryAlreadyConnects,
 		hosts_interfaces_interfaceAlreadyConnected
 	} from '#lib/paraglide/messages.js';
 
 	/** One of the device's interfaces, or `null` for the device as a whole. */
 	type FarEnd = { id: string; iface: Interface | null };
 
-	/** The far interfaces another row on the port already links. */
-	type FarEndContext = { taken: Set<string> };
+	/** What the port's discovered links rule out, apart from this row's own choice. */
+	type FarEndContext = { anyTaken: boolean; taken: Set<string> };
+
+	function refusal(end: FarEnd, context: FarEndContext): string | null {
+		if (!end.iface) return context.anyTaken ? hosts_interfaces_discoveryAlreadyConnects() : null;
+		return context.taken.has(end.id) ? hosts_interfaces_interfaceAlreadyConnected() : null;
+	}
 
 	const FarEndDisplay: EntityDisplayComponent<FarEnd, FarEndContext> = {
 		getId: (end) => end.id,
@@ -26,9 +32,8 @@
 			end.iface ? InterfaceDisplay.getDescription!(end.iface, undefined) : '',
 		getIcon: () => entities.getIconComponent('Interface'),
 		getIconColor: () => entities.getColorHelper('Interface').icon,
-		getDisabled: (end, context) => !!end.iface && context.taken.has(end.id),
-		getDisabledReason: (end, context) =>
-			end.iface && context.taken.has(end.id) ? hosts_interfaces_interfaceAlreadyConnected() : null,
+		getDisabled: (end, context) => !!refusal(end, context),
+		getDisabledReason: (end, context) => refusal(end, context),
 		getDisabledClickable: () => false
 	};
 </script>
@@ -49,11 +54,18 @@
 
 	let { binding, onUpdate = () => {}, context }: Props = $props();
 
-	// Another row's link, never this row's own choice.
-	let farEndContext: FarEndContext = $derived({
-		taken: new Set(
-			[...(context?.linkedInterfaceIds ?? [])].filter((id) => id !== binding.interface_id)
-		)
+	// Discovery's links to this device, never this row's own choice: an entry saved before
+	// discovery reached it keeps its selection, and the "Discovered too" tag says so.
+	let farEndContext: FarEndContext = $derived.by(() => {
+		const links = (context?.discoveredLinks ?? []).filter((l) => l.host_id === binding.host_id);
+		return {
+			anyTaken: links.length > 0 && binding.interface_id !== null,
+			taken: new Set(
+				links.flatMap((l) =>
+					l.interface_id && l.interface_id !== binding.interface_id ? [l.interface_id] : []
+				)
+			)
+		};
 	});
 
 	const interfacesQuery = useHostInterfacesQuery(() => binding.host_id);

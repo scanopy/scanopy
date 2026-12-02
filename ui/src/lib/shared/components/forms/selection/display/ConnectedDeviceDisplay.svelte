@@ -33,9 +33,19 @@
 		ipAddresses: IPAddress[];
 		/** Each saved row's warnings, by row id, already worded. A staged row has none yet. */
 		warnings: Map<string, ConnectedDeviceWarning[]>;
-		/** The far interfaces every row on the port links, discovered or set by a person. The
-		 *  interface picker refuses them, so the port never draws one link twice. */
-		linkedInterfaceIds: Set<string>;
+		/** What discovery links on the port, which a person's entry can't repeat. */
+		discoveredLinks: DiscoveredLink[];
+	}
+
+	/** A device discovery found on the port, and its interface when discovery named one. */
+	export interface DiscoveredLink {
+		host_id: string;
+		interface_id: string | null;
+	}
+
+	/** Whether discovery links the device on the port at all, which rules out "Any interface". */
+	export function discoveryLinks(links: DiscoveredLink[], hostId: string): boolean {
+		return links.some((l) => l.host_id === hostId);
 	}
 
 	/** A warning on a row: a short tag beside how the link is known, and what to do about it. */
