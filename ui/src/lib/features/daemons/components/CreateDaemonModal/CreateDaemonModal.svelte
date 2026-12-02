@@ -280,6 +280,12 @@
 	let currentInstallCommand = $derived(
 		installStepCommand(installCommandQuery.data, keyState, selectedOS, linuxMethod)
 	);
+	// Set once the first command arrives, so the step stays up, controls included, while a change
+	// to Online or Air-gapped (or the bundle arriving) fetches the next one.
+	let installStepShown = $state(false);
+	$effect(() => {
+		if (currentInstallCommand) installStepShown = true;
+	});
 	let connectionStatus = $state<DaemonConnectionStatus>('idle');
 	let troubleTimeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
 
@@ -793,6 +799,7 @@
 		serverPollReachable = null;
 		serverPollReachabilityResult = null;
 		configureCommitted = false;
+		installStepShown = false;
 		hasCopied = false;
 		if (siteId) selectedSiteId = siteId;
 	}
@@ -913,6 +920,8 @@
 						role: 'primary',
 						label: daemons_installCopyCommand(),
 						onClick: handleCopyCommand,
+						disabled: !currentInstallCommand,
+						busy: !currentInstallCommand,
 						icon: Copy
 					}
 		];
@@ -981,7 +990,7 @@
 								bind:reachabilityResult={serverPollReachabilityResult}
 							/>
 						{/if}
-					{:else if activeTab === 'install' && currentInstallCommand}
+					{:else if activeTab === 'install' && installStepShown}
 						<InstallStep
 							{selectedOS}
 							onOsSelect={(os) => (selectedOS = os)}
@@ -989,7 +998,7 @@
 							onLinuxMethodChange={(method) => (linuxMethod = method)}
 							{windowsMethod}
 							onWindowsMethodChange={(method) => (windowsMethod = method)}
-							command={currentInstallCommand}
+							command={currentInstallCommand ?? ''}
 							offline={offlineInstall.offline}
 							onOfflineChange={offlineInstall.setOffline}
 							bundle={offlineInstall.bundle}
