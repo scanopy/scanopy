@@ -21,6 +21,7 @@
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import OsSelector from './OsSelector.svelte';
 	import OfflineInstallChoice, { OFFLINE_DOCS_URL } from './OfflineInstallChoice.svelte';
+	import InternetAccessControl from './InternetAccessControl.svelte';
 	import {
 		common_close,
 		common_stepNumber,
@@ -215,10 +216,17 @@
 					</InlineWarning>
 				{/if}
 
+				{#snippet internetAccess()}
+					<InternetAccessControl
+						offline={offlineInstall.offline}
+						onOfflineChange={offlineInstall.setOffline}
+					/>
+				{/snippet}
 				<OsSelector
 					{selectedOS}
 					onOsSelect={handleOsSelect}
 					showOs={!recordedOS}
+					controls={offlineInstall.bundle ? internetAccess : undefined}
 					{linuxMethod}
 					onLinuxMethodChange={(method) => (linuxMethod = method)}
 				>
@@ -233,7 +241,6 @@
 					{/snippet}
 					<OfflineInstallChoice
 						offline={offlineInstall.offline}
-						onOfflineChange={offlineInstall.setOffline}
 						bundle={offlineInstall.bundle}
 						publicUrl={offlineInstall.publicUrl}
 						publicUrlConfigured={offlineInstall.publicUrlConfigured}

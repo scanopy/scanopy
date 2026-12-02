@@ -19,6 +19,7 @@
 		offlineCommandsReady,
 		type DaemonBundleStatus
 	} from '../../OfflineInstallChoice.svelte';
+	import InternetAccessControl from '../../InternetAccessControl.svelte';
 	import {
 		Download,
 		Loader2,
@@ -396,10 +397,16 @@
 				body={daemons_fixValidationErrorsBody()}
 			/>
 		{:else}
+			{#snippet internetAccess()}
+				{#if onOfflineChange}
+					<InternetAccessControl {offline} {onOfflineChange} />
+				{/if}
+			{/snippet}
 			<OsSelector
 				{selectedOS}
 				onOsSelect={handleOsSelect}
 				showOs={false}
+				controls={onOfflineChange && bundle ? internetAccess : undefined}
 				{linuxMethod}
 				onLinuxMethodChange={(method) => onLinuxMethodChange?.(method)}
 				{windowsMethod}
@@ -440,13 +447,7 @@
 					</div>
 				{/snippet}
 				{#if onOfflineChange}
-					<OfflineInstallChoice
-						{offline}
-						{onOfflineChange}
-						{bundle}
-						publicUrl={serverUrl}
-						{publicUrlConfigured}
-					/>
+					<OfflineInstallChoice {offline} {bundle} publicUrl={serverUrl} {publicUrlConfigured} />
 				{/if}
 				{#if offlineBlocked}
 					<!-- OfflineInstallChoice says how to add the bundle. -->

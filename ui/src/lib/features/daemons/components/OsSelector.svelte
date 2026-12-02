@@ -8,7 +8,8 @@
 		common_docker,
 		common_exe,
 		common_msi,
-		daemons_operatingSystem
+		daemons_operatingSystem,
+		settings_serverSetup_methodLabel
 	} from '#lib/paraglide/messages.js';
 
 	type LinuxMethod = 'binary' | 'docker';
@@ -23,6 +24,8 @@
 		onWindowsMethodChange?: (method: WindowsMethod) => void;
 		afterLabel?: Snippet;
 		afterButtons?: Snippet;
+		/** More install choices, rendered in the row beside the install-method toggle. */
+		controls?: Snippet;
 		children?: Snippet;
 		/** Show the OS buttons. The create-daemon flow picks the OS in its first step and shows only
 		 *  the install-method toggles at install time. */
@@ -42,6 +45,7 @@
 		onWindowsMethodChange,
 		afterLabel,
 		afterButtons,
+		controls,
 		children,
 		showOs = true,
 		showMethods = true,
@@ -60,6 +64,11 @@
 		{ value: 'exe', label: common_exe() },
 		{ value: 'msi', label: common_msi() }
 	]);
+
+	let linuxMethodShown = $derived(showMethods && selectedOS === 'linux');
+	let windowsMethodShown = $derived(
+		showMethods && selectedOS === 'windows' && onWindowsMethodChange !== undefined
+	);
 </script>
 
 {#if showOs}
@@ -120,23 +129,32 @@
 	</div>
 {/if}
 
-{#if showMethods && selectedOS === 'linux'}
-	<!-- Linux: Install method sub-toggle (binary vs docker) -->
-	<SegmentedControl
-		options={linuxMethodOptions}
-		selected={linuxMethod}
-		onchange={(value) => onLinuxMethodChange?.(value as LinuxMethod)}
-		size="md"
-	/>
-{:else if showMethods && selectedOS === 'windows' && onWindowsMethodChange}
-	<!-- Windows: Install method sub-toggle (exe vs msi) — only shown when the caller wires it up,
-	     since not every OsSelector consumer has distinct content for each method. -->
-	<SegmentedControl
-		options={windowsMethodOptions}
-		selected={windowsMethod}
-		onchange={(value) => onWindowsMethodChange?.(value as WindowsMethod)}
-		size="md"
-	/>
+<!-- Install choices in one row, each under its own header. The Windows exe/msi toggle shows only
+     when the caller wires it up, since not every caller has distinct content for each method. -->
+{#if linuxMethodShown || windowsMethodShown || controls}
+	<div class="flex flex-wrap gap-6">
+		{#if linuxMethodShown || windowsMethodShown}
+			<div class="space-y-2">
+				<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
+				{#if linuxMethodShown}
+					<SegmentedControl
+						options={linuxMethodOptions}
+						selected={linuxMethod}
+						onchange={(value) => onLinuxMethodChange?.(value as LinuxMethod)}
+						size="md"
+					/>
+				{:else}
+					<SegmentedControl
+						options={windowsMethodOptions}
+						selected={windowsMethod}
+						onchange={(value) => onWindowsMethodChange?.(value as WindowsMethod)}
+						size="md"
+					/>
+				{/if}
+			</div>
+		{/if}
+		{@render controls?.()}
+	</div>
 {/if}
 
 {@render children?.()}
