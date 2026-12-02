@@ -27,7 +27,6 @@
 		common_airGapped,
 		common_online,
 		daemons_offline_airGappedTooltip,
-		daemons_offline_hostLabel,
 		daemons_offline_onlineTooltip,
 		daemons_offline_mismatchBody,
 		daemons_offline_mismatchTitle,
@@ -63,15 +62,12 @@
 </script>
 
 {#if bundle}
-	<div class="flex flex-wrap items-center gap-2">
-		<span class="text-sm text-secondary">{daemons_offline_hostLabel()}</span>
-		<SegmentedControl
-			{options}
-			selected={offline ? AIR_GAPPED : 'online'}
-			onchange={(value) => onOfflineChange(value === AIR_GAPPED)}
-			size="md"
-		/>
-	</div>
+	<SegmentedControl
+		{options}
+		selected={offline ? AIR_GAPPED : 'online'}
+		onchange={(value) => onOfflineChange(value === AIR_GAPPED)}
+		size="md"
+	/>
 
 	{#if offline}
 		{#if !publicUrlConfigured}
