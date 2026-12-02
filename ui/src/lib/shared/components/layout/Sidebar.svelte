@@ -10,6 +10,7 @@
 		issuePriorities,
 		productAreas
 	} from '#lib/shared/stores/metadata.ts';
+	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { useApiKeysQuery } from '#lib/features/daemon_api_keys/queries.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
@@ -46,7 +47,8 @@
 		globalSearch_placeholder,
 		daemons_legacyKeyHelp,
 		common_settings,
-		common_shortcutsPausedInSearch
+		common_shortcutsPausedInSearch,
+		discovery_scansRunning
 	} from '#lib/paraglide/messages.js';
 	import { getTrialDaysLeft, isTrialingWithoutPayment } from '#lib/shared/utils/trial.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -160,6 +162,12 @@
 		if (trialDaysLeft === 1) return billing_trialPillOneDay();
 		return billing_trialPill({ days: trialDaysLeft });
 	});
+
+	// How many scans are running, shown beside Scans. Activity, not something to fix, so a count in
+	// an outlined tag rather than a badge: the Bell is the only badge for something to act on.
+	const activeSessionsQuery = useActiveSessionsQuery(() => mainAppAvailable);
+	let runningScans = $derived(activeSessionsQuery.data?.length ?? 0);
+	const DISCOVERY_COLOR = entities.getColorHelper('Discovery');
 
 	// Legacy (unbound) daemon API keys. When none exist, the Daemon API Keys sub-tab is
 	// hidden and the Daemons group collapses to a single-entity page (no tab strip).
@@ -808,6 +816,13 @@
 												</span>
 												{#if !collapsed}
 													<span class="ml-2.5 truncate">{item.label}</span>
+													{#if item.id === 'discovery' && runningScans > 0}
+														<span
+															class="ml-auto shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap {DISCOVERY_COLOR.border} {DISCOVERY_COLOR.text}"
+														>
+															{discovery_scansRunning({ count: runningScans })}
+														</span>
+													{/if}
 												{/if}
 											</button>
 											<!-- Render children if present -->
