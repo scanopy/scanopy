@@ -22,7 +22,10 @@
 <script lang="ts">
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import {
+		daemons_offline_docsHint,
+		daemons_offline_docsLinkText,
 		daemons_offline_mismatchBody,
 		daemons_offline_mismatchTitle,
 		daemons_offline_missingBody,
@@ -49,6 +52,15 @@
 	let mismatched = $derived(bundleVersion !== null && bundleVersion !== bundle?.server_version);
 </script>
 
+{#snippet guide()}
+	<DocsHint
+		class="mt-1"
+		text={daemons_offline_docsHint()}
+		href={OFFLINE_DOCS_URL}
+		linkText={daemons_offline_docsLinkText()}
+	/>
+{/snippet}
+
 {#if bundle && offline}
 	{#if !publicUrlConfigured}
 		<InlineWarning
@@ -62,7 +74,9 @@
 		<InlineWarning
 			title={daemons_offline_missingTitle()}
 			body={daemons_offline_missingBody({ path: bundle.path })}
-		/>
+		>
+			{@render guide()}
+		</InlineWarning>
 		<CodeContainer language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
 	{:else if mismatched}
 		<InlineWarning
@@ -72,7 +86,9 @@
 				serverVersion: bundle.server_version,
 				path: bundle.path
 			})}
-		/>
+		>
+			{@render guide()}
+		</InlineWarning>
 		<CodeContainer language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
 	{/if}
 {/if}

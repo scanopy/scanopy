@@ -53,7 +53,7 @@ export function installStepCommand(
 ): string | null {
 	if (!artifacts || !apiKey) return null;
 	const filled = fillInstallArtifactsKey(artifacts, apiKey);
-	if (os === 'linux' && linuxMethod === 'docker') return filled.docker.compose ?? null;
+	if (os === 'linux' && linuxMethod === 'docker') return filled.docker.command ?? null;
 	return osInstallCommand(filled, os) || null;
 }
 
@@ -71,7 +71,8 @@ export function fillInstallArtifactsKey(
 		freebsd: sub(artifacts.freebsd),
 		docker: {
 			...artifacts.docker,
-			compose: artifacts.docker.compose ? sub(artifacts.docker.compose) : artifacts.docker.compose
+			compose: artifacts.docker.compose ? sub(artifacts.docker.compose) : artifacts.docker.compose,
+			command: artifacts.docker.command ? sub(artifacts.docker.command) : artifacts.docker.command
 		}
 	};
 }

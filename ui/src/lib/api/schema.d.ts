@@ -11306,8 +11306,14 @@ export interface components {
         /** @description The docker install method. */
         DockerInstall: {
             /**
-             * @description A ready-to-run `docker-compose.yml` for a first install. `None` for a reconfigure — the
-             *     operator keeps their own compose and swaps in `env`, rather than replacing the whole file.
+             * @description One command for a first install: writes `compose` into a `scanopy-daemon` folder and starts
+             *     it, loading the image from the server first when it comes from the bundle. `None` for a
+             *     reconfigure.
+             */
+            command?: string | null;
+            /**
+             * @description The `docker-compose.yml` for a first install. `None` for a reconfigure: the operator keeps
+             *     their own compose and swaps in `env`, rather than replacing the whole file.
              */
             compose?: string | null;
             /**
@@ -11315,8 +11321,6 @@ export interface components {
              *     reconfigure these are exactly the vars that changed, so the UI can show them as a swap-in.
              */
             env: string[];
-            /** @description Run before `compose`, when the image comes from the server: downloads and loads it. */
-            load?: string | null;
         };
         /** @description The docker upgrade method. */
         DockerUpgrade: {

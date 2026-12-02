@@ -15,7 +15,6 @@
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import OsSelector from '../../OsSelector.svelte';
 	import OfflineInstallChoice, {
-		OFFLINE_DOCS_URL,
 		offlineCommandsReady,
 		type DaemonBundleStatus
 	} from '../../OfflineInstallChoice.svelte';
@@ -32,8 +31,6 @@
 	import {
 		common_advanced,
 		daemons_advancedTooltip,
-		daemons_docsMacvlan,
-		daemons_docsMacvlanLinkText,
 		// common_ossign and daemons_docsMsiSigning: hidden with the Windows signing note below.
 		daemons_docsMultiVlan,
 		daemons_docsMultiVlanLinkText,
@@ -44,10 +41,8 @@
 		daemons_msiOmittedConfigBody,
 		daemons_msiOmittedConfigTitle,
 		daemons_msiRenameHint,
-		daemons_offline_dockerCompose,
-		daemons_offline_dockerLoad,
-		daemons_offline_docsHint,
-		daemons_offline_docsLinkText,
+		daemons_dockerInstallCommandDescription,
+		daemons_offline_dockerInstallCommandDescription,
 		daemons_offline_installCommandDescription,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
@@ -415,20 +410,11 @@
 					: undefined}
 			>
 				{#snippet afterLabel()}
-					<div class="space-y-1">
-						<DocsHint
-							text={daemons_docsMultiVlan()}
-							href="https://scanopy.net/docs/plan-your-deployment/daemons/"
-							linkText={daemons_docsMultiVlanLinkText()}
-						/>
-						{#if offline && bundle}
-							<DocsHint
-								text={daemons_offline_docsHint()}
-								href={OFFLINE_DOCS_URL}
-								linkText={daemons_offline_docsLinkText()}
-							/>
-						{/if}
-					</div>
+					<DocsHint
+						text={daemons_docsMultiVlan()}
+						href="https://scanopy.net/docs/plan-your-deployment/daemons/"
+						linkText={daemons_docsMultiVlanLinkText()}
+					/>
 				{/snippet}
 				{#snippet afterButtons()}
 					<div class="flex items-center gap-2">
@@ -465,27 +451,15 @@
 							preventSelect={true}
 						/>
 					{:else if linuxMethod === 'docker'}
-						<DocsHint
-							text={daemons_docsMacvlan()}
-							href="https://scanopy.net/docs/guides/networking/macvlan-setup/"
-							linkText={daemons_docsMacvlanLinkText()}
-						/>
-						{#if artifacts?.docker.load}
-							<p class="text-sm text-secondary">
-								{daemons_offline_dockerLoad({ version: serverBundleVersion ?? '' })}
-							</p>
-							<CodeContainer
-								language="bash"
-								expandable={false}
-								maxHeight=""
-								code={artifacts.docker.load}
-								onCopy={() => handleCopy('docker-load')}
-								preventSelect={true}
-							/>
-							<p class="text-sm text-secondary">{daemons_offline_dockerCompose()}</p>
-						{/if}
+						<p class="text-sm text-secondary">
+							{serverBundleVersion
+								? daemons_offline_dockerInstallCommandDescription({
+										version: serverBundleVersion
+									})
+								: daemons_dockerInstallCommandDescription()}
+						</p>
 						<CodeContainer
-							language="yaml"
+							language="bash"
 							expandable={false}
 							maxHeight=""
 							code={command}

@@ -31343,12 +31343,19 @@
           "env"
         ],
         "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One command for a first install: writes `compose` into a `scanopy-daemon` folder and starts\nit, loading the image from the server first when it comes from the bundle. `None` for a\nreconfigure."
+          },
           "compose": {
             "type": [
               "string",
               "null"
             ],
-            "description": "A ready-to-run `docker-compose.yml` for a first install. `None` for a reconfigure — the\noperator keeps their own compose and swaps in `env`, rather than replacing the whole file."
+            "description": "The `docker-compose.yml` for a first install. `None` for a reconfigure: the operator keeps\ntheir own compose and swaps in `env`, rather than replacing the whole file."
           },
           "env": {
             "type": "array",
@@ -31356,13 +31363,6 @@
               "type": "string"
             },
             "description": "The `SCANOPY_*` environment variables (`KEY=value`) this daemon is configured with. For a\nreconfigure these are exactly the vars that changed, so the UI can show them as a swap-in."
-          },
-          "load": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Run before `compose`, when the image comes from the server: downloads and loads it."
           }
         }
       },
