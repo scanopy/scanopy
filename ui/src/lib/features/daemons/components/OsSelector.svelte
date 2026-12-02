@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { osLabel, type DaemonOS } from '../utils';
 	import OsIcon from './OsIcon.svelte';
+	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import {
 		common_binary,
 		common_docker,
@@ -51,13 +52,13 @@
 	let osOptions = $derived(osOrder.map((id) => ({ id, label: osLabel(id) })));
 
 	let linuxMethodOptions = $derived([
-		{ id: 'binary' as LinuxMethod, label: common_binary() },
-		{ id: 'docker' as LinuxMethod, label: common_docker() }
+		{ value: 'binary', label: common_binary() },
+		{ value: 'docker', label: common_docker() }
 	]);
 
 	let windowsMethodOptions = $derived([
-		{ id: 'exe' as WindowsMethod, label: common_exe() },
-		{ id: 'msi' as WindowsMethod, label: common_msi() }
+		{ value: 'exe', label: common_exe() },
+		{ value: 'msi', label: common_msi() }
 	]);
 </script>
 
@@ -121,35 +122,21 @@
 
 {#if showMethods && selectedOS === 'linux'}
 	<!-- Linux: Install method sub-toggle (binary vs docker) -->
-	<div class="flex gap-1 sm:w-[calc((100%-3*0.5rem)/4)]">
-		{#each linuxMethodOptions as option (option.id)}
-			<button
-				type="button"
-				class="btn-sm btn-secondary flex-1 {linuxMethod === option.id ? 'ring-primary ring-2' : ''}"
-				aria-pressed={linuxMethod === option.id}
-				onclick={() => onLinuxMethodChange?.(option.id)}
-			>
-				{option.label}
-			</button>
-		{/each}
-	</div>
+	<SegmentedControl
+		options={linuxMethodOptions}
+		selected={linuxMethod}
+		onchange={(value) => onLinuxMethodChange?.(value as LinuxMethod)}
+		size="md"
+	/>
 {:else if showMethods && selectedOS === 'windows' && onWindowsMethodChange}
 	<!-- Windows: Install method sub-toggle (exe vs msi) — only shown when the caller wires it up,
 	     since not every OsSelector consumer has distinct content for each method. -->
-	<div class="flex gap-1 sm:w-[calc((100%-3*0.5rem)/4)]">
-		{#each windowsMethodOptions as option (option.id)}
-			<button
-				type="button"
-				class="btn-sm btn-secondary flex-1 {windowsMethod === option.id
-					? 'ring-primary ring-2'
-					: ''}"
-				aria-pressed={windowsMethod === option.id}
-				onclick={() => onWindowsMethodChange?.(option.id)}
-			>
-				{option.label}
-			</button>
-		{/each}
-	</div>
+	<SegmentedControl
+		options={windowsMethodOptions}
+		selected={windowsMethod}
+		onchange={(value) => onWindowsMethodChange?.(value as WindowsMethod)}
+		size="md"
+	/>
 {/if}
 
 {@render children?.()}
