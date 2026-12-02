@@ -19,6 +19,7 @@
 	import { daemonColumns } from './DaemonTab.columns';
 	import { collectionLookup } from '#lib/shared/entity-fields/index.ts';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import type { TableDefaults } from '#lib/shared/components/data/types.ts';
 	import { isUserManagedSubnet, useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import type { Subnet } from '#lib/features/subnets/types/base.ts';
@@ -378,6 +379,9 @@
 			versionValues: () => fieldValuesQuery.data?.version
 		})
 	);
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
 {#snippet osCell(daemon: Daemon)}
@@ -435,6 +439,7 @@
 			serverQuery={{ stale: false }}
 			onCsvExport={handleCsvExport}
 			getActions={daemonActions}
+			getRowBadges={issueBadges}
 			entityLabel={common_daemons()}
 		></DataControls>
 	{/if}

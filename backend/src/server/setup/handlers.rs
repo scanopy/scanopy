@@ -18,7 +18,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new().routes(routes!(get_setup_items))
 }
 
-/// Get the Setup list
+/// Get Setup list
 ///
 /// The organization's Setup steps that apply to the caller, each with its state. A step the
 /// organization's rows show done is recorded as done on the way.

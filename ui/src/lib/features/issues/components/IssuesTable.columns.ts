@@ -3,21 +3,22 @@ import type { components, operations } from '#lib/api/schema';
 import { defineFields } from '#lib/shared/components/data/types.ts';
 import { siteItems } from '#lib/features/sites/columns.ts';
 import type { Site } from '#lib/features/sites/types.ts';
-import { issueCategories, setupItems } from '#lib/shared/stores/metadata.ts';
+import { issueCategories, issuePriorities, issueTypes } from '#lib/shared/stores/metadata.ts';
 import {
 	common_category,
 	common_health,
 	common_integration,
 	common_issue,
+	common_priority,
 	common_sites,
-	home_issues_type,
-	home_issues_warningCode
+	issues_type,
+	issues_warningCode
 } from '#lib/paraglide/messages.js';
-import { issueCategoryOf, type SetupListEntry } from '../setup-list';
+import { issueCategoryOf, issuePriorityOf, type IssueEntry } from '../issue-list';
 
 type IssueOrderField = components['schemas']['IssueOrderField'];
 /** The Issues endpoint's query params, which the filters are sent and linked as. */
-type IssueListParam = keyof NonNullable<operations['get_dashboard_issues']['parameters']['query']>;
+type IssueListParam = keyof NonNullable<operations['get_issues']['parameters']['query']>;
 
 /** What the Issue columns read from the table, each as a getter so values stay live. */
 export interface IssueColumnsContext {
@@ -25,36 +26,56 @@ export interface IssueColumnsContext {
 	/** The sites the org's Issues are on: the site filter's options. */
 	issueSites: () => string[];
 	/** The Issue column's content: the row's title, chips and sentence. */
-	issueCell: Snippet<[SetupListEntry, string]>;
+	issueCell: Snippet<[IssueEntry, string]>;
 }
 
-const categoryOf = (entry: SetupListEntry) => issueCategoryOf(entry.item);
+const categoryOf = (entry: IssueEntry) => issueCategoryOf(entry.item);
+const priorityOf = (entry: IssueEntry) => issuePriorityOf(entry.item);
 
-/** The Issue types, for the type filter's options: the types whose category is an Issue category. */
-function issueTypes(): string[] {
-	const categories = new Set(issueCategories.getItems().map((c) => c.id));
-	return setupItems
-		.getItems()
-		.filter((t) => categories.has(t.category ?? ''))
-		.map((t) => t.id);
+/** A metadata value as the one tag a cell shows: its name, icon and color. */
+function tagOf(helpers: typeof issueCategories | typeof issuePriorities, id: string) {
+	return [
+		{
+			id,
+			label: helpers.getName(id),
+			icon: helpers.getIconComponent(id),
+			color: helpers.getColorHelper(id).color
+		}
+	];
 }
 
 /** The Issues table's fields. The server sorts, groups and filters each orderable one. */
 export function issueColumns(ctx: IssueColumnsContext) {
-	return defineFields<SetupListEntry, IssueOrderField, IssueListParam>(
+	return defineFields<IssueEntry, IssueOrderField, IssueListParam>(
 		{
 			type: {
 				label: common_issue(),
 				type: 'string',
-				getValue: (entry) => setupItems.getName(entry.item.type),
+				getValue: (entry) => issueTypes.getName(entry.item.type),
 				getGroupValue: (entry) => entry.item.type,
 				filterable: true,
 				serverFiltered: true,
 				queryParam: 'types',
-				filterOptions: issueTypes(),
-				filterLabel: (id) => setupItems.getName(id),
+				filterOptions: issueTypes.getItems().map((t) => t.id),
+				filterLabel: (id) => issueTypes.getName(id),
 				getFilterValue: (entry) => entry.item.type,
 				display: { primary: true, wrap: true, width: 520, cell: ctx.issueCell }
+			},
+			priority: {
+				label: common_priority(),
+				type: 'string',
+				getValue: (entry) => issuePriorities.getName(priorityOf(entry)),
+				getGroupValue: priorityOf,
+				filterable: true,
+				serverFiltered: true,
+				queryParam: 'priorities',
+				filterOptions: issuePriorities.getItems().map((p) => p.id),
+				filterLabel: (id) => issuePriorities.getName(id),
+				getFilterValue: priorityOf,
+				display: {
+					group: 'status',
+					getItems: (entry) => tagOf(issuePriorities, priorityOf(entry))
+				}
 			},
 			category: {
 				label: common_category(),
@@ -69,17 +90,7 @@ export function issueColumns(ctx: IssueColumnsContext) {
 				getFilterValue: categoryOf,
 				display: {
 					group: 'identity',
-					getItems: (entry) => {
-						const id = categoryOf(entry);
-						return [
-							{
-								id,
-								label: issueCategories.getName(id),
-								icon: issueCategories.getIconComponent(id),
-								color: issueCategories.getColorHelper(id).color
-							}
-						];
-					}
+					getItems: (entry) => tagOf(issueCategories, categoryOf(entry))
 				}
 			}
 		},
@@ -103,7 +114,7 @@ export function issueColumns(ctx: IssueColumnsContext) {
 			// The wire values of the Issue's enums, as the CSV export writes them.
 			{
 				key: 'issue_type',
-				label: home_issues_type(),
+				label: issues_type(),
 				type: 'string',
 				getValue: (entry) => entry.item.type,
 				display: { group: 'identity', hiddenByDefault: true }
@@ -124,7 +135,7 @@ export function issueColumns(ctx: IssueColumnsContext) {
 			},
 			{
 				key: 'warning_code',
-				label: home_issues_warningCode(),
+				label: issues_warningCode(),
 				type: 'string',
 				getValue: (entry) => (entry.item.type === 'RunWarnings' ? entry.item.code : ''),
 				display: { group: 'status', hiddenByDefault: true }

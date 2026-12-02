@@ -59,7 +59,7 @@ function collectDocsLinks(): Occurrence[] {
 		// The fixtures are scanned for their `docs_path` fields below.
 		.filter((f) => !f.startsWith(DATA_DIR));
 	files.push(MESSAGES_FILE);
-	// Backend metadata carries docs links too (`ScanFailureFix` docs_url), shipped as UI fixtures.
+	// Backend metadata carries docs links too (`IssueFix` docs_url), shipped as UI fixtures.
 	files.push(...findFilesRecursively(DATA_DIR, ['.json']));
 
 	const occurrences: Occurrence[] = [];

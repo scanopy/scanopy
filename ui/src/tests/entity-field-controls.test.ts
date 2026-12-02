@@ -177,6 +177,9 @@ const DECISIONS: Record<string, TabDecisions> = {
 			container_id: none(
 				'Identifier, unique per container; Containerized by groups and filters containers'
 			),
+			deployed_with: none(
+				'Read from the container metadata, which the server does not order or filter on'
+			),
 			compose_project: none(
 				'Read from the container metadata, which the server does not order or filter on'
 			),
@@ -339,10 +342,11 @@ const DECISIONS: Record<string, TabDecisions> = {
 			email_verified: server('email_verified')
 		}
 	},
-	'home/components/IssuesTable.svelte': {
-		listPath: '/api/v1/dashboard/issues',
+	'issues/components/IssuesTable.svelte': {
+		listPath: '/api/v1/issues',
 		columns: {
 			type: server('types'),
+			priority: server('priorities'),
 			category: server('categories'),
 			site_ids: { ...SHARED_ARRAY, filter: { param: 'site_ids' } },
 			issue_type: CSV_ONLY,

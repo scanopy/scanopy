@@ -6,21 +6,27 @@
 	import SettingsModal from '#lib/features/settings/SettingsModal.svelte';
 	import {
 		billingPlans,
-		daemonHealths,
 		entities,
-		productAreas,
-		setupItemTiers
+		issuePriorities,
+		productAreas
 	} from '#lib/shared/stores/metadata.ts';
-	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { useApiKeysQuery } from '#lib/features/daemon_api_keys/queries.ts';
-	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
-	import { Bell, Menu, ChevronDown, History, Settings, Clock, Search } from '@lucide/svelte';
+	import {
+		Bell,
+		Menu,
+		ChevronDown,
+		History,
+		Settings,
+		Clock,
+		Rocket,
+		Search
+	} from '@lucide/svelte';
 	import KbdKey from '#lib/shared/components/feedback/KbdKey.svelte';
 	import PaidCrown from '#lib/shared/components/PaidCrown.svelte';
 	import NavBadge from '#lib/shared/components/layout/NavBadge.svelte';
@@ -42,13 +48,10 @@
 		common_settings,
 		common_shortcutsPausedInSearch
 	} from '#lib/paraglide/messages.js';
-	import {
-		getTrialDaysLeft,
-		isTrialingWithoutPayment,
-		isMissingPaymentMethod
-	} from '#lib/shared/utils/trial.ts';
+	import { getTrialDaysLeft, isTrialingWithoutPayment } from '#lib/shared/utils/trial.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { useDashboardQuery } from '#lib/features/home/queries.ts';
+	import { useSetupQuery } from '#lib/features/home/queries.ts';
+	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 
 	// Import tab components
 	import TopologyTab from '#lib/features/topology/components/TopologyTab.svelte';
@@ -67,7 +70,7 @@
 	import TagGroupTab from '#lib/features/tags/components/TagGroupTab.svelte';
 	import CredentialsTab from '#lib/features/credentials/components/CredentialsTab.svelte';
 
-	import IssuesTab from '#lib/features/home/components/IssuesTab.svelte';
+	import IssuesTab from '#lib/features/issues/components/IssuesTab.svelte';
 	import SetupTab from '#lib/features/home/components/SetupTab.svelte';
 	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
 
@@ -82,7 +85,6 @@
 				component: any;
 				subTabIds?: string[];
 				subTabDefs?: SubTab[];
-				subTabNotifications?: Record<string, string>;
 			}>
 		>([]),
 		showSettings = $bindable(false),
@@ -101,7 +103,6 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
-			subTabNotifications?: Record<string, string>;
 		}>;
 		showSettings?: boolean;
 		settingsInitialTab?: string;
@@ -160,40 +161,6 @@
 		return billing_trialPill({ days: trialDaysLeft });
 	});
 
-	// Show notification on settings only when trialing without payment method
-	// Free plan users don't need a payment method, so no dot for them.
-	// Paused is intentionally excluded — the hard-gate billing modal already
-	// blocks the entire app, so a sidebar dot would be noise.
-	let showBillingNotification = $derived.by(() => {
-		if (!organization) return false;
-		// past_due stays its own clause: dunning needs attention even with a card
-		// on file. isMissingPaymentMethod is the shared no-card predicate, so this
-		// dot, the banner, and the BillingTab card all key off the same rule.
-		// Both clauses read org rows that only Stripe webhooks write, so they go
-		// stale where billing is switched off.
-		if (!isCloudDeployment) return false;
-		return (
-			organization.plan_status === 'past_due' ||
-			isMissingPaymentMethod(organization, isCloudDeployment)
-		);
-	});
-
-	// Active discovery sessions — used for notification dot on sidebar and sub-tabs
-	const activeSessionsQuery = useActiveSessionsQuery(() => mainAppAvailable);
-	let hasActiveSessions = $derived((activeSessionsQuery.data?.length ?? 0) > 0);
-
-	// The most severe health among daemons that aren't Healthy — drives the Daemons nav dot,
-	// same mechanism as the Scans active-sessions dot. Fixture order is severity order.
-	const daemonsQuery = useDaemonsQuery({ enabled: () => mainAppAvailable });
-	let worstDaemonHealth = $derived.by(() => {
-		const daemons = daemonsQuery.data ?? [];
-		return (
-			daemonHealths
-				.getItems()
-				.find((h) => h.id !== 'healthy' && daemons.some((d) => d.health === h.id))?.id ?? null
-		);
-	});
-
 	// Legacy (unbound) daemon API keys. When none exist, the Daemon API Keys sub-tab is
 	// hidden and the Daemons group collapses to a single-entity page (no tab strip).
 	const daemonApiKeysQuery = useApiKeysQuery({
@@ -211,16 +178,16 @@
 		return true;
 	}
 
-	// The Issues badge counts the Issues the summary reports, which the Issues tab pages through;
-	// the Setup badge counts the steps left. Each entry shows while it has any, and while it is
-	// the open tab, so clearing the last one doesn't take the page away.
-	const dashboardQuery = useDashboardQuery({ enabled: () => mainAppAvailable });
-	let setupIssues = $derived(dashboardQuery.data?.issue_count ?? 0);
+	// The Bell counts every Issue the summary reports, in the color of the most urgent priority
+	// open; the Setup badge counts the steps left. Each entry shows while it has any, and while it
+	// is the open tab, so clearing the last one doesn't take the page away. The Bell is the only
+	// badge for something to fix.
+	const issueSummaryQuery = useIssueSummaryQuery({ enabled: () => mainAppAvailable });
+	let issueCount = $derived(issueSummaryQuery.data?.count ?? 0);
+	let topIssuePriority = $derived(issueSummaryQuery.data?.top_priority ?? null);
+	const setupQuery = useSetupQuery({ enabled: () => mainAppAvailable });
 	let setupStepsRemaining = $derived(
-		setupStepsLeft(
-			dashboardQuery.data?.setup_items ?? [],
-			organization ? isPlanLapsed(organization) : false
-		)
+		setupStepsLeft(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
 	);
 
 	/**
@@ -229,7 +196,7 @@
 	 */
 	function isHomeTabVisible(id: string): boolean {
 		if ((id === 'issues' || id === 'setup') && showLockedMainNav) return false;
-		if (id === 'issues') return setupIssues > 0 || activeTab === 'issues';
+		if (id === 'issues') return issueCount > 0 || activeTab === 'issues';
 		if (id === 'setup') return setupStepsRemaining > 0 || activeTab === 'setup';
 		return true;
 	}
@@ -421,11 +388,14 @@
 			return items.length > 0 ? [{ id: area.id, label: productAreas.getName(area.id), items }] : [];
 		});
 
+	// The Setup entry's badge color. Its icon is the entry's own, below.
+	const SETUP_BADGE_COLOR = createColorHelper('Blue');
+
 	const baseNavConfig: NavConfig = [
 		{
 			id: 'setup',
 			label: TAB_LABELS['setup'],
-			icon: setupItemTiers.getIconComponent('Setup'),
+			icon: Rocket as IconComponent,
 			component: SetupTab
 		},
 		...entitySections,
@@ -459,7 +429,6 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
-			subTabNotifications?: Record<string, string>;
 		}> = [];
 
 		// Helper to extract tabs from an item and its children
@@ -472,11 +441,7 @@
 						id: item.id,
 						component: null,
 						subTabIds: visibleSubTabs.map((st) => st.id),
-						subTabDefs: visibleSubTabs,
-						subTabNotifications:
-							item.id === 'discovery' && hasActiveSessions
-								? { [entityUIConfig.Discovery!.tabId]: entities.getColorHelper('Discovery').rgb }
-								: undefined
+						subTabDefs: visibleSubTabs
 					});
 				}
 			} else if (item.component) {
@@ -678,24 +643,14 @@
 		return activeTab === item.id;
 	}
 
-	// The badge on a nav item, or null for none: one place that maps an item to its badge (Scans →
-	// active sessions; Daemons → a daemon that isn't Healthy; Issues → its Issues, counted;
-	// Setup → its steps left, counted; Settings → a billing action).
+	// The badge on a nav item, or null for none: one place that maps an item to its badge (Issues →
+	// its Issues, counted, in the most urgent priority's color; Setup → its steps left, counted).
 	function itemBadge(item: NavItem): { color: string; count?: number } | null {
-		if (item.id === 'discovery' && hasActiveSessions) {
-			return { color: entities.getColorHelper('Discovery').rgb };
-		}
-		if (item.id === 'daemons-group' && worstDaemonHealth) {
-			return { color: daemonHealths.getColorHelper(worstDaemonHealth).rgb };
-		}
-		if (item.id === 'issues' && setupIssues > 0) {
-			return { color: setupItemTiers.getColorHelper('Issue').rgb, count: setupIssues };
+		if (item.id === 'issues' && issueCount > 0) {
+			return { color: issuePriorities.getColorHelper(topIssuePriority).rgb, count: issueCount };
 		}
 		if (item.id === 'setup' && setupStepsRemaining > 0) {
-			return { color: setupItemTiers.getColorHelper('Setup').rgb, count: setupStepsRemaining };
-		}
-		if (item.id === 'settings' && showBillingNotification) {
-			return { color: createColorHelper('Amber').rgb };
+			return { color: SETUP_BADGE_COLOR.rgb, count: setupStepsRemaining };
 		}
 		return null;
 	}

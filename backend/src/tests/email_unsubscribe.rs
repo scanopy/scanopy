@@ -148,6 +148,32 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
     }
 }
 
+/// Emails sent before the Issue email replaced the daemon emails carry `daemon_alerts` in their
+/// unsubscribe link, and that link still turns off Issue alerts.
+#[tokio::test]
+async fn an_unsubscribe_link_naming_daemon_alerts_turns_off_issue_alerts() {
+    let (state, _container) = test_state_with_email_dir(None).await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    create_owner(&state, org.id).await;
+    let token = state
+        .services
+        .user_service
+        .ensure_unsubscribe_token(&owner(&state).await)
+        .await
+        .unwrap();
+
+    let _ = unsubscribe(
+        State(state.clone()),
+        Path((token.to_string(), "daemon_alerts".to_string())),
+    )
+    .await
+    .unwrap();
+
+    let settings = owner(&state).await.base.email_settings;
+    assert!(!settings.allows(EmailCategory::IssueAlerts));
+    assert!(settings.allows(EmailCategory::DiscoveryDigest));
+}
+
 #[tokio::test]
 async fn a_complaint_turns_off_every_pausable_email_for_that_user() {
     let (state, _container) = test_state_with_email_dir(None).await;

@@ -23,7 +23,10 @@
 		body: string;
 		links?: Record<string, MessageLink>;
 		actions?: Snippet;
+		/** Dismissing hides the banner for good, remembered under this key. */
 		dismissableKey?: string | null;
+		/** Called on dismiss. Without a `dismissableKey`, the caller decides whether the banner
+		 *  stays hidden. */
 		onDismiss?: (() => void) | null;
 	} = $props();
 
@@ -44,9 +47,10 @@
 	});
 
 	function dismiss() {
-		if (!dismissableKey) return;
-		localStorage.setItem(`appbanner_dismissed:${dismissableKey}`, 'true');
-		dismissed = true;
+		if (dismissableKey) {
+			localStorage.setItem(`appbanner_dismissed:${dismissableKey}`, 'true');
+			dismissed = true;
+		}
 		onDismiss?.();
 	}
 </script>
@@ -59,7 +63,7 @@
 			{#if actions}
 				{@render actions()}
 			{/if}
-			{#if dismissableKey}
+			{#if dismissableKey || onDismiss}
 				<button
 					onclick={dismiss}
 					class="ml-2 shrink-0 rounded-sm p-0.5 transition-colors hover:bg-black/10 dark:hover:bg-white/10"

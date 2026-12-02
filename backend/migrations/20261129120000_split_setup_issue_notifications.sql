@@ -44,9 +44,11 @@
 --                                      A DaemonHealth key's priority follows the daemon's status,
 --                                      read from `daemons` in `DaemonHealth::of`'s order:
 --                                        version at or below 0.11.9 (Unsupported)   Broken, at once
+--                                        never connected, even if the poller gave
+--                                          up on it (AwaitingConnection)            Degraded, 24 h
 --                                        unreachable, or a DaemonPoll daemon silent
 --                                          over 15 minutes                          Broken, at once
---                                        on standby, or never connected             Degraded, 24 h
+--                                        on standby                                 Degraded, 24 h
 --                                        otherwise (Outdated, Unknown)              Improvement, never
 --                                      This release announces no daemon sunset
 --                                      (`scheduled_sunsets()` is empty), so Unsupported is exactly
@@ -211,10 +213,11 @@ BEGIN
                                     AND string_to_array(
                                             substring(d.version from '^(\d+\.\d+\.\d+)'), '.'
                                         )::int[] <= ARRAY[0, 11, 9] THEN 'Broken'
+                               WHEN d.last_seen IS NULL THEN 'Degraded'
                                WHEN d.is_unreachable THEN 'Broken'
                                WHEN lower(trim(both '"' from d.mode)) IN ('daemon_poll', 'pull')
                                     AND d.last_seen < now() - interval '15 minutes' THEN 'Broken'
-                               WHEN d.standby OR d.last_seen IS NULL THEN 'Degraded'
+                               WHEN d.standby THEN 'Degraded'
                                ELSE 'Improvement'
                            END
                        ELSE 'Improvement'

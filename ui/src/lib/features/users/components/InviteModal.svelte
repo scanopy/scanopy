@@ -15,7 +15,6 @@
 	import { metadata, entities } from '#lib/shared/stores/metadata.ts';
 	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { publicUrlUnset } from '#lib/shared/utils/public-url.ts';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -72,7 +71,7 @@
 	let enableEmail = $derived(configData?.has_email_service ?? false);
 	// Invite links are built from the server's address, so an unset one would send invitees to
 	// localhost.
-	let urlUnset = $derived(publicUrlUnset(configData, window.location.origin));
+	let urlUnset = $derived(configData?.public_url_mismatched ?? false);
 
 	// Force Svelte to track reactivity
 	$effect(() => {

@@ -593,6 +593,9 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
     let app = Router::new()
         .route("/api/v1/hosts", get(|| async { "ok" }))
         .route("/api/v1/organizations/current", get(|| async { "ok" }))
+        .route("/api/v1/issues", get(|| async { "ok" }))
+        .route("/api/v1/issues/summary", get(|| async { "ok" }))
+        .route("/api/v1/issues/export/csv", get(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_billing_for_users,
@@ -618,6 +621,10 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
         get_status(addr, "/api/v1/organizations/current").await.0,
         200
     );
+    // The billing Issues are open to it; the export of the full list is not.
+    assert_eq!(get_status(addr, "/api/v1/issues").await.0, 200);
+    assert_eq!(get_status(addr, "/api/v1/issues/summary").await.0, 200);
+    assert_eq!(get_status(addr, "/api/v1/issues/export/csv").await.0, 403);
 
     // Switching to a cloud plan unlocks the main app; switching back locks it.
     set_plan(&state, org.id, get_enterprise_plan()).await;

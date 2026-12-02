@@ -13,7 +13,8 @@
 //!
 //! Orgs on a self-hosted license plan (SelfHostedStandard / SelfHostedPlus)
 //! run Scanopy on their own servers, so on the cloud they only reach the
-//! routes the Settings modal needs; everything else returns 403.
+//! routes the Settings modal needs and the reads of the Issues list and
+//! summary, which hold only their billing Issues; everything else returns 403.
 //!
 //! A lapsed org (a license subscription ended, no paid plan chosen since)
 //! keeps its plan and can read everything, but every mutating request outside
@@ -100,9 +101,10 @@ pub async fn require_billing_for_users(
     let plan = organization.base.plan;
 
     // A license plan, trialing, paid or not yet started, opens only the
-    // Settings routes on Scanopy Cloud: its app runs on the org's own server.
+    // Settings routes and the billing Issues on Scanopy Cloud: its app runs on
+    // the org's own server.
     if plan.license_plan().is_some() {
-        if settings_route(request.method(), request.uri().path()) {
+        if license_plan_route(request.method(), request.uri().path()) {
             return next.run(request).await;
         }
         return ApiError::self_hosted_plan_locked().into_response();
@@ -173,6 +175,16 @@ fn topology_preview_route(method: &Method, path: &str) -> bool {
                 .strip_prefix(TOPOLOGY)
                 .and_then(|rest| rest.strip_prefix('/'))
                 .is_some_and(|rest| !rest.is_empty() && !rest.contains('/')))
+}
+
+/// The routes open to an org on a self-hosted license plan on Scanopy Cloud:
+/// the [`settings_route`]s, and the reads of the Issues list and summary, where
+/// the License tab finds the org's billing Issues. For these orgs the list holds
+/// nothing else
+/// ([`IssueService::gather`](crate::server::issues::service::IssueService::gather)).
+fn license_plan_route(method: &Method, path: &str) -> bool {
+    settings_route(method, path)
+        || (*method == Method::GET && matches!(path, "/api/v1/issues" | "/api/v1/issues/summary"))
 }
 
 /// Billed routes the Settings modal calls, which stay open to an org on a

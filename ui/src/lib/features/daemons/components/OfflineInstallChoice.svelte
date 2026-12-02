@@ -30,9 +30,9 @@
 		daemons_offline_mismatchTitle,
 		daemons_offline_missingBody,
 		daemons_offline_missingTitle,
+		daemons_offline_publicUrlBody,
 		daemons_offline_publicUrlFeature,
-		daemons_offline_publicUrlTitle,
-		publicUrlBanner_body
+		daemons_offline_publicUrlTitle
 	} from '#lib/paraglide/messages.js';
 
 	const DOCS_URL =
@@ -82,7 +82,7 @@
 		{#if !publicUrlConfigured}
 			<InlineWarning
 				title={daemons_offline_publicUrlTitle()}
-				body={publicUrlBanner_body({
+				body={daemons_offline_publicUrlBody({
 					features: daemons_offline_publicUrlFeature(),
 					url: publicUrl
 				})}

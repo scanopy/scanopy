@@ -32,14 +32,14 @@
 	import LoadFailedState from '#lib/shared/components/layout/LoadFailedState.svelte';
 	import PageTitle from '#lib/shared/components/layout/PageTitle.svelte';
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
-	import { setupItemTiers } from '#lib/shared/stores/metadata.ts';
+	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import { daemonSetupState } from '#lib/features/daemons/stores/daemon-setup.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { isPlanLapsed } from '#lib/features/organizations/types.ts';
-	import { useDashboardQuery } from '#lib/features/home/queries.ts';
+	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import {
 		common_dismiss,
 		home_demoEmbedSubtitle,
@@ -52,7 +52,6 @@
 	import SetupListRow from './SetupListRow.svelte';
 	import ReferralSourceModal from './ReferralSourceModal.svelte';
 	import ProfileModal from './ProfileModal.svelte';
-	import { setupLookups } from '../setup-lookups.svelte';
 	import {
 		doneEntries,
 		entryId,
@@ -66,25 +65,22 @@
 	let { isActive = false }: TabProps = $props();
 
 	const queryClient = useQueryClient();
-	const dashboardQuery = useDashboardQuery();
+	const setupQuery = useSetupQuery();
 	const organizationQuery = useOrganizationQuery();
 	const configQuery = useConfigQuery();
 	const sessionsQuery = useActiveSessionsQuery();
 
 	let organization = $derived(organizationQuery.data);
-	let pageLoad = $derived(loadFailure(dashboardQuery, organizationQuery));
+	let pageLoad = $derived(loadFailure(setupQuery, organizationQuery));
 	let setup = $derived(organization?.setup ?? []);
 	// A lapsed org keeps its plan's feature flags but can act on none of them, so it gets no steps.
-	let entries = $derived(
-		organization && isPlanLapsed(organization) ? [] : (dashboardQuery.data?.setup_items ?? [])
-	);
+	let entries = $derived(organization && isPlanLapsed(organization) ? [] : (setupQuery.data ?? []));
 	let open = $derived(openEntries(entries));
 	let locked = $derived(lockedEntries(entries));
 	let done = $derived(doneEntries(entries));
 	let progress = $derived(setupProgress(entries));
 	let showCompleted = $state(false);
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
-	const lookups = setupLookups(() => entries);
 
 	let answering = $state<'AnswerReferralSource' | 'AnswerProfile' | null>(null);
 
@@ -125,7 +121,7 @@
 		if (isActive) {
 			untrack(() => {
 				organizationQuery.refetch();
-				dashboardQuery.refetch();
+				setupQuery.refetch();
 			});
 		}
 	});
@@ -144,7 +140,7 @@
 		if (!waitingForDaemon) return;
 		const interval = setInterval(() => {
 			organizationQuery.refetch();
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
 		}, 5000);
 		return () => clearInterval(interval);
 	});
@@ -161,19 +157,15 @@
 	<SetupListRow
 		{entry}
 		{setup}
-		{lookups}
 		session={firstScanSession(entry.item)}
 		{hasEmail}
 		onAnswer={(type) => (answering = type)}
-		onTroubleshoot={() => {
-			// Only a daemon Issue troubleshoots, and the Issues tab opens that help itself.
-		}}
 	/>
 {/snippet}
 
 <div class="space-y-6">
 	<PageTitle
-		title={setupItemTiers.getName('Setup')}
+		title={TAB_LABELS['setup']}
 		aside={progress.total > 0
 			? home_setup_progress({ done: progress.done, total: progress.total })
 			: null}
@@ -181,7 +173,7 @@
 
 	{#if pageLoad.failed}
 		<LoadFailedState onRetry={pageLoad.retry} />
-	{:else if dashboardQuery.isPending || organizationQuery.isPending}
+	{:else if setupQuery.isPending || organizationQuery.isPending}
 		<Loading />
 	{:else}
 		<!-- Locked steps show disabled after the open ones. -->

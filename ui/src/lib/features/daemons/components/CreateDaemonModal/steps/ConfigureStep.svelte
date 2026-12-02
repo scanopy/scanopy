@@ -13,7 +13,6 @@
 	import type { DaemonOS } from '../../../utils';
 	import { fieldDefs } from '../../../config';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { publicUrlUnset } from '#lib/shared/utils/public-url.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import {
 		common_name,
@@ -102,7 +101,7 @@
 	// A Daemon Poll daemon dials the server at its configured address. When that was never set,
 	// the install command would point the daemon at localhost, so only Server Poll is offered.
 	const configQuery = useConfigQuery();
-	let daemonPollBlocked = $derived(publicUrlUnset(configQuery.data, window.location.origin));
+	let daemonPollBlocked = $derived(configQuery.data?.public_url_mismatched ?? false);
 	$effect(() => {
 		if (daemonPollBlocked && !identityLocked && formValues.mode === 'daemon_poll') {
 			form.setFieldValue(modeDef.id, 'server_poll');

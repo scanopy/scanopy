@@ -13,21 +13,8 @@ import { setupRowView, type SetupRowContext } from '#lib/features/home/setup-row
 import type { SetupItem } from '#lib/features/home/setup-list.ts';
 
 const DAEMON = '00000000-0000-4000-8000-000000000001';
-const SITE = '00000000-0000-4000-8000-000000000002';
 
-const ctx: SetupRowContext = {
-	setup: [],
-	lookups: {
-		daemon: () => undefined,
-		host: () => undefined,
-		site: () => undefined,
-		credential: () => undefined,
-		scan: () => undefined
-	},
-	onAnswer: vi.fn(),
-	onTroubleshoot: vi.fn(),
-	onRetryScans: vi.fn()
-};
+const ctx: SetupRowContext = { setup: [], onAnswer: vi.fn() };
 
 function click(item: SetupItem) {
 	setupRowView(item, ctx).fix.run();
@@ -52,17 +39,6 @@ describe('Setup row destinations', () => {
 		expect(openModal).not.toHaveBeenCalled();
 	});
 
-	it('sends a daemon on standby to its own scans, whose Run wakes it', () => {
-		click({
-			type: 'DaemonHealth',
-			daemon_id: DAEMON,
-			name: 'edge-01',
-			site_id: SITE,
-			health: 'standby'
-		});
-		expect(openedTab()).toEqual({ tab: 'discovery-scans', params: { daemon_ids: DAEMON } });
-	});
-
 	it("sends the first scan step to the first daemon's scans", () => {
 		click({ type: 'RunFirstScan', daemon_id: DAEMON });
 		expect(openedTab()).toEqual({ tab: 'discovery-scans', params: { daemon_ids: DAEMON } });
@@ -73,62 +49,9 @@ describe('Setup row destinations', () => {
 		expect(openTab).not.toHaveBeenCalled();
 		expect(window.location.hash).toBe('discovery-scans');
 	});
-});
 
-describe('Failed scan rows', () => {
-	const SCAN = '00000000-0000-4000-8000-000000000003';
-	const RUN = '00000000-0000-4000-8000-000000000004';
-	const failed = (
-		reason: 'WatchdogTimeout' | 'SessionSilent' | 'DaemonReportedFailure',
-		nextRunFull: boolean,
-		error: string | null = null
-	): SetupItem => ({
-		type: 'FailedScans',
-		daemon_id: DAEMON,
-		daemon_name: 'edge-01',
-		site_id: SITE,
-		reason,
-		scans: [{ scan_id: SCAN, name: 'Office LAN', run_id: RUN, error, next_run_full: nextRunFull }]
-	});
-
-	const open = vi.fn();
-
-	beforeEach(() => {
-		vi.mocked(openModal).mockClear();
-		open.mockClear();
-		vi.stubGlobal('window', { location: { hash: '' }, open });
-	});
-
-	it("sends a timed-out scan to its editor's Performance tab, with the layout guide beside it", () => {
-		const view = setupRowView(failed('WatchdogTimeout', false), ctx);
-		view.fix.run();
-		expect(openModal).toHaveBeenCalledWith('discovery-editor', { id: SCAN, tab: 'performance' });
-		view.guide?.run();
-		expect(open.mock.calls[0][0]).toContain('#how-many-subnets-do-you-want-to-scan-on-this-site');
-	});
-
-	it('sends a silent scan to the troubleshooting help, with no guide beside it', () => {
-		const view = setupRowView(failed('SessionSilent', false), ctx);
-		view.fix.run();
-		expect(ctx.onTroubleshoot).toHaveBeenCalled();
-		expect(view.guide).toBeUndefined();
-	});
-
-	it('says a full scan runs full again only when one in the row was full', () => {
-		const light = setupRowView(failed('DaemonReportedFailure', false), ctx);
-		const full = setupRowView(failed('DaemonReportedFailure', true), ctx);
-		expect(full.sentence.startsWith(light.sentence)).toBe(true);
-		expect(full.sentence.length).toBeGreaterThan(light.sentence.length);
-		expect(light.guide).toBeUndefined();
-	});
-
-	it("tells the newest run's error on the row", () => {
-		const bare = setupRowView(failed('DaemonReportedFailure', false), ctx);
-		const withError = setupRowView(
-			failed('DaemonReportedFailure', false, 'Port scan failed: raw socket denied'),
-			ctx
-		);
-		expect(withError.sentence).toContain('Port scan failed: raw socket denied');
-		expect(bare.sentence).not.toContain('Port scan failed');
+	it('opens the question a question step asks', () => {
+		click({ type: 'AnswerProfile' });
+		expect(ctx.onAnswer).toHaveBeenCalledWith('AnswerProfile');
 	});
 });

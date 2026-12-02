@@ -16,7 +16,9 @@ use crate::server::{
 /// How many days before its user-visible expiry a license key is reported expiring.
 const LICENSE_EXPIRING_DAYS: i64 = 7;
 
-/// How many days before a trial ends without a way to pay it is reported.
+/// How many days before a Cloud plan's trial ends without a way to pay it is reported. The org
+/// drops to Free when it ends. A license plan's trial is reported for its whole length, since the
+/// server locks when it ends.
 const TRIAL_ENDING_DAYS: i64 = 3;
 
 /// The org's billing, as the Account Issues read it.
@@ -29,6 +31,9 @@ pub struct BillingFacts {
     ///
     /// [`BillingPlan::is_stripe_managed`]: crate::server::billing::types::base::BillingPlan::is_stripe_managed
     pub stripe_managed: bool,
+    /// The org's plan is a self-hosted license plan, whose server runs on the org's own machine.
+    /// On Scanopy Cloud its Issues are the billing ones only.
+    pub license_plan: bool,
     pub plan_status: Option<PlanStatus>,
     /// A card on file, or billing by invoice ([`Organization::can_pay`]).
     pub can_pay: bool,
@@ -46,6 +51,7 @@ impl BillingFacts {
         Self {
             cloud,
             stripe_managed: org.base.plan.is_stripe_managed(),
+            license_plan: org.base.plan.license_plan().is_some(),
             plan_status: org.base.plan_status,
             can_pay: org.can_pay(),
             trial_end: org.base.trial_end_date,
@@ -63,6 +69,11 @@ impl BillingFacts {
                 Some(PlanStatus::Trialing | PlanStatus::Active | PlanStatus::PastDue)
             )
             && !self.can_pay
+    }
+
+    /// A license-plan org on Scanopy Cloud, which reads its billing Issues and nothing else.
+    pub fn billing_only(&self) -> bool {
+        self.cloud && self.license_plan
     }
 
     fn trialing_without_payment(&self) -> bool {
@@ -95,8 +106,8 @@ pub(super) fn missing_payment_items(ctx: &IssueContext) -> Vec<Issue> {
     }
 }
 
-/// A trial with no way to pay, in its last [`TRIAL_ENDING_DAYS`] days, counted in whole days
-/// rounded up.
+/// A trial with no way to pay: for its whole length on a license plan, and in its last
+/// [`TRIAL_ENDING_DAYS`] days, counted in whole days rounded up, on a Cloud plan.
 pub(super) fn trial_ending_items(ctx: &IssueContext) -> Vec<Issue> {
     let billing = &ctx.billing;
     let Some(trial_end) = billing.trial_end else {
@@ -111,7 +122,7 @@ pub(super) fn trial_ending_items(ctx: &IssueContext) -> Vec<Issue> {
     };
     if billing.trialing_without_payment()
         && !billing.pending_quote
-        && days_left <= TRIAL_ENDING_DAYS
+        && (billing.license_plan || days_left <= TRIAL_ENDING_DAYS)
     {
         vec![Issue::TrialEndingWithoutPayment { trial_end }]
     } else {

@@ -14,12 +14,10 @@
 
 	let {
 		tabs,
-		activeTab = $bindable(),
-		notifications
+		activeTab = $bindable()
 	}: {
 		tabs: SubTab[];
 		activeTab: string;
-		notifications?: Record<string, string>;
 	} = $props();
 
 	let showsTabs = $derived(tabs.length > 1);
@@ -34,8 +32,7 @@
 		<PageTitle
 			tabs={tabs.map((tab) => ({
 				id: tab.id,
-				label: tab.label,
-				notification: notifications?.[tab.id]
+				label: tab.label
 			}))}
 			{activeTab}
 			subtitle={active?.subtitle ?? null}

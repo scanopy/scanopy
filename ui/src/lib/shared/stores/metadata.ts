@@ -15,7 +15,6 @@ import portsJson from '#lib/data/ports.json';
 import discoveryTypesJson from '#lib/data/discovery-types.json';
 import discoveryPhasesJson from '#lib/data/discovery-phases.json';
 import discoveryTerminalReasonsJson from '#lib/data/discovery-terminal-reasons.json';
-import scanFailureFixesJson from '#lib/data/scan-failure-fixes.json';
 import billingPlansJson from '#lib/data/billing-plans-all.json';
 import planStatusesJson from '#lib/data/plan-statuses.json';
 import emailCategoriesJson from '#lib/data/email-categories.json';
@@ -42,8 +41,10 @@ import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
 import setupItemsJson from '#lib/data/setup-items.json';
-import setupItemTiersJson from '#lib/data/setup-item-tiers.json';
+import issueTypesJson from '#lib/data/issue-types.json';
 import issueCategoriesJson from '#lib/data/issue-categories.json';
+import issuePrioritiesJson from '#lib/data/issue-priorities.json';
+import issueActionsJson from '#lib/data/issue-actions.json';
 import deviceTypesJson from '#lib/data/device-types.json';
 import {
 	createColorHelper,
@@ -142,7 +143,6 @@ export interface MetadataRegistry {
 	discovery_types: TypeMetadata[];
 	discovery_phases: TypeMetadata[];
 	discovery_terminal_reasons: TypeMetadata[];
-	scan_failure_fixes: TypeMetadata[];
 	billing_plans: TypeMetadata[];
 	plan_statuses: TypeMetadata[];
 	email_categories: TypeMetadata[];
@@ -169,8 +169,10 @@ export interface MetadataRegistry {
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
 	setup_items: TypeMetadata[];
-	setup_item_tiers: TypeMetadata[];
+	issue_types: TypeMetadata[];
 	issue_categories: TypeMetadata[];
+	issue_priorities: TypeMetadata[];
+	issue_actions: TypeMetadata[];
 	device_types: TypeMetadata[];
 }
 
@@ -357,9 +359,27 @@ export interface DiscoveryTerminalReasonMetadata {
 	is_stall: boolean;
 	/** The daemon's own log lines for the run say what happened. */
 	explained_by_daemon_logs: boolean;
-	/** What the Issues row for a run that ended this way offers. `null` for a run that finished
-	 *  or that someone stopped. */
-	issue_fix: components['schemas']['ScanFailureFix'] | null;
+	/** What clears the FailedScans Issue for runs that ended this way, overriding the type's own
+	 *  `fix`. `null` for a run that finished or that someone stopped. */
+	issue_fix: components['schemas']['IssueFix'] | null;
+}
+
+/** What `IssueDiscriminants` metadata carries. */
+export interface IssueTypeMetadata {
+	/** How urgent an Issue of this type is. A DaemonHealth row takes its status's instead. */
+	priority: components['schemas']['IssuePriority'];
+	/** What clears an Issue of this type. DaemonHealth and FailedScans rows take their status's
+	 *  or reason's `issue_fix` instead. */
+	fix: components['schemas']['IssueFix'];
+	/** Whether the sweep emails an Issue of this type once it crosses its priority's threshold. */
+	emails: boolean;
+}
+
+/** What `DaemonHealth` metadata carries: the priority and fix of the Issue the status raises.
+ *  Absent for Healthy. */
+export interface DaemonHealthMetadata {
+	issue_priority?: components['schemas']['IssuePriority'];
+	issue_fix?: components['schemas']['IssueFix'];
 }
 
 export interface ContainerTypeMetadata {
@@ -391,7 +411,6 @@ export const metadata = writable<MetadataRegistry>({
 	discovery_types: discoveryTypesJson,
 	discovery_phases: discoveryPhasesJson,
 	discovery_terminal_reasons: discoveryTerminalReasonsJson,
-	scan_failure_fixes: scanFailureFixesJson,
 	billing_plans: billingPlansJson,
 	plan_statuses: planStatusesJson,
 	email_categories: emailCategoriesJson,
@@ -418,8 +437,10 @@ export const metadata = writable<MetadataRegistry>({
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
 	setup_items: setupItemsJson,
-	setup_item_tiers: setupItemTiersJson,
+	issue_types: issueTypesJson,
 	issue_categories: issueCategoriesJson,
+	issue_priorities: issuePrioritiesJson,
+	issue_actions: issueActionsJson,
 	device_types: deviceTypesJson
 } as unknown as MetadataRegistry);
 
@@ -681,17 +702,26 @@ export const interfaceTypes = createTypeMetadataHelpers<'interface_types', Inter
 export const guestStates = createTypeMetadataHelpers<'guest_states', object>('guest_states');
 /** A daemon's health, the most severe status that applies, keyed by `DaemonHealth`. Fixture order
  *  is severity order, most severe first. */
-export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', object>('daemon_healths');
-/** The Setup list's item types (copy, icon, category: an Issue's `IssueCategory`, a step's tier), keyed by `SetupItemDiscriminants`. */
+export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
+	'daemon_healths'
+);
+/** The Setup list's step types (copy, icon), keyed by `SetupItemDiscriminants`. */
 export const setupItems = createTypeMetadataHelpers<'setup_items', object>('setup_items');
-/** The Setup list's tiers, in display order, keyed by `SetupItemTier`. */
-export const setupItemTiers = createTypeMetadataHelpers<'setup_item_tiers', object>(
-	'setup_item_tiers'
+/** The Issue types (copy, icon, category, priority, fix), keyed by `IssueDiscriminants`. */
+export const issueTypes = createTypeMetadataHelpers<'issue_types', IssueTypeMetadata>(
+	'issue_types'
 );
 /** What an Issue's fix is about, in display order, keyed by `IssueCategory`. */
 export const issueCategories = createTypeMetadataHelpers<'issue_categories', object>(
 	'issue_categories'
 );
+/** How urgent an Issue is (name, color, icon), most urgent first, keyed by `IssuePriority`. */
+export const issuePriorities = createTypeMetadataHelpers<'issue_priorities', object>(
+	'issue_priorities'
+);
+/** What clears an Issue: each action's button label (name) and fix sentence (description), keyed
+ *  by `IssueAction`'s `type`. */
+export const issueActions = createTypeMetadataHelpers<'issue_actions', object>('issue_actions');
 export const deviceTypes = createTypeMetadataHelpers<'device_types', object>('device_types');
 export const discoveryTypes = createTypeMetadataHelpers<'discovery_types', DiscoveryTypeMetadata>(
 	'discovery_types'
@@ -704,17 +734,6 @@ export const discoveryTerminalReasons = createTypeMetadataHelpers<
 	'discovery_terminal_reasons',
 	DiscoveryTerminalReasonMetadata
 >('discovery_terminal_reasons');
-/** What `ScanFailureFix` metadata carries. */
-export interface ScanFailureFixMetadata {
-	/** The docs page the row links to. */
-	docs_url: string | null;
-}
-/** The fix an Issues row for a scan that didn't finish offers (button label, icon, docs link),
- *  keyed by `ScanFailureFix`. */
-export const scanFailureFixes = createTypeMetadataHelpers<
-	'scan_failure_fixes',
-	ScanFailureFixMetadata
->('scan_failure_fixes');
 export const billingPlans = createTypeMetadataHelpers<'billing_plans', BillingPlanMetadata>(
 	'billing_plans'
 );

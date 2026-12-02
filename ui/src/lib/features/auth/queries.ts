@@ -309,7 +309,8 @@ export function useProfileUpdateMutation() {
 		onSuccess: () => {
 			// The answer is recorded in the org's setup, which the Setup list reads.
 			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }
