@@ -611,6 +611,17 @@ pub enum ManualNeighbourWarningType {
     AlsoDiscovered,
 }
 
+/// Whether a link discovery found on a port already says what a person's entry says. Each is a
+/// far device and, when it names one, the far interface. Discovery covers the entry when it
+/// reaches the same device on the same interface, or when the entry names no interface. An entry
+/// naming another interface is a second link, and one naming an interface discovery didn't says
+/// more than discovery did.
+///
+/// The "Discovered too" warning on a stored entry and the refusal of a new one both read this.
+pub fn discovery_covers(found: (Uuid, Option<Uuid>), entry: (Uuid, Option<Uuid>)) -> bool {
+    found.0 == entry.0 && (entry.1.is_none() || found.1 == entry.1)
+}
+
 impl InterfaceNeighbours {
     /// The warnings for each person-set row on a port.
     ///
@@ -656,15 +667,10 @@ impl InterfaceNeighbours {
                     warnings.push(warn(ManualNeighbourWarningType::NotInForwardingTable));
                 }
             }
-            // A discovered link covers the entry when it reaches the same device, on the same far
-            // interface or with the entry naming none. An entry naming another interface is a
-            // second link, and one naming an interface discovery didn't says more than discovery.
-            let far_interface = row.neighbor.interface_id();
             let covered = far_host(row).is_some_and(|host| {
-                discovered.iter().any(|(found, found_interface)| {
-                    *found == host
-                        && (far_interface.is_none() || *found_interface == far_interface)
-                })
+                discovered
+                    .iter()
+                    .any(|found| discovery_covers(*found, (host, row.neighbor.interface_id())))
             });
             if covered {
                 warnings.push(warn(ManualNeighbourWarningType::AlsoDiscovered));

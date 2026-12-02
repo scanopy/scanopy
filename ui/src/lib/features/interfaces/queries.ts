@@ -43,6 +43,34 @@ export function useInterfacesByIds(idsGetter: () => string[]) {
 	});
 }
 
+/**
+ * The interfaces of a few hosts, one request per host. For the devices discovery found on one
+ * port, to tell which of their interfaces a person could still link it to.
+ *
+ * @param hostIdsGetter - Getter returning the distinct host ids
+ */
+export function useInterfacesOfHosts(hostIdsGetter: () => string[]) {
+	return createQuery(() => {
+		const ids = hostIdsGetter();
+		return {
+			queryKey: [...queryKeys.interfaces.all, 'byHosts', ids],
+			queryFn: async (): Promise<Interface[]> =>
+				(
+					await Promise.all(
+						ids.map(async (id) =>
+							unwrapData(
+								await apiClient.GET('/api/v1/interfaces', {
+									params: { query: { host_id: id, limit: 0 } }
+								})
+							)
+						)
+					)
+				).flat(),
+			enabled: ids.length > 0
+		};
+	});
+}
+
 export type InterfaceNeighbours = components['schemas']['InterfaceNeighbours'];
 
 /**

@@ -549,10 +549,11 @@ mod connected_devices {
         assert!(rows(&site, site.port.id).await.is_empty());
     }
 
-    /// A far interface the port already links, by discovery or by another entry in the same
-    /// save, is refused, and the port keeps what it had.
+    /// One device set twice on a port, or a new entry that repeats a link discovery found there,
+    /// is refused, and the port keeps what it had. An entry set before discovery reached it
+    /// still saves.
     #[tokio::test]
-    async fn an_interface_the_port_already_links_is_refused() {
+    async fn an_entry_the_port_already_has_is_refused() {
         let site = site().await;
         let uplink = site
             .services
@@ -584,12 +585,16 @@ mod connected_devices {
         };
 
         let twice = vec![
-            device(site.access_point.id, Some(uplink.id)),
+            device(site.access_point.id, None),
             device(site.access_point.id, Some(uplink.id)),
         ];
         assert!(save(twice).await.is_err());
         assert!(rows(&site, site.port.id).await.is_empty());
 
+        // Set before discovery reaches it: it stays, and saving it again passes.
+        save(vec![device(site.access_point.id, None)])
+            .await
+            .expect("a device set on an empty port saves");
         site.services
             .interface_neighbor_service
             .reconcile_interface_neighbors(
@@ -605,14 +610,31 @@ mod connected_devices {
             )
             .await
             .unwrap();
+        save(vec![device(site.access_point.id, None)])
+            .await
+            .expect("an entry stored before discovery reached it still saves");
+
+        // A new entry discovery already covers: the same interface, or the device with none.
+        // Discovery doesn't cover the laptop, so that one goes through.
         assert!(
             save(vec![device(site.access_point.id, Some(uplink.id))])
                 .await
                 .is_err()
         );
+        save(vec![device(site.laptop.id, None)])
+            .await
+            .expect("a device discovery didn't find saves");
+        assert!(
+            save(vec![device(site.access_point.id, None)])
+                .await
+                .is_err()
+        );
         assert_eq!(
             rows(&site, site.port.id).await,
-            vec![(Neighbor::Interface(uplink.id), SNMP)]
+            vec![
+                (Neighbor::Host(site.laptop.id), AttributeSource::Manual),
+                (Neighbor::Interface(uplink.id), SNMP),
+            ]
         );
     }
 
