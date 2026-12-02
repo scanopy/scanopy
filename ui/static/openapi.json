@@ -57117,7 +57117,6 @@
             "required": [
               "vlan_number",
               "site_id",
-              "organization_id",
               "tags"
             ],
             "properties": {
@@ -57136,11 +57135,6 @@
                   "readOnly": true
                 },
                 "description": "Interfaces that serve this VLAN, as their native VLAN or one of their\nmember VLANs (`Interface::native_vlan_id` / `Interface::vlan_ids`).\nHydrated by `VlanService` on read; not a column on `vlans`."
-              },
-              "organization_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The organization that owns this record."
               },
               "site_id": {
                 "type": "string",

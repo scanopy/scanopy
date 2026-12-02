@@ -19236,11 +19236,6 @@ export interface components {
             interface_ids?: string[];
             /**
              * Format: uuid
-             * @description The organization that owns this record.
-             */
-            organization_id: string;
-            /**
-             * Format: uuid
              * @description The site this entity belongs to.
              */
             site_id: string;

@@ -73,7 +73,6 @@ impl Storable for Vlan {
                     name,
                     description,
                     site_id,
-                    organization_id,
                     source,
                     // Hydrated from the `subnet_vlans` junction on read; not a
                     // column, so nothing sent by a client is persisted.
@@ -93,7 +92,6 @@ impl Storable for Vlan {
                 "name_source",
                 "description",
                 "site_id",
-                "organization_id",
                 "source",
                 "created_at",
                 "updated_at",
@@ -111,7 +109,6 @@ impl Storable for Vlan {
                 name_source,
                 SqlValue::OptionalString(description),
                 SqlValue::Uuid(site_id),
-                SqlValue::Uuid(organization_id),
                 SqlValue::EntitySource(source),
                 SqlValue::Timestamp(created_at),
                 SqlValue::Timestamp(updated_at),
@@ -142,7 +139,6 @@ impl Storable for Vlan {
                 name: attributed::read_required::<VlanNameValue>(row)?,
                 description: row.get("description"),
                 site_id: row.get("site_id"),
-                organization_id: row.get("organization_id"),
                 source: serde_json::from_value(row.get::<serde_json::Value, _>("source"))
                     .map_err(|e| anyhow::anyhow!("Failed to deserialize source: {}", e))?,
                 // Populated by `VlanService` on read, not from this row.
@@ -251,7 +247,7 @@ impl Entity for Vlan {
     }
 
     fn organization_id(&self) -> Option<Uuid> {
-        Some(self.base.organization_id)
+        None
     }
 
     fn updated_at(&self) -> DateTime<Utc> {
@@ -306,7 +302,6 @@ mod tests {
                     ),
                 ),
                 site_id: Uuid::new_v4(),
-                organization_id: Uuid::new_v4(),
                 source: EntitySource::Manual,
                 ..Default::default()
             },
@@ -322,7 +317,6 @@ mod tests {
         request.base.tags = vec![Uuid::new_v4()];
         request.base.vlan_number = 30;
         request.base.site_id = Uuid::new_v4();
-        request.base.organization_id = Uuid::new_v4();
 
         request.preserve_immutable_fields(&existing);
 
@@ -336,7 +330,6 @@ mod tests {
         assert_ne!(request.base.tags, existing.base.tags, "tags stay editable");
         assert_eq!(request.base.vlan_number, 20);
         assert_eq!(request.base.site_id, existing.base.site_id);
-        assert_eq!(request.base.organization_id, existing.base.organization_id);
     }
 
     /// The edit form sends the name back with every save. Saving a description must not turn a

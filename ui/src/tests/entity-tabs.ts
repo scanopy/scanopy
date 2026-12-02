@@ -134,7 +134,6 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				),
 				...FOUND_BY,
 				id: ID,
-				organization_id: ORGANIZATION,
 				...HISTORY
 			})
 		]

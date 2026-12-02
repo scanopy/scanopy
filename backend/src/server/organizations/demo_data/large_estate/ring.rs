@@ -215,19 +215,13 @@ fn plan_switches(params: &RingParams) -> (RingPlan, Vec<Vec<Cabled>>) {
 }
 
 /// Generate a ring estate of `params`' shape on `site`.
-pub fn generate_ring_estate(
-    params: &RingParams,
-    site: &Site,
-    organization_id: Uuid,
-    now: DateTime<Utc>,
-) -> LargeEstate {
+pub fn generate_ring_estate(params: &RingParams, site: &Site, now: DateTime<Utc>) -> LargeEstate {
     let mut rng = fastrand::Rng::with_seed(params.seed);
     let (ring_plan, loads) = plan_switches(params);
     let plan = plan_by_switch(&loads, 8, &mut rng);
 
     let mut addressing: Addressing = build_segments(
         site,
-        organization_id,
         &WATER_UTILITY_NAMING,
         &RING_VLAN_PLAN,
         |role| match role {

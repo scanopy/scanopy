@@ -44,8 +44,8 @@ impl EventBusService<Vlan> for VlanService {
         Some(entity.base.site_id)
     }
 
-    fn get_organization_id(&self, entity: &Vlan) -> Option<Uuid> {
-        Some(entity.base.organization_id)
+    fn get_organization_id(&self, _entity: &Vlan) -> Option<Uuid> {
+        None
     }
 }
 
@@ -263,7 +263,6 @@ impl VlanService {
     pub async fn upsert_discovery_batch(
         &self,
         site_id: Uuid,
-        organization_id: Uuid,
         items: Vec<VlanDiscoveryItem>,
         scan_ctx: Option<&ScanContext>,
     ) -> Result<VlanDiscoveryResponse> {
@@ -272,7 +271,6 @@ impl VlanService {
             let vlan = self
                 .upsert_from_discovery(
                     site_id,
-                    organization_id,
                     item.vlan_number,
                     VlanName::new(VlanNameValue(item.name), item.name_source),
                     scan_ctx,
@@ -312,7 +310,6 @@ impl VlanService {
     pub async fn upsert_from_discovery(
         &self,
         site_id: Uuid,
-        organization_id: Uuid,
         vlan_number: u16,
         name: VlanName,
         scan_ctx: Option<&ScanContext>,
@@ -343,7 +340,6 @@ impl VlanService {
             name,
             description: None,
             site_id,
-            organization_id,
             source: EntitySource::Discovery,
             subnet_ids: Vec::new(),
             interface_ids: Vec::new(),

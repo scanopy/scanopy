@@ -923,23 +923,10 @@ impl DaemonService {
         // when its wait times out — the same outcome a failed DaemonPoll upsert has.
         let mut created_vlans = Vec::new();
         for batch in entities.vlans {
-            let site_id = batch.request.site_id;
-            let organization_id = match self.site_service.get_by_id(&site_id).await {
-                Ok(Some(site)) => site.base.organization_id,
-                Ok(None) => {
-                    tracing::warn!(site_id = %site_id, "VLAN batch names an unknown site - skipping");
-                    continue;
-                }
-                Err(e) => {
-                    tracing::warn!(site_id = %site_id, error = %e, "Failed to resolve site for VLAN batch - skipping");
-                    continue;
-                }
-            };
             match self
                 .vlan_service
                 .upsert_discovery_batch(
-                    site_id,
-                    organization_id,
+                    batch.request.site_id,
                     batch.request.vlans,
                     scan_ctx.as_ref(),
                 )

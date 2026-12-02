@@ -479,7 +479,7 @@ async fn main() -> Result<()> {
     let now = scanopy::server::shared::clock::now();
     let mut site = plant_site(Uuid::nil(), now);
     site.id = args.site_id;
-    let mut estate = generate_large_estate(&params, &site, Uuid::nil(), now);
+    let mut estate = generate_large_estate(&params, &site, now);
     attach_lldp_evidence(&mut estate);
     println!(
         "estate {:?}: {} switches, {} hosts, {} interfaces",

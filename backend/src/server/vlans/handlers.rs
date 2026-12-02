@@ -312,15 +312,6 @@ pub async fn discovery_upsert_vlans(
 ) -> ApiResult<Json<ApiResponse<VlanDiscoveryResponse>>> {
     request.validate()?;
 
-    // Daemons don't carry org_id directly — resolve from the site
-    let site = state
-        .services
-        .site_service
-        .get_by_id(&request.site_id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("Site not found".to_string()))?;
-    let organization_id = site.base.organization_id;
-
     // Verify daemon has access to this site
     let daemon_site_ids = auth.site_ids();
     if !daemon_site_ids.contains(&request.site_id) {
@@ -338,12 +329,7 @@ pub async fn discovery_upsert_vlans(
     let response = state
         .services
         .vlan_service
-        .upsert_discovery_batch(
-            request.site_id,
-            organization_id,
-            request.vlans,
-            scan_ctx.as_ref(),
-        )
+        .upsert_discovery_batch(request.site_id, request.vlans, scan_ctx.as_ref())
         .await
         .map_err(|e| ApiError::internal_error(&format!("Failed to upsert VLAN: {}", e)))?;
 

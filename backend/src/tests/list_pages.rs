@@ -21,7 +21,7 @@ fn counts(groups: Option<&[GroupCount]>) -> Vec<(String, u64)> {
         .collect()
 }
 
-fn vlan(site_id: Uuid, organization_id: Uuid, number: u16) -> Vlan {
+fn vlan(site_id: Uuid, number: u16) -> Vlan {
     let now = crate::server::shared::clock::now();
     Vlan {
         id: Uuid::new_v4(),
@@ -36,7 +36,6 @@ fn vlan(site_id: Uuid, organization_id: Uuid, number: u16) -> Vlan {
                 AttributeSource::Manual,
             ),
             site_id,
-            organization_id,
             ..Default::default()
         },
         ..Default::default()
@@ -61,17 +60,13 @@ async fn a_grouped_vlan_page_counts_every_group_and_stays_in_the_callers_sites()
     for number in [10, 20, 30] {
         storage
             .vlans
-            .create(&vlan(office.id, org.id, number))
+            .create(&vlan(office.id, number))
             .await
             .unwrap();
     }
-    let lab_vlan = vlan(lab.id, org.id, 40);
+    let lab_vlan = vlan(lab.id, 40);
     storage.vlans.create(&lab_vlan).await.unwrap();
-    storage
-        .vlans
-        .create(&vlan(foreign.id, other_org.id, 50))
-        .await
-        .unwrap();
+    storage.vlans.create(&vlan(foreign.id, 50)).await.unwrap();
 
     let sites = [office.id, lab.id];
     let grouped = VlanFilterQuery {

@@ -125,7 +125,6 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
         vlan_number: 10,
         name: VlanName::new(VlanNameValue("users".to_string()), AttributeSource::Manual),
         site_id: s.id,
-        organization_id: org.id,
         ..Default::default()
     });
     storage.vlans.create(&vlan).await.unwrap();
