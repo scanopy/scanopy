@@ -2,10 +2,11 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
-	import { Pencil, TagPlus, Trash2 } from '@lucide/svelte';
+	import { CircleDashedCheck, Pencil, TagPlus, Trash2 } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { common_delete, common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
+	import type { TagProps } from '../../data/types';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
 	import type { TagTarget } from '#lib/features/tags/tag-target.ts';
 	import Popover from '../../data/Popover.svelte';
@@ -74,6 +75,12 @@
 		(contextFields?.entityEditDisabledReason as string | null | undefined) ?? null
 	);
 	let onEntityDelete = $derived(contextFields?.onEntityDelete as (() => void) | undefined);
+	let onEntityConfirm = $derived(contextFields?.onEntityConfirm as (() => void) | undefined);
+	let entityConfirmLabel = $derived(
+		(contextFields?.entityConfirmLabel as string | undefined) ?? ''
+	);
+	// The entity's status badges (Unconfirmed, Stale), icon only as on its list row (`rowStatusBadges`).
+	let statusBadges = $derived((contextFields?.statusBadges as TagProps[] | undefined) ?? []);
 
 	let containerEl = $state<HTMLDivElement>();
 	let labelMeasureEl = $state<HTMLSpanElement>();
@@ -166,37 +173,57 @@
 
 		<!-- Label and description -->
 		<div class="min-w-0 flex-1 overflow-hidden text-left">
-			<div bind:this={containerEl} class="flex min-w-0 items-center gap-2">
-				{#if truncateLabel}
-					<!-- Registered only here: the innermost tooltip wins, so one on every row's label would
+			<div class="flex min-w-0 items-center gap-2">
+				{#each statusBadges as badge, index (index)}
+					<span class="shrink-0"><Tag {...badge} label={undefined} /></span>
+				{/each}
+				<div bind:this={containerEl} class="flex min-w-0 flex-1 items-center gap-2">
+					{#if truncateLabel}
+						<!-- Registered only here: the innermost tooltip wins, so one on every row's label would
 				     cover an option's own, such as its disabled reason. -->
-					<span
-						bind:this={labelEl}
-						use:tooltip
-						data-tooltip={labelCut ? label : null}
-						class="min-w-0 truncate {labelClass}">{label}</span
-					>
-				{:else}
-					<span class="min-w-0 wrap-anywhere {labelClass}">{label}</span>
-				{/if}
-				{#if tags.length > 0}
-					<div class="flex shrink-0 items-center gap-1">
-						{#each visibleTags as tag, i (`${tag.label}-${i}`)}
-							<DisplayTag {tag} interactive={!staticTags && !staticTagsContext} />
-						{/each}
-						{#if hiddenTags.length > 0}
-							<HiddenTagsChip tags={hiddenTags} interactive={!staticTags && !staticTagsContext} />
-						{/if}
-					</div>
-				{/if}
+						<span
+							bind:this={labelEl}
+							use:tooltip
+							data-tooltip={labelCut ? label : null}
+							class="min-w-0 truncate {labelClass}">{label}</span
+						>
+					{:else}
+						<span class="min-w-0 wrap-anywhere {labelClass}">{label}</span>
+					{/if}
+					{#if tags.length > 0}
+						<div class="flex shrink-0 items-center gap-1">
+							{#each visibleTags as tag, i (`${tag.label}-${i}`)}
+								<DisplayTag {tag} interactive={!staticTags && !staticTagsContext} />
+							{/each}
+							{#if hiddenTags.length > 0}
+								<HiddenTagsChip tags={hiddenTags} interactive={!staticTags && !staticTagsContext} />
+							{/if}
+						</div>
+					{/if}
+				</div>
 			</div>
 			{#if showSubtitle && description.length > 0}
 				<span class="mt-1 block text-xs text-tertiary">{description}</span>
 			{/if}
 		</div>
 
-		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete}
+		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete || onEntityConfirm}
 			<div class="flex shrink-0 items-center gap-0.5">
+				{#if onEntityConfirm}
+					<button
+						type="button"
+						class="btn-icon p-1"
+						use:tooltip
+						data-tooltip={entityConfirmLabel}
+						aria-label={entityConfirmLabel}
+						onclick={(e) => {
+							e.stopPropagation();
+							onEntityConfirm?.();
+						}}
+					>
+						<CircleDashedCheck class="h-3.5 w-3.5" />
+					</button>
+				{/if}
 				{#if showTagPicker && !tagPickerDisabled}
 					<button
 						bind:this={tagButtonEl}

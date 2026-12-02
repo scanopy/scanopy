@@ -5,7 +5,7 @@ import {
 	type CredentialTypeMetadata,
 	type TypedTypeMetadata
 } from '#lib/shared/stores/metadata.ts';
-import { openModal, type ModalState } from '#lib/shared/stores/modal-registry.ts';
+import { openModal, openModalOnTab, type ModalState } from '#lib/shared/stores/modal-registry.ts';
 import { slugifySiteName } from '#lib/features/daemons/utils.ts';
 import { credentials_createIntegrationCredential } from '#lib/paraglide/messages.js';
 
@@ -102,8 +102,7 @@ export function openCredentialReassign(
 	const onto = found.hostIds.length
 		? prefillFor(credentialTypes.getItems() ?? [], integration, found)
 		: {};
-	window.location.hash = 'credentials';
-	openModal('credential-editor', {
+	openModalOnTab('credentials', 'credential-editor', {
 		id,
 		tab: 'assignments',
 		prefill: { ...onto, unassignHosts: join(unassignHostIds) }

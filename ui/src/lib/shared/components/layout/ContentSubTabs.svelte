@@ -47,7 +47,10 @@
 		`overflow: hidden` and add scroll height to `main`.
 	-->
 	{#each tabs as tab (tab.id)}
-		<div class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}>
+		<div
+			data-tab={tab.id}
+			class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
+		>
 			<tab.component isActive={activeTab === tab.id} />
 		</div>
 	{/each}

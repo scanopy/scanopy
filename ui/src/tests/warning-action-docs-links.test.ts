@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('#lib/shared/stores/modal-registry.ts', () => ({
 	openModal: vi.fn(),
+	openModalOnTab: vi.fn(),
+	showTab: vi.fn(),
 	closeModal: vi.fn(),
 	navigateToEntity: vi.fn()
 }));

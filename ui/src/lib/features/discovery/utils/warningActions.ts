@@ -1,5 +1,11 @@
 import type { components } from '#lib/api/schema';
-import { closeModal, navigateToEntity, openModal } from '#lib/shared/stores/modal-registry.ts';
+import {
+	closeModal,
+	navigateToEntity,
+	openModal,
+	openModalOnTab,
+	showTab
+} from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import { credentialIntegrations, entities } from '#lib/shared/stores/metadata.ts';
 import {
@@ -300,12 +306,12 @@ export function hasDestination(code: DiscoveryWarningCode): boolean {
 
 /** Opens a credential's editor on `tab`, or the credentials list when no id was recorded. */
 function openCredential(credentialId: string | undefined, tab: CredentialTab) {
-	window.location.hash = 'credentials';
 	if (!credentialId) {
+		window.location.hash = 'credentials';
 		closeModal();
 		return;
 	}
-	openModal('credential-editor', { id: credentialId, tab });
+	openModalOnTab('credentials', 'credential-editor', { id: credentialId, tab });
 }
 
 /**
@@ -373,8 +379,7 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 				run: () => {
 					// The daemon to upgrade is the one that ran this scan, so the id comes off the run
 					// rather than the warning, which would let the two disagree.
-					window.location.hash = 'daemons';
-					openModal('upgrade-daemon', { id: run.daemonId });
+					openModalOnTab('daemons', 'upgrade-daemon', { id: run.daemonId });
 				}
 			};
 
@@ -388,7 +393,7 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 				label: subnets_resolveRange(),
 				icon: createIconComponent('circle-dashed-check'),
 				run: () => {
-					window.location.hash = 'subnets';
+					showTab('subnets');
 					// One range resolves in place; several is a trip to the list, because the
 					// four-way choice is made per subnet and there is no "all of them" answer.
 					// Opening the resolve modal replaces this one; the list needs this one closed.
@@ -409,7 +414,7 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 				label: hosts_resolveUnconfirmed(),
 				icon: createIconComponent('circle-dashed-check'),
 				run: () => {
-					window.location.hash = 'hosts';
+					showTab('hosts');
 					if (hostIds.length === 1) openModal('unconfirmed-host', { id: hostIds[0] });
 					else closeModal();
 				}
@@ -427,10 +432,9 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 				icon: createIconComponent('replace'),
 				run: () => {
 					if (groups.length === 1) {
-						window.location.hash = 'hosts';
 						// The first candidate is the oldest record, so it is the one kept.
 						const [destination, other] = groups[0];
-						openModal('host-merge', { id: other, subEntityId: destination });
+						openModalOnTab('hosts', 'host-merge', { id: other, subEntityId: destination });
 						return;
 					}
 					const ids = new URLSearchParams();
@@ -475,8 +479,10 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 				label: destination.label(),
 				icon: createIconComponent('sliders-horizontal'),
 				run: () => {
-					window.location.hash = 'discovery-scans';
-					openModal('discovery-editor', { id: scanId, tab: destination.tab });
+					openModalOnTab('discovery-scans', 'discovery-editor', {
+						id: scanId,
+						tab: destination.tab
+					});
 				}
 			};
 		}
@@ -571,8 +577,7 @@ function openPortAction(entry: WarningEntry): WarningAction | null {
 			label: discovery_fixOpenPorts(),
 			icon,
 			run: () => {
-				window.location.hash = 'hosts';
-				openModal('host-editor', { id: switches[0], tab: 'interfaces' });
+				openModalOnTab('hosts', 'host-editor', { id: switches[0], tab: 'interfaces' });
 			}
 		};
 	}

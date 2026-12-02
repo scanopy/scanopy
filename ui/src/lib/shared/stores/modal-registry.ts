@@ -70,6 +70,32 @@ export function openModal(
 }
 
 /**
+ * Open `tab` with every list on it showing all its rows: search and filters cleared, back to the
+ * first page. A link from elsewhere names an entity the list's search or filters may hide. Sort,
+ * grouping and columns stay. Synchronous, so the lists clear before a modal opened next shows.
+ */
+export function showTab(tab: string): void {
+	for (const source of entityListSources) {
+		if (source.tab() === tab) source.clearNarrowing();
+	}
+	window.location.hash = tab;
+}
+
+/**
+ * Open a modal over `tab` from somewhere else: an in-app link, a warning's action, the inspector.
+ * The tab's lists show all their rows first (`showTab`). A list's own row opens its modal with
+ * `openModal`, since its entity is already on screen.
+ */
+export function openModalOnTab(
+	tab: string,
+	name: string,
+	opts?: Parameters<typeof openModal>[1]
+): void {
+	showTab(tab);
+	openModal(name, opts);
+}
+
+/**
  * Close the current modal. Clears the store and URL search params.
  */
 export function closeModal(): void {
@@ -209,14 +235,17 @@ export function navigateToEntity(
 	const returnTitle = captureReturnTitle();
 
 	if (config.modalName) {
-		window.location.hash = config.tabId;
-		openModal(config.modalName, { id: entityId, returnUrl, returnTitle, entityData: data });
+		openModalOnTab(config.tabId, config.modalName, {
+			id: entityId,
+			returnUrl,
+			returnTitle,
+			entityData: data
+		});
 	} else if (config.parentType && config.parentIdField && data) {
 		const parentConfig = entityUIConfig[config.parentType];
 		const parentId = data[config.parentIdField] as string | undefined;
 		if (parentConfig?.modalName && parentId) {
-			window.location.hash = parentConfig.tabId;
-			openModal(parentConfig.modalName, {
+			openModalOnTab(parentConfig.tabId, parentConfig.modalName, {
 				id: parentId,
 				tab: config.modalTab,
 				subEntityId: entityId,
@@ -227,7 +256,7 @@ export function navigateToEntity(
 		}
 	} else {
 		// Entity has no modal — just navigate to its tab
-		window.location.hash = config.tabId;
+		showTab(config.tabId);
 	}
 }
 
@@ -310,6 +339,10 @@ export interface EntityListSource {
 	ids: () => string[];
 	/** False while the list's page is mounted but not the one on screen. */
 	isVisible: () => boolean;
+	/** The main-page tab the list sits on (its wrapper's `data-tab`), or null outside one. */
+	tab: () => string | null;
+	/** Show every row: search and filters cleared, first page. */
+	clearNarrowing: () => void;
 }
 
 const entityListSources = new SvelteSet<EntityListSource>();

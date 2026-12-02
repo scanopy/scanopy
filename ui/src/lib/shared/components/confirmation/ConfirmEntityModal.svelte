@@ -39,7 +39,7 @@
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { createColorHelper } from '#lib/shared/utils/styling.ts';
 	import { entities } from '#lib/shared/stores/metadata.ts';
-	import { openModal } from '#lib/shared/stores/modal-registry.ts';
+	import { openModalOnTab } from '#lib/shared/stores/modal-registry.ts';
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import {
@@ -93,8 +93,7 @@
 
 	function openSourceScan(discoveryId: string) {
 		onClose();
-		window.location.hash = 'discovery-history';
-		openModal('discovery-history-detail', { id: discoveryId });
+		openModalOnTab('discovery-history', 'discovery-history-detail', { id: discoveryId });
 	}
 </script>
 

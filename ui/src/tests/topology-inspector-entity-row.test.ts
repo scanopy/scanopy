@@ -61,6 +61,24 @@ describe('inspector entity row', () => {
 		expect(context.entityEditDisabledReason).toBeTruthy();
 	});
 
+	it('offers the confirm action on the selected unconfirmed entity only while editable', () => {
+		const row = rowEntity('Host', unconfirmedHost, topology);
+		const editable = entityRowContext(editing('Host', 'host-2'), topology, row);
+		expect(editable.onEntityConfirm).toBeTypeOf('function');
+		expect(editable.entityConfirmLabel).toBeTruthy();
+
+		const readonly = entityRowContext(getTopologyEditState(topology, false, true), topology, row);
+		const otherSelected = entityRowContext(editing('Host', 'host-1'), topology, row);
+		const confirmed = entityRowContext(
+			editing('Host', 'host-1'),
+			topology,
+			rowEntity('Host', confirmedHost, topology)
+		);
+		for (const context of [readonly, otherSelected, confirmed]) {
+			expect(context.onEntityConfirm).toBeUndefined();
+		}
+	});
+
 	// The description is read on the row and written in the editor, so a read-only view shows it too.
 	it('shows the description on the row in every view', () => {
 		for (const readonly of [false, true]) {

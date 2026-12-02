@@ -578,6 +578,7 @@
 								</div>
 							{:else}
 								<div
+									data-tab={tab.id}
 									class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
 								>
 									<tab.component isActive={activeTab === tab.id} />
