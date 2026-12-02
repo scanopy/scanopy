@@ -327,4 +327,76 @@ mod tests {
         assert_eq!(rows[1]["health"], "");
         assert_eq!(rows[1]["warning_code"], "");
     }
+
+    /// The sweep's record, saved and read back as the org row stores it, gives every Issue it saw
+    /// its opened time on the export.
+    #[tokio::test]
+    async fn every_issue_the_sweep_saw_has_its_opened_time() {
+        use crate::server::{
+            billing::plans::get_enterprise_plan,
+            issues::{
+                sweep::{Account, sweep},
+                types::IssueKey,
+            },
+            organizations::r#impl::base::OrgNotifications,
+        };
+        use std::collections::BTreeMap;
+
+        let site = Uuid::new_v4();
+        let entries = vec![
+            IssueEntry::new(Issue::UncoveredIntegration {
+                integration: CredentialIntegration::Snmp,
+                host_ids: vec![Uuid::new_v4(), Uuid::new_v4()],
+                site_ids: vec![site],
+            }),
+            IssueEntry::new(Issue::SiteWithoutDaemon {
+                site_id: site,
+                name: "Branch".into(),
+            }),
+            IssueEntry::new(Issue::UnconfirmedHosts {
+                site_id: site,
+                count: 2,
+            }),
+            IssueEntry::new(Issue::DaemonHealth {
+                daemon_id: Uuid::new_v4(),
+                name: "Edge daemon".into(),
+                site_id: site,
+                health: DaemonHealth::Unreachable,
+            }),
+        ];
+        let listed: BTreeMap<IssueKey, IssuePriority> = entries
+            .iter()
+            .map(|e| (e.key.clone(), e.item.priority()))
+            .collect();
+        let mut notifications = OrgNotifications::default();
+        let account = Account {
+            plan: get_enterprise_plan(),
+            trial_end: None,
+        };
+        sweep(
+            &mut notifications,
+            &listed,
+            crate::server::shared::clock::now(),
+            &account,
+        );
+        let stored: OrgNotifications =
+            serde_json::from_value(serde_json::to_value(&notifications).unwrap()).unwrap();
+
+        let bytes = issues_csv(&Readable(HashMap::new()), &entries, &stored.issues_open)
+            .await
+            .unwrap();
+        let mut reader = csv::Reader::from_reader(bytes.as_slice());
+        let column = reader
+            .headers()
+            .unwrap()
+            .iter()
+            .position(|h| h == "opened_at")
+            .unwrap();
+        let opened: Vec<String> = reader
+            .records()
+            .map(|r| r.unwrap()[column].to_string())
+            .collect();
+        assert_eq!(opened.len(), entries.len());
+        assert!(opened.iter().all(|o| !o.is_empty()), "{opened:?}");
+    }
 }

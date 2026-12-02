@@ -10,7 +10,6 @@ import {
 	common_answer,
 	common_getStarted,
 	common_viewTopology,
-	credentials_createCredential,
 	dependencies_createDependency,
 	gettingStarted_stepDaemonLabel,
 	gettingStarted_stepDiscoveryLabel,
@@ -110,11 +109,6 @@ export function setupRowView(item: SetupItem, ctx: SetupRowContext): SetupRowVie
 				}
 			});
 		}
-		case 'InterfaceCredential':
-			return plain({
-				label: credentials_createCredential(),
-				run: () => go('credentials', 'credential-editor')
-			});
 		case 'Tags':
 			// The step needs a tag on an entity. Each host's Tags cell assigns one, and creates it
 			// from a typed name when the org has none.

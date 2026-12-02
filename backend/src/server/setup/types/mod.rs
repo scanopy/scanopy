@@ -80,9 +80,6 @@ pub enum SetupItem {
     /// Dependencies between services.
     #[schema(title = "Dependencies")]
     Dependencies,
-    /// A credential whose integration reports interfaces.
-    #[schema(title = "InterfaceCredential")]
-    InterfaceCredential,
     /// Tags on hosts.
     #[schema(title = "Tags")]
     Tags,
@@ -112,7 +109,6 @@ impl SetupItemDiscriminants {
             | Self::ApplicationTags
             | Self::DependencyTutorial
             | Self::Dependencies
-            | Self::InterfaceCredential
             | Self::Tags
             | Self::InviteTeam
             | Self::MultiSite
@@ -134,7 +130,6 @@ impl SetupItemDiscriminants {
             | Self::ExploreViews
             | Self::ApplicationTags
             | Self::Dependencies
-            | Self::InterfaceCredential
             | Self::Tags
             | Self::InviteTeam
             | Self::MultiSite
@@ -178,8 +173,6 @@ impl SetupItemDiscriminants {
             Self::AnswerProfile => &EntityDiscriminants::User,
             Self::ApplicationTags => &Concept::Application,
             Self::DependencyTutorial | Self::Dependencies => &EntityDiscriminants::Dependency,
-            // Ports, neighbours and VLANs are what the credential adds.
-            Self::InterfaceCredential => &Concept::L2,
             Self::Tags => &EntityDiscriminants::Tag,
             Self::InviteTeam => &EntityDiscriminants::Invite,
             Self::ApiKeys => &EntityDiscriminants::UserApiKey,
@@ -212,7 +205,6 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             Self::ExploreViews => "Switch topology views",
             Self::ApplicationTags => "Visualize your applications",
             Self::DependencyTutorial | Self::Dependencies => "Map a dependency",
-            Self::InterfaceCredential => "Add a switch or router credential",
             Self::Tags => "Assign your first tag",
             Self::InviteTeam => "Invite your team",
             Self::MultiSite => "Add another site",
@@ -236,9 +228,6 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             }
             Self::DependencyTutorial | Self::Dependencies => {
                 "Record which services depend on which, and see the path requests take."
-            }
-            Self::InterfaceCredential => {
-                "An SNMP or controller credential adds ports, neighbours and VLANs to your map."
             }
             Self::Tags => {
                 "Tag a host, service or other record. Tags group records by role, owner or environment, and filter every list."
@@ -293,6 +282,17 @@ mod tests {
         assert_eq!(
             SetupItemDiscriminants::parse_recorded(stored),
             vec![SetupItemDiscriminants::InstallDaemon]
+        );
+    }
+
+    /// The removed switch-or-router credential step, which an org may hold recorded, drops on read:
+    /// the Issue about an integration found with no credential took its place.
+    #[test]
+    fn the_removed_interface_credential_step_drops_on_read() {
+        let stored = vec![json!("InterfaceCredential"), json!("Tags")];
+        assert_eq!(
+            SetupItemDiscriminants::parse_recorded(stored),
+            vec![SetupItemDiscriminants::Tags]
         );
     }
 

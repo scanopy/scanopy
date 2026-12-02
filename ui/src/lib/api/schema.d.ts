@@ -1587,48 +1587,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/dashboard/issues": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List dashboard Issues
-         * @description One page of the Issues the caller sees, sorted, grouped and filtered as asked. The Setup steps come with the
-         *     summary.
-         */
-        get: operations["get_dashboard_issues"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/dashboard/issues/export/csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export dashboard Issues to CSV
-         * @description Every Issue the caller sees that matches the filters, in the list's order, ignoring `limit`
-         *     and `offset`.
-         */
-        get: operations["export_dashboard_issues_csv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -1638,7 +1596,7 @@ export interface paths {
         };
         /**
          * Get dashboard summary
-         * @description Returns site metrics, plan usage and the organization's Setup list as the caller sees it.
+         * @description Returns site metrics and plan usage as the caller sees them.
          */
         get: operations["get_dashboard_summary"];
         put?: never;
@@ -2574,6 +2532,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Issues
+         * @description One page of the Issues the caller sees, sorted, grouped and filtered as asked.
+         */
+        get: operations["get_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/export/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Issues to CSV
+         * @description Every Issue the caller sees that matches the filters, in the list's order, ignoring `limit`
+         *     and `offset`.
+         */
+        get: operations["export_issues_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Issue summary
+         * @description The Issues the caller sees, counted by priority, with the most urgent priority open, the
+         *     sites they are on and the entities each one names.
+         */
+        get: operations["get_issue_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licenses/email-install-command": {
         parameters: {
             query?: never;
@@ -3171,6 +3191,27 @@ export interface paths {
         post?: never;
         /** Delete service */
         delete: operations["delete_service"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Setup list
+         * @description The organization's Setup steps that apply to the caller, each with its state. A step the
+         *     organization's rows show done is recorded as done on the way.
+         */
+        get: operations["get_setup_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4488,19 +4529,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-30T20:29:00.119192Z",
+             *       "created_at": "2026-12-02T17:22:20.915606Z",
              *       "first_discovery_id": null,
-             *       "id": "445809ab-f6d5-4de6-831d-ab5645328b8b",
+             *       "id": "8d32fe1f-950c-4751-9205-ecad5d9a6f15",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-30T20:29:00.119192Z",
+             *       "last_seen_at": "2026-12-02T17:22:20.915606Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-30T20:29:00.119192Z",
-             *       "valid_from": "2026-11-30T20:29:00.119192Z",
+             *       "updated_at": "2026-12-02T17:22:20.915606Z",
+             *       "valid_from": "2026-12-02T17:22:20.915606Z",
              *       "valid_to": null
              *     }
              */
@@ -4912,20 +4953,8 @@ export interface components {
         ApiResponse_DashboardSummary: {
             /** @description Dashboard summary response */
             data?: {
-                /**
-                 * Format: int64
-                 * @description The Issues the caller sees, on every site.
-                 */
-                issue_count: number;
-                /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
-                issue_site_ids: string[];
                 /** @description Current usage against the organization's plan allowances. */
                 plan_usage: components["schemas"]["PlanUsage"];
-                /**
-                 * @description The organization's Setup steps as the caller sees them. Issues are paged from
-                 *     `/dashboard/issues`.
-                 */
-                setup_items: components["schemas"]["SetupListEntry"][];
                 /** @description Per-site counts for every site the caller can see, which a site's tooltip shows. */
                 sites: components["schemas"]["SiteSummary"][];
             };
@@ -5416,19 +5445,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-30T20:29:00.081667Z",
+             *               "created_at": "2026-12-02T17:22:20.874952Z",
              *               "first_discovery_id": null,
-             *               "id": "bf5a708f-3bf8-43af-a0e5-f49ab4847146",
+             *               "id": "f7b6f7fa-611a-4901-ae9a-e2146ed27775",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-30T20:29:00.081667Z",
+             *               "last_seen_at": "2026-12-02T17:22:20.874952Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-30T20:29:00.081667Z",
-             *               "valid_from": "2026-11-30T20:29:00.081667Z",
+             *               "updated_at": "2026-12-02T17:22:20.874952Z",
+             *               "valid_from": "2026-12-02T17:22:20.874952Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5441,7 +5470,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Ivanti Endpoint Manager Agent",
+             *           "service_definition": "Docmost",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -5981,6 +6010,36 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_IssueSummary: {
+            /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
+            data?: {
+                /**
+                 * Format: int64
+                 * @description The Issues the caller sees, on every site.
+                 */
+                count: number;
+                /** @description The count of each priority, most urgent first. Every priority is listed, a zero included. */
+                counts_by_priority: components["schemas"]["IssuePriorityCount"][];
+                /** @description Each Issue the caller sees. */
+                open: components["schemas"]["OpenIssueSummary"][];
+                /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
+                site_ids: string[];
+                top_priority?: components["schemas"]["IssuePriority"] | null;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_LicenseInstancesResponse: {
             /** @description The server instances an organization's online key is running on. */
             data?: {
@@ -6408,6 +6467,13 @@ export interface components {
                  */
                 public_url_configured: boolean;
                 /**
+                 * @description Whether links built from `public_url` point somewhere other than where this request came
+                 *     from: `public_url` is unset and the app is open at another address. Invite links and
+                 *     Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+                 *     the same rule.
+                 */
+                public_url_mismatched: boolean;
+                /**
                  * Format: email
                  * @description Admin contact email to show users blocked by `org_limit_reached`,
                  *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -6543,19 +6609,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-30T20:29:00.113582Z",
+             *           "created_at": "2026-12-02T17:22:20.908782Z",
              *           "first_discovery_id": null,
-             *           "id": "6af7ac0e-ea05-4649-8fa8-f86428ca3f37",
+             *           "id": "6fabc785-ef10-4aa9-a2a3-f05d1e7cc625",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-30T20:29:00.113582Z",
+             *           "last_seen_at": "2026-12-02T17:22:20.908782Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-30T20:29:00.113582Z",
-             *           "valid_from": "2026-11-30T20:29:00.113582Z",
+             *           "updated_at": "2026-12-02T17:22:20.908782Z",
+             *           "valid_from": "2026-12-02T17:22:20.908782Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6568,7 +6634,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Ivanti Endpoint Manager Agent",
+             *       "service_definition": "Docmost",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8267,6 +8333,31 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Vec_SetupListEntry: {
+            /** @description The result payload. Omitted on failure. */
+            data?: {
+                /**
+                 * @description Whether the Setup sweep reports the step opening and clearing, and on a trial, staying open
+                 *     a day: a first step still Open.
+                 */
+                alerts_when_stuck: boolean;
+                item: components["schemas"]["SetupItem"];
+                state: components["schemas"]["SetupItemState"];
+            }[];
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Vec_Subnet: {
             /** @description The result payload. Omitted on failure. */
             data?: (components["schemas"]["SubnetBase"] & {
@@ -8595,19 +8686,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-30T20:29:00.082361Z",
+         *       "created_at": "2026-12-02T17:22:20.875710Z",
          *       "first_discovery_id": null,
-         *       "id": "56420fbe-6986-4d97-ab71-05c920c38ee8",
+         *       "id": "1cd443fb-e1bf-4e51-aecf-3844614bbac7",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-30T20:29:00.082361Z",
+         *       "last_seen_at": "2026-12-02T17:22:20.875710Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-30T20:29:00.082361Z",
-         *       "valid_from": "2026-11-30T20:29:00.082361Z",
+         *       "updated_at": "2026-12-02T17:22:20.875710Z",
+         *       "valid_from": "2026-12-02T17:22:20.875710Z",
          *       "valid_to": null
          *     }
          */
@@ -9078,7 +9169,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ivanti Endpoint Manager Agent",
+         *           "service_definition": "Docmost",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9969,20 +10060,8 @@ export interface components {
         };
         /** @description Dashboard summary response */
         DashboardSummary: {
-            /**
-             * Format: int64
-             * @description The Issues the caller sees, on every site.
-             */
-            issue_count: number;
-            /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
-            issue_site_ids: string[];
             /** @description Current usage against the organization's plan allowances. */
             plan_usage: components["schemas"]["PlanUsage"];
-            /**
-             * @description The organization's Setup steps as the caller sees them. Issues are paged from
-             *     `/dashboard/issues`.
-             */
-            setup_items: components["schemas"]["SetupListEntry"][];
             /** @description Per-site counts for every site the caller can see, which a site's tooltip shows. */
             sites: components["schemas"]["SiteSummary"][];
         };
@@ -11690,10 +11769,12 @@ export interface components {
          *     JSON.
          */
         EmailSettings: {
-            /** @description Send an alert when a daemon stops reporting. */
-            daemon_alerts?: boolean;
             /** @description Send a periodic summary of what discovery found. */
             discovery_digest: boolean;
+            /** @description Send an email when an Issue needs attention. */
+            issue_alerts?: boolean;
+            /** @description Send the weekly summary of open Issues. */
+            issue_digest?: boolean;
             /** @description Send getting-started guidance. */
             product_onboarding?: boolean;
             /** @description Send the release notes when this server upgrades. */
@@ -11859,7 +11940,7 @@ export interface components {
             /** @description The PostgreSQL user the server connects as. */
             username: string;
         };
-        /** @description A scan on a [`SetupItem::FailedScans`] row, and the run of it that didn't finish. */
+        /** @description A scan on an [`Issue::FailedScans`] row, and the run of it that didn't finish. */
         FailedScan: {
             /** @description The error the run ended with, if it has one. */
             error?: string | null;
@@ -12567,19 +12648,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-30T20:29:00.080837Z",
+         *               "created_at": "2026-12-02T17:22:20.874048Z",
          *               "first_discovery_id": null,
-         *               "id": "3cbf7e60-bcfd-44b0-bbea-c5ef867decf9",
+         *               "id": "0491b532-6543-4481-a8d5-9ea23ba7cc18",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-30T20:29:00.080837Z",
+         *               "last_seen_at": "2026-12-02T17:22:20.874048Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-30T20:29:00.080837Z",
-         *               "valid_from": "2026-11-30T20:29:00.080837Z",
+         *               "updated_at": "2026-12-02T17:22:20.874048Z",
+         *               "valid_from": "2026-12-02T17:22:20.874048Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12592,7 +12673,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Ivanti Endpoint Manager Agent",
+         *           "service_definition": "Docmost",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13782,15 +13863,416 @@ export interface components {
             number?: string | null;
         };
         /**
+         * @description One problem on the org to fix. It stays open while its condition holds, and clears once the
+         *     condition clears.
+         */
+        Issue: {
+            /**
+             * Format: uuid
+             * @description The daemon.
+             */
+            daemon_id: string;
+            /** @description The daemon's status, the most severe that applies. */
+            health: components["schemas"]["DaemonHealth"];
+            /** @description The daemon's name. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The site the daemon scans.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "DaemonHealth";
+        } | {
+            /**
+             * @description The hosts running its service, which the create flow pre-assigns when the
+             *     integration's credentials can only be pinned to hosts.
+             */
+            host_ids: string[];
+            /** @description The integration a credential would add. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /**
+             * @description The sites those hosts are on, pre-assigned instead when its credentials can apply to
+             *     a whole site.
+             */
+            site_ids: string[];
+            /** @enum {string} */
+            type: "UncoveredIntegration";
+        } | {
+            /**
+             * Format: uuid
+             * @description The credential.
+             */
+            credential_id: string;
+            /** @description The integration it authenticates. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @description The credential's name. */
+            name: string;
+            /** @enum {string} */
+            type: "TargetlessCredential";
+        } | {
+            /**
+             * Format: uuid
+             * @description The credential.
+             */
+            credential_id: string;
+            /** @description The daemon hosts it is assigned to where nothing answered. */
+            daemon_host_ids: string[];
+            /**
+             * @description Other hosts on those daemons' sites running the integration's service, which the fix
+             *     assigns the credential to. Empty when no scan finds the service without a credential,
+             *     or none found it.
+             */
+            host_ids: string[];
+            /** @description The integration it authenticates. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @description The credential's name. */
+            name: string;
+            /**
+             * @description The daemons' sites. The fix assigns the credential to them instead of `host_ids` when
+             *     its type applies to a whole site.
+             */
+            site_ids: string[];
+            /** @enum {string} */
+            type: "CredentialUnansweredOnDaemonHost";
+            /** @description The run warnings this Issue replaces: each address with what the attempt reported. */
+            warnings: components["schemas"]["DiscoveryWarning"][];
+        } | {
+            /** @description The site's name. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The site.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "SiteWithoutDaemon";
+        } | {
+            /** @description The warning code. */
+            code: components["schemas"]["DiscoveryWarningCode"];
+            /**
+             * Format: uuid
+             * @description The daemon that ran the scans.
+             */
+            daemon_id: string;
+            /** @description The daemon's name. */
+            daemon_name: string;
+            /**
+             * Format: uuid
+             * @description The newest run that raised the code.
+             */
+            discovery_id: string;
+            /**
+             * Format: uuid
+             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
+             *     recorded before runs carried it.
+             */
+            scan_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The site the daemon scans.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "RunWarnings";
+            /** @description Every warning of the code from the daemon's latest runs. */
+            warnings: components["schemas"]["DiscoveryWarning"][];
+        } | {
+            /**
+             * Format: uuid
+             * @description The daemon that ran the scans.
+             */
+            daemon_id: string;
+            /** @description The daemon's name. */
+            daemon_name: string;
+            /** @description Why the runs ended. */
+            reason: components["schemas"]["DiscoveryTerminalReason"];
+            /** @description The scans, newest run first. */
+            scans: components["schemas"]["FailedScan"][];
+            /**
+             * Format: uuid
+             * @description The site the daemon scans.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "FailedScans";
+        } | {
+            /**
+             * Format: int64
+             * @description The unconfirmed hosts on the site.
+             */
+            count: number;
+            /**
+             * Format: uuid
+             * @description The site the hosts are on.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "UnconfirmedHosts";
+        } | {
+            /**
+             * Format: int64
+             * @description The unconfirmed subnets on the site.
+             */
+            count: number;
+            /**
+             * Format: uuid
+             * @description The site the subnets are on.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "UnconfirmedSubnets";
+        } | {
+            /** @enum {string} */
+            type: "MissingPaymentMethod";
+        } | {
+            /**
+             * Format: date-time
+             * @description When the trial ends.
+             */
+            trial_end: string;
+            /** @enum {string} */
+            type: "TrialEndingWithoutPayment";
+        } | {
+            /** @enum {string} */
+            type: "BillingPastDue";
+        } | {
+            /**
+             * Format: date-time
+             * @description When the key stops working and the server locks.
+             */
+            lockout_at: string;
+            /** @enum {string} */
+            type: "LicenseExpiring";
+            /**
+             * Format: date-time
+             * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /**
+             * Format: date-time
+             * @description When the key stops working and the server locks.
+             */
+            lockout_at: string;
+            /** @enum {string} */
+            type: "LicenseGrace";
+            /**
+             * Format: date-time
+             * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /**
+             * Format: int32
+             * @description The servers the key is active on, production or non-production, whichever is over.
+             */
+            active: number;
+            /**
+             * Format: int32
+             * @description The servers of that kind the key covers.
+             */
+            limit: number;
+            /** @enum {string} */
+            type: "LicenseInstanceLimit";
+        } | {
+            /** @description That release's page on the public changelog. */
+            release_notes_url: string;
+            /** @enum {string} */
+            type: "UpgradeAvailable";
+            /**
+             * @description The newest release.
+             * @example 0.19.0
+             */
+            version: string;
+        } | {
+            /** @description The error the most recent send failed with. `None` once a send succeeds. */
+            error?: string | null;
+            /** @description `SCANOPY_SMTP_PASSWORD` is still the setup wizard's placeholder. */
+            placeholder_password: boolean;
+            /** @enum {string} */
+            type: "EmailDeliveryFailing";
+        } | {
+            /** @description Email is on, so verification and password reset links point there too. */
+            email: boolean;
+            /** @description OIDC sign-in is on, so its callback points there too. */
+            oidc: boolean;
+            /** @description The address links point at now. */
+            public_url: string;
+            /** @enum {string} */
+            type: "PublicUrlNotSet";
+        } | {
+            /** @enum {string} */
+            type: "DefaultDatabasePassword";
+        } | {
+            /** @enum {string} */
+            type: "InsecureSessionCookies";
+        } | {
+            /** @enum {string} */
+            type: "ClientIpSourceNotSet";
+        };
+        /**
+         * @description What the user does to clear an Issue. The Issue row carries the ids the action needs (the
+         *     daemon to open, the hosts to pre-assign), so an action holds only what the row doesn't.
+         */
+        IssueAction: {
+            /** @enum {string} */
+            type: "OpenDaemon";
+        } | {
+            /** @enum {string} */
+            type: "TroubleshootConnection";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeDaemon";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeDaemonBeforeSunset";
+        } | {
+            /** @enum {string} */
+            type: "WakeDaemon";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnSite";
+        } | {
+            /** @enum {string} */
+            type: "CreateCredential";
+        } | {
+            /** @enum {string} */
+            type: "AssignCredentialTargets";
+        } | {
+            /** @enum {string} */
+            type: "ReassignCredential";
+        } | {
+            /** @enum {string} */
+            type: "FixWarning";
+        } | {
+            /** @enum {string} */
+            type: "RetryScan";
+        } | {
+            /** @enum {string} */
+            type: "RescheduleScan";
+        } | {
+            /** @enum {string} */
+            type: "RaiseMaxDuration";
+        } | {
+            /** @enum {string} */
+            type: "ReviewUnconfirmedHosts";
+        } | {
+            /** @enum {string} */
+            type: "ReviewUnconfirmedSubnets";
+        } | {
+            /** @enum {string} */
+            type: "AddPaymentMethod";
+        } | {
+            /** @enum {string} */
+            type: "OpenBilling";
+        } | {
+            /** @enum {string} */
+            type: "RenewLicense";
+        } | {
+            /** @enum {string} */
+            type: "ManageLicenseServers";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeServer";
+        } | {
+            /** @enum {string} */
+            type: "SetServerEnv";
+            /** @description The variables to set. */
+            vars: string[];
+        };
+        /**
          * @description What an Issue's fix is about, which groups the Issues list, in display order.
          * @enum {string}
          */
-        IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review";
+        IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
+        /** @enum {string} */
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseGrace" | "LicenseInstanceLimit" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
+        /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
+        IssueEntry: {
+            item: components["schemas"]["Issue"];
+            /** @description The Issue's identity: the same Issue on the next load has the same key. */
+            key: components["schemas"]["IssueKey"];
+            /**
+             * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
+             *     the whole org, which shows whatever sites are picked.
+             */
+            site_ids: string[];
+        };
+        /** @description The action that clears an Issue, and the docs section that explains it. */
+        IssueFix: {
+            action: components["schemas"]["IssueAction"];
+            /** @description A docs section for a fix the action can't make on its own. */
+            docs_url?: string | null;
+        };
+        /** @description One Issue's identity across sweeps and page loads. */
+        IssueKey: {
+            /**
+             * Format: uuid
+             * @description The daemon, credential or site the Issue concerns. For an uncovered integration, its
+             *     first host.
+             */
+            entity_id: string;
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            /** @enum {string} */
+            type: "Entity";
+        } | {
+            code: components["schemas"]["DiscoveryWarningCode"];
+            /**
+             * Format: uuid
+             * @description The daemon whose latest runs raised the warning.
+             */
+            daemon_id: string;
+            /** @enum {string} */
+            type: "RunWarning";
+        } | {
+            /**
+             * Format: uuid
+             * @description The daemon that ran the scans.
+             */
+            daemon_id: string;
+            reason: components["schemas"]["DiscoveryTerminalReason"];
+            /** @enum {string} */
+            type: "FailedScans";
+        } | {
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            /** @enum {string} */
+            type: "Org";
+        };
         /**
          * @description What the Issues list sorts and groups by. Derived in Rust, so its `to_sql` is never read.
          * @enum {string}
          */
-        IssueOrderField: "category" | "type";
+        IssueOrderField: "priority" | "category" | "type";
+        /**
+         * @description How urgent an Issue is, most urgent first.
+         * @enum {string}
+         */
+        IssuePriority: "Broken" | "Degraded" | "Deadline" | "Improvement";
+        /** @description How many of the caller's Issues have one priority. */
+        IssuePriorityCount: {
+            /**
+             * Format: int64
+             * @description How many open Issues the caller sees at this priority.
+             */
+            count: number;
+            priority: components["schemas"]["IssuePriority"];
+        };
+        /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
+        IssueSummary: {
+            /**
+             * Format: int64
+             * @description The Issues the caller sees, on every site.
+             */
+            count: number;
+            /** @description The count of each priority, most urgent first. Every priority is listed, a zero included. */
+            counts_by_priority: components["schemas"]["IssuePriorityCount"][];
+            /** @description Each Issue the caller sees. */
+            open: components["schemas"]["OpenIssueSummary"][];
+            /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
+            site_ids: string[];
+            top_priority?: components["schemas"]["IssuePriority"] | null;
+        };
         Ixy: {
             /** @description Horizontal position, which may be negative. */
             x: number;
@@ -14446,6 +14928,14 @@ export interface components {
             /** @description The text typed for "Something else" as the use case: 3 to 200 characters once trimmed. */
             use_case_other?: string | null;
         };
+        /** @description One Issue as the summary lists it: enough to mark the entities it names. */
+        OpenIssueSummary: {
+            /** @description The entities whose page holds the Issue's fix ([`Issue::fix_entity_ids`]). */
+            fix_entity_ids: string[];
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            key: components["schemas"]["IssueKey"];
+            priority: components["schemas"]["IssuePriority"];
+        };
         /**
          * @description Direction for ORDER BY clauses.
          * @enum {string}
@@ -15002,6 +15492,26 @@ export interface components {
             success: boolean;
         };
         /** @description Response type for paginated list endpoints (pagination is always present in meta) */
+        PaginatedApiResponse_IssueEntry: {
+            /** @description The page of results. Empty when nothing matched the query. */
+            data: {
+                item: components["schemas"]["Issue"];
+                /** @description The Issue's identity: the same Issue on the next load has the same key. */
+                key: components["schemas"]["IssueKey"];
+                /**
+                 * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
+                 *     the whole org, which shows whatever sites are picked.
+                 */
+                site_ids: string[];
+            }[];
+            /** @description Human-readable failure message. Omitted on success. */
+            error?: string | null;
+            /** @description API and server version metadata, plus pagination counters. */
+            meta: components["schemas"]["PaginatedApiMeta"];
+            /** @description `true` when the request succeeded. `false` responses carry `error` instead of `data`. */
+            success: boolean;
+        };
+        /** @description Response type for paginated list endpoints (pagination is always present in meta) */
         PaginatedApiResponse_Member: {
             /** @description The page of results. Empty when nothing matched the query. */
             data: ({
@@ -15087,34 +15597,6 @@ export interface components {
                  */
                 readonly valid_to?: string | null;
             })[];
-            /** @description Human-readable failure message. Omitted on success. */
-            error?: string | null;
-            /** @description API and server version metadata, plus pagination counters. */
-            meta: components["schemas"]["PaginatedApiMeta"];
-            /** @description `true` when the request succeeded. `false` responses carry `error` instead of `data`. */
-            success: boolean;
-        };
-        /** @description Response type for paginated list endpoints (pagination is always present in meta) */
-        PaginatedApiResponse_SetupListEntry: {
-            /** @description The page of results. Empty when nothing matched the query. */
-            data: {
-                /**
-                 * @description Whether the Setup sweep reports the item opening and clearing, and on a trial, staying open
-                 *     a day: an Issue, or a first step still Open.
-                 */
-                alerts_when_stuck: boolean;
-                item: components["schemas"]["SetupItem"];
-                /** @description The item's identity: the same item on the next load has the same key. */
-                key: components["schemas"]["SetupItemKey"];
-                /**
-                 * @description The sites the item is about, which the list can be narrowed to. Empty for an item about
-                 *     the whole org, which shows whatever sites are picked.
-                 */
-                site_ids: string[];
-                state: components["schemas"]["SetupItemState"];
-                /** @description The group of the list the item sits in. */
-                tier: components["schemas"]["SetupItemTier"];
-            }[];
             /** @description Human-readable failure message. Omitted on success. */
             error?: string | null;
             /** @description API and server version metadata, plus pagination counters. */
@@ -15940,6 +16422,13 @@ export interface components {
              */
             public_url_configured: boolean;
             /**
+             * @description Whether links built from `public_url` point somewhere other than where this request came
+             *     from: `public_url` is unset and the app is open at another address. Invite links and
+             *     Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+             *     the same rule.
+             */
+            public_url_mismatched: boolean;
+            /**
              * Format: email
              * @description Admin contact email to show users blocked by `org_limit_reached`,
              *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -16215,11 +16704,6 @@ export interface components {
              */
             percent_off: number;
         };
-        /**
-         * @description What the Issues row for a scan that didn't finish offers, by why it ended.
-         * @enum {string}
-         */
-        ScanFailureFix: "RetryScan" | "OpenRun" | "TroubleshootConnection" | "RescheduleScan" | "RaiseMaxDuration";
         /**
          * @description Scan performance settings. Lives on the discovery entity.
          *     Numeric fields are `Option<T>` — `None` means "use daemon default".
@@ -16539,19 +17023,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-30T20:29:00.082095Z",
+         *           "created_at": "2026-12-02T17:22:20.875435Z",
          *           "first_discovery_id": null,
-         *           "id": "d289169a-d5b2-45c8-9992-9eebf316c67a",
+         *           "id": "9e732322-d1ee-434c-8e0f-c0b04ac2189c",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-30T20:29:00.082095Z",
+         *           "last_seen_at": "2026-12-02T17:22:20.875435Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-30T20:29:00.082095Z",
-         *           "valid_from": "2026-11-30T20:29:00.082095Z",
+         *           "updated_at": "2026-12-02T17:22:20.875435Z",
+         *           "valid_from": "2026-12-02T17:22:20.875435Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -16564,7 +17048,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Ivanti Endpoint Manager Agent",
+         *       "service_definition": "Docmost",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -16730,172 +17214,16 @@ export interface components {
             client_secret: string;
         };
         /**
-         * @description One thing on the org's Setup list: a problem to fix (Issue), or a step of setting up Scanopy
-         *     (Setup).
+         * @description One step of setting up Scanopy on the org's Setup list. Every step is about the whole org, so
+         *     its type is its identity.
          */
         SetupItem: {
-            /**
-             * Format: uuid
-             * @description The daemon.
-             */
-            daemon_id: string;
-            /** @description The daemon's status, the most severe that applies. */
-            health: components["schemas"]["DaemonHealth"];
-            /** @description The daemon's name. */
-            name: string;
-            /**
-             * Format: uuid
-             * @description The site the daemon scans.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "DaemonHealth";
-        } | {
-            /**
-             * @description The hosts running its service, which the create flow pre-assigns when the
-             *     integration's credentials can only be pinned to hosts.
-             */
-            host_ids: string[];
-            /** @description The integration a credential would add. */
-            integration: components["schemas"]["CredentialIntegration"];
-            /**
-             * @description The sites those hosts are on, pre-assigned instead when its credentials can apply to
-             *     a whole site.
-             */
-            site_ids: string[];
-            /** @enum {string} */
-            type: "UncoveredIntegration";
-        } | {
-            /**
-             * Format: uuid
-             * @description The credential.
-             */
-            credential_id: string;
-            /** @description The integration it authenticates. */
-            integration: components["schemas"]["CredentialIntegration"];
-            /** @description The credential's name. */
-            name: string;
-            /** @enum {string} */
-            type: "TargetlessCredential";
-        } | {
-            /**
-             * Format: uuid
-             * @description The credential.
-             */
-            credential_id: string;
-            /** @description The daemon hosts it is assigned to where nothing answered. */
-            daemon_host_ids: string[];
-            /**
-             * @description Other hosts on those daemons' sites running the integration's service, which the fix
-             *     assigns the credential to. Empty when no scan finds the service without a credential,
-             *     or none found it.
-             */
-            host_ids: string[];
-            /** @description The integration it authenticates. */
-            integration: components["schemas"]["CredentialIntegration"];
-            /** @description The credential's name. */
-            name: string;
-            /**
-             * @description The daemons' sites. The fix assigns the credential to them instead of `host_ids` when
-             *     its type applies to a whole site.
-             */
-            site_ids: string[];
-            /** @enum {string} */
-            type: "CredentialUnansweredOnDaemonHost";
-            /** @description The run warnings this item replaces: each address with what the attempt reported. */
-            warnings: components["schemas"]["DiscoveryWarning"][];
-        } | {
-            /** @description The site's name. */
-            name: string;
-            /**
-             * Format: uuid
-             * @description The site.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "SiteWithoutDaemon";
-        } | {
-            /** @description The warning code. */
-            code: components["schemas"]["DiscoveryWarningCode"];
-            /**
-             * Format: uuid
-             * @description The daemon that ran the scans.
-             */
-            daemon_id: string;
-            /** @description The daemon's name. */
-            daemon_name: string;
-            /**
-             * Format: uuid
-             * @description The newest run that raised the code.
-             */
-            discovery_id: string;
-            /**
-             * Format: uuid
-             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
-             *     recorded before runs carried it.
-             */
-            scan_id?: string | null;
-            /**
-             * Format: uuid
-             * @description The site the daemon scans.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "RunWarnings";
-            /** @description Every warning of the code from the daemon's latest runs. */
-            warnings: components["schemas"]["DiscoveryWarning"][];
-        } | {
-            /**
-             * Format: uuid
-             * @description The daemon that ran the scans.
-             */
-            daemon_id: string;
-            /** @description The daemon's name. */
-            daemon_name: string;
-            /** @description Why the runs ended. */
-            reason: components["schemas"]["DiscoveryTerminalReason"];
-            /** @description The scans, newest run first. */
-            scans: components["schemas"]["FailedScan"][];
-            /**
-             * Format: uuid
-             * @description The site the daemon scans.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "FailedScans";
-        } | {
-            /**
-             * Format: int64
-             * @description The unconfirmed hosts on the site.
-             */
-            count: number;
-            /**
-             * Format: uuid
-             * @description The site the hosts are on.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "UnconfirmedHosts";
-        } | {
-            /**
-             * Format: int64
-             * @description The unconfirmed subnets on the site.
-             */
-            count: number;
-            /**
-             * Format: uuid
-             * @description The site the subnets are on.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "UnconfirmedSubnets";
-        } | {
             /** @enum {string} */
             type: "InstallDaemon";
         } | {
             /**
              * Format: uuid
-             * @description The first daemon to connect, which runs the first scan and whose progress the item
+             * @description The first daemon to connect, which runs the first scan and whose progress the step
              *     shows. `None` while no daemon has connected, or once that daemon is deleted.
              */
             daemon_id?: string | null;
@@ -16924,9 +17252,6 @@ export interface components {
             type: "Dependencies";
         } | {
             /** @enum {string} */
-            type: "InterfaceCredential";
-        } | {
-            /** @enum {string} */
             type: "Tags";
         } | {
             /** @enum {string} */
@@ -16942,72 +17267,21 @@ export interface components {
             type: "Share";
         };
         /** @enum {string} */
-        SetupItemDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "InterfaceCredential" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
-        /** @description One item's identity across sweeps and page loads. */
-        SetupItemKey: {
-            item_type: components["schemas"]["SetupItemDiscriminants"];
-            /** @enum {string} */
-            type: "Org";
-        } | {
-            /**
-             * Format: uuid
-             * @description The daemon, credential or site the item concerns. For an uncovered integration, its
-             *     first host.
-             */
-            entity_id: string;
-            item_type: components["schemas"]["SetupItemDiscriminants"];
-            /** @enum {string} */
-            type: "Entity";
-        } | {
-            code: components["schemas"]["DiscoveryWarningCode"];
-            /**
-             * Format: uuid
-             * @description The daemon whose latest runs raised the warning.
-             */
-            daemon_id: string;
-            /** @enum {string} */
-            type: "RunWarning";
-        } | {
-            /**
-             * Format: uuid
-             * @description The daemon that ran the scans.
-             */
-            daemon_id: string;
-            reason: components["schemas"]["DiscoveryTerminalReason"];
-            /** @enum {string} */
-            type: "FailedScans";
-        };
+        SetupItemDiscriminants: "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
         /**
-         * @description Where a Setup item stands. Issues are always Open.
+         * @description Where a Setup step stands.
          * @enum {string}
          */
         SetupItemState: "Open" | "Locked" | "Done";
-        /**
-         * @description Which group of the Setup list an item sits in, in display order.
-         * @enum {string}
-         */
-        SetupItemTier: "Issue" | "Setup";
-        /**
-         * @description One Setup list row as the dashboard serves it: the item, with its identity, its tier and its
-         *     state.
-         */
+        /** @description One Setup list row as the API serves it: the step, with its state. */
         SetupListEntry: {
             /**
-             * @description Whether the Setup sweep reports the item opening and clearing, and on a trial, staying open
-             *     a day: an Issue, or a first step still Open.
+             * @description Whether the Setup sweep reports the step opening and clearing, and on a trial, staying open
+             *     a day: a first step still Open.
              */
             alerts_when_stuck: boolean;
             item: components["schemas"]["SetupItem"];
-            /** @description The item's identity: the same item on the next load has the same key. */
-            key: components["schemas"]["SetupItemKey"];
-            /**
-             * @description The sites the item is about, which the list can be narrowed to. Empty for an item about
-             *     the whole org, which shows whatever sites are picked.
-             */
-            site_ids: string[];
             state: components["schemas"]["SetupItemState"];
-            /** @description The group of the list the item sits in. */
-            tier: components["schemas"]["SetupItemTier"];
         };
         /** @description Setup request for pre-registration org/site configuration */
         SetupRequest: {
@@ -18108,7 +18382,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "88d31c76-34a2-44c9-ae59-134e62835ffc",
+             *           "id": "492d1021-1aaa-4b93-815f-a3c2db637b43",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18118,23 +18392,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "fa5de358-fae7-41b0-be25-656d89dab199",
+             *           "id": "e1855090-ce68-4745-a90f-20979c07c4e3",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "276ffc07-f380-4e5b-b88d-cce5ce74fd0c",
+             *           "id": "6851fe19-9f5d-418a-a6db-41d40b9c7fda",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "b10bb439-1da4-4154-aae4-d018eb015369",
+             *           "id": "23b26e26-993a-4c0b-a190-3855df5680b3",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "fa5de358-fae7-41b0-be25-656d89dab199",
+             *           "id": "e1855090-ce68-4745-a90f-20979c07c4e3",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18148,19 +18422,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "e0647e4e-7872-4a90-b0d5-87eae854668b",
+             *         "id": "9571b914-2600-4eec-bb4b-58568a785a19",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "9c6d8aee-c3aa-4483-832c-287528c3e018",
+             *         "id": "41e4d632-246b-4568-b1d8-ff7ee032190d",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "61266def-a7cd-4900-b018-bb6f8e43a063",
+             *         "id": "665403cf-5a22-4c1a-96a6-520228f5bcc2",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "f9d5ad9b-50e1-4ae2-93c7-11100bfab209",
+             *         "id": "53941da4-4e4f-425b-923b-25e83bf75804",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18181,7 +18455,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "73c7df85-4f4d-4788-a938-ffe31aa85677",
+             *         "id": "b0f12238-f10f-4731-a0aa-ef7dd6092d6c",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18190,19 +18464,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "375d4c39-6815-4eb6-827d-ddfad2aca1b6",
+             *         "id": "12ff14f8-d916-4afa-a2c2-bdf68139c02d",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "2df299f6-cf88-4b8e-b12b-ff224f2e239a",
+             *         "id": "88a96f92-f3d6-40b3-a03e-b304458fe6dc",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "bbd4f872-3a38-4c7f-a81e-74ca502763dd",
+             *         "id": "54316bf2-ba29-4301-9e4b-160958e21c57",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "08f62e4e-f6f6-49cc-90e9-189231cb87d2",
+             *         "id": "1e37fcb4-777b-4e8f-adfc-f13abffb5a08",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -22393,86 +22667,6 @@ export interface operations {
             };
         };
     };
-    get_dashboard_issues: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
-                 *     for several. Unset returns every site's.
-                 */
-                site_ids?: string[] | null;
-                /** @description Only Issues in one of these categories. Repeat for several. */
-                categories?: components["schemas"]["IssueCategory"][] | null;
-                /** @description Only Issues of one of these types. Repeat for several. */
-                types?: components["schemas"]["SetupItemDiscriminants"][] | null;
-                /** @description What the list is grouped by. */
-                group_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description What the list sorts by, inside its groups. */
-                order_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
-                order_direction?: components["schemas"]["OrderDirection"] | null;
-                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
-                limit?: number | null;
-                /** @description Number of results to skip. Default: 0. */
-                offset?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Issues */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaginatedApiResponse_SetupListEntry"];
-                };
-            };
-        };
-    };
-    export_dashboard_issues_csv: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
-                 *     for several. Unset returns every site's.
-                 */
-                site_ids?: string[] | null;
-                /** @description Only Issues in one of these categories. Repeat for several. */
-                categories?: components["schemas"]["IssueCategory"][] | null;
-                /** @description Only Issues of one of these types. Repeat for several. */
-                types?: components["schemas"]["SetupItemDiscriminants"][] | null;
-                /** @description What the list is grouped by. */
-                group_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description What the list sorts by, inside its groups. */
-                order_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
-                order_direction?: components["schemas"]["OrderDirection"] | null;
-                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
-                limit?: number | null;
-                /** @description Number of results to skip. Default: 0. */
-                offset?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV file containing Issues */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-        };
-    };
     get_dashboard_summary: {
         parameters: {
             query?: never;
@@ -25153,6 +25347,110 @@ export interface operations {
             };
         };
     };
+    get_issues: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
+                 *     for several. Unset returns every site's.
+                 */
+                site_ids?: string[] | null;
+                /** @description Only Issues in one of these categories. Repeat for several. */
+                categories?: components["schemas"]["IssueCategory"][] | null;
+                /** @description Only Issues of one of these priorities. Repeat for several. */
+                priorities?: components["schemas"]["IssuePriority"][] | null;
+                /** @description Only Issues of one of these types. Repeat for several. */
+                types?: components["schemas"]["IssueDiscriminants"][] | null;
+                /** @description What the list is grouped by. */
+                group_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description What the list sorts by, inside its groups. */
+                order_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
+                order_direction?: components["schemas"]["OrderDirection"] | null;
+                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
+                limit?: number | null;
+                /** @description Number of results to skip. Default: 0. */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedApiResponse_IssueEntry"];
+                };
+            };
+        };
+    };
+    export_issues_csv: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
+                 *     for several. Unset returns every site's.
+                 */
+                site_ids?: string[] | null;
+                /** @description Only Issues in one of these categories. Repeat for several. */
+                categories?: components["schemas"]["IssueCategory"][] | null;
+                /** @description Only Issues of one of these priorities. Repeat for several. */
+                priorities?: components["schemas"]["IssuePriority"][] | null;
+                /** @description Only Issues of one of these types. Repeat for several. */
+                types?: components["schemas"]["IssueDiscriminants"][] | null;
+                /** @description What the list is grouped by. */
+                group_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description What the list sorts by, inside its groups. */
+                order_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
+                order_direction?: components["schemas"]["OrderDirection"] | null;
+                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
+                limit?: number | null;
+                /** @description Number of results to skip. Default: 0. */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file containing Issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    get_issue_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IssueSummary"];
+                };
+            };
+        };
+    };
     email_server_install_command: {
         parameters: {
             query?: never;
@@ -26573,6 +26871,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_setup_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setup steps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SetupListEntry"];
                 };
             };
         };

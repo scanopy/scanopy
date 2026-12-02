@@ -68,10 +68,12 @@
 --                                      `scheduled_sunsets()`, written out below as `sunsets`. It is
 --                                      empty in this release, so no daemon is Deprecated and no key
 --                                      is added: in practice only the removal changes rows.
---   users.email_settings.daemon_alerts -> users.email_settings.issue_alerts, value carried. The
---                                      setting now covers the Issue email and the weekly Issue
---                                      digest, which replace the daemon alert emails. A row that
---                                      already holds `issue_alerts` keeps it and loses the old key.
+--   users.email_settings.daemon_alerts -> users.email_settings.issue_alerts and
+--                                      users.email_settings.issue_digest, value carried into both.
+--                                      The Issue email and the weekly Issue digest replace the daemon
+--                                      alert emails, each with its own setting, so a user who
+--                                      switched the daemon alerts off gets neither. A row that
+--                                      already holds either key keeps it; the old key is removed.
 --
 -- Nothing is dropped. An Org key with an Issue type, or an Entity key with a step type, has no
 -- place in the new shape (every Issue the old shape held names an entity, and every step is
@@ -404,7 +406,7 @@ BEGIN
     END LOOP;
 END $$;
 
--- `users.email_settings.daemon_alerts` -> `issue_alerts`, value carried.
+-- `users.email_settings.daemon_alerts` -> `issue_alerts` and `issue_digest`, value carried.
 DO $$
 DECLARE
     last_id UUID := '00000000-0000-0000-0000-000000000000';
@@ -421,11 +423,10 @@ BEGIN
         EXIT WHEN batch IS NULL;
 
         UPDATE users
-           SET email_settings = CASE
-                   WHEN email_settings ? 'issue_alerts' THEN email_settings - 'daemon_alerts'
-                   ELSE (email_settings - 'daemon_alerts')
-                        || jsonb_build_object('issue_alerts', email_settings->'daemon_alerts')
-               END
+           SET email_settings = jsonb_build_object(
+                       'issue_alerts', email_settings->'daemon_alerts',
+                       'issue_digest', email_settings->'daemon_alerts')
+                   || (email_settings - 'daemon_alerts')
          WHERE id = ANY(batch);
 
         last_id := batch[array_length(batch, 1)];

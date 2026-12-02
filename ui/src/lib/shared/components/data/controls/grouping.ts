@@ -1,5 +1,6 @@
 import {
 	getFieldKey,
+	type CardFieldItem,
 	type FieldConfig,
 	type GroupPosition,
 	type GroupSlice,
@@ -133,6 +134,11 @@ export interface RenderGroup<T> {
 	key: string;
 	/** The header. */
 	name: string;
+	/**
+	 * The header as a chip, when the grouped field draws its value as one (a priority, a status,
+	 * a category): the group's rows share that chip, so the heading shows it in place of `name`.
+	 */
+	tag?: CardFieldItem | null;
 	/** Every row of the group, in the order drawn. */
 	items: T[];
 	range: GroupSlice | null;
@@ -345,4 +351,17 @@ export function rootedTreesPosition(counts: ServerGroupCount[] | null): GroupPos
 	const offsets = computeGroupOffsets(counts);
 	const start = offsets.get(trees[0].value!)!.start;
 	return { start, count: trees.reduce((sum, group) => sum + group.count, 0) };
+}
+
+/**
+ * The chip a group's heading shows: the grouped field's one chip for the group's first row, when
+ * the field draws its value as exactly one labelled chip. Every row of a group shares the grouped
+ * value, so the first row's chip is the group's. Null for a field drawn as text, or as several
+ * chips (a row's tags), where the first row's chips needn't be the group's.
+ */
+export function groupTag<T>(field: FieldConfig<T> | undefined, items: T[]): CardFieldItem | null {
+	const first = items[0];
+	if (!field?.display?.getItems || first === undefined) return null;
+	const chips = field.display.getItems(first);
+	return chips?.length === 1 && chips[0].label ? chips[0] : null;
 }

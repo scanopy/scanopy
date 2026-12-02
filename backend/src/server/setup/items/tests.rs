@@ -19,7 +19,6 @@ fn ctx() -> SetupContext {
         },
         has_tag_assignment: false,
         has_application_tag_assignment: false,
-        has_manual_interface_credential: false,
         plan: get_enterprise_plan(),
         cloud: true,
         intents: Vec::new(),
@@ -133,19 +132,14 @@ fn setup_cases() -> Vec<(T, Option<T>, Option<SetupContext>)> {
 
 /// Every type is Locked until its prerequisite is recorded, then Open, then Done once recorded or
 /// once the rows show it done, whatever its prerequisite. The dependency pair, one row between
-/// them, and the credential step, left out rather than locked, have their own tests.
+/// them, has its own test.
 #[test]
 fn a_setup_item_is_locked_then_open_then_done() {
     let cases = setup_cases();
     assert_eq!(
         cases.iter().map(|(t, ..)| *t).collect::<Vec<_>>(),
         T::iter()
-            .filter(|t| {
-                !matches!(
-                    t,
-                    T::DependencyTutorial | T::Dependencies | T::InterfaceCredential
-                )
-            })
+            .filter(|t| !matches!(t, T::DependencyTutorial | T::Dependencies))
             .collect::<Vec<_>>(),
         "every type has a case"
     );
@@ -208,34 +202,6 @@ fn the_dependency_pair_is_one_row() {
     }
 }
 
-/// The credential step is left out until the first scan, so the list leads with daemon, scan
-/// and topology. Then it is Open, and Done once recorded or once a manual credential exists,
-/// which shows it done before the first scan too.
-#[test]
-fn the_credential_step_appears_after_the_first_scan() {
-    assert_eq!(state(T::InterfaceCredential, &ctx()), None);
-
-    let scanned = recorded(ctx(), &[T::RunFirstScan]);
-    assert_eq!(
-        state(T::InterfaceCredential, &scanned),
-        Some(SetupItemState::Open)
-    );
-    assert_eq!(
-        state(
-            T::InterfaceCredential,
-            &recorded(scanned, &[T::InterfaceCredential])
-        ),
-        Some(SetupItemState::Done)
-    );
-
-    let mut early = ctx();
-    early.has_manual_interface_credential = true;
-    assert_eq!(
-        state(T::InterfaceCredential, &early),
-        Some(SetupItemState::Done)
-    );
-}
-
 /// A step that needs a write is left out for a user without it. The sweep, with no user, passes
 /// every write check.
 #[test]
@@ -244,7 +210,6 @@ fn a_setup_item_needing_a_write_is_left_out_without_it() {
         (T::ApplicationTags, Resource::Tag),
         (T::Tags, Resource::Tag),
         (T::DependencyTutorial, Resource::Dependency),
-        (T::InterfaceCredential, Resource::Credential),
         (T::InviteTeam, Resource::Member),
         (T::MultiSite, Resource::NewSite),
         (T::Share, Resource::Share),

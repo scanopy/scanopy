@@ -31,14 +31,16 @@ pub enum IssueCategory {
 }
 
 impl IssueCategory {
-    /// The entity whose icon and color the category takes.
-    fn subject(&self) -> EntityDiscriminants {
+    /// The entity whose icon and color the category takes. `None` for Review and Server, which
+    /// would otherwise read as Devices and Account.
+    fn subject(&self) -> Option<EntityDiscriminants> {
         match self {
-            Self::Daemons => EntityDiscriminants::Daemon,
-            Self::Credentials => EntityDiscriminants::Credential,
-            Self::Devices | Self::Review => EntityDiscriminants::Host,
-            Self::Scans => EntityDiscriminants::Discovery,
-            Self::Account | Self::Server => EntityDiscriminants::Organization,
+            Self::Daemons => Some(EntityDiscriminants::Daemon),
+            Self::Credentials => Some(EntityDiscriminants::Credential),
+            Self::Devices => Some(EntityDiscriminants::Host),
+            Self::Scans => Some(EntityDiscriminants::Discovery),
+            Self::Account => Some(EntityDiscriminants::Organization),
+            Self::Review | Self::Server => None,
         }
     }
 }
@@ -51,11 +53,19 @@ impl HasId for IssueCategory {
 
 impl EntityMetadataProvider for IssueCategory {
     fn color(&self) -> Color {
-        self.subject().color()
+        match self.subject() {
+            Some(subject) => subject.color(),
+            None if *self == Self::Review => Color::Orange,
+            None => Color::Gray,
+        }
     }
 
     fn icon(&self) -> Icon {
-        self.subject().icon()
+        match self.subject() {
+            Some(subject) => subject.icon(),
+            None if *self == Self::Review => Icon::ClipboardCheck,
+            None => Icon::ServerCog,
+        }
     }
 }
 

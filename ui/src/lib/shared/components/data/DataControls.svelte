@@ -37,6 +37,7 @@
 		flattenTreeEntries,
 		computeGroupOffsets,
 		serverGroupKey as serverGroupKeyOf,
+		groupTag,
 		type RenderGroup,
 		type TreeEntry
 	} from './controls/grouping';
@@ -589,11 +590,13 @@
 
 	/** The groups as the table renders them. */
 	let groupList = $derived.by<RenderGroup<T>[]>(() => {
+		const groupField = fields.find((f) => getFieldKey(f) === activeGroupField);
 		const groups = [...groupedItems.entries()].map(([name, groupItems]) => {
 			const entries = treeEntries?.get(name) ?? null;
 			return {
 				key: name,
 				name,
+				tag: groupTag(groupField, groupItems),
 				items: entries ? flattenTreeEntries(entries) : groupItems,
 				range: groupRange(groupItems),
 				entries,

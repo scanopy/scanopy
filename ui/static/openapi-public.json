@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-11-30T20:29:00.219239Z",
+              "created_at": "2026-12-02T17:22:21.022135Z",
               "first_discovery_id": null,
-              "id": "59a0c7f9-1a2c-4e96-9f43-340dfdf81d98",
+              "id": "24496faa-de0c-454f-b494-84c3a1b78f7b",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T20:29:00.219239Z",
+              "last_seen_at": "2026-12-02T17:22:21.022135Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T20:29:00.219239Z",
-              "valid_from": "2026-11-30T20:29:00.219239Z",
+              "updated_at": "2026-12-02T17:22:21.022135Z",
+              "valid_from": "2026-12-02T17:22:21.022135Z",
               "valid_to": null
             }
           },
@@ -16817,36 +16817,12 @@
             "description": "Dashboard summary response",
             "required": [
               "sites",
-              "plan_usage",
-              "setup_items",
-              "issue_count",
-              "issue_site_ids"
+              "plan_usage"
             ],
             "properties": {
-              "issue_count": {
-                "type": "integer",
-                "format": "int64",
-                "description": "The Issues the caller sees, on every site.",
-                "minimum": 0
-              },
-              "issue_site_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "The sites those Issues are on, which the Issues list can be narrowed to."
-              },
               "plan_usage": {
                 "$ref": "#/components/schemas/PlanUsage",
                 "description": "Current usage against the organization's plan allowances."
-              },
-              "setup_items": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/SetupListEntry"
-                },
-                "description": "The organization's Setup steps as the caller sees them. Issues are paged from\n`/dashboard/issues`."
               },
               "sites": {
                 "type": "array",
@@ -18023,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-11-30T20:29:00.186321Z",
+                      "created_at": "2026-12-02T17:22:20.988584Z",
                       "first_discovery_id": null,
-                      "id": "ba0cf1c5-3bf5-4a8e-ae6e-ffc5bf9ddfc3",
+                      "id": "bb2e0a01-c8db-44d5-b521-81d76c65a5d7",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-11-30T20:29:00.186321Z",
+                      "last_seen_at": "2026-12-02T17:22:20.988584Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-11-30T20:29:00.186321Z",
-                      "valid_from": "2026-11-30T20:29:00.186321Z",
+                      "updated_at": "2026-12-02T17:22:20.988584Z",
+                      "valid_from": "2026-12-02T17:22:20.988584Z",
                       "valid_to": null
                     }
                   ],
@@ -18048,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Ivanti Endpoint Manager Agent",
+                  "service_definition": "Docmost",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -18583,6 +18559,82 @@
                   {
                     "$ref": "#/components/schemas/InvoiceSummary",
                     "description": "An invoice this customer defaulted on and we wrote off. While one\nstands, they cannot take payment terms again."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_IssueSummary": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The Issues the caller sees, counted by priority, with each one's key and the entities it names.",
+            "required": [
+              "count",
+              "counts_by_priority",
+              "site_ids",
+              "open"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The Issues the caller sees, on every site.",
+                "minimum": 0
+              },
+              "counts_by_priority": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IssuePriorityCount"
+                },
+                "description": "The count of each priority, most urgent first. Every priority is listed, a zero included."
+              },
+              "open": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OpenIssueSummary"
+                },
+                "description": "Each Issue the caller sees."
+              },
+              "site_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The sites those Issues are on, which the Issues list can be narrowed to."
+              },
+              "top_priority": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/IssuePriority",
+                    "description": "The most urgent priority with an open Issue. `None` with no Issues."
                   },
                   {
                     "type": "null"
@@ -19215,6 +19267,7 @@
               "has_email_service",
               "public_url",
               "public_url_configured",
+              "public_url_mismatched",
               "needs_cookie_consent",
               "deployment_type",
               "non_production",
@@ -19397,6 +19450,10 @@
               "public_url_configured": {
                 "type": "boolean",
                 "description": "Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,\nand links built from it point at localhost."
+              },
+              "public_url_mismatched": {
+                "type": "boolean",
+                "description": "Whether links built from `public_url` point somewhere other than where this request came\nfrom: `public_url` is unset and the app is open at another address. Invite links and\nDaemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads\nthe same rule."
               },
               "server_admin_contact_email": {
                 "type": "string",
@@ -19702,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T20:29:00.214255Z",
+                  "created_at": "2026-12-02T17:22:21.016714Z",
                   "first_discovery_id": null,
-                  "id": "9c2de763-3fa0-4b19-91b1-1fcd4c31e0a6",
+                  "id": "127169cb-45df-4b51-ad63-48f68fdc2de8",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T20:29:00.214255Z",
+                  "last_seen_at": "2026-12-02T17:22:21.016714Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T20:29:00.214255Z",
-                  "valid_from": "2026-11-30T20:29:00.214255Z",
+                  "updated_at": "2026-12-02T17:22:21.016714Z",
+                  "valid_from": "2026-12-02T17:22:21.016714Z",
                   "valid_to": null
                 }
               ],
@@ -19727,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Ivanti Endpoint Manager Agent",
+              "service_definition": "Docmost",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23167,19 +23224,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T20:29:00.183348Z",
+                        "created_at": "2026-12-02T17:22:20.985486Z",
                         "first_discovery_id": null,
-                        "id": "85b4e329-d0fe-4f03-a4eb-b642ba00ed24",
+                        "id": "2e982d6a-220b-4f22-a5a0-bcfe9207122f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T20:29:00.183348Z",
+                        "last_seen_at": "2026-12-02T17:22:20.985486Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T20:29:00.183348Z",
-                        "valid_from": "2026-11-30T20:29:00.183348Z",
+                        "updated_at": "2026-12-02T17:22:20.985486Z",
+                        "valid_from": "2026-12-02T17:22:20.985486Z",
                         "valid_to": null
                       }
                     ],
@@ -23192,7 +23249,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Ivanti Endpoint Manager Agent",
+                    "service_definition": "Docmost",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -23289,6 +23346,56 @@
                   }
                 }
               ]
+            },
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_Vec_SetupListEntry": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One Setup list row as the API serves it: the step, with its state.",
+              "required": [
+                "state",
+                "alerts_when_stuck",
+                "item"
+              ],
+              "properties": {
+                "alerts_when_stuck": {
+                  "type": "boolean",
+                  "description": "Whether the Setup sweep reports the step opening and clearing, and on a trial, staying open\na day: a first step still Open."
+                },
+                "item": {
+                  "$ref": "#/components/schemas/SetupItem"
+                },
+                "state": {
+                  "$ref": "#/components/schemas/SetupItemState"
+                }
+              }
             },
             "description": "The result payload. Omitted on failure."
           },
@@ -24470,19 +24577,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-11-30T20:29:00.187008Z",
+          "created_at": "2026-12-02T17:22:20.989280Z",
           "first_discovery_id": null,
-          "id": "33932265-8d31-46ca-b57a-f258809a92d0",
+          "id": "fb2c7073-89ac-4042-83ac-ba13fce10424",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-11-30T20:29:00.187008Z",
+          "last_seen_at": "2026-12-02T17:22:20.989280Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-11-30T20:29:00.187008Z",
-          "valid_from": "2026-11-30T20:29:00.187008Z",
+          "updated_at": "2026-12-02T17:22:20.989280Z",
+          "valid_from": "2026-12-02T17:22:20.989280Z",
           "valid_to": null
         }
       },
@@ -25608,7 +25715,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Ivanti Endpoint Manager Agent",
+              "service_definition": "Docmost",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27535,36 +27642,12 @@
         "description": "Dashboard summary response",
         "required": [
           "sites",
-          "plan_usage",
-          "setup_items",
-          "issue_count",
-          "issue_site_ids"
+          "plan_usage"
         ],
         "properties": {
-          "issue_count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The Issues the caller sees, on every site.",
-            "minimum": 0
-          },
-          "issue_site_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "The sites those Issues are on, which the Issues list can be narrowed to."
-          },
           "plan_usage": {
             "$ref": "#/components/schemas/PlanUsage",
             "description": "Current usage against the organization's plan allowances."
-          },
-          "setup_items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SetupListEntry"
-            },
-            "description": "The organization's Setup steps as the caller sees them. Issues are paged from\n`/dashboard/issues`."
           },
           "sites": {
             "type": "array",
@@ -32166,13 +32249,17 @@
           "discovery_digest"
         ],
         "properties": {
-          "daemon_alerts": {
-            "type": "boolean",
-            "description": "Send an alert when a daemon stops reporting."
-          },
           "discovery_digest": {
             "type": "boolean",
             "description": "Send a periodic summary of what discovery found."
+          },
+          "issue_alerts": {
+            "type": "boolean",
+            "description": "Send an email when an Issue needs attention."
+          },
+          "issue_digest": {
+            "type": "boolean",
+            "description": "Send the weekly summary of open Issues."
           },
           "product_onboarding": {
             "type": "boolean",
@@ -32580,7 +32667,7 @@
       },
       "FailedScan": {
         "type": "object",
-        "description": "A scan on a [`SetupItem::FailedScans`] row, and the run of it that didn't finish.",
+        "description": "A scan on an [`Issue::FailedScans`] row, and the run of it that didn't finish.",
         "required": [
           "scan_id",
           "name",
@@ -34726,19 +34813,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-11-30T20:29:00.185493Z",
+                  "created_at": "2026-12-02T17:22:20.987736Z",
                   "first_discovery_id": null,
-                  "id": "551356a9-5d11-4158-81cf-3c9437f25990",
+                  "id": "b5a4abfc-f493-4356-a115-4ac30b02ffb9",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-11-30T20:29:00.185493Z",
+                  "last_seen_at": "2026-12-02T17:22:20.987736Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-11-30T20:29:00.185493Z",
-                  "valid_from": "2026-11-30T20:29:00.185493Z",
+                  "updated_at": "2026-12-02T17:22:20.987736Z",
+                  "valid_from": "2026-12-02T17:22:20.987736Z",
                   "valid_to": null
                 }
               ],
@@ -34751,7 +34838,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Ivanti Endpoint Manager Agent",
+              "service_definition": "Docmost",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -36670,6 +36757,1001 @@
           }
         }
       },
+      "Issue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "DaemonHealth",
+            "description": "A daemon whose health isn't Healthy.",
+            "required": [
+              "daemon_id",
+              "name",
+              "site_id",
+              "health",
+              "type"
+            ],
+            "properties": {
+              "daemon_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The daemon."
+              },
+              "health": {
+                "$ref": "#/components/schemas/DaemonHealth",
+                "description": "The daemon's status, the most severe that applies."
+              },
+              "name": {
+                "type": "string",
+                "description": "The daemon's name."
+              },
+              "site_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The site the daemon scans."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "DaemonHealth"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UncoveredIntegration",
+            "description": "An integration the latest scans found on hosts with no credential of it.",
+            "required": [
+              "integration",
+              "host_ids",
+              "site_ids",
+              "type"
+            ],
+            "properties": {
+              "host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The hosts running its service, which the create flow pre-assigns when the\nintegration's credentials can only be pinned to hosts."
+              },
+              "integration": {
+                "$ref": "#/components/schemas/CredentialIntegration",
+                "description": "The integration a credential would add."
+              },
+              "site_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The sites those hosts are on, pre-assigned instead when its credentials can apply to\na whole site."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UncoveredIntegration"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "TargetlessCredential",
+            "description": "A credential with no site or host assignment that no discovery targets, so no daemon\nreceives it.",
+            "required": [
+              "credential_id",
+              "name",
+              "integration",
+              "type"
+            ],
+            "properties": {
+              "credential_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The credential."
+              },
+              "integration": {
+                "$ref": "#/components/schemas/CredentialIntegration",
+                "description": "The integration it authenticates."
+              },
+              "name": {
+                "type": "string",
+                "description": "The credential's name."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TargetlessCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CredentialUnansweredOnDaemonHost",
+            "description": "A credential assigned to a daemon's own host, where nothing answered its integration in\nthe latest run. The device it is for is another machine. Replaces the run's no-answer\nwarnings for it there; a refusal stays a `RunWarnings` Issue, since a device that refused\nthe credential is there and the credential's values are wrong.",
+            "required": [
+              "credential_id",
+              "name",
+              "integration",
+              "daemon_host_ids",
+              "host_ids",
+              "site_ids",
+              "warnings",
+              "type"
+            ],
+            "properties": {
+              "credential_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The credential."
+              },
+              "daemon_host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The daemon hosts it is assigned to where nothing answered."
+              },
+              "host_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Other hosts on those daemons' sites running the integration's service, which the fix\nassigns the credential to. Empty when no scan finds the service without a credential,\nor none found it."
+              },
+              "integration": {
+                "$ref": "#/components/schemas/CredentialIntegration",
+                "description": "The integration it authenticates."
+              },
+              "name": {
+                "type": "string",
+                "description": "The credential's name."
+              },
+              "site_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The daemons' sites. The fix assigns the credential to them instead of `host_ids` when\nits type applies to a whole site."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CredentialUnansweredOnDaemonHost"
+                ]
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DiscoveryWarning"
+                },
+                "description": "The run warnings this Issue replaces: each address with what the attempt reported."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SiteWithoutDaemon",
+            "description": "A site with no daemon, once the org has connected one.",
+            "required": [
+              "site_id",
+              "name",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The site's name."
+              },
+              "site_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The site."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SiteWithoutDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RunWarnings",
+            "description": "One warning code from a daemon's latest runs.",
+            "required": [
+              "daemon_id",
+              "daemon_name",
+              "site_id",
+              "discovery_id",
+              "code",
+              "warnings",
+              "type"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/DiscoveryWarningCode",
+                "description": "The warning code."
+              },
+              "daemon_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The daemon that ran the scans."
+              },
+              "daemon_name": {
+                "type": "string",
+                "description": "The daemon's name."
+              },
+              "discovery_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The newest run that raised the code."
+              },
+              "scan_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The scan that run belongs to, whose settings answer some codes. `None` for a run\nrecorded before runs carried it."
+              },
+              "site_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The site the daemon scans."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RunWarnings"
+                ]
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DiscoveryWarning"
+                },
+                "description": "Every warning of the code from the daemon's latest runs."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "FailedScans",
+            "description": "A daemon's scans whose latest run ended the same way short of finishing.",
+            "required": [
+              "daemon_id",
+              "daemon_name",
+              "site_id",
+              "reason",
+              "scans",
+              "type"
+            ],
+            "properties": {
+              "daemon_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The daemon that ran the scans."
+              },
+              "daemon_name": {
+                "type": "string",
+                "description": "The daemon's name."
+              },
+              "reason": {
+                "$ref": "#/components/schemas/DiscoveryTerminalReason",
+                "description": "Why the runs ended."
+              },
+              "scans": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FailedScan"
+                },
+                "description": "The scans, newest run first."
+              },
+              "site_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The site the daemon scans."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "FailedScans"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UnconfirmedHosts",
+            "description": "Hosts known only from other devices' reports, which the user may review.",
+            "required": [
+              "site_id",
+              "count",
+              "type"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The unconfirmed hosts on the site.",
+                "minimum": 0
+              },
+              "site_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The site the hosts are on."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UnconfirmedHosts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UnconfirmedSubnets",
+            "description": "Subnets known only from other devices' reports, which the user may review.",
+            "required": [
+              "site_id",
+              "count",
+              "type"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The unconfirmed subnets on the site.",
+                "minimum": 0
+              },
+              "site_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The site the subnets are on."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UnconfirmedSubnets"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "MissingPaymentMethod",
+            "description": "A Stripe-managed plan with no way to pay its next invoice: no card on file, no invoice\nbilling and no quote out. Cloud only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "MissingPaymentMethod"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "TrialEndingWithoutPayment",
+            "description": "A trial in its last 3 days with no way to pay once it ends. Cloud only.",
+            "required": [
+              "trial_end",
+              "type"
+            ],
+            "properties": {
+              "trial_end": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the trial ends."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TrialEndingWithoutPayment"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "BillingPastDue",
+            "description": "A subscription whose last payment failed. Cloud only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "BillingPastDue"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicenseExpiring",
+            "description": "The server's license key reaches its user-visible expiry within 7 days.",
+            "required": [
+              "valid_through",
+              "lockout_at",
+              "type"
+            ],
+            "properties": {
+              "lockout_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the key stops working and the server locks."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseExpiring"
+                ]
+              },
+              "valid_through": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The end of the paid period."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicenseGrace",
+            "description": "The server's license key is past its user-visible expiry, in its grace period.",
+            "required": [
+              "valid_through",
+              "lockout_at",
+              "type"
+            ],
+            "properties": {
+              "lockout_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the key stops working and the server locks."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseGrace"
+                ]
+              },
+              "valid_through": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The end of the paid period."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicenseInstanceLimit",
+            "description": "The server's license key is in use on more servers than its plan covers. Each server past\nthe limit is read-only, so a server that still holds a slot reports it.",
+            "required": [
+              "active",
+              "limit",
+              "type"
+            ],
+            "properties": {
+              "active": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The servers the key is active on, production or non-production, whichever is over.",
+                "minimum": 0
+              },
+              "limit": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The servers of that kind the key covers.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseInstanceLimit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeAvailable",
+            "description": "A newer Scanopy release than the one this server runs.",
+            "required": [
+              "version",
+              "release_notes_url",
+              "type"
+            ],
+            "properties": {
+              "release_notes_url": {
+                "type": "string",
+                "description": "That release's page on the public changelog."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeAvailable"
+                ]
+              },
+              "version": {
+                "type": "string",
+                "description": "The newest release.",
+                "example": "0.19.0"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "EmailDeliveryFailing",
+            "description": "Email is configured but can't be sent. Self-hosted only.",
+            "required": [
+              "placeholder_password",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The error the most recent send failed with. `None` once a send succeeds."
+              },
+              "placeholder_password": {
+                "type": "boolean",
+                "description": "`SCANOPY_SMTP_PASSWORD` is still the setup wizard's placeholder."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "EmailDeliveryFailing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "PublicUrlNotSet",
+            "description": "`SCANOPY_PUBLIC_URL` isn't set, and the server is open at another address, so links it\nbuilds point at its localhost default. Self-hosted only.",
+            "required": [
+              "public_url",
+              "email",
+              "oidc",
+              "type"
+            ],
+            "properties": {
+              "email": {
+                "type": "boolean",
+                "description": "Email is on, so verification and password reset links point there too."
+              },
+              "oidc": {
+                "type": "boolean",
+                "description": "OIDC sign-in is on, so its callback points there too."
+              },
+              "public_url": {
+                "type": "string",
+                "description": "The address links point at now."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "PublicUrlNotSet"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "DefaultDatabasePassword",
+            "description": "The database password in `SCANOPY_DATABASE_URL` is `password`. Self-hosted only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "DefaultDatabasePassword"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InsecureSessionCookies",
+            "description": "The server is served over HTTPS and its session cookies aren't marked secure. Self-hosted\nonly.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InsecureSessionCookies"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ClientIpSourceNotSet",
+            "description": "Requests come through a proxy that sets `X-Forwarded-For` or `Forwarded`, and\n`SCANOPY_CLIENT_IP_SOURCE` isn't set, so the server reads the proxy's address as every\nclient's. Self-hosted only.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ClientIpSourceNotSet"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One problem on the org to fix. It stays open while its condition holds, and clears once the\ncondition clears."
+      },
+      "IssueAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "OpenDaemon",
+            "description": "Open the daemon's page.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "TroubleshootConnection",
+            "description": "Check that the daemon runs and reaches the server, with the connection help.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TroubleshootConnection"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeDaemon",
+            "description": "Install the current release on the daemon's machine.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeDaemonBeforeSunset",
+            "description": "Upgrade the daemon before its release's sunset date.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeDaemonBeforeSunset"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "WakeDaemon",
+            "description": "Run one of the daemon's scans, which takes it off standby.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "WakeDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InstallDaemonOnSite",
+            "description": "Install a daemon on the Issue's site.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallDaemonOnSite"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CreateCredential",
+            "description": "Create a credential for the integration, pre-assigned to the Issue's hosts or sites.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CreateCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AssignCredentialTargets",
+            "description": "Give the credential a site, host or discovery to be sent to.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AssignCredentialTargets"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReassignCredential",
+            "description": "Move the credential off the daemon's own host, onto the hosts that run the integration.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReassignCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "FixWarning",
+            "description": "The fix the warning code names in the UI's per-code table.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "FixWarning"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RetryScan",
+            "description": "Run the scans again. Only a run that finishes clears a failed scan.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RetryScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RescheduleScan",
+            "description": "Move the scan's schedule off another scan's on the same daemon.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RescheduleScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RaiseMaxDuration",
+            "description": "Give the scan more time, or split its subnets across daemons.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RaiseMaxDuration"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReviewUnconfirmedHosts",
+            "description": "Open the site's hosts that only other devices reported.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReviewUnconfirmedHosts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReviewUnconfirmedSubnets",
+            "description": "Open the site's subnets that only other devices reported.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReviewUnconfirmedSubnets"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AddPaymentMethod",
+            "description": "Open the payment method dialog.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AddPaymentMethod"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenBilling",
+            "description": "Open Settings, Billing, to update the payment method.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenBilling"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RenewLicense",
+            "description": "Renew the license under License in Scanopy Cloud.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RenewLicense"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ManageLicenseServers",
+            "description": "Delete retired servers under License in Scanopy Cloud, or mark test servers non-production.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ManageLicenseServers"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpgradeServer",
+            "description": "Upgrade this server to the latest release.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpgradeServer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SetServerEnv",
+            "description": "Set environment variables on the server, then restart it.",
+            "required": [
+              "vars",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SetServerEnv"
+                ]
+              },
+              "vars": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The variables to set."
+              }
+            }
+          }
+        ],
+        "description": "What the user does to clear an Issue. The Issue row carries the ids the action needs (the\ndaemon to open, the hosts to pre-assign), so an action holds only what the row doesn't."
+      },
       "IssueCategory": {
         "type": "string",
         "description": "What an Issue's fix is about, which groups the Issues list, in display order.",
@@ -36678,16 +37760,273 @@
           "Credentials",
           "Devices",
           "Scans",
-          "Review"
+          "Review",
+          "Account",
+          "Server"
         ]
+      },
+      "IssueDiscriminants": {
+        "type": "string",
+        "enum": [
+          "DaemonHealth",
+          "UncoveredIntegration",
+          "TargetlessCredential",
+          "CredentialUnansweredOnDaemonHost",
+          "SiteWithoutDaemon",
+          "RunWarnings",
+          "FailedScans",
+          "UnconfirmedHosts",
+          "UnconfirmedSubnets",
+          "MissingPaymentMethod",
+          "TrialEndingWithoutPayment",
+          "BillingPastDue",
+          "LicenseExpiring",
+          "LicenseGrace",
+          "LicenseInstanceLimit",
+          "UpgradeAvailable",
+          "EmailDeliveryFailing",
+          "PublicUrlNotSet",
+          "DefaultDatabasePassword",
+          "InsecureSessionCookies",
+          "ClientIpSourceNotSet"
+        ]
+      },
+      "IssueEntry": {
+        "type": "object",
+        "description": "One Issues list row as the API serves it: the Issue, with its identity and its sites.",
+        "required": [
+          "key",
+          "site_ids",
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Issue"
+          },
+          "key": {
+            "$ref": "#/components/schemas/IssueKey",
+            "description": "The Issue's identity: the same Issue on the next load has the same key."
+          },
+          "site_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+          }
+        }
+      },
+      "IssueFix": {
+        "type": "object",
+        "description": "The action that clears an Issue, and the docs section that explains it.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/IssueAction"
+          },
+          "docs_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A docs section for a fix the action can't make on its own."
+          }
+        }
+      },
+      "IssueKey": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Entity",
+            "description": "An Issue about one entity: a daemon's health, a credential, a site, an integration's hosts.",
+            "required": [
+              "issue_type",
+              "entity_id",
+              "type"
+            ],
+            "properties": {
+              "entity_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The daemon, credential or site the Issue concerns. For an uncovered integration, its\nfirst host."
+              },
+              "issue_type": {
+                "$ref": "#/components/schemas/IssueDiscriminants"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Entity"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RunWarning",
+            "description": "One warning code from a daemon's latest runs.",
+            "required": [
+              "daemon_id",
+              "code",
+              "type"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/DiscoveryWarningCode"
+              },
+              "daemon_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The daemon whose latest runs raised the warning."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RunWarning"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "FailedScans",
+            "description": "A daemon's scans whose latest runs ended the same way short of finishing.",
+            "required": [
+              "daemon_id",
+              "reason",
+              "type"
+            ],
+            "properties": {
+              "daemon_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The daemon that ran the scans."
+              },
+              "reason": {
+                "$ref": "#/components/schemas/DiscoveryTerminalReason"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "FailedScans"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Org",
+            "description": "An Issue about the org or its server as a whole, of which there is at most one per type:\nits billing, the server's license, a server setting.",
+            "required": [
+              "issue_type",
+              "type"
+            ],
+            "properties": {
+              "issue_type": {
+                "$ref": "#/components/schemas/IssueDiscriminants"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Org"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One Issue's identity across sweeps and page loads."
       },
       "IssueOrderField": {
         "type": "string",
         "description": "What the Issues list sorts and groups by. Derived in Rust, so its `to_sql` is never read.",
         "enum": [
+          "priority",
           "category",
           "type"
         ]
+      },
+      "IssuePriority": {
+        "type": "string",
+        "description": "How urgent an Issue is, most urgent first.",
+        "enum": [
+          "Broken",
+          "Degraded",
+          "Deadline",
+          "Improvement"
+        ]
+      },
+      "IssuePriorityCount": {
+        "type": "object",
+        "description": "How many of the caller's Issues have one priority.",
+        "required": [
+          "priority",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many open Issues the caller sees at this priority.",
+            "minimum": 0
+          },
+          "priority": {
+            "$ref": "#/components/schemas/IssuePriority"
+          }
+        }
+      },
+      "IssueSummary": {
+        "type": "object",
+        "description": "The Issues the caller sees, counted by priority, with each one's key and the entities it names.",
+        "required": [
+          "count",
+          "counts_by_priority",
+          "site_ids",
+          "open"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The Issues the caller sees, on every site.",
+            "minimum": 0
+          },
+          "counts_by_priority": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuePriorityCount"
+            },
+            "description": "The count of each priority, most urgent first. Every priority is listed, a zero included."
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenIssueSummary"
+            },
+            "description": "Each Issue the caller sees."
+          },
+          "site_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The sites those Issues are on, which the Issues list can be narrowed to."
+          },
+          "top_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority",
+                "description": "The most urgent priority with an open Issue. `None` with no Issues."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "Ixy": {
         "type": "object",
@@ -38202,6 +39541,35 @@
           }
         }
       },
+      "OpenIssueSummary": {
+        "type": "object",
+        "description": "One Issue as the summary lists it: enough to mark the entities it names.",
+        "required": [
+          "key",
+          "issue_type",
+          "priority",
+          "fix_entity_ids"
+        ],
+        "properties": {
+          "fix_entity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The entities whose page holds the Issue's fix ([`Issue::fix_entity_ids`])."
+          },
+          "issue_type": {
+            "$ref": "#/components/schemas/IssueDiscriminants"
+          },
+          "key": {
+            "$ref": "#/components/schemas/IssueKey"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/IssuePriority"
+          }
+        }
+      },
       "OrderDirection": {
         "type": "string",
         "description": "Direction for ORDER BY clauses.",
@@ -39450,19 +40818,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-11-30T20:29:00.164984Z",
+                        "created_at": "2026-12-02T17:22:20.965784Z",
                         "first_discovery_id": null,
-                        "id": "43cd0855-1339-4aa2-9e93-ce167a11d31f",
+                        "id": "efff9067-d260-48fe-8fcd-efc7b37fb7c1",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-11-30T20:29:00.164984Z",
+                        "last_seen_at": "2026-12-02T17:22:20.965784Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-11-30T20:29:00.164984Z",
-                        "valid_from": "2026-11-30T20:29:00.164984Z",
+                        "updated_at": "2026-12-02T17:22:20.965784Z",
+                        "valid_from": "2026-12-02T17:22:20.965784Z",
                         "valid_to": null
                       }
                     ],
@@ -39475,7 +40843,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Ivanti Endpoint Manager Agent",
+                    "service_definition": "Docmost",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -39507,6 +40875,62 @@
                 "virtualization_parent_host_id": null,
                 "virtualization_root_host_id": null,
                 "virtualization_service_id": null
+              }
+            },
+            "description": "The page of results. Empty when nothing matched the query."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable failure message. Omitted on success."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PaginatedApiMeta",
+            "description": "API and server version metadata, plus pagination counters."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "`true` when the request succeeded. `false` responses carry `error` instead of `data`."
+          }
+        }
+      },
+      "PaginatedApiResponse_IssueEntry": {
+        "type": "object",
+        "description": "Response type for paginated list endpoints (pagination is always present in meta)",
+        "required": [
+          "success",
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One Issues list row as the API serves it: the Issue, with its identity and its sites.",
+              "required": [
+                "key",
+                "site_ids",
+                "item"
+              ],
+              "properties": {
+                "item": {
+                  "$ref": "#/components/schemas/Issue"
+                },
+                "key": {
+                  "$ref": "#/components/schemas/IssueKey",
+                  "description": "The Issue's identity: the same Issue on the next load has the same key."
+                },
+                "site_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+                }
               }
             },
             "description": "The page of results. Empty when nothing matched the query."
@@ -39722,19 +41146,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-11-30T20:29:00.213414Z",
+                    "created_at": "2026-12-02T17:22:21.015786Z",
                     "first_discovery_id": null,
-                    "id": "76d455b3-0b74-483f-81db-42b06ca4b91b",
+                    "id": "6758fcc8-f270-4a74-a2b5-3ef31fabab41",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-11-30T20:29:00.213414Z",
+                    "last_seen_at": "2026-12-02T17:22:21.015786Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-11-30T20:29:00.213414Z",
-                    "valid_from": "2026-11-30T20:29:00.213414Z",
+                    "updated_at": "2026-12-02T17:22:21.015786Z",
+                    "valid_from": "2026-12-02T17:22:21.015786Z",
                     "valid_to": null
                   }
                 ],
@@ -39747,7 +41171,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Ivanti Endpoint Manager Agent",
+                "service_definition": "Docmost",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -39758,76 +41182,6 @@
                 "valid_to": null,
                 "virtualization_metadata": null,
                 "virtualization_service_id": null
-              }
-            },
-            "description": "The page of results. Empty when nothing matched the query."
-          },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Human-readable failure message. Omitted on success."
-          },
-          "meta": {
-            "$ref": "#/components/schemas/PaginatedApiMeta",
-            "description": "API and server version metadata, plus pagination counters."
-          },
-          "success": {
-            "type": "boolean",
-            "description": "`true` when the request succeeded. `false` responses carry `error` instead of `data`."
-          }
-        }
-      },
-      "PaginatedApiResponse_SetupListEntry": {
-        "type": "object",
-        "description": "Response type for paginated list endpoints (pagination is always present in meta)",
-        "required": [
-          "success",
-          "data",
-          "meta"
-        ],
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "description": "One Setup list row as the dashboard serves it: the item, with its identity, its tier and its\nstate.",
-              "required": [
-                "key",
-                "tier",
-                "state",
-                "alerts_when_stuck",
-                "site_ids",
-                "item"
-              ],
-              "properties": {
-                "alerts_when_stuck": {
-                  "type": "boolean",
-                  "description": "Whether the Setup sweep reports the item opening and clearing, and on a trial, staying open\na day: an Issue, or a first step still Open."
-                },
-                "item": {
-                  "$ref": "#/components/schemas/SetupItem"
-                },
-                "key": {
-                  "$ref": "#/components/schemas/SetupItemKey",
-                  "description": "The item's identity: the same item on the next load has the same key."
-                },
-                "site_ids": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "description": "The sites the item is about, which the list can be narrowed to. Empty for an item about\nthe whole org, which shows whatever sites are picked."
-                },
-                "state": {
-                  "$ref": "#/components/schemas/SetupItemState"
-                },
-                "tier": {
-                  "$ref": "#/components/schemas/SetupItemTier",
-                  "description": "The group of the list the item sits in."
-                }
               }
             },
             "description": "The page of results. Empty when nothing matched the query."
@@ -41262,6 +42616,7 @@
           "has_email_service",
           "public_url",
           "public_url_configured",
+          "public_url_mismatched",
           "needs_cookie_consent",
           "deployment_type",
           "non_production",
@@ -41444,6 +42799,10 @@
           "public_url_configured": {
             "type": "boolean",
             "description": "Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,\nand links built from it point at localhost."
+          },
+          "public_url_mismatched": {
+            "type": "boolean",
+            "description": "Whether links built from `public_url` point somewhere other than where this request came\nfrom: `public_url` is unset and the app is open at another address. Invite links and\nDaemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads\nthe same rule."
           },
           "server_admin_contact_email": {
             "type": "string",
@@ -41954,17 +43313,6 @@
             "description": "Discount applied by the retention offer."
           }
         }
-      },
-      "ScanFailureFix": {
-        "type": "string",
-        "description": "What the Issues row for a scan that didn't finish offers, by why it ended.",
-        "enum": [
-          "RetryScan",
-          "OpenRun",
-          "TroubleshootConnection",
-          "RescheduleScan",
-          "RaiseMaxDuration"
-        ]
       },
       "ScanSettings": {
         "type": "object",
@@ -42800,19 +44148,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-11-30T20:29:00.186744Z",
+              "created_at": "2026-12-02T17:22:20.989011Z",
               "first_discovery_id": null,
-              "id": "a225289e-8235-4bc4-8b16-44323bb28087",
+              "id": "711b5ac0-5fd6-4de6-837a-2d47941edd9e",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-11-30T20:29:00.186744Z",
+              "last_seen_at": "2026-12-02T17:22:20.989011Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-11-30T20:29:00.186744Z",
-              "valid_from": "2026-11-30T20:29:00.186744Z",
+              "updated_at": "2026-12-02T17:22:20.989011Z",
+              "valid_from": "2026-12-02T17:22:20.989011Z",
               "valid_to": null
             }
           ],
@@ -42825,7 +44173,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Ivanti Endpoint Manager Agent",
+          "service_definition": "Docmost",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -43132,373 +44480,6 @@
         "oneOf": [
           {
             "type": "object",
-            "title": "DaemonHealth",
-            "description": "A daemon whose health isn't Healthy.",
-            "required": [
-              "daemon_id",
-              "name",
-              "site_id",
-              "health",
-              "type"
-            ],
-            "properties": {
-              "daemon_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The daemon."
-              },
-              "health": {
-                "$ref": "#/components/schemas/DaemonHealth",
-                "description": "The daemon's status, the most severe that applies."
-              },
-              "name": {
-                "type": "string",
-                "description": "The daemon's name."
-              },
-              "site_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The site the daemon scans."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "DaemonHealth"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "UncoveredIntegration",
-            "description": "An integration the latest scans found on hosts with no credential of it.",
-            "required": [
-              "integration",
-              "host_ids",
-              "site_ids",
-              "type"
-            ],
-            "properties": {
-              "host_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "The hosts running its service, which the create flow pre-assigns when the\nintegration's credentials can only be pinned to hosts."
-              },
-              "integration": {
-                "$ref": "#/components/schemas/CredentialIntegration",
-                "description": "The integration a credential would add."
-              },
-              "site_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "The sites those hosts are on, pre-assigned instead when its credentials can apply to\na whole site."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "UncoveredIntegration"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "TargetlessCredential",
-            "description": "A credential with no site or host assignment that no discovery targets, so no daemon\nreceives it.",
-            "required": [
-              "credential_id",
-              "name",
-              "integration",
-              "type"
-            ],
-            "properties": {
-              "credential_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The credential."
-              },
-              "integration": {
-                "$ref": "#/components/schemas/CredentialIntegration",
-                "description": "The integration it authenticates."
-              },
-              "name": {
-                "type": "string",
-                "description": "The credential's name."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "TargetlessCredential"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "CredentialUnansweredOnDaemonHost",
-            "description": "A credential assigned to a daemon's own host, where nothing answered its integration in\nthe latest run. The device it is for is another machine. Replaces the run's no-answer\nwarnings for it there; a refusal stays a `RunWarnings` item, since a device that refused\nthe credential is there and the credential's values are wrong.",
-            "required": [
-              "credential_id",
-              "name",
-              "integration",
-              "daemon_host_ids",
-              "host_ids",
-              "site_ids",
-              "warnings",
-              "type"
-            ],
-            "properties": {
-              "credential_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The credential."
-              },
-              "daemon_host_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "The daemon hosts it is assigned to where nothing answered."
-              },
-              "host_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "Other hosts on those daemons' sites running the integration's service, which the fix\nassigns the credential to. Empty when no scan finds the service without a credential,\nor none found it."
-              },
-              "integration": {
-                "$ref": "#/components/schemas/CredentialIntegration",
-                "description": "The integration it authenticates."
-              },
-              "name": {
-                "type": "string",
-                "description": "The credential's name."
-              },
-              "site_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "The daemons' sites. The fix assigns the credential to them instead of `host_ids` when\nits type applies to a whole site."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "CredentialUnansweredOnDaemonHost"
-                ]
-              },
-              "warnings": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/DiscoveryWarning"
-                },
-                "description": "The run warnings this item replaces: each address with what the attempt reported."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "SiteWithoutDaemon",
-            "description": "A site with no daemon, once the org has connected one.",
-            "required": [
-              "site_id",
-              "name",
-              "type"
-            ],
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "The site's name."
-              },
-              "site_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The site."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "SiteWithoutDaemon"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "RunWarnings",
-            "description": "One warning code from a daemon's latest runs.",
-            "required": [
-              "daemon_id",
-              "daemon_name",
-              "site_id",
-              "discovery_id",
-              "code",
-              "warnings",
-              "type"
-            ],
-            "properties": {
-              "code": {
-                "$ref": "#/components/schemas/DiscoveryWarningCode",
-                "description": "The warning code."
-              },
-              "daemon_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The daemon that ran the scans."
-              },
-              "daemon_name": {
-                "type": "string",
-                "description": "The daemon's name."
-              },
-              "discovery_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The newest run that raised the code."
-              },
-              "scan_id": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "description": "The scan that run belongs to, whose settings answer some codes. `None` for a run\nrecorded before runs carried it."
-              },
-              "site_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The site the daemon scans."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "RunWarnings"
-                ]
-              },
-              "warnings": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/DiscoveryWarning"
-                },
-                "description": "Every warning of the code from the daemon's latest runs."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "FailedScans",
-            "description": "A daemon's scans whose latest run ended the same way short of finishing.",
-            "required": [
-              "daemon_id",
-              "daemon_name",
-              "site_id",
-              "reason",
-              "scans",
-              "type"
-            ],
-            "properties": {
-              "daemon_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The daemon that ran the scans."
-              },
-              "daemon_name": {
-                "type": "string",
-                "description": "The daemon's name."
-              },
-              "reason": {
-                "$ref": "#/components/schemas/DiscoveryTerminalReason",
-                "description": "Why the runs ended."
-              },
-              "scans": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/FailedScan"
-                },
-                "description": "The scans, newest run first."
-              },
-              "site_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The site the daemon scans."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "FailedScans"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "UnconfirmedHosts",
-            "description": "Hosts known only from other devices' reports, which the user may review.",
-            "required": [
-              "site_id",
-              "count",
-              "type"
-            ],
-            "properties": {
-              "count": {
-                "type": "integer",
-                "format": "int64",
-                "description": "The unconfirmed hosts on the site.",
-                "minimum": 0
-              },
-              "site_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The site the hosts are on."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "UnconfirmedHosts"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "UnconfirmedSubnets",
-            "description": "Subnets known only from other devices' reports, which the user may review.",
-            "required": [
-              "site_id",
-              "count",
-              "type"
-            ],
-            "properties": {
-              "count": {
-                "type": "integer",
-                "format": "int64",
-                "description": "The unconfirmed subnets on the site.",
-                "minimum": 0
-              },
-              "site_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The site the subnets are on."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "UnconfirmedSubnets"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
             "title": "InstallDaemon",
             "description": "Installing a daemon.",
             "required": [
@@ -43527,7 +44508,7 @@
                   "null"
                 ],
                 "format": "uuid",
-                "description": "The first daemon to connect, which runs the first scan and whose progress the item\nshows. `None` while no daemon has connected, or once that daemon is deleted."
+                "description": "The first daemon to connect, which runs the first scan and whose progress the step\nshows. `None` while no daemon has connected, or once that daemon is deleted."
               },
               "type": {
                 "type": "string",
@@ -43620,7 +44601,7 @@
           {
             "type": "object",
             "title": "DependencyTutorial",
-            "description": "The dependency tutorial, which opens until it is finished or a dependency exists. It reads\nas the Dependencies item it unlocks, so the user sees one step whose click changes.",
+            "description": "The dependency tutorial, which opens until it is finished or a dependency exists. It reads\nas the Dependencies step it unlocks, so the user sees one step whose click changes.",
             "required": [
               "type"
             ],
@@ -43645,22 +44626,6 @@
                 "type": "string",
                 "enum": [
                   "Dependencies"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "InterfaceCredential",
-            "description": "A credential whose integration reports interfaces.",
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "InterfaceCredential"
                 ]
               }
             }
@@ -43746,20 +44711,11 @@
             }
           }
         ],
-        "description": "One thing on the org's Setup list: a problem to fix (Issue), or a step of setting up Scanopy\n(Setup)."
+        "description": "One step of setting up Scanopy on the org's Setup list. Every step is about the whole org, so\nits type is its identity."
       },
       "SetupItemDiscriminants": {
         "type": "string",
         "enum": [
-          "DaemonHealth",
-          "UncoveredIntegration",
-          "TargetlessCredential",
-          "CredentialUnansweredOnDaemonHost",
-          "SiteWithoutDaemon",
-          "RunWarnings",
-          "FailedScans",
-          "UnconfirmedHosts",
-          "UnconfirmedSubnets",
           "InstallDaemon",
           "RunFirstScan",
           "OpenTopology",
@@ -43769,7 +44725,6 @@
           "ApplicationTags",
           "DependencyTutorial",
           "Dependencies",
-          "InterfaceCredential",
           "Tags",
           "InviteTeam",
           "MultiSite",
@@ -43777,163 +44732,33 @@
           "Share"
         ]
       },
-      "SetupItemKey": {
-        "oneOf": [
-          {
-            "type": "object",
-            "title": "Org",
-            "description": "An item about the whole org (InstallDaemon, Tags, ...).",
-            "required": [
-              "item_type",
-              "type"
-            ],
-            "properties": {
-              "item_type": {
-                "$ref": "#/components/schemas/SetupItemDiscriminants"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "Org"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "Entity",
-            "description": "An item about one entity: a daemon's health, a credential, a site, an integration's hosts.",
-            "required": [
-              "item_type",
-              "entity_id",
-              "type"
-            ],
-            "properties": {
-              "entity_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The daemon, credential or site the item concerns. For an uncovered integration, its\nfirst host."
-              },
-              "item_type": {
-                "$ref": "#/components/schemas/SetupItemDiscriminants"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "Entity"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "RunWarning",
-            "description": "One warning code from a daemon's latest runs.",
-            "required": [
-              "daemon_id",
-              "code",
-              "type"
-            ],
-            "properties": {
-              "code": {
-                "$ref": "#/components/schemas/DiscoveryWarningCode"
-              },
-              "daemon_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The daemon whose latest runs raised the warning."
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "RunWarning"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "FailedScans",
-            "description": "A daemon's scans whose latest runs ended the same way short of finishing.",
-            "required": [
-              "daemon_id",
-              "reason",
-              "type"
-            ],
-            "properties": {
-              "daemon_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The daemon that ran the scans."
-              },
-              "reason": {
-                "$ref": "#/components/schemas/DiscoveryTerminalReason"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "FailedScans"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "One item's identity across sweeps and page loads."
-      },
       "SetupItemState": {
         "type": "string",
-        "description": "Where a Setup item stands. Issues are always Open.",
+        "description": "Where a Setup step stands.",
         "enum": [
           "Open",
           "Locked",
           "Done"
         ]
       },
-      "SetupItemTier": {
-        "type": "string",
-        "description": "Which group of the Setup list an item sits in, in display order.",
-        "enum": [
-          "Issue",
-          "Setup"
-        ]
-      },
       "SetupListEntry": {
         "type": "object",
-        "description": "One Setup list row as the dashboard serves it: the item, with its identity, its tier and its\nstate.",
+        "description": "One Setup list row as the API serves it: the step, with its state.",
         "required": [
-          "key",
-          "tier",
           "state",
           "alerts_when_stuck",
-          "site_ids",
           "item"
         ],
         "properties": {
           "alerts_when_stuck": {
             "type": "boolean",
-            "description": "Whether the Setup sweep reports the item opening and clearing, and on a trial, staying open\na day: an Issue, or a first step still Open."
+            "description": "Whether the Setup sweep reports the step opening and clearing, and on a trial, staying open\na day: a first step still Open."
           },
           "item": {
             "$ref": "#/components/schemas/SetupItem"
           },
-          "key": {
-            "$ref": "#/components/schemas/SetupItemKey",
-            "description": "The item's identity: the same item on the next load has the same key."
-          },
-          "site_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "The sites the item is about, which the list can be narrowed to. Empty for an item about\nthe whole org, which shows whatever sites are picked."
-          },
           "state": {
             "$ref": "#/components/schemas/SetupItemState"
-          },
-          "tier": {
-            "$ref": "#/components/schemas/SetupItemTier",
-            "description": "The group of the list the item sits in."
           }
         }
       },
@@ -46210,7 +47035,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "38d20db2-ee48-4a01-b1cf-5c8cd21697d5",
+                  "id": "41257efe-818d-4ffe-b4bd-bb40d76f36bf",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -46220,23 +47045,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "656e7075-1af5-4d4c-a4c4-0719f8ced38f",
+                  "id": "c81871df-635e-4ae4-8e38-09702c6234c4",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "ccff4826-f638-40ef-bc37-eba8f6b1a5f9",
+                  "id": "b267aab1-41ea-4f59-a7f2-8d2c8e87ab68",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "541abf90-119f-4043-b38a-00836c43524f",
+                  "id": "09ac4621-ef44-4dfc-892f-3f5104501377",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "656e7075-1af5-4d4c-a4c4-0719f8ced38f",
+                  "id": "c81871df-635e-4ae4-8e38-09702c6234c4",
                   "rule": "ByHost"
                 }
               ]
@@ -46266,19 +47091,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "81b7f436-6627-4c7b-b6ae-1f18638085ef",
+                "id": "ca1e21fe-5b2d-46cb-b735-ef2cc9639719",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "1c7786d4-9fac-4c1d-b4cb-e006976043c6",
+                "id": "4760691e-e914-4bcc-b01c-68882a688d14",
                 "rule": "ByVLAN"
               },
               {
-                "id": "6a8d75b4-b7b8-42e5-9b42-2d4d52c115a5",
+                "id": "f72c0f01-b6eb-490d-8e98-2c38b57a28a9",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "1f3998c4-36d0-4925-a22a-3537eac32dde",
+                "id": "091e386c-b696-4769-93c8-e694e6ae65f9",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -46299,7 +47124,7 @@
                 }
               },
               {
-                "id": "8a254348-fa0a-4a81-a016-7d2a736faccf",
+                "id": "e08f2d0d-5b35-440c-a654-2badf5ddcf9d",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -46308,19 +47133,19 @@
                 }
               },
               {
-                "id": "8c51ec89-a9e9-4b72-899a-7bbd4f18658d",
+                "id": "5df05a39-a9f0-496f-9b69-d5866114e5c6",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "ab061d9c-4508-4ab0-bb0a-2c9646f66b93",
+                "id": "c824ea78-ad50-4862-ab9e-116bc82314b5",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "56cb827b-b902-424e-b2ec-40f23faa9762",
+                "id": "672150d3-99de-4c8d-bfec-5abfe7812272",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "751aba0b-1119-4513-8a15-66b5d7d602fe",
+                "id": "558b90d3-91ce-4896-bb40-0c6725d3216d",
                 "rule": "ByStack"
               }
             ]

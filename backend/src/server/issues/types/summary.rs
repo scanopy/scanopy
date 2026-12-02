@@ -31,8 +31,8 @@ pub struct OpenIssueSummary {
     pub key: IssueKey,
     pub issue_type: IssueDiscriminants,
     pub priority: IssuePriority,
-    /// The daemons, scans, credentials, hosts and sites the Issue names ([`Issue::entity_ids`]).
-    pub entity_ids: Vec<Uuid>,
+    /// The entities whose page holds the Issue's fix ([`Issue::fix_entity_ids`]).
+    pub fix_entity_ids: Vec<Uuid>,
 }
 
 impl IssueSummary {
@@ -45,7 +45,7 @@ impl IssueSummary {
                 key: entry.key.clone(),
                 issue_type: IssueDiscriminants::from(&entry.item),
                 priority: entry.item.priority(),
-                entity_ids: entry.item.entity_ids(),
+                fix_entity_ids: entry.item.fix_entity_ids(),
             })
             .collect();
         let counts_by_priority: Vec<IssuePriorityCount> = IssuePriority::iter()

@@ -10,6 +10,7 @@ mod airgap_expiring;
 mod airgap_renewal;
 mod cancellation_initiated;
 mod checkout_completed;
+mod components;
 mod compose;
 mod discovery_digest;
 mod discovery_guide;
@@ -81,7 +82,7 @@ pub use invoice_credited::InvoiceCredited;
 pub use invoice_finalization_failed::InvoiceFinalizationFailed;
 pub use invoice_issued::InvoiceIssued;
 pub use invoice_overdue::InvoiceOverdue;
-pub use issue_alert::{IssueAlert, IssueLine};
+pub use issue_alert::{IssueAlert, IssueChip, IssueLine};
 pub use issue_digest::IssueDigest;
 pub use licensed_server_upgrade::LicensedServerUpgrade;
 pub use oidc_linked::OidcLinked;
@@ -137,8 +138,10 @@ pub enum EmailCategory {
     TrialAndUsage,
     /// The daemon install command a user asked to be sent.
     DaemonSetup,
-    /// An email when an Issue needs attention, and the weekly Issue summary.
+    /// An email when an Issue needs attention.
     IssueAlerts,
+    /// The weekly summary of open Issues.
+    IssueDigest,
     /// An invitation to join an organization.
     Invitation,
     /// First-run walkthrough nudges.
@@ -167,6 +170,7 @@ impl EmailCategory {
             | Self::Legal => false,
             Self::TrialAndUsage
             | Self::IssueAlerts
+            | Self::IssueDigest
             | Self::ProductOnboarding
             | Self::DiscoveryDigest
             | Self::ProductUpdates => true,
@@ -191,7 +195,7 @@ impl EmailCategory {
             Self::TrialAndUsage => false,
             // Daemons left on the cloud org are expected to go quiet, and every link leads into
             // the locked app.
-            Self::IssueAlerts => false,
+            Self::IssueAlerts | Self::IssueDigest => false,
             // A guide to discovery and topology in an app it can't open.
             Self::ProductOnboarding => false,
             // Every link leads into the locked app, and the org's scans run
@@ -212,7 +216,7 @@ impl EmailCategory {
             Self::Account => "account",
             Self::Billing | Self::TrialAndUsage => "billing",
             Self::DaemonSetup => "daemon",
-            Self::IssueAlerts => "issues",
+            Self::IssueAlerts | Self::IssueDigest => "issues",
             Self::Invitation | Self::ProductOnboarding => "onboarding",
             Self::DiscoveryDigest => "digest",
             Self::ProductUpdates => "product",
@@ -260,6 +264,7 @@ impl TypeMetadataProvider for EmailCategory {
             Self::TrialAndUsage => "Trial and usage",
             Self::DaemonSetup => "Daemon setup",
             Self::IssueAlerts => "Issue alerts",
+            Self::IssueDigest => "Weekly Issue summary",
             Self::Invitation => "Invitations",
             Self::ProductOnboarding => "Product onboarding",
             Self::DiscoveryDigest => "Discovery digest",
@@ -462,6 +467,7 @@ mod tests {
     use super::*;
     use crate::server::digest::payload::DiscoveryDigestPayload;
     use crate::server::license::types::LicenseKeyType;
+    use crate::server::shared::entities::EntityDiscriminants;
     use crate::server::shared::events::types::TrialExtensionSource;
     use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
     use uuid::Uuid;
@@ -594,27 +600,33 @@ mod tests {
                 },
             },
         );
+        let chip = |label: &str, entity| IssueChip {
+            label: label.to_string(),
+            entity,
+            id: Uuid::nil(),
+        };
         let issue_lines = [
             IssueLine {
                 name: "Scan didn't finish",
                 about: "Office LAN on daemon-1".to_string(),
+                sentence: "The daemon reported an error and stopped the scan.".to_string(),
                 priority: crate::server::issues::types::IssuePriority::Broken,
-                fix: "The run shows its error, and the command that prints the daemon's log lines for it.".to_string(),
-                action: "Open the run".to_string(),
-                docs_url: None,
-                log_command: Some(
-                    "sudo grep -h '0b8f7c52-4d1e-4f3a-9a77-1c2d3e4f5a6b' /var/log/scanopy/*.log | sort -u"
-                        .to_string(),
-                ),
+                chips: vec![
+                    chip("Office LAN", EntityDiscriminants::Discovery),
+                    chip("daemon-1", EntityDiscriminants::Daemon),
+                ],
+                action: "Run scan again".to_string(),
             },
             IssueLine {
                 name: "Daemon needs attention",
                 about: "daemon-2 on Home (Deprecated)".to_string(),
+                sentence: "The daemon's version has a sunset date.".to_string(),
                 priority: crate::server::issues::types::IssuePriority::Deadline,
-                fix: "Support for the daemon's release ends on its sunset date. It ends on November 1, 2026.".to_string(),
+                chips: vec![
+                    chip("daemon-2", EntityDiscriminants::Daemon),
+                    chip("Home", EntityDiscriminants::Site),
+                ],
                 action: "Upgrade daemon".to_string(),
-                docs_url: Some("https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/"),
-                log_command: None,
             },
         ];
         f(

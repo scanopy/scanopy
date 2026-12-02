@@ -17,6 +17,8 @@
 		settings_email_onboardingDescription,
 		settings_email_issueAlertsLabel,
 		settings_email_issueAlertsDescription,
+		settings_email_issueDigestLabel,
+		settings_email_issueDigestDescription,
 		settings_email_trialLabel,
 		settings_email_trialDescription,
 		common_releaseNotes,
@@ -39,6 +41,7 @@
 		discovery_digest: true,
 		product_onboarding: true,
 		issue_alerts: true,
+		issue_digest: true,
 		trial_and_usage: true,
 		product_updates: true
 	};
@@ -69,6 +72,7 @@
 				discovery_digest: value.discovery_digest,
 				product_onboarding: value.product_onboarding,
 				issue_alerts: value.issue_alerts,
+				issue_digest: value.issue_digest,
 				trial_and_usage: value.trial_and_usage,
 				product_updates: value.product_updates
 			};
@@ -93,6 +97,7 @@
 			discovery_digest: settings?.discovery_digest ?? DEFAULTS.discovery_digest,
 			product_onboarding: settings?.product_onboarding ?? DEFAULTS.product_onboarding,
 			issue_alerts: settings?.issue_alerts ?? DEFAULTS.issue_alerts,
+			issue_digest: settings?.issue_digest ?? DEFAULTS.issue_digest,
 			trial_and_usage: settings?.trial_and_usage ?? DEFAULTS.trial_and_usage,
 			product_updates: settings?.product_updates ?? DEFAULTS.product_updates,
 			required_emails: true
@@ -157,6 +162,19 @@
 									id="email-issue-alerts"
 									label={settings_email_issueAlertsLabel()}
 									helpText={settings_email_issueAlertsDescription()}
+									{field}
+								/>
+							{/snippet}
+						</form.Field>
+					{/if}
+
+					{#if categoryApplies('issue_digest')}
+						<form.Field name="issue_digest" listeners={{ onChange: scheduleSave }}>
+							{#snippet children(field)}
+								<Checkbox
+									id="email-issue-digest"
+									label={settings_email_issueDigestLabel()}
+									helpText={settings_email_issueDigestDescription()}
 									{field}
 								/>
 							{/snippet}

@@ -1,5 +1,5 @@
-//! What clears an Issue: the action the user takes, with its button label and fix sentence, and
-//! the docs section beside it. Every Issue type names one ([`IssueDiscriminants::fix`]), so a new
+//! What clears an Issue: the action the user takes, with its button label, and the docs section
+//! beside it. Every Issue type names one ([`IssueDiscriminants::fix`]), so a new
 //! type doesn't compile until it says how it is cleared.
 
 use super::*;
@@ -40,12 +40,9 @@ pub enum IssueAction {
     /// The fix the warning code names in the UI's per-code table.
     #[schema(title = "FixWarning")]
     FixWarning,
-    /// Run the scans again.
+    /// Run the scans again. Only a run that finishes clears a failed scan.
     #[schema(title = "RetryScan")]
     RetryScan,
-    /// Open the run, whose error and the daemon's logs say what failed.
-    #[schema(title = "OpenRun")]
-    OpenRun,
     /// Move the scan's schedule off another scan's on the same daemon.
     #[schema(title = "RescheduleScan")]
     RescheduleScan,
@@ -160,7 +157,6 @@ impl EntityMetadataProvider for IssueActionDiscriminants {
             }
             Self::FixWarning => Icon::Wrench,
             Self::RetryScan => Icon::RotateCcw,
-            Self::OpenRun => Icon::ScanSearch,
             Self::RescheduleScan => Icon::Clock,
             Self::RaiseMaxDuration => Icon::Hourglass,
             Self::ReviewUnconfirmedHosts => EntityDiscriminants::Host.icon(),
@@ -187,7 +183,6 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::ReassignCredential => "Reassign credential",
             Self::FixWarning => "Fix the warning",
             Self::RetryScan => "Run scan again",
-            Self::OpenRun => "Open the run",
             Self::RescheduleScan => "Change schedule",
             Self::RaiseMaxDuration => "Raise max duration",
             Self::ReviewUnconfirmedHosts => "Review hosts",
@@ -197,66 +192,7 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::RenewLicense => "Renew license",
             Self::ManageLicenseServers => "Manage servers",
             Self::UpgradeServer => "How to upgrade",
-            Self::SetServerEnv => "Show the settings",
-        }
-    }
-
-    /// The fix sentence an Issue row and an Issue email show.
-    fn description(&self) -> &'static str {
-        match self {
-            Self::OpenDaemon => "The daemon's page shows its status and what to change.",
-            Self::TroubleshootConnection => {
-                "The daemon has to be running and able to reach the server."
-            }
-            Self::UpgradeDaemon => "Install the current release on the daemon's machine.",
-            // Date-free: the Issue email puts the sunset date from `applicable_sunset` after it.
-            Self::UpgradeDaemonBeforeSunset => {
-                "Support for the daemon's release ends on its sunset date, and the server rejects it after that. Upgrade it before then."
-            }
-            Self::WakeDaemon => {
-                "The daemon has run no discovery in 30 days, so it is on standby. Run one of its scans to wake it."
-            }
-            Self::InstallDaemonOnSite => "Install a daemon on a machine at the site.",
-            Self::CreateCredential => {
-                "Add a credential for the integration, assigned to the hosts that run it."
-            }
-            Self::AssignCredentialTargets => {
-                "Assign the credential to a site or host, or add it to a discovery, so a daemon tries it."
-            }
-            Self::ReassignCredential => {
-                "Assign the credential to the host the device is on, and remove the daemon's own host."
-            }
-            Self::FixWarning => {
-                "Each warning names its own fix: a setting to change, a credential to add, or a device to check."
-            }
-            Self::RetryScan => "What stopped the scan doesn't stop the next run.",
-            Self::OpenRun => {
-                "The run shows its error, and the command that prints the daemon's log lines for it."
-            }
-            Self::RescheduleScan => "Another scan on the same daemon was running at this time.",
-            Self::RaiseMaxDuration => {
-                "The scan needs more than its Max Discovery Duration, or fewer subnets per daemon."
-            }
-            Self::ReviewUnconfirmedHosts => {
-                "Confirm, merge or dismiss the hosts other devices reported."
-            }
-            Self::ReviewUnconfirmedSubnets => {
-                "Confirm, merge or dismiss the subnets other devices reported."
-            }
-            Self::AddPaymentMethod => "Add a payment method so the subscription keeps running.",
-            Self::OpenBilling => {
-                "The last payment failed. Update the payment method under Settings, Billing."
-            }
-            Self::RenewLicense => {
-                "Renew the license under License in Scanopy Cloud, then give the server the new key."
-            }
-            Self::ManageLicenseServers => {
-                "Delete servers you no longer run under License in Scanopy Cloud, or restart staging and test servers with SCANOPY_NON_PRODUCTION=true."
-            }
-            Self::UpgradeServer => {
-                "Upgrade the server to the latest release. Setting SCANOPY_DISABLE_UPDATE_CHECK=true also clears this."
-            }
-            Self::SetServerEnv => "Set these variables on the server, then restart it.",
+            Self::SetServerEnv => "How to fix",
         }
     }
 }
@@ -274,7 +210,7 @@ impl IssueDiscriminants {
             Self::CredentialUnansweredOnDaemonHost => IssueFix::new(A::ReassignCredential),
             Self::SiteWithoutDaemon => IssueFix::new(A::InstallDaemonOnSite),
             Self::RunWarnings => IssueFix::new(A::FixWarning),
-            Self::FailedScans => IssueFix::new(A::OpenRun),
+            Self::FailedScans => IssueFix::new(A::RetryScan),
             Self::UnconfirmedHosts => IssueFix::new(A::ReviewUnconfirmedHosts),
             Self::UnconfirmedSubnets => IssueFix::new(A::ReviewUnconfirmedSubnets),
             Self::MissingPaymentMethod | Self::TrialEndingWithoutPayment => {
@@ -318,15 +254,11 @@ mod tests {
     use super::*;
     use strum::IntoEnumIterator;
 
-    /// Every action has a button label and a fix sentence.
+    /// Every action has a button label.
     #[test]
-    fn every_action_has_a_label_and_a_fix_sentence() {
+    fn every_action_has_a_label() {
         for action in IssueActionDiscriminants::iter() {
             assert!(!action.name().is_empty(), "{action:?} has no label");
-            assert!(
-                !action.description().is_empty(),
-                "{action:?} has no fix sentence"
-            );
         }
     }
 }

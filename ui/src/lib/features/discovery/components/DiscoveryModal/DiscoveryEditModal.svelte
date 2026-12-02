@@ -73,6 +73,7 @@
 		discovery_edit,
 		discovery_noDaemonSelected,
 		discovery_editActiveInfo,
+		discovery_saveAndRun,
 		discovery_updateDiscovery,
 		discovery_viewRun,
 		daemons_installPromptDiscoveries
@@ -88,6 +89,8 @@
 		onUpdate: (id: string, data: Discovery) => Promise<void> | void;
 		onClose: () => void;
 		onDelete?: ((id: string) => Promise<void> | void) | null;
+		/** Starts a run of the scan. Given, editing a scan offers Save and run. */
+		onRun?: ((id: string) => void) | null;
 		name?: string;
 	}
 
@@ -101,6 +104,7 @@
 		onUpdate,
 		onClose,
 		onDelete = null,
+		onRun = null,
 		name = undefined
 	}: Props = $props();
 
@@ -117,6 +121,8 @@
 	});
 
 	let loading = $state(false);
+	/** The save in progress also starts a run once it lands. */
+	let runAfterSave = $state(false);
 	let deleting = $state(false);
 	let rawCronMode = $state(false);
 	let activeTab = $state('details');
@@ -583,6 +589,7 @@
 					formData.integration_targets = targeted.flatMap((t) => (t.target ? [t.target] : []));
 					if (isEditing && discovery) {
 						await onUpdate(discovery.id, formData);
+						if (runAfterSave) onRun?.(discovery.id);
 					} else {
 						await onCreate(formData);
 					}
@@ -703,6 +710,12 @@
 	}
 
 	async function handleSubmit() {
+		runAfterSave = false;
+		await submitForm(form);
+	}
+
+	async function handleSubmitAndRun() {
+		runAfterSave = true;
 		await submitForm(form);
 	}
 
@@ -758,6 +771,15 @@
 		if (isEditing || isHistoricalRun) {
 			const label = isHistoricalRun ? common_close() : common_cancel();
 			list.push({ role: 'cancel', label, onClick: onClose, disabled: busy });
+			// Saving a fix to a scan (its duration, its schedule) and running it is one step, so a
+			// failed scan clears without a trip back to the list.
+			if (showSave && isEditing && onRun && !hasActiveSession)
+				list.push({
+					role: 'secondary',
+					label: discovery_saveAndRun(),
+					onClick: handleSubmitAndRun,
+					disabled: busy
+				});
 			if (showSave) list.push(save(busy));
 			return list;
 		}

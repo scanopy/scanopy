@@ -285,9 +285,10 @@ impl DiscoveryTerminalReason {
         use IssueAction as A;
         Some(match self {
             Self::Completed | Self::UserCancelled => return None,
-            // The error, or the daemon's logs it points to, says what to change.
+            // Only a run that finishes clears it. The run's error, which the row links beside the
+            // button, says what to change first when the cause is still there.
             Self::DaemonReportedFailure | Self::SessionStoppedAdvancing => {
-                IssueFix::new(A::OpenRun)
+                IssueFix::new(A::RetryScan)
             }
             Self::WatchdogTimeout => IssueFix::with_docs(A::RaiseMaxDuration, docs::SPLIT_SCANS),
             Self::StalledNoUpdates

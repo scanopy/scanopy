@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, BookOpen, CalendarPlus } from '@lucide/svelte';
+	import { ArrowRight, BookOpen, CalendarPlus, ScanSearch } from '@lucide/svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
@@ -116,7 +116,7 @@
 				? [
 						{
 							label: guide.label,
-							icon: BookOpen,
+							icon: guide.opensRun ? ScanSearch : BookOpen,
 							showLabel: true,
 							onClick: () => {
 								trackEvent('issue_action_clicked', tracked('guide'));

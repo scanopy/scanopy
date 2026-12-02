@@ -40,6 +40,7 @@ import {
 	issues_publicUrlPointsAt,
 	issues_readGuide,
 	issues_securitySoftwareGuide,
+	issues_seeTheError,
 	issues_splitScansGuide,
 	issues_trialEndsOn,
 	issues_unansweredOnDaemonHost,
@@ -54,6 +55,8 @@ import { issueFixOf, type Issue, type IssueAction } from './issue-list';
 export interface IssueRowButton {
 	label: string;
 	run: () => void;
+	/** The link opens a run in Scanopy rather than a docs page. */
+	opensRun?: boolean;
 }
 
 /** The loaded entities a row names or opens. */
@@ -84,15 +87,11 @@ export interface IssueRowView {
 	title: string;
 	/** What is wrong. */
 	sentence: string;
-	/** What clears it: the fix action's sentence. */
-	fixSentence: string;
 	subjects: IssueSubject[];
-	/** Server settings to change, which the row lists for copying. */
-	envVars: string[];
 	fix: IssueRowButton;
 	/** A second action beside the fix that also clears the Issue: extending the trial. */
 	alternative?: IssueRowButton;
-	/** A second link beside the fix: the docs section for a fix the button can't make. */
+	/** A second link beside the fix: the docs section for a fix the button can't make, or a failed run's error. */
 	guide?: IssueRowButton;
 }
 
@@ -121,6 +120,12 @@ function go(tab: string, modal?: string, opts?: Parameters<typeof openModal>[1])
 
 function openExternal(url: string) {
 	window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/** Opens a run's detail on the History tab, or the tab when there is no run. */
+function openRun(runId: string | undefined): () => void {
+	return () =>
+		go('discovery-history', runId ? 'discovery-history-detail' : undefined, { id: runId });
 }
 
 /** A chip for each of `ids` that resolves. The row truncates them for display. */
@@ -406,13 +411,9 @@ export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowCo
 							item.daemon_host_ids
 						)
 				: () => go('credentials');
-		case 'FixWarning':
-		case 'OpenRun': {
-			const runId =
-				newestFailedScan(item)?.run_id ??
-				(item.type === 'RunWarnings' ? item.discovery_id : undefined);
-			return () =>
-				go('discovery-history', runId ? 'discovery-history-detail' : undefined, { id: runId });
+		case 'FixWarning': {
+			const runId = item.type === 'RunWarnings' ? item.discovery_id : undefined;
+			return openRun(runId);
 		}
 		case 'RetryScan':
 			return item.type === 'FailedScans'
@@ -512,19 +513,21 @@ export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 	// The button opens the docs itself for these, so a second link would repeat it. An upgrade
 	// links its release's notes instead.
 	const fixOpensDocs = action.type === 'UpgradeServer' || action.type === 'SetServerEnv';
+	// A scan run again clears only once it finishes, so the failed run's error sits beside the
+	// button for a cause that is still there.
 	const guide: IssueRowButton | undefined =
 		item.type === 'UpgradeAvailable'
 			? { label: common_releaseNotes(), run: () => openExternal(item.release_notes_url) }
-			: docsUrl && !fixOpensDocs
-				? { label: guideLabel(action, item), run: () => openExternal(docsUrl) }
-				: undefined;
+			: item.type === 'FailedScans' && action.type === 'RetryScan'
+				? { label: issues_seeTheError(), run: openRun(item.scans[0]?.run_id), opensRun: true }
+				: docsUrl && !fixOpensDocs
+					? { label: guideLabel(action, item), run: () => openExternal(docsUrl) }
+					: undefined;
 
 	return {
 		title,
 		sentence,
-		fixSentence: issueActions.getDescription(action.type),
 		subjects,
-		envVars: action.type === 'SetServerEnv' ? action.vars : [],
 		fix,
 		alternative:
 			item.type === 'TrialEndingWithoutPayment' && ctx.onExtendTrial

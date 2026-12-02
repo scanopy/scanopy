@@ -42,7 +42,6 @@ pub struct SetupContext {
     pub has_tag_assignment: bool,
     /// Some service holds a tag of the org's application group.
     pub has_application_tag_assignment: bool,
-    pub has_manual_interface_credential: bool,
     pub plan: BillingPlan,
     /// Whether this is Scanopy Cloud. The two questions are asked only there.
     pub cloud: bool,
@@ -162,14 +161,6 @@ impl SetupItemDiscriminants {
                 false,
                 SetupItem::Dependencies,
             ),
-            // Left out until the first scan, so the list leads with daemon, scan, topology. A
-            // credential added before then (the Create Daemon wizard offers one) shows it done.
-            T::InterfaceCredential => step(
-                ctx.can_write(Resource::Credential)
-                    && (ctx.has(T::RunFirstScan) || ctx.has(self) || self.live_done(ctx)),
-                false,
-                SetupItem::InterfaceCredential,
-            ),
             T::Tags => step(
                 features.tagging && ctx.can_write(Resource::Tag),
                 !ctx.has(T::RunFirstScan),
@@ -213,7 +204,6 @@ impl SetupItemDiscriminants {
             Self::ApplicationTags => ctx.has_application_tag_assignment,
             // A dependency made without the tutorial means it isn't needed.
             Self::DependencyTutorial | Self::Dependencies => ctx.counts.dependencies > 0,
-            Self::InterfaceCredential => ctx.has_manual_interface_credential,
             Self::InviteTeam => ctx.counts.members > 1 || ctx.counts.pending_invites > 0,
             Self::MultiSite => ctx.counts.sites > 1,
             Self::ApiKeys => ctx.counts.user_api_keys > 0,

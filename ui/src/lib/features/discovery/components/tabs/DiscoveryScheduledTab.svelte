@@ -456,6 +456,7 @@
 	onCreate={handleDiscoveryCreate}
 	onUpdate={handleDiscoveryUpdate}
 	onClose={handleCloseEditor}
+	onRun={(id) => initiateDiscoveryMutation.mutate(id)}
 	onDelete={editingDiscovery
 		? () => {
 				handleDeleteDiscovery(editingDiscovery!);

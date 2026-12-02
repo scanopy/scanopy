@@ -538,7 +538,6 @@ impl ServiceFactory {
         let setup_service = Arc::new(SetupService {
             site_service: site_service.clone(),
             daemon_service: daemon_service.clone(),
-            credential_service: credential_service.clone(),
             dependency_service: dependency_service.clone(),
             share_service: share_service.clone(),
             user_api_key_service: user_api_key_service.clone(),
