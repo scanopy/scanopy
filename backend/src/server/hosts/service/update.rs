@@ -464,6 +464,26 @@ impl HostService {
                 .interface_neighbor_service
                 .resolved_for_interface(&input.interface_id)
                 .await?;
+
+            // A far interface is linked to the port once: by discovery, or by one entry a person
+            // set. Naming it again would draw the same link twice.
+            let mut linked: HashSet<Uuid> = stored
+                .iter()
+                .filter(|row| row.source != AttributeSource::Manual)
+                .filter_map(|row| row.neighbor.interface_id())
+                .collect();
+            if input
+                .neighbours
+                .iter()
+                .filter_map(|n| n.interface_id)
+                .any(|far_interface| !linked.insert(far_interface))
+            {
+                return Err(ValidationError::new(
+                    "This interface is already connected to that port",
+                )
+                .into());
+            }
+
             let mut kept: HashSet<Neighbor> = HashSet::new();
             for row in stored
                 .iter()

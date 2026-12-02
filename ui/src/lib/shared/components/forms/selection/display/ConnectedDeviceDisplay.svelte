@@ -33,6 +33,9 @@
 		ipAddresses: IPAddress[];
 		/** Each saved row's warnings, by row id, already worded. A staged row has none yet. */
 		warnings: Map<string, ConnectedDeviceWarning[]>;
+		/** The far interfaces every row on the port links, discovered or set by a person. The
+		 *  interface picker refuses them, so the port never draws one link twice. */
+		linkedInterfaceIds: Set<string>;
 	}
 
 	/** A warning on a row: a short tag beside how the link is known, and what to do about it. */

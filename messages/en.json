@@ -1386,6 +1386,7 @@
 	"hosts_interfaces_discoveredNeighborCannotRemove": "Discovery found this device, so the next scan would add it back",
 	"hosts_interfaces_emptySubtitle": "Interfaces appear here after discovery reaches this host through {integrations}.",
 	"hosts_interfaces_index": "Index: {index}",
+	"hosts_interfaces_interfaceAlreadyConnected": "Already connected to this port",
 	"hosts_interfaces_nativeVlan": "Native VLAN",
 	"hosts_interfaces_neighbor": "Neighbor Device",
 	"hosts_interfaces_operStatus": "Operational Status",

@@ -468,6 +468,7 @@
 									service={ctx.service}
 									host={ctx.host}
 									services={ctx.services}
+									context={ctx}
 								/>
 							{:else}
 								<ListSelectItem {item} {context} displayComponent={itemDisplayComponent} />
