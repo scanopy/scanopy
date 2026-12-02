@@ -3,11 +3,14 @@
 	import { osLabel, type DaemonOS } from '../utils';
 	import OsIcon from './OsIcon.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
+	import OptionDocsPopover from './OptionDocsPopover.svelte';
 	import {
 		common_binary,
 		common_docker,
 		common_exe,
 		common_msi,
+		daemons_docsMacvlan,
+		daemons_docsMacvlanLinkText,
 		daemons_operatingSystem,
 		settings_serverSetup_methodLabel
 	} from '#lib/paraglide/messages.js';
@@ -57,7 +60,7 @@
 
 	let linuxMethodOptions = $derived([
 		{ value: 'binary', label: common_binary() },
-		{ value: 'docker', label: common_docker() }
+		{ value: 'docker', label: common_docker(), popover: dockerPopover }
 	]);
 
 	let windowsMethodOptions = $derived([
@@ -128,6 +131,14 @@
 		{@render afterButtons?.()}
 	</div>
 {/if}
+
+{#snippet dockerPopover()}
+	<OptionDocsPopover
+		text={daemons_docsMacvlan()}
+		href="https://scanopy.net/docs/guides/networking/macvlan-setup/"
+		linkText={daemons_docsMacvlanLinkText()}
+	/>
+{/snippet}
 
 <!-- Install choices in one row, each under its own header. The Windows exe/msi toggle shows only
      when the caller wires it up, since not every caller has distinct content for each method. -->

@@ -20,7 +20,7 @@
 	import { useOfflineInstall } from '../offline-install.svelte';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import OsSelector from './OsSelector.svelte';
-	import OfflineInstallChoice, { OFFLINE_DOCS_URL } from './OfflineInstallChoice.svelte';
+	import OfflineInstallChoice from './OfflineInstallChoice.svelte';
 	import InternetAccessControl from './InternetAccessControl.svelte';
 	import {
 		common_close,
@@ -56,8 +56,6 @@
 		daemons_sunsetUnsupportedBody,
 		discovery_upgradeConsolidationWarning,
 		discovery_learnMoreDocs,
-		daemons_offline_docsHint,
-		daemons_offline_docsLinkText,
 		discovery_docsScanSettingsLinkText
 	} from '#lib/paraglide/messages.js';
 
@@ -230,15 +228,6 @@
 					{linuxMethod}
 					onLinuxMethodChange={(method) => (linuxMethod = method)}
 				>
-					{#snippet afterLabel()}
-						{#if offlineInstall.offline && offlineInstall.bundle}
-							<DocsHint
-								text={daemons_offline_docsHint()}
-								href={OFFLINE_DOCS_URL}
-								linkText={daemons_offline_docsLinkText()}
-							/>
-						{/if}
-					{/snippet}
 					<OfflineInstallChoice
 						offline={offlineInstall.offline}
 						bundle={offlineInstall.bundle}

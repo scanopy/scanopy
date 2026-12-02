@@ -8,8 +8,6 @@
 //! DaemonPoll). The MSI is a static release asset the UI links to directly; only its per-daemon
 //! pre-fill filename ([`encode_msi_filename`], no secret) is built here.
 
-use std::borrow::Cow;
-
 use base64ct::{Base64UrlUnpadded, Encoding};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -55,6 +53,13 @@ const DAEMON_IMAGE_SCARF_REPO: &str = "docker.scanopy.net/scanopy/scanopy/daemon
 const DAEMON_IMAGE_GHCR_REPO: &str = "ghcr.io/scanopy/scanopy/daemon";
 /// Compose comment above a Scarf image line, for when Scarf is down or blocked.
 const DOCKER_PULL_HELP: &str = "# Pull fails? https://scanopy.net/docs/troubleshooting/daemon-setup/#docker-pull-or-download-fails";
+/// Above the image line when the image comes from the server's bundle. The name carries the
+/// registry the download step saved it from, though compose never contacts it.
+const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host from your Scanopy server. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
+/// The folder the Docker install command writes its compose file into.
+const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
+/// Ends the compose file's heredoc inside the Docker install command.
+const COMPOSE_END: &str = "SCANOPY_COMPOSE";
 
 /// Where generated commands download the daemon from. Scarf counts downloads for Scanopy Cloud
 /// and commercial self-hosted servers; a Community Edition server downloads from GitHub and GHCR.
@@ -206,6 +211,7 @@ impl DaemonDownload {
         match self {
             Self::Internet(source) => source.daemon_image_lines(internet_tag),
             Self::Server { version, .. } => vec![
+                DOCKER_LOADED_IMAGE_NOTE.to_string(),
                 format!("image: {DAEMON_IMAGE_GHCR_REPO}:v{version}"),
                 "pull_policy: never".to_string(),
             ],
@@ -240,11 +246,13 @@ impl DaemonDownload {
 /// The docker install method.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct DockerInstall {
-    /// Run before `compose`, when the image comes from the server: downloads and loads it.
-    pub load: Option<String>,
-    /// A ready-to-run `docker-compose.yml` for a first install. `None` for a reconfigure — the
-    /// operator keeps their own compose and swaps in `env`, rather than replacing the whole file.
+    /// The `docker-compose.yml` for a first install. `None` for a reconfigure: the operator keeps
+    /// their own compose and swaps in `env`, rather than replacing the whole file.
     pub compose: Option<String>,
+    /// One command for a first install: writes `compose` into a `scanopy-daemon` folder and starts
+    /// it, loading the image from the server first when it comes from the bundle. `None` for a
+    /// reconfigure.
+    pub command: Option<String>,
     /// The `SCANOPY_*` environment variables (`KEY=value`) this daemon is configured with. For a
     /// reconfigure these are exactly the vars that changed, so the UI can show them as a swap-in.
     pub env: Vec<String>,
@@ -288,26 +296,17 @@ pub struct InstallArtifacts {
 }
 
 impl InstallArtifacts {
-    /// The ready-to-run text for one install method: the OS's binary command, or the docker
-    /// compose when `docker` is set. Docker is Linux-only, and a reconfigure has no compose, so
-    /// those combinations have no command. When the image comes from the server, the compose
-    /// opens with a comment holding the command that loads it.
-    pub fn command(&self, os: DaemonOs, docker: bool) -> Option<Cow<'_, str>> {
+    /// The ready-to-run command for one install method: the OS's binary command, or the Docker
+    /// install command when `docker` is set. Docker is Linux-only, and a reconfigure has no
+    /// compose, so those combinations have no command.
+    pub fn command(&self, os: DaemonOs, docker: bool) -> Option<&str> {
         match (os, docker) {
-            (DaemonOs::Linux, true) => {
-                let compose = self.docker.compose.as_deref()?;
-                Some(match &self.docker.load {
-                    Some(load) => Cow::Owned(format!(
-                        "# Load the daemon image before `docker compose up -d`:\n# {load}\n{compose}"
-                    )),
-                    None => Cow::Borrowed(compose),
-                })
-            }
+            (DaemonOs::Linux, true) => self.docker.command.as_deref(),
             (_, true) => None,
-            (DaemonOs::Linux, false) => Some(Cow::Borrowed(&self.linux)),
-            (DaemonOs::MacOS, false) => Some(Cow::Borrowed(&self.macos)),
-            (DaemonOs::Windows, false) => Some(Cow::Borrowed(&self.windows)),
-            (DaemonOs::FreeBsd, false) => Some(Cow::Borrowed(&self.freebsd)),
+            (DaemonOs::Linux, false) => Some(&self.linux),
+            (DaemonOs::MacOS, false) => Some(&self.macos),
+            (DaemonOs::Windows, false) => Some(&self.windows),
+            (DaemonOs::FreeBsd, false) => Some(&self.freebsd),
         }
     }
 }
@@ -601,6 +600,18 @@ fn docker_env_lines(args: &DaemonArgs, seed_credential_refs: &[IntegrationTarget
     env
 }
 
+/// The Docker install as one paste: write `compose` into a `scanopy-daemon` folder and start it,
+/// after `load` when the image comes from the server. Run again, it rewrites the file and
+/// recreates the container.
+fn docker_install_command(compose: &str, load: Option<&str>) -> String {
+    let load = load
+        .map(|load| format!("# Load the daemon image from your Scanopy server\n{load}\n"))
+        .unwrap_or_default();
+    crate::server::license::install_artifacts::in_bash(&format!(
+        "# Make a folder for the daemon's compose file\nmkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR}\n{load}# Write the compose file\ncat > docker-compose.yml <<'{COMPOSE_END}'\n{compose}\n{COMPOSE_END}\n# Start the daemon\ndocker compose up -d"
+    ))
+}
+
 /// Build the full `docker-compose.yml` for a first install, from the config env lines.
 fn docker_compose(env_lines: &[String], daemon: &Daemon, source: &DaemonDownload) -> String {
     let mut env = env_lines.to_vec();
@@ -717,9 +728,9 @@ pub fn build_install_artifacts(
         freebsd,
         windows,
         docker: DockerInstall {
-            load: first_install
-                .then(|| source.docker_load(insecure))
-                .flatten(),
+            command: compose.as_deref().map(|compose| {
+                docker_install_command(compose, source.docker_load(insecure).as_deref())
+            }),
             compose,
             env: docker_env,
         },

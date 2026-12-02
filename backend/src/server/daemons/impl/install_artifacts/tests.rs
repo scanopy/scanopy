@@ -1007,15 +1007,11 @@ fn offline_commands() -> Vec<(String, String)> {
             (format!("{mode:?} freebsd"), install.freebsd),
             (format!("{mode:?} windows"), install.windows),
             (
-                format!("{mode:?} docker load"),
+                format!("{mode:?} docker"),
                 install
                     .docker
-                    .load
-                    .expect("an offline install loads the image"),
-            ),
-            (
-                format!("{mode:?} compose"),
-                install.docker.compose.expect("an install yields a compose"),
+                    .command
+                    .expect("an install yields a docker command"),
             ),
         ]);
     }
@@ -1128,18 +1124,89 @@ fn offline_commands_name_bundle_files_for_their_os() {
     }
 }
 
-/// An offline Docker install sent as one text, such as by email, still loads the image first.
-#[test]
-fn an_offline_docker_command_carries_its_load_step() {
-    let install = build_install_artifacts(
-        SERVER_URL,
-        &daemon(DaemonMode::DaemonPoll, ""),
-        None,
-        &[],
-        InstallCommandType::Install,
-        from_server(),
+/// Runs a Docker install command in an empty folder, with `curl` and `docker` replaced by stubs
+/// that log their arguments. Returns the folder, the compose file the command wrote, and the log.
+fn run_docker_install(command: &str) -> (tempfile::TempDir, String, Vec<String>) {
+    let work = tempfile::tempdir().unwrap();
+    let stubs = tempfile::tempdir().unwrap();
+    let log = work.path().join("calls.log");
+    for (tool, body) in [
+        // Writes the file named after -o, as a download would.
+        (
+            "curl",
+            "while [ $# -gt 0 ]; do [ \"$1\" = -o ] && : > \"$2\"; shift; done",
+        ),
+        ("docker", ""),
+    ] {
+        let path = stubs.path().join(tool);
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/bash\necho \"{tool} $*\" >> \"{}\"\n{body}\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        std::fs::set_permissions(&path, permissions).unwrap();
+    }
+    let output = std::process::Command::new("/bin/bash")
+        .arg("-c")
+        .arg(command)
+        .current_dir(work.path())
+        .env("PATH", format!("{}:/usr/bin:/bin", stubs.path().display()))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
-    let command = install.command(DaemonOs::Linux, true).unwrap();
-    assert!(command.contains(install.docker.load.as_deref().unwrap()));
-    assert!(command.ends_with(install.docker.compose.as_deref().unwrap()));
+    let compose =
+        std::fs::read_to_string(work.path().join("scanopy-daemon/docker-compose.yml")).unwrap();
+    let calls = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (work, compose, calls)
+}
+
+/// The Docker install is one paste: it writes the compose file and starts it, and from the
+/// server it loads the image first. Sent as one text, such as by email, it does the same.
+#[test]
+fn a_docker_install_command_writes_its_compose_and_starts_it() {
+    for (source, loads) in [
+        (DaemonDownload::from(DownloadSource::Scarf), false),
+        (from_server(), true),
+    ] {
+        let install = build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            None,
+            &[],
+            InstallCommandType::Install,
+            source,
+        );
+        let command = install.command(DaemonOs::Linux, true).unwrap();
+        let (_work, compose, calls) = run_docker_install(command);
+        // The heredoc ends the file with a newline.
+        assert_eq!(
+            compose.trim_end(),
+            install.docker.compose.as_deref().unwrap()
+        );
+        let up = calls
+            .iter()
+            .position(|call| call == "docker compose up -d")
+            .unwrap_or_else(|| panic!("no compose up: {calls:?}"));
+        assert_eq!(up, calls.len() - 1, "{calls:?}");
+        let load = calls
+            .iter()
+            .position(|call| call.starts_with("docker load"));
+        assert_eq!(load.is_some(), loads, "{calls:?}");
+        if let Some(load) = load {
+            assert!(load < up, "{calls:?}");
+        }
+    }
 }
