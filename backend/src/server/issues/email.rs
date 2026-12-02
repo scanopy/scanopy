@@ -1,8 +1,12 @@
 //! The Issue emails: one per org per sweep listing every Issue the sweep reported stuck, and the
 //! weekly digest of the org's open Issues. Both go to the org's owner and the installer of each
 //! daemon an Issue names, and only for Issue types that email ([`IssueDiscriminants::emails`]).
-//! `EmailService::dispatch` drops a send to a user who turned off `issue_alerts`, and every send
-//! to an org locked out of this app by a self-hosted plan.
+//! `EmailService::dispatch` drops an alert to a user who turned off `issue_alerts`, a digest to one
+//! who turned off `issue_digest`, and every send to an org locked out of this app by a self-hosted
+//! plan.
+//!
+//! Each Issue reads as on its row: what is wrong and the entities it names, with a link to its
+//! fix on the Issues tab. What the fix takes is shown where it happens.
 //!
 //! The sweep sends both itself, after it saves the keys it reported and the digest's date. The
 //! per-key `IssueOperation::Stuck` events stay the record PostHog reads. No batch event carries the
@@ -13,7 +17,6 @@ use std::collections::HashMap;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
-use semver::Version;
 use uuid::Uuid;
 
 use super::items::IssueSite;
@@ -22,14 +25,16 @@ use super::types::{
     Issue, IssueActionDiscriminants, IssueDiscriminants, IssueEntry, IssueOperation,
 };
 use crate::server::{
-    daemons::r#impl::{
-        api::DaemonHealth,
-        base::Daemon,
-        version::{applicable_sunset, tags_log_lines_with_session},
+    daemons::r#impl::{api::DaemonHealth, base::Daemon, version::applicable_sunset},
+    email::{
+        messages::{IssueChip, IssueLine},
+        service::EmailService,
     },
-    email::{messages::IssueLine, service::EmailService},
     organizations::r#impl::base::Organization,
-    shared::{services::traits::CrudService, types::metadata::TypeMetadataProvider},
+    shared::{
+        entities::EntityDiscriminants, services::traits::CrudService,
+        types::metadata::TypeMetadataProvider,
+    },
     users::r#impl::base::User,
 };
 
@@ -183,24 +188,104 @@ fn action_label(issue: &Issue) -> String {
     }
 }
 
-/// The fix sentence for `issue`, with the sunset date a Deprecated daemon faces.
-fn fix_sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
-    let action = IssueActionDiscriminants::from(&issue.fix().action);
-    let mut sentence = action.description().to_string();
-    if let Issue::DaemonHealth {
-        daemon_id,
-        health: DaemonHealth::Deprecated,
-        ..
-    } = issue
-        && let Some(daemon) = daemons.get(daemon_id)
-        && let Some((_, sunset)) = applicable_sunset(daemon.base.version.as_ref())
-    {
-        sentence.push_str(&format!(
-            " Its sunset date is {}.",
-            sunset.format("%B %-d, %Y")
-        ));
+/// What is wrong, for `issue`: its daemon status's or its scans' terminal reason's description, or
+/// its type's, with the sunset date a Deprecated daemon faces.
+fn sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
+    match issue {
+        Issue::DaemonHealth {
+            daemon_id, health, ..
+        } => {
+            let mut sentence = health.description().to_string();
+            if *health == DaemonHealth::Deprecated
+                && let Some(daemon) = daemons.get(daemon_id)
+                && let Some((_, sunset)) = applicable_sunset(daemon.base.version.as_ref())
+            {
+                sentence.push_str(&format!(
+                    " Its sunset date is {}.",
+                    sunset.format("%B %-d, %Y")
+                ));
+            }
+            sentence
+        }
+        Issue::FailedScans { reason, .. } => reason.description().to_string(),
+        _ => IssueDiscriminants::from(issue).description().to_string(),
     }
-    sentence
+}
+
+/// The entities `issue` names, by name, each a chip in the email: its daemon, its scans, its
+/// credential, its site.
+pub(crate) fn chips(issue: &Issue, sites: &[IssueSite]) -> Vec<IssueChip> {
+    let chip = |label: &str, entity, id| IssueChip {
+        label: label.to_string(),
+        entity,
+        id,
+    };
+    let site = |site_id: &Uuid| {
+        sites
+            .iter()
+            .find(|s| s.id == *site_id)
+            .map(|s| chip(&s.name, EntityDiscriminants::Site, s.id))
+    };
+    match issue {
+        Issue::DaemonHealth {
+            daemon_id,
+            name,
+            site_id,
+            ..
+        } => std::iter::once(chip(name, EntityDiscriminants::Daemon, *daemon_id))
+            .chain(site(site_id))
+            .collect(),
+        Issue::RunWarnings {
+            daemon_id,
+            daemon_name,
+            site_id,
+            ..
+        } => std::iter::once(chip(daemon_name, EntityDiscriminants::Daemon, *daemon_id))
+            .chain(site(site_id))
+            .collect(),
+        Issue::FailedScans {
+            daemon_id,
+            daemon_name,
+            scans,
+            ..
+        } => scans
+            .iter()
+            .map(|s| chip(&s.name, EntityDiscriminants::Discovery, s.scan_id))
+            .chain(std::iter::once(chip(
+                daemon_name,
+                EntityDiscriminants::Daemon,
+                *daemon_id,
+            )))
+            .collect(),
+        Issue::TargetlessCredential {
+            credential_id,
+            name,
+            ..
+        }
+        | Issue::CredentialUnansweredOnDaemonHost {
+            credential_id,
+            name,
+            ..
+        } => vec![chip(name, EntityDiscriminants::Credential, *credential_id)],
+        Issue::SiteWithoutDaemon { site_id, .. }
+        | Issue::UnconfirmedHosts { site_id, .. }
+        | Issue::UnconfirmedSubnets { site_id, .. } => site(site_id).into_iter().collect(),
+        // The hosts it names carry no names here; the subject line says how many.
+        Issue::UncoveredIntegration { .. }
+        // About the org or its server, which never email.
+        | Issue::MissingPaymentMethod { .. }
+        | Issue::TrialEndingWithoutPayment { .. }
+        | Issue::BillingPastDue { .. }
+        | Issue::LicenseExpiring { .. }
+        | Issue::LicenseGrace { .. }
+        | Issue::LicenseInstanceLimit { .. }
+        | Issue::UpgradeAvailable { .. }
+        | Issue::EmailDeliveryFailing { .. }
+        | Issue::PublicUrlNotSet { .. }
+        | Issue::DefaultDatabasePassword { .. }
+        | Issue::InsecureSessionCookies { .. }
+        | Issue::ClientIpSourceNotSet { .. } => Vec::new(),
+    }
 }
 
 impl IssueService {
@@ -269,68 +354,21 @@ impl IssueService {
             }
         }
 
-        let mut lines = Vec::with_capacity(issues.len());
-        for entry in issues {
-            let issue = &entry.item;
-            let fix = issue.fix();
-            lines.push(IssueLine {
-                name: IssueDiscriminants::from(issue).name(),
-                about: about(issue, sites),
-                priority: issue.priority(),
-                fix: fix_sentence(issue, &daemons),
-                action: action_label(issue),
-                docs_url: fix.docs_url,
-                log_command: self.log_command(issue, &daemons).await?,
-            });
-        }
-        Ok((lines, recipients(owners.first(), &installers)))
-    }
-
-    /// The command that prints a failed scan's log lines on its daemon's host, as the run view
-    /// decides it: the reason must be one the daemon's logs explain, the newest failed run's daemon
-    /// version must tag its lines with the session, and the daemon must have said which OS it
-    /// runs on, which picks the command. `None` for every other Issue: the lines a daemon that
-    /// stopped checking in writes carry no session to search for.
-    async fn log_command(
-        &self,
-        issue: &Issue,
-        daemons: &HashMap<Uuid, Daemon>,
-    ) -> Result<Option<String>> {
-        let Issue::FailedScans {
-            daemon_id,
-            reason,
-            scans,
-            ..
-        } = issue
-        else {
-            return Ok(None);
-        };
-        let (Some(os), Some(newest)) = (
-            daemons.get(daemon_id).and_then(|d| d.base.os),
-            scans.first(),
-        ) else {
-            return Ok(None);
-        };
-        if !reason.explained_by_daemon_logs() {
-            return Ok(None);
-        }
-        let Some(run) = self.discovery_service.get_by_id(&newest.run_id).await? else {
-            return Ok(None);
-        };
-        Ok(run
-            .base
-            .run_type
-            .historical_results()
-            .filter(|results| {
-                tags_log_lines_with_session(
-                    results
-                        .daemon_version
-                        .as_deref()
-                        .and_then(|v| Version::parse(v).ok())
-                        .as_ref(),
-                )
+        let lines = issues
+            .iter()
+            .map(|entry| {
+                let issue = &entry.item;
+                IssueLine {
+                    name: IssueDiscriminants::from(issue).name(),
+                    about: about(issue, sites),
+                    sentence: sentence(issue, &daemons),
+                    priority: issue.priority(),
+                    chips: chips(issue, sites),
+                    action: action_label(issue),
+                }
             })
-            .map(|results| os.log_command(&results.session_id.to_string())))
+            .collect();
+        Ok((lines, recipients(owners.first(), &installers)))
     }
 }
 
@@ -529,5 +567,30 @@ mod tests {
         let daemon = about(&entry.item, &sites);
         assert!(daemon.contains("edge-01") && daemon.contains("Head office"));
         assert!(about(&failed_scans().item, &sites).contains("Office LAN"));
+    }
+
+    /// An emailed Issue's chips name its entities, each of a type the app opens: a failed scan's
+    /// scans and daemon, a daemon's daemon and site.
+    #[test]
+    fn an_issue_names_its_entities_as_chips() {
+        let entry = daemon_issue(DaemonHealth::Unreachable);
+        let Issue::DaemonHealth { site_id, .. } = &entry.item else {
+            unreachable!()
+        };
+        let sites = [IssueSite {
+            id: *site_id,
+            name: "Head office".to_string(),
+        }];
+        let types = |issue: &Issue| -> Vec<EntityDiscriminants> {
+            chips(issue, &sites).iter().map(|c| c.entity).collect()
+        };
+        assert_eq!(
+            types(&entry.item),
+            [EntityDiscriminants::Daemon, EntityDiscriminants::Site]
+        );
+        assert_eq!(
+            types(&failed_scans().item),
+            [EntityDiscriminants::Discovery, EntityDiscriminants::Daemon]
+        );
     }
 }

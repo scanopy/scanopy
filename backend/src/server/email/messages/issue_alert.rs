@@ -1,53 +1,109 @@
-use super::{Body, Content, Email, EmailCategory, compose::html_escape, links};
-use crate::server::{issues::types::IssuePriority, shared::types::metadata::TypeMetadataProvider};
+use uuid::Uuid;
 
-/// One Issue as the Issue email and the weekly digest list it: what it is, what it is about, and
-/// what clears it.
+use super::{
+    Body, Content, Email, EmailCategory,
+    components::{TagItem, render_card, render_tag, render_tag_bag},
+    compose::html_escape,
+    links,
+};
+use crate::server::{
+    issues::types::IssuePriority,
+    shared::{
+        entities::EntityDiscriminants,
+        types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
+    },
+};
+
+/// One Issue as the Issue email and the weekly digest show it: what is wrong, the entities it is
+/// about, and the button that leads to its fix. What the fix takes is shown where it happens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueLine {
     /// The Issue type's name.
     pub name: &'static str,
-    /// The daemon, scan, credential or site the Issue is about, by name.
+    /// What the Issue is about, by name, for the subject line.
     pub about: String,
+    /// What is wrong.
+    pub sentence: String,
     pub priority: IssuePriority,
-    /// The fix sentence, with the date it names filled in.
-    pub fix: String,
+    /// The entities the Issue names, each a chip that opens it in the app.
+    pub chips: Vec<IssueChip>,
     /// The label of the fix button on the Issue's row in the app.
     pub action: String,
-    /// A docs section for the fix.
-    pub docs_url: Option<&'static str>,
-    /// The command that prints the failed run's log lines on the daemon's host.
-    pub log_command: Option<String>,
 }
 
-/// `line` appended to `content`: its name and subject, its fix, the log command when it has one,
-/// and links to the Issues tab and the docs.
-pub(super) fn issue_block(mut content: Content, line: &IssueLine) -> Content {
-    content = content
-        .paragraph(&format!(
-            "<strong>{}</strong>: {} ({})",
-            html_escape(line.name),
-            html_escape(&line.about),
-            line.priority.name()
+/// An entity an Issue names, by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueChip {
+    pub label: String,
+    pub entity: EntityDiscriminants,
+    pub id: Uuid,
+}
+
+impl IssueChip {
+    /// The app link that opens the entity's own page. `None` for an entity with none.
+    fn href(&self) -> Option<String> {
+        let (tab, modal) = match self.entity {
+            EntityDiscriminants::Daemon => ("daemons", "daemon-editor"),
+            EntityDiscriminants::Site => ("sites", "site-editor"),
+            EntityDiscriminants::Credential => ("credentials", "credential-editor"),
+            EntityDiscriminants::Discovery => ("discovery-scans", "discovery-editor"),
+            _ => return None,
+        };
+        Some(format!(
+            "{{base_url}}/?modal={modal}&id={}&{{utm}}#{tab}",
+            self.id
         ))
-        .paragraph(&html_escape(&line.fix));
-    if let Some(command) = &line.log_command {
-        content = content
-            .paragraph("To see the run's log lines, run this on the daemon's host:")
-            .code(command);
     }
-    let mut actions = format!(
-        r#"<a href="{}" style="color: #2563eb; font-weight: 500;">{}</a>"#,
-        links::APP_ISSUES,
-        html_escape(&line.action)
+
+    fn tag(&self) -> TagItem {
+        TagItem {
+            label: self.label.clone(),
+            color: self.entity.color(),
+            status: Default::default(),
+            href: self.href(),
+            logo_url: None,
+        }
+    }
+}
+
+/// The chip for `priority`, in its color.
+pub(super) fn priority_chip(priority: IssuePriority) -> String {
+    render_tag(&TagItem {
+        label: priority.name().to_string(),
+        color: priority.color(),
+        status: Default::default(),
+        href: None,
+        logo_url: None,
+    })
+}
+
+/// `line` as a card: its name with its priority's chip, the entities it names, what is wrong, and
+/// the button that leads to the fix on the Issues tab.
+pub(super) fn issue_card(line: &IssueLine) -> String {
+    let header = format!(
+        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a; margin: 0 0 6px 0;">{}</div>{}"#,
+        html_escape(line.name),
+        priority_chip(line.priority),
     );
-    if let Some(docs_url) = line.docs_url {
-        actions.push_str(&format!(
-            r#" &middot; <a href="{}" style="color: #2563eb;">Read the docs</a>"#,
-            html_escape(docs_url)
-        ));
-    }
-    content.paragraph(&actions)
+    let chips: Vec<TagItem> = line.chips.iter().map(IssueChip::tag).collect();
+    let about = if chips.is_empty() {
+        format!(
+            r#"<div style="font-size: 13px; color: #4b5563; margin: 0 0 8px 0;">{}</div>"#,
+            html_escape(&line.about)
+        )
+    } else {
+        format!(
+            r#"<div style="margin: 0 0 8px 0;">{}</div>"#,
+            render_tag_bag(&chips)
+        )
+    };
+    let body = format!(
+        r#"{about}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
+        html_escape(&line.sentence),
+        links::APP_ISSUES,
+        html_escape(&line.action),
+    );
+    render_card(&header, &body)
 }
 
 /// The Issues that crossed their priority's email threshold in one hourly sweep, in one email per
@@ -84,13 +140,12 @@ impl Email for IssueAlert<'_> {
                 "These Issues in Scanopy need attention:",
             ),
         };
-        let content = self.issues.iter().fold(
-            Content::new()
-                .heading(heading)
-                .paragraph("Hi there,")
-                .paragraph(intro),
-            issue_block,
-        );
+        let cards: String = self.issues.iter().map(issue_card).collect();
+        let content = Content::new()
+            .heading(heading)
+            .paragraph("Hi there,")
+            .paragraph(intro)
+            .raw(&cards);
         Body::new()
             .content(content)
             .cta(links::APP_ISSUES, "View Issues")
@@ -106,15 +161,19 @@ pub(super) mod tests {
         IssueLine {
             name,
             about: about.to_string(),
+            sentence: "The daemon can't scan until its status is fixed.".to_string(),
             priority,
-            fix: "Install the current release on the daemon's machine.".to_string(),
+            chips: vec![IssueChip {
+                label: about.to_string(),
+                entity: EntityDiscriminants::Daemon,
+                id: Uuid::nil(),
+            }],
             action: "Upgrade daemon".to_string(),
-            docs_url: Some("https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/"),
-            log_command: None,
         }
     }
 
-    /// One email lists every Issue it was given, each linked to the Issues tab.
+    /// One email lists every Issue it was given as a card, each with its priority, a chip that
+    /// opens its entity, and a link to the Issues tab.
     #[test]
     fn the_email_lists_every_issue() {
         let issues = [
@@ -135,6 +194,10 @@ pub(super) mod tests {
             assert!(html.contains(&issue.about), "{} missing", issue.about);
         }
         assert!(html.matches(links::APP_ISSUES).count() > issues.len());
+        assert!(html.contains("modal=daemon-editor"));
+        assert!(html.contains(IssuePriority::Degraded.name()));
+        let (bg, _) = IssuePriority::Broken.color().email_tag_hex();
+        assert!(html.contains(bg));
     }
 
     /// Names come from users, so they reach the HTML escaped.

@@ -1,15 +1,20 @@
 use uuid::Uuid;
 
-use super::{Email, EmailCategory, compose::html_escape, links};
+use super::{
+    Email, EmailCategory,
+    components::{
+        BannerCount, TagItem, render_card, render_count_banner, render_section, render_tag_bag,
+    },
+    compose::html_escape,
+    links,
+};
 use crate::server::{
     digest::payload::{
         AffectedHostCard, DiscoveryDigestPayload, EntityFreshness, InterfaceSummary,
         IpAddressSummary, PortSummary, ServiceSummary, SubnetSummary, VlanSummary,
     },
     shared::{
-        concepts::Concept,
-        entities::EntityDiscriminants,
-        types::{Color, metadata::EntityMetadataProvider},
+        concepts::Concept, entities::EntityDiscriminants, types::metadata::EntityMetadataProvider,
     },
 };
 
@@ -178,94 +183,7 @@ const BODY: &str = r#"                    <!-- Main Content -->
                     </tr>
 "#;
 
-/// Inline tag bags expand at 10 items. Host-card sections expand at 5 —
-/// recipients only want a peek at each host's footprint by default.
-const MAX_TAG_ITEMS_INLINE: usize = 10;
 const MAX_HOST_CARDS_INLINE: usize = 5;
-
-/// Carrier for a single tag chip — entity colour stays bound to the
-/// discriminant; status is encoded with glyph + strikethrough, never with
-/// colour.
-struct TagItem {
-    label: String,
-    color: Color,
-    status: EntityFreshness,
-    href: Option<String>,
-    /// Already-absolute URL (relative `/logos/...` paths rewritten by the
-    /// caller against `public_url`).
-    logo_url: Option<String>,
-}
-
-/// Render a single tag chip. Background/text colour come from the entity
-/// type. Status is conveyed by the prefix glyph + (for Missing) strike-
-/// through on the label. When `href` is `Some` the entire chip becomes a
-/// clickable anchor that opens the corresponding modal in the app.
-fn render_tag(tag: &TagItem) -> String {
-    let (bg, fg) = tag.color.email_tag_hex();
-    // No strikethrough for stale: it reads as "removed", and the only claim we
-    // make is "not observed within this site's window". Italic carries the
-    // softer meaning and survives every mail client.
-    let (prefix, label_style) = match tag.status {
-        EntityFreshness::New => ("+ ", ""),
-        EntityFreshness::Stale => ("◷ ", "font-style: italic;"),
-        EntityFreshness::Current => ("", ""),
-    };
-    let logo = tag.logo_url.as_deref().filter(|u| !u.is_empty()).map_or_else(
-        String::new,
-        |u| {
-            format!(
-                r#"<img src="{src}" alt="" width="14" height="14" style="vertical-align: middle; margin-right: 4px; border: 0;">"#,
-                src = html_escape(u),
-            )
-        },
-    );
-    let chip = format!(
-        r#"<span style="display: inline-block; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 12px; background-color: {bg}; color: {fg}; font-size: 13px; line-height: 1.4; white-space: nowrap;">{prefix}{logo}<span style="{label_style}">{label}</span></span>"#,
-        bg = bg,
-        fg = fg,
-        prefix = prefix,
-        logo = logo,
-        label_style = label_style,
-        label = html_escape(&tag.label),
-    );
-    match &tag.href {
-        Some(href) if !href.is_empty() => format!(
-            r#"<a href="{href}" style="text-decoration: none; color: inherit;">{chip}</a>"#,
-            href = html_escape(href),
-            chip = chip,
-        ),
-        _ => chip,
-    }
-}
-
-/// Wrap-inline tag bag. Up to `MAX_TAG_ITEMS_INLINE` tags render visible;
-/// remaining items live inside a `<details>` whose `<summary>` reads
-/// "Show N more".
-fn render_tag_bag(tags: &[TagItem]) -> String {
-    if tags.is_empty() {
-        return String::new();
-    }
-    let visible: String = tags
-        .iter()
-        .take(MAX_TAG_ITEMS_INLINE)
-        .map(render_tag)
-        .collect();
-    if tags.len() <= MAX_TAG_ITEMS_INLINE {
-        return visible;
-    }
-    let hidden: String = tags
-        .iter()
-        .skip(MAX_TAG_ITEMS_INLINE)
-        .map(render_tag)
-        .collect();
-    let more = tags.len() - MAX_TAG_ITEMS_INLINE;
-    format!(
-        r#"{visible}<details style="margin: 4px 0 0 0;"><summary style="cursor: pointer; font-size: 12px; color: #2563eb;">Show {more} more</summary><div style="margin-top: 6px;">{hidden}</div></details>"#,
-        visible = visible,
-        more = more,
-        hidden = hidden,
-    )
-}
 
 /// Field row inside a host card: bold label + inline tag bag below it.
 /// Hidden entirely when the tag bag is empty.
@@ -277,14 +195,6 @@ fn render_tag_row(label: &str, tags: &[TagItem]) -> String {
         r#"<div style="margin: 0 0 10px 0; font-size: 13px;"><div style="font-weight: 600; color: #4b5563; margin: 0 0 4px 0;">{label}</div><div>{tags}</div></div>"#,
         label = html_escape(label),
         tags = render_tag_bag(tags),
-    )
-}
-
-fn render_section(heading: &str, body_html: &str) -> String {
-    format!(
-        r#"<h2 style="margin: 24px 0 8px 0; font-size: 16px; font-weight: 600; color: #1a1a1a;">{}</h2>{}"#,
-        html_escape(heading),
-        body_html,
     )
 }
 
@@ -366,33 +276,18 @@ fn render_vlan_list_section(heading: &str, vlans: &[VlanSummary]) -> String {
 /// Counts of what changed, above the sections that list it. Only the counts that are not zero;
 /// no banner at all when nothing changed. Subnets scanned is scope, and sits in the scope line.
 fn render_summary_banner(payload: &DiscoveryDigestPayload) -> String {
-    let cells: Vec<(usize, &str)> = [
-        (payload.hosts_added.len(), "new hosts"),
-        (payload.hosts_stale.len(), "stale hosts"),
-        (payload.hosts_changed.len(), "changed hosts"),
-        (payload.vlans_added.len(), "VLANs detected"),
-        (payload.vlans_stale.len(), "stale VLANs"),
-    ]
-    .into_iter()
-    .filter(|(count, _)| *count > 0)
-    .collect();
-    if cells.is_empty() {
-        return String::new();
-    }
-    let inner: String = cells
-        .iter()
-        .map(|(count, label)| {
-            format!(
-                r#"<td style="padding: 8px 12px; vertical-align: top;"><div style="font-size: 22px; font-weight: 700; color: #1a1a1a; line-height: 1.2;">{}</div><div style="font-size: 12px; color: #6b7280;">{}</div></td>"#,
-                count,
-                html_escape(label),
-            )
-        })
-        .collect();
-    format!(
-        r#"<table role="presentation" style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #f9fafb; border-radius: 6px;"><tr>{}</tr></table>"#,
-        inner,
-    )
+    let count = |count: usize, label| BannerCount {
+        count,
+        label,
+        color: None,
+    };
+    render_count_banner(&[
+        count(payload.hosts_added.len(), "new hosts"),
+        count(payload.hosts_stale.len(), "stale hosts"),
+        count(payload.hosts_changed.len(), "changed hosts"),
+        count(payload.vlans_added.len(), "VLANs detected"),
+        count(payload.vlans_stale.len(), "stale VLANs"),
+    ])
 }
 
 /// Which of a host's children its card shows.
@@ -522,11 +417,11 @@ fn render_host_card(card: &AffectedHostCard, base: &str, email: &dyn Email) -> S
     rows.push_str(&render_tag_row("Interfaces", &interface_tags));
     rows.push_str(&render_tag_row("Ports", &port_tags));
 
-    format!(
-        r#"<div style="margin: 0 0 16px 0; padding: 14px; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px;"><div style="display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px 0;"><div style="font-size: 16px; font-weight: 600;">{host_link}</div>{badge}</div>{rows}</div>"#,
-        host_link = host_link,
-        badge = badge,
-        rows = rows,
+    render_card(
+        &format!(
+            r#"<div style="display: flex; align-items: center; justify-content: space-between;"><div style="font-size: 16px; font-weight: 600;">{host_link}</div>{badge}</div>"#,
+        ),
+        &rows,
     )
 }
 
