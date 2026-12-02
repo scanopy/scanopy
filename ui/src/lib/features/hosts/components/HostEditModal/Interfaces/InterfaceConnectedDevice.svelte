@@ -97,6 +97,10 @@
 			source: 'Manual' as const
 		}))
 	]);
+	// The far interfaces the port already links, which the interface picker refuses.
+	let linkedInterfaceIds = $derived(
+		new Set(items.flatMap((d) => (d.interface_id ? [d.interface_id] : [])))
+	);
 
 	const queryClient = useQueryClient();
 
@@ -179,7 +183,8 @@
 		hosts: knownHosts,
 		interfaces: farInterfacesQuery.data ?? [],
 		ipAddresses: queryClient.getQueryData<IPAddress[]>(queryKeys.ipAddresses.all) ?? [],
-		warnings
+		warnings,
+		linkedInterfaceIds
 	})}
 	showSearch={true}
 	onSearchChange={hostPicker.onSearchChange}

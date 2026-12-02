@@ -626,12 +626,13 @@ impl InterfaceNeighbours {
         far_end_macs: impl Fn(&InterfaceNeighborRow) -> Vec<String>,
         far_host: impl Fn(&InterfaceNeighborRow) -> Option<Uuid>,
     ) {
-        // The devices discovery itself found on this port.
-        let discovered: Vec<Uuid> = self
+        // The devices discovery itself found on this port, with the far interface when it named
+        // one.
+        let discovered: Vec<(Uuid, Option<Uuid>)> = self
             .neighbours
             .iter()
             .filter(|row| row.source != AttributeSource::Manual)
-            .filter_map(&far_host)
+            .filter_map(|row| far_host(row).map(|host| (host, row.neighbor.interface_id())))
             .collect();
         let learned: Option<Vec<String>> =
             fdb_macs.map(|macs| macs.iter().map(|m| m.to_lowercase()).collect());
@@ -655,7 +656,17 @@ impl InterfaceNeighbours {
                     warnings.push(warn(ManualNeighbourWarningType::NotInForwardingTable));
                 }
             }
-            if far_host(row).is_some_and(|host| discovered.contains(&host)) {
+            // A discovered link covers the entry when it reaches the same device, on the same far
+            // interface or with the entry naming none. An entry naming another interface is a
+            // second link, and one naming an interface discovery didn't says more than discovery.
+            let far_interface = row.neighbor.interface_id();
+            let covered = far_host(row).is_some_and(|host| {
+                discovered.iter().any(|(found, found_interface)| {
+                    *found == host
+                        && (far_interface.is_none() || *found_interface == far_interface)
+                })
+            });
+            if covered {
                 warnings.push(warn(ManualNeighbourWarningType::AlsoDiscovered));
             }
         }
@@ -670,6 +681,8 @@ mod manual_warning_tests {
     const AP: Uuid = Uuid::from_u128(1);
     const OTHER: Uuid = Uuid::from_u128(2);
     const AP_MAC: &str = "50:c7:bf:30:34:01";
+    const AP_ETH0: Uuid = Uuid::from_u128(10);
+    const AP_ETH1: Uuid = Uuid::from_u128(11);
 
     fn row(host: Uuid, source: AttributeSource) -> InterfaceNeighborRow {
         InterfaceNeighborRow {
@@ -678,6 +691,14 @@ mod manual_warning_tests {
             neighbor: Neighbor::Host(host),
             neighbor_seen_at: None,
             source,
+        }
+    }
+
+    /// A row ending on one of the AP's interfaces.
+    fn on(interface: Uuid, source: AttributeSource) -> InterfaceNeighborRow {
+        InterfaceNeighborRow {
+            neighbor: Neighbor::Interface(interface),
+            ..row(AP, source)
         }
     }
 
@@ -699,6 +720,7 @@ mod manual_warning_tests {
             },
             |r| match r.neighbor {
                 Neighbor::Host(h) => Some(h),
+                Neighbor::Interface(i) if i == AP_ETH0 || i == AP_ETH1 => Some(AP),
                 Neighbor::Interface(_) => None,
             },
         );
@@ -750,6 +772,27 @@ mod manual_warning_tests {
             None,
         );
         assert_eq!(warnings, vec![ManualNeighbourWarningType::AlsoDiscovered]);
+    }
+
+    /// Which entries a discovered link covers: the same device on the same far interface, or an
+    /// entry naming none. Another interface is a second link, and an interface discovery didn't
+    /// name is more than it found.
+    #[test]
+    fn also_discovered_only_where_discovery_covers_the_entry() {
+        let also = vec![ManualNeighbourWarningType::AlsoDiscovered];
+        let fdb = AttributeSource::ForwardingTable;
+        let manual = AttributeSource::Manual;
+        let cases: [(InterfaceNeighborRow, InterfaceNeighborRow, &[ManualNeighbourWarningType]); 5] = [
+            (on(AP_ETH0, fdb), row(AP, manual), &also),
+            (on(AP_ETH0, fdb), on(AP_ETH0, manual), &also),
+            (on(AP_ETH0, fdb), on(AP_ETH1, manual), &[]),
+            (row(AP, fdb), row(AP, manual), &also),
+            (row(AP, fdb), on(AP_ETH0, manual), &[]),
+        ];
+        for (found, set, expected) in cases {
+            let label = format!("{:?} against {:?}", found.neighbor, set.neighbor);
+            assert_eq!(warnings_for(vec![found, set], false, None), expected, "{label}");
+        }
     }
 
     /// A forwarding table the scan never read says nothing about the device.

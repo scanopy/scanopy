@@ -549,6 +549,73 @@ mod connected_devices {
         assert!(rows(&site, site.port.id).await.is_empty());
     }
 
+    /// A far interface the port already links, by discovery or by another entry in the same
+    /// save, is refused, and the port keeps what it had.
+    #[tokio::test]
+    async fn an_interface_the_port_already_links_is_refused() {
+        let site = site().await;
+        let uplink = site
+            .services
+            .interface_service
+            .create(
+                Interface::new(InterfaceBase {
+                    host_id: site.access_point.id,
+                    site_id: site.site_id,
+                    if_descr: Some("eth0".to_string()),
+                    interface_source: SNMP,
+                    ..Default::default()
+                }),
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+        let save = |neighbours| {
+            site.services.host_service.update_from_request(
+                with_neighbours(
+                    site.switch.id,
+                    None,
+                    vec![InterfaceNeighboursInput {
+                        interface_id: site.port.id,
+                        neighbours,
+                    }],
+                ),
+                AuthenticatedEntity::System,
+            )
+        };
+
+        let twice = vec![
+            device(site.access_point.id, Some(uplink.id)),
+            device(site.access_point.id, Some(uplink.id)),
+        ];
+        assert!(save(twice).await.is_err());
+        assert!(rows(&site, site.port.id).await.is_empty());
+
+        site.services
+            .interface_neighbor_service
+            .reconcile_interface_neighbors(
+                site.site_id,
+                site.port.id,
+                &[DesiredNeighbor {
+                    neighbor: Neighbor::Interface(uplink.id),
+                    seen_at: None,
+                    source: SNMP,
+                }],
+                crate::server::shared::clock::now(),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(
+            save(vec![device(site.access_point.id, Some(uplink.id))])
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            rows(&site, site.port.id).await,
+            vec![(Neighbor::Interface(uplink.id), SNMP)]
+        );
+    }
+
     /// A run that read a port warns about the device a person set on it when the port is down, or
     /// when its forwarding table was read and holds none of the device's MACs. A port the run
     /// didn't read, and a device the table did learn, raise nothing.

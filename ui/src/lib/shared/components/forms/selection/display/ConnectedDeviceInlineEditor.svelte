@@ -7,35 +7,54 @@
 	import type { EntityDisplayComponent } from '../types';
 	import { InterfaceDisplay } from './InterfaceDisplay.svelte';
 	import { entities } from '#lib/shared/stores/metadata.ts';
-	import { hosts_interfaces_anyInterface } from '#lib/paraglide/messages.js';
+	import {
+		hosts_interfaces_anyInterface,
+		hosts_interfaces_interfaceAlreadyConnected
+	} from '#lib/paraglide/messages.js';
 
 	/** One of the device's interfaces, or `null` for the device as a whole. */
 	type FarEnd = { id: string; iface: Interface | null };
 
-	const FarEndDisplay: EntityDisplayComponent<FarEnd, undefined> = {
+	/** The far interfaces another row on the port already links. */
+	type FarEndContext = { taken: Set<string> };
+
+	const FarEndDisplay: EntityDisplayComponent<FarEnd, FarEndContext> = {
 		getId: (end) => end.id,
 		getLabel: (end) =>
 			end.iface ? InterfaceDisplay.getLabel(end.iface) : hosts_interfaces_anyInterface(),
 		getDescription: (end) =>
 			end.iface ? InterfaceDisplay.getDescription!(end.iface, undefined) : '',
 		getIcon: () => entities.getIconComponent('Interface'),
-		getIconColor: () => entities.getColorHelper('Interface').icon
+		getIconColor: () => entities.getColorHelper('Interface').icon,
+		getDisabled: (end, context) => !!end.iface && context.taken.has(end.id),
+		getDisabledReason: (end, context) =>
+			end.iface && context.taken.has(end.id) ? hosts_interfaces_interfaceAlreadyConnected() : null,
+		getDisabledClickable: () => false
 	};
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import type { ConnectedDevice } from '#lib/features/hosts/types/base.ts';
 	import { useHostInterfacesQuery } from '#lib/features/interfaces/queries.ts';
 	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
 	import { hosts_interfaces_connectedDeviceInterface } from '#lib/paraglide/messages.js';
+	import type { ConnectedDeviceDisplayContext } from './ConnectedDeviceDisplay.svelte';
 
 	interface Props {
 		binding: ConnectedDevice;
 		onUpdate?: (updates: Partial<ConnectedDevice>) => void;
+		/** The row's list context, which names the far interfaces the port already links. */
+		context?: ConnectedDeviceDisplayContext;
 	}
 
-	let { binding, onUpdate = () => {} }: Props = $props();
+	let { binding, onUpdate = () => {}, context }: Props = $props();
+
+	// Another row's link, never this row's own choice.
+	let farEndContext: FarEndContext = $derived({
+		taken: new Set(
+			[...(context?.linkedInterfaceIds ?? [])].filter((id) => id !== binding.interface_id)
+		)
+	});
 
 	const interfacesQuery = useHostInterfacesQuery(() => binding.host_id);
 	let options: FarEnd[] = $derived([
@@ -44,10 +63,7 @@
 	]);
 
 	// Shown at once, before the parent hands back the updated row.
-	let selected = $state(untrack(() => binding.interface_id ?? ''));
-	$effect(() => {
-		selected = binding.interface_id ?? '';
-	});
+	let selected = $derived(binding.interface_id ?? '');
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -59,6 +75,7 @@
 		selectedValue={selected}
 		{options}
 		displayComponent={FarEndDisplay}
+		getOptionContext={() => farEndContext}
 		onSelect={(value) => {
 			selected = value;
 			onUpdate({ interface_id: value || null });
