@@ -16,7 +16,6 @@ use super::types::{IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedI
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingPlan, PlanStatus},
-    config::DeploymentType,
     organizations::r#impl::base::{OrgNotifications, Organization},
     shared::{
         events::{
@@ -51,10 +50,10 @@ impl IssueService {
         Ok(published)
     }
 
+    /// Every org is swept, on every plan. A license-plan org on Scanopy Cloud lists its billing
+    /// Issues only ([`IssueService::gather`]), so its Cloud sweep records those, and its digest
+    /// lists them; its own server sweeps the rest.
     async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
-        if !swept_here(self.deployment_type, &org.base.plan) {
-            return Ok(0);
-        }
         let ctx = self.gather(&org, None, None).await?;
         let entries = Self::list(&ctx);
         let listed: BTreeMap<IssueKey, IssuePriority> = entries
@@ -160,13 +159,6 @@ impl IssueService {
     }
 }
 
-/// Whether this server sweeps an org on `plan`. Scanopy Cloud skips a license plan: its app runs
-/// on the org's own server, and Cloud serves it only Settings, so none of its Cloud Issues can be
-/// worked or reported. That server holds the same plan, and sweeps it.
-pub(crate) fn swept_here(deployment_type: DeploymentType, plan: &BillingPlan) -> bool {
-    deployment_type != DeploymentType::Cloud || plan.license_plan().is_none()
-}
-
 /// The org's plan and trial, which Stuck reports carry.
 pub(crate) struct Account {
     pub plan: BillingPlan,
@@ -182,13 +174,13 @@ pub(crate) struct Account {
 ///   recorded as reported at that priority. A reported key whose priority is now more urgent than
 ///   the one it was reported at is reported again once its new priority's `stuck_after` has
 ///   passed since it opened, and its recorded priority rises; at the same or a lower priority it
-///   isn't reported again. A type that doesn't email ([`IssueDiscriminants::emails`]) is never
+///   isn't reported again. A type that doesn't alert ([`IssueDiscriminants::alerts`]) is never
 ///   reported stuck.
 ///
 /// A reported key is dropped once it has been resolved for its reported priority's
 /// `reemail_after`, so its next stay is reported again.
 ///
-/// [`IssueDiscriminants::emails`]: super::types::IssueDiscriminants::emails
+/// [`IssueDiscriminants::alerts`]: super::types::IssueDiscriminants::alerts
 pub(crate) fn sweep(
     notifications: &mut OrgNotifications,
     listed: &BTreeMap<IssueKey, IssuePriority>,
@@ -248,7 +240,7 @@ pub(crate) fn sweep(
         let Some(&priority) = listed.get(&open.key) else {
             continue;
         };
-        if !open.key.issue_type().emails() {
+        if !open.key.issue_type().alerts() {
             continue;
         }
         let Some(stuck_after) = priority.stuck_after() else {
@@ -572,14 +564,28 @@ mod tests {
         assert_eq!(org.at(48, &[run_warning(), other]), [Stuck]);
     }
 
-    /// Scanopy Cloud skips an org on a license plan, whose Issues live on its own server, and that
-    /// server, holding the same plan, sweeps it.
+    /// A billing Issue is recorded open and resolved like any other, and never reported stuck:
+    /// the live warning is the Stripe and trial emails'.
     #[test]
-    fn a_license_plan_is_swept_on_its_own_server_only() {
-        let licensed = crate::server::billing::plans::get_self_hosted_standard_plan();
-        assert!(!swept_here(DeploymentType::Cloud, &licensed));
-        assert!(swept_here(DeploymentType::Commercial, &licensed));
-        assert!(swept_here(DeploymentType::Cloud, &get_enterprise_plan()));
+    fn a_billing_issue_opens_and_resolves_and_is_never_stuck() {
+        let mut org = Org::new();
+        let trial = IssueKey::Org {
+            issue_type: IssueDiscriminants::TrialEndingWithoutPayment,
+        };
+        assert_eq!(org.at(0, std::slice::from_ref(&trial)), [Opened]);
+        assert!(org.at(72, std::slice::from_ref(&trial)).is_empty());
+        assert_eq!(org.at(73, &[]), [Resolved]);
+    }
+
+    /// The server limit, the one Account Issue that alerts, is reported stuck on the sweep that
+    /// first sees it, being Broken.
+    #[test]
+    fn the_server_limit_is_reported_stuck_at_once() {
+        let mut org = Org::new();
+        let limit = IssueKey::Org {
+            issue_type: IssueDiscriminants::LicenseInstanceLimit,
+        };
+        assert_eq!(org.at(0, std::slice::from_ref(&limit)), [Opened, Stuck]);
     }
 
     /// A sweep's key lands as single-level metadata fields, so PostHog breaks down on them.

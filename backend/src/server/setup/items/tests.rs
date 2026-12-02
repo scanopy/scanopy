@@ -23,6 +23,7 @@ fn ctx() -> SetupContext {
         cloud: true,
         intents: Vec::new(),
         can_write: Some(Resource::iter().collect()),
+        license_server: None,
     }
 }
 
@@ -132,14 +133,17 @@ fn setup_cases() -> Vec<(T, Option<T>, Option<SetupContext>)> {
 
 /// Every type is Locked until its prerequisite is recorded, then Open, then Done once recorded or
 /// once the rows show it done, whatever its prerequisite. The dependency pair, one row between
-/// them, has its own test.
+/// them, and a license-plan org's server, its only step, have their own tests.
 #[test]
 fn a_setup_item_is_locked_then_open_then_done() {
     let cases = setup_cases();
     assert_eq!(
         cases.iter().map(|(t, ..)| *t).collect::<Vec<_>>(),
         T::iter()
-            .filter(|t| !matches!(t, T::DependencyTutorial | T::Dependencies))
+            .filter(|t| !matches!(
+                t,
+                T::DependencyTutorial | T::Dependencies | T::InstallServer
+            ))
             .collect::<Vec<_>>(),
         "every type has a case"
     );
@@ -328,4 +332,36 @@ fn intents_move_their_steps_up_without_unlocking_them() {
         .find(|e| T::from(&e.item) == T::DependencyTutorial)
         .expect("listed");
     assert_eq!(tutorial.state, SetupItemState::Locked);
+}
+
+/// A license-plan org on Scanopy Cloud lists its server and nothing else: Open until a server
+/// checks in with its key, then Done. An air-gapped key, which never checks in, lists nothing,
+/// and no other org lists the step.
+#[test]
+fn a_license_plan_org_on_cloud_lists_only_its_server() {
+    let license = |expects_check_ins, checked_in| SetupContext {
+        license_server: Some(LicenseServerFacts {
+            expects_check_ins,
+            checked_in,
+        }),
+        ..ctx()
+    };
+    let listed = |ctx: &SetupContext| -> Vec<(T, SetupItemState)> {
+        T::iter()
+            .flat_map(|t| t.items(ctx))
+            .map(|e| (T::from(&e.item), e.state))
+            .collect()
+    };
+
+    assert_eq!(
+        listed(&license(true, false)),
+        [(T::InstallServer, SetupItemState::Open)]
+    );
+    assert_eq!(
+        listed(&license(true, true)),
+        [(T::InstallServer, SetupItemState::Done)]
+    );
+    assert!(T::InstallServer.live_done(&license(true, true)));
+    assert!(listed(&license(false, false)).is_empty());
+    assert_eq!(state(T::InstallServer, &ctx()), None);
 }

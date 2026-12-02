@@ -33,7 +33,8 @@ const ctx: IssueRowContext = {
 	},
 	onTroubleshoot: vi.fn(),
 	onRetryScans: vi.fn(),
-	onAddPaymentMethod: vi.fn()
+	onAddPaymentMethod: vi.fn(),
+	cloud: false
 };
 
 const failed = (
@@ -170,6 +171,18 @@ describe('Account and Server rows', () => {
 		expect(
 			issueRowView({ type: 'MissingPaymentMethod' }, { ...ctx, onExtendTrial }).alternative
 		).toBeUndefined();
+	});
+
+	it('opens Settings > License for the server limit on Scanopy Cloud, and the portal elsewhere', () => {
+		const limit: Issue = { type: 'LicenseInstanceLimit', active: 2, limit: 1 };
+		issueRowView(limit, { ...ctx, cloud: true }).fix.run();
+		expect(openModal).toHaveBeenCalledWith('settings', { tab: 'license' });
+		expect(open).not.toHaveBeenCalled();
+
+		vi.mocked(openModal).mockClear();
+		issueRowView(limit, ctx).fix.run();
+		expect(open).toHaveBeenCalled();
+		expect(openModal).not.toHaveBeenCalled();
 	});
 
 	it('opens the docs for a server setting from its button, with no settings listed in the row', () => {

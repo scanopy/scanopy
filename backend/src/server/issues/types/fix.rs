@@ -67,6 +67,12 @@ pub enum IssueAction {
     /// Delete retired servers under License in Scanopy Cloud, or mark test servers non-production.
     #[schema(title = "ManageLicenseServers")]
     ManageLicenseServers,
+    /// Find why the server stopped checking in, with the troubleshooting guide.
+    #[schema(title = "TroubleshootLicenseCheckIn")]
+    TroubleshootLicenseCheckIn,
+    /// Download the renewed air-gapped key under License in Scanopy Cloud, to set on the server.
+    #[schema(title = "DownloadLicenseKey")]
+    DownloadLicenseKey,
     /// Upgrade this server to the latest release.
     #[schema(title = "UpgradeServer")]
     UpgradeServer,
@@ -123,6 +129,7 @@ pub mod docs {
     pub const RENEW_LICENSE: &str =
         "https://scanopy.net/docs/self-hosted-server/maintenance/#renew-the-license-key";
     pub const UPGRADE_SERVER: &str = "https://scanopy.net/docs/self-hosted-server/upgrading/";
+    pub const LICENSE_CHECK_IN: &str = "https://scanopy.net/docs/troubleshooting/self-hosted-server/#license-key-set-server-stays-read-only-or-community";
     pub const SMTP: &str =
         "https://scanopy.net/docs/reference/server-configuration/#smtp-configuration";
     pub const RECOMMENDED_SETTINGS: &str =
@@ -162,7 +169,10 @@ impl EntityMetadataProvider for IssueActionDiscriminants {
             Self::ReviewUnconfirmedHosts => EntityDiscriminants::Host.icon(),
             Self::ReviewUnconfirmedSubnets => EntityDiscriminants::Subnet.icon(),
             Self::AddPaymentMethod | Self::OpenBilling => Icon::CreditCard,
-            Self::RenewLicense | Self::ManageLicenseServers => Icon::KeyRound,
+            Self::RenewLicense | Self::ManageLicenseServers | Self::DownloadLicenseKey => {
+                Icon::KeyRound
+            }
+            Self::TroubleshootLicenseCheckIn => Icon::Unplug,
             Self::SetServerEnv => Icon::Server,
         }
     }
@@ -191,6 +201,8 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::OpenBilling => "Update payment method",
             Self::RenewLicense => "Renew license",
             Self::ManageLicenseServers => "Manage servers",
+            Self::TroubleshootLicenseCheckIn => "Troubleshoot check-ins",
+            Self::DownloadLicenseKey => "Download renewed key",
             Self::UpgradeServer => "How to upgrade",
             Self::SetServerEnv => "How to fix",
         }
@@ -221,6 +233,13 @@ impl IssueDiscriminants {
                 IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE)
             }
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
+            Self::LicenseServerSilent => {
+                IssueFix::with_docs(A::TroubleshootLicenseCheckIn, docs::LICENSE_CHECK_IN)
+            }
+            Self::AirGappedKeyExpiring => IssueFix::new(A::DownloadLicenseKey),
+            Self::LicensedServerOutdated => {
+                IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER)
+            }
             Self::UpgradeAvailable => IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER),
             Self::EmailDeliveryFailing => IssueFix::server_env(
                 &[

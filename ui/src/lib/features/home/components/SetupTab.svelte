@@ -38,7 +38,7 @@
 	import { daemonSetupState } from '#lib/features/daemons/stores/daemon-setup.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { isPlanLapsed } from '#lib/features/organizations/types.ts';
+	import { isPlanLapsed, isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import {
 		common_dismiss,
@@ -68,9 +68,13 @@
 	const setupQuery = useSetupQuery();
 	const organizationQuery = useOrganizationQuery();
 	const configQuery = useConfigQuery();
-	const sessionsQuery = useActiveSessionsQuery();
-
 	let organization = $derived(organizationQuery.data);
+	// A license-plan org on Scanopy Cloud lists its server only, and reads no scans here.
+	let networkReadable = $derived(
+		!isSelfHostedPlanLocked(organization, configQuery.data ? isCloud(configQuery.data) : false)
+	);
+	const sessionsQuery = useActiveSessionsQuery(() => networkReadable);
+
 	let pageLoad = $derived(loadFailure(setupQuery, organizationQuery));
 	let setup = $derived(organization?.setup ?? []);
 	// A lapsed org keeps its plan's feature flags but can act on none of them, so it gets no steps.
@@ -204,8 +208,8 @@
 			{/if}
 		</section>
 
-		<!-- Demo topology, shown until the first scan finishes. -->
-		{#if configQuery.data && isCloud(configQuery.data) && !setup.includes('RunFirstScan') && !demoTopologyDismissed}
+		<!-- Demo topology, shown until the first scan finishes, to an org that maps its network here. -->
+		{#if configQuery.data && isCloud(configQuery.data) && networkReadable && !setup.includes('RunFirstScan') && !demoTopologyDismissed}
 			<section>
 				<div class="card-static card overflow-hidden p-0!">
 					<div class="flex items-center justify-between px-4 pt-3">

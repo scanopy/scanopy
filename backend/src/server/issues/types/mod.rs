@@ -219,6 +219,35 @@ pub enum Issue {
         /// The servers of that kind the key covers.
         limit: u32,
     },
+    /// No server has checked in with the org's online key for 7 days. Scanopy Cloud only, for a
+    /// license-plan org.
+    #[schema(title = "LicenseServerSilent")]
+    LicenseServerSilent {
+        /// The key's last check-in.
+        last_check_in_at: DateTime<Utc>,
+        /// The release the server reported running, if it said.
+        server_version: Option<String>,
+    },
+    /// The org's air-gapped key reaches the end of its paid period within 14 days. Scanopy Cloud
+    /// only, for a license-plan org.
+    #[schema(title = "AirGappedKeyExpiring")]
+    AirGappedKeyExpiring {
+        /// The end of the paid period.
+        valid_through: DateTime<Utc>,
+    },
+    /// The org's server runs an older release than Scanopy Cloud. Scanopy Cloud only, for a
+    /// license-plan org.
+    #[schema(title = "LicensedServerOutdated")]
+    LicensedServerOutdated {
+        /// The release the server reported at its last check-in.
+        #[schema(value_type = String, example = "0.18.0")]
+        server_version: semver::Version,
+        /// The newest release.
+        #[schema(value_type = String, example = "0.19.0")]
+        version: semver::Version,
+        /// That release's page on the public changelog.
+        release_notes_url: String,
+    },
     /// A newer Scanopy release than the one this server runs.
     #[schema(title = "UpgradeAvailable")]
     UpgradeAvailable {
@@ -317,6 +346,9 @@ impl Issue {
             | Self::LicenseExpiring { .. }
             | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
+            | Self::LicenseServerSilent { .. }
+            | Self::AirGappedKeyExpiring { .. }
+            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -377,6 +409,9 @@ impl Issue {
             | Self::LicenseExpiring { .. }
             | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
+            | Self::LicenseServerSilent { .. }
+            | Self::AirGappedKeyExpiring { .. }
+            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -427,6 +462,9 @@ impl Issue {
             | Self::LicenseExpiring { .. }
             | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
+            | Self::LicenseServerSilent { .. }
+            | Self::AirGappedKeyExpiring { .. }
+            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -456,6 +494,9 @@ impl Issue {
             | Self::LicenseExpiring { .. }
             | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
+            | Self::LicenseServerSilent { .. }
+            | Self::AirGappedKeyExpiring { .. }
+            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -498,6 +539,9 @@ impl Issue {
             Self::LicenseExpiring { .. }
             | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
+            | Self::LicenseServerSilent { .. }
+            | Self::AirGappedKeyExpiring { .. }
+            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. } => entity.can(Resource::License, Action::Read),
             // No role runs the server, and on a self-hosted server the org's owner does.
             Self::EmailDeliveryFailing { .. }
@@ -528,6 +572,9 @@ impl IssueDiscriminants {
             | Self::LicenseExpiring
             | Self::LicenseGrace
             | Self::LicenseInstanceLimit
+            | Self::LicenseServerSilent
+            | Self::AirGappedKeyExpiring
+            | Self::LicensedServerOutdated
             | Self::UpgradeAvailable => IssueCategory::Account,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -537,18 +584,75 @@ impl IssueDiscriminants {
         }
     }
 
-    /// Whether an Issue of this type is emailed when it crosses its priority's threshold. Account
-    /// Issues aren't: Stripe, license and release emails already cover them. Server Issues
-    /// aren't either: with email failing the email can't arrive, and the rest are settings the
-    /// operator changes at the server. The sweep reports neither stuck.
-    pub fn emails(self) -> bool {
-        match self.issue_category() {
-            IssueCategory::Daemons
-            | IssueCategory::Credentials
-            | IssueCategory::Devices
-            | IssueCategory::Scans
-            | IssueCategory::Review => true,
-            IssueCategory::Account | IssueCategory::Server => false,
+    /// Whether an Issue of this type is reported stuck, and sent in the Issue email, when it
+    /// crosses its priority's threshold. The billing, license-date and release Issues aren't:
+    /// Stripe, trial, license and release emails already send the live warning. The server limit
+    /// and a silent server are: no other email covers them, and the server they name is, or
+    /// soon turns, read-only. Scanopy Cloud's sweep reads both for a license-plan org; on a
+    /// self-hosted server the limit is read on a request only, so it is never reported there.
+    /// Server Issues aren't: with email failing the email can't arrive, and the rest are settings
+    /// the operator changes at the server.
+    pub fn alerts(self) -> bool {
+        match self {
+            Self::DaemonHealth
+            | Self::SiteWithoutDaemon
+            | Self::UncoveredIntegration
+            | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost
+            | Self::RunWarnings
+            | Self::FailedScans
+            | Self::UnconfirmedHosts
+            | Self::UnconfirmedSubnets
+            | Self::LicenseInstanceLimit
+            | Self::LicenseServerSilent => true,
+            Self::MissingPaymentMethod
+            | Self::TrialEndingWithoutPayment
+            | Self::BillingPastDue
+            | Self::LicenseExpiring
+            | Self::LicenseGrace
+            | Self::AirGappedKeyExpiring
+            | Self::LicensedServerOutdated
+            | Self::UpgradeAvailable
+            | Self::EmailDeliveryFailing
+            | Self::PublicUrlNotSet
+            | Self::DefaultDatabasePassword
+            | Self::InsecureSessionCookies
+            | Self::ClientIpSourceNotSet => false,
+        }
+    }
+
+    /// Whether the weekly Issue digest lists an open Issue of this type: every Issue that alerts,
+    /// and the billing Issues, which the digest repeats once a week on every plan while the live
+    /// warning stays with the Stripe and trial emails, and the license Issues Scanopy Cloud reads for
+    /// a license-plan org, whose live warnings are the air-gapped expiry and release emails. The
+    /// license-date, upgrade and Server Issues a self-hosted server reads are read on a request
+    /// only, so the sweep that sends the digest never lists them.
+    pub fn in_digest(self) -> bool {
+        match self {
+            Self::DaemonHealth
+            | Self::SiteWithoutDaemon
+            | Self::UncoveredIntegration
+            | Self::TargetlessCredential
+            | Self::CredentialUnansweredOnDaemonHost
+            | Self::RunWarnings
+            | Self::FailedScans
+            | Self::UnconfirmedHosts
+            | Self::UnconfirmedSubnets
+            | Self::LicenseInstanceLimit
+            | Self::LicenseServerSilent
+            | Self::AirGappedKeyExpiring
+            | Self::LicensedServerOutdated
+            | Self::MissingPaymentMethod
+            | Self::TrialEndingWithoutPayment
+            | Self::BillingPastDue => true,
+            Self::LicenseExpiring
+            | Self::LicenseGrace
+            | Self::UpgradeAvailable
+            | Self::EmailDeliveryFailing
+            | Self::PublicUrlNotSet
+            | Self::DefaultDatabasePassword
+            | Self::InsecureSessionCookies
+            | Self::ClientIpSourceNotSet => false,
         }
     }
 
@@ -567,6 +671,7 @@ impl IssueDiscriminants {
             | Self::UnconfirmedHosts
             | Self::UnconfirmedSubnets => IssuePriority::Improvement,
             Self::LicenseInstanceLimit => IssuePriority::Broken,
+            Self::LicenseServerSilent => IssuePriority::Degraded,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
             | Self::DefaultDatabasePassword
@@ -576,8 +681,9 @@ impl IssueDiscriminants {
             | Self::TrialEndingWithoutPayment
             | Self::BillingPastDue
             | Self::LicenseExpiring
-            | Self::LicenseGrace => IssuePriority::Deadline,
-            Self::UpgradeAvailable => IssuePriority::Improvement,
+            | Self::LicenseGrace
+            | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
+            Self::UpgradeAvailable | Self::LicensedServerOutdated => IssuePriority::Improvement,
         }
     }
 
@@ -598,6 +704,9 @@ impl IssueDiscriminants {
             | Self::LicenseExpiring
             | Self::LicenseGrace
             | Self::LicenseInstanceLimit
+            | Self::LicenseServerSilent
+            | Self::AirGappedKeyExpiring
+            | Self::LicensedServerOutdated
             | Self::UpgradeAvailable
             | Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -644,6 +753,9 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::LicenseExpiring => "License expires soon",
             Self::LicenseGrace => "License expired",
             Self::LicenseInstanceLimit => "License in use on too many servers",
+            Self::LicenseServerSilent => "Server stopped checking in",
+            Self::AirGappedKeyExpiring => "Air-gapped key expires soon",
+            Self::LicensedServerOutdated => "Server runs an older release",
             Self::UpgradeAvailable => "Server upgrade available",
             Self::EmailDeliveryFailing => "Email isn't being sent",
             Self::PublicUrlNotSet => "Server address isn't set",
@@ -692,6 +804,13 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::LicenseInstanceLimit => {
                 "The license key is in use on more servers than the plan covers, so the newest server past the limit is read-only."
             }
+            Self::LicenseServerSilent => {
+                "No server has checked in with the license key for 7 days. A server that can't check in turns read-only."
+            }
+            Self::AirGappedKeyExpiring => {
+                "The air-gapped key's paid period ends within 14 days. Download the renewed key and set it on the server before then."
+            }
+            Self::LicensedServerOutdated => "The server runs an older release than the newest one.",
             Self::UpgradeAvailable => "A newer Scanopy release is out.",
             Self::EmailDeliveryFailing => {
                 "Password reset, verification and Issue emails don't arrive. The SMTP password is still the setup wizard's placeholder, or the last send failed."
@@ -717,8 +836,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
         self.issue_category().id()
     }
 
-    /// `priority`: the type's [`IssuePriority`]. `fix`: the type's [`IssueFix`]. `emails`: whether
-    /// the sweep reports it stuck and emails it ([`IssueDiscriminants::emails`]).
+    /// `priority`: the type's [`IssuePriority`]. `fix`: the type's [`IssueFix`].
     /// `daemon-healths.json` overrides `priority` and `fix` per status for DaemonHealth
     /// (`issue_priority`, `issue_fix`), and `discovery-terminal-reasons.json` overrides `fix` per
     /// reason for FailedScans (`issue_fix`).
@@ -726,7 +844,6 @@ impl TypeMetadataProvider for IssueDiscriminants {
         serde_json::json!({
             "priority": self.priority(),
             "fix": self.fix(),
-            "emails": self.emails(),
         })
     }
 }

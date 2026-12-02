@@ -172,6 +172,9 @@ impl IssueCsvRow {
             | Issue::LicenseExpiring { .. }
             | Issue::LicenseGrace { .. }
             | Issue::LicenseInstanceLimit { .. }
+            | Issue::LicenseServerSilent { .. }
+            | Issue::AirGappedKeyExpiring { .. }
+            | Issue::LicensedServerOutdated { .. }
             | Issue::UpgradeAvailable { .. }
             | Issue::EmailDeliveryFailing { .. }
             | Issue::PublicUrlNotSet { .. }

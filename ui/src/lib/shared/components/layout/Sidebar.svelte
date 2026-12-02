@@ -94,6 +94,7 @@
 		settingsDismissible = true,
 		mainAppLocked = false,
 		mainAppAvailable = false,
+		homeTabsAvailable = false,
 		licensedPlanPending = false,
 		showLockedMainNav = false
 	}: {
@@ -118,6 +119,10 @@
 		 * before the lock state is known, and the backend rejects them with 403
 		 * for a locked org. */
 		mainAppAvailable?: boolean;
+		/** The Issues and Setup entries can be read: the main app is available, or the org is on a
+		 * licensed self-hosted plan on Scanopy Cloud, which reads its account's Issues and Setup steps
+		 * here and nothing else. */
+		homeTabsAvailable?: boolean;
 		/** Passed through to the Settings modal, which shows the License tab on it
 		 * while the just-picked licensed plan is still in flight. */
 		licensedPlanPending?: boolean;
@@ -189,20 +194,20 @@
 	// open; the Setup badge counts the steps left. Each entry shows while it has any, and while it
 	// is the open tab, so clearing the last one doesn't take the page away. The Bell is the only
 	// badge for something to fix.
-	const issueSummaryQuery = useIssueSummaryQuery({ enabled: () => mainAppAvailable });
+	const issueSummaryQuery = useIssueSummaryQuery({ enabled: () => homeTabsAvailable });
 	let issueCount = $derived(issueSummaryQuery.data?.count ?? 0);
 	let topIssuePriority = $derived(issueSummaryQuery.data?.top_priority ?? null);
-	const setupQuery = useSetupQuery({ enabled: () => mainAppAvailable });
+	const setupQuery = useSetupQuery({ enabled: () => homeTabsAvailable });
 	let setupStepsRemaining = $derived(
 		setupStepsLeft(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
 	);
 
 	/**
-	 * Whether the Issues or Setup entry shows: while it has something in it, or is open. Never on
-	 * a licensed self-hosted plan, whose pages say to open them on its own server.
+	 * Whether the Issues or Setup entry shows: while it has something in it, or is open, and only
+	 * while it can be read.
 	 */
 	function isHomeTabVisible(id: string): boolean {
-		if ((id === 'issues' || id === 'setup') && showLockedMainNav) return false;
+		if ((id === 'issues' || id === 'setup') && !homeTabsAvailable) return false;
 		if (id === 'issues') return issueCount > 0 || activeTab === 'issues';
 		if (id === 'setup') return setupStepsRemaining > 0 || activeTab === 'setup';
 		return true;
@@ -817,7 +822,7 @@
 													<span class="ml-2.5 truncate">{item.label}</span>
 													{#if item.id === 'discovery' && runningScans > 0}
 														<span
-															class="ml-auto shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap border-current"
+															class="ml-auto shrink-0 rounded-full border border-current px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap"
 														>
 															{discovery_scansRunning({ count: runningScans })}
 														</span>

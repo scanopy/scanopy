@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-02T17:22:21.022135Z",
+              "created_at": "2026-12-02T19:01:54.686157Z",
               "first_discovery_id": null,
-              "id": "24496faa-de0c-454f-b494-84c3a1b78f7b",
+              "id": "5c41d401-2122-4eab-84a5-15e9c7ef00df",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-02T17:22:21.022135Z",
+              "last_seen_at": "2026-12-02T19:01:54.686157Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-02T17:22:21.022135Z",
-              "valid_from": "2026-12-02T17:22:21.022135Z",
+              "updated_at": "2026-12-02T19:01:54.686157Z",
+              "valid_from": "2026-12-02T19:01:54.686157Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-02T17:22:20.988584Z",
+                      "created_at": "2026-12-02T19:01:54.652531Z",
                       "first_discovery_id": null,
-                      "id": "bb2e0a01-c8db-44d5-b521-81d76c65a5d7",
+                      "id": "bc4d4d5f-a5e2-43d9-b6f7-608f565c288b",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-02T17:22:20.988584Z",
+                      "last_seen_at": "2026-12-02T19:01:54.652531Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-02T17:22:20.988584Z",
-                      "valid_from": "2026-12-02T17:22:20.988584Z",
+                      "updated_at": "2026-12-02T19:01:54.652531Z",
+                      "valid_from": "2026-12-02T19:01:54.652531Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Docmost",
+                  "service_definition": "CockroachDB",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-02T17:22:21.016714Z",
+                  "created_at": "2026-12-02T19:01:54.680888Z",
                   "first_discovery_id": null,
-                  "id": "127169cb-45df-4b51-ad63-48f68fdc2de8",
+                  "id": "44c47dac-58d3-4b04-8426-dcc653a12f6a",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-02T17:22:21.016714Z",
+                  "last_seen_at": "2026-12-02T19:01:54.680888Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-02T17:22:21.016714Z",
-                  "valid_from": "2026-12-02T17:22:21.016714Z",
+                  "updated_at": "2026-12-02T19:01:54.680888Z",
+                  "valid_from": "2026-12-02T19:01:54.680888Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "CockroachDB",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23224,19 +23224,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-02T17:22:20.985486Z",
+                        "created_at": "2026-12-02T19:01:54.649494Z",
                         "first_discovery_id": null,
-                        "id": "2e982d6a-220b-4f22-a5a0-bcfe9207122f",
+                        "id": "aa7b6443-2bd5-4394-97cf-5be5902e4364",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-02T17:22:20.985486Z",
+                        "last_seen_at": "2026-12-02T19:01:54.649494Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-02T17:22:20.985486Z",
-                        "valid_from": "2026-12-02T17:22:20.985486Z",
+                        "updated_at": "2026-12-02T19:01:54.649494Z",
+                        "valid_from": "2026-12-02T19:01:54.649494Z",
                         "valid_to": null
                       }
                     ],
@@ -23249,7 +23249,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Docmost",
+                    "service_definition": "CockroachDB",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24577,19 +24577,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-02T17:22:20.989280Z",
+          "created_at": "2026-12-02T19:01:54.653248Z",
           "first_discovery_id": null,
-          "id": "fb2c7073-89ac-4042-83ac-ba13fce10424",
+          "id": "ae7b200a-f05f-4f9e-8316-b1f63bbbc10a",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-02T17:22:20.989280Z",
+          "last_seen_at": "2026-12-02T19:01:54.653248Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-02T17:22:20.989280Z",
-          "valid_from": "2026-12-02T17:22:20.989280Z",
+          "updated_at": "2026-12-02T19:01:54.653248Z",
+          "valid_from": "2026-12-02T19:01:54.653248Z",
           "valid_to": null
         }
       },
@@ -25715,7 +25715,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "CockroachDB",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34813,19 +34813,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-02T17:22:20.987736Z",
+                  "created_at": "2026-12-02T19:01:54.651692Z",
                   "first_discovery_id": null,
-                  "id": "b5a4abfc-f493-4356-a115-4ac30b02ffb9",
+                  "id": "58f0fa0d-8931-4b0d-b49c-fa62fdc1a05a",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-02T17:22:20.987736Z",
+                  "last_seen_at": "2026-12-02T19:01:54.651692Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-02T17:22:20.987736Z",
-                  "valid_from": "2026-12-02T17:22:20.987736Z",
+                  "updated_at": "2026-12-02T19:01:54.651692Z",
+                  "valid_from": "2026-12-02T19:01:54.651692Z",
                   "valid_to": null
                 }
               ],
@@ -34838,7 +34838,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Docmost",
+              "service_definition": "CockroachDB",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37268,6 +37268,90 @@
           },
           {
             "type": "object",
+            "title": "LicenseServerSilent",
+            "description": "No server has checked in with the org's online key for 7 days. Scanopy Cloud only, for a\nlicense-plan org.",
+            "required": [
+              "last_check_in_at",
+              "type"
+            ],
+            "properties": {
+              "last_check_in_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The key's last check-in."
+              },
+              "server_version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The release the server reported running, if it said."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicenseServerSilent"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AirGappedKeyExpiring",
+            "description": "The org's air-gapped key reaches the end of its paid period within 14 days. Scanopy Cloud\nonly, for a license-plan org.",
+            "required": [
+              "valid_through",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AirGappedKeyExpiring"
+                ]
+              },
+              "valid_through": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The end of the paid period."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LicensedServerOutdated",
+            "description": "The org's server runs an older release than Scanopy Cloud. Scanopy Cloud only, for a\nlicense-plan org.",
+            "required": [
+              "server_version",
+              "version",
+              "release_notes_url",
+              "type"
+            ],
+            "properties": {
+              "release_notes_url": {
+                "type": "string",
+                "description": "That release's page on the public changelog."
+              },
+              "server_version": {
+                "type": "string",
+                "description": "The release the server reported at its last check-in.",
+                "example": "0.18.0"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LicensedServerOutdated"
+                ]
+              },
+              "version": {
+                "type": "string",
+                "description": "The newest release.",
+                "example": "0.19.0"
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "UpgradeAvailable",
             "description": "A newer Scanopy release than the one this server runs.",
             "required": [
@@ -37711,6 +37795,38 @@
           },
           {
             "type": "object",
+            "title": "TroubleshootLicenseCheckIn",
+            "description": "Find why the server stopped checking in, with the troubleshooting guide.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TroubleshootLicenseCheckIn"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "DownloadLicenseKey",
+            "description": "Download the renewed air-gapped key under License in Scanopy Cloud, to set on the server.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "DownloadLicenseKey"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "UpgradeServer",
             "description": "Upgrade this server to the latest release.",
             "required": [
@@ -37783,6 +37899,9 @@
           "LicenseExpiring",
           "LicenseGrace",
           "LicenseInstanceLimit",
+          "LicenseServerSilent",
+          "AirGappedKeyExpiring",
+          "LicensedServerOutdated",
           "UpgradeAvailable",
           "EmailDeliveryFailing",
           "PublicUrlNotSet",
@@ -40818,19 +40937,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-02T17:22:20.965784Z",
+                        "created_at": "2026-12-02T19:01:54.630561Z",
                         "first_discovery_id": null,
-                        "id": "efff9067-d260-48fe-8fcd-efc7b37fb7c1",
+                        "id": "995fe9f5-86e0-4199-9991-529306ab2ea9",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-02T17:22:20.965784Z",
+                        "last_seen_at": "2026-12-02T19:01:54.630561Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-02T17:22:20.965784Z",
-                        "valid_from": "2026-12-02T17:22:20.965784Z",
+                        "updated_at": "2026-12-02T19:01:54.630561Z",
+                        "valid_from": "2026-12-02T19:01:54.630561Z",
                         "valid_to": null
                       }
                     ],
@@ -40843,7 +40962,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Docmost",
+                    "service_definition": "CockroachDB",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41146,19 +41265,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-02T17:22:21.015786Z",
+                    "created_at": "2026-12-02T19:01:54.679962Z",
                     "first_discovery_id": null,
-                    "id": "6758fcc8-f270-4a74-a2b5-3ef31fabab41",
+                    "id": "556f6937-58f7-4436-9ead-58708f1ac84b",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-02T17:22:21.015786Z",
+                    "last_seen_at": "2026-12-02T19:01:54.679962Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-02T17:22:21.015786Z",
-                    "valid_from": "2026-12-02T17:22:21.015786Z",
+                    "updated_at": "2026-12-02T19:01:54.679962Z",
+                    "valid_from": "2026-12-02T19:01:54.679962Z",
                     "valid_to": null
                   }
                 ],
@@ -41171,7 +41290,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Docmost",
+                "service_definition": "CockroachDB",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44148,19 +44267,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-02T17:22:20.989011Z",
+              "created_at": "2026-12-02T19:01:54.652964Z",
               "first_discovery_id": null,
-              "id": "711b5ac0-5fd6-4de6-837a-2d47941edd9e",
+              "id": "a3bcb7a9-7303-41b5-9f4a-38f3bcc7724a",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-02T17:22:20.989011Z",
+              "last_seen_at": "2026-12-02T19:01:54.652964Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-02T17:22:20.989011Z",
-              "valid_from": "2026-12-02T17:22:20.989011Z",
+              "updated_at": "2026-12-02T19:01:54.652964Z",
+              "valid_from": "2026-12-02T19:01:54.652964Z",
               "valid_to": null
             }
           ],
@@ -44173,7 +44292,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Docmost",
+          "service_definition": "CockroachDB",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -44480,6 +44599,22 @@
         "oneOf": [
           {
             "type": "object",
+            "title": "InstallServer",
+            "description": "Installing the org's own server, for a license-plan org on Scanopy Cloud: its only step\nthere, since the rest are worked on that server.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallServer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "InstallDaemon",
             "description": "Installing a daemon.",
             "required": [
@@ -44716,6 +44851,7 @@
       "SetupItemDiscriminants": {
         "type": "string",
         "enum": [
+          "InstallServer",
           "InstallDaemon",
           "RunFirstScan",
           "OpenTopology",
@@ -47035,7 +47171,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "41257efe-818d-4ffe-b4bd-bb40d76f36bf",
+                  "id": "291e01aa-2e91-47f6-9d60-b6989eb70ac9",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47045,23 +47181,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "c81871df-635e-4ae4-8e38-09702c6234c4",
+                  "id": "82d87d90-55f4-4e3d-a419-a361523b820a",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "b267aab1-41ea-4f59-a7f2-8d2c8e87ab68",
+                  "id": "8f17dbe9-a997-41a1-b8f6-905090b0e75e",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "09ac4621-ef44-4dfc-892f-3f5104501377",
+                  "id": "222ed91c-63b4-4c75-8faf-8e543a571bf5",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "c81871df-635e-4ae4-8e38-09702c6234c4",
+                  "id": "82d87d90-55f4-4e3d-a419-a361523b820a",
                   "rule": "ByHost"
                 }
               ]
@@ -47091,19 +47227,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "ca1e21fe-5b2d-46cb-b735-ef2cc9639719",
+                "id": "5b2854e7-36f1-4011-a1da-f98a013929c9",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "4760691e-e914-4bcc-b01c-68882a688d14",
+                "id": "9b20126d-26ee-4e08-ae9d-92eaa5a1745f",
                 "rule": "ByVLAN"
               },
               {
-                "id": "f72c0f01-b6eb-490d-8e98-2c38b57a28a9",
+                "id": "01045f1b-7fcf-4116-b438-51de2d082f7b",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "091e386c-b696-4769-93c8-e694e6ae65f9",
+                "id": "c18669e2-9a5c-4ca0-ade0-459f91d94312",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47124,7 +47260,7 @@
                 }
               },
               {
-                "id": "e08f2d0d-5b35-440c-a654-2badf5ddcf9d",
+                "id": "41cd3a14-f275-41fa-9f2f-72e18e29b591",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47133,19 +47269,19 @@
                 }
               },
               {
-                "id": "5df05a39-a9f0-496f-9b69-d5866114e5c6",
+                "id": "5a23baa2-01a8-4eb8-b0d1-86d0337a87a6",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "c824ea78-ad50-4862-ab9e-116bc82314b5",
+                "id": "aaf52a4c-f128-449a-8ba7-c7f12872ce91",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "672150d3-99de-4c8d-bfec-5abfe7812272",
+                "id": "b1e4fdd2-0834-495f-afe3-b491ee14e21e",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "558b90d3-91ce-4896-bb40-0c6725d3216d",
+                "id": "42dc621b-a5f2-41dc-814f-5b14be1c7903",
                 "rule": "ByStack"
               }
             ]

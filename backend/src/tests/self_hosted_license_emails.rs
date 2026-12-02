@@ -314,8 +314,11 @@ fn unreachable_issue(daemon_id: Uuid, site_id: Uuid) -> IssueEntry {
     })
 }
 
+/// A license-plan org gets the Issue email on Scanopy Cloud, where its server limit alerts, and on
+/// its own server. What Cloud lists for it is its account's Issues only
+/// ([`IssueContext::account_only`](crate::server::issues::items::IssueContext::account_only)).
 #[tokio::test]
-async fn issue_emails_skip_the_cloud_license_org_and_reach_the_customers_own_server() {
+async fn issue_emails_reach_the_cloud_license_org_and_its_own_server() {
     let cloud_dir = tempfile::tempdir().unwrap();
     let own_server_dir = tempfile::tempdir().unwrap();
     let (state, _container) = test_state_with_email_dir(None).await;
@@ -330,16 +333,24 @@ async fn issue_emails_skip_the_cloud_license_org_and_reach_the_customers_own_ser
     let entry = unreachable_issue(Uuid::new_v4(), site.id);
     let issues = &state.services.issue_service;
 
+    let limit = IssueEntry::new(Issue::LicenseInstanceLimit {
+        active: 2,
+        limit: 1,
+    });
     issues
         .send_issue_alert(
             &org,
-            &[&entry],
+            &[&limit],
             &[],
             &email_service_for(&state, cloud_dir.path(), DeploymentType::Cloud),
         )
         .await
         .unwrap();
-    assert_eq!(sent(cloud_dir.path()), "");
+    assert!(
+        sent(cloud_dir.path()).contains("tab=license"),
+        "{}",
+        sent(cloud_dir.path())
+    );
 
     issues
         .send_issue_alert(

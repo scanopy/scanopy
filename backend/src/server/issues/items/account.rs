@@ -1,5 +1,6 @@
-//! The Account Issues' conditions: the org's billing on Scanopy Cloud, and the server's license
-//! and release on a self-hosted server. They replace the banners that didn't block the app, and
+//! The Account Issues' conditions: the org's billing on Scanopy Cloud, a license-plan org's own
+//! server as Cloud sees it from its check-ins, and the server's license and release on a
+//! self-hosted server. They replace the banners that didn't block the app, and
 //! each condition is the one its banner showed on.
 
 use chrono::{DateTime, Duration, Utc};
@@ -7,10 +8,11 @@ use chrono::{DateTime, Duration, Utc};
 use super::IssueContext;
 use crate::server::{
     billing::types::base::PlanStatus,
-    github::latest_release::AvailableUpgrade,
+    github::latest_release::{AvailableUpgrade, upgrade_available},
     issues::types::Issue,
     license::{online::InstanceUsage, types::LicenseStatus},
     organizations::r#impl::base::Organization,
+    release_notes::catalog::CHANGELOG_URL,
 };
 
 /// How many days before its user-visible expiry a license key is reported expiring.
@@ -39,10 +41,28 @@ pub struct BillingFacts {
     pub can_pay: bool,
     /// When the trial ends, if one is running.
     pub trial_end: Option<DateTime<Utc>>,
-    /// A quote is out that the org hasn't accepted, so it is arranging payment by invoice. Read
-    /// only for an org on a license plan, the only one that can have one, and never in the sweep,
-    /// which skips those orgs.
+    /// A quote is out that the org hasn't accepted, so it is arranging payment by invoice. Only
+    /// an org on a license plan can have one.
     pub pending_quote: bool,
+}
+
+/// What Scanopy Cloud knows of a license-plan org's own server, from its key's check-ins.
+#[derive(Debug, Clone, Default)]
+pub struct CloudLicenseFacts {
+    /// The servers the key runs on against how many it covers: the count Settings > License
+    /// shows.
+    pub instances: InstanceUsage,
+    /// The key's last check-in, once it is 7 days old and a check-in is still expected
+    /// ([`Organization::license_silent_since`]).
+    pub silent_since: Option<DateTime<Utc>>,
+    /// The highest release a server reported at a check-in.
+    pub server_version: Option<semver::Version>,
+    /// The end of an air-gapped key's paid period, inside the 14 days its expiry email warns
+    /// in ([`Organization::airgap_key_expiring`]).
+    pub airgap_valid_through: Option<DateTime<Utc>>,
+    /// The release Scanopy Cloud runs, the newest one out: the release email goes to license
+    /// holders when Cloud starts running it.
+    pub latest_release: Option<semver::Version>,
 }
 
 impl BillingFacts {
@@ -71,8 +91,8 @@ impl BillingFacts {
             && !self.can_pay
     }
 
-    /// A license-plan org on Scanopy Cloud, which reads its billing Issues and nothing else.
-    pub fn billing_only(&self) -> bool {
+    /// A license-plan org on Scanopy Cloud, which reads its account's Issues and nothing else.
+    pub fn account_only(&self) -> bool {
         self.cloud && self.license_plan
     }
 
@@ -199,15 +219,16 @@ pub(super) fn license_grace_items(ctx: &IssueContext) -> Vec<Issue> {
 }
 
 /// A key active on more production servers than it covers, or else more non-production ones.
-/// Not for an invalid key, whose server is locked and says so.
+/// On a self-hosted server, from its last check-in, and not for an invalid key, whose server is
+/// locked and says so. On Scanopy Cloud, from the check-ins Cloud recorded for a license-plan
+/// org, where its servers are deleted to free a slot.
 pub(super) fn instance_limit_items(ctx: &IssueContext) -> Vec<Issue> {
-    let Some(license) = &ctx.license else {
-        return Vec::new();
+    let usage = match &ctx.license {
+        Some(license) if matches!(license.status, LicenseStatus::Invalid(_)) => None,
+        Some(license) => license.instances,
+        None => ctx.cloud_license.as_ref().map(|facts| facts.instances),
     };
-    if matches!(license.status, LicenseStatus::Invalid(_)) {
-        return Vec::new();
-    }
-    let Some(usage) = license.instances else {
+    let Some(usage) = usage else {
         return Vec::new();
     };
     let over = |active: u32, limit: Option<u32>| {
@@ -219,6 +240,52 @@ pub(super) fn instance_limit_items(ctx: &IssueContext) -> Vec<Issue> {
         .or_else(|| over(usage.non_production_active, usage.non_production_limit))
         .into_iter()
         .collect()
+}
+
+/// A license-plan org's online key no server has checked in with for 7 days, read on Scanopy
+/// Cloud. The next check-in clears it.
+pub(super) fn server_silent_items(ctx: &IssueContext) -> Vec<Issue> {
+    let Some(facts) = &ctx.cloud_license else {
+        return Vec::new();
+    };
+    facts
+        .silent_since
+        .map(|last_check_in_at| Issue::LicenseServerSilent {
+            last_check_in_at,
+            server_version: facts.server_version.as_ref().map(ToString::to_string),
+        })
+        .into_iter()
+        .collect()
+}
+
+/// A license-plan org's air-gapped key in the 14 days before its paid period ends, read on
+/// Scanopy Cloud.
+pub(super) fn airgap_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
+    ctx.cloud_license
+        .as_ref()
+        .and_then(|facts| facts.airgap_valid_through)
+        .map(|valid_through| Issue::AirGappedKeyExpiring { valid_through })
+        .into_iter()
+        .collect()
+}
+
+/// A license-plan org's server that reported an older release than the one Scanopy Cloud runs,
+/// compared the way a self-hosted server compares its release check's answer.
+pub(super) fn server_outdated_items(ctx: &IssueContext) -> Vec<Issue> {
+    let Some(facts) = &ctx.cloud_license else {
+        return Vec::new();
+    };
+    let (Some(running), Some(latest)) = (&facts.server_version, &facts.latest_release) else {
+        return Vec::new();
+    };
+    if !upgrade_available(running, latest) {
+        return Vec::new();
+    }
+    vec![Issue::LicensedServerOutdated {
+        server_version: running.clone(),
+        version: latest.clone(),
+        release_notes_url: format!("{CHANGELOG_URL}/v{latest}"),
+    }]
 }
 
 /// A newer release than this server's, which a self-hosted server learns from its release check.

@@ -11,7 +11,7 @@ mod server;
 #[cfg(test)]
 mod tests;
 
-pub use account::{BillingFacts, LicenseFacts};
+pub use account::{BillingFacts, CloudLicenseFacts, LicenseFacts};
 pub use daemon_host::DaemonHostCredential;
 use daemon_host::{covered_by_daemon_host_item, unanswered_daemon_host_items};
 pub use scans::is_issue_warning;
@@ -130,14 +130,21 @@ pub struct IssueContext {
     pub available_upgrade: Option<AvailableUpgrade>,
     /// The self-hosted server's settings. `None` on Scanopy Cloud, and in the sweep.
     pub server: Option<ServerFacts>,
+    /// A license-plan org's own server, as Scanopy Cloud sees it. `None` everywhere else.
+    pub cloud_license: Option<CloudLicenseFacts>,
     /// When the facts were read.
     pub now: DateTime<Utc>,
 }
 
 impl IssueContext {
-    /// The facts of an org whose Issues are its billing ones only: a license-plan org on Scanopy
-    /// Cloud, whose network, license and server live on its own server.
-    pub fn billing_only(billing: BillingFacts, now: DateTime<Utc>) -> Self {
+    /// The facts of an org whose Issues are its account's only, its billing and what Scanopy Cloud
+    /// sees of its server: a license-plan org on Scanopy Cloud, whose network lives on its own
+    /// server.
+    pub fn account_only(
+        billing: BillingFacts,
+        cloud_license: CloudLicenseFacts,
+        now: DateTime<Utc>,
+    ) -> Self {
         Self {
             daemons: Vec::new(),
             sites: Vec::new(),
@@ -154,6 +161,7 @@ impl IssueContext {
             license: None,
             available_upgrade: None,
             server: None,
+            cloud_license: Some(cloud_license),
             now,
         }
     }
@@ -232,6 +240,9 @@ impl IssueDiscriminants {
             T::LicenseExpiring => account::license_expiring_items(ctx),
             T::LicenseGrace => account::license_grace_items(ctx),
             T::LicenseInstanceLimit => account::instance_limit_items(ctx),
+            T::LicenseServerSilent => account::server_silent_items(ctx),
+            T::AirGappedKeyExpiring => account::airgap_expiring_items(ctx),
+            T::LicensedServerOutdated => account::server_outdated_items(ctx),
             T::UpgradeAvailable => account::upgrade_items(ctx),
             T::EmailDeliveryFailing => server::email_items(ctx),
             T::PublicUrlNotSet => server::public_url_items(ctx),

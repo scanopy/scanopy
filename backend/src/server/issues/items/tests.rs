@@ -52,6 +52,7 @@ fn ctx() -> IssueContext {
         license: None,
         available_upgrade: None,
         server: None,
+        cloud_license: None,
         now: crate::server::shared::clock::now(),
     }
 }
@@ -707,6 +708,104 @@ fn license_states_raise_their_issues() {
     ctx.license = licensed(LicenseStatus::Invalid("rejected".into()), Some(over));
     assert!(account_types(&ctx).is_empty());
     ctx.license = None;
+    assert!(account_types(&ctx).is_empty());
+}
+
+/// What Scanopy Cloud sees of a license-plan org's server, with nothing wrong.
+fn cloud_license() -> CloudLicenseFacts {
+    CloudLicenseFacts {
+        instances: InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 0,
+            non_production_limit: Some(2),
+        },
+        silent_since: None,
+        server_version: Some(Version::new(0, 19, 0)),
+        airgap_valid_through: None,
+        latest_release: Some(Version::new(0, 19, 0)),
+    }
+}
+
+/// On Scanopy Cloud a license-plan org's server count comes from the check-ins Cloud recorded:
+/// over the limit raises the Issue, within it raises nothing.
+#[test]
+fn a_cloud_license_org_over_its_server_limit_raises_the_limit() {
+    let mut ctx = ctx();
+    let mut facts = cloud_license();
+    facts.instances.active = 2;
+    ctx.cloud_license = Some(facts);
+    assert!(matches!(
+        items(T::LicenseInstanceLimit, &ctx).as_slice(),
+        [Issue::LicenseInstanceLimit {
+            active: 2,
+            limit: 1
+        }]
+    ));
+    ctx.cloud_license = Some(cloud_license());
+    assert!(account_types(&ctx).is_empty());
+}
+
+/// A key silent for 7 days raises the silent-server Issue with its last check-in and release,
+/// and the next check-in, which clears the silence, clears it.
+#[test]
+fn a_silent_cloud_license_server_raises_its_issue_until_it_checks_in() {
+    let mut ctx = ctx();
+    let last = ctx.now - chrono::Duration::days(8);
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        silent_since: Some(last),
+        ..cloud_license()
+    });
+    assert!(matches!(
+        items(T::LicenseServerSilent, &ctx).as_slice(),
+        [Issue::LicenseServerSilent {
+            last_check_in_at,
+            server_version: Some(version),
+        }] if *last_check_in_at == last && version == "0.19.0"
+    ));
+    ctx.cloud_license = Some(cloud_license());
+    assert!(account_types(&ctx).is_empty());
+}
+
+/// An air-gapped key inside its 14-day expiry window raises its Issue; a renewed one doesn't.
+#[test]
+fn an_expiring_air_gapped_key_raises_its_issue_until_renewed() {
+    let mut ctx = ctx();
+    let valid_through = ctx.now + chrono::Duration::days(5);
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        airgap_valid_through: Some(valid_through),
+        ..cloud_license()
+    });
+    assert!(matches!(
+        items(T::AirGappedKeyExpiring, &ctx).as_slice(),
+        [Issue::AirGappedKeyExpiring { valid_through: at }] if *at == valid_through
+    ));
+    ctx.cloud_license = Some(cloud_license());
+    assert!(account_types(&ctx).is_empty());
+}
+
+/// A server that reported an older release than Cloud's raises the outdated Issue with both
+/// releases. One on Cloud's release, or one that never reported its release, raises nothing.
+#[test]
+fn an_older_licensed_server_raises_the_outdated_issue_until_upgraded() {
+    let mut ctx = ctx();
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        server_version: Some(Version::new(0, 18, 2)),
+        ..cloud_license()
+    });
+    assert!(matches!(
+        items(T::LicensedServerOutdated, &ctx).as_slice(),
+        [Issue::LicensedServerOutdated { server_version, version, release_notes_url }]
+            if *server_version == Version::new(0, 18, 2)
+                && *version == Version::new(0, 19, 0)
+                && release_notes_url.ends_with("/v0.19.0")
+    ));
+    ctx.cloud_license = Some(cloud_license());
+    assert!(account_types(&ctx).is_empty());
+    ctx.cloud_license = Some(CloudLicenseFacts {
+        server_version: None,
+        ..cloud_license()
+    });
     assert!(account_types(&ctx).is_empty());
 }
 

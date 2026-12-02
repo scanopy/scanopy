@@ -48,10 +48,7 @@ use crate::server::{
 
 mod terms_notices;
 
-/// How far ahead an air-gapped organization is warned that its licence period
-/// is ending. Long enough to cancel before the renewal bills, or to plan a
-/// move to another plan, which only becomes possible once the key expires.
-const AIRGAP_EXPIRY_WARNING_DAYS: i64 = 14;
+use crate::server::organizations::r#impl::base::AIRGAP_EXPIRY_WARNING_DAYS;
 
 /// Counts of entities discovered/created during the trial, plus elapsed days
 /// since org creation. Populates the trial-ending email and the in-app trial

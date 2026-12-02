@@ -654,6 +654,7 @@ impl ServiceFactory {
             user_service: user_service.clone(),
             billing_service: billing_service.clone(),
             license_service: license_service.clone(),
+            license_instance_service: license_instance_service.clone(),
             email_service: email_service.clone(),
             config: issue_config,
             deployment_type,

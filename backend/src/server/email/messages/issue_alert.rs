@@ -29,6 +29,9 @@ pub struct IssueLine {
     pub chips: Vec<IssueChip>,
     /// The label of the fix button on the Issue's row in the app.
     pub action: String,
+    /// Where the fix button leads: the place the fix happens when the email can link it (the
+    /// payment dialog, Billing or License settings), and the Issues tab otherwise.
+    pub link: &'static str,
 }
 
 /// An entity an Issue names, by name.
@@ -89,7 +92,7 @@ pub(super) fn issue_card(line: &IssueLine) -> String {
     let body = format!(
         r#"{about}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
         html_escape(&line.sentence),
-        links::APP_ISSUES,
+        line.link,
         html_escape(&line.action),
     );
     render_card(&header, &body)
@@ -158,6 +161,7 @@ pub(super) mod tests {
                 id: Uuid::nil(),
             }],
             action: "Upgrade daemon".to_string(),
+            link: links::APP_ISSUES,
         }
     }
 

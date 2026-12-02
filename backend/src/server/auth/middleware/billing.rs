@@ -13,8 +13,9 @@
 //!
 //! Orgs on a self-hosted license plan (SelfHostedStandard / SelfHostedPlus)
 //! run Scanopy on their own servers, so on the cloud they only reach the
-//! routes the Settings modal needs and the reads of the Issues list and
-//! summary, which hold only their billing Issues; everything else returns 403.
+//! routes the Settings modal needs, the reads of the Issues list and summary,
+//! which hold only their account's Issues, and the Setup list, which holds
+//! only their server; everything else returns 403.
 //!
 //! A lapsed org (a license subscription ended, no paid plan chosen since)
 //! keeps its plan and can read everything, but every mutating request outside
@@ -101,8 +102,8 @@ pub async fn require_billing_for_users(
     let plan = organization.base.plan;
 
     // A license plan, trialing, paid or not yet started, opens only the
-    // Settings routes and the billing Issues on Scanopy Cloud: its app runs on
-    // the org's own server.
+    // Settings routes, its account's Issues and its Setup list on Scanopy
+    // Cloud: its app runs on the org's own server.
     if plan.license_plan().is_some() {
         if license_plan_route(request.method(), request.uri().path()) {
             return next.run(request).await;
@@ -178,13 +179,21 @@ fn topology_preview_route(method: &Method, path: &str) -> bool {
 }
 
 /// The routes open to an org on a self-hosted license plan on Scanopy Cloud:
-/// the [`settings_route`]s, and the reads of the Issues list and summary, where
-/// the License tab finds the org's billing Issues. For these orgs the list holds
-/// nothing else
-/// ([`IssueService::gather`](crate::server::issues::service::IssueService::gather)).
+/// the [`settings_route`]s, the Issues tab's reads (list, summary, CSV export),
+/// and the Setup list. For these orgs the Issues are their account's
+/// ([`IssueService::gather`](crate::server::issues::service::IssueService::gather))
+/// and the Setup list is their server
+/// ([`SetupService::gather`](crate::server::setup::service::SetupService::gather)).
 fn license_plan_route(method: &Method, path: &str) -> bool {
     settings_route(method, path)
-        || (*method == Method::GET && matches!(path, "/api/v1/issues" | "/api/v1/issues/summary"))
+        || (*method == Method::GET
+            && matches!(
+                path,
+                "/api/v1/issues"
+                    | "/api/v1/issues/summary"
+                    | "/api/v1/issues/export/csv"
+                    | "/api/v1/setup"
+            ))
 }
 
 /// Billed routes the Settings modal calls, which stay open to an org on a
