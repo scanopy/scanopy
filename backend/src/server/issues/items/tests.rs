@@ -558,6 +558,7 @@ fn billing(plan_status: Option<PlanStatus>, can_pay: bool) -> BillingFacts {
     BillingFacts {
         cloud: true,
         stripe_managed: true,
+        license_plan: false,
         plan_status,
         can_pay,
         trial_end: None,
@@ -622,6 +623,24 @@ fn each_billing_state_raises_its_one_card_prompt() {
         ctx.billing = quiet;
         assert!(account_types(&ctx).is_empty(), "{:?}", ctx.billing);
     }
+}
+
+/// A license plan's trial without a card is reported from its first day, since the server locks
+/// when it ends. A Cloud plan's trial 14 days from its end is not.
+#[test]
+fn a_license_trial_without_a_card_is_reported_for_its_whole_length() {
+    let mut ctx = ctx();
+    let cloud_trial = BillingFacts {
+        trial_end: Some(ctx.now + chrono::Duration::days(14)),
+        ..billing(Some(PlanStatus::Trialing), false)
+    };
+    ctx.billing = BillingFacts {
+        license_plan: true,
+        ..cloud_trial.clone()
+    };
+    assert_eq!(account_types(&ctx), [T::TrialEndingWithoutPayment]);
+    ctx.billing = cloud_trial;
+    assert!(account_types(&ctx).is_empty());
 }
 
 fn license_claims(now: DateTime<Utc>, intended_in: chrono::Duration) -> LicenseClaims {

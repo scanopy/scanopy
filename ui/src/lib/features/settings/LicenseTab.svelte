@@ -16,7 +16,8 @@
 	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { getTrialDaysLeft, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
+	import { canPay, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
+	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
@@ -102,7 +103,23 @@
 	// the card: after a write-off it is in the past, and after an ordinary lapse
 	// it is a deadline the org can no longer act on.
 	let isLapsed = $derived(!preview && org != null && isPlanLapsed(org));
-	let missingCard = $derived(isMissingPaymentMethod(org, isCloudDeployment));
+	// The card prompt is a billing Issue whose fix is a card. On a license plan the trial Issue
+	// opens for the whole trial. A card just added marks the cached org before the webhook reaches
+	// the server, so `canPay` hides the prompt until the Issue closes.
+	const issueSummaryQuery = useIssueSummaryQuery({
+		enabled: () => isCloudDeployment && !preview && org != null && hasLicensedPlan(org)
+	});
+	const cardIssueTypes: components['schemas']['IssueDiscriminants'][] = [
+		'MissingPaymentMethod',
+		'TrialEndingWithoutPayment'
+	];
+	let missingCard = $derived(
+		!preview &&
+			!canPay(org) &&
+			(issueSummaryQuery.data?.open ?? []).some((issue) =>
+				cardIssueTypes.includes(issue.issue_type)
+			)
+	);
 
 	let keyTypeOptions = $derived([
 		{

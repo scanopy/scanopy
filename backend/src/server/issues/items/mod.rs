@@ -135,6 +135,29 @@ pub struct IssueContext {
 }
 
 impl IssueContext {
+    /// The facts of an org whose Issues are its billing ones only: a license-plan org on Scanopy
+    /// Cloud, whose network, license and server live on its own server.
+    pub fn billing_only(billing: BillingFacts, now: DateTime<Utc>) -> Self {
+        Self {
+            daemons: Vec::new(),
+            sites: Vec::new(),
+            targetless_credentials: Vec::new(),
+            uncovered_integrations: Vec::new(),
+            daemon_host_credentials: Vec::new(),
+            run_warnings: Vec::new(),
+            failed_scans: Vec::new(),
+            unconfirmed_hosts: Vec::new(),
+            unconfirmed_subnets: Vec::new(),
+            install_daemon_recorded: false,
+            can_write: None,
+            billing,
+            license: None,
+            available_upgrade: None,
+            server: None,
+            now,
+        }
+    }
+
     fn can_write(&self, resource: Resource) -> bool {
         self.can_write
             .as_ref()

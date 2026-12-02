@@ -108,7 +108,7 @@ impl IssueService {
     /// The org's facts. `entity` is the user the list is for, whose writable resources decide
     /// which Issues apply and whose readable sites count the unconfirmed rows. `request` adds the
     /// server's license, release and settings. Both are `None` for the sweep, which reads the
-    /// org's own facts only.
+    /// org's own facts only. A license-plan org on Scanopy Cloud gets its billing facts only.
     pub async fn gather(
         &self,
         org: &Organization,
@@ -134,6 +134,11 @@ impl IssueService {
                     )
                 })
                 .unwrap_or(false);
+        }
+        // A license-plan org on Scanopy Cloud runs its network on its own server, which lists the
+        // rest of its Issues, so none of the network facts are read for it.
+        if billing.billing_only() {
+            return Ok(IssueContext::billing_only(billing, now));
         }
         let license = match (request, &self.license_service) {
             (Some(_), Some(license_service)) => Some(LicenseFacts {
