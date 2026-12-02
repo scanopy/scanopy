@@ -167,7 +167,6 @@
 	// an outlined tag rather than a badge: the Bell is the only badge for something to act on.
 	const activeSessionsQuery = useActiveSessionsQuery(() => mainAppAvailable);
 	let runningScans = $derived(activeSessionsQuery.data?.length ?? 0);
-	const DISCOVERY_COLOR = entities.getColorHelper('Discovery');
 
 	// Legacy (unbound) daemon API keys. When none exist, the Daemon API Keys sub-tab is
 	// hidden and the Daemons group collapses to a single-entity page (no tab strip).
@@ -818,7 +817,7 @@
 													<span class="ml-2.5 truncate">{item.label}</span>
 													{#if item.id === 'discovery' && runningScans > 0}
 														<span
-															class="ml-auto shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap {DISCOVERY_COLOR.border} {DISCOVERY_COLOR.text}"
+															class="ml-auto shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap border-current"
 														>
 															{discovery_scansRunning({ count: runningScans })}
 														</span>
