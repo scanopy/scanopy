@@ -142,6 +142,8 @@ impl From<DownloadSource> for DaemonDownload {
 /// Where the install engine places the daemon binary on Linux, macOS and FreeBSD, and where
 /// `install.sh` puts it.
 const UNIX_BIN: &str = "/usr/local/bin/scanopy-daemon";
+/// Where the offline Docker load step saves the image archive before loading it.
+const DOCKER_IMAGE_ARCHIVE: &str = "scanopy-daemon-image.tar";
 /// Lets PowerShell 5.1's `Invoke-WebRequest` accept the server's self-signed certificate, for a
 /// daemon configured to accept one.
 const POWERSHELL_TRUST_SELF_SIGNED: &str =
@@ -162,10 +164,9 @@ impl DaemonDownload {
                 source.unix_install_script()
             ),
             Self::Server { url, .. } => format!(
-                "{} && curl -fsSL{} -o scanopy-daemon \"{}\" && chmod +x scanopy-daemon && sudo ./scanopy-daemon install {flags}",
-                bundle::select_unix_binary(os),
+                "curl -fsSL{} -o scanopy-daemon \"{}\" && chmod +x scanopy-daemon && sudo ./scanopy-daemon install {flags}",
                 Self::curl_insecure(insecure),
-                Self::file_url(url, "$F"),
+                Self::file_url(url, &bundle::unix_binary_for_host(os)),
             ),
         }
     }
@@ -177,9 +178,8 @@ impl DaemonDownload {
             // Downloaded beside the running binary and renamed over it, as install.sh does, so a
             // running daemon keeps its open file.
             Self::Server { url, .. } => format!(
-                "{} && sudo curl -fsSL -o {UNIX_BIN}.new \"{}\" && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
-                bundle::select_unix_binary(os),
-                Self::file_url(url, "$F"),
+                "sudo curl -fsSL -o {UNIX_BIN}.new \"{}\" && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
+                Self::file_url(url, &bundle::unix_binary_for_host(os)),
             ),
         }
     }
@@ -229,10 +229,9 @@ impl DaemonDownload {
         match self {
             Self::Internet(_) => None,
             Self::Server { url, .. } => Some(format!(
-                "{} && curl -fsSL{} -o \"$F\" \"{}\" && docker load -i \"$F\" && rm -f \"$F\"",
-                bundle::select_image(),
+                "curl -fsSL{} -o {DOCKER_IMAGE_ARCHIVE} \"{}\" && docker load -i {DOCKER_IMAGE_ARCHIVE} && rm -f {DOCKER_IMAGE_ARCHIVE}",
                 Self::curl_insecure(insecure),
-                Self::file_url(url, "$F"),
+                Self::file_url(url, &bundle::image_for_host()),
             )),
         }
     }

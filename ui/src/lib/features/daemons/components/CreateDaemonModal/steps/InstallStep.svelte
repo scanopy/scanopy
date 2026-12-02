@@ -15,6 +15,7 @@
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import OsSelector from '../../OsSelector.svelte';
 	import OfflineInstallChoice, {
+		OFFLINE_DOCS_URL,
 		offlineCommandsReady,
 		type DaemonBundleStatus
 	} from '../../OfflineInstallChoice.svelte';
@@ -44,6 +45,9 @@
 		daemons_msiRenameHint,
 		daemons_offline_dockerCompose,
 		daemons_offline_dockerLoad,
+		daemons_offline_docsHint,
+		daemons_offline_docsLinkText,
+		daemons_offline_installCommandDescription,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
@@ -142,6 +146,17 @@
 	// Offline with no bundle (or no address to reach it at): the choice explains how to add one,
 	// and no command shows, since any command here would download from the internet.
 	let offlineBlocked = $derived(offline && !offlineCommandsReady(bundle, publicUrlConfigured));
+	// The bundle version the commands download, when they come from this server.
+	let serverBundleVersion = $derived(
+		offline && !offlineBlocked && bundle?.contents.type === 'present'
+			? bundle.contents.version
+			: null
+	);
+	let installDescription = $derived(
+		serverBundleVersion
+			? daemons_offline_installCommandDescription({ version: serverBundleVersion })
+			: daemons_installCommandDescription()
+	);
 
 	// MSI support is hidden for now (revisit later) — flip this back on to restore the
 	// Windows exe/msi toggle. Nothing else is removed; this just stops OsSelector from
@@ -393,11 +408,20 @@
 					: undefined}
 			>
 				{#snippet afterLabel()}
-					<DocsHint
-						text={daemons_docsMultiVlan()}
-						href="https://scanopy.net/docs/plan-your-deployment/daemons/"
-						linkText={daemons_docsMultiVlanLinkText()}
-					/>
+					<div class="space-y-1">
+						<DocsHint
+							text={daemons_docsMultiVlan()}
+							href="https://scanopy.net/docs/plan-your-deployment/daemons/"
+							linkText={daemons_docsMultiVlanLinkText()}
+						/>
+						{#if offline && bundle}
+							<DocsHint
+								text={daemons_offline_docsHint()}
+								href={OFFLINE_DOCS_URL}
+								linkText={daemons_offline_docsLinkText()}
+							/>
+						{/if}
+					</div>
 				{/snippet}
 				{#snippet afterButtons()}
 					<div class="flex items-center gap-2">
@@ -429,7 +453,7 @@
 				{:else if selectedOS === 'linux'}
 					{#if linuxMethod === 'binary'}
 						<p class="text-sm text-secondary">
-							{daemons_installCommandDescription()}
+							{installDescription}
 						</p>
 						<CodeContainer
 							language="bash"
@@ -446,7 +470,9 @@
 							linkText={daemons_docsMacvlanLinkText()}
 						/>
 						{#if artifacts?.docker.load}
-							<p class="text-sm text-secondary">{daemons_offline_dockerLoad()}</p>
+							<p class="text-sm text-secondary">
+								{daemons_offline_dockerLoad({ version: serverBundleVersion ?? '' })}
+							</p>
 							<CodeContainer
 								language="bash"
 								expandable={false}
@@ -468,7 +494,7 @@
 					{/if}
 				{:else if selectedOS === 'macos'}
 					<p class="text-sm text-secondary">
-						{daemons_installCommandDescription()}
+						{installDescription}
 					</p>
 					<CodeContainer
 						language="bash"
@@ -488,7 +514,7 @@
 					-->
 					{#if windowsMethod === 'exe'}
 						<p class="text-sm text-secondary">
-							{daemons_installCommandDescription()}
+							{installDescription}
 						</p>
 						<CodeContainer
 							language="powershell"
@@ -531,7 +557,7 @@
 					{/if}
 				{:else if selectedOS === 'freebsd'}
 					<p class="text-sm text-secondary">
-						{daemons_installCommandDescription()}
+						{installDescription}
 					</p>
 					<CodeContainer
 						language="bash"
