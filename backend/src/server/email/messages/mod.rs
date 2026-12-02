@@ -193,9 +193,10 @@ impl EmailCategory {
             // A licensed trial gets SelfHostedWelcome and SelfHostedTrialEnding
             // instead, and both are Billing.
             Self::TrialAndUsage => false,
-            // Daemons left on the cloud org are expected to go quiet, and every link leads into
-            // the locked app.
-            Self::IssueAlerts | Self::IssueDigest => false,
+            // Cloud lists a license-plan org's billing Issues and its server limit, which the
+            // Issues tab, open to it on Cloud, also shows. The server limit alerts; the digest
+            // lists both.
+            Self::IssueAlerts | Self::IssueDigest => true,
             // A guide to discovery and topology in an app it can't open.
             Self::ProductOnboarding => false,
             // Every link leads into the locked app, and the org's scans run
@@ -616,6 +617,7 @@ mod tests {
                     chip("daemon-1", EntityDiscriminants::Daemon),
                 ],
                 action: "Run scan again".to_string(),
+                link: links::APP_ISSUES,
             },
             IssueLine {
                 name: "Daemon needs attention",
@@ -627,6 +629,7 @@ mod tests {
                     chip("Home", EntityDiscriminants::Site),
                 ],
                 action: "Upgrade daemon".to_string(),
+                link: links::APP_ISSUES,
             },
         ];
         f(

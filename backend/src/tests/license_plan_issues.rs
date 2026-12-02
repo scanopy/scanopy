@@ -132,9 +132,131 @@ async fn a_license_plan_org_reads_only_its_billing_issues() {
         .send()
         .await
         .unwrap();
-    assert_eq!(export.status().as_u16(), 403);
+    assert_eq!(export.status().as_u16(), 200);
+    let csv = export.text().await.unwrap();
+    assert!(csv.contains("TrialEndingWithoutPayment"), "{csv}");
 }
 
+/// Scanopy Cloud sweeps a license-plan org: its trial Issue is recorded open and never reported
+/// stuck.
+#[tokio::test]
+async fn the_cloud_sweep_records_a_license_plan_orgs_billing_issue() {
+    use crate::server::issues::types::{IssueDiscriminants, IssueKey};
+
+    let (state, _container) = cloud_test_state().await;
+    trialing_org(&state, get_self_hosted_standard_plan(), Duration::days(14)).await;
+    let services = &state.services;
+    services.issue_service.sweep_all(Utc::now()).await.unwrap();
+
+    let orgs = services
+        .organization_service
+        .get_all(crate::server::shared::storage::filter::StorableFilter::new())
+        .await
+        .unwrap();
+    let org = orgs
+        .iter()
+        .find(|o| o.base.plan.license_plan().is_some())
+        .expect("the license-plan org");
+    let trial = IssueKey::Org {
+        issue_type: IssueDiscriminants::TrialEndingWithoutPayment,
+    };
+    let notifications = &org.base.notifications;
+    assert!(notifications.issues_open.iter().any(|o| o.key == trial));
+    assert!(notifications.issues_reported.is_empty());
+}
+
+/// Check `servers` production servers in with the org's key, as each would on Scanopy Cloud.
+async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) {
+    use crate::server::license::instances::service::CheckIn;
+
+    let services = &state.services;
+    let org = services
+        .organization_service
+        .get_by_id(&org_id)
+        .await
+        .unwrap()
+        .unwrap();
+    for _ in 0..servers {
+        services
+            .license_instance_service
+            .record_check_in(
+                CheckIn {
+                    organization_id: org_id,
+                    instance_id: Some(uuid::Uuid::new_v4()),
+                    server_version: None,
+                    ip: None,
+                    non_production: Some(false),
+                    at: Utc::now(),
+                },
+                org.license_instance_limits(),
+            )
+            .await
+            .unwrap();
+    }
+}
+
+/// An owner's API key for the org.
+async fn owner_key(state: &AppState, org_id: uuid::Uuid) -> String {
+    let mut owner = user(&org_id);
+    owner.base.email = format!("owner-{org_id}@example.com").parse().unwrap();
+    let owner = state
+        .services
+        .user_service
+        .create(owner, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    user_key_of(state, owner.id, org_id, UserOrgPermissions::Owner, None)
+        .await
+        .1
+}
+
+/// A license-plan org on Cloud past its server limit lists the limit, and the sweep reports it
+/// stuck at once. One within its limit lists nothing.
+#[tokio::test]
+async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
+    use crate::server::issues::types::{IssueDiscriminants, IssueKey};
+
+    let (state, _container) = cloud_test_state().await;
+    let addr = serve(&state).await;
+    let over = create_org(&state, get_self_hosted_standard_plan(), None).await;
+    let within = create_org(&state, get_self_hosted_standard_plan(), None).await;
+    check_in_servers(&state, over.id, 2).await;
+    check_in_servers(&state, within.id, 1).await;
+
+    let (_, types) = summary_types(addr, &owner_key(&state, over.id).await).await;
+    assert!(
+        types.contains(&"LicenseInstanceLimit".to_string()),
+        "{types:?}"
+    );
+    let (_, types) = summary_types(addr, &owner_key(&state, within.id).await).await;
+    assert!(
+        !types.contains(&"LicenseInstanceLimit".to_string()),
+        "{types:?}"
+    );
+
+    let services = &state.services;
+    services.issue_service.sweep_all(Utc::now()).await.unwrap();
+    let limit = IssueKey::Org {
+        issue_type: IssueDiscriminants::LicenseInstanceLimit,
+    };
+    for (org_id, listed) in [(over.id, true), (within.id, false)] {
+        let org = services
+            .organization_service
+            .get_by_id(&org_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let notifications = &org.base.notifications;
+        assert_eq!(
+            notifications.issues_open.iter().any(|o| o.key == limit),
+            listed
+        );
+        assert_eq!(
+            notifications.issues_reported.iter().any(|r| r.key == limit),
+            listed
+        );
+    }
+}
 /// A Cloud plan's trial without a card is reported in its last 3 days only, beside its network
 /// Issues.
 #[tokio::test]
@@ -157,4 +279,130 @@ async fn a_cloud_trial_is_reported_in_its_last_three_days() {
         types.contains(&"TrialEndingWithoutPayment".to_string()),
         "{types:?}"
     );
+}
+
+/// A license-plan org on Cloud lists one Setup step, its server, which the Setup sweep reports
+/// stuck on a trial after a day and records done once a server checks in. Its Issues then show
+/// the server once it goes 7 days without checking in, reported stuck after a day, and clear it
+/// at the next check-in.
+#[tokio::test]
+async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue() {
+    use crate::server::issues::types::{IssueDiscriminants, IssueKey};
+    use crate::server::setup::types::SetupItemDiscriminants;
+
+    let (state, _container) = cloud_test_state().await;
+    let addr = serve(&state).await;
+    let org = create_org(
+        &state,
+        get_self_hosted_standard_plan(),
+        Some(Utc::now() + Duration::days(300)),
+    )
+    .await;
+    let key = owner_key(&state, org.id).await;
+    let services = &state.services;
+    services
+        .organization_service
+        .modify(
+            org.id,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+            |org| org.base.trial_end_date = Some(Utc::now() + Duration::days(10)),
+        )
+        .await
+        .unwrap();
+
+    let setup = reqwest::Client::new()
+        .get(format!("http://{addr}/api/v1/setup"))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(setup.status().as_u16(), 200);
+    let body: serde_json::Value = setup.json().await.unwrap();
+    let steps: Vec<(String, String)> = body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["item"]["type"].as_str().unwrap().to_string(),
+                entry["state"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(steps, [("InstallServer".to_string(), "Open".to_string())]);
+
+    let start = Utc::now();
+    services.setup_service.sweep_all(start).await.unwrap();
+    services
+        .setup_service
+        .sweep_all(start + Duration::hours(25))
+        .await
+        .unwrap();
+    let swept = reload_org(&state, org.id).await;
+    assert_eq!(
+        swept.base.notifications.setup_items_reported,
+        [SetupItemDiscriminants::InstallServer]
+    );
+
+    // A server checks in, eight days ago, and has been silent since.
+    let check_in = |at| {
+        services.organization_service.modify(
+            org.id,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+            move |org| {
+                org.record_license_check_in(at, None);
+            },
+        )
+    };
+    check_in(Utc::now() - Duration::days(8)).await.unwrap();
+    services.setup_service.sweep_all(Utc::now()).await.unwrap();
+    assert!(
+        reload_org(&state, org.id)
+            .await
+            .has_setup(SetupItemDiscriminants::InstallServer)
+    );
+    let (_, types) = summary_types(addr, &key).await;
+    assert!(
+        types.contains(&"LicenseServerSilent".to_string()),
+        "{types:?}"
+    );
+    let now = Utc::now();
+    services.issue_service.sweep_all(now).await.unwrap();
+    services
+        .issue_service
+        .sweep_all(now + Duration::hours(25))
+        .await
+        .unwrap();
+    let silent = IssueKey::Org {
+        issue_type: IssueDiscriminants::LicenseServerSilent,
+    };
+    let notifications = reload_org(&state, org.id).await.base.notifications;
+    assert!(
+        notifications
+            .issues_reported
+            .iter()
+            .any(|r| r.key == silent)
+    );
+
+    check_in(Utc::now()).await.unwrap();
+    let (_, types) = summary_types(addr, &key).await;
+    assert!(
+        !types.contains(&"LicenseServerSilent".to_string()),
+        "{types:?}"
+    );
+}
+
+async fn reload_org(
+    state: &AppState,
+    org_id: uuid::Uuid,
+) -> crate::server::organizations::r#impl::base::Organization {
+    state
+        .services
+        .organization_service
+        .get_by_id(&org_id)
+        .await
+        .unwrap()
+        .unwrap()
 }

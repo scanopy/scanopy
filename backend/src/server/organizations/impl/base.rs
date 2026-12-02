@@ -512,28 +512,13 @@ impl Organization {
     }
 
     /// The `LicenseCheckInsStopped` report for an online key that has gone
-    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] without checking in, marking it
-    /// reported so the daily sweep sends it once per silence. `None` when the
-    /// key is still checking in, was already reported, or is not expected to
-    /// check in at all: an air-gapped key, a non-license plan, a lapsed
-    /// subscription, or a license past its expiry, where the server stopping
-    /// is the license ending rather than an uninstall.
+    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] without checking in
+    /// ([`Self::license_silent_since`]), marking it reported so the daily sweep
+    /// sends it once per silence. `None` when no silence is due or it was
+    /// already reported.
     pub fn report_license_silence(&mut self, now: DateTime<Utc>) -> Option<BillingOperation> {
-        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
-        use crate::server::license::types::LicenseKeyType;
-
-        let last_check_in_at = self.base.license_checkin_at?;
-        let paid_through = self.base.license_paid_through?;
-        let licensed = self.base.plan.license_plan().is_some();
-        let online = self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online;
-        let expires_at =
-            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS);
-        let silent =
-            now - last_check_in_at >= chrono::Duration::days(LICENSE_SILENCE_THRESHOLD_DAYS);
-        let reported =
-            self.base.notifications.license_silence_reported_for == Some(last_check_in_at);
-
-        if !licensed || !online || self.is_lapsed() || now >= expires_at || !silent || reported {
+        let last_check_in_at = self.license_silent_since(now)?;
+        if self.base.notifications.license_silence_reported_for == Some(last_check_in_at) {
             return None;
         }
 
@@ -545,31 +530,20 @@ impl Organization {
     }
 
     /// The `LicenseServerMissing` report for an online key issued
-    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`] ago that no server has checked in
-    /// with, marking it reported so the sweep sends it once per key. `None` when
-    /// a server checked in, the key is newer, it was already reported, or no
-    /// check-in is expected: an air-gapped key, a non-license plan or a lapsed
-    /// subscription.
+    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`] ago that is still waiting for its
+    /// first server ([`Self::awaits_first_license_check_in`]), marking it
+    /// reported so the sweep sends it once per key. `None` when the key is
+    /// newer, was already reported, or isn't waiting.
     pub fn report_license_server_missing(
         &mut self,
         now: DateTime<Utc>,
     ) -> Option<BillingOperation> {
-        use crate::server::license::types::LicenseKeyType;
-
         let issued_at = self.base.license_key_issued_at?;
-        let licensed = self.base.plan.license_plan().is_some();
-        let online = self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online;
         let waited = now - issued_at >= chrono::Duration::hours(LICENSE_SERVER_MISSING_AFTER_HOURS);
         let reported =
             self.base.notifications.license_server_missing_reported_for == Some(issued_at);
 
-        if !licensed
-            || !online
-            || self.is_lapsed()
-            || self.base.license_checkin_at.is_some()
-            || !waited
-            || reported
-        {
+        if !self.awaits_first_license_check_in() || !waited || reported {
             return None;
         }
 
@@ -577,6 +551,54 @@ impl Organization {
         Some(BillingOperation::LicenseServerMissing {
             hours_since_key_issued: (now - issued_at).num_hours(),
         })
+    }
+
+    /// An online key on a license plan whose subscription hasn't lapsed: one
+    /// whose servers are expected to check in. An air-gapped key never does.
+    pub fn expects_license_check_ins(&self) -> bool {
+        use crate::server::license::types::LicenseKeyType;
+
+        self.base.plan.license_plan().is_some()
+            && self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online
+            && !self.is_lapsed()
+    }
+
+    /// The org's online key is waiting for its first server: none has checked
+    /// in with it, though one is expected to.
+    pub fn awaits_first_license_check_in(&self) -> bool {
+        self.expects_license_check_ins() && self.base.license_checkin_at.is_none()
+    }
+
+    /// When the org's online key last checked in, once that is
+    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] or more before `now` and a check-in
+    /// is still expected: before the license's expiry, after which the server
+    /// stopping is the license ending rather than an uninstall. `None` while it
+    /// checks in, and for a key no server has used.
+    pub fn license_silent_since(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
+
+        let last_check_in_at = self.base.license_checkin_at?;
+        let paid_through = self.base.license_paid_through?;
+        let expires_at =
+            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS);
+        let silent =
+            now - last_check_in_at >= chrono::Duration::days(LICENSE_SILENCE_THRESHOLD_DAYS);
+        (self.expects_license_check_ins() && now < expires_at && silent).then_some(last_check_in_at)
+    }
+
+    /// The end of the paid period of the org's air-gapped key, when it falls
+    /// within [`AIRGAP_EXPIRY_WARNING_DAYS`] after `now`: the window the
+    /// air-gapped expiry email warns in. `None` off a license plan and for an
+    /// online key.
+    pub fn airgap_key_expiring(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        use crate::server::license::types::LicenseKeyType;
+
+        let paid_through = self.base.license_paid_through?;
+        let window = now..now + chrono::Duration::days(AIRGAP_EXPIRY_WARNING_DAYS);
+        (self.base.plan.license_plan().is_some()
+            && self.base.license_key_type == Some(LicenseKeyType::Offline)
+            && window.contains(&paid_through))
+        .then_some(paid_through)
     }
 }
 
@@ -642,6 +664,11 @@ pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
 /// owner is sent the install steps again. Every trial that connected did so
 /// within a week, half of them on the first day.
 pub const LICENSE_SERVER_MISSING_AFTER_HOURS: i64 = 48;
+
+/// How far ahead an air-gapped organization is warned that its licence period
+/// is ending. Long enough to cancel before the renewal bills, or to plan a
+/// move to another plan, which only becomes possible once the key expires.
+pub const AIRGAP_EXPIRY_WARNING_DAYS: i64 = 14;
 
 impl Display for Organization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -973,6 +1000,37 @@ mod tests {
         never_checked_in.base.plan = checking_in().base.plan;
         never_checked_in.base.license_paid_through = Some(at(365));
         assert_eq!(never_checked_in.report_license_silence(silent_day), None);
+    }
+
+    /// The silence the Issues list shows stays open, unlike the report, until the next check-in.
+    #[test]
+    fn a_silent_key_stays_silent_until_its_next_check_in() {
+        let mut org = checking_in();
+        assert_eq!(org.license_silent_since(at(7)), None);
+        assert_eq!(org.license_silent_since(at(8)), Some(at(1)));
+        org.report_license_silence(at(8));
+        assert_eq!(org.license_silent_since(at(9)), Some(at(1)));
+        org.record_license_check_in(at(10), None);
+        assert_eq!(org.license_silent_since(at(11)), None);
+    }
+
+    /// An air-gapped key is expiring in the 14 days before its paid period ends, and not before
+    /// them, after the end, once renewed, or for an online key.
+    #[test]
+    fn an_air_gapped_key_is_expiring_in_its_last_fourteen_days() {
+        let mut org = checking_in();
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        org.base.license_paid_through = Some(at(30));
+        assert_eq!(org.airgap_key_expiring(at(15)), None);
+        assert_eq!(org.airgap_key_expiring(at(17)), Some(at(30)));
+        assert_eq!(org.airgap_key_expiring(at(31)), None);
+
+        org.base.license_paid_through = Some(at(395));
+        assert_eq!(org.airgap_key_expiring(at(17)), None, "renewed");
+
+        let mut online = checking_in();
+        online.base.license_paid_through = Some(at(30));
+        assert_eq!(online.airgap_key_expiring(at(17)), None);
     }
 
     /// A trialing self-hosted org whose online key was issued on day 0 and has

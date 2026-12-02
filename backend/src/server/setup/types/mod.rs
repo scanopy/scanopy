@@ -43,6 +43,10 @@ use crate::server::{
 pub enum SetupItem {
     // First steps first. The aliases read the onboarding milestones they replace, which
     // `organizations.setup` was copied from.
+    /// Installing the org's own server, for a license-plan org on Scanopy Cloud: its only step
+    /// there, since the rest are worked on that server.
+    #[schema(title = "InstallServer")]
+    InstallServer,
     /// Installing a daemon.
     #[schema(title = "InstallDaemon")]
     #[strum_discriminants(serde(alias = "FirstDaemonRegistered"))]
@@ -99,10 +103,13 @@ pub enum SetupItem {
 
 impl SetupItemDiscriminants {
     /// Whether the Setup sweep reports an Open step of this type opening and clearing, and on a
-    /// trial, left open a day: the first steps without which Scanopy maps nothing.
+    /// trial, left open a day: the first steps without which Scanopy maps nothing, and a
+    /// license-plan org's server, without which its key does nothing.
     pub fn alerts_when_stuck(self) -> bool {
         match self {
-            Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => true,
+            Self::InstallServer | Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => {
+                true
+            }
             Self::AnswerReferralSource
             | Self::AnswerProfile
             | Self::ExploreViews
@@ -124,7 +131,8 @@ impl SetupItemDiscriminants {
     pub fn recorded_by_client(self) -> bool {
         match self {
             Self::DependencyTutorial | Self::AnswerReferralSource | Self::AnswerProfile => true,
-            Self::InstallDaemon
+            Self::InstallServer
+            | Self::InstallDaemon
             | Self::RunFirstScan
             | Self::OpenTopology
             | Self::ExploreViews
@@ -166,6 +174,7 @@ impl SetupItemDiscriminants {
     /// step about neither.
     fn subject(&self) -> Option<&'static dyn EntityMetadataProvider> {
         Some(match self {
+            Self::InstallServer => &EntityDiscriminants::Organization,
             Self::InstallDaemon => &EntityDiscriminants::Daemon,
             Self::MultiSite => &EntityDiscriminants::Site,
             Self::RunFirstScan => &EntityDiscriminants::Discovery,
@@ -197,6 +206,7 @@ impl EntityMetadataProvider for SetupItemDiscriminants {
 impl TypeMetadataProvider for SetupItemDiscriminants {
     fn name(&self) -> &'static str {
         match self {
+            Self::InstallServer => "Install your server",
             Self::InstallDaemon => "Install a daemon",
             Self::RunFirstScan => "Run your first scan",
             Self::OpenTopology => "Open your network map",
@@ -215,6 +225,9 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
 
     fn description(&self) -> &'static str {
         match self {
+            Self::InstallServer => {
+                "Install Scanopy on your own server with your license key. The step is done once the server checks in."
+            }
             Self::InstallDaemon => {
                 "The daemon scans your network and reports what it finds. Install it on a host on the network you want to map."
             }

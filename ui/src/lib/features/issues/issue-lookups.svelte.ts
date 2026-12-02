@@ -11,12 +11,16 @@ import type { IssueEntry } from './issue-list';
  * The loaded entities Issues list rows name and open. Hosts load for the rows given: an uncovered
  * integration's hosts, the daemon hosts a credential got no answer on, and the hosts a scan
  * warning concerns, one chip each. Scans load for the failed scans the rows name. Call during
- * component init.
+ * component init. The daemons, credentials and sites load only while `networkReadable`: a
+ * license-plan org on Scanopy Cloud can't read them, and its Issues name none.
  */
-export function issueLookups(entries: () => IssueEntry[]): IssueLookups {
-	const daemonsQuery = useDaemonsQuery();
-	const credentialsQuery = useCredentialsQuery();
-	const sitesQuery = useSitesQuery();
+export function issueLookups(
+	entries: () => IssueEntry[],
+	networkReadable: () => boolean
+): IssueLookups {
+	const daemonsQuery = useDaemonsQuery({ enabled: networkReadable });
+	const credentialsQuery = useCredentialsQuery({ enabled: networkReadable });
+	const sitesQuery = useSitesQuery({ enabled: networkReadable });
 	const hostIds = $derived([
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		...new Set(

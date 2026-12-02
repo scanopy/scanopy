@@ -17,6 +17,8 @@
 	import { useInitiateDiscoveryMutation } from '#lib/features/discovery/queries.ts';
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
+	import { isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
+	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { useIssuesListQuery } from '../queries';
 	import { issueFixOf, issueKeyId, type IssueEntry } from '../issue-list';
 	import { issueRowView } from '../issue-row-view';
@@ -41,10 +43,22 @@
 	let issues = $derived(issuesQuery.data?.items ?? []);
 	let pagination = $derived(issuesQuery.data?.pagination ?? null);
 
-	const sitesQuery = useSitesQuery();
-	let sites = $derived(sitesQuery.data ?? []);
-	const lookups = issueLookups(() => issues);
 	const organizationQuery = useOrganizationQuery();
+	const configQuery = useConfigQuery();
+	// A license-plan org on Scanopy Cloud reads its Issues and nothing else, and its Issues name no
+	// site, daemon or credential.
+	let networkReadable = $derived(
+		!isSelfHostedPlanLocked(
+			organizationQuery.data,
+			configQuery.data ? isCloud(configQuery.data) : false
+		)
+	);
+	const sitesQuery = useSitesQuery({ enabled: () => networkReadable });
+	let sites = $derived(sitesQuery.data ?? []);
+	const lookups = issueLookups(
+		() => issues,
+		() => networkReadable
+	);
 	const can = useCan();
 	const extendTrial = useExtendTrial();
 	// The one self-serve extension, offered beside the card prompt to whoever can act on billing.
@@ -55,7 +69,7 @@
 	);
 
 	const startScan = useInitiateDiscoveryMutation();
-	const daemonsQuery = useDaemonsQuery();
+	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
 	/** The daemon whose connection help is open, if any. */
 	let troubleshootDaemonId = $state<string | null>(null);
 	let troubleshootDaemon = $derived(
@@ -72,7 +86,8 @@
 				const org = organizationQuery.data;
 				startSetupPayment({ org, source: 'issues', trialDaysLeft: getTrialDaysLeft(org) });
 			},
-			onExtendTrial: mayExtendTrial ? extendTrial.extend : undefined
+			onExtendTrial: mayExtendTrial ? extendTrial.extend : undefined,
+			cloud: configQuery.data ? isCloud(configQuery.data) : false
 		});
 	}
 

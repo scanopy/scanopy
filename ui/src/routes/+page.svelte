@@ -146,6 +146,19 @@
 			!termsGated &&
 			!verificationGated
 	);
+	// A license-plan org on Scanopy Cloud reads its Issues and Setup steps here: the account's, which
+	// are fixed on Cloud. The rest of the app stays locked to it. Not while the plan just picked is
+	// still landing, or before its trial starts.
+	let licenseHomeAvailable = $derived(
+		configQuery.data != null &&
+			organization != null &&
+			isSelfHostedPlanLockedFor(organization, isCloudDeployment) &&
+			!planUnchosen &&
+			!termsGated &&
+			!verificationGated
+	);
+	// The Issues and Setup tabs, their sidebar entries and badges, and the Broken banner.
+	let homeTabsAvailable = $derived(mainAppAvailable || licenseHomeAvailable);
 
 	// TanStack Query for daemons - used to determine default tab
 	// Only fetch when authenticated to avoid 401 errors during onboarding,
@@ -239,6 +252,13 @@
 			subTabDefs?: SubTab[];
 		}>
 	>([]);
+	// The tab a license-plan org on Cloud has open, when it is one it can read here.
+	const LICENSE_HOME_TABS = ['issues', 'setup'];
+	let licenseHomeTab = $derived(
+		licenseHomeAvailable && LICENSE_HOME_TABS.includes(activeTab)
+			? allTabs.find((tab) => tab.id === activeTab)
+			: undefined
+	);
 
 	// The tab becomes the hash, and decides which params the URL carries: the new tab's list view or
 	// topology, with the old tab's removed. Owners hydrate from the params the page loaded with, so
@@ -249,9 +269,9 @@
 
 	// The tab a load with no hash opens on: Issues while a Broken Issue is open, else Setup while
 	// steps remain, else Topology. The sidebar shows the Setup and Issues entries on the same data.
-	const setupQuery = useSetupQuery({ enabled: () => isAuthenticated && mainAppAvailable });
+	const setupQuery = useSetupQuery({ enabled: () => isAuthenticated && homeTabsAvailable });
 	const issueSummaryQuery = useIssueSummaryQuery({
-		enabled: () => isAuthenticated && mainAppAvailable
+		enabled: () => isAuthenticated && homeTabsAvailable
 	});
 	let landingTab = $derived.by(() => {
 		const setup = setupQuery.data;
@@ -269,7 +289,7 @@
 		if (
 			!initialHash &&
 			!initialTabSet &&
-			daemonsQuery.isSuccess &&
+			(daemonsQuery.isSuccess || licenseHomeAvailable) &&
 			landingTab &&
 			!showBillingModal
 		) {
@@ -505,8 +525,10 @@
 		     dismissed state locally, and a second copy behind the overlay would not
 		     follow a dismissal. -->
 		<div class="shrink-0" bind:clientHeight={bannerHeight}>
-			{#if !isBillingBlocking && !isSelfHostedPlanLocked}
-				<AppBanners issuesAvailable={mainAppAvailable} />
+			<!-- A license-plan org's Settings carries the stack while open; with it closed, the page
+			     does, over its Issues and Setup tabs. -->
+			{#if !isBillingBlocking && (!isSelfHostedPlanLocked || (licenseHomeAvailable && !showSettings))}
+				<AppBanners issuesAvailable={homeTabsAvailable} />
 			{/if}
 			<ServerUnreachableBanner />
 		</div>
@@ -528,6 +550,7 @@
 					mainAppLocked={isMainAppLocked}
 					showLockedMainNav={isSelfHostedPlanLocked}
 					{mainAppAvailable}
+					{homeTabsAvailable}
 					licensedPlanPending={licensedPlanJustPicked}
 				/>
 			</div>
@@ -585,6 +608,8 @@
 								</div>
 							{/if}
 						{/each}
+					{:else if licenseHomeTab}
+						<licenseHomeTab.component isActive={true} />
 					{:else if isSelfHostedPlanLocked}
 						<CloudPlanRequired
 							page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology}

@@ -4529,19 +4529,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-02T17:22:20.915606Z",
+             *       "created_at": "2026-12-02T19:01:54.581635Z",
              *       "first_discovery_id": null,
-             *       "id": "8d32fe1f-950c-4751-9205-ecad5d9a6f15",
+             *       "id": "85cd4e54-fce9-4db8-8075-9c3ae9fcfd90",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-02T17:22:20.915606Z",
+             *       "last_seen_at": "2026-12-02T19:01:54.581635Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-02T17:22:20.915606Z",
-             *       "valid_from": "2026-12-02T17:22:20.915606Z",
+             *       "updated_at": "2026-12-02T19:01:54.581635Z",
+             *       "valid_from": "2026-12-02T19:01:54.581635Z",
              *       "valid_to": null
              *     }
              */
@@ -5445,19 +5445,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-02T17:22:20.874952Z",
+             *               "created_at": "2026-12-02T19:01:54.544287Z",
              *               "first_discovery_id": null,
-             *               "id": "f7b6f7fa-611a-4901-ae9a-e2146ed27775",
+             *               "id": "bc4dce49-7758-4ab0-b7d9-fe0db89b9d96",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-02T17:22:20.874952Z",
+             *               "last_seen_at": "2026-12-02T19:01:54.544287Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-02T17:22:20.874952Z",
-             *               "valid_from": "2026-12-02T17:22:20.874952Z",
+             *               "updated_at": "2026-12-02T19:01:54.544287Z",
+             *               "valid_from": "2026-12-02T19:01:54.544287Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5470,7 +5470,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Docmost",
+             *           "service_definition": "CockroachDB",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6609,19 +6609,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-02T17:22:20.908782Z",
+             *           "created_at": "2026-12-02T19:01:54.575765Z",
              *           "first_discovery_id": null,
-             *           "id": "6fabc785-ef10-4aa9-a2a3-f05d1e7cc625",
+             *           "id": "c1a19198-0fe9-4016-9669-9b4e21a232d5",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-02T17:22:20.908782Z",
+             *           "last_seen_at": "2026-12-02T19:01:54.575765Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-02T17:22:20.908782Z",
-             *           "valid_from": "2026-12-02T17:22:20.908782Z",
+             *           "updated_at": "2026-12-02T19:01:54.575765Z",
+             *           "valid_from": "2026-12-02T19:01:54.575765Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6634,7 +6634,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Docmost",
+             *       "service_definition": "CockroachDB",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8686,19 +8686,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-02T17:22:20.875710Z",
+         *       "created_at": "2026-12-02T19:01:54.544995Z",
          *       "first_discovery_id": null,
-         *       "id": "1cd443fb-e1bf-4e51-aecf-3844614bbac7",
+         *       "id": "1226da6e-95ed-43bf-bdb1-087d1cbc10e1",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-02T17:22:20.875710Z",
+         *       "last_seen_at": "2026-12-02T19:01:54.544995Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-02T17:22:20.875710Z",
-         *       "valid_from": "2026-12-02T17:22:20.875710Z",
+         *       "updated_at": "2026-12-02T19:01:54.544995Z",
+         *       "valid_from": "2026-12-02T19:01:54.544995Z",
          *       "valid_to": null
          *     }
          */
@@ -9169,7 +9169,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Docmost",
+         *           "service_definition": "CockroachDB",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12648,19 +12648,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-02T17:22:20.874048Z",
+         *               "created_at": "2026-12-02T19:01:54.543432Z",
          *               "first_discovery_id": null,
-         *               "id": "0491b532-6543-4481-a8d5-9ea23ba7cc18",
+         *               "id": "a42816b9-7a39-4f88-8da5-951f8cd05eaa",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-02T17:22:20.874048Z",
+         *               "last_seen_at": "2026-12-02T19:01:54.543432Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-02T17:22:20.874048Z",
-         *               "valid_from": "2026-12-02T17:22:20.874048Z",
+         *               "updated_at": "2026-12-02T19:01:54.543432Z",
+         *               "valid_from": "2026-12-02T19:01:54.543432Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12673,7 +12673,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Docmost",
+         *           "service_definition": "CockroachDB",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14076,6 +14076,39 @@ export interface components {
             /** @enum {string} */
             type: "LicenseInstanceLimit";
         } | {
+            /**
+             * Format: date-time
+             * @description The key's last check-in.
+             */
+            last_check_in_at: string;
+            /** @description The release the server reported running, if it said. */
+            server_version?: string | null;
+            /** @enum {string} */
+            type: "LicenseServerSilent";
+        } | {
+            /** @enum {string} */
+            type: "AirGappedKeyExpiring";
+            /**
+             * Format: date-time
+             * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /** @description That release's page on the public changelog. */
+            release_notes_url: string;
+            /**
+             * @description The release the server reported at its last check-in.
+             * @example 0.18.0
+             */
+            server_version: string;
+            /** @enum {string} */
+            type: "LicensedServerOutdated";
+            /**
+             * @description The newest release.
+             * @example 0.19.0
+             */
+            version: string;
+        } | {
             /** @description That release's page on the public changelog. */
             release_notes_url: string;
             /** @enum {string} */
@@ -14174,6 +14207,12 @@ export interface components {
             type: "ManageLicenseServers";
         } | {
             /** @enum {string} */
+            type: "TroubleshootLicenseCheckIn";
+        } | {
+            /** @enum {string} */
+            type: "DownloadLicenseKey";
+        } | {
+            /** @enum {string} */
             type: "UpgradeServer";
         } | {
             /** @enum {string} */
@@ -14187,7 +14226,7 @@ export interface components {
          */
         IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
         /** @enum {string} */
-        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseGrace" | "LicenseInstanceLimit" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseGrace" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "LicensedServerOutdated" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
         IssueEntry: {
             item: components["schemas"]["Issue"];
@@ -17023,19 +17062,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-02T17:22:20.875435Z",
+         *           "created_at": "2026-12-02T19:01:54.544721Z",
          *           "first_discovery_id": null,
-         *           "id": "9e732322-d1ee-434c-8e0f-c0b04ac2189c",
+         *           "id": "7e27294c-b9af-4608-848f-c8d4e66eb438",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-02T17:22:20.875435Z",
+         *           "last_seen_at": "2026-12-02T19:01:54.544721Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-02T17:22:20.875435Z",
-         *           "valid_from": "2026-12-02T17:22:20.875435Z",
+         *           "updated_at": "2026-12-02T19:01:54.544721Z",
+         *           "valid_from": "2026-12-02T19:01:54.544721Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17048,7 +17087,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Docmost",
+         *       "service_definition": "CockroachDB",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -17219,6 +17258,9 @@ export interface components {
          */
         SetupItem: {
             /** @enum {string} */
+            type: "InstallServer";
+        } | {
+            /** @enum {string} */
             type: "InstallDaemon";
         } | {
             /**
@@ -17267,7 +17309,7 @@ export interface components {
             type: "Share";
         };
         /** @enum {string} */
-        SetupItemDiscriminants: "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
+        SetupItemDiscriminants: "InstallServer" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
         /**
          * @description Where a Setup step stands.
          * @enum {string}
@@ -18382,7 +18424,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "492d1021-1aaa-4b93-815f-a3c2db637b43",
+             *           "id": "681d68c4-e4b8-41dc-8210-5d63e6de3198",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18392,23 +18434,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "e1855090-ce68-4745-a90f-20979c07c4e3",
+             *           "id": "ffd264ad-cb80-4a43-ba04-44d4e90b6b77",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "6851fe19-9f5d-418a-a6db-41d40b9c7fda",
+             *           "id": "4f33a3f8-db71-48c7-8c11-e1f2218c2570",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "23b26e26-993a-4c0b-a190-3855df5680b3",
+             *           "id": "402896d3-abe5-456f-8b5e-dfb25eaf64e8",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "e1855090-ce68-4745-a90f-20979c07c4e3",
+             *           "id": "ffd264ad-cb80-4a43-ba04-44d4e90b6b77",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18422,19 +18464,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "9571b914-2600-4eec-bb4b-58568a785a19",
+             *         "id": "fa833cdd-2532-49b5-9a20-24138e34586f",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "41e4d632-246b-4568-b1d8-ff7ee032190d",
+             *         "id": "e80324c2-5cc8-4fa6-8eda-6a943dd8dc11",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "665403cf-5a22-4c1a-96a6-520228f5bcc2",
+             *         "id": "67fdb543-74cc-4164-889b-4e8012e32c12",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "53941da4-4e4f-425b-923b-25e83bf75804",
+             *         "id": "8c7a9590-d0de-4f9c-96a6-54d06986929f",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18455,7 +18497,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "b0f12238-f10f-4731-a0aa-ef7dd6092d6c",
+             *         "id": "c14f6e8a-4aeb-4f14-aeba-b1526b9b8ec8",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18464,19 +18506,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "12ff14f8-d916-4afa-a2c2-bdf68139c02d",
+             *         "id": "3e78db13-cc59-4d94-953f-84efdbdc6815",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "88a96f92-f3d6-40b3-a03e-b304458fe6dc",
+             *         "id": "6057469b-a1af-41b4-9758-2a19894e0658",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "54316bf2-ba29-4301-9e4b-160958e21c57",
+             *         "id": "bec89ec4-a45d-450d-8901-4b857d4a2f46",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "1e37fcb4-777b-4e8f-adfc-f13abffb5a08",
+             *         "id": "d36480c0-c63a-41d9-ad51-936e301d670e",
              *         "rule": "ByStack"
              *       }
              *     ]

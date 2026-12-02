@@ -417,11 +417,10 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
 }
 
 /// The sweep times an open step on every org, and reports it stuck after a day, once, only on a
-/// trialing org. An org on a license plan, which Cloud serves only Settings, gets no Setup
-/// tracking, trial or not.
+/// trialing org.
 #[tokio::test]
 async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
-    use crate::server::billing::types::base::{BillingPlan, PlanConfig, PlanStatus};
+    use crate::server::billing::types::base::PlanStatus;
     use crate::server::organizations::r#impl::base::OrgNotifications;
 
     let (storage, services, _container) = test_services().await;
@@ -430,10 +429,6 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
     for (plan, status) in [
         (get_enterprise_plan(), PlanStatus::Trialing),
         (get_enterprise_plan(), PlanStatus::Active),
-        (
-            BillingPlan::SelfHostedStandard(PlanConfig::default()),
-            PlanStatus::Trialing,
-        ),
     ] {
         let mut org = organization();
         org.base.plan = plan;
@@ -473,14 +468,10 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
     let active = notifications(orgs[1]).await;
     assert!(opened_at_start(&active));
     assert!(active.setup_items_reported.is_empty());
-    let license_trial = notifications(orgs[2]).await;
-    assert!(license_trial.setup_items_open.is_empty());
-    assert!(license_trial.setup_items_reported.is_empty());
 }
 
 /// The Issue sweep reports a Broken daemon stuck on the first sweep that sees it, on an org off a
-/// trial, and once while it stays down. (Scanopy Cloud skipping a license plan is `swept_here`'s
-/// unit test: this server is self-hosted.)
+/// trial, and once while it stays down.
 #[tokio::test]
 async fn the_issue_sweep_reports_a_broken_daemon_once_on_any_org() {
     use crate::server::issues::types::IssueKey;

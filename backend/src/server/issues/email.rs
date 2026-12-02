@@ -1,9 +1,11 @@
 //! The Issue emails: one per org per sweep listing every Issue the sweep reported stuck, and the
 //! weekly digest of the org's open Issues. Both go to the org's owner and the installer of each
-//! daemon an Issue names, and only for Issue types that email ([`IssueDiscriminants::emails`]).
-//! `EmailService::dispatch` drops an alert to a user who turned off `issue_alerts`, a digest to one
-//! who turned off `issue_digest`, and every send to an org locked out of this app by a self-hosted
-//! plan.
+//! daemon an Issue names. The email lists the types that alert ([`IssueDiscriminants::alerts`]),
+//! and the digest the types it carries ([`IssueDiscriminants::in_digest`]), billing Issues among
+//! them. `EmailService::dispatch` drops an alert to a user who turned off `issue_alerts`, and a
+//! digest to one who turned off `issue_digest`. An org on a self-hosted license plan gets the
+//! digest on Scanopy Cloud too, for its billing Issues; it never gets an alert there, since none of
+//! its Cloud Issues alert.
 //!
 //! Each Issue reads as on its row: what is wrong and the entities it names, with a link to its
 //! fix on the Issues tab. What the fix takes is shown where it happens.
@@ -41,9 +43,9 @@ use crate::server::{
 /// How long after one weekly digest the next is due.
 const DIGEST_EVERY: chrono::Duration = chrono::Duration::days(7);
 
-/// The Issues the weekly digest lists at `now`: every open one whose type emails, in list order,
-/// when the last digest went out `DIGEST_EVERY` or longer ago, or none has. Empty when none is due,
-/// and when nothing that emails is open, which sends no digest that week.
+/// The Issues the weekly digest lists at `now`: every open one whose type the digest carries, in
+/// list order, when the last digest went out `DIGEST_EVERY` or longer ago, or none has. Empty when
+/// none is due, and when none of those is open, which sends no digest that week.
 pub(crate) fn due_digest(
     entries: &[IssueEntry],
     sent_at: Option<DateTime<Utc>>,
@@ -54,7 +56,7 @@ pub(crate) fn due_digest(
     }
     entries
         .iter()
-        .filter(|entry| entry.key.issue_type().emails())
+        .filter(|entry| entry.key.issue_type().in_digest())
         .collect()
 }
 
@@ -65,7 +67,7 @@ pub(crate) fn stuck_issues<'a>(
 ) -> Vec<&'a IssueEntry> {
     entries
         .iter()
-        .filter(|entry| entry.key.issue_type().emails())
+        .filter(|entry| entry.key.issue_type().alerts())
         .filter(|entry| {
             operations
                 .iter()
@@ -157,13 +159,16 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> String {
         Issue::UnconfirmedSubnets { site_id, count } => {
             on_site(&count_of(*count, "subnet"), site_id)
         }
-        // About the org or its server, which never email; the type's description says it.
+        // About the org or its server: the type's description says it.
         Issue::MissingPaymentMethod { .. }
         | Issue::TrialEndingWithoutPayment { .. }
         | Issue::BillingPastDue { .. }
         | Issue::LicenseExpiring { .. }
         | Issue::LicenseGrace { .. }
         | Issue::LicenseInstanceLimit { .. }
+        | Issue::LicenseServerSilent { .. }
+        | Issue::AirGappedKeyExpiring { .. }
+        | Issue::LicensedServerOutdated { .. }
         | Issue::UpgradeAvailable { .. }
         | Issue::EmailDeliveryFailing { .. }
         | Issue::PublicUrlNotSet { .. }
@@ -188,6 +193,27 @@ fn action_label(issue: &Issue) -> String {
     }
 }
 
+/// Where `issue`'s fix button leads in an email: the payment dialog, or the Billing or License
+/// settings, for the fixes the Issues tab makes there on Scanopy Cloud, the only server that sends
+/// them; the guide, for a fix made on the org's own server; the Issues tab, whose row opens the
+/// fix, for the rest.
+fn action_link(issue: &Issue) -> &'static str {
+    use crate::server::email::messages::links;
+    match IssueActionDiscriminants::from(&issue.fix().action) {
+        IssueActionDiscriminants::AddPaymentMethod => links::ADD_PAYMENT_METHOD,
+        IssueActionDiscriminants::OpenBilling => links::SETTINGS_BILLING,
+        IssueActionDiscriminants::RenewLicense
+        | IssueActionDiscriminants::ManageLicenseServers
+        | IssueActionDiscriminants::DownloadLicenseKey => links::SETTINGS_LICENSE,
+        // A guide is the fix, for a server the email can't reach.
+        IssueActionDiscriminants::TroubleshootLicenseCheckIn
+        | IssueActionDiscriminants::UpgradeServer => {
+            issue.fix().docs_url.unwrap_or(links::APP_ISSUES)
+        }
+        _ => links::APP_ISSUES,
+    }
+}
+
 /// What is wrong, for `issue`: its daemon status's or its scans' terminal reason's description, or
 /// its type's, with the sunset date a Deprecated daemon faces.
 fn sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
@@ -208,6 +234,30 @@ fn sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
             sentence
         }
         Issue::FailedScans { reason, .. } => reason.description().to_string(),
+        Issue::LicenseServerSilent {
+            last_check_in_at,
+            server_version,
+        } => {
+            let running = server_version
+                .as_deref()
+                .map(|v| format!(", running v{v}"))
+                .unwrap_or_default();
+            format!(
+                "{} The last check-in was {}{running}.",
+                IssueDiscriminants::LicenseServerSilent.description(),
+                last_check_in_at.format("%B %-d, %Y")
+            )
+        }
+        Issue::AirGappedKeyExpiring { valid_through } => format!(
+            "{} It ends {}.",
+            IssueDiscriminants::AirGappedKeyExpiring.description(),
+            valid_through.format("%B %-d, %Y")
+        ),
+        Issue::LicensedServerOutdated {
+            server_version,
+            version,
+            ..
+        } => format!("The server runs v{server_version}, and v{version} is out."),
         _ => IssueDiscriminants::from(issue).description().to_string(),
     }
 }
@@ -272,13 +322,16 @@ pub(crate) fn chips(issue: &Issue, sites: &[IssueSite]) -> Vec<IssueChip> {
         | Issue::UnconfirmedSubnets { site_id, .. } => site(site_id).into_iter().collect(),
         // The hosts it names carry no names here; the subject line says how many.
         Issue::UncoveredIntegration { .. }
-        // About the org or its server, which never email.
+        // About the org or its server, which no chip opens.
         | Issue::MissingPaymentMethod { .. }
         | Issue::TrialEndingWithoutPayment { .. }
         | Issue::BillingPastDue { .. }
         | Issue::LicenseExpiring { .. }
         | Issue::LicenseGrace { .. }
         | Issue::LicenseInstanceLimit { .. }
+        | Issue::LicenseServerSilent { .. }
+        | Issue::AirGappedKeyExpiring { .. }
+        | Issue::LicensedServerOutdated { .. }
         | Issue::UpgradeAvailable { .. }
         | Issue::EmailDeliveryFailing { .. }
         | Issue::PublicUrlNotSet { .. }
@@ -365,6 +418,7 @@ impl IssueService {
                     priority: issue.priority(),
                     chips: chips(issue, sites),
                     action: action_label(issue),
+                    link: action_link(issue),
                 }
             })
             .collect();
@@ -476,11 +530,16 @@ mod tests {
         assert!(stuck_issues(&entries, &[]).is_empty());
     }
 
-    /// Account and Server Issues never reach either email, even reported stuck.
+    /// Of the Account and Server Issues, only the server limit reaches the Issue email, reported
+    /// stuck. The digest lists it and the billing Issues, and leaves out the Server ones.
     #[test]
-    fn account_and_server_issues_never_email() {
+    fn the_server_limit_alerts_and_billing_issues_reach_the_digest_only() {
         let entries = vec![
             IssueEntry::new(Issue::BillingPastDue {}),
+            IssueEntry::new(Issue::TrialEndingWithoutPayment {
+                trial_end: crate::server::shared::clock::now(),
+            }),
+            IssueEntry::new(Issue::MissingPaymentMethod {}),
             IssueEntry::new(Issue::DefaultDatabasePassword {}),
             IssueEntry::new(Issue::LicenseInstanceLimit {
                 active: 3,
@@ -489,8 +548,11 @@ mod tests {
         ];
         let operations: Vec<IssueOperation> = entries.iter().map(stuck).collect();
         let now = crate::server::shared::clock::now();
-        assert!(stuck_issues(&entries, &operations).is_empty());
-        assert!(due_digest(&entries, None, now).is_empty());
+        let alerted: Vec<IssueDiscriminants> = stuck_issues(&entries, &operations)
+            .iter()
+            .map(|e| IssueDiscriminants::from(&e.item))
+            .collect();
+        assert_eq!(alerted, [IssueDiscriminants::LicenseInstanceLimit]);
 
         let mut with_daemon = entries;
         with_daemon.push(daemon_issue(DaemonHealth::Outdated));
@@ -498,7 +560,28 @@ mod tests {
             .iter()
             .map(|e| IssueDiscriminants::from(&e.item))
             .collect();
-        assert_eq!(digest, [IssueDiscriminants::DaemonHealth]);
+        assert_eq!(
+            digest,
+            [
+                IssueDiscriminants::BillingPastDue,
+                IssueDiscriminants::TrialEndingWithoutPayment,
+                IssueDiscriminants::MissingPaymentMethod,
+                IssueDiscriminants::LicenseInstanceLimit,
+                IssueDiscriminants::DaemonHealth,
+            ]
+        );
+    }
+
+    /// Every type the Issue email lists is also in the digest.
+    #[test]
+    fn every_alerting_type_is_in_the_digest() {
+        use strum::IntoEnumIterator;
+        for issue_type in IssueDiscriminants::iter() {
+            assert!(
+                !issue_type.alerts() || issue_type.in_digest(),
+                "{issue_type:?}"
+            );
+        }
     }
 
     /// The digest goes out with none sent yet and once 7 days have passed since the last one, when

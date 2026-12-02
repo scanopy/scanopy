@@ -51,6 +51,19 @@ pub struct SetupContext {
     /// The resources the user may write. `None` in the sweep, which acts for the whole org and
     /// passes every write check.
     pub can_write: Option<BTreeSet<Resource>>,
+    /// A license-plan org on Scanopy Cloud, whose app runs on its own server: installing that
+    /// server is its only step. `None` for every other org.
+    pub license_server: Option<LicenseServerFacts>,
+}
+
+/// A license-plan org's own server, as Scanopy Cloud sees it from its key.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LicenseServerFacts {
+    /// Its online key is expected to check in: it is licensed and hasn't lapsed. An air-gapped
+    /// key never checks in.
+    pub expects_check_ins: bool,
+    /// A server has checked in with the key.
+    pub checked_in: bool,
 }
 
 impl SetupContext {
@@ -70,7 +83,7 @@ impl SetupContext {
     pub fn list_rank(&self, item_type: SetupItemDiscriminants) -> u8 {
         use SetupItemDiscriminants as T;
         match item_type {
-            T::InstallDaemon | T::RunFirstScan | T::OpenTopology => 1,
+            T::InstallServer | T::InstallDaemon | T::RunFirstScan | T::OpenTopology => 1,
             _ if self
                 .intents
                 .iter()
@@ -97,6 +110,10 @@ impl SetupItemDiscriminants {
     pub fn items(self, ctx: &SetupContext) -> Vec<SetupListEntry> {
         use SetupItemDiscriminants as T;
         let features = ctx.plan.features();
+        // A license-plan org on Cloud lists its server and nothing else, and no other org lists it.
+        if ctx.license_server.is_some() != (self == T::InstallServer) {
+            return Vec::new();
+        }
         let step = |applies: bool, locked: bool, item: SetupItem| {
             if !applies {
                 return Vec::new();
@@ -111,6 +128,12 @@ impl SetupItemDiscriminants {
             vec![SetupListEntry::new(item, state)]
         };
         match self {
+            T::InstallServer => step(
+                ctx.license_server
+                    .is_some_and(|s| s.expects_check_ins || s.checked_in),
+                false,
+                SetupItem::InstallServer,
+            ),
             // A daemon created and never connected is an AwaitingConnection Issue, which waits
             // in this step's place.
             T::InstallDaemon => step(
@@ -194,6 +217,7 @@ impl SetupItemDiscriminants {
     /// answers).
     pub fn live_done(self, ctx: &SetupContext) -> bool {
         match self {
+            Self::InstallServer => ctx.license_server.is_some_and(|s| s.checked_in),
             Self::InstallDaemon
             | Self::RunFirstScan
             | Self::OpenTopology

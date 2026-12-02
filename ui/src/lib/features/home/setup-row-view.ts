@@ -6,6 +6,7 @@ import {
 import { openModal } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import { setupItems } from '#lib/shared/stores/metadata.ts';
+import { docsUrl } from '#lib/shared/utils/docs.ts';
 import {
 	common_answer,
 	common_getStarted,
@@ -13,6 +14,7 @@ import {
 	dependencies_createDependency,
 	gettingStarted_stepDaemonLabel,
 	gettingStarted_stepDiscoveryLabel,
+	home_setup_installServerAction,
 	home_nudges_apiKeysAction,
 	home_nudges_dependenciesAction,
 	home_nudges_exploreViewsAction,
@@ -56,6 +58,17 @@ export function setupRowView(item: SetupItem, ctx: SetupRowContext): SetupRowVie
 	const sentence = setupItems.getDescription(item.type);
 	const plain = (fix: SetupFix) => ({ title, sentence, fix });
 	switch (item.type) {
+		// The server runs on the org's own machine; the guide walks through installing it.
+		case 'InstallServer':
+			return plain({
+				label: home_setup_installServerAction(),
+				run: () =>
+					window.open(
+						docsUrl('/docs/self-hosted-server/installation/?edition=commercial'),
+						'_blank',
+						'noopener,noreferrer'
+					)
+			});
 		case 'InstallDaemon':
 			return plain({
 				label: gettingStarted_stepDaemonLabel(),

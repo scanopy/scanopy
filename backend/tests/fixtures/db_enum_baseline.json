@@ -411,7 +411,10 @@
     "PublicUrlNotSet",
     "DefaultDatabasePassword",
     "InsecureSessionCookies",
-    "ClientIpSourceNotSet"
+    "ClientIpSourceNotSet",
+    "LicenseServerSilent",
+    "AirGappedKeyExpiring",
+    "LicensedServerOutdated"
   ],
   "IssueKey": [
     "Entity",
@@ -474,7 +477,8 @@
     "ApiKeys",
     "Share",
     "ExploreViews",
-    "DependencyTutorial"
+    "DependencyTutorial",
+    "InstallServer"
   ],
   "SnmpWalkGroup": [
     "Lldp",

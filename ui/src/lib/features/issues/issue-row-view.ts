@@ -35,6 +35,9 @@ import {
 	issues_emailError,
 	issues_extendTrial,
 	issues_licenseInstanceCounts,
+	issues_licenseLastCheckIn,
+	issues_licenseLastCheckInVersion,
+	issues_airGappedKeyEnds,
 	issues_licenseLockout,
 	issues_nextRunFull,
 	issues_publicUrlPointsAt,
@@ -106,6 +109,8 @@ export interface IssueRowContext {
 	onAddPaymentMethod: () => void;
 	/** Takes the org's one self-serve 7-day trial extension. Absent when the org or user can't. */
 	onExtendTrial?: () => void;
+	/** This server is Scanopy Cloud, where the license fixes happen in Settings. */
+	cloud: boolean;
 }
 
 /** Opens `tab`, and `modal` over it. A modal for one entity clears the tab's list narrowing first. */
@@ -317,6 +322,20 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 			return plain(issues_licenseLockout({ lockout: formatLongDate(item.lockout_at, 'UTC') }));
 		case 'LicenseInstanceLimit':
 			return plain(issues_licenseInstanceCounts({ active: item.active, limit: item.limit }));
+		case 'LicenseServerSilent': {
+			const date = formatLongDate(item.last_check_in_at);
+			return plain(
+				item.server_version
+					? issues_licenseLastCheckInVersion({ date, version: item.server_version })
+					: issues_licenseLastCheckIn({ date })
+			);
+		}
+		case 'AirGappedKeyExpiring':
+			return plain(issues_airGappedKeyEnds({ date: formatLongDate(item.valid_through, 'UTC') }));
+		case 'LicensedServerOutdated':
+			return plain(
+				issues_upgradeAvailableVersions({ latest: item.version, current: item.server_version })
+			);
 		case 'UpgradeAvailable':
 			return {
 				title,
@@ -441,9 +460,16 @@ export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowCo
 			return () => openModal('settings', { tab: 'billing' });
 		case 'RenewLicense':
 		case 'ManageLicenseServers':
-			return () => openExternal(LICENSE_PORTAL_URL);
+		case 'DownloadLicenseKey':
+			// The keys and their servers are managed under Settings > License on Scanopy Cloud, and
+			// from a self-hosted server on the Cloud portal.
+			return ctx.cloud
+				? () => openModal('settings', { tab: 'license' })
+				: () => openExternal(LICENSE_PORTAL_URL);
 		// The upgrade guide is the fix; the row has no button that upgrades the server.
 		case 'UpgradeServer':
+		// The troubleshooting guide is the fix, for a server Scanopy Cloud can't reach.
+		case 'TroubleshootLicenseCheckIn':
 		// The row lists the variables; the button opens the section that explains them.
 		case 'SetServerEnv': {
 			const docs = issueFixOf(item).docs_url;
@@ -512,11 +538,14 @@ export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 
 	// The button opens the docs itself for these, so a second link would repeat it. An upgrade
 	// links its release's notes instead.
-	const fixOpensDocs = action.type === 'UpgradeServer' || action.type === 'SetServerEnv';
+	const fixOpensDocs =
+		action.type === 'UpgradeServer' ||
+		action.type === 'SetServerEnv' ||
+		action.type === 'TroubleshootLicenseCheckIn';
 	// A scan run again clears only once it finishes, so the failed run's error sits beside the
 	// button for a cause that is still there.
 	const guide: IssueRowButton | undefined =
-		item.type === 'UpgradeAvailable'
+		item.type === 'UpgradeAvailable' || item.type === 'LicensedServerOutdated'
 			? { label: common_releaseNotes(), run: () => openExternal(item.release_notes_url) }
 			: item.type === 'FailedScans' && action.type === 'RetryScan'
 				? { label: issues_seeTheError(), run: openRun(item.scans[0]?.run_id), opensRun: true }

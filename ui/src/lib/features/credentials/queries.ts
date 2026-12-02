@@ -35,9 +35,10 @@ function invalidateAssignmentTargets(queryClient: QueryClient): void {
 /**
  * Query hook for fetching all credentials
  */
-export function useCredentialsQuery() {
+export function useCredentialsQuery(options?: { enabled?: () => boolean }) {
 	return createQuery(() => ({
 		queryKey: queryKeys.credentials.all,
+		enabled: options?.enabled?.() ?? true,
 		queryFn: async () => {
 			return unwrapData(
 				await apiClient.GET('/api/v1/credentials', {

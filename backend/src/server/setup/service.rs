@@ -6,7 +6,7 @@ use anyhow::Result;
 use strum::IntoEnumIterator;
 use uuid::Uuid;
 
-use super::items::{SetupContext, SetupCounts};
+use super::items::{LicenseServerFacts, SetupContext, SetupCounts};
 use super::types::{SetupItemDiscriminants, SetupListEntry, SetupOperation};
 use crate::server::{
     auth::{
@@ -51,6 +51,32 @@ impl SetupService {
         entity: Option<&AuthenticatedEntity>,
     ) -> Result<SetupContext> {
         let org_id = org.id;
+        let cloud = self.deployment_type == DeploymentType::Cloud;
+        let can_write = entity.map(|e| {
+            Resource::iter()
+                .filter(|r| e.can(*r, Action::Write))
+                .collect::<BTreeSet<_>>()
+        });
+        // A license-plan org on Scanopy Cloud runs its app on its own server, so its one step is
+        // that server, read from its key, and none of its network is read.
+        if cloud && org.base.plan.license_plan().is_some() {
+            return Ok(SetupContext {
+                recorded: org.base.setup.iter().copied().collect(),
+                has_daemon_awaiting_connection: false,
+                first_scan_daemon_id: None,
+                counts: SetupCounts::default(),
+                has_tag_assignment: false,
+                has_application_tag_assignment: false,
+                plan: org.base.plan,
+                cloud,
+                intents: Vec::new(),
+                can_write,
+                license_server: Some(LicenseServerFacts {
+                    expects_check_ins: org.expects_license_check_ins(),
+                    checked_in: org.base.license_checkin_at.is_some(),
+                }),
+            });
+        }
         let site_ids: Vec<Uuid> = self
             .site_service
             .get_all(StorableFilter::<Site>::new_from_org_id(&org_id))
@@ -131,13 +157,10 @@ impl SetupService {
             has_tag_assignment,
             has_application_tag_assignment,
             plan: org.base.plan,
-            cloud: self.deployment_type == DeploymentType::Cloud,
+            cloud,
             intents: org.base.intents.clone().unwrap_or_default(),
-            can_write: entity.map(|e| {
-                Resource::iter()
-                    .filter(|r| e.can(*r, Action::Write))
-                    .collect::<BTreeSet<_>>()
-            }),
+            can_write,
+            license_server: None,
         })
     }
 

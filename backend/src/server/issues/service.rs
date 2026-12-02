@@ -14,12 +14,13 @@ use strum::{IntoDiscriminant, IntoEnumIterator};
 use uuid::Uuid;
 
 use super::items::{
-    BillingFacts, DaemonHostCredential, IssueContext, IssueDaemon, IssueSite, LicenseFacts,
-    ServerFacts, ServerState, TargetlessCredential, UncoveredIntegration,
+    BillingFacts, CloudLicenseFacts, DaemonHostCredential, IssueContext, IssueDaemon, IssueSite,
+    LicenseFacts, ServerFacts, ServerState, TargetlessCredential, UncoveredIntegration,
 };
 use super::types::{
     IssueCategory, IssueDiscriminants, IssueEntry, IssueFilterQuery, IssueOrderField, IssuePriority,
 };
+use crate::server::openapi::SERVER_VERSION;
 use crate::server::shared::{
     handlers::list::{Computed, ComputedValue, ListOrdering, ListRows},
     types::metadata::HasId,
@@ -47,7 +48,7 @@ use crate::server::{
     email::service::EmailService,
     github::latest_release::AvailableUpgrade,
     hosts::service::HostService,
-    license::service::LicenseService,
+    license::{instances::service::LicenseInstanceService, service::LicenseService},
     organizations::{r#impl::base::Organization, service::OrganizationService},
     services::{r#impl::base::Service, service::ServiceService},
     setup::types::SetupItemDiscriminants,
@@ -75,6 +76,9 @@ pub struct IssueService {
     pub billing_service: Option<Arc<BillingService>>,
     /// Reads the server's license. A server with a license key only.
     pub license_service: Option<Arc<LicenseService>>,
+    /// Reads the servers a license-plan org's key checked in from, which Scanopy Cloud counts
+    /// against the plan's limit.
+    pub license_instance_service: Arc<LicenseInstanceService>,
     /// Reads the last send's outcome. A server with email set up only.
     pub email_service: Option<Arc<EmailService>>,
     /// The server's settings, which the Server Issues read.
@@ -108,7 +112,7 @@ impl IssueService {
     /// The org's facts. `entity` is the user the list is for, whose writable resources decide
     /// which Issues apply and whose readable sites count the unconfirmed rows. `request` adds the
     /// server's license, release and settings. Both are `None` for the sweep, which reads the
-    /// org's own facts only. A license-plan org on Scanopy Cloud gets its billing facts only.
+    /// org's own facts only. A license-plan org on Scanopy Cloud gets its account's facts only.
     pub async fn gather(
         &self,
         org: &Organization,
@@ -118,8 +122,9 @@ impl IssueService {
         let org_id = org.id;
         let now = crate::server::shared::clock::now();
         let mut billing = BillingFacts::of(org, self.deployment_type == DeploymentType::Cloud);
-        // A Stripe call, so only for a request, and only when the card prompts would show.
-        if entity.is_some()
+        // A Stripe call, so only when the card prompts would show, and only for a request, except
+        // for a license-plan org, the only one a quote applies to, whose sweep needs it too.
+        if (entity.is_some() || billing.license_plan)
             && billing.may_need_a_card()
             && let Some(billing_service) = &self.billing_service
         {
@@ -136,9 +141,23 @@ impl IssueService {
                 .unwrap_or(false);
         }
         // A license-plan org on Scanopy Cloud runs its network on its own server, which lists the
-        // rest of its Issues, so none of the network facts are read for it.
-        if billing.billing_only() {
-            return Ok(IssueContext::billing_only(billing, now));
+        // rest of its Issues, so none of the network facts are read for it. What Cloud sees of that
+        // server is read here, from the key's check-ins: its slots are freed, and its key renewed,
+        // under Settings > License on Cloud.
+        if billing.account_only() {
+            let instances = self.license_instance_service.list(org_id).await?;
+            let cloud_license = CloudLicenseFacts {
+                instances: crate::server::license::instances::usage(
+                    &instances,
+                    org.license_instance_limits(),
+                    now,
+                ),
+                silent_since: org.license_silent_since(now),
+                server_version: org.base.license_server_version.clone(),
+                airgap_valid_through: org.airgap_key_expiring(now),
+                latest_release: semver::Version::parse(SERVER_VERSION).ok(),
+            };
+            return Ok(IssueContext::account_only(billing, cloud_license, now));
         }
         let license = match (request, &self.license_service) {
             (Some(_), Some(license_service)) => Some(LicenseFacts {
@@ -279,6 +298,7 @@ impl IssueService {
             license,
             available_upgrade,
             server,
+            cloud_license: None,
             now,
         })
     }
