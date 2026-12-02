@@ -74,16 +74,16 @@
 		getIconColor: () => entities.getColorHelper('Host').icon,
 		// How the link is known, and for a discovered one, what reported it. A device a person set
 		// is said once, by its protocol tag.
-		// A warning adds its own tag after them.
+		// A warning adds its own tag after them, with what to do about it on hover.
 		getTags: (device, context) => [
 			...(device.protocol ? [discoveryProtocols.getTag(device.protocol)] : []),
 			...(device.source === 'Manual' ? [] : [attributeSourceTag(device.source)]),
 			...(context?.warnings.get(device.id) ?? []).map((w): TagProps => ({
 				label: w.tag,
-				color: 'Yellow'
+				color: 'Yellow',
+				title: w.remedy
 			}))
 		],
-		getNotes: (device, context) => (context?.warnings.get(device.id) ?? []).map((w) => w.remedy),
 		supportsInlineEdit: true,
 		InlineEditorComponent: ConnectedDeviceInlineEditor
 	};
