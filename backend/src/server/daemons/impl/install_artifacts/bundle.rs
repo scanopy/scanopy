@@ -47,11 +47,12 @@ impl BundleArch {
         }
     }
 
-    /// What `uname -m` prints for it: Linux and macOS spellings first, then FreeBSD's.
-    fn uname_pattern(self) -> &'static str {
+    /// What `uname -m` prints for it, other than the slug: Linux and macOS print x86_64 for amd64,
+    /// and Linux prints aarch64 for arm64. FreeBSD prints the slug, as macOS does for arm64.
+    fn uname_aliases(self) -> &'static [&'static str] {
         match self {
-            Self::Amd64 => "x86_64|amd64",
-            Self::Arm64 => "aarch64|arm64",
+            Self::Amd64 => &["x86_64"],
+            Self::Arm64 => &["aarch64"],
         }
     }
 }
@@ -110,31 +111,53 @@ impl DaemonBundleFile {
     }
 }
 
-/// Shell that sets `$F` to the bundle file matching this host's `uname -m`, among `files`. An
-/// architecture with no file leaves a name the server answers with a 404, so the download that
-/// follows fails and stops the command.
-fn select_by_arch(files: impl Iterator<Item = (BundleArch, DaemonBundleFile)>) -> String {
-    let arms = files
-        .map(|(arch, file)| format!("{}) F={file} ;;", arch.uname_pattern()))
-        .collect::<Vec<_>>()
-        .join(" ");
-    format!("case \"$(uname -m)\" in {arms} *) F=\"unsupported-$(uname -m)\" ;; esac")
+impl DaemonBundleFile {
+    /// The architecture the file is built for, or `None` for the Windows files, which have one.
+    fn arch(self) -> Option<BundleArch> {
+        self.image_arch()
+            .or_else(|| self.unix_binary().map(|(_, arch)| arch))
+    }
+
+    /// The file a request names: its own name, or that name with the architecture spelled as
+    /// `uname -m` prints it, so a command can name `scanopy-daemon-linux-$(uname -m)` with no
+    /// mapping of its own. An architecture with no file resolves to nothing, so the download 404s
+    /// and stops the command.
+    pub fn from_request_name(name: &str) -> Option<Self> {
+        Self::iter().find(|file| {
+            let canonical = file.to_string();
+            canonical == name
+                || file.arch().is_some_and(|arch| {
+                    arch.uname_aliases().iter().any(|alias| {
+                        canonical.replacen(&format!("-{}", arch.slug()), &format!("-{alias}"), 1)
+                            == name
+                    })
+                })
+        })
+    }
+
+    /// The name with `$(uname -m)` in place of the architecture, for the host's shell to expand.
+    fn for_host_arch(self) -> String {
+        match self.arch() {
+            Some(arch) => {
+                self.to_string()
+                    .replacen(&format!("-{}", arch.slug()), "-$(uname -m)", 1)
+            }
+            None => self.to_string(),
+        }
+    }
 }
 
-/// Selects the Unix binary for `os` on this host's architecture into `$F`.
-pub(super) fn select_unix_binary(os: DaemonOs) -> String {
-    select_by_arch(DaemonBundleFile::iter().filter_map(|file| {
-        file.unix_binary()
-            .filter(|(file_os, _)| *file_os == os)
-            .map(|(_, arch)| (arch, file))
-    }))
+/// The Unix binary for `os`, named for the host's architecture.
+pub(super) fn unix_binary_for_host(os: DaemonOs) -> String {
+    DaemonBundleFile::iter()
+        .find(|file| file.unix_binary().is_some_and(|(file_os, _)| file_os == os))
+        .map(DaemonBundleFile::for_host_arch)
+        .expect("every Unix OS has a daemon binary")
 }
 
-/// Selects the daemon image archive for this host's architecture into `$F`.
-pub(super) fn select_image() -> String {
-    select_by_arch(
-        DaemonBundleFile::iter().filter_map(|file| file.image_arch().map(|arch| (arch, file))),
-    )
+/// The daemon image archive, named for the host's architecture.
+pub(super) fn image_for_host() -> String {
+    DaemonBundleFile::ImageAmd64.for_host_arch()
 }
 
 /// Where daemon commands download from: the internet, or this server's bundle.
@@ -174,7 +197,8 @@ impl DaemonDownload {
         }
     }
 
-    /// The URL of one bundle file on the server, by its shell expression (a name or `$F`).
+    /// The URL of one bundle file on the server. The name can hold `$(uname -m)` for the host's
+    /// shell to expand.
     pub(super) fn file_url(url: &str, file: &str) -> String {
         format!("{url}{DAEMON_BUNDLE_ROUTE}/{file}")
     }
@@ -272,9 +296,8 @@ pub fn daemon_bundle_download(tag: &str) -> String {
 
 /// Streams one bundle file from `dir`. Only a [`DaemonBundleFile`] name resolves.
 pub async fn serve_bundle_file(dir: &Path, name: &str) -> Result<Response, ApiError> {
-    let file: DaemonBundleFile = name
-        .parse()
-        .map_err(|_| ApiError::not_found(format!("{name} is not a daemon bundle file")))?;
+    let file = DaemonBundleFile::from_request_name(name)
+        .ok_or_else(|| ApiError::not_found(format!("{name} is not a daemon bundle file")))?;
     let missing = || {
         ApiError::not_found(format!(
             "This server has no {file}. Run the daemon bundle download again and copy the daemon-bundle folder to {}.",
@@ -423,9 +446,56 @@ mod tests {
             "scanopy-daemon-linux-amd64/../../secret",
             "/etc/passwd",
             "",
+            // Architectures and OS pairs the release doesn't build.
+            "scanopy-daemon-linux-armv7l",
+            "scanopy-daemon-freebsd-aarch64",
+            "scanopy-daemon-windows-x86_64.exe",
         ] {
             let error = serve_bundle_file(&dir, name).await.unwrap_err();
             assert_eq!(error.status, axum::http::StatusCode::NOT_FOUND, "{name}");
+        }
+    }
+
+    /// A command names the architecture as `uname -m` prints it, and gets the file built for it.
+    #[tokio::test]
+    async fn an_architecture_spelled_as_uname_prints_it_serves_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in DaemonBundleFile::iter() {
+            std::fs::write(dir.path().join(file.to_string()), file.to_string()).unwrap();
+        }
+        for (requested, served) in [
+            ("scanopy-daemon-linux-x86_64", DaemonBundleFile::LinuxAmd64),
+            ("scanopy-daemon-linux-aarch64", DaemonBundleFile::LinuxArm64),
+            (
+                "scanopy-daemon-darwin-x86_64",
+                DaemonBundleFile::DarwinAmd64,
+            ),
+            ("scanopy-daemon-darwin-arm64", DaemonBundleFile::DarwinArm64),
+            (
+                "scanopy-daemon-freebsd-amd64",
+                DaemonBundleFile::FreebsdAmd64,
+            ),
+            (
+                "scanopy-daemon-image-x86_64.tar",
+                DaemonBundleFile::ImageAmd64,
+            ),
+            (
+                "scanopy-daemon-image-aarch64.tar",
+                DaemonBundleFile::ImageArm64,
+            ),
+        ] {
+            let response = serve_bundle_file(dir.path(), requested).await.unwrap();
+            assert!(
+                response.headers()[header::CONTENT_DISPOSITION]
+                    .to_str()
+                    .unwrap()
+                    .contains(&format!("\"{served}\"")),
+                "{requested}"
+            );
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(body.as_ref(), served.to_string().as_bytes(), "{requested}");
         }
     }
 

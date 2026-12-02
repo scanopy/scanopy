@@ -13,19 +13,22 @@
 	): boolean {
 		return bundle?.contents.type === 'present' && publicUrlConfigured;
 	}
+
+	/** The docs section on installing a daemon on an air-gapped host. */
+	export const OFFLINE_DOCS_URL =
+		'https://scanopy.net/docs/setting-up-daemons/installing-daemons/#hosts-with-no-internet-access';
 </script>
 
 <script lang="ts">
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
-	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import {
-		daemons_offline_docsHint,
-		daemons_offline_docsLinkText,
-		daemons_offline_hostHasInternet,
+		common_airGapped,
+		common_online,
+		daemons_offline_airGappedTooltip,
 		daemons_offline_hostLabel,
-		daemons_offline_hostNoInternet,
-		daemons_offline_fromServer,
+		daemons_offline_onlineTooltip,
 		daemons_offline_mismatchBody,
 		daemons_offline_mismatchTitle,
 		daemons_offline_missingBody,
@@ -35,11 +38,8 @@
 		daemons_offline_publicUrlTitle
 	} from '#lib/paraglide/messages.js';
 
-	const DOCS_URL =
-		'https://scanopy.net/docs/setting-up-daemons/installing-daemons/#hosts-with-no-internet-access';
-
 	interface Props {
-		/** The daemon host has no internet access. */
+		/** The daemon host is air-gapped: it reaches this server and not the internet. */
 		offline: boolean;
 		onOfflineChange: (offline: boolean) => void;
 		/** The server's bundle. `null` on Scanopy Cloud, which never offers the choice. */
@@ -55,27 +55,22 @@
 	);
 	let mismatched = $derived(bundleVersion !== null && bundleVersion !== bundle?.server_version);
 
-	const options = [
-		{ id: false, label: () => daemons_offline_hostHasInternet() },
-		{ id: true, label: () => daemons_offline_hostNoInternet() }
-	];
+	const AIR_GAPPED = 'air_gapped';
+	let options = $derived([
+		{ value: 'online', label: common_online(), tooltip: daemons_offline_onlineTooltip() },
+		{ value: AIR_GAPPED, label: common_airGapped(), tooltip: daemons_offline_airGappedTooltip() }
+	]);
 </script>
 
 {#if bundle}
 	<div class="flex flex-wrap items-center gap-2">
 		<span class="text-sm text-secondary">{daemons_offline_hostLabel()}</span>
-		<div class="flex gap-1">
-			{#each options as option (option.id)}
-				<button
-					type="button"
-					class="btn-sm btn-secondary {offline === option.id ? 'ring-primary ring-2' : ''}"
-					aria-pressed={offline === option.id}
-					onclick={() => onOfflineChange(option.id)}
-				>
-					{option.label()}
-				</button>
-			{/each}
-		</div>
+		<SegmentedControl
+			{options}
+			selected={offline ? AIR_GAPPED : 'online'}
+			onchange={(value) => onOfflineChange(value === AIR_GAPPED)}
+			size="md"
+		/>
 	</div>
 
 	{#if offline}
@@ -113,13 +108,6 @@
 				maxHeight=""
 				code={bundle.download_command}
 			/>
-		{:else}
-			<p class="text-sm text-secondary">{daemons_offline_fromServer({ version: bundleVersion })}</p>
 		{/if}
-		<DocsHint
-			text={daemons_offline_docsHint()}
-			href={DOCS_URL}
-			linkText={daemons_offline_docsLinkText()}
-		/>
 	{/if}
 {/if}

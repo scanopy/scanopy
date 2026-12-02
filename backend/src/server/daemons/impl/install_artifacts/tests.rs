@@ -1089,17 +1089,20 @@ fn offline_commands_download_only_from_the_server() {
     }
 }
 
-/// Each OS's offline command picks among that OS's binaries, by names the server serves.
+/// What `uname -m` prints on the hosts daemons run on: Linux, macOS and FreeBSD.
+const HOST_UNAMES: [&str; 4] = ["x86_64", "amd64", "aarch64", "arm64"];
+
+/// Each OS's offline command names a file the server serves for that OS once the host expands
+/// `$(uname -m)`.
 #[test]
 fn offline_commands_name_bundle_files_for_their_os() {
     for (name, command) in offline_commands() {
         let picked: Vec<DaemonBundleFile> = command
-            .split_whitespace()
-            .filter_map(|token| token.strip_prefix("F="))
-            .filter(|file| !file.starts_with("\"unsupported"))
-            .map(|file| {
-                file.parse().unwrap_or_else(|_| {
-                    panic!("{name} picks {file}, which the server doesn't serve")
+            .split('"')
+            .filter_map(|token| token.strip_prefix(&format!("{SERVER_URL}{DAEMON_BUNDLE_ROUTE}/")))
+            .flat_map(|file| {
+                HOST_UNAMES.iter().filter_map(move |uname| {
+                    DaemonBundleFile::from_request_name(&file.replace("$(uname -m)", uname))
                 })
             })
             .collect();
