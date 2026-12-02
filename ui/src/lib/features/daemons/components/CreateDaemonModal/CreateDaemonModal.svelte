@@ -890,6 +890,11 @@
 				{ role: 'cancel', label: common_close(), onClick: handleOnClose }
 			];
 		}
+		// Air-gapped with no bundle: the step shows only the download command, and the install
+		// command (online until the bundle arrives) isn't the one to copy, email or confirm.
+		if (offlineInstall.blocked) {
+			return [{ role: 'cancel', label: common_close(), onClick: handleOnClose }];
+		}
 		return [
 			...(hasEmail && currentInstallCommand && committedInstallParams
 				? [
