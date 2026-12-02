@@ -21,6 +21,7 @@
 
 <script lang="ts">
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
+	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import {
@@ -71,12 +72,12 @@
 			})}
 		/>
 	{:else if bundleVersion === null}
-		<InlineWarning
+		<InlineInfo
 			title={daemons_offline_missingTitle()}
 			body={daemons_offline_missingBody({ path: bundle.path })}
 		>
 			{@render guide()}
-		</InlineWarning>
+		</InlineInfo>
 		<CodeContainer showLineNumbers={false} language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
 	{:else if mismatched}
 		<InlineWarning
