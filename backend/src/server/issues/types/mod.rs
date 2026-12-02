@@ -621,41 +621,6 @@ impl IssueDiscriminants {
         }
     }
 
-    /// Whether the weekly Issue digest lists an open Issue of this type: every Issue that alerts,
-    /// and the billing Issues, which the digest repeats once a week on every plan while the live
-    /// warning stays with the Stripe and trial emails, and the license Issues Scanopy Cloud reads for
-    /// a license-plan org, whose live warnings are the air-gapped expiry and release emails. The
-    /// license-date, upgrade and Server Issues a self-hosted server reads are read on a request
-    /// only, so the sweep that sends the digest never lists them.
-    pub fn in_digest(self) -> bool {
-        match self {
-            Self::DaemonHealth
-            | Self::SiteWithoutDaemon
-            | Self::UncoveredIntegration
-            | Self::TargetlessCredential
-            | Self::CredentialUnansweredOnDaemonHost
-            | Self::RunWarnings
-            | Self::FailedScans
-            | Self::UnconfirmedHosts
-            | Self::UnconfirmedSubnets
-            | Self::LicenseInstanceLimit
-            | Self::LicenseServerSilent
-            | Self::AirGappedKeyExpiring
-            | Self::LicensedServerOutdated
-            | Self::MissingPaymentMethod
-            | Self::TrialEndingWithoutPayment
-            | Self::BillingPastDue => true,
-            Self::LicenseExpiring
-            | Self::LicenseGrace
-            | Self::UpgradeAvailable
-            | Self::EmailDeliveryFailing
-            | Self::PublicUrlNotSet
-            | Self::DefaultDatabasePassword
-            | Self::InsecureSessionCookies
-            | Self::ClientIpSourceNotSet => false,
-        }
-    }
-
     /// How urgent an Issue of this type is. A DaemonHealth row takes its health's priority
     /// ([`DaemonHealth::issue_priority`]); the type's own value is the most severe a daemon
     /// reaches, which applies where only the key is known (the reported list's re-email
