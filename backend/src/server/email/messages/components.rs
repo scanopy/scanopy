@@ -100,10 +100,14 @@ pub(super) fn render_section(heading: &str, body_html: &str) -> String {
     )
 }
 
-/// A heading whose text is a chip: a priority, a status. `chip` is rendered HTML.
-pub(super) fn render_chip_section(chip_html: &str, count: usize, body_html: &str) -> String {
+/// A status tag: a priority, a freshness. Square-cornered like the app's status `Tag`, so it
+/// reads apart from an entity chip ([`render_tag`]), which is rounded like the app's `EntityTag`
+/// and opens the entity.
+pub(super) fn render_status_tag(label: &str, color: Color) -> String {
+    let (bg, fg) = color.email_tag_hex();
     format!(
-        r#"<h2 style="margin: 24px 0 8px 0; font-size: 16px; font-weight: 600; color: #1a1a1a;">{chip_html} <span style="font-size: 13px; font-weight: 400; color: #6b7280;">({count})</span></h2>{body_html}"#,
+        r#"<span style="display: inline-block; padding: 2px 8px; border-radius: 3px; background-color: {bg}; color: {fg}; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; vertical-align: middle;">{}</span>"#,
+        html_escape(label),
     )
 }
 
@@ -122,7 +126,7 @@ pub(super) fn render_count_banner(counts: &[BannerCount]) -> String {
         .iter()
         .filter(|c| c.count > 0)
         .map(|c| {
-            let color = c.color.map_or("#1a1a1a", |color| color.email_tag_hex().1);
+            let color = c.color.map_or("#1a1a1a", |color| color.email_accent_hex());
             format!(
                 r#"<td style="padding: 8px 12px; vertical-align: top;"><div style="font-size: 22px; font-weight: 700; color: {color}; line-height: 1.2;">{}</div><div style="font-size: 12px; color: #6b7280;">{}</div></td>"#,
                 c.count,

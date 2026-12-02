@@ -384,7 +384,7 @@ fn render_host_card(card: &AffectedHostCard, base: &str, email: &dyn Email) -> S
     }
     .map(|(glyph, title, bg, fg, extra)| {
         format!(
-            r#"<span title="{title}" style="display: inline-block; min-width: 18px; padding: 2px 6px; font-size: 13px; font-weight: 700; text-align: center; border-radius: 999px; background-color: {bg}; color: {fg}; {extra}">{glyph}</span>"#,
+            r#"<span title="{title}" style="display: inline-block; min-width: 18px; padding: 2px 6px; font-size: 13px; font-weight: 700; text-align: center; border-radius: 3px; background-color: {bg}; color: {fg}; {extra}">{glyph}</span>"#,
         )
     })
     .unwrap_or_default();

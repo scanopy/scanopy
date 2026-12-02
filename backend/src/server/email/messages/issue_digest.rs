@@ -2,8 +2,8 @@ use strum::IntoEnumIterator;
 
 use super::{
     Body, Content, Email, EmailCategory, IssueLine,
-    components::{BannerCount, render_chip_section, render_count_banner},
-    issue_alert::{issue_card, priority_chip},
+    components::{BannerCount, render_count_banner},
+    issue_alert::issue_card,
     links,
 };
 use crate::server::{
@@ -47,21 +47,14 @@ impl Email for IssueDigest<'_> {
                 color: Some(priority.color()),
             })
             .collect();
-        let sections: String = IssuePriority::iter()
-            .filter_map(|priority| {
-                let lines = of(priority);
-                (!lines.is_empty()).then(|| {
-                    let cards: String = lines.into_iter().map(issue_card).collect();
-                    render_chip_section(&priority_chip(priority), of(priority).len(), &cards)
-                })
-            })
-            .collect();
+        // One run of cards, most urgent first. Each card's status tag names its priority.
+        let cards: String = IssuePriority::iter().flat_map(of).map(issue_card).collect();
         let content = Content::new()
             .heading("Your Open Issues")
             .paragraph("Hi there,")
             .paragraph("Here are the Issues open in Scanopy this week, most urgent first.")
             .raw(&render_count_banner(&counts))
-            .raw(&sections);
+            .raw(&cards);
         Body::new()
             .content(content)
             .cta(links::APP_ISSUES, "View Issues")
