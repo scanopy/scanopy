@@ -14,7 +14,6 @@ use crate::server::{
         middleware::auth::AuthenticatedEntity,
     },
     config::DeploymentType,
-    credentials::service::CredentialService,
     daemons::{
         r#impl::{api::DaemonHealth, base::Daemon, version::DaemonVersionPolicy},
         service::DaemonService,
@@ -33,7 +32,6 @@ use crate::server::{
 pub struct SetupService {
     pub site_service: Arc<SiteService>,
     pub daemon_service: Arc<DaemonService>,
-    pub credential_service: Arc<CredentialService>,
     pub dependency_service: Arc<DependencyService>,
     pub share_service: Arc<ShareService>,
     pub user_api_key_service: Arc<UserApiKeyService>,
@@ -132,10 +130,6 @@ impl SetupService {
             counts,
             has_tag_assignment,
             has_application_tag_assignment,
-            has_manual_interface_credential: self
-                .credential_service
-                .has_manual_interface_credential(org_id)
-                .await?,
             plan: org.base.plan,
             cloud: self.deployment_type == DeploymentType::Cloud,
             intents: org.base.intents.clone().unwrap_or_default(),

@@ -95,14 +95,18 @@ impl SignupIntent {
     pub fn setup_items(self) -> &'static [SetupItemDiscriminants] {
         use SetupItemDiscriminants as T;
         match self {
-            // Which port a device is on comes from SNMP interface data.
-            Self::Troubleshooting => &[T::InterfaceCredential],
             Self::ApplicationDependencies => {
                 &[T::ApplicationTags, T::DependencyTutorial, T::Dependencies]
             }
-            Self::Inventory => &[T::InterfaceCredential, T::Tags],
+            Self::Inventory => &[T::Tags],
             Self::ClientDocumentation => &[T::MultiSite, T::Share],
-            Self::CurrentDiagram | Self::Workloads | Self::AuditEvidence | Self::Other => &[],
+            // Which port a device is on comes from SNMP interface data, which the Issue about an
+            // integration found with no credential asks for once a scan finds a switch.
+            Self::Troubleshooting
+            | Self::CurrentDiagram
+            | Self::Workloads
+            | Self::AuditEvidence
+            | Self::Other => &[],
         }
     }
 
