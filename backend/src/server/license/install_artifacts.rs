@@ -497,7 +497,7 @@ fn compose_start(env: &str, up_flags: &str, daemon: bool, local_db: bool) -> Str
     let (password, database) = if local_db {
         (
             format!(
-                "# Generate a database password, or keep the one from an earlier run\nDB_PASSWORD=\"$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null)\"\n[ -n \"$DB_PASSWORD\" ] || DB_PASSWORD=\"$({GENERATE_PASSWORD})\"\n"
+                "# Generate a database password, or keep the one from an earlier run\nDB_PASSWORD=\"$(sed -n 's/^{POSTGRES_PASSWORD_VAR}=//p' .env 2>/dev/null || true)\"\n[ -n \"$DB_PASSWORD\" ] || DB_PASSWORD=\"$({GENERATE_PASSWORD})\"\n"
             ),
             format!("{POSTGRES_PASSWORD_VAR}=$DB_PASSWORD"),
         )
@@ -589,17 +589,27 @@ fn daemon_bundle() -> String {
     format!("{RESOLVE_LATEST_TAG}\n{}", daemon_bundle_download("$TAG"))
 }
 
+/// Stops the offline install when it runs outside the folder the download step created, which
+/// holds `marker`. Every later step reads files from that folder.
+fn copied_folder_check(marker: &str) -> String {
+    format!(
+        r#"# Check this runs inside the scanopy folder you copied over
+[ -f {marker} ] || {{ echo "Run this inside the scanopy folder you copied over: cd into it, then run the command again."; exit 1; }}"#
+    )
+}
+
 /// Loads the images the download step saved and starts the stack without pulling.
 fn compose_offline_install(env: &str, arch: ServerArch, daemon: bool, local_db: bool) -> String {
     let uname = arch.uname();
     format!(
-        r#"# Run inside the scanopy directory you copied over.
+        r#"{}
 # Check the images were downloaded for this server's architecture
 if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick that architecture in the Scanopy setup and run the download again."; else
 # Load the saved images
 docker load -i {IMAGES_ARCHIVE}
 {}
 fi"#,
+        copied_folder_check(COMPOSE_FILE),
         compose_start(env, " --pull never", daemon, local_db)
     )
 }
@@ -794,7 +804,7 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
         ),
     };
     format!(
-        r#"# Run inside the scanopy directory you copied over.
+        r#"{}
 {checks}
 {BINARY_USER_AND_DIRS}
 # Install the copied server binary, and the daemon files it gives daemon hosts
@@ -803,6 +813,7 @@ sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOL
 sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 {}
 fi"#,
+        copied_folder_check("scanopy-server"),
         binary_configure(env, local_db)
     )
 }
@@ -1104,6 +1115,99 @@ mod tests {
                 .install,
         );
         assert!(!env.iter().any(|(key, _)| key.starts_with("SCANOPY_SMTP_")));
+    }
+
+    /// The password lines run under the paste wrapper's `set -e`. A first run has no `.env` to
+    /// read, and a later run keeps the password the first one wrote.
+    #[test]
+    fn a_compose_install_generates_a_password_first_and_keeps_it_after() {
+        let install = build_server_install_artifacts(&settings(), DownloadSource::Scarf)
+            .compose
+            .install;
+        let start = install.find("# Generate a database password").unwrap();
+        let end = install.find("# Write your settings").unwrap();
+        let script = format!("set -e\n{}printf %s \"$DB_PASSWORD\"", &install[start..end]);
+        let run = |dir: &std::path::Path| {
+            let output = std::process::Command::new("/bin/bash")
+                .arg("-c")
+                .arg(&script)
+                .current_dir(dir)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let generated = run(dir.path());
+        assert!(!generated.is_empty());
+        std::fs::write(
+            dir.path().join(".env"),
+            format!("{POSTGRES_PASSWORD_VAR}=kept\n"),
+        )
+        .unwrap();
+        assert_eq!(run(dir.path()), "kept");
+    }
+
+    /// Pasted outside the copied folder, the offline install stops before its first step and
+    /// says where to run it, and the file it looks for is one the download step creates.
+    #[test]
+    fn an_air_gapped_install_outside_the_copied_folder_stops_first() {
+        let artifacts = build_server_install_artifacts(
+            &ServerInstallSettings {
+                air_gapped: true,
+                ..settings()
+            },
+            DownloadSource::Scarf,
+        );
+        // Only what the paste wrapper needs is on PATH, so a step after the check fails to
+        // find docker, sudo or uname instead of running them.
+        let bin = tempfile::tempdir().unwrap();
+        for tool in ["bash", "mktemp", "cat", "rm"] {
+            let path = ["/usr/bin", "/bin"]
+                .iter()
+                .map(|dir| std::path::Path::new(dir).join(tool))
+                .find(|path| path.exists())
+                .unwrap();
+            std::os::unix::fs::symlink(path, bin.path().join(tool)).unwrap();
+        }
+        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+            let command = artifacts.command(method);
+            let empty = tempfile::tempdir().unwrap();
+            let output = std::process::Command::new("/bin/bash")
+                .arg("-c")
+                .arg(&command.install)
+                .current_dir(empty.path())
+                .env_clear()
+                .env("PATH", bin.path())
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                stdout.trim(),
+                "Run this inside the scanopy folder you copied over: cd into it, then run the command again.",
+                "{method:?}: {stderr}"
+            );
+            assert!(stderr.is_empty(), "{method:?} ran a later step: {stderr}");
+            let marker = command
+                .install
+                .lines()
+                .find_map(|line| line.strip_prefix("[ -f ")?.split(' ').next())
+                .unwrap();
+            assert!(
+                command
+                    .prepare
+                    .as_deref()
+                    .unwrap()
+                    .split_whitespace()
+                    .any(|word| word == marker || word.ends_with(&format!("/{marker}"))),
+                "{method:?} checks for {marker}, which the download step doesn't create"
+            );
+        }
     }
 
     /// The server side of an air-gapped install reaches no network, and finds the files the
