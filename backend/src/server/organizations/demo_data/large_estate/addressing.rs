@@ -241,7 +241,6 @@ pub(super) fn truncated_plan(vlan_count: usize) -> &'static [VlanSpec] {
 /// upwards from `naming.base` and named after `naming.label`.
 pub(super) fn build_segments(
     site: &Site,
-    organization_id: Uuid,
     naming: &SiteNaming,
     included: &[VlanSpec],
     demand: impl Fn(Role) -> usize,
@@ -316,7 +315,6 @@ pub(super) fn build_segments(
                 ),
                 description: Some(spec.description.to_string()),
                 site_id: site.id,
-                organization_id,
                 source: EntitySource::Discovery,
                 subnet_ids: Vec::new(),
                 interface_ids: Vec::new(),

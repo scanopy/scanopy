@@ -469,7 +469,6 @@ const VLAN: &[F] = &[
         .server_owned(pin!(Vlan, base.interface_ids)),
     SOURCE.immutable(pin!(Vlan, base.source)),
     SITE.immutable(pin!(Vlan, base.site_id)),
-    ORGANIZATION_ID.immutable(pin!(Vlan, base.organization_id)),
     F::internal("name_source"),
     TAGS,
     LAST_SEEN_AT,

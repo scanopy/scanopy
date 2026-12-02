@@ -966,7 +966,6 @@ async fn an_interface_cannot_name_a_vlan_from_another_organization() {
         };
         row.base.vlan_number = 42;
         row.base.site_id = theirs.site.id;
-        row.base.organization_id = theirs.org.id;
         state
             .services
             .vlan_service
@@ -982,4 +981,61 @@ async fn an_interface_cannot_name_a_vlan_from_another_organization() {
     });
     let (status, _) = post(mine.addr, "/api/v1/interfaces", &body).await;
     assert_eq!(status, 400);
+}
+
+/// A VLAN carries no organization, so the only thing between a caller and another
+/// organization's VLAN is the check against the caller's sites. It must refuse every operation.
+#[tokio::test]
+async fn a_vlan_on_another_organizations_site_is_refused_through_the_site_check() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+    let foreign_vlan = state
+        .services
+        .vlan_service
+        .create(
+            Vlan::new(crate::server::vlans::r#impl::base::VlanBase {
+                vlan_number: 42,
+                site_id: theirs.site.id,
+                ..Default::default()
+            }),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        crate::server::shared::storage::traits::Entity::organization_id(&foreign_vlan),
+        None
+    );
+
+    let foreign = format!("/api/v1/vlans/{}", foreign_vlan.id);
+    for method in [Method::GET, Method::DELETE] {
+        let (status, _) = send(mine.addr, method.clone(), &foreign, "session", None).await;
+        assert_eq!(status, 403, "{method} on a foreign VLAN");
+    }
+
+    let mut renamed = serde_json::to_value(&foreign_vlan).unwrap();
+    renamed["name"] = json!("taken over");
+    let (status, _) = put(mine.addr, &foreign, &renamed).await;
+    assert_eq!(status, 403, "PUT on a foreign VLAN");
+
+    let mut planted =
+        serde_json::to_value(Vlan::new(crate::server::vlans::r#impl::base::VlanBase {
+            vlan_number: 43,
+            site_id: theirs.site.id,
+            ..Default::default()
+        }))
+        .unwrap();
+    planted["name"] = json!("planted");
+    let (status, _) = post(mine.addr, "/api/v1/vlans", &planted).await;
+    assert_eq!(status, 403, "POST onto a foreign site");
+
+    let after = state
+        .services
+        .vlan_service
+        .get_by_id(&foreign_vlan.id)
+        .await
+        .unwrap()
+        .expect("the foreign VLAN survives");
+    assert_eq!(after.base.name.value().0, "Default");
 }

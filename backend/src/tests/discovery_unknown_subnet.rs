@@ -103,7 +103,6 @@ async fn vlan_on(lab: &Lab, site_id: Uuid, number: u16) -> Uuid {
             AttributeSource::DaemonSelfReport,
         ),
         site_id,
-        organization_id: lab.org_id,
         ..Default::default()
     });
     lab.services

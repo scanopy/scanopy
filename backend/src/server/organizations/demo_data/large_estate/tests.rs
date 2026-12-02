@@ -6,12 +6,7 @@ const GIGABIT: i64 = 1_000_000_000;
 fn estate(params: &EstateParams) -> LargeEstate {
     let organization_id = Uuid::new_v4();
     let now = crate::server::shared::clock::now();
-    generate_large_estate(
-        params,
-        &plant_site(organization_id, now),
-        organization_id,
-        now,
-    )
+    generate_large_estate(params, &plant_site(organization_id, now), now)
 }
 
 fn names(estate: &LargeEstate) -> HashMap<Uuid, String> {
@@ -203,12 +198,7 @@ fn a_truncated_vlan_plan_still_places_every_host() {
 fn ring_estate(params: &RingParams) -> LargeEstate {
     let organization_id = Uuid::new_v4();
     let now = crate::server::shared::clock::now();
-    generate_ring_estate(
-        params,
-        &water_utility_site(organization_id, now),
-        organization_id,
-        now,
-    )
+    generate_ring_estate(params, &water_utility_site(organization_id, now), now)
 }
 
 /// Switch-to-switch adjacency by host name, one entry per neighbour however many links join them.

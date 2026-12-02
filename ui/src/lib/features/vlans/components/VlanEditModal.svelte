@@ -10,7 +10,6 @@
 	import SelectSite from '#lib/features/sites/components/SelectSite.svelte';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import { createEmptyVlanFormData } from '../queries';
 	import type { Vlan } from '../types/base';
@@ -48,7 +47,6 @@
 	} = $props();
 
 	const sitesQuery = useSitesQuery();
-	const organizationQuery = useOrganizationQuery();
 
 	let loading = $state(false);
 	let isEditing = $derived(vlan !== null);
@@ -90,7 +88,7 @@
 					});
 				} else {
 					await onCreate({
-						...createEmptyVlanFormData(value.site_id, organizationQuery.data?.id ?? ''),
+						...createEmptyVlanFormData(value.site_id),
 						vlan_number: Number(value.vlan_number),
 						name: value.name.trim(),
 						description: value.description.trim() || null,

@@ -64,7 +64,6 @@ impl Lab {
                 .vlan_service
                 .upsert_from_discovery(
                     site.id,
-                    org.id,
                     vlan.vlan_id,
                     VlanName::new(
                         VlanNameValue(vlan.name),

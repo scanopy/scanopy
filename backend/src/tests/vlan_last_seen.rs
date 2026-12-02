@@ -35,12 +35,7 @@ async fn a_vlan_reported_again_unchanged_reads_as_seen_by_that_scan() {
     let vlans = &services.vlan_service;
 
     let first = vlans
-        .upsert_discovery_batch(
-            site.id,
-            org.id,
-            servers(),
-            Some(&ScanContext::new(Uuid::new_v4())),
-        )
+        .upsert_discovery_batch(site.id, servers(), Some(&ScanContext::new(Uuid::new_v4())))
         .await
         .unwrap();
     let id = first.vlans[0].id;
@@ -52,7 +47,7 @@ async fn a_vlan_reported_again_unchanged_reads_as_seen_by_that_scan() {
 
     let rescan = ScanContext::new(Uuid::new_v4());
     let second = vlans
-        .upsert_discovery_batch(site.id, org.id, servers(), Some(&rescan))
+        .upsert_discovery_batch(site.id, servers(), Some(&rescan))
         .await
         .unwrap();
 

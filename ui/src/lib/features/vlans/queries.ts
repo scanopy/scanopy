@@ -59,7 +59,7 @@ export function useCreateVlanMutation() {
 }
 
 /** A VLAN a person is about to create. The server stamps its name `Manual` and its source. */
-export function createEmptyVlanFormData(siteId: string, organizationId: string): Vlan {
+export function createEmptyVlanFormData(siteId: string): Vlan {
 	return {
 		id: uuidv4Sentinel,
 		created_at: utcTimeZoneSentinel,
@@ -69,7 +69,6 @@ export function createEmptyVlanFormData(siteId: string, organizationId: string):
 		name_source: 'Manual',
 		description: null,
 		site_id: siteId,
-		organization_id: organizationId,
 		source: { type: 'Manual' },
 		tags: []
 	};
