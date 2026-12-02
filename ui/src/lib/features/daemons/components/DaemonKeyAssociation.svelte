@@ -111,7 +111,7 @@
 			{linuxMethod}
 			onLinuxMethodChange={(method) => (linuxMethod = method)}
 		>
-			<CodeContainer
+			<CodeContainer showLineNumbers={false}
 				{language}
 				expandable={false}
 				maxHeight=""

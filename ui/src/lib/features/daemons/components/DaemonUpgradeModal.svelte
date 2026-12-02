@@ -250,7 +250,7 @@
 									<b>{common_stepNumber({ number: String(index + 1) })}</b>
 									{step.label}
 								</div>
-								<CodeContainer language={step.language} expandable={false} code={step.code} />
+								<CodeContainer showLineNumbers={false} language={step.language} expandable={false} code={step.code} />
 							{/each}
 						</div>
 					{:else if selectedOS === 'linux' && linuxMethod === 'docker'}
@@ -266,7 +266,7 @@
 										<b>{common_stepNumber({ number: '1' })}</b>
 										{daemons_upgradeDockerConfigCopyStep()}
 									</div>
-									<CodeContainer
+									<CodeContainer showLineNumbers={false}
 										language="bash"
 										expandable={false}
 										code={artifacts.docker.config_copy}
@@ -275,7 +275,7 @@
 										<b>{common_stepNumber({ number: '2' })}</b>
 										{daemons_dockerLatestTag()}
 									</div>
-									<CodeContainer language="bash" expandable={false} code={artifacts.docker.pull} />
+									<CodeContainer showLineNumbers={false} language="bash" expandable={false} code={artifacts.docker.pull} />
 									<DocsHint
 										text={daemons_docsUpgradeDockerConfigLost()}
 										href="https://scanopy.net/docs/troubleshooting/self-hosted-server/#daemon-waits-for-apiinitialize-after-a-restart-or-recreate"
@@ -286,7 +286,7 @@
 										<p class="text-sm text-secondary">
 											{daemons_dockerLatestTag()}
 										</p>
-										<CodeContainer
+										<CodeContainer showLineNumbers={false}
 											language="bash"
 											expandable={false}
 											code={artifacts.docker.pull}
@@ -320,7 +320,7 @@
 									<b>{common_stepNumber({ number: String(index + 1) })}</b>
 									{stepLabels[step.type]()}
 								</div>
-								<CodeContainer language={shellLanguage} expandable={false} code={step.command} />
+								<CodeContainer showLineNumbers={false} language={shellLanguage} expandable={false} code={step.command} />
 							{/each}
 
 							{#if artifacts.legacy_service_name}

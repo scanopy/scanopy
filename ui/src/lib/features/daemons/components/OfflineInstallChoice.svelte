@@ -77,7 +77,7 @@
 		>
 			{@render guide()}
 		</InlineWarning>
-		<CodeContainer language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
+		<CodeContainer showLineNumbers={false} language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
 	{:else if mismatched}
 		<InlineWarning
 			title={daemons_offline_mismatchTitle()}
@@ -89,6 +89,6 @@
 		>
 			{@render guide()}
 		</InlineWarning>
-		<CodeContainer language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
+		<CodeContainer showLineNumbers={false} language="bash" expandable={false} maxHeight="" code={bundle.download_command} />
 	{/if}
 {/if}
