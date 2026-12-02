@@ -141,7 +141,7 @@ pub enum Attribution {
     Organization,
 }
 
-/// Identity scope for org-only events: `BillingOperation`, `SetupOperation`,
+/// Identity scope for org-only events: `BillingOperation`, `SetupOperation`, `IssueOperation`,
 /// `AnalyticsOperation`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct OrgScope {

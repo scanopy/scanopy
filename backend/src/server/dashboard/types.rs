@@ -2,8 +2,6 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::server::setup::types::SetupListEntry;
-
 /// Per-site summary of entity counts
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SiteSummary {
@@ -45,11 +43,4 @@ pub struct DashboardSummary {
     pub sites: Vec<SiteSummary>,
     /// Current usage against the organization's plan allowances.
     pub plan_usage: PlanUsage,
-    /// The organization's Setup steps as the caller sees them. Issues are paged from
-    /// `/dashboard/issues`.
-    pub setup_items: Vec<SetupListEntry>,
-    /// The Issues the caller sees, on every site.
-    pub issue_count: u64,
-    /// The sites those Issues are on, which the Issues list can be narrowed to.
-    pub issue_site_ids: Vec<Uuid>,
 }

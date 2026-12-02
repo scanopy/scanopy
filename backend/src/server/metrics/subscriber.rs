@@ -23,6 +23,7 @@ use crate::{
         warnings::DiscoveryWarningCode,
     },
     server::{
+        issues::types::IssueOperation,
         metrics::service::MetricsService,
         setup::types::SetupOperation,
         shared::events::{
@@ -154,6 +155,20 @@ impl Subscriber<SetupOperation> for MetricsService {
     }
 }
 inventory::submit!(SubscriberRegistration::new::<MetricsService, SetupOperation>());
+
+#[async_trait]
+impl Subscriber<IssueOperation> for MetricsService {
+    fn filter(&self) -> EventFilter<IssueOperation> {
+        EventFilter::all()
+    }
+    async fn handle(&self, events: Vec<Event<IssueOperation>>) -> Result<(), Error> {
+        for event in events {
+            record_event("issue", event.operation);
+        }
+        Ok(())
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<MetricsService, IssueOperation>());
 
 #[async_trait]
 impl Subscriber<AnalyticsOperation> for MetricsService {

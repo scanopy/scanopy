@@ -5,6 +5,7 @@ use crate::{
     server::{
         dependencies::r#impl::member_events::DependencyMemberChange,
         digest::payload::DiscoveryDigestOperation,
+        issues::types::IssueOperation,
         setup::types::SetupOperation,
         shared::events::{
             traits::{
@@ -20,6 +21,7 @@ use crate::{
 pub struct EventBus {
     pub billing_channel: TypedChannel<BillingOperation>,
     pub setup_channel: TypedChannel<SetupOperation>,
+    pub issue_channel: TypedChannel<IssueOperation>,
     pub analytics_channel: TypedChannel<AnalyticsOperation>,
     pub auth_channel: TypedChannel<AuthOperation>,
     pub entity_channel: TypedChannel<EntityOperation>,
@@ -51,6 +53,7 @@ impl EventBus {
             tracker: tracker.clone(),
             billing_channel: TypedChannel::with_tracker(tracker.clone()),
             setup_channel: TypedChannel::with_tracker(tracker.clone()),
+            issue_channel: TypedChannel::with_tracker(tracker.clone()),
             analytics_channel: TypedChannel::with_tracker(tracker.clone()),
             auth_channel: TypedChannel::with_tracker(tracker.clone()),
             entity_channel: TypedChannel::with_tracker(tracker.clone()),
@@ -126,6 +129,12 @@ impl BusChannel<BillingOperation> for EventBus {
 impl BusChannel<SetupOperation> for EventBus {
     fn channel(&self) -> &TypedChannel<SetupOperation> {
         &self.setup_channel
+    }
+}
+
+impl BusChannel<IssueOperation> for EventBus {
+    fn channel(&self) -> &TypedChannel<IssueOperation> {
+        &self.issue_channel
     }
 }
 

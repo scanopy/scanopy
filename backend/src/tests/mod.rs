@@ -116,6 +116,7 @@ pub mod tag_scope;
 pub mod tenant_isolation;
 pub mod terms_notices;
 pub mod topology_starting_view;
+pub mod updated_at;
 pub mod virtualization_tree;
 pub mod virtualizer_cascade;
 pub mod vlan_last_seen;

@@ -18,7 +18,7 @@
 use serde_json::json;
 
 use super::{DiscoveryWarningCode, SnmpCheck, SnmpWalkGroup, WarningRemedy};
-use crate::server::setup::types::IssueCategory;
+use crate::server::issues::types::IssueCategory;
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},

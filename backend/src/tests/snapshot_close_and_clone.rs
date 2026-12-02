@@ -157,6 +157,8 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
         .await
         .unwrap();
 
+    let host_before = storage.hosts.get_by_id(&h.id).await.unwrap().unwrap();
+
     let taken_at = crate::server::shared::clock::now() + Duration::seconds(1);
     let snapshot = Snapshot::new(s.id, taken_at, None);
     storage.snapshots.create(&snapshot).await.unwrap();
@@ -212,4 +214,8 @@ async fn a_snapshot_closes_every_site_row_onto_closed_parents() {
     let live_host = storage.hosts.get_by_id(&h.id).await.unwrap().unwrap();
     assert_eq!(live_host.valid_from(), taken_at);
     assert_eq!(live_host.valid_to(), None);
+
+    // Closing and advancing `valid_from` change no content, so `updated_at` stays on both.
+    assert_eq!(host_copy.updated_at, host_before.updated_at);
+    assert_eq!(live_host.updated_at, host_before.updated_at);
 }

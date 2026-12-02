@@ -524,27 +524,69 @@ where
 
     /// Bulk UPDATE within an externally-owned transaction. Same per-entity
     /// `to_params` → `UPDATE ... WHERE id = $1` shape as the public
-    /// `Storage::update_many`. All updates run inside the supplied
+    /// `Storage::update_many`, `updated_at` set to now. All updates run inside the supplied
     /// transaction; commit/rollback is the caller's responsibility.
     pub async fn update_many_in_tx(
         entities: &[T],
         tx: &mut sqlx::Transaction<'_, Postgres>,
     ) -> Result<Vec<T>, anyhow::Error> {
-        if entities.is_empty() {
-            return Ok(vec![]);
-        }
+        let stamped = Self::stamped(entities);
+        Self::rewrite_many_in_tx(&stamped, tx).await?;
+        Ok(stamped)
+    }
 
+    /// Write rows as they are, keeping their `updated_at`, within an externally-owned
+    /// transaction. For SCD2 bookkeeping that changes no content: closing a row, advancing a
+    /// live row's `valid_from`, remapping a closed copy's references. A closed row's
+    /// `updated_at` is the last content change while it was live, and `valid_to` says when it
+    /// closed. Every other update goes through [`Self::update_many_in_tx`].
+    pub async fn rewrite_many_in_tx(
+        entities: &[T],
+        tx: &mut sqlx::Transaction<'_, Postgres>,
+    ) -> Result<(), anyhow::Error> {
         for entity in entities {
-            let (columns, values) = entity.to_params()?;
-            let query_str = Self::build_update_query(&columns);
-            let mut query = sqlx::query(&query_str);
-            for value in &values {
-                query = Self::bind_value(query, value)?;
-            }
-            query.execute(&mut **tx).await?;
+            Self::write_with_executor(entity, &mut **tx).await?;
         }
+        Ok(())
+    }
 
-        Ok(entities.to_vec())
+    /// [`Self::rewrite_many_in_tx`] in its own transaction.
+    pub async fn rewrite_many(&self, entities: &[T]) -> Result<(), anyhow::Error> {
+        if entities.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.pool.begin().await?;
+        Self::rewrite_many_in_tx(entities, &mut tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Copies of `entities` with `updated_at` set to now, the value every update writes.
+    fn stamped(entities: &[T]) -> Vec<T> {
+        let now = crate::server::shared::clock::now();
+        entities
+            .iter()
+            .cloned()
+            .map(|mut e| {
+                e.set_updated_at(now);
+                e
+            })
+            .collect()
+    }
+
+    /// One `UPDATE ... WHERE id = $1` from the entity's `to_params`, as given.
+    async fn write_with_executor<'e, E>(entity: &T, executor: E) -> Result<(), anyhow::Error>
+    where
+        E: sqlx::Executor<'e, Database = Postgres>,
+    {
+        let (columns, values) = entity.to_params()?;
+        let query_str = Self::build_update_query(&columns);
+        let mut query = sqlx::query(&query_str);
+        for value in &values {
+            query = Self::bind_value(query, value)?;
+        }
+        query.execute(executor).await?;
+        Ok(())
     }
 }
 
@@ -620,16 +662,17 @@ where
         super::lock::xact_lock(&mut self.tx, key, timeout).await
     }
 
-    /// Update an entity within the transaction
+    /// Update an entity within the transaction, `updated_at` set to now on `entity` and its row.
     pub async fn update(&mut self, entity: &mut T) -> Result<T, anyhow::Error> {
-        let (columns, values) = entity.to_params()?;
-        let query_str = GenericPostgresStorage::<T>::build_update_query(&columns);
-        let mut query = sqlx::query(&query_str);
-        for value in &values {
-            query = GenericPostgresStorage::<T>::bind_value(query, value)?;
-        }
-        query.execute(&mut *self.tx).await?;
+        entity.set_updated_at(crate::server::shared::clock::now());
+        GenericPostgresStorage::<T>::write_with_executor(entity, &mut *self.tx).await?;
         Ok(entity.clone())
+    }
+
+    /// Write `entity` as it is, keeping its `updated_at`. For SCD2 bookkeeping; see
+    /// [`GenericPostgresStorage::rewrite_many_in_tx`].
+    pub async fn rewrite(&mut self, entity: &T) -> Result<(), anyhow::Error> {
+        GenericPostgresStorage::<T>::write_with_executor(entity, &mut *self.tx).await
     }
 
     /// Delete entities matching the filter within the transaction
@@ -670,23 +713,16 @@ where
     /// drives one UPDATE WHERE id = $1; all run in a single transaction so
     /// the operation is atomic. Slower than a single multi-row VALUES UPDATE
     /// but type-flexible across the heterogeneous column sets we have.
+    /// Returns the rows as written, `updated_at` set to now.
     async fn update_many(&self, entities: &[T]) -> Result<Vec<T>, anyhow::Error> {
         if entities.is_empty() {
             return Ok(vec![]);
         }
         let mut tx = self.pool.begin().await?;
-        for entity in entities {
-            let (columns, values) = entity.to_params()?;
-            let query_str = Self::build_update_query(&columns);
-            let mut query = sqlx::query(&query_str);
-            for value in &values {
-                query = Self::bind_value(query, value)?;
-            }
-            query.execute(&mut *tx).await?;
-        }
+        let updated = Self::update_many_in_tx(entities, &mut tx).await?;
         tx.commit().await?;
         tracing::trace!("Bulk updated {} {}s", entities.len(), T::table_name());
-        Ok(entities.to_vec())
+        Ok(updated)
     }
 
     async fn get_by_id(&self, id: &Uuid) -> Result<Option<T>, anyhow::Error> {
@@ -935,20 +971,11 @@ where
         Ok(PaginatedResult { items, total_count })
     }
 
+    /// Write `entity`'s row, `updated_at` set to now on both, and return it.
     async fn update(&self, entity: &mut T) -> Result<T, anyhow::Error> {
-        // Note: set_updated_at is called by the service layer for Entity types.
-        // The storage layer just persists the entity as-is.
-        let (columns, values) = entity.to_params()?;
-        let query_str = Self::build_update_query(&columns);
-
-        let mut query = sqlx::query(&query_str);
-        for value in &values {
-            query = Self::bind_value(query, value)?;
-        }
-
+        entity.set_updated_at(crate::server::shared::clock::now());
+        Self::write_with_executor(entity, &self.pool).await?;
         tracing::trace!("Updated {}", entity);
-
-        query.execute(&self.pool).await?;
         Ok(entity.clone())
     }
 

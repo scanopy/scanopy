@@ -14,6 +14,10 @@ use uuid::Uuid;
 
 impl Storable for Topology {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = TopologyBase;
 
     fn table_name() -> &'static str {
@@ -118,10 +122,6 @@ impl Entity for Topology {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

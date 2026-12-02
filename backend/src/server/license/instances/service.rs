@@ -139,7 +139,6 @@ impl LicenseInstanceService {
                 instance.base.last_seen_ip = check_in.ip.or(instance.base.last_seen_ip);
                 instance.base.server_version =
                     server_version.or(instance.base.server_version.take());
-                instance.updated_at = check_in.at;
                 self.instances.update(instance).await?;
                 index
             }

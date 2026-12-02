@@ -1,25 +1,20 @@
 use uuid::Uuid;
 
 use super::{Email, EmailCategory, compose::html_escape, links};
-use crate::daemon::discovery::types::warnings::WarningRemedy;
 use crate::server::{
     digest::payload::{
-        AffectedHostCard, CredentialProblem, DiscoveryDigestPayload, EntityFreshness,
-        IntegrationWithoutCredential, InterfaceSummary, IpAddressSummary, PortSummary,
-        ServiceSummary, SubnetSummary, VlanSummary,
+        AffectedHostCard, DiscoveryDigestPayload, EntityFreshness, InterfaceSummary,
+        IpAddressSummary, PortSummary, ServiceSummary, SubnetSummary, VlanSummary,
     },
     shared::{
         concepts::Concept,
         entities::EntityDiscriminants,
-        types::{
-            Color,
-            metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
-        },
+        types::{Color, metadata::EntityMetadataProvider},
     },
 };
 
-/// Per-discovery-session digest: the warnings the reader can resolve, then hosts
-/// added/changed/stale and VLANs, then the subnets scanned. Holds the computed payload plus the
+/// Per-discovery-session digest: hosts added/changed/stale and VLANs, then the subnets scanned.
+/// The run's warnings are Issues, which the Issue emails cover. Holds the computed payload plus the
 /// installed app's `public_url`, used to build absolute deep-links into the UI.
 pub struct DiscoveryDigest<'a> {
     pub payload: &'a DiscoveryDigestPayload,
@@ -60,10 +55,8 @@ impl Email for DiscoveryDigest<'_> {
             email: self,
         };
 
-        // What the reader can act on comes first: warnings they can resolve, then what changed
-        // on the network. What the scan covered is one line under the header.
-        let scope_line = render_scope_line(payload, &started, &finished, &run);
-        let attention_section = render_attention_section(payload, &run);
+        // What changed on the network, with what the scan covered as one line under the header.
+        let scope_line = render_scope_line(payload, &started, &finished);
         let summary_section = render_summary_banner(payload);
         let legend_section = if payload.has_changes() {
             render_legend(payload.stale_after_hours)
@@ -94,7 +87,7 @@ impl Email for DiscoveryDigest<'_> {
         );
         let vlans_added_section = render_vlan_list_section("VLANs detected", &payload.vlans_added);
         let vlans_stale_section = render_vlan_list_section("Stale VLANs", &payload.vlans_stale);
-        let open_scan_link = run.href(None).map_or_else(String::new, |href| {
+        let open_scan_link = run.href().map_or_else(String::new, |href| {
             format!(
                 r#"<p style="margin: 24px 0 0 0; font-size: 14px;"><a href="{href}" style="color: #2563eb;">Open this scan in Scanopy</a></p>"#,
                 href = html_escape(&href),
@@ -104,7 +97,6 @@ impl Email for DiscoveryDigest<'_> {
         BODY.replace("{site_name}", &html_escape(&payload.site_name))
             .replace("{scope_line}", &scope_line)
             .replace("{settings_url}", settings_url)
-            .replace("{attention_section}", &attention_section)
             .replace("{summary_section}", &summary_section)
             .replace("{legend_section}", &legend_section)
             .replace("{hosts_added_section}", &hosts_added_section)
@@ -117,9 +109,8 @@ impl Email for DiscoveryDigest<'_> {
     }
 }
 
-/// Links into the run's historical discovery view: the `discovery-history-detail` modal on the
-/// history page, opened at one of its tabs (`scan`, `credentials`). `None` for a digest queued
-/// before the run's id was carried.
+/// The link into the run's historical discovery view: the `discovery-history-detail` modal on the
+/// history page. `None` for a digest queued before the run's id was carried.
 struct RunLinks<'a> {
     base: &'a str,
     discovery_id: Option<Uuid>,
@@ -127,26 +118,14 @@ struct RunLinks<'a> {
 }
 
 impl RunLinks<'_> {
-    fn href(&self, tab: Option<&str>) -> Option<String> {
+    fn href(&self) -> Option<String> {
         let id = self.discovery_id?;
-        let tab = tab.map_or_else(String::new, |t| format!("&tab={t}"));
         // UTM goes in the query, before the fragment that selects the history page.
         let url = self.email.with_utm(&format!(
-            "{}/?modal=discovery-history-detail&id={id}{tab}",
+            "{}/?modal=discovery-history-detail&id={id}",
             self.base
         ));
         Some(format!("{url}#discovery-history"))
-    }
-
-    /// `text`, linked to `tab` when the run can be linked to. `text` is already escaped.
-    fn link(&self, tab: &str, text: &str) -> String {
-        match self.href(Some(tab)) {
-            Some(href) => format!(
-                r#"<a href="{href}" style="color: #2563eb;">{text}</a>"#,
-                href = html_escape(&href),
-            ),
-            None => text.to_string(),
-        }
     }
 }
 
@@ -158,188 +137,17 @@ fn plural(n: u32, one: &str, many: &str) -> String {
     }
 }
 
-/// "Scan ran {start} → {end} across 4 subnets using 6 credentials." and, when the run raised
-/// any, how many warnings need no action. Each count links to where the run lists them.
-fn render_scope_line(
-    payload: &DiscoveryDigestPayload,
-    started: &str,
-    finished: &str,
-    run: &RunLinks,
-) -> String {
+/// "Scan ran {start} → {end} across 4 subnets."
+fn render_scope_line(payload: &DiscoveryDigestPayload, started: &str, finished: &str) -> String {
     let mut line = format!("Scan ran {started} → {finished}");
     let subnets = payload.subnets_scanned.len() as u32;
     if subnets > 0 {
         line.push_str(&format!(" across {}", plural(subnets, "subnet", "subnets")));
     }
-    if payload.credentials_used > 0 {
-        let credentials = plural(payload.credentials_used, "credential", "credentials");
-        line.push_str(&format!(" using {}", run.link("credentials", &credentials)));
-    }
     line.push('.');
-    let no_action = payload.warnings.no_action;
-    if no_action > 0 {
-        let text = if no_action == 1 {
-            "1 warning needs no action".to_string()
-        } else {
-            format!("{no_action} warnings need no action")
-        };
-        line.push_str(&format!(" {}.", run.link("scan", &text)));
-    }
     format!(
         r#"<p style="margin: 0 0 20px 0; font-size: 14px; line-height: 20px; color: #6b7280;">{line}</p>"#
     )
-}
-
-/// Credentials named in the attention block before the rest fold into "+N more".
-const MAX_CREDENTIAL_PROBLEMS_INLINE: usize = 5;
-
-/// The warnings the reader can resolve, under the headings the app files them under
-/// (`WarningRemedy`), with the credentials that raised them named. Empty when there are none:
-/// warnings that need no action are only counted, in the scope line.
-fn render_attention_section(payload: &DiscoveryDigestPayload, run: &RunLinks) -> String {
-    let counts = payload.warnings;
-    let actionable = counts.actionable();
-    if actionable == 0 {
-        return String::new();
-    }
-
-    let group = |remedy: WarningRemedy, count: u32, body: &str| {
-        format!(
-            r#"<div style="margin: 0 0 12px 0;"><div style="font-size: 14px; font-weight: 600; color: #1a1a1a; margin: 0 0 4px 0;">{name} ({count})</div>{body}</div>"#,
-            name = html_escape(remedy.name()),
-        )
-    };
-    let line = |text: &str| {
-        format!(r#"<div style="font-size: 13px; line-height: 20px; color: #4b5563;">{text}</div>"#)
-    };
-
-    let mut groups = String::new();
-    let fix = counts.fix_credentials + counts.fix_other + counts.add_credentials;
-    if fix > 0 {
-        // First: each is one click from done, and the link opens the create flow pre-filled.
-        let mut body: String = payload
-            .integrations_without_credentials
-            .iter()
-            .map(|e| {
-                line(&integration_without_credential_line(
-                    e,
-                    payload.site_id,
-                    run,
-                ))
-            })
-            .collect();
-        body += &payload
-            .credential_problems
-            .iter()
-            .take(MAX_CREDENTIAL_PROBLEMS_INLINE)
-            .map(|p| line(&credential_problem_line(p)))
-            .collect::<String>();
-        let more = payload
-            .credential_problems
-            .len()
-            .saturating_sub(MAX_CREDENTIAL_PROBLEMS_INLINE) as u32;
-        if more > 0 {
-            body.push_str(&line(&format!(
-                "+{}",
-                plural(more, "more credential", "more credentials")
-            )));
-        }
-        if counts.fix_other > 0 {
-            body.push_str(&line(&format!(
-                "{} about the scan itself",
-                plural(counts.fix_other, "warning", "warnings")
-            )));
-        }
-        groups.push_str(&group(WarningRemedy::FixInScanopy, fix, &body));
-    }
-    if counts.check_device > 0 {
-        groups.push_str(&group(
-            WarningRemedy::CheckTheDevice,
-            counts.check_device,
-            &line(&html_escape(WarningRemedy::CheckTheDevice.description())),
-        ));
-    }
-
-    // Every actionable warning is about a credential: open where the run lists them by
-    // credential. Otherwise the scan's own tab.
-    let tab = if counts.fix_other == 0 && counts.check_device == 0 && counts.add_credentials == 0 {
-        "credentials"
-    } else {
-        "scan"
-    };
-    let button = run.href(Some(tab)).map_or_else(String::new, |href| {
-        format!(
-            r#"<a href="{href}" style="display: inline-block; margin: 4px 0 0 0; padding: 10px 20px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 14px; font-weight: 500;">Review warnings</a>"#,
-            href = html_escape(&href),
-        )
-    });
-
-    format!(
-        r#"<div style="margin: 0 0 20px 0; padding: 14px 16px; background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;"><div style="font-size: 15px; font-weight: 600; color: #1a1a1a; margin: 0 0 10px 0;">This scan raised {raised} you can resolve.</div>{groups}{button}</div>"#,
-        raised = plural(actionable, "warning", "warnings"),
-    )
-}
-
-/// "Scans found Proxmox VE on 3 hosts, and no Proxmox VE credential has connected to them. Create
-/// a Proxmox VE credential",
-/// the link opening the credential create flow with the integration chosen and where it applies
-/// already assigned: the
-/// run's site for an integration whose credentials can cover a site, the hosts otherwise. The same
-/// URL the app's own prompts open, so every surface lands in the same flow.
-fn integration_without_credential_line(
-    e: &IntegrationWithoutCredential,
-    site_id: Uuid,
-    run: &RunLinks,
-) -> String {
-    let name = e.integration.name();
-    let text = format!(
-        "Scans found <strong>{name}</strong> on {hosts}, and no {name} credential has connected to them.",
-        name = html_escape(name),
-        hosts = plural(e.host_ids.len() as u32, "host", "hosts"),
-    );
-    let scope = if e.integration.applies_to_sites() {
-        format!("sites={site_id}")
-    } else {
-        let hosts = e
-            .host_ids
-            .iter()
-            .map(Uuid::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        format!("hosts={hosts}")
-    };
-    let href = run.email.with_utm(&format!(
-        "{}/?modal=credential-editor&integration={}&{scope}#credentials",
-        run.base,
-        e.integration.id(),
-    ));
-    format!(
-        r#"{text} <a href="{href}" style="color: #2563eb;">Create a {name} credential</a>"#,
-        href = html_escape(&href),
-        name = html_escape(name),
-    )
-}
-
-/// "Lab switches (SNMP v2c): reached no hosts" or "...: reached 3 hosts, 2 warnings".
-fn credential_problem_line(p: &CredentialProblem) -> String {
-    let who = match &p.name {
-        Some(name) => format!(
-            "<strong>{}</strong> ({})",
-            html_escape(name),
-            html_escape(&p.type_label)
-        ),
-        None => format!("<strong>{}</strong>", html_escape(&p.type_label)),
-    };
-    let what = if p.hosts_reached == 0 {
-        "reached no hosts".to_string()
-    } else {
-        format!(
-            "reached {}, {}",
-            plural(p.hosts_reached, "host", "hosts"),
-            plural(p.warnings, "warning", "warnings")
-        )
-    };
-    format!("{who}: {what}")
 }
 
 const TITLE: &str = "Discovery scan summary";
@@ -350,7 +158,6 @@ const BODY: &str = r#"                    <!-- Main Content -->
                             <h1 style="margin: 0 0 20px 0; font-size: 24px; font-weight: 600; color: #1a1a1a; text-align: center;">Discovery scan summary</h1>
                             <p style="margin: 0 0 8px 0; font-size: 16px; line-height: 24px; color: #4a4a4a;">Site: <strong>{site_name}</strong></p>
                             {scope_line}
-                            {attention_section}
                             {summary_section}
                             {legend_section}
                             {hosts_added_section}
@@ -844,7 +651,7 @@ fn tags_interfaces(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::digest::payload::{HostSummary, WarningCounts};
+    use crate::server::digest::payload::HostSummary;
     use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
 
     const BASE: &str = "https://app.example.test";
@@ -865,10 +672,6 @@ mod tests {
             vlans_stale: vec![],
             recipients: vec![],
             discovery_id: Some(Uuid::new_v4()),
-            warnings: WarningCounts::default(),
-            credentials_used: 0,
-            credential_problems: vec![],
-            integrations_without_credentials: vec![],
         }
     }
 
@@ -900,20 +703,8 @@ mod tests {
             .map(|(_, v)| v.into_owned())
     }
 
-    #[test]
-    fn resolvable_warnings_come_first_and_link_to_the_run() {
-        let mut p = payload();
-        p.warnings = WarningCounts {
-            fix_credentials: 1,
-            ..Default::default()
-        };
-        p.credential_problems = vec![CredentialProblem {
-            name: Some("Lab switches".to_string()),
-            type_label: "SNMP v2c".to_string(),
-            hosts_reached: 0,
-            warnings: 1,
-        }];
-        p.hosts_added = vec![AffectedHostCard {
+    fn new_host() -> AffectedHostCard {
+        AffectedHostCard {
             host: HostSummary {
                 id: Uuid::new_v4(),
                 label: "printer".to_string(),
@@ -923,70 +714,46 @@ mod tests {
             ip_addresses: vec![],
             interfaces: vec![],
             ports: vec![],
-        }];
-        let html = render(&p);
+        }
+    }
 
-        let review = html
-            .find("Review warnings")
-            .expect("the attention block renders");
-        let hosts = html.find("New hosts discovered").unwrap();
-        assert!(
-            review < hosts,
-            "warnings to resolve come before the network changes"
-        );
+    /// The digest is sent only for a run that changed something on the network. A run's
+    /// warnings are Issues, which the Issue emails cover, so they don't send one.
+    #[test]
+    fn only_a_run_that_changed_something_sends_a_digest() {
+        let mut p = payload();
+        assert!(!p.has_changes());
+        p.hosts_added = vec![new_host()];
+        assert!(p.has_changes());
+    }
 
-        let links = run_links(&html);
+    #[test]
+    fn the_open_scan_link_opens_the_run() {
+        let mut p = payload();
+        p.hosts_added = vec![new_host()];
+        let links = run_links(&render(&p));
         assert!(!links.is_empty());
         for link in &links {
             assert_eq!(query(link, "id"), p.discovery_id.map(|id| id.to_string()));
             assert_eq!(link.fragment(), Some("discovery-history"));
             assert_eq!(query(link, "utm_source").as_deref(), Some("email"));
         }
-        assert!(
-            links
-                .iter()
-                .any(|l| query(l, "tab").as_deref() == Some("credentials")),
-            "credential-only warnings open the run's Credentials tab"
-        );
-    }
-
-    #[test]
-    fn warnings_that_need_no_action_are_counted_but_not_raised() {
-        let mut p = payload();
-        p.warnings = WarningCounts {
-            no_action: 3,
-            ..Default::default()
-        };
-        let html = render(&p);
-        assert!(!html.contains("Review warnings"));
-        assert!(
-            run_links(&html)
-                .iter()
-                .any(|l| query(l, "tab").as_deref() == Some("scan")),
-            "the count still links to where the run lists them"
-        );
     }
 
     #[test]
     fn a_digest_queued_without_the_run_id_renders_without_run_links() {
         let mut p = payload();
         p.discovery_id = None;
-        p.warnings.fix_other = 2;
+        p.hosts_added = vec![new_host()];
         let html = render(&p);
         assert!(run_links(&html).is_empty());
         assert!(!html.contains("discovery-history"));
     }
 
     #[test]
-    fn credential_names_are_escaped() {
+    fn site_names_are_escaped() {
         let mut p = payload();
-        p.warnings.fix_credentials = 1;
-        p.credential_problems = vec![CredentialProblem {
-            name: Some("<script>alert(1)</script>".to_string()),
-            type_label: "SSH Key".to_string(),
-            hosts_reached: 2,
-            warnings: 1,
-        }];
+        p.site_name = "<script>alert(1)</script>".to_string();
         let html = render(&p);
         assert!(!html.contains("<script>"));
         assert!(html.contains("&lt;script&gt;"));

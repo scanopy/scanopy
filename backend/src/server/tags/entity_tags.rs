@@ -114,6 +114,9 @@ impl Storable for EntityTag {
 
     const HAS_SCD2: bool = true;
 
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: DateTime<Utc>) {}
+
     fn new(base: Self::BaseData) -> Self {
         EntityTag::new(base)
     }

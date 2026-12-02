@@ -37,6 +37,9 @@ fn parse_lldp_port_id(row: &PgRow, column: &str) -> Option<LldpPortId> {
 
 impl Storable for InterfaceNeighborCandidate {
     const HAS_SCD2: bool = false;
+
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: DateTime<Utc>) {}
     type BaseData = InterfaceNeighborCandidateBase;
 
     fn table_name() -> &'static str {
@@ -129,6 +132,10 @@ impl Storable for InterfaceNeighborInterface {
     type BaseData = InterfaceNeighborInterfaceBase;
 
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -258,6 +265,10 @@ impl Storable for InterfaceNeighborHost {
     type BaseData = InterfaceNeighborHostBase;
 
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()

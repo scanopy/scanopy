@@ -41,6 +41,10 @@ impl Display for ServerInstance {
 
 impl Storable for ServerInstance {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = ();
 
     fn table_name() -> &'static str {
@@ -228,6 +232,10 @@ impl Display for LicenseInstance {
 
 impl Storable for LicenseInstance {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = LicenseInstanceBase;
 
     fn table_name() -> &'static str {

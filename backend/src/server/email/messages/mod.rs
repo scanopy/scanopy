@@ -11,10 +11,6 @@ mod airgap_renewal;
 mod cancellation_initiated;
 mod checkout_completed;
 mod compose;
-mod daemon_scans_failing;
-mod daemon_standby;
-mod daemon_sunset;
-mod daemon_unreachable;
 mod discovery_digest;
 mod discovery_guide;
 mod email_changed_old;
@@ -24,6 +20,8 @@ mod invoice_credited;
 mod invoice_finalization_failed;
 mod invoice_issued;
 mod invoice_overdue;
+mod issue_alert;
+mod issue_digest;
 mod licensed_server_upgrade;
 pub mod links;
 mod oidc_linked;
@@ -74,10 +72,6 @@ pub use airgap_renewal::AirgapRenewal;
 pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
-pub use daemon_scans_failing::DaemonScansFailing;
-pub use daemon_standby::DaemonStandby;
-pub use daemon_sunset::DaemonSunset;
-pub use daemon_unreachable::DaemonUnreachable;
 pub use discovery_digest::DiscoveryDigest;
 pub use discovery_guide::DiscoveryGuide;
 pub use email_changed_old::EmailChangedOld;
@@ -87,6 +81,8 @@ pub use invoice_credited::InvoiceCredited;
 pub use invoice_finalization_failed::InvoiceFinalizationFailed;
 pub use invoice_issued::InvoiceIssued;
 pub use invoice_overdue::InvoiceOverdue;
+pub use issue_alert::{IssueAlert, IssueLine};
+pub use issue_digest::IssueDigest;
 pub use licensed_server_upgrade::LicensedServerUpgrade;
 pub use oidc_linked::OidcLinked;
 pub use oidc_unlinked::OidcUnlinked;
@@ -141,8 +137,8 @@ pub enum EmailCategory {
     TrialAndUsage,
     /// The daemon install command a user asked to be sent.
     DaemonSetup,
-    /// Daemon connectivity notices (standby, unreachable, sunset).
-    DaemonAlerts,
+    /// An email when an Issue needs attention, and the weekly Issue summary.
+    IssueAlerts,
     /// An invitation to join an organization.
     Invitation,
     /// First-run walkthrough nudges.
@@ -170,7 +166,7 @@ impl EmailCategory {
             | Self::Invitation
             | Self::Legal => false,
             Self::TrialAndUsage
-            | Self::DaemonAlerts
+            | Self::IssueAlerts
             | Self::ProductOnboarding
             | Self::DiscoveryDigest
             | Self::ProductUpdates => true,
@@ -193,8 +189,9 @@ impl EmailCategory {
             // A licensed trial gets SelfHostedWelcome and SelfHostedTrialEnding
             // instead, and both are Billing.
             Self::TrialAndUsage => false,
-            // Daemons left on the cloud org are expected to go quiet.
-            Self::DaemonAlerts => false,
+            // Daemons left on the cloud org are expected to go quiet, and every link leads into
+            // the locked app.
+            Self::IssueAlerts => false,
             // A guide to discovery and topology in an app it can't open.
             Self::ProductOnboarding => false,
             // Every link leads into the locked app, and the org's scans run
@@ -214,7 +211,8 @@ impl EmailCategory {
             Self::Auth => "auth",
             Self::Account => "account",
             Self::Billing | Self::TrialAndUsage => "billing",
-            Self::DaemonSetup | Self::DaemonAlerts => "daemon",
+            Self::DaemonSetup => "daemon",
+            Self::IssueAlerts => "issues",
             Self::Invitation | Self::ProductOnboarding => "onboarding",
             Self::DiscoveryDigest => "digest",
             Self::ProductUpdates => "product",
@@ -249,7 +247,7 @@ impl TypeMetadataProvider for EmailCategory {
             Self::Billing => "Billing and license",
             Self::TrialAndUsage => "Trial and usage",
             Self::DaemonSetup => "Daemon setup",
-            Self::DaemonAlerts => "Daemon alerts",
+            Self::IssueAlerts => "Issue alerts",
             Self::Invitation => "Invitations",
             Self::ProductOnboarding => "Product onboarding",
             Self::DiscoveryDigest => "Discovery digest",
@@ -584,39 +582,45 @@ mod tests {
                 },
             },
         );
-        f(
-            "daemon_standby",
-            &DaemonStandby {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-            },
-        );
-        f(
-            "daemon_unreachable",
-            &DaemonUnreachable {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-            },
-        );
-        f(
-            "daemon_scans_failing",
-            &DaemonScansFailing {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-                failed_runs: 3,
-                discovery_names: &["Office LAN", "Server VLAN"],
-                reason_name: "Daemon offline",
-                reason_description: "The daemon stopped checking in with the server during the scan, so no progress or cancellation could get through. Check that the daemon is running and can reach the server.",
+        let issue_lines = [
+            IssueLine {
+                name: "Scan didn't finish",
+                about: "Office LAN on daemon-1".to_string(),
+                priority: crate::server::issues::types::IssuePriority::Broken,
+                fix: "The run shows its error, and the command that prints the daemon's log lines for it.".to_string(),
+                action: "Open the run",
+                docs_url: None,
                 log_command: Some(
-                    "sudo grep -h '0b8f7c52-4d1e-4f3a-9a77-1c2d3e4f5a6b' /var/log/scanopy/*.log | sort -u",
+                    "sudo grep -h '0b8f7c52-4d1e-4f3a-9a77-1c2d3e4f5a6b' /var/log/scanopy/*.log | sort -u"
+                        .to_string(),
                 ),
             },
+            IssueLine {
+                name: "Daemon needs attention",
+                about: "daemon-2 on Home (Deprecated)".to_string(),
+                priority: crate::server::issues::types::IssuePriority::Deadline,
+                fix: "Support for the daemon's release ends on its sunset date. It ends on November 1, 2026.".to_string(),
+                action: "Upgrade daemon",
+                docs_url: Some("https://scanopy.net/docs/setting-up-daemons/upgrading-daemons/"),
+                log_command: None,
+            },
+        ];
+        f(
+            "issue_alert_one",
+            &IssueAlert {
+                issues: &issue_lines[..1],
+            },
         );
         f(
-            "daemon_sunset",
-            &DaemonSunset {
-                daemon_names: &["daemon-1", "daemon-2"],
-                sunset_date: "November 1, 2026",
+            "issue_alert_many",
+            &IssueAlert {
+                issues: &issue_lines,
+            },
+        );
+        f(
+            "issue_digest",
+            &IssueDigest {
+                issues: &issue_lines,
             },
         );
         f("organization_deleted", &OrganizationDeleted);
@@ -1075,27 +1079,6 @@ mod tests {
             vlans_stale: vec![],
             recipients: vec![],
             discovery_id: Some(Uuid::nil()),
-            warnings: crate::server::digest::payload::WarningCounts {
-                fix_credentials: 2,
-                fix_other: 1,
-                check_device: 0,
-                no_action: 3,
-                add_credentials: 1,
-            },
-            credentials_used: 4,
-            credential_problems: vec![crate::server::digest::payload::CredentialProblem {
-                name: Some("Lab switches".to_string()),
-                type_label: "SNMP v2c".to_string(),
-                hosts_reached: 0,
-                warnings: 2,
-            }],
-            integrations_without_credentials: vec![
-                crate::server::digest::payload::IntegrationWithoutCredential {
-                    integration:
-                        crate::server::credentials::r#impl::types::CredentialIntegration::Proxmox,
-                    host_ids: vec![Uuid::nil(), Uuid::nil()],
-                },
-            ],
         };
         f(
             "discovery_digest",

@@ -23,6 +23,10 @@ use crate::server::{
 
 impl Storable for Organization {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = OrganizationBase;
 
     fn table_name() -> &'static str {
@@ -306,9 +310,5 @@ impl Entity for Organization {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }

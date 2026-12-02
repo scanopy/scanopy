@@ -430,7 +430,7 @@ mod tests {
     /// Mail clients read the URL between the angle brackets of the raw header.
     #[test]
     fn the_unsubscribe_url_reaches_the_wire_intact() {
-        let url = "https://app.example.test/api/email/unsubscribe/0b6f/daemon_alerts";
+        let url = "https://app.example.test/api/email/unsubscribe/0b6f/issue_alerts";
         let raw = String::from_utf8(message_with_unsubscribe(Some(url)).formatted()).unwrap();
         assert!(
             raw.contains(&format!("List-Unsubscribe: <{url}>\r\n")),

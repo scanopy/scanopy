@@ -1,0 +1,101 @@
+//! An Issue's identity, its list entry, and the sweep's record of it.
+
+use super::*;
+
+/// One Issue's identity across sweeps and page loads.
+#[derive(
+    Serialize,
+    Deserialize,
+    ToSchema,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    EnumDiscriminants,
+)]
+#[strum_discriminants(derive(strum::VariantNames))]
+#[serde(tag = "type")]
+pub enum IssueKey {
+    /// An Issue about one entity: a daemon's health, a credential, a site, an integration's hosts.
+    #[schema(title = "Entity")]
+    Entity {
+        issue_type: IssueDiscriminants,
+        /// The daemon, credential or site the Issue concerns. For an uncovered integration, its
+        /// first host.
+        entity_id: Uuid,
+    },
+    /// One warning code from a daemon's latest runs.
+    #[schema(title = "RunWarning")]
+    RunWarning {
+        /// The daemon whose latest runs raised the warning.
+        daemon_id: Uuid,
+        code: DiscoveryWarningCode,
+    },
+    /// A daemon's scans whose latest runs ended the same way short of finishing.
+    #[schema(title = "FailedScans")]
+    FailedScans {
+        /// The daemon that ran the scans.
+        daemon_id: Uuid,
+        reason: DiscoveryTerminalReason,
+    },
+    /// An Issue about the org or its server as a whole, of which there is at most one per type:
+    /// its billing, the server's license, a server setting.
+    #[schema(title = "Org")]
+    Org { issue_type: IssueDiscriminants },
+}
+
+impl IssueKey {
+    /// The type of the Issue this key identifies.
+    pub fn issue_type(&self) -> IssueDiscriminants {
+        match self {
+            Self::Entity { issue_type, .. } | Self::Org { issue_type } => *issue_type,
+            Self::RunWarning { .. } => IssueDiscriminants::RunWarnings,
+            Self::FailedScans { .. } => IssueDiscriminants::FailedScans,
+        }
+    }
+}
+
+/// One Issues list row as the API serves it: the Issue, with its identity and its sites.
+#[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
+pub struct IssueEntry {
+    /// The Issue's identity: the same Issue on the next load has the same key.
+    pub key: IssueKey,
+    /// The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
+    /// the whole org, which shows whatever sites are picked.
+    pub site_ids: Vec<Uuid>,
+    pub item: Issue,
+}
+
+impl IssueEntry {
+    pub fn new(item: Issue) -> Self {
+        Self {
+            key: item.key(),
+            site_ids: item.site_ids(),
+            item,
+        }
+    }
+}
+
+/// An Issue the sweep saw open, and since when.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct OpenIssue {
+    pub key: IssueKey,
+    pub open_since: DateTime<Utc>,
+}
+
+/// An Issue the sweep reported stuck. It stays on the reported list while open, so it is reported
+/// once however long it stays open at that priority, and for that priority's
+/// [`IssuePriority::reemail_after`] once it clears, so a reopen inside that window isn't
+/// reported again. An open Issue that turns more urgent is reported again at its new priority.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReportedIssue {
+    pub key: IssueKey,
+    /// The priority it was last reported at.
+    pub priority: IssuePriority,
+    /// When the Issue last cleared. `None` while it is open.
+    #[serde(default)]
+    pub resolved_at: Option<DateTime<Utc>>,
+}

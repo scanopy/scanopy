@@ -327,7 +327,6 @@ impl VlanService {
         if let Some(existing) = self.storage.get_unique(filter).await?.at_most_one()? {
             let mut updated = existing.clone();
             if updated.base.name.apply_in_place(name) {
-                updated.updated_at = crate::server::shared::clock::now();
                 if let Some(ctx) = scan_ctx {
                     updated.refresh_scan_timestamps(ctx.scan_time);
                 }
