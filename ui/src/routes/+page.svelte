@@ -267,8 +267,9 @@
 		if (activeTab) setActiveTab(activeTab);
 	});
 
-	// The tab a load with no hash opens on: Issues while a Critical Issue is open, else Setup while
-	// steps remain, else Topology. The sidebar shows the Setup and Issues entries on the same data.
+	// The tab a load with no hash opens on: Topology in the demo, else Issues while a Critical Issue
+	// is open, else Setup while steps remain, else Topology. The sidebar shows the Setup and Issues
+	// entries on the same data.
 	const setupQuery = useSetupQuery({ enabled: () => isAuthenticated && homeTabsAvailable });
 	const issueSummaryQuery = useIssueSummaryQuery({
 		enabled: () => isAuthenticated && homeTabsAvailable
@@ -277,6 +278,7 @@
 		const setup = setupQuery.data;
 		const issues = issueSummaryQuery.data;
 		if (!setup || !issues || !organization) return null;
+		if (isDemoOrg) return entityUIConfig.Topology!.tabId;
 		if (criticalIssues(issues).length > 0) return 'issues';
 		if (setupStepsLeft(setup, isPlanLapsed(organization)) > 0) return 'setup';
 		return entityUIConfig.Topology!.tabId;
