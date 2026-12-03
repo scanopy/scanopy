@@ -45,7 +45,16 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc "$AGENT_TOOLSDIRECTORY"
           docker system prune -af --volumes
           df -h
-                  
+
+      # After the disk cleanup, which empties the tool cache setup-node installs into.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # generate-fixtures renders the email icon tiles with @resvg/resvg-js.
+      - name: Install UI dependencies
+        run: cd ui && npm ci --ignore-scripts
+
       - name: Generate UI fixtures before container build
         run: make generate-fixtures
 

@@ -1273,9 +1273,12 @@ async fn the_airgap_expiry_email_warns_once_per_license_period() {
     add_owner(later.id, "later@example.test").await;
 
     let sent = |dir: &std::path::Path| {
+        // The logged email's inline icon tiles sit beside it as `.png` files.
         std::fs::read_dir(dir)
             .unwrap()
-            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_none_or(|ext| ext != "png"))
+            .map(|path| std::fs::read_to_string(path).unwrap())
             .collect::<Vec<_>>()
             .join("\n")
     };

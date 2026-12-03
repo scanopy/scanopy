@@ -420,7 +420,12 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             .license_lockout_at()
             .map(|d| d.timestamp())
     );
-    let now = clock::now();
+    // A Deadline Issue alerts once its date is Approaching (14 days out), so sweep inside that.
+    let lockout = reload_org(&state, org.id)
+        .await
+        .license_lockout_at()
+        .unwrap();
+    let now = clock::now().max(lockout - Duration::days(13));
     services.issue_service.sweep_all(now).await.unwrap();
     services
         .issue_service
