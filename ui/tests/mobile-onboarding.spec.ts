@@ -279,30 +279,43 @@ async function audit(page: Page, surface: string) {
 }
 
 /**
- * With `field` focused, shortens the viewport by a keyboard's height and checks the field and
- * the footer's buttons are on screen.
+ * With `field` focused, opens an on-screen keyboard the way a phone does and checks the field and
+ * the footer's buttons are above it. A phone keyboard shrinks only the visual viewport, leaving the
+ * layout viewport (and every fixed element) its full height, so this shrinks `visualViewport`
+ * rather than the window. The page must bring the field into view itself.
  */
 async function auditKeyboard(page: Page, surface: string, field: Locator) {
-	const full = page.viewportSize()!;
-	if (full.width >= 640) return;
+	if (page.viewportSize()!.width >= 640) return;
 	await field.focus();
-	await page.setViewportSize({ width: full.width, height: full.height - KEYBOARD });
-	await page.waitForTimeout(200);
-	await field.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+	await page.evaluate((keyboard) => {
+		const viewport = window.visualViewport!;
+		Object.defineProperty(viewport, 'height', {
+			configurable: true,
+			get: () => window.innerHeight - keyboard
+		});
+		viewport.dispatchEvent(new Event('resize'));
+		// Stands in for the keyboard in the screenshot.
+		const keys = document.createElement('div');
+		keys.id = 'fake-keyboard';
+		keys.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${keyboard}px;background:rgba(120,120,120,.85);z-index:9999;pointer-events:none`;
+		document.body.append(keys);
+	}, KEYBOARD);
+	await page.waitForTimeout(400);
 	const problems = await field.evaluate((el) => {
 		const out: string[] = [];
-		const vh = window.innerHeight;
+		const visible = window.visualViewport!.height;
 		const r = el.getBoundingClientRect();
-		if (r.top < 0 || r.bottom > vh)
+		if (r.top < 0 || r.bottom > visible) {
 			out.push(
-				`focused field is off screen (${Math.round(r.top)}..${Math.round(r.bottom)} of ${vh})`
+				`focused field is under the keyboard (${Math.round(r.top)}..${Math.round(r.bottom)}, keyboard from ${Math.round(visible)})`
 			);
+		}
 		const panel = el.closest('.modal-container');
 		for (const b of panel?.querySelectorAll('.modal-footer button') ?? []) {
 			const br = b.getBoundingClientRect();
-			if (br.height > 0 && (br.top < 0 || br.bottom > vh)) {
+			if (br.height > 0 && (br.top < 0 || br.bottom > visible)) {
 				out.push(
-					`footer "${(b.textContent ?? '').trim()}" is off screen (${Math.round(br.top)}..${Math.round(br.bottom)} of ${vh})`
+					`footer "${(b.textContent ?? '').trim()}" is under the keyboard (${Math.round(br.top)}..${Math.round(br.bottom)}, keyboard from ${Math.round(visible)})`
 				);
 			}
 		}
@@ -310,9 +323,14 @@ async function auditKeyboard(page: Page, surface: string, field: Locator) {
 	});
 	await screenshot(page, `${surface}-keyboard`);
 	expect.soft(problems, `${surface} with keyboard at ${sizeName(page)}`).toEqual([]);
-	await page.setViewportSize(full);
+	await page.evaluate(() => {
+		document.getElementById('fake-keyboard')?.remove();
+		const viewport = window.visualViewport!;
+		delete (viewport as unknown as { height?: number }).height;
+		viewport.dispatchEvent(new Event('resize'));
+	});
+	await page.waitForTimeout(200);
 }
-
 /** Clicks the topmost modal's button labelled `label`. From `md` the name also holds its key chip. */
 async function primary(page: Page, label: string) {
 	const name = new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\s|$)');

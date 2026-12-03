@@ -297,6 +297,40 @@
 		};
 	});
 
+	// An on-screen keyboard shrinks only the visual viewport: the fixed backdrop keeps its height and
+	// the keyboard covers the panel's bottom, and with it a field that opens there ("Something
+	// else"). The backdrop keeps the covered height clear (`--modal-keyboard-inset`, see
+	// `.modal-page`), and the focused field scrolls into what is left.
+	let keyboardInset = $state(0);
+	$effect(() => {
+		if (!isOpen) return;
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const update = () => {
+			keyboardInset = Math.max(
+				0,
+				Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+			);
+			if (keyboardInset > 0) revealFocusedField();
+		};
+		viewport.addEventListener('resize', update);
+		viewport.addEventListener('scroll', update);
+		update();
+		return () => {
+			viewport.removeEventListener('resize', update);
+			viewport.removeEventListener('scroll', update);
+		};
+	});
+
+	/** Scrolls the panel's focused field into view, once the backdrop has made room for it. */
+	function revealFocusedField() {
+		const field = document.activeElement;
+		if (!(field instanceof HTMLElement) || !panel?.contains(field) || !isEditableTarget(field)) {
+			return;
+		}
+		tick().then(() => requestAnimationFrame(() => field.scrollIntoView({ block: 'nearest' })));
+	}
+
 	// Left and Right step to the previous and next entity of the on-screen list this modal's
 	// entity belongs to. The ends stop rather than wrap.
 	let listOrder = $derived(isOpen && name && entityId ? entityListOrderFor(name, entityId) : null);
@@ -477,15 +511,15 @@
 	let heightClass = $derived.by(() => {
 		const fills = size === 'full' || size === 'wide' || fixedHeight;
 		const phone = fills
-			? 'phone:h-[calc(100dvh-1rem-var(--modal-top-inset,0px))]'
-			: 'phone:max-h-[calc(100dvh-1rem-var(--modal-top-inset,0px))]';
+			? 'phone:h-[calc(100dvh-1rem-var(--modal-top-inset,0px)-var(--modal-keyboard-inset,0px))]'
+			: 'phone:max-h-[calc(100dvh-1rem-var(--modal-top-inset,0px)-var(--modal-keyboard-inset,0px))]';
 		const desktop = fills
 			? compactPadding
 				? 'sm:h-[calc(100dvh-2rem)]'
-				: 'sm:h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]'
+				: 'sm:h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))-var(--modal-keyboard-inset,0px))]'
 			: compactPadding
 				? 'sm:max-h-[calc(100dvh-2rem)]'
-				: 'sm:max-h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]';
+				: 'sm:max-h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))-var(--modal-keyboard-inset,0px))]';
 		return `${phone} ${desktop}`;
 	});
 
@@ -559,6 +593,7 @@
 			? 'sm:px-16!'
 			: ''} {isOpen ? '' : 'invisible'}"
 		style:--modal-top-inset={showBackButton ? '3.5rem' : undefined}
+		style:--modal-keyboard-inset={keyboardInset > 0 ? `${keyboardInset}px` : undefined}
 		inert={!isOpen}
 		aria-hidden={!isOpen}
 		onclick={handleBackdropClick}
