@@ -944,6 +944,8 @@
 			{ settings: requestSettings, method },
 			{
 				onSuccess: () => {
+					// The commands are in their inbox, so the footer moves on as it does after a copy.
+					hasCopied = true;
 					pushSuccess(daemons_installCommandEmailed());
 					trackEvent('server_setup_command_emailed', {
 						method,

@@ -837,7 +837,11 @@
 				api_key: keyState
 			},
 			{
-				onSuccess: () => pushSuccess(daemons_installCommandEmailed())
+				// The command is in their inbox, so the footer moves on as it does after a copy.
+				onSuccess: () => {
+					hasCopied = true;
+					pushSuccess(daemons_installCommandEmailed());
+				}
 			}
 		);
 	}
