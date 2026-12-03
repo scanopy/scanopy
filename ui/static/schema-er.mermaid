@@ -76,7 +76,6 @@ erDiagram
 "public.vlans" }o--|| "public.sites" : "FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE"
 "public.vlans" }o--o| "public.discovery" : "FOREIGN KEY (first_discovery_id) REFERENCES discovery(id) ON DELETE SET NULL"
 "public.vlans" }o--o| "public.discovery" : "FOREIGN KEY (last_discovery_id) REFERENCES discovery(id) ON DELETE SET NULL"
-"public.vlans" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.vlans" }o--o| "public.snapshots" : "FOREIGN KEY (snapshot_id) REFERENCES snapshots(id) ON DELETE CASCADE"
 "public.subnet_vlans" }o--|| "public.subnets" : "FOREIGN KEY (subnet_id) REFERENCES subnets(id) ON DELETE CASCADE"
 "public.subnet_vlans" }o--|| "public.vlans" : "FOREIGN KEY (vlan_id) REFERENCES vlans(id) ON DELETE CASCADE"
