@@ -488,9 +488,10 @@ export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowCo
 			return ctx.cloud
 				? () => openModal('settings', { tab: 'license' })
 				: () => openExternal(LICENSE_PORTAL_URL);
-		// The upgrade guide is the fix; the row has no button that upgrades the server.
+		// UpgradeServer: the upgrade guide is the fix; the row has no button that upgrades the
+		// server. SetServerEnv: the row lists the variables; the button opens the section that
+		// explains them.
 		case 'UpgradeServer':
-		// The row lists the variables; the button opens the section that explains them.
 		case 'SetServerEnv': {
 			const docs = issueFixOf(item).docs_url;
 			return docs ? () => openExternal(docs) : () => {};

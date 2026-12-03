@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
 	import type { Edge } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import {
@@ -20,7 +19,7 @@
 	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
-	let { edge, identitiesServiceId }: { edge: Edge; identitiesServiceId: string } = $props();
+	let { edge }: { edge: Edge } = $props();
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;

@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 
-use chrono::{Duration, Utc};
+use chrono::Duration;
 
 use super::api_key_site_access::{serve, set_user_access, user_key_of};
 use super::self_hosted_licensing::{cloud_test_state, create_org};
@@ -11,6 +11,7 @@ use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_standard_plan};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
+use crate::server::shared::clock;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
@@ -26,7 +27,7 @@ async fn trialing_org(state: &AppState, plan: BillingPlan, trial_left: Duration)
         .await
         .unwrap()
         .unwrap();
-    org.base.trial_end_date = Some(Utc::now() + trial_left);
+    org.base.trial_end_date = Some(clock::now() + trial_left);
     services
         .organization_service
         .update(
@@ -146,7 +147,11 @@ async fn the_cloud_sweep_records_a_license_plan_orgs_billing_issue() {
     let (state, _container) = cloud_test_state().await;
     trialing_org(&state, get_self_hosted_standard_plan(), Duration::days(14)).await;
     let services = &state.services;
-    services.issue_service.sweep_all(Utc::now()).await.unwrap();
+    services
+        .issue_service
+        .sweep_all(clock::now())
+        .await
+        .unwrap();
 
     let orgs = services
         .organization_service
@@ -186,7 +191,7 @@ async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) 
                     server_version: None,
                     ip: None,
                     non_production: Some(false),
-                    at: Utc::now(),
+                    at: clock::now(),
                     entitlement_expires_at: None,
                 },
                 org.license_instance_limits(),
@@ -237,7 +242,7 @@ async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
 
     // Degraded: the first sweep opens it, and the sweep a day later reports it.
     let services = &state.services;
-    let start = Utc::now();
+    let start = clock::now();
     let limit = IssueKey::Org {
         issue_type: IssueDiscriminants::LicenseInstanceLimit,
     };
@@ -300,7 +305,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
     let org = create_org(
         &state,
         get_self_hosted_standard_plan(),
-        Some(Utc::now() + Duration::days(300)),
+        Some(clock::now() + Duration::days(300)),
     )
     .await;
     let key = owner_key(&state, org.id).await;
@@ -311,7 +316,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             org.id,
             AuthenticatedEntity::System,
             UpdateReason::EntityRequested,
-            |org| org.base.trial_end_date = Some(Utc::now() + Duration::days(10)),
+            |org| org.base.trial_end_date = Some(clock::now() + Duration::days(10)),
         )
         .await
         .unwrap();
@@ -345,7 +350,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
         ]
     );
 
-    let start = Utc::now();
+    let start = clock::now();
     services.setup_service.sweep_all(start).await.unwrap();
     services
         .setup_service
@@ -369,8 +374,12 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             },
         )
     };
-    check_in(Utc::now() - Duration::days(8)).await.unwrap();
-    services.setup_service.sweep_all(Utc::now()).await.unwrap();
+    check_in(clock::now() - Duration::days(8)).await.unwrap();
+    services
+        .setup_service
+        .sweep_all(clock::now())
+        .await
+        .unwrap();
     assert!(
         reload_org(&state, org.id)
             .await
@@ -406,7 +415,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             .license_lockout_at()
             .map(|d| d.timestamp())
     );
-    let now = Utc::now();
+    let now = clock::now();
     services.issue_service.sweep_all(now).await.unwrap();
     services
         .issue_service
@@ -424,7 +433,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             .any(|r| r.key == silent)
     );
 
-    check_in(Utc::now()).await.unwrap();
+    check_in(clock::now()).await.unwrap();
     let (_, types) = summary_types(addr, &key).await;
     assert!(
         !types.contains(&"LicenseServerSilent".to_string()),

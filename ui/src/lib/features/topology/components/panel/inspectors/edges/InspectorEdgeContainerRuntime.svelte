@@ -16,12 +16,12 @@
 		topology_containerBridgeSubnet,
 		topology_containerBridgeSubnets
 	} from '#lib/paraglide/messages.js';
-	import { containerTypes, entities } from '#lib/shared/stores/metadata.ts';
+	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import { rowEntity, entityRowContext } from '../shared/entity-row';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
-	let { edge, serviceId }: { edge: Edge; serviceId: string } = $props();
+	let { edge }: { edge: Edge } = $props();
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;

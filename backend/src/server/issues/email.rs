@@ -578,7 +578,7 @@ mod tests {
         );
         assert_eq!(to, [owner.base.email.clone(), installer.base.email.clone()]);
         assert_eq!(
-            recipients(None, &[installer.clone()]),
+            recipients(None, std::slice::from_ref(&installer)),
             [installer.base.email]
         );
     }

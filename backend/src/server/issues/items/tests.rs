@@ -729,7 +729,7 @@ fn cloud_license() -> CloudLicenseFacts {
         },
         silent_since: None,
         last_seen_ip: Some("203.0.113.7".parse().unwrap()),
-        lockout_at: Some(chrono::Utc::now() + chrono::Duration::days(20)),
+        lockout_at: Some(crate::server::shared::clock::now() + chrono::Duration::days(20)),
         server_version: Some(Version::new(0, 19, 0)),
         airgap_valid_through: None,
         latest_release: Some(Version::new(0, 19, 0)),

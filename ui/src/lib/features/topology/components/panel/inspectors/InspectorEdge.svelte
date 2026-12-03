@@ -63,11 +63,11 @@
 		},
 		NetworkIdentity: {
 			component: InspectorEdgeNetworkIdentity,
-			props: (edge, data) => ({ edge, identitiesServiceId: data.identities_service_id })
+			props: (edge) => ({ edge })
 		},
 		ContainerRuntime: {
 			component: InspectorEdgeContainerRuntime,
-			props: (edge, data) => ({ edge, serviceId: data.service_id })
+			props: (edge) => ({ edge })
 		},
 		SameContainer: {
 			component: InspectorEdgeSameContainer,

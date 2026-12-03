@@ -4,5 +4,6 @@
 -- names. Expand only: rows written before this migration hold NULL until their next check-in, and
 -- the Issue falls back to the organization's paid-through date for them.
 SET lock_timeout = '5s';
+SET statement_timeout = '5s';
 
 ALTER TABLE license_instances ADD COLUMN entitlement_expires_at TIMESTAMPTZ;

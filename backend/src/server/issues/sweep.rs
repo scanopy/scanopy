@@ -531,8 +531,8 @@ mod tests {
             issue_type: IssueDiscriminants::BillingPastDue,
         };
         let mut org = Org::new();
-        assert_eq!(org.at(0, &[key.clone()]), [Opened]);
-        assert!(org.at(24 * 10, &[key.clone()]).is_empty());
+        assert_eq!(org.at(0, std::slice::from_ref(&key)), [Opened]);
+        assert!(org.at(24 * 10, std::slice::from_ref(&key)).is_empty());
         assert!(org.notifications.issues_reported.is_empty());
         assert_eq!(org.at(24 * 11, &[]), [Resolved]);
     }
