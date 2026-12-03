@@ -196,6 +196,7 @@ pub(crate) fn record_stuck(notifications: &mut OrgNotifications, stuck: &[StuckI
                 key: issue.key.clone(),
                 priority: issue.priority,
                 resolved_at: None,
+                deadline_window: None,
             }),
         }
     }
