@@ -438,7 +438,10 @@ mod tests {
         sweep(&mut org.notifications, &listed, org.start);
         let first = stuck(&org.notifications, &listed, &BTreeMap::new(), org.start);
         let later = org.start + Duration::hours(1);
-        assert_eq!(stuck(&org.notifications, &listed, &BTreeMap::new(), later).len(), 1);
+        assert_eq!(
+            stuck(&org.notifications, &listed, &BTreeMap::new(), later).len(),
+            1
+        );
         record_stuck(&mut org.notifications, &first);
         assert!(stuck(&org.notifications, &listed, &BTreeMap::new(), later).is_empty());
     }

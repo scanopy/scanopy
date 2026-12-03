@@ -510,8 +510,7 @@ impl EmailDispatchService {
                     if alert.is_empty()
                         || ScheduledEmail::for_alert(
                             alert.iter().map(|issue| (issue.priority, issue.window)),
-                        )
-                            != email
+                        ) != email
                     {
                         continue;
                     }

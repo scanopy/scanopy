@@ -453,7 +453,10 @@ mod tests {
         assert_eq!(org.alert_at(day(0)), None);
         assert_eq!(org.alert_at(day(6)), Some(ScheduledEmail::IssueAlert));
         assert_eq!(org.alert_at(day(10)), None);
-        assert_eq!(org.alert_at(day(17)), Some(ScheduledEmail::UrgentIssueAlert));
+        assert_eq!(
+            org.alert_at(day(17)),
+            Some(ScheduledEmail::UrgentIssueAlert)
+        );
         assert_eq!(org.alert_at(day(19)), None);
     }
 
