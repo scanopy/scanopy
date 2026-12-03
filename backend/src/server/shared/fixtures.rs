@@ -803,7 +803,11 @@ fn verify_logo_catalog(logos: &[(String, &str)], dir: &Path) -> Result<(), Strin
             .iter()
             .map(|(file, url)| format!("  missing or from another URL: {file} ({url})")),
     );
-    lines.extend(plan.prune.iter().map(|file| format!("  no logo maps to: {file}")));
+    lines.extend(
+        plan.prune
+            .iter()
+            .map(|file| format!("  no logo maps to: {file}")),
+    );
     Err(lines.join("\n"))
 }
 
