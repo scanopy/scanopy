@@ -59,7 +59,10 @@ describe('deadlineIssues', () => {
 		const sooner = open('Deadline', 'TrialEndingWithoutPayment', '2026-12-04T00:00:00Z');
 		const farOff = open('Deadline', 'AirGappedKeyExpiring', '2026-12-20T00:00:00Z');
 		const critical = open('Critical', 'BillingPastDue');
-		expect(deadlineIssues(summary([later, farOff, critical, sooner]), NOW)).toEqual([sooner, later]);
+		expect(deadlineIssues(summary([later, farOff, critical, sooner]), NOW)).toEqual([
+			sooner,
+			later
+		]);
 	});
 
 	it('keeps a deadline already passed while its Issue is open', () => {
