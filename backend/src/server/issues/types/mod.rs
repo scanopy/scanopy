@@ -687,17 +687,19 @@ impl IssueDiscriminants {
             Self::LicenseInstanceLimit => IssuePriority::Degraded,
             Self::EmailDeliveryFailing | Self::PublicUrlNotSet => IssuePriority::Degraded,
             // Everything works; the server is open to attack. A shared login rate limit lets one
-            // client lock every user out, and auth logs can't name who signed in.
+            // client lock every user out, and auth logs can't name who signed in. An older release
+            // lacks the security fixes in the newer ones.
             Self::DefaultDatabasePassword
             | Self::InsecureSessionCookies
-            | Self::ClientIpSourceNotSet => IssuePriority::Security,
+            | Self::ClientIpSourceNotSet
+            | Self::UpgradeAvailable
+            | Self::LicensedServerOutdated => IssuePriority::Security,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::LicenseExpiring
             // A silent server runs on its last entitlement until that runs out.
             | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
-            Self::UpgradeAvailable | Self::LicensedServerOutdated => IssuePriority::Improvement,
         }
     }
 
