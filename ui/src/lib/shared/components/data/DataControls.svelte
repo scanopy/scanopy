@@ -37,6 +37,7 @@
 		flattenTreeEntries,
 		computeGroupOffsets,
 		serverGroupKey as serverGroupKeyOf,
+		shownGroupField,
 		groupTag,
 		type RenderGroup,
 		type TreeEntry
@@ -503,8 +504,22 @@
 	// The group and sort actually in force. A choice restored from storage can
 	// name a field this list no longer offers, which then applies nothing rather
 	// than grouping by it here or sending the server a key it cannot order by.
-	let activeGroupField = $derived(
+	// Per-group totals across every page, when the server supplied them.
+	let serverGroupCounts = $derived(serverPagination?.group_counts ?? null);
+
+	let requestedGroupField = $derived(
 		groupableFields.some((f) => getFieldKey(f) === selectedGroupField) ? selectedGroupField : null
+	);
+	// How many groups the requested grouping yields: the server's count across every page, else the
+	// distinct group keys of the rows in hand.
+	let requestedGroupCount = $derived(
+		serverGroupCounts?.length ??
+			new Set(items.map((item) => serverGroupKeyOf([item], fields, requestedGroupField))).size
+	);
+	// The grouping the table draws: the requested one, unless it is the tab's default and yields one
+	// group. Everything below draws by this; the server is sent `requestedGroupField`.
+	let activeGroupField = $derived(
+		shownGroupField(requestedGroupField, ordering.group !== undefined, requestedGroupCount)
 	);
 	let activeSort = $derived<SortState>(
 		sortableFields.some((f) => getFieldKey(f) === sortState.field)
@@ -519,9 +534,6 @@
 	let activeGroupLabel = $derived(
 		activeGroupField ? (allColumns.find((c) => c.id === activeGroupField)?.label ?? null) : null
 	);
-
-	// Per-group totals across every page, when the server supplied them.
-	let serverGroupCounts = $derived(serverPagination?.group_counts ?? null);
 
 	// Group items by selected field
 	let groupedItems = $derived.by(() => {
@@ -901,7 +913,7 @@
 		listParams(
 			{
 				sort: activeSort,
-				group: activeGroupField,
+				group: requestedGroupField,
 				filterState,
 				staleOnly,
 				search: sentSearch

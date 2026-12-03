@@ -1102,10 +1102,19 @@ async fn order_fields_are_valid_sql_against_the_live_schema() {
                 }
             }
 
+            // As a grouped list counts its groups: the JOINs its grouping adds, in its group order.
             let expr = group.to_sql();
+            let (filter, _) = apply_ordering(
+                Some(group),
+                None,
+                None,
+                StorableFilter::<T>::new_unfiltered(),
+                "",
+            );
             let sql = format!(
-                "SELECT ({expr})::text, COUNT(*) FROM {table} {} GROUP BY {expr} ORDER BY {expr} ASC",
-                group.join_sql().unwrap_or_default()
+                "SELECT ({expr})::text, COUNT(*) FROM {table} {} GROUP BY {expr} ORDER BY {}",
+                filter.to_join_clause(),
+                group.group_order_sql()
             );
             if let Err(e) = pool.describe(sql.as_str()).await {
                 failures.push(format!(

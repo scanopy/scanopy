@@ -42,6 +42,64 @@ fn vlan(site_id: Uuid, number: u16) -> Vlan {
     }
 }
 
+/// Site groups sort by the site's name but are keyed by its id. The UI places each group by adding
+/// up the counts before it, so the counts must come in the rows' order, not the ids'.
+#[tokio::test]
+async fn site_group_counts_come_in_the_order_of_the_grouped_rows() {
+    let (storage, state, _container) = test_state().await;
+
+    let org = organization();
+    storage.organizations.create(&org).await.unwrap();
+    let (mut first, mut second) = (site(&org.id), site(&org.id));
+    // Name order runs against id order, so ordering the counts by id would show.
+    if first.id < second.id {
+        std::mem::swap(&mut first, &mut second);
+    }
+    first.base.name = "Alpha".to_string();
+    second.base.name = "Bravo".to_string();
+    storage.sites.create(&first).await.unwrap();
+    storage.sites.create(&second).await.unwrap();
+
+    storage.vlans.create(&vlan(first.id, 10)).await.unwrap();
+    for number in [20, 30] {
+        storage
+            .vlans
+            .create(&vlan(second.id, number))
+            .await
+            .unwrap();
+    }
+
+    let grouped = VlanFilterQuery {
+        group_by: Some(VlanOrderField::SiteId),
+        order_by: Some(VlanOrderField::VlanNumber),
+        ..Default::default()
+    };
+    let page = list_page::<Vlan>(
+        &state,
+        &list_scope(&[first.id, second.id], org.id),
+        &grouped,
+    )
+    .await
+    .unwrap();
+
+    let mut row_groups: Vec<String> = Vec::new();
+    for vlan in &page.data {
+        let key = vlan.base.site_id.to_string();
+        if row_groups.last() != Some(&key) {
+            row_groups.push(key);
+        }
+    }
+    let count_groups: Vec<String> = counts(page.meta.pagination.group_counts.as_deref())
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(
+        row_groups,
+        vec![first.id.to_string(), second.id.to_string()]
+    );
+    assert_eq!(count_groups, row_groups);
+}
+
 #[tokio::test]
 async fn a_grouped_vlan_page_counts_every_group_and_stays_in_the_callers_sites() {
     let (storage, state, _container) = test_state().await;

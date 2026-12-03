@@ -53,6 +53,16 @@ impl<O: OrderField> ListOrdering<O> {
         }
     }
 
+    /// The ORDER BY that puts `group_counts` in the order the grouped rows come in. `None` when
+    /// the list isn't grouped.
+    pub fn group_order_sql(&self) -> Option<String> {
+        match (self.tag_group.group_by, self.group_by) {
+            (Some(_), _) => Some(format!("{} ASC", TagGroupOrdering::GROUP_SQL)),
+            (None, Some(field)) => Some(field.group_order_sql()),
+            (None, None) => None,
+        }
+    }
+
     /// The ORDER BY for this ordering, with the JOINs it reads from added to `filter`.
     pub fn apply<T: Entity>(
         &self,
@@ -240,10 +250,15 @@ where
             ordering.apply(pagination.apply_to_filter(filter), &T::default_order());
         let service = T::get_service(state);
         // Each group's full size, not the slice of it on this page. Counted under the same
-        // filter, JOINs included, since the group expression may read from one.
-        let group_counts = match ordering.group_sql() {
-            Some(group_sql) => Some(service.count_by_group(filter.clone(), group_sql).await?),
-            None => None,
+        // filter, JOINs included, since the group expression may read from one. In the rows'
+        // group order, which the UI adds the counts up in.
+        let group_counts = match (ordering.group_sql(), ordering.group_order_sql()) {
+            (Some(group_sql), Some(order_sql)) => Some(
+                service
+                    .count_by_group_ordered(filter.clone(), group_sql, &order_sql)
+                    .await?,
+            ),
+            _ => None,
         };
         let page = service.get_paginated_ordered(filter, &order).await?;
         (page.items, page.total_count, group_counts)

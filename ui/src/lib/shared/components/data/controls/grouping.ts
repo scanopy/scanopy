@@ -34,6 +34,21 @@ export interface GroupLabels {
 }
 
 /**
+ * The grouping the list draws. A tab's default grouping that yields one group draws none, since a
+ * single heading over every row tells the reader nothing. A grouping the user picked always draws.
+ * The server still groups by the requested field, which puts the rows in the same order either
+ * way and keeps reporting how many groups there are.
+ */
+export function shownGroupField(
+	requested: string | null,
+	userChose: boolean,
+	groupCount: number
+): string | null {
+	if (requested === null || userChose) return requested;
+	return groupCount > 1 ? requested : null;
+}
+
+/**
  * Bucket items by the grouped field, keyed by the header each group shows.
  *
  * A boolean field's groups read as the `yes`/`no` labels rather than the

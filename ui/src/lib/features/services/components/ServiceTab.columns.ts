@@ -258,6 +258,38 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 					hiddenByDefault: true,
 					getItems: (service) => entitySourceItems(service.source)
 				}
+			},
+			category: {
+				type: 'string',
+				searchable: true,
+				filterable: true,
+				serverFiltered: true,
+				queryParam: 'exclude_categories',
+				filterMode: 'exclude',
+				filterOptions: ctx.serviceCategories(),
+				filterLabel: (category) => serviceCategoryMeta.getName(category),
+				filterDefaults: ['OpenPorts'],
+				groupable: true,
+				getValue: (item) =>
+					serviceDefinitions.getCategory(item.service_definition) || common_unknown(),
+				// The server groups on the bare category id, in the categories' declared order.
+				getGroupValue: (item) => serviceDefinitions.getCategory(item.service_definition) ?? null,
+				display: {
+					order: 5,
+					getItems: (item) => {
+						const category = serviceDefinitions.getCategory(item.service_definition);
+						if (!category) return [];
+						// Categories carry their own colour in the metadata fixture, so
+						// use it rather than rendering every category identically grey.
+						return [
+							{
+								id: category,
+								...serviceCategoryMeta.getTag(category),
+								icon: serviceCategoryMeta.getIconComponent(category)
+							}
+						];
+					}
+				}
 			}
 		},
 		[
@@ -312,36 +344,6 @@ export function serviceColumns(ctx: ServiceColumnsContext) {
 				searchable: true,
 				getValue: (service) => ctx.ipBindingItems(service).map((b) => b.label),
 				display: { hiddenByDefault: true, getItems: ctx.ipBindingItems }
-			},
-			{
-				key: 'category',
-				type: 'string',
-				searchable: true,
-				filterable: true,
-				serverFiltered: true,
-				queryParam: 'exclude_categories',
-				filterMode: 'exclude',
-				filterOptions: ctx.serviceCategories(),
-				filterLabel: (category) => serviceCategoryMeta.getName(category),
-				filterDefaults: ['OpenPorts'],
-				getValue: (item) =>
-					serviceDefinitions.getCategory(item.service_definition) || common_unknown(),
-				display: {
-					order: 5,
-					getItems: (item) => {
-						const category = serviceDefinitions.getCategory(item.service_definition);
-						if (!category) return [];
-						// Categories carry their own colour in the metadata fixture, so
-						// use it rather than rendering every category identically grey.
-						return [
-							{
-								id: category,
-								...serviceCategoryMeta.getTag(category),
-								icon: serviceCategoryMeta.getIconComponent(category)
-							}
-						];
-					}
-				}
 			},
 			{
 				key: 'first_found_by',

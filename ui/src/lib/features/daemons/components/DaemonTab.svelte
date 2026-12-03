@@ -355,6 +355,7 @@
 	}
 
 	const tableDefaults: TableDefaults<DaemonOrderField> = {
+		group: 'status',
 		sort: { field: 'name', direction: 'asc' }
 	};
 

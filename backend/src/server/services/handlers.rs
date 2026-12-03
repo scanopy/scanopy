@@ -6,7 +6,7 @@ use crate::server::services::r#impl::categories::ServiceCategory;
 use crate::server::services::r#impl::patterns::MatchConfidence;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::handlers::list::list_page;
-use crate::server::shared::handlers::ordering::OrderField;
+use crate::server::shared::handlers::ordering::{OrderField, case_sql};
 use crate::server::shared::handlers::query::{
     FilterQueryExtractor, OrderDirection, PaginationParams, narrow_by_tags_and_search,
 };
@@ -32,6 +32,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use strum::IntoEnumIterator;
 use utoipa::IntoParams;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -77,7 +78,42 @@ pub enum ServiceOrderField {
     MatchConfidence,
     /// Sort by how the service came to exist (`source.type`).
     Source,
+    /// The category of the service's definition (`Database`, `NetworkCore`, ...), in the order
+    /// [`ServiceCategory`] declares. The Services tab groups by it by default.
+    Category,
 }
+
+/// The service's definition id, unquoted: the column holds it JSON-encoded.
+const SERVICE_DEFINITION_SQL: &str = r#"btrim(services.service_definition, '"')"#;
+
+/// The category each definition is listed under, from `ServiceDefinition::category`.
+static SERVICE_CATEGORY_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let definitions = ServiceDefinitionRegistry::all_service_definitions();
+    case_sql(
+        SERVICE_DEFINITION_SQL,
+        definitions
+            .iter()
+            .map(|definition| (definition.id(), definition.category().id())),
+    )
+});
+
+/// The position of each definition's category in [`ServiceCategory`]'s declared order, padded so
+/// it sorts as text.
+static SERVICE_CATEGORY_RANK_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let ranks: Vec<(&'static str, String)> = ServiceDefinitionRegistry::all_service_definitions()
+        .iter()
+        .map(|definition| {
+            let rank = ServiceCategory::iter()
+                .position(|category| category == definition.category())
+                .unwrap_or_default();
+            (definition.id(), format!("{rank:03}"))
+        })
+        .collect();
+    case_sql(
+        SERVICE_DEFINITION_SQL,
+        ranks.iter().map(|(id, rank)| (*id, rank.as_str())),
+    )
+});
 
 /// The owning host's title in SQL, built once: `to_sql` hands out `&'static str`.
 static SERVICE_HOST_TITLE_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
@@ -92,7 +128,8 @@ impl OrderField for ServiceOrderField {
             Self::UpdatedAt => "services.updated_at",
             Self::SiteId => "services.site_id",
             Self::Position => "services.position",
-            Self::ServiceDefinition => r#"btrim(services.service_definition, '"')"#,
+            Self::ServiceDefinition => SERVICE_DEFINITION_SQL,
+            Self::Category => SERVICE_CATEGORY_SQL.as_str(),
             Self::LastSeenAt => "services.last_seen_at",
             Self::Host => SERVICE_HOST_TITLE_SQL.as_str(),
             Self::ContainerizedBy => "COALESCE(container_service.name, '')",
@@ -107,6 +144,13 @@ impl OrderField for ServiceOrderField {
 
     fn nulls_last(&self) -> bool {
         matches!(self, Self::MatchConfidence)
+    }
+
+    fn rank_sql(&self) -> Option<&'static str> {
+        match self {
+            Self::Category => Some(SERVICE_CATEGORY_RANK_SQL.as_str()),
+            _ => None,
+        }
     }
 
     fn join_sql(&self) -> Option<&'static str> {

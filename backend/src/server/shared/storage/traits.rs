@@ -189,6 +189,15 @@ pub trait Storage<T: Storable>: Send + Sync {
         filter: StorableFilter<T>,
         group_sql: &str,
     ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error>;
+    /// [`Self::count_by_group`], with the groups in the order `order_sql` gives: an ORDER BY over
+    /// the grouped query, such as `OrderField::group_order_sql`, so the counts line up with a list
+    /// whose groups don't sort by their own value.
+    async fn count_by_group_ordered(
+        &self,
+        filter: StorableFilter<T>,
+        group_sql: &str,
+        order_sql: &str,
+    ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error>;
     /// [`Self::count_by_group`], counting distinct values of `distinct_sql` per group instead of
     /// rows. For tallies where two rows can stand for one thing, such as an address two hosts both
     /// hold.
