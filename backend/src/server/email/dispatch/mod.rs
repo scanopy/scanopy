@@ -357,6 +357,7 @@ mod tests {
             chips: Vec::new(),
             action: "Fix".to_string(),
             link: links::APP_ISSUES,
+            tile: None,
         };
         let critical = [line(IssuePriority::Critical)];
         let degraded = [line(IssuePriority::Degraded)];
@@ -367,6 +368,7 @@ mod tests {
             description: "Scans your network.",
             action: "Install a daemon",
             link: links::setup_item("#daemons"),
+            tile: None,
         }];
         for scheduled in ScheduledEmail::iter() {
             let delivery = match scheduled {

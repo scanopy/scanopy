@@ -51,12 +51,14 @@ pub(super) async fn create_owner(state: &AppState, organization_id: Uuid) {
         .unwrap();
 }
 
-/// Everything the logging transport wrote, joined. Tests match on the
-/// `utm_campaign` slug in the rendered links, never on copy.
+/// Every message the logging transport wrote, joined, without the inline images it writes next
+/// to them. Tests match on the `utm_campaign` slug in the rendered links, never on copy.
 pub(super) fn sent(dir: &Path) -> String {
     std::fs::read_dir(dir)
         .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_none_or(|ext| ext != "png"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
         .collect::<Vec<_>>()
         .join("\n")
 }

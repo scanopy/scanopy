@@ -19,7 +19,7 @@ use crate::server::{
     daemons::service::DaemonService,
     email::{
         messages::{
-            AirgapExpiring, Email, EmailCategory, IssueAlert, IssueDigest, IssueLine,
+            AirgapExpiring, Email, EmailCategory, InlineImage, IssueAlert, IssueDigest, IssueLine,
             PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate, links,
         },
         rate_limit,
@@ -52,7 +52,7 @@ use crate::server::{
             filter::StorableFilter,
             lock::{LockError, LockKey},
         },
-        types::metadata::TypeMetadataProvider,
+        types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
     },
     sites::{r#impl::Site, service::SiteService},
     users::{
@@ -391,6 +391,7 @@ impl EmailDispatchService {
                     description: item_type.description(),
                     action: item_type.action_label(),
                     link: links::setup_item(&entry.fix_path),
+                    tile: InlineImage::tile(item_type.icon(), item_type.color()),
                 }
             })
             .collect();

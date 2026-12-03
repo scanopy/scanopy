@@ -1,5 +1,6 @@
 use super::{
-    Body, Content, Email, EmailCategory, components::render_card, compose::html_escape, links,
+    Body, Content, Email, EmailCategory, InlineImage, components::render_card,
+    compose::html_escape, links, tiled_header,
 };
 
 const COMMERCIAL_DOCS_URL: &str =
@@ -16,6 +17,8 @@ pub struct SetupLine {
     pub action: &'static str,
     /// Where the step's fix happens in the app: [`links::setup_item`] of its `fix_path`.
     pub link: String,
+    /// The step's row icon tile. `None` for a pair with no rendered tile.
+    pub tile: Option<InlineImage>,
 }
 
 /// The weekly reminder of the org's open Setup steps, sent to its owner.
@@ -57,15 +60,20 @@ impl Email for SetupDigest<'_> {
         "setup_digest"
     }
 
+    fn inline_images(&self) -> Vec<InlineImage> {
+        InlineImage::distinct(self.steps.iter().filter_map(|step| step.tile.as_ref()))
+    }
+
     fn body_html(&self) -> String {
         let cards: String = self
             .steps
             .iter()
             .map(|step| {
-                let header = format!(
+                let title = format!(
                     r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;">{}</div>"#,
                     html_escape(step.name)
                 );
+                let header = tiled_header(step.tile.as_ref(), &title);
                 let body = format!(
                     r#"<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
                     html_escape(step.description),
