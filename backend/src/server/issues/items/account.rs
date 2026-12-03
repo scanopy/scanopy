@@ -233,12 +233,14 @@ pub(super) fn server_silent_items(ctx: &IssueContext) -> Vec<Issue> {
     facts
         .silent_since
         .zip(facts.lockout_at)
-        .map(|(last_check_in_at, lockout_at)| Issue::LicenseServerSilent {
-            last_check_in_at,
-            server_version: facts.server_version.clone(),
-            last_seen_ip: facts.last_seen_ip,
-            lockout_at,
-        })
+        .map(
+            |(last_check_in_at, lockout_at)| Issue::LicenseServerSilent {
+                last_check_in_at,
+                server_version: facts.server_version.clone(),
+                last_seen_ip: facts.last_seen_ip,
+                lockout_at,
+            },
+        )
         .into_iter()
         .collect()
 }

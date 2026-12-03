@@ -222,9 +222,9 @@ fn sentence(issue: &Issue) -> String {
             ..
         } => {
             let from = match (server_version, last_seen_ip) {
-                (Some(version), Some(ip)) => format!(", from v{version} at {ip}"),
-                (Some(version), None) => format!(", from v{version}"),
-                (None, Some(ip)) => format!(", from {ip}"),
+                (Some(version), Some(ip)) => format!(" from a server running v{version} at {ip}"),
+                (Some(version), None) => format!(" from a server running v{version}"),
+                (None, Some(ip)) => format!(" from a server at {ip}"),
                 (None, None) => String::new(),
             };
             format!(
