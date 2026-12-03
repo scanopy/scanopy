@@ -3,6 +3,7 @@
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
+	import ServerTroubleshootingModal from '#lib/features/settings/ServerSetupModal/ServerTroubleshootingModal.svelte';
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
 	import type { RowAction, TableDefaults } from '#lib/shared/components/data/types.ts';
 	import type { components } from '#lib/api/schema';
@@ -77,6 +78,8 @@
 	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
 	/** The daemon whose connection help is open, if any. */
 	let troubleshootDaemonId = $state<string | null>(null);
+	/** Whether the server's check-in help is open. */
+	let troubleshootingServer = $state(false);
 	let troubleshootDaemon = $derived(
 		(daemonsQuery.data ?? []).find((d) => d.id === troubleshootDaemonId)
 	);
@@ -86,6 +89,7 @@
 		return issueRowView(entry.item, {
 			lookups,
 			onTroubleshoot: (daemonId) => (troubleshootDaemonId = daemonId),
+			onTroubleshootServer: () => (troubleshootingServer = true),
 			onRetryScans: (scanIds) => scanIds.forEach((id) => startScan.mutate(id)),
 			onAddPaymentMethod: () => {
 				const org = organizationQuery.data;
@@ -191,4 +195,9 @@
 	daemon={troubleshootDaemon}
 	isOpen={troubleshootDaemonId !== null}
 	onClose={() => (troubleshootDaemonId = null)}
+/>
+
+<ServerTroubleshootingModal
+	isOpen={troubleshootingServer}
+	onClose={() => (troubleshootingServer = false)}
 />

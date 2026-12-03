@@ -225,7 +225,13 @@ pub enum Issue {
         /// The key's last check-in.
         last_check_in_at: DateTime<Utc>,
         /// The release the server reported running, if it said.
-        server_version: Option<String>,
+        #[schema(value_type = Option<String>, example = "0.18.0")]
+        server_version: Option<semver::Version>,
+        /// The address the last server to check in called from, if Cloud saw it.
+        #[schema(value_type = Option<String>, example = "203.0.113.7")]
+        last_seen_ip: Option<std::net::IpAddr>,
+        /// When the entitlement that server holds runs out and it turns read-only.
+        lockout_at: DateTime<Utc>,
     },
     /// The org's air-gapped key reaches the end of its paid period within 14 days. Scanopy Cloud
     /// only, for a license-plan org.
@@ -362,7 +368,8 @@ impl Issue {
         match self {
             Self::TrialEndingWithoutPayment { trial_end } => Some(*trial_end),
             Self::MissingPaymentMethod { renews_at } => Some(*renews_at),
-            Self::LicenseExpiring { lockout_at, .. } => Some(*lockout_at),
+            Self::LicenseExpiring { lockout_at, .. }
+            | Self::LicenseServerSilent { lockout_at, .. } => Some(*lockout_at),
             Self::AirGappedKeyExpiring { valid_through } => Some(*valid_through),
             Self::DaemonHealth { sunset, .. } => *sunset,
             Self::UncoveredIntegration { .. }
@@ -375,7 +382,6 @@ impl Issue {
             | Self::UnconfirmedSubnets { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicenseServerSilent { .. }
             | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
@@ -678,7 +684,7 @@ impl IssueDiscriminants {
             | Self::UnconfirmedSubnets => IssuePriority::Improvement,
             Self::BillingPastDue => IssuePriority::Critical,
             // The server holding the slot keeps working; only the servers past the limit lock.
-            Self::LicenseInstanceLimit | Self::LicenseServerSilent => IssuePriority::Degraded,
+            Self::LicenseInstanceLimit => IssuePriority::Degraded,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
             | Self::DefaultDatabasePassword
@@ -687,6 +693,8 @@ impl IssueDiscriminants {
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::LicenseExpiring
+            // A silent server runs on its last entitlement until that runs out.
+            | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
             Self::UpgradeAvailable | Self::LicensedServerOutdated => IssuePriority::Improvement,
         }
@@ -756,7 +764,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::BillingPastDue => "Payment past due",
             Self::LicenseExpiring => "Renew the license before the server turns read-only",
             Self::LicenseInstanceLimit => "License in use on too many servers",
-            Self::LicenseServerSilent => "Server stopped checking in",
+            Self::LicenseServerSilent => "Reconnect the server before it turns read-only",
             Self::AirGappedKeyExpiring => {
                 "Set the renewed air-gapped key before its paid period ends"
             }
@@ -805,7 +813,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             }
             Self::LicenseInstanceLimit => "Servers past the plan's limit are read-only.",
             Self::LicenseServerSilent => {
-                "No server has checked in with the license key for 7 days. A server that can't check in turns read-only."
+                "A server that can't check in keeps running on its last license until that runs out, then turns read-only."
             }
             Self::AirGappedKeyExpiring => {
                 "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."

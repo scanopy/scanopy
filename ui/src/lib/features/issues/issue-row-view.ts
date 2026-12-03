@@ -35,11 +35,13 @@ import {
 	issues_emailError,
 	issues_extendTrial,
 	issues_licenseInstanceCounts,
-	issues_licenseLastCheckIn,
-	issues_licenseLastCheckInVersion,
 	issues_airGappedKeyEnds,
 	issues_licenseRanOut,
 	issues_licenseRunsOut,
+	issues_serverLastCheckIn,
+	issues_serverLastCheckInIp,
+	issues_serverLastCheckInVersion,
+	issues_serverLastCheckInVersionIp,
 	issues_nextRunFull,
 	issues_publicUrlPointsAt,
 	issues_readGuide,
@@ -106,6 +108,8 @@ export interface IssueRowContext {
 	lookups: IssueLookups;
 	/** Opens the connection help for one daemon. */
 	onTroubleshoot: (daemonId: string) => void;
+	/** Opens the check-in help for the org's self-hosted server. */
+	onTroubleshootServer: () => void;
 	/** Starts a run of each of these scans. */
 	onRetryScans: (scanIds: string[]) => void;
 	/** Opens the payment method dialog. */
@@ -338,11 +342,13 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 			return plain(issues_licenseInstanceCounts({ active: item.active, limit: item.limit }));
 		case 'LicenseServerSilent': {
 			const date = formatLongDate(item.last_check_in_at);
-			return plain(
-				item.server_version
-					? issues_licenseLastCheckInVersion({ date, version: item.server_version })
-					: issues_licenseLastCheckIn({ date })
-			);
+			const lockout = formatLongDate(item.lockout_at, 'UTC');
+			const version = item.server_version;
+			const ip = item.last_seen_ip;
+			if (version && ip) return plain(issues_serverLastCheckInVersionIp({ date, version, ip, lockout }));
+			if (version) return plain(issues_serverLastCheckInVersion({ date, version, lockout }));
+			if (ip) return plain(issues_serverLastCheckInIp({ date, ip, lockout }));
+			return plain(issues_serverLastCheckIn({ date, lockout }));
 		}
 		case 'AirGappedKeyExpiring':
 			return plain(issues_airGappedKeyEnds({ date: formatLongDate(item.valid_through, 'UTC') }));
@@ -418,6 +424,8 @@ export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowCo
 				: () => go('daemons');
 		case 'TroubleshootConnection':
 			return daemonId ? () => ctx.onTroubleshoot(daemonId) : () => go('daemons');
+		case 'TroubleshootLicenseCheckIn':
+			return ctx.onTroubleshootServer;
 		case 'UpgradeDaemon':
 		case 'UpgradeDaemonBeforeSunset':
 			return () => go('daemons', daemonId ? 'upgrade-daemon' : undefined, { id: daemonId });
@@ -488,8 +496,6 @@ export function issueActionRun(action: IssueAction, item: Issue, ctx: IssueRowCo
 				: () => openExternal(LICENSE_PORTAL_URL);
 		// The upgrade guide is the fix; the row has no button that upgrades the server.
 		case 'UpgradeServer':
-		// The troubleshooting guide is the fix, for a server Scanopy Cloud can't reach.
-		case 'TroubleshootLicenseCheckIn':
 		// The row lists the variables; the button opens the section that explains them.
 		case 'SetServerEnv': {
 			const docs = issueFixOf(item).docs_url;
@@ -558,10 +564,7 @@ export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 
 	// The button opens the docs itself for these, so a second link would repeat it. An upgrade
 	// links its release's notes instead.
-	const fixOpensDocs =
-		action.type === 'UpgradeServer' ||
-		action.type === 'SetServerEnv' ||
-		action.type === 'TroubleshootLicenseCheckIn';
+	const fixOpensDocs = action.type === 'UpgradeServer' || action.type === 'SetServerEnv';
 	// A scan run again clears only once it finishes, so the failed run's error sits beside the
 	// button for a cause that is still there.
 	const guide: IssueRowButton | undefined =

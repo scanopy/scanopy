@@ -67,7 +67,7 @@ pub enum IssueAction {
     /// Delete retired servers under License in Scanopy Cloud, or mark test servers non-production.
     #[schema(title = "ManageLicenseServers")]
     ManageLicenseServers,
-    /// Find why the server stopped checking in, with the troubleshooting guide.
+    /// Find why the server stopped checking in, with the checklist from the server setup wizard.
     #[schema(title = "TroubleshootLicenseCheckIn")]
     TroubleshootLicenseCheckIn,
     /// Download the renewed air-gapped key under License in Scanopy Cloud, to set on the server.
@@ -129,7 +129,6 @@ pub mod docs {
     pub const RENEW_LICENSE: &str =
         "https://scanopy.net/docs/self-hosted-server/maintenance/#renew-the-license-key";
     pub const UPGRADE_SERVER: &str = "https://scanopy.net/docs/self-hosted-server/upgrading/";
-    pub const LICENSE_CHECK_IN: &str = "https://scanopy.net/docs/troubleshooting/self-hosted-server/#license-key-set-server-stays-read-only-or-community";
     pub const SMTP: &str =
         "https://scanopy.net/docs/reference/server-configuration/#smtp-configuration";
     pub const RECOMMENDED_SETTINGS: &str =
@@ -231,9 +230,7 @@ impl IssueDiscriminants {
             Self::BillingPastDue => IssueFix::new(A::OpenBilling),
             Self::LicenseExpiring => IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE),
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
-            Self::LicenseServerSilent => {
-                IssueFix::with_docs(A::TroubleshootLicenseCheckIn, docs::LICENSE_CHECK_IN)
-            }
+            Self::LicenseServerSilent => IssueFix::new(A::TroubleshootLicenseCheckIn),
             Self::AirGappedKeyExpiring => IssueFix::new(A::DownloadLicenseKey),
             Self::LicensedServerOutdated => {
                 IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER)

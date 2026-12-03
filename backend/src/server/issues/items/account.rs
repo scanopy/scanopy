@@ -57,6 +57,11 @@ pub struct CloudLicenseFacts {
     /// The key's last check-in, once it is 7 days old and a check-in is still expected
     /// ([`Organization::license_silent_since`]).
     pub silent_since: Option<DateTime<Utc>>,
+    /// The address the server that checked in last called from.
+    pub last_seen_ip: Option<std::net::IpAddr>,
+    /// When the entitlement that server holds runs out and it turns read-only: the date recorded
+    /// at its check-in, else the org's paid-through date plus the buffer and grace days.
+    pub lockout_at: Option<DateTime<Utc>>,
     /// The highest release a server reported at a check-in.
     pub server_version: Option<semver::Version>,
     /// The end of an air-gapped key's paid period, inside the 14 days its expiry email warns
@@ -227,9 +232,12 @@ pub(super) fn server_silent_items(ctx: &IssueContext) -> Vec<Issue> {
     };
     facts
         .silent_since
-        .map(|last_check_in_at| Issue::LicenseServerSilent {
+        .zip(facts.lockout_at)
+        .map(|(last_check_in_at, lockout_at)| Issue::LicenseServerSilent {
             last_check_in_at,
-            server_version: facts.server_version.as_ref().map(ToString::to_string),
+            server_version: facts.server_version.clone(),
+            last_seen_ip: facts.last_seen_ip,
+            lockout_at,
         })
         .into_iter()
         .collect()

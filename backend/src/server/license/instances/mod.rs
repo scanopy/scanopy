@@ -127,6 +127,10 @@ pub struct LicenseInstanceBase {
     /// to active instances in this order, so a server coming back never
     /// displaces one that held the slot meanwhile.
     pub active_since: DateTime<Utc>,
+    /// When the entitlement handed out at the latest check-in runs out, the date a server that
+    /// stops checking in turns read-only. `None` on a check-in that was refused for being past
+    /// the limit, and on rows from before the date was recorded.
+    pub entitlement_expires_at: Option<DateTime<Utc>>,
 }
 
 /// How many production and non-production servers one online key covers.
@@ -271,6 +275,7 @@ impl Storable for LicenseInstance {
                     first_seen_at,
                     last_seen_at,
                     active_since,
+                    entitlement_expires_at,
                 },
         } = self.clone();
 
@@ -285,6 +290,7 @@ impl Storable for LicenseInstance {
                 "first_seen_at",
                 "last_seen_at",
                 "active_since",
+                "entitlement_expires_at",
                 "created_at",
                 "updated_at",
             ],
@@ -298,6 +304,7 @@ impl Storable for LicenseInstance {
                 SqlValue::Timestamp(first_seen_at),
                 SqlValue::Timestamp(last_seen_at),
                 SqlValue::Timestamp(active_since),
+                SqlValue::OptionTimestamp(entitlement_expires_at),
                 SqlValue::Timestamp(created_at),
                 SqlValue::Timestamp(updated_at),
             ],
@@ -320,6 +327,7 @@ impl Storable for LicenseInstance {
                 first_seen_at: row.get("first_seen_at"),
                 last_seen_at: row.get("last_seen_at"),
                 active_since: row.get("active_since"),
+                entitlement_expires_at: row.get("entitlement_expires_at"),
             },
         })
     }

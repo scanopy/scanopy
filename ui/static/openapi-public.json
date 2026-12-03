@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T02:04:56.149407Z",
+              "created_at": "2026-12-03T02:44:45.431707Z",
               "first_discovery_id": null,
-              "id": "b4cbde8b-b94c-448b-9de2-4847850ceedd",
+              "id": "c81cb007-3ec1-41f2-80e2-65abf964f373",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T02:04:56.149407Z",
+              "last_seen_at": "2026-12-03T02:44:45.431707Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T02:04:56.149407Z",
-              "valid_from": "2026-12-03T02:04:56.149407Z",
+              "updated_at": "2026-12-03T02:44:45.431707Z",
+              "valid_from": "2026-12-03T02:44:45.431707Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T02:04:56.114622Z",
+                      "created_at": "2026-12-03T02:44:45.394911Z",
                       "first_discovery_id": null,
-                      "id": "7b6a9f9b-3f71-4f2c-ae24-643a7479ca4a",
+                      "id": "2b87b973-cab8-42c4-8472-c46d2ae35e51",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T02:04:56.114622Z",
+                      "last_seen_at": "2026-12-03T02:44:45.394911Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T02:04:56.114622Z",
-                      "valid_from": "2026-12-03T02:04:56.114622Z",
+                      "updated_at": "2026-12-03T02:44:45.394911Z",
+                      "valid_from": "2026-12-03T02:44:45.394911Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "CloudPanel",
+                  "service_definition": "Tenable Nessus",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T02:04:56.144078Z",
+                  "created_at": "2026-12-03T02:44:45.425780Z",
                   "first_discovery_id": null,
-                  "id": "fef209bb-cdd1-4d05-a199-c579145f0065",
+                  "id": "9a33a02b-c592-46e2-aee9-f62fc5bc48a4",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T02:04:56.144078Z",
+                  "last_seen_at": "2026-12-03T02:44:45.425780Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T02:04:56.144078Z",
-                  "valid_from": "2026-12-03T02:04:56.144078Z",
+                  "updated_at": "2026-12-03T02:44:45.425780Z",
+                  "valid_from": "2026-12-03T02:44:45.425780Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "CloudPanel",
+              "service_definition": "Tenable Nessus",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23224,19 +23224,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T02:04:56.111507Z",
+                        "created_at": "2026-12-03T02:44:45.391604Z",
                         "first_discovery_id": null,
-                        "id": "011097ae-7f48-444c-92f4-e57c4937a865",
+                        "id": "abf05799-05cf-4e69-90ea-fe47ac2cf487",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T02:04:56.111507Z",
+                        "last_seen_at": "2026-12-03T02:44:45.391604Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T02:04:56.111507Z",
-                        "valid_from": "2026-12-03T02:04:56.111507Z",
+                        "updated_at": "2026-12-03T02:44:45.391604Z",
+                        "valid_from": "2026-12-03T02:44:45.391604Z",
                         "valid_to": null
                       }
                     ],
@@ -23249,7 +23249,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "CloudPanel",
+                    "service_definition": "Tenable Nessus",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24577,19 +24577,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T02:04:56.115336Z",
+          "created_at": "2026-12-03T02:44:45.395639Z",
           "first_discovery_id": null,
-          "id": "90d146cb-f210-434c-9966-4262d12f2ac7",
+          "id": "60a5f279-a47b-4e3c-b2c9-5028d3e4886e",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T02:04:56.115336Z",
+          "last_seen_at": "2026-12-03T02:44:45.395639Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T02:04:56.115336Z",
-          "valid_from": "2026-12-03T02:04:56.115336Z",
+          "updated_at": "2026-12-03T02:44:45.395639Z",
+          "valid_from": "2026-12-03T02:44:45.395639Z",
           "valid_to": null
         }
       },
@@ -25715,7 +25715,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "CloudPanel",
+              "service_definition": "Tenable Nessus",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34813,19 +34813,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T02:04:56.113768Z",
+                  "created_at": "2026-12-03T02:44:45.394Z",
                   "first_discovery_id": null,
-                  "id": "dc159c2d-5359-4610-a011-bb706c990b26",
+                  "id": "37cd9ad1-7c86-4a33-a944-c1c9a106d0e1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T02:04:56.113768Z",
+                  "last_seen_at": "2026-12-03T02:44:45.394Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T02:04:56.113768Z",
-                  "valid_from": "2026-12-03T02:04:56.113768Z",
+                  "updated_at": "2026-12-03T02:44:45.394Z",
+                  "valid_from": "2026-12-03T02:44:45.394Z",
                   "valid_to": null
                 }
               ],
@@ -34838,7 +34838,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "CloudPanel",
+              "service_definition": "Tenable Nessus",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37258,6 +37258,7 @@
             "description": "No server has checked in with the org's online key for 7 days. Scanopy Cloud only, for a\nlicense-plan org.",
             "required": [
               "last_check_in_at",
+              "lockout_at",
               "type"
             ],
             "properties": {
@@ -37266,12 +37267,26 @@
                 "format": "date-time",
                 "description": "The key's last check-in."
               },
+              "last_seen_ip": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The address the last server to check in called from, if Cloud saw it.",
+                "example": "203.0.113.7"
+              },
+              "lockout_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the entitlement that server holds runs out and it turns read-only."
+              },
               "server_version": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The release the server reported running, if it said."
+                "description": "The release the server reported running, if it said.",
+                "example": "0.18.0"
               },
               "type": {
                 "type": "string",
@@ -37782,7 +37797,7 @@
           {
             "type": "object",
             "title": "TroubleshootLicenseCheckIn",
-            "description": "Find why the server stopped checking in, with the troubleshooting guide.",
+            "description": "Find why the server stopped checking in, with the checklist from the server setup wizard.",
             "required": [
               "type"
             ],
@@ -38246,6 +38261,14 @@
             "type": "string",
             "format": "date-time",
             "description": "When the instance last started counting in its class: its first\ncheck-in, its first after a silence, or a change of class. Slots go\nto active instances in this order, so a server coming back never\ndisplaces one that held the slot meanwhile."
+          },
+          "entitlement_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the entitlement handed out at the latest check-in runs out, the date a server that\nstops checking in turns read-only. `None` on a check-in that was refused for being past\nthe limit, and on rows from before the date was recorded."
           },
           "first_seen_at": {
             "type": "string",
@@ -40949,19 +40972,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T02:04:56.092216Z",
+                        "created_at": "2026-12-03T02:44:45.370376Z",
                         "first_discovery_id": null,
-                        "id": "e31adc19-1a9d-4390-beb8-a8a18ff34dbe",
+                        "id": "760a96f6-0423-4fb7-93a7-366da13719bc",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T02:04:56.092216Z",
+                        "last_seen_at": "2026-12-03T02:44:45.370376Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T02:04:56.092216Z",
-                        "valid_from": "2026-12-03T02:04:56.092216Z",
+                        "updated_at": "2026-12-03T02:44:45.370376Z",
+                        "valid_from": "2026-12-03T02:44:45.370376Z",
                         "valid_to": null
                       }
                     ],
@@ -40974,7 +40997,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "CloudPanel",
+                    "service_definition": "Tenable Nessus",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41285,19 +41308,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T02:04:56.143140Z",
+                    "created_at": "2026-12-03T02:44:45.424770Z",
                     "first_discovery_id": null,
-                    "id": "386de9b0-313f-42ff-8234-aa8d4cfbdfa0",
+                    "id": "41dab21a-56ca-40dd-a787-76cd9bdd4491",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T02:04:56.143140Z",
+                    "last_seen_at": "2026-12-03T02:44:45.424770Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T02:04:56.143140Z",
-                    "valid_from": "2026-12-03T02:04:56.143140Z",
+                    "updated_at": "2026-12-03T02:44:45.424770Z",
+                    "valid_from": "2026-12-03T02:44:45.424770Z",
                     "valid_to": null
                   }
                 ],
@@ -41310,7 +41333,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "CloudPanel",
+                "service_definition": "Tenable Nessus",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44287,19 +44310,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T02:04:56.115060Z",
+              "created_at": "2026-12-03T02:44:45.395362Z",
               "first_discovery_id": null,
-              "id": "bc5a2d61-acc2-4b71-803f-303e46e095fa",
+              "id": "44b9bd3d-2e64-4a0e-8619-d241a521824f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T02:04:56.115060Z",
+              "last_seen_at": "2026-12-03T02:44:45.395362Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T02:04:56.115060Z",
-              "valid_from": "2026-12-03T02:04:56.115060Z",
+              "updated_at": "2026-12-03T02:44:45.395362Z",
+              "valid_from": "2026-12-03T02:44:45.395362Z",
               "valid_to": null
             }
           ],
@@ -44312,7 +44335,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "CloudPanel",
+          "service_definition": "Tenable Nessus",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47191,7 +47214,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "03f2d02d-47a7-4255-bec5-0e3ba09af22c",
+                  "id": "20a79c3b-4828-4033-84d3-a00e3c067ae7",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47201,23 +47224,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "ed65aa16-61b4-4a45-98a2-e21c7253b58a",
+                  "id": "b0d3b94f-a310-4741-ba92-87c2f6c3055a",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "05e97db6-89f9-402c-b553-0b0d4074d784",
+                  "id": "95fbf256-54cd-4630-b9d4-0721b32a085b",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "3b50c987-8887-4576-a47f-806c0aea3453",
+                  "id": "8ff5e3c3-4ca1-4b90-b881-73b53f4e6c52",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "ed65aa16-61b4-4a45-98a2-e21c7253b58a",
+                  "id": "b0d3b94f-a310-4741-ba92-87c2f6c3055a",
                   "rule": "ByHost"
                 }
               ]
@@ -47247,19 +47270,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8a0bbe44-afdd-4449-8431-7c8f83e32157",
+                "id": "8116743b-a6ba-49b6-8367-0e2850f5b8ef",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "7a0ee965-6491-4756-b858-023055dd7f00",
+                "id": "ba934288-c41f-4570-b908-c8e779f66ce9",
                 "rule": "ByVLAN"
               },
               {
-                "id": "eff4e337-eeee-4597-a1f7-efb42e3e5238",
+                "id": "871c0657-15fe-4725-95bd-e9686cf7df54",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "2a75d3b5-84cf-41ac-89a8-669ae7aea0ec",
+                "id": "8eb908a9-5cfe-4e54-bb02-066bf8c05f83",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47280,7 +47303,7 @@
                 }
               },
               {
-                "id": "a7bef15c-6a8f-45b0-8e4b-0eeea2422c56",
+                "id": "8ad839f9-f17c-4eb0-97fd-075eec113e39",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47289,19 +47312,19 @@
                 }
               },
               {
-                "id": "3b91c476-e586-4134-834f-f88b1f76c68c",
+                "id": "02914683-fa03-425a-a8cf-50daab62f1f9",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "fccdd670-c0f4-4bae-a05e-4c1c75d532d1",
+                "id": "6366c914-f3b7-4d1c-bcdc-21252f3008c6",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "0828f5b7-6398-4df9-bcff-4687e16b598f",
+                "id": "eebdd7e0-18bc-4d35-8877-8baa1eac21f3",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "453071c8-0eeb-4ce6-95b4-9a0c598ecea9",
+                "id": "7ac445b0-c4a8-4d5d-9a9a-e52814ced141",
                 "rule": "ByStack"
               }
             ]

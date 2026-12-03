@@ -34,6 +34,7 @@ const ctx: IssueRowContext = {
 		scan: () => undefined
 	},
 	onTroubleshoot: vi.fn(),
+	onTroubleshootServer: vi.fn(),
 	onRetryScans: vi.fn(),
 	onAddPaymentMethod: vi.fn(),
 	cloud: false
@@ -196,6 +197,22 @@ describe('Account and Server rows', () => {
 		issueRowView(limit, ctx).fix.run();
 		expect(open).toHaveBeenCalled();
 		expect(openModal).not.toHaveBeenCalled();
+	});
+
+	it("opens the server's check-in checklist, with no docs link beside it, for a silent server", () => {
+		const silent: Issue = {
+			type: 'LicenseServerSilent',
+			last_check_in_at: '2026-11-25T00:00:00Z',
+			server_version: '0.18.0',
+			last_seen_ip: '203.0.113.7',
+			lockout_at: '2026-12-14T00:00:00Z'
+		};
+		const onTroubleshootServer = vi.fn();
+		const view = issueRowView(silent, { ...ctx, onTroubleshootServer });
+		view.fix.run();
+		expect(onTroubleshootServer).toHaveBeenCalled();
+		expect(open).not.toHaveBeenCalled();
+		expect(view.guide).toBeUndefined();
 	});
 
 	it('opens the docs for a server setting from its button, with no settings listed in the row', () => {

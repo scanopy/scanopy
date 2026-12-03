@@ -4529,19 +4529,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T02:04:56.043727Z",
+             *       "created_at": "2026-12-03T02:44:45.316611Z",
              *       "first_discovery_id": null,
-             *       "id": "f71f9d78-ec6f-45e6-8280-2774e41cc2a0",
+             *       "id": "f494ae8b-8aa4-42d0-8a71-239fe60a1a66",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T02:04:56.043727Z",
+             *       "last_seen_at": "2026-12-03T02:44:45.316611Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T02:04:56.043727Z",
-             *       "valid_from": "2026-12-03T02:04:56.043727Z",
+             *       "updated_at": "2026-12-03T02:44:45.316611Z",
+             *       "valid_from": "2026-12-03T02:44:45.316611Z",
              *       "valid_to": null
              *     }
              */
@@ -5445,19 +5445,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T02:04:56.005245Z",
+             *               "created_at": "2026-12-03T02:44:45.275484Z",
              *               "first_discovery_id": null,
-             *               "id": "db55c9f7-e8b4-4b5c-a69d-9056677acf54",
+             *               "id": "42a5cd0e-813f-4c11-a706-70d7a3bd9475",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T02:04:56.005245Z",
+             *               "last_seen_at": "2026-12-03T02:44:45.275484Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T02:04:56.005245Z",
-             *               "valid_from": "2026-12-03T02:04:56.005245Z",
+             *               "updated_at": "2026-12-03T02:44:45.275484Z",
+             *               "valid_from": "2026-12-03T02:44:45.275484Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5470,7 +5470,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "CloudPanel",
+             *           "service_definition": "Tenable Nessus",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6609,19 +6609,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T02:04:56.037869Z",
+             *           "created_at": "2026-12-03T02:44:45.310542Z",
              *           "first_discovery_id": null,
-             *           "id": "9b38e1cd-d632-4c96-ad5c-0cfcc0dbb165",
+             *           "id": "f6975541-5e78-4204-8707-ac5b871d408a",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T02:04:56.037869Z",
+             *           "last_seen_at": "2026-12-03T02:44:45.310542Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T02:04:56.037869Z",
-             *           "valid_from": "2026-12-03T02:04:56.037869Z",
+             *           "updated_at": "2026-12-03T02:44:45.310542Z",
+             *           "valid_from": "2026-12-03T02:44:45.310542Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6634,7 +6634,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "CloudPanel",
+             *       "service_definition": "Tenable Nessus",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8686,19 +8686,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T02:04:56.005999Z",
+         *       "created_at": "2026-12-03T02:44:45.276250Z",
          *       "first_discovery_id": null,
-         *       "id": "b07991be-fa1a-4dbc-ae57-577243e4275e",
+         *       "id": "bce779c6-feaa-4958-ae8e-1a0ae55af7b8",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T02:04:56.005999Z",
+         *       "last_seen_at": "2026-12-03T02:44:45.276250Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T02:04:56.005999Z",
-         *       "valid_from": "2026-12-03T02:04:56.005999Z",
+         *       "updated_at": "2026-12-03T02:44:45.276250Z",
+         *       "valid_from": "2026-12-03T02:44:45.276250Z",
          *       "valid_to": null
          *     }
          */
@@ -9169,7 +9169,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "CloudPanel",
+         *           "service_definition": "Tenable Nessus",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12652,19 +12652,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T02:04:56.004381Z",
+         *               "created_at": "2026-12-03T02:44:45.274504Z",
          *               "first_discovery_id": null,
-         *               "id": "3edeffad-41f4-4d24-983f-c0050ef5f162",
+         *               "id": "1a7068a3-3f90-4fab-88c0-4a37fbc44ce1",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T02:04:56.004381Z",
+         *               "last_seen_at": "2026-12-03T02:44:45.274504Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T02:04:56.004381Z",
-         *               "valid_from": "2026-12-03T02:04:56.004381Z",
+         *               "updated_at": "2026-12-03T02:44:45.274504Z",
+         *               "valid_from": "2026-12-03T02:44:45.274504Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12677,7 +12677,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "CloudPanel",
+         *           "service_definition": "Tenable Nessus",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14082,7 +14082,20 @@ export interface components {
              * @description The key's last check-in.
              */
             last_check_in_at: string;
-            /** @description The release the server reported running, if it said. */
+            /**
+             * @description The address the last server to check in called from, if Cloud saw it.
+             * @example 203.0.113.7
+             */
+            last_seen_ip?: string | null;
+            /**
+             * Format: date-time
+             * @description When the entitlement that server holds runs out and it turns read-only.
+             */
+            lockout_at: string;
+            /**
+             * @description The release the server reported running, if it said.
+             * @example 0.18.0
+             */
             server_version?: string | null;
             /** @enum {string} */
             type: "LicenseServerSilent";
@@ -14378,6 +14391,13 @@ export interface components {
              *     displaces one that held the slot meanwhile.
              */
             active_since: string;
+            /**
+             * Format: date-time
+             * @description When the entitlement handed out at the latest check-in runs out, the date a server that
+             *     stops checking in turns read-only. `None` on a check-in that was refused for being past
+             *     the limit, and on rows from before the date was recorded.
+             */
+            entitlement_expires_at?: string | null;
             /**
              * Format: date-time
              * @description First check-in.
@@ -17081,19 +17101,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T02:04:56.005716Z",
+         *           "created_at": "2026-12-03T02:44:45.275966Z",
          *           "first_discovery_id": null,
-         *           "id": "45d5f03d-e463-4768-bbd7-235c6ca1eded",
+         *           "id": "da12a1a3-fc6a-4b50-8441-c61237481170",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T02:04:56.005716Z",
+         *           "last_seen_at": "2026-12-03T02:44:45.275966Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T02:04:56.005716Z",
-         *           "valid_from": "2026-12-03T02:04:56.005716Z",
+         *           "updated_at": "2026-12-03T02:44:45.275966Z",
+         *           "valid_from": "2026-12-03T02:44:45.275966Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17106,7 +17126,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "CloudPanel",
+         *       "service_definition": "Tenable Nessus",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18443,7 +18463,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "28fdc9a9-6765-4b1d-95bd-36130bd8dbdc",
+             *           "id": "a8d0527c-23e2-46af-a08d-6ed32661e70c",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18453,23 +18473,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "8785be6f-98c7-42ba-8671-3dee7dac5617",
+             *           "id": "167febb9-b7e8-46c4-9e67-f92f7126e8b2",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "a667cdbf-258c-49f3-a1a8-3be9a21583b3",
+             *           "id": "d9729043-5b12-4cd8-82dc-509ccf3c405d",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "4ff0c722-a950-4f90-98b9-a5276425392c",
+             *           "id": "112f6770-02f5-48ab-a72a-4323e28be622",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "8785be6f-98c7-42ba-8671-3dee7dac5617",
+             *           "id": "167febb9-b7e8-46c4-9e67-f92f7126e8b2",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18483,19 +18503,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "50778578-2dbe-47d4-b717-521ff0b0c92d",
+             *         "id": "0df2e455-4763-44c7-8f2f-313e6ea62170",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "3fffa8da-35f7-4183-993a-c44242ecca9f",
+             *         "id": "d2d1d147-d079-456c-b63d-a9f03098154e",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "3aea80c4-fc24-43d2-8f74-10283d04e325",
+             *         "id": "c54ee11b-112e-4159-9241-26e4e09656a0",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "5ee5d253-bf43-4235-b6cb-59faff06e676",
+             *         "id": "f3bbcdf3-ad70-488e-b3dd-35889bd740e0",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18516,7 +18536,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "3e8c4727-e2ba-4588-9475-55b7b3d9eb67",
+             *         "id": "d878532f-4c2d-46c0-8569-d1c8a39b5937",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18525,19 +18545,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "dbd90260-a95a-49d0-85bb-33a9de8a7200",
+             *         "id": "8108f4df-ec4a-4586-934e-25d0fb7974bc",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "4d3ef428-8649-4b71-9b3f-d4dbdb9d96c9",
+             *         "id": "a4d9a36b-b156-4750-ac28-140c5d0ef00d",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "ae062ec7-77c5-4f18-afeb-d3986fa65908",
+             *         "id": "cee0da0e-39c0-4457-9b24-d23eb4f4715b",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "94300e69-a3e1-4f0f-a548-3936d8119a23",
+             *         "id": "d62242ae-3705-4d32-aecb-df89c505f78c",
              *         "rule": "ByStack"
              *       }
              *     ]

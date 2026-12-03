@@ -187,6 +187,7 @@ async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) 
                     ip: None,
                     non_production: Some(false),
                     at: Utc::now(),
+                    entitlement_expires_at: None,
                 },
                 org.license_instance_limits(),
             )
@@ -379,6 +380,31 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
     assert!(
         types.contains(&"LicenseServerSilent".to_string()),
         "{types:?}"
+    );
+    // No instance recorded the entitlement it holds, so the Issue is due on the org's lockout date.
+    let summary: serde_json::Value = reqwest::Client::new()
+        .get(format!("http://{addr}/api/v1/issues/summary"))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let deadline = summary["data"]["open"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["issue_type"] == "LicenseServerSilent")
+        .and_then(|o| o["deadline"].as_str())
+        .and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok())
+        .map(|d| d.timestamp());
+    assert_eq!(
+        deadline,
+        reload_org(&state, org.id)
+            .await
+            .license_lockout_at()
+            .map(|d| d.timestamp())
     );
     let now = Utc::now();
     services.issue_service.sweep_all(now).await.unwrap();
