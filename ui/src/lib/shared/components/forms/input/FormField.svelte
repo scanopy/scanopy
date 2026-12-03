@@ -48,7 +48,7 @@
 		{#if label.length > 0}
 			<label
 				for={id}
-				class="flex cursor-pointer items-center gap-2 text-sm font-medium text-secondary"
+				class="flex cursor-pointer items-center gap-2 text-sm font-medium text-secondary phone:min-h-11"
 			>
 				{@render children()}
 				<div>

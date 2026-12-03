@@ -339,7 +339,7 @@
 							<button
 								type="button"
 								onclick={onSwitchToLogin}
-								class="text-sm text-link hover:underline"
+								class="text-sm text-link hover:underline phone:min-h-11"
 							>
 								{auth_signInInstead()}
 							</button>
@@ -356,7 +356,7 @@
 						<button
 							type="button"
 							onclick={handleChangeEmail}
-							class="text-sm text-link hover:underline"
+							class="text-sm text-link hover:underline phone:min-h-11"
 						>
 							{common_change()}
 						</button>

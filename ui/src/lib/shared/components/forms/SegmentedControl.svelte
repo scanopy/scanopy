@@ -37,7 +37,9 @@
 		fullWidth?: boolean;
 	} = $props();
 
-	let sizeClasses = $derived(size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm');
+	let sizeClasses = $derived(
+		(size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm') + ' phone:min-h-11'
+	);
 
 	const iconSizeMap = { sm: 'h-3.5 w-3.5', md: 'h-4 w-4', lg: 'h-5 w-5' };
 	let iconSizeClass = $derived(

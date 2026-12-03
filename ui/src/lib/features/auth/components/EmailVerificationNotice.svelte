@@ -22,7 +22,7 @@
 	<InlineWarning title={verifyEmail_title()} {body}>
 		<button
 			type="button"
-			class="font-medium underline hover:no-underline disabled:opacity-50"
+			class="font-medium underline hover:no-underline disabled:opacity-50 phone:min-h-11"
 			onclick={handleResend}
 			disabled={resendMutation.isPending}
 		>

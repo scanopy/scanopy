@@ -80,7 +80,7 @@
 		{#if secret}
 			<button
 				type="button"
-				class="absolute top-1/2 right-3 -translate-y-1/2 text-tertiary hover:text-secondary"
+				class="absolute top-1/2 right-3 -translate-y-1/2 text-tertiary hover:text-secondary phone:right-0.5 phone:p-3.5"
 				aria-label={revealed ? common_hide() : common_show()}
 				onclick={() => (revealed = !revealed)}
 			>

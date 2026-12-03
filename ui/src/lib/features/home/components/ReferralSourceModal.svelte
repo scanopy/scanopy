@@ -96,7 +96,7 @@
 
 <GenericModal title={onboarding_howDidYouHear()} {isOpen} {onClose} size="md" {actions}>
 	<form
-		class="space-y-3 p-6"
+		class="space-y-3 p-4 sm:p-6"
 		onsubmit={(e) => {
 			e.preventDefault();
 			e.stopPropagation();
