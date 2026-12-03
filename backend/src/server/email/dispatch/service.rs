@@ -389,6 +389,7 @@ impl EmailDispatchService {
                 SetupLine {
                     name: item_type.name(),
                     description: item_type.description(),
+                    action: item_type.action_label(),
                     link: links::setup_item(&entry.fix_path),
                 }
             })

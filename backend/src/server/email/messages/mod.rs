@@ -662,11 +662,13 @@ mod tests {
             SetupLine {
                 name: "Install a daemon",
                 description: "The daemon scans your network and reports what it finds.",
+                action: "Install a daemon",
                 link: links::setup_item("?modal=create-daemon#daemons"),
             },
             SetupLine {
                 name: "Run your first scan",
                 description: "Your daemon is connected. Its first scan maps your network.",
+                action: "Run a discovery",
                 link: links::setup_item("#discovery-scans"),
             },
         ];

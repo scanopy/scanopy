@@ -12,6 +12,8 @@ pub struct SetupLine {
     pub name: &'static str,
     /// What the step does.
     pub description: &'static str,
+    /// The label of the button on the step's Setup row, which the link reads.
+    pub action: &'static str,
     /// Where the step's fix happens in the app: [`links::setup_item`] of its `fix_path`.
     pub link: String,
 }
@@ -65,9 +67,10 @@ impl Email for SetupDigest<'_> {
                     html_escape(step.name)
                 );
                 let body = format!(
-                    r#"<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">Open in Scanopy &rarr;</a>"#,
+                    r#"<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
                     html_escape(step.description),
                     step.link,
+                    html_escape(step.action),
                 );
                 render_card(&header, &body)
             })

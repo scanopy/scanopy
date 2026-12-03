@@ -365,6 +365,7 @@ mod tests {
         let step = [SetupLine {
             name: "Install a daemon",
             description: "Scans your network.",
+            action: "Install a daemon",
             link: links::setup_item("#daemons"),
         }];
         for scheduled in ScheduledEmail::iter() {

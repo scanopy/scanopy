@@ -709,8 +709,10 @@ export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonH
 export interface SetupItemMetadata {
 	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */
 	dismissable: boolean;
-	/** The step asks about the user rather than the network, so a Viewer can dismiss it too. */
+	/** The step asks about the user rather than the network. */
 	question: boolean;
+	/** The label of the button on the step's row, which the Setup digest's link reads too. */
+	action_label: string;
 }
 /** The Setup list's step types (copy, icon), keyed by `SetupItemDiscriminants`. */
 export const setupItems = createTypeMetadataHelpers<'setup_items', SetupItemMetadata>(
