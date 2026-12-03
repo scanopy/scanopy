@@ -628,22 +628,17 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
         200
     );
     // Its account's Issues and their export are open to it, and so are the Setup questions'
-    // answers; other writes to the org are not.
+    // answers and dismissals; other writes to the org are not.
     assert_eq!(get_status(addr, "/api/v1/issues").await.0, 200);
     assert_eq!(get_status(addr, "/api/v1/issues/summary").await.0, 200);
     assert_eq!(get_status(addr, "/api/v1/issues/export/csv").await.0, 200);
     for path in [
         "/api/v1/organizations/referral-source",
         "/api/v1/organizations/profile",
+        "/api/v1/organizations/setup",
     ] {
         assert_eq!(send_status(addr, reqwest::Method::POST, path).await.0, 200);
     }
-    assert_eq!(
-        send_status(addr, reqwest::Method::POST, "/api/v1/organizations/setup")
-            .await
-            .0,
-        403
-    );
 
     // Switching to a cloud plan unlocks the main app; switching back locks it.
     set_plan(&state, org.id, get_enterprise_plan()).await;

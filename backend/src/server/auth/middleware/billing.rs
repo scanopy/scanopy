@@ -198,7 +198,9 @@ fn license_plan_route(method: &Method, path: &str) -> bool {
         || (*method == Method::POST
             && matches!(
                 path,
-                "/api/v1/organizations/referral-source" | "/api/v1/organizations/profile"
+                "/api/v1/organizations/referral-source"
+                    | "/api/v1/organizations/profile"
+                    | "/api/v1/organizations/setup"
             ))
 }
 
