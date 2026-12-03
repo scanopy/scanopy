@@ -20,6 +20,9 @@ pub struct SetupLine {
 pub struct SetupDigest<'a> {
     /// Never empty: with no step open the digest isn't due.
     pub steps: &'a [SetupLine],
+    /// The Open steps on the owner's Setup list, the same count the app's Setup badge shows.
+    /// Locked and Done steps don't count.
+    pub steps_left: usize,
     /// The org holds a self-hosted license on Scanopy Cloud, so its one step is installing its
     /// server. The email is about the license key, like the other license emails.
     pub license_server: bool,
@@ -31,10 +34,10 @@ impl Email for SetupDigest<'_> {
     }
 
     fn subject(&self) -> String {
-        match self.steps {
+        match self.steps_left {
             _ if self.license_server => "Your Scanopy server hasn't connected yet".to_string(),
-            [one] => format!("Next step in Scanopy: {}", one.name),
-            many => format!("{} Setup steps are still open in Scanopy", many.len()),
+            1 => "1 Setup step left in Scanopy".to_string(),
+            n => format!("{n} Setup steps left in Scanopy"),
         }
     }
 

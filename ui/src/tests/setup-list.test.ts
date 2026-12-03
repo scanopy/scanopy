@@ -32,8 +32,8 @@ describe('Setup list', () => {
 		expect(doneEntries(entries).map((e) => e.item.type)).toEqual(['InstallDaemon', 'Tags']);
 	});
 
-	it('leaves a lapsed org no steps', () => {
-		expect(setupStepsLeft(entries, false)).toBe(3);
+	it('counts only Open steps as left, and leaves a lapsed org none', () => {
+		expect(setupStepsLeft(entries, false)).toBe(1);
 		expect(setupStepsLeft(entries, true)).toBe(0);
 	});
 });

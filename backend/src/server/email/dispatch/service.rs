@@ -38,7 +38,10 @@ use crate::server::{
         service::OrganizationService,
     },
     release_notes::terms::{TermsCatalog, TermsUpdate as Update},
-    setup::{service::SetupService, types::SetupItemDiscriminants},
+    setup::{
+        service::SetupService,
+        types::{SetupItemDiscriminants, SetupItemState},
+    },
     shared::{
         events::{
             traits::{Event, OrgScope},
@@ -99,6 +102,8 @@ struct OrgSnapshot {
     installers: HashMap<Uuid, Uuid>,
     /// The Setup steps the digest lists ([`setup_steps`]).
     setup_steps: Vec<SetupLine>,
+    /// The Open steps on the list, which the digest's subject counts.
+    setup_steps_left: usize,
     /// A license-plan org on Scanopy Cloud, whose one step is its server.
     license_server: bool,
     /// Empty for an org locked to its license on Scanopy Cloud, whose limits govern its own
@@ -146,6 +151,7 @@ enum Rendered<'a> {
     },
     Setup {
         steps: &'a [SetupLine],
+        steps_left: usize,
         license_server: bool,
     },
 }
@@ -223,9 +229,11 @@ impl Rendered<'_> {
             }),
             Self::Setup {
                 steps,
+                steps_left,
                 license_server,
             } => Box::new(SetupDigest {
                 steps,
+                steps_left: *steps_left,
                 license_server: *license_server,
             }),
         }
@@ -370,6 +378,10 @@ impl EmailDispatchService {
         // The sweep's view: the owner can act on every step, and a sweep passes every write check.
         let setup_ctx = self.setup_service.gather(&org, None).await?;
         let setup_entries = SetupService::list(&setup_ctx);
+        let setup_steps_left = setup_entries
+            .iter()
+            .filter(|entry| entry.state == SetupItemState::Open)
+            .count();
         let setup_lines = setup_steps(&setup_entries, |item_type| setup_ctx.list_rank(item_type))
             .into_iter()
             .map(|entry| {
@@ -421,6 +433,7 @@ impl EmailDispatchService {
             issues,
             installers,
             setup_steps: setup_lines,
+            setup_steps_left,
             limits,
         })
     }
@@ -784,6 +797,7 @@ impl EmailDispatchService {
             }
             (ScheduledEmail::SetupDigest, Covers::SetupDigest) => Rendered::Setup {
                 steps: &snapshot.setup_steps,
+                steps_left: snapshot.setup_steps_left,
                 license_server: snapshot.license_server,
             },
             (email, covers) => anyhow::bail!("{email:?} can't record {covers:?}"),

@@ -27,13 +27,13 @@ export function setupProgress(entries: SetupListEntry[]): { done: number; total:
 }
 
 /**
- * The Setup steps an org has left, which the Setup tab shows while there are any. A lapsed org
- * has none: it keeps its plan's feature flags but can act on none of them.
+ * The Setup steps an org has left: the Open ones, which the user can act on now. Locked steps wait
+ * on an earlier one and don't count. The Setup tab shows while there are any. A lapsed org has none:
+ * it keeps its plan's feature flags but can act on none of them. The Setup digest counts the same.
  */
 export function setupStepsLeft(entries: SetupListEntry[], lapsed: boolean): number {
 	if (lapsed) return 0;
-	const { done, total } = setupProgress(entries);
-	return total - done;
+	return openEntries(entries).length;
 }
 
 /** A step's type, to key the list. Every step is org-wide, so its type is its identity. */

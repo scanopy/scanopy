@@ -674,6 +674,7 @@ mod tests {
             "setup_digest",
             &SetupDigest {
                 steps: &setup_steps,
+                steps_left: 5,
                 license_server: false,
             },
         );
@@ -681,6 +682,7 @@ mod tests {
             "setup_digest_license_server",
             &SetupDigest {
                 steps: &setup_steps[..1],
+                steps_left: 1,
                 license_server: true,
             },
         );

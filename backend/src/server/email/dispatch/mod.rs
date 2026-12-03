@@ -404,6 +404,7 @@ mod tests {
                 .delivery(),
                 ScheduledEmail::SetupDigest => SetupDigest {
                     steps: &step,
+                    steps_left: 1,
                     license_server: false,
                 }
                 .delivery(),
