@@ -822,13 +822,13 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::LicensedServerOutdated => "A newer Scanopy release is out.",
             Self::UpgradeAvailable => "A newer Scanopy release is out.",
             Self::EmailDeliveryFailing => {
-                "Password reset, verification and Issue emails don't arrive. The SMTP password is still the setup wizard's placeholder, or the last send failed."
+                "The server can't send email, so password resets, account verification and Issue alerts fail."
             }
             Self::PublicUrlNotSet => {
                 "SCANOPY_PUBLIC_URL isn't set, so invites and Daemon Poll are blocked, and email links and OIDC sign-in point at its localhost default."
             }
             Self::DefaultDatabasePassword => {
-                "PostgreSQL still has the default password from the install files, so anyone who can reach the database can read it."
+                "PostgreSQL uses the password from Scanopy's install files, which anyone can look up."
             }
             Self::InsecureSessionCookies => {
                 "The server is served over HTTPS, and its session cookies are also sent over plain HTTP."
