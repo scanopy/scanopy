@@ -58,6 +58,33 @@ impl IssuePriority {
     }
 }
 
+/// How close a Deadline Issue's date is, most urgent first. The alert a Deadline Issue sends
+/// follows its window: none while Distant, one as it turns Approaching, an urgent one as it turns
+/// Imminent.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DeadlineWindow {
+    /// The date is past or at most 3 days away, as the trial-ending notice is.
+    Imminent,
+    /// The date is at most 14 days away, as the air-gapped key expiry notice is.
+    Approaching,
+    /// The date is more than 14 days away.
+    Distant,
+}
+
+impl DeadlineWindow {
+    /// The window `deadline` is in at `now`.
+    pub fn of(deadline: DateTime<Utc>, now: DateTime<Utc>) -> Self {
+        let left = deadline - now;
+        if left <= chrono::Duration::days(3) {
+            Self::Imminent
+        } else if left <= chrono::Duration::days(14) {
+            Self::Approaching
+        } else {
+            Self::Distant
+        }
+    }
+}
+
 impl HasId for IssuePriority {
     fn id(&self) -> &'static str {
         self.into()
@@ -111,5 +138,30 @@ impl TypeMetadataProvider for IssuePriority {
             Self::Deadline => "Something stops working on a known date unless you act before it.",
             Self::Improvement => "Nothing is missing now. Each one adds to what Scanopy maps.",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+
+    /// Each window includes its outer boundary: 3 days out is Imminent, 14 days out Approaching,
+    /// and a date already past stays Imminent.
+    #[test]
+    fn deadline_windows_close_at_three_and_fourteen_days() {
+        let now = Utc::now();
+        let at = |offset: Duration| DeadlineWindow::of(now + offset, now);
+        assert_eq!(at(-Duration::days(2)), DeadlineWindow::Imminent);
+        assert_eq!(at(Duration::days(3)), DeadlineWindow::Imminent);
+        assert_eq!(
+            at(Duration::days(3) + Duration::seconds(1)),
+            DeadlineWindow::Approaching
+        );
+        assert_eq!(at(Duration::days(14)), DeadlineWindow::Approaching);
+        assert_eq!(
+            at(Duration::days(14) + Duration::seconds(1)),
+            DeadlineWindow::Distant
+        );
     }
 }
