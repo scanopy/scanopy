@@ -103,7 +103,7 @@ impl LoggingEmailProvider {
         let mut html = email.render_html(base_url, self_hosted);
         for image in email.inline_images() {
             let file = format!("{stem}-{}.png", image.content_id);
-            std::fs::write(dir.join(&file), image.bytes)?;
+            std::fs::write(dir.join(&file), &image.bytes)?;
             html = html.replace(&format!("cid:{}", image.content_id), &file);
         }
         let html_path = dir.join(format!("{stem}.html"));
