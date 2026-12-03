@@ -46,8 +46,22 @@ use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 /// Log target for consistent server logging output
 pub const LOG_TARGET: &str = "server";
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+/// Worker threads get 8 MB of stack instead of tokio's 2 MB, as the daemon's get 4 MB. An unoptimized
+/// build lays out each awaited future in the frame of every caller above it, and the ServerPoll
+/// poller is the deepest chain the server runs: polling loop, each daemon's poll, drain, entity
+/// and progress processing, session update. At 2 MB a debug server aborted with a stack overflow
+/// on its first ServerPoll results.
+const WORKER_STACK_SIZE: usize = 8 * 1024 * 1024;
+
+fn main() -> anyhow::Result<()> {
+    tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(WORKER_STACK_SIZE)
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
 
     let cli = ServerCli::parse();
