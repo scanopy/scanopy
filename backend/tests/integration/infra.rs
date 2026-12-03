@@ -6,7 +6,7 @@ use scanopy::server::auth::r#impl::api::{
     LoginRequest, RegisterRequest, SetupRequest, SetupResponse, SiteSetup,
 };
 use scanopy::server::daemons::r#impl::api::ProvisionDaemonResponse;
-use scanopy::server::daemons::r#impl::base::Daemon;
+use scanopy::server::daemons::r#impl::base::{Daemon, DaemonMode};
 use scanopy::server::organizations::r#impl::base::Organization;
 use scanopy::server::shared::storage::generic::GenericPostgresStorage;
 use scanopy::server::shared::storage::traits::{Storable, Storage};
@@ -533,7 +533,7 @@ pub async fn wait_for_daemon(client: &TestClient) -> Result<Daemon, String> {
         // `last_seen` is what proves the daemon actually reached the server and registered.
         let daemon = daemons
             .into_iter()
-            .find(|d| d.base.name == "scanopy-daemon")
+            .find(|d| d.base.mode == DaemonMode::DaemonPoll)
             .ok_or_else(|| "DaemonPoll daemon not found".to_string())?;
 
         if daemon.base.last_seen.is_none() {
