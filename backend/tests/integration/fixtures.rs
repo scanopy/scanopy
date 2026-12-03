@@ -10,7 +10,7 @@ use scanopy::server::ip_addresses::r#impl::base::IPAddress;
 use scanopy::server::organizations::r#impl::base::Organization;
 use scanopy::server::ports::r#impl::base::Port;
 use scanopy::server::services::r#impl::base::Service;
-use scanopy::server::shared::fixtures::generate_ui_data_fixtures;
+use scanopy::server::shared::fixtures::{LogoSync, generate_ui_data_fixtures};
 use scanopy::server::shared::product_area::ProductArea;
 use scanopy::server::shared::storage::traits::{Entity, Storable};
 use scanopy::server::shares::r#impl::base::Share;
@@ -33,15 +33,15 @@ pub async fn generate_fixtures() {
         .expect("Failed to generate daemon config fixture");
 
     // Generate all UI data fixtures (billing plans, features, credential types, etc.)
-    // Run in spawn_blocking because generate_ui_data_fixtures uses reqwest::blocking::Client
-    // internally (for logo downloads), which creates its own tokio runtime. Dropping that
-    // nested runtime from within our async test context would panic.
+    // Verify, not download: CI checks the committed logo catalog. spawn_blocking because the
+    // generator is synchronous (and a download mode would build reqwest::blocking::Client, whose
+    // nested runtime panics when dropped inside this async test).
     let ui_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("Failed to get parent directory")
         .join("ui/src/lib/data");
     tokio::task::spawn_blocking(move || {
-        generate_ui_data_fixtures(&ui_data_dir, false);
+        generate_ui_data_fixtures(&ui_data_dir, LogoSync::Verify);
     })
     .await
     .expect("Failed to generate UI data fixtures");

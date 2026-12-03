@@ -11,6 +11,7 @@ pub mod l3_builder;
 pub mod main;
 pub mod metadata_filter;
 pub mod node_entities;
+pub mod search;
 pub mod subnet_graph_builder;
 pub mod subscriber;
 pub mod view;

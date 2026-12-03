@@ -1,3 +1,4 @@
+use crate::server::issues::types::{IssueAction, IssueFix, IssuePriority, docs as fix_docs};
 use crate::{
     daemon::discovery::types::{
         base::{
@@ -726,7 +727,14 @@ impl DaemonHealth {
 
     /// The connection or check-in state `daemon` is in, if any: the states that outrank its
     /// version's.
+    ///
+    /// A daemon that has never connected is AwaitingConnection even when the poll loop marked it
+    /// unreachable: a provisioned ServerPoll daemon fails its first polls while it is still being
+    /// installed, and that is setup in progress, not a lost connection.
     fn connection_state(daemon: &DaemonBase) -> Option<Self> {
+        if daemon.last_seen.is_none() {
+            return Some(Self::AwaitingConnection);
+        }
         if daemon.is_unreachable {
             return Some(Self::Unreachable);
         }
@@ -740,9 +748,6 @@ impl DaemonHealth {
         if daemon.standby {
             return Some(Self::Standby);
         }
-        if daemon.last_seen.is_none() {
-            return Some(Self::AwaitingConnection);
-        }
         None
     }
 
@@ -752,6 +757,54 @@ impl DaemonHealth {
             self,
             Self::Unreachable | Self::NotCheckingIn | Self::AwaitingConnection
         )
+    }
+
+    /// The priority of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy,
+    /// which raises none.
+    pub fn issue_priority(self) -> Option<IssuePriority> {
+        Some(match self {
+            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Critical,
+            Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
+            Self::Deprecated => IssuePriority::Deadline,
+            Self::Outdated | Self::Unknown => IssuePriority::Improvement,
+            Self::Healthy => return None,
+        })
+    }
+
+    /// The title of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
+    pub fn issue_name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Unsupported => "Daemon version no longer supported",
+            Self::Unreachable => "Daemon unreachable",
+            Self::NotCheckingIn => "Daemon stopped checking in",
+            Self::Standby => "Daemon on standby",
+            Self::AwaitingConnection => "Daemon hasn't connected yet",
+            Self::Deprecated => "Upgrade the daemon before its sunset date",
+            Self::Outdated => "Daemon upgrade available",
+            Self::Unknown => "Daemon version unknown",
+            Self::Healthy => return None,
+        })
+    }
+
+    /// What clears the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
+    pub fn issue_fix(self) -> Option<IssueFix> {
+        use IssueAction as A;
+        Some(match self {
+            Self::AwaitingConnection => {
+                IssueFix::with_docs(A::TroubleshootConnection, fix_docs::SECURITY_SOFTWARE)
+            }
+            Self::Unreachable | Self::NotCheckingIn => {
+                IssueFix::with_docs(A::TroubleshootConnection, fix_docs::DAEMON_STATUS)
+            }
+            Self::Standby => IssueFix::new(A::WakeDaemon),
+            Self::Deprecated => {
+                IssueFix::with_docs(A::UpgradeDaemonBeforeSunset, fix_docs::UPGRADE_DAEMON)
+            }
+            Self::Unsupported | Self::Outdated | Self::Unknown => {
+                IssueFix::with_docs(A::UpgradeDaemon, fix_docs::UPGRADE_DAEMON)
+            }
+            Self::Healthy => return None,
+        })
     }
 }
 
@@ -819,14 +872,26 @@ impl TypeMetadataProvider for DaemonHealth {
                 "The daemon has run no discovery in 30 days, so the server sends it no work."
             }
             Self::AwaitingConnection => "The daemon has not connected to the server yet.",
-            Self::Deprecated => {
-                "The daemon's version has a sunset date. Upgrade before then to keep it running."
-            }
+            Self::Deprecated => "The server rejects this daemon version after its sunset date.",
             Self::Outdated => "A newer daemon version is available.",
             Self::Unknown => {
                 "The daemon hasn't reported its version. Upgrade it to the current release."
             }
             Self::Healthy => "The daemon is connected and on the current version.",
+        }
+    }
+
+    /// `issue_name`, `issue_priority` and `issue_fix`: the title, priority and fix of the Issue
+    /// this status raises, overriding the DaemonHealth type's own in `issue-types.json`. Absent
+    /// for Healthy.
+    fn metadata(&self) -> serde_json::Value {
+        match (self.issue_name(), self.issue_priority(), self.issue_fix()) {
+            (Some(name), Some(priority), Some(fix)) => serde_json::json!({
+                "issue_name": name,
+                "issue_priority": priority,
+                "issue_fix": fix,
+            }),
+            _ => serde_json::json!({}),
         }
     }
 }
@@ -1280,6 +1345,42 @@ mod health_tests {
             }
         }
         assert_eq!(reached.len(), DaemonHealth::iter().count());
+    }
+
+    /// A provisioned ServerPoll daemon that fails its first polls is still being installed: it
+    /// reads AwaitingConnection, a Degraded Issue, not a Critical Unreachable one. Once it has
+    /// connected, the same failure is Unreachable.
+    #[test]
+    fn a_never_connected_daemon_the_poller_gave_up_on_is_awaiting_connection() {
+        let status = DaemonVersionPolicy::default()
+            .evaluate(Some(&env!("CARGO_PKG_VERSION").parse().unwrap()));
+        let mut base = DaemonBase {
+            mode: DaemonMode::ServerPoll,
+            is_unreachable: true,
+            last_seen: None,
+            ..Default::default()
+        };
+        let health = DaemonHealth::of(&base, &status, false);
+        assert_eq!(health, DaemonHealth::AwaitingConnection);
+        assert_eq!(health.issue_priority(), Some(IssuePriority::Degraded));
+
+        base.last_seen = Some(crate::server::shared::clock::now());
+        let health = DaemonHealth::of(&base, &status, false);
+        assert_eq!(health, DaemonHealth::Unreachable);
+        assert_eq!(health.issue_priority(), Some(IssuePriority::Critical));
+    }
+
+    /// Every status that raises an Issue titles it, and Healthy, which raises none, has no title.
+    #[test]
+    fn every_status_that_raises_an_issue_titles_it() {
+        use strum::IntoEnumIterator;
+        for health in DaemonHealth::iter() {
+            assert_eq!(
+                health.issue_name().is_some(),
+                health.issue_priority().is_some(),
+                "{health:?}"
+            );
+        }
     }
 
     /// Only a daemon that polls the server can stop checking in. The server polls a ServerPoll

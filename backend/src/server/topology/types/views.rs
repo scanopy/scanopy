@@ -621,8 +621,6 @@ pub enum InspectorSection {
     Identity,
     Services,
     Dependencies,
-    HostDetail,
-    Virtualization,
     OtherInterfaces,
     PortBindings,
     ElementSummary,
@@ -646,8 +644,6 @@ impl EntityMetadataProvider for InspectorSection {
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.color()
             }
-            InspectorSection::HostDetail => EntityDiscriminants::Host.color(),
-            InspectorSection::Virtualization => Concept::Virtualization.color(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.color(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.color(),
             InspectorSection::Application => Concept::Application.color(),
@@ -662,8 +658,6 @@ impl EntityMetadataProvider for InspectorSection {
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.icon()
             }
-            InspectorSection::HostDetail => EntityDiscriminants::Host.icon(),
-            InspectorSection::Virtualization => Concept::Virtualization.icon(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.icon(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.icon(),
             InspectorSection::Application => Concept::Application.icon(),
@@ -677,8 +671,6 @@ impl TypeMetadataProvider for InspectorSection {
             InspectorSection::Identity => "Selected",
             InspectorSection::Services => "Services",
             InspectorSection::Dependencies => "Dependencies",
-            InspectorSection::HostDetail => "Host",
-            InspectorSection::Virtualization => "Runs on",
             InspectorSection::OtherInterfaces => "IP addresses",
             InspectorSection::PortBindings => "Port bindings",
             InspectorSection::ElementSummary => "Contents",
@@ -687,7 +679,7 @@ impl TypeMetadataProvider for InspectorSection {
         }
     }
 
-    /// One line under the heading saying what the section holds and why it is here.
+    /// What the section holds, shown as the heading's tooltip.
     fn description(&self) -> &'static str {
         match self {
             InspectorSection::Identity => "The entity you selected",
@@ -695,10 +687,6 @@ impl TypeMetadataProvider for InspectorSection {
                 "Services on this host, and on the hosts it presents or runs"
             }
             InspectorSection::Dependencies => "Dependencies this service is part of",
-            InspectorSection::HostDetail => "The host this element belongs to",
-            InspectorSection::Virtualization => {
-                "The hypervisor, container runtime or guest that this host runs under"
-            }
             InspectorSection::OtherInterfaces => "Every address this host holds",
             InspectorSection::PortBindings => "Ports this service listens on",
             InspectorSection::ElementSummary => "What this box holds, counted by type",
@@ -723,11 +711,7 @@ impl InspectorSection {
             InspectorSection::Identity
             | InspectorSection::ElementSummary
             | InspectorSection::PortBindings => None,
-            InspectorSection::HostDetail => Some(EntityDiscriminants::Host),
-            // The host's virtualizer is recorded as a service (`Host.virtualized_by`).
-            InspectorSection::Services | InspectorSection::Virtualization => {
-                Some(EntityDiscriminants::Service)
-            }
+            InspectorSection::Services => Some(EntityDiscriminants::Service),
             InspectorSection::OtherInterfaces => Some(EntityDiscriminants::IPAddress),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 Some(EntityDiscriminants::Dependency)
@@ -1188,6 +1172,8 @@ impl TopologyView {
                 // Connects two hosts, and this view has no host node to land on — its
                 // elements are IP addresses.
                 NeighborLink => EdgeViewConfig::Disabled,
+                // Both end on L2 ports or host containers, which this view does not draw.
+                WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
                 // Annotates the graph rather than structuring it: no layout influence, off by
                 // default, and never elevated to the subnet box — the point is that one
                 // container spans them, which is lost if the edge targets the boxes.
@@ -1199,6 +1185,10 @@ impl TopologyView {
                 // it as the approximate one, and it still steers layout so the neighbour is
                 // drawn beside the device it neighbours.
                 NeighborLink => active(true, Visible, Dashed, WhenVisible, false, false),
+                // Dotted: an association over the air, not a cable.
+                WirelessLink => active(true, Visible, Dotted, WhenVisible, false, false),
+                // Dashed like `NeighborLink`: the device is behind the partner, how far is unknown.
+                ReachedThrough => active(true, Visible, Dashed, WhenVisible, false, false),
                 SameHost => active(false, Hidden, Dashed, WhenVisible, false, false),
                 Hypervisor | NetworkIdentity | ContainerRuntime | RequestPath | HubAndSpoke
                 | SameContainer => EdgeViewConfig::Disabled,
@@ -1206,6 +1196,7 @@ impl TopologyView {
             Self::Workloads => match edge_type {
                 PhysicalLink => active(false, Hidden, Dashed, WhenVisible, false, false),
                 NeighborLink => active(false, Hidden, Dashed, WhenVisible, false, false),
+                WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
                 RequestPath | HubAndSpoke => {
                     active(false, Hidden, Dashed, WhenVisible, false, true)
                 }
@@ -1219,7 +1210,7 @@ impl TopologyView {
                 HubAndSpoke => active(true, Visible, Solid, WhenVisible, false, true),
                 ContainerRuntime => active(true, Hidden, Dashed, Always, true, false),
                 SameHost | Hypervisor | NetworkIdentity | PhysicalLink | SameContainer
-                | NeighborLink => EdgeViewConfig::Disabled,
+                | NeighborLink | WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
             },
         }
     }
@@ -1245,12 +1236,7 @@ impl TopologyView {
     pub fn inspector_config(&self) -> ViewInspectorConfig {
         match self {
             Self::L3Logical => ViewInspectorConfig {
-                element_sections: vec![
-                    InspectorSection::Identity,
-                    InspectorSection::HostDetail,
-                    InspectorSection::Services,
-                    InspectorSection::OtherInterfaces,
-                ],
+                element_sections: vec![InspectorSection::Identity, InspectorSection::Services],
                 container_sections: vec![
                     InspectorSection::Identity,
                     InspectorSection::ElementSummary,
@@ -1277,8 +1263,6 @@ impl TopologyView {
             Self::Workloads => ViewInspectorConfig {
                 element_sections: vec![
                     InspectorSection::Identity,
-                    InspectorSection::HostDetail,
-                    InspectorSection::Virtualization,
                     InspectorSection::Services,
                     InspectorSection::OtherInterfaces,
                 ],
@@ -1536,7 +1520,8 @@ mod tests {
                     state: Default::default(),
                     container_name: None,
                     container_id: None,
-                    compose_project: None,
+                    orchestration: None,
+                    image: None,
                     network_type: ContainerNetworkType::MacVlan,
                 },
             )),
@@ -1547,7 +1532,8 @@ mod tests {
                 state: Default::default(),
                 container_name: None,
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
+                image: None,
             })),
             ..Default::default()
         });
@@ -1583,6 +1569,20 @@ mod tests {
                 !config.container_sections.is_empty(),
                 "{:?} has no container sections",
                 view
+            );
+        }
+    }
+
+    /// A selection's host is drawn once, as the parent line above it in the Identity section, in
+    /// every view. No section draws hosts, so a view can't bring back a second, differently shaped
+    /// host block.
+    #[test]
+    fn no_section_draws_the_parent_host() {
+        for section in InspectorSection::iter() {
+            assert_ne!(
+                section.shown_entity(),
+                Some(EntityDiscriminants::Host),
+                "{section:?} draws hosts"
             );
         }
     }

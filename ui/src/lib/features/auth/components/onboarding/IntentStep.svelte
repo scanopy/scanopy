@@ -14,7 +14,6 @@
 		auth_scanopyLogo,
 		common_continue,
 		common_skip,
-		onboarding_intentsSubtitle,
 		onboarding_intentsTitle,
 		onboarding_somethingElseLabel,
 		onboarding_somethingElsePlaceholder
@@ -104,8 +103,7 @@
 			submitForm(form);
 		}}
 	>
-		<div class="flex-1 space-y-4 overflow-y-auto p-6">
-			<p class="text-center text-sm text-secondary">{onboarding_intentsSubtitle()}</p>
+		<div class="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
 			<form.Field name="intents" validators={{ onSubmit: ({ value }) => minArrayLength(1)(value) }}>
 				<div class="grid gap-2">
 					{#each intentIds as intentId (intentId)}

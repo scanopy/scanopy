@@ -24,7 +24,7 @@ use crate::server::shared::handlers::cache::AppCache;
 /// GitHub's latest release for the Scanopy repository.
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/scanopy/scanopy/releases/latest";
 
-const CACHE_KEY: &str = "github_latest_release";
+pub(crate) const CACHE_KEY: &str = "github_latest_release";
 
 /// Base wait between checks. Each wait adds up to `CHECK_JITTER`.
 const CHECK_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);

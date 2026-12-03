@@ -65,6 +65,8 @@
 		useBulkRescanHostsMutation,
 		useRescanHostMutation,
 		useSettleUnconfirmedHostMutation,
+		useBulkSettleUnconfirmedHostsMutation,
+		toHostPrimitive,
 		type HostQueryOptions
 	} from '../queries';
 	import { useServicesByIds, useServicesCacheQuery } from '#lib/features/services/queries.ts';
@@ -185,6 +187,7 @@
 	const rescanHostMutation = useRescanHostMutation();
 	const bulkRescanHostsMutation = useBulkRescanHostsMutation();
 	const settleUnconfirmedMutation = useSettleUnconfirmedHostMutation();
+	const bulkSettleUnconfirmedMutation = useBulkSettleUnconfirmedHostsMutation();
 
 	// Derived data
 	let tagsData = $derived(tagsQuery.data ?? []);
@@ -279,21 +282,29 @@
 		otherHost = result;
 		showHostMergeModal = true;
 	});
-	let resolvingHost = $state<Host | null>(null);
+	// The hosts the Resolve modal settles: one from a row or a link, several from a selection.
+	let resolvingHosts = $state<Host[]>([]);
+	let resolvingHost = $derived(resolvingHosts.length === 1 ? resolvingHosts[0] : null);
 	let showUnconfirmedHost = $state(false);
+
+	// The host a resolve deep link names, by id: clearing the list's narrowing still leaves it on
+	// whatever page it sorts to.
+	const unconfirmedLinkQuery = useHostsByIds(() =>
+		$modalState.name === 'unconfirmed-host' && $modalState.id ? [$modalState.id] : []
+	);
 
 	// Deep-link: resolve an unconfirmed host from anywhere that names one, such as a scan warning.
 	$effect(() => {
 		const result = resolveModalDeepLink(
 			$modalState,
 			'unconfirmed-host',
-			hostsData,
+			[...hostsData, ...(unconfirmedLinkQuery.data ?? [])],
 			showUnconfirmedHost,
 			resolvingHost?.id,
 			isUnconfirmed
 		);
 		if (result) {
-			resolvingHost = result;
+			resolvingHosts = [result];
 			showUnconfirmedHost = true;
 		}
 	});
@@ -381,6 +392,7 @@
 				label: hosts_resolveUnconfirmed(),
 				icon: CircleDashedCheck,
 				onClick: () => handleResolveHost(host),
+				onBulk: handleBulkResolve,
 				unavailable: hiddenWhen(!isUnconfirmed(host), hosts_alreadyConfirmed()) ?? writeRefusal
 			},
 			{
@@ -429,16 +441,26 @@
 	}
 
 	function handleResolveHost(host: Host) {
-		resolvingHost = host;
+		resolvingHosts = [host];
+		showUnconfirmedHost = true;
+	}
+
+	/** Every selected row has Resolve, so every id names an unconfirmed host on this page. */
+	function handleBulkResolve(ids: string[]) {
+		resolvingHosts = hostsData.filter((h) => ids.includes(h.id));
 		showUnconfirmedHost = true;
 	}
 
 	function handleCloseUnconfirmedHost() {
 		showUnconfirmedHost = false;
-		resolvingHost = null;
+		resolvingHosts = [];
 	}
 
-	/** Confirm first, so the labels a person types land on a host they have vouched for. */
+	/**
+	 * Confirm first, so the labels a person types land on a host they have vouched for. The editor
+	 * opens on the host the server returned, which the mutation has also written into the list
+	 * cache the editor reads.
+	 */
 	async function handleConfirmAndLabel(host: Host) {
 		try {
 			const confirmed = await settleUnconfirmedMutation.mutateAsync({
@@ -446,7 +468,7 @@
 				action: 'confirm'
 			});
 			handleCloseUnconfirmedHost();
-			handleEditHost({ ...host, source: confirmed.source, updated_at: confirmed.updated_at });
+			handleEditHost(toHostPrimitive(confirmed));
 		} catch {
 			// Error handled by mutation
 		}
@@ -457,9 +479,13 @@
 		handleStartMerge(host);
 	}
 
-	async function handleDismissUnconfirmed(host: Host) {
+	async function handleSettleUnconfirmed(hosts: Host[], action: 'confirm' | 'dismiss') {
 		try {
-			await settleUnconfirmedMutation.mutateAsync({ hostId: host.id, action: 'dismiss' });
+			if (hosts.length === 1) {
+				await settleUnconfirmedMutation.mutateAsync({ hostId: hosts[0].id, action });
+			} else {
+				await bulkSettleUnconfirmedMutation.mutateAsync({ ids: hosts.map((h) => h.id), action });
+			}
 			handleCloseUnconfirmedHost();
 		} catch {
 			// Error handled by mutation
@@ -647,11 +673,12 @@
 
 <UnconfirmedHostModal
 	isOpen={showUnconfirmedHost}
-	host={resolvingHost}
+	hosts={resolvingHosts}
 	known={resolvingHost ? unconfirmedEvidence(resolvingHost, interfacesQuery.data ?? []) : null}
 	onConfirmAndLabel={handleConfirmAndLabel}
+	onConfirm={(hosts) => handleSettleUnconfirmed(hosts, 'confirm')}
 	onMerge={handleMergeUnconfirmed}
-	onDismiss={handleDismissUnconfirmed}
+	onDismiss={(hosts) => handleSettleUnconfirmed(hosts, 'dismiss')}
 	onClose={handleCloseUnconfirmedHost}
 />
 

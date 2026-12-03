@@ -101,6 +101,7 @@ fn neighbour(interface_id: Uuid, neighbor: Neighbor) -> InterfaceNeighborRow {
         interface_id,
         neighbor,
         neighbor_seen_at: None,
+        source: crate::server::shared::attribution::AttributeSource::Unspecified,
     }
 }
 

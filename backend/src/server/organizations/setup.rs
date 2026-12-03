@@ -20,7 +20,6 @@ use anyhow::Error;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::daemon::shared::config::DEFAULT_DAEMON_NAME;
 use crate::server::{
     auth::{r#impl::base::PendingSiteSetup, middleware::auth::AuthenticatedEntity},
     billing::types::base::BillingPlan,
@@ -71,6 +70,9 @@ use crate::server::{
         types::base::{Topology, TopologyBase},
     },
 };
+
+/// Name of the daemon a server with an integrated daemon provisions for each new organization.
+const INTEGRATED_DAEMON_NAME: &str = "Scanopy Integrated Daemon";
 
 /// What one site lacks compared with a freshly created one.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -366,7 +368,7 @@ impl OrgSetupService {
             .daemon_service
             .provision(
                 &ProvisionDaemonRequest {
-                    name: Some(DEFAULT_DAEMON_NAME.to_string()),
+                    name: Some(INTEGRATED_DAEMON_NAME.to_string()),
                     site_id: Some(site_id),
                     // The integrated daemon dials the server, so it needs no reachable url.
                     mode: DaemonMode::DaemonPoll,

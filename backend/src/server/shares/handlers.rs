@@ -46,7 +46,7 @@ use crate::server::{
         base::Share,
     },
     sites::r#impl::Site,
-    topology::types::base::Topology,
+    topology::types::{api::TopologySearchMatches, base::Topology},
 };
 
 type ShareRateLimiter = RateLimiter<Uuid, DashMapStateStore<Uuid>, DefaultClock>;
@@ -98,6 +98,15 @@ pub struct ShareTopologyRequest {
     pub view: crate::server::topology::types::views::TopologyView,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ShareTopologySearchRequest {
+    /// Server-issued access token obtained from `/verify`. Required when the share has a password.
+    #[serde(default)]
+    pub access_token: Option<String>,
+    /// Text to find in the entities' searchable fields.
+    pub q: String,
+}
+
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         // Authenticated routes
@@ -117,6 +126,7 @@ pub fn create_public_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_public_share_metadata))
         .routes(routes!(verify_share_password))
         .routes(routes!(get_share_topology))
+        .routes(routes!(search_share_topology))
 }
 
 // ============================================================================
@@ -264,6 +274,53 @@ async fn get_share_org_plan(state: &AppState, share: &Share) -> Result<BillingPl
         .unwrap_or_else(crate::server::billing::plans::get_free_plan))
 }
 
+/// The share `id` and its organization's plan, refusing a share that is missing, disabled or expired,
+/// and an embed the plan doesn't include.
+async fn load_readable_share(
+    state: &AppState,
+    id: Uuid,
+    embed: bool,
+) -> ApiResult<(Share, BillingPlan)> {
+    let share = state
+        .services
+        .share_service
+        .get_by_id(&id)
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?
+        .ok_or_else(|| ApiError::entity_not_found::<Share>(id))?;
+
+    if !share.is_valid() {
+        return Err(ApiError::entity_disabled::<Share>());
+    }
+
+    let plan = get_share_org_plan(state, &share).await?;
+    if embed && !plan.features().sharing {
+        return Err(ApiError::payment_required(
+            "Embed access requires a plan with sharing",
+        ));
+    }
+    Ok((share, plan))
+}
+
+/// Refuses a password-protected share without a valid access token, issued by `/verify` in place
+/// of the raw password.
+fn check_share_access_token(
+    state: &AppState,
+    share: &Share,
+    access_token: Option<&str>,
+) -> ApiResult<()> {
+    if !share.requires_password() {
+        return Ok(());
+    }
+    match access_token {
+        Some(token) => state
+            .services
+            .share_service
+            .verify_access_token(share, token),
+        None => Err(ApiError::share_password_required()),
+    }
+}
+
 /// Get share metadata
 ///
 /// Does not include any topology data
@@ -374,6 +431,53 @@ async fn verify_share_password(
     })))
 }
 
+/// Search public share topology
+///
+/// The shared site's live entities matching `q` in their searchable fields, and its
+/// organization's tags matching it by name. Takes the checks the share's topology does: a valid
+/// share, a plan with sharing for an embed, and an access token for a password-protected share.
+/// The app-wide anonymous rate limit applies; the password-attempt limit doesn't, since the token
+/// was already issued for a correct password.
+#[utoipa::path(
+    post,
+    path = "/public/{id}/topology/search",
+    tags = [Share::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    params(("id" = Uuid, Path, description = "Share ID"), ShareQuery),
+    request_body = ShareTopologySearchRequest,
+    responses(
+        (status = 200, description = "Matched entity ids by type", body = ApiResponse<TopologySearchMatches>),
+        (status = 401, description = "Access token missing, expired or tampered with", body = ApiErrorResponse),
+        (status = 402, description = "Embedding is not included in the share owner's plan", body = ApiErrorResponse),
+        (status = 403, description = "Share is disabled or expired, or its password was not verified", body = ApiErrorResponse),
+        (status = 404, description = "Share not found", body = ApiErrorResponse),
+    )
+)]
+async fn search_share_topology(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<Uuid>,
+    Query(query): Query<ShareQuery>,
+    ApiJson(body): ApiJson<ShareTopologySearchRequest>,
+) -> ApiResult<Json<ApiResponse<TopologySearchMatches>>> {
+    let (share, _) = load_readable_share(&state, id, query.embed).await?;
+    check_share_access_token(&state, &share, body.access_token.as_deref())?;
+    let topology = load_share_topology(&state, &share).await?;
+    let site = state
+        .services
+        .site_service
+        .get_by_id(&topology.base.site_id)
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?
+        .ok_or_else(|| ApiError::entity_not_found::<Site>(topology.base.site_id))?;
+    // Shares show the live topology, so they search it live.
+    let matches = state
+        .services
+        .topology_service
+        .search(site.id, site.base.organization_id, None, &body.q)
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?;
+    Ok(Json(ApiResponse::success(matches)))
+}
+
 /// Get topology data for a public share
 #[utoipa::path(
     post,
@@ -397,46 +501,15 @@ async fn get_share_topology(
     Query(query): Query<ShareQuery>,
     ApiJson(body): ApiJson<ShareTopologyRequest>,
 ) -> ApiResult<Response> {
-    let share = state
-        .services
-        .share_service
-        .get_by_id(&id)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .ok_or_else(|| ApiError::entity_not_found::<Share>(id))?;
-
-    if !share.is_valid() {
-        return Err(ApiError::entity_disabled::<Share>());
-    }
-
-    // Get org's plan to check embed feature and export permissions
-    let plan = get_share_org_plan(&state, &share).await?;
+    let (share, plan) = load_readable_share(&state, id, query.embed).await?;
     let plan_features = plan.features();
-    let has_sharing_feature = plan_features.sharing;
-
-    // Embed mode needs a plan with sharing
-    if query.embed && !has_sharing_feature {
-        return Err(ApiError::payment_required(
-            "Embed access requires a plan with sharing",
-        ));
-    }
 
     // Handle password-protected shares: require a valid access token (issued
     // by `/verify`) in place of the raw password.
     if share.requires_password() {
         check_share_rate_limit(&id)?;
-        match &body.access_token {
-            Some(token) => {
-                state
-                    .services
-                    .share_service
-                    .verify_access_token(&share, token)?;
-            }
-            None => {
-                return Err(ApiError::share_password_required());
-            }
-        }
     }
+    check_share_access_token(&state, &share, body.access_token.as_deref())?;
 
     // Parent-origin restriction for embeds is enforced by
     // `Content-Security-Policy: frame-ancestors` on the HTML response

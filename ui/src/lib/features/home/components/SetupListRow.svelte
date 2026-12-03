@@ -8,54 +8,46 @@
 	import { setupItems } from '#lib/shared/stores/metadata.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { common_dismiss, gettingStarted_emailNotification } from '#lib/paraglide/messages.js';
-	import type { SetupItemType, SetupListEntry } from '../setup-list';
-	import { setupRowView, type SetupLookups } from '../setup-row-view';
+	import { useCan } from '#lib/features/auth/access.ts';
+	import { followAppPath } from '#lib/shared/stores/url-state.ts';
+	import type { SetupListEntry } from '../setup-list';
+	import { setupRowView } from '../setup-row-view';
 	import SetupItemSummary from './SetupItemSummary.svelte';
 
 	type DiscoveryUpdatePayload = components['schemas']['DiscoveryUpdatePayload'];
 
 	let {
 		entry,
-		setup,
-		lookups,
 		session = null,
-		hasEmail = false,
-		onAnswer,
-		onTroubleshoot
+		hasEmail = false
 	}: {
 		entry: SetupListEntry;
-		/** The org's done Setup item types. */
-		setup: SetupItemType[];
-		lookups: SetupLookups;
 		/** The running first scan, for a RunFirstScan row. */
 		session?: DiscoveryUpdatePayload | null;
 		hasEmail?: boolean;
-		/** Opens the question a question item asks. */
-		onAnswer: (itemType: 'AnswerReferralSource' | 'AnswerProfile') => void;
-		/** Opens the connection help for one daemon. */
-		onTroubleshoot: (daemonId: string) => void;
 	} = $props();
 
 	let item = $derived(entry.item);
 	let done = $derived(entry.state === 'Done');
 	/** A step waiting on an earlier one: shown disabled, with nothing to click. */
 	let locked = $derived(entry.state === 'Locked');
-	/** A question the user can dismiss unanswered. */
-	let dismissable = $derived(item.type === 'AnswerReferralSource' || item.type === 'AnswerProfile');
+	const can = useCan();
+	/** A step the user can dismiss: a dismissable step, and Setup write (a Viewer has none). The
+	 *  server lists only the steps whose resources the user can write, so that covers the rest. */
+	let dismissable = $derived(
+		setupItems.getMetadata(item.type).dismissable && can('Setup', 'Write')
+	);
 	const recordSetupItem = useRecordSetupItemMutation();
 	/** A first-scan row whose scan is running shows its progress, with nothing to click. */
 	let running = $derived(!done && !locked && item.type === 'RunFirstScan' && session !== null);
 	let Icon = $derived(setupItems.getIconComponent(item.type));
 	let iconColors = $derived(setupItems.getColorHelper(item.type));
 
-	// Setup steps run no scan again; only a failed-scan Issue does, on the Issues tab.
-	let view = $derived(
-		setupRowView(item, { setup, lookups, onAnswer, onTroubleshoot, onRetryScans: () => {} })
-	);
+	let view = $derived(setupRowView(item));
 
 	function runFix() {
 		trackEvent('setup_item_action_clicked', { item_type: item.type });
-		view.fix.run();
+		followAppPath(entry.fix_path, { source: 'setup_tab' });
 	}
 </script>
 
@@ -101,8 +93,8 @@
      app's other clickable cards do). A transparent button covers the card and runs the fix; the
      content sits over it with pointer events off, except the entity chips, which keep their own
      tooltip and click. The label on the right says what the card click does. A done row, a locked
-     row, and a first-scan row whose scan is running, is a static card that only reports. A question
-     row also has an X that dismisses it unanswered. -->
+     row, and a first-scan row whose scan is running, is a static card that only reports. An open
+     dismissable row also has an X that records it done. -->
 <li>
 	{#if done || locked || running}
 		<div
@@ -121,13 +113,13 @@
 			<button
 				type="button"
 				class="absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-none"
-				aria-label="{view.title}: {view.fix.label}"
+				aria-label="{view.title}: {view.action}"
 				onclick={runFix}
 			></button>
 			<div class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3">
 				{@render body()}
 				<span class="flex shrink-0 items-center gap-1 text-sm text-secondary">
-					{view.fix.label}
+					{view.action}
 					<ChevronRight size={16} />
 				</span>
 				{#if dismissable}

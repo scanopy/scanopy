@@ -15,7 +15,6 @@ import portsJson from '#lib/data/ports.json';
 import discoveryTypesJson from '#lib/data/discovery-types.json';
 import discoveryPhasesJson from '#lib/data/discovery-phases.json';
 import discoveryTerminalReasonsJson from '#lib/data/discovery-terminal-reasons.json';
-import scanFailureFixesJson from '#lib/data/scan-failure-fixes.json';
 import billingPlansJson from '#lib/data/billing-plans-all.json';
 import planStatusesJson from '#lib/data/plan-statuses.json';
 import emailCategoriesJson from '#lib/data/email-categories.json';
@@ -38,11 +37,14 @@ import discoveryProtocolsJson from '#lib/data/discovery-protocols.json';
 import proxmoxGuestTypesJson from '#lib/data/proxmox-guest-types.json';
 import containerNetworkTypesJson from '#lib/data/container-network-types.json';
 import ifOperStatusesJson from '#lib/data/if-oper-statuses.json';
+import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
 import setupItemsJson from '#lib/data/setup-items.json';
-import setupItemTiersJson from '#lib/data/setup-item-tiers.json';
+import issueTypesJson from '#lib/data/issue-types.json';
 import issueCategoriesJson from '#lib/data/issue-categories.json';
+import issuePrioritiesJson from '#lib/data/issue-priorities.json';
+import issueActionsJson from '#lib/data/issue-actions.json';
 import deviceTypesJson from '#lib/data/device-types.json';
 import {
 	createColorHelper,
@@ -141,7 +143,6 @@ export interface MetadataRegistry {
 	discovery_types: TypeMetadata[];
 	discovery_phases: TypeMetadata[];
 	discovery_terminal_reasons: TypeMetadata[];
-	scan_failure_fixes: TypeMetadata[];
 	billing_plans: TypeMetadata[];
 	plan_statuses: TypeMetadata[];
 	email_categories: TypeMetadata[];
@@ -164,11 +165,14 @@ export interface MetadataRegistry {
 	proxmox_guest_types: TypeMetadata[];
 	container_network_types: TypeMetadata[];
 	if_oper_statuses: TypeMetadata[];
+	interface_types: TypeMetadata[];
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
 	setup_items: TypeMetadata[];
-	setup_item_tiers: TypeMetadata[];
+	issue_types: TypeMetadata[];
 	issue_categories: TypeMetadata[];
+	issue_priorities: TypeMetadata[];
+	issue_actions: TypeMetadata[];
 	device_types: TypeMetadata[];
 }
 
@@ -300,6 +304,9 @@ export interface EdgeTypeMetadata {
 	is_host_edge: boolean;
 	is_physical_edge: boolean;
 	selection_scope: EdgeSelectionScope;
+	/** The entity the edge is, and the key on its data naming it (a dependency edge's
+	 *  `dependency_id`). `null` for an edge drawn between entities without being one. */
+	entity: { entity: components['schemas']['EntityDiscriminants']; key: string } | null;
 	/** What an edge of this type is described by, read from its own data. */
 	fields: components['schemas']['EntityField'][];
 }
@@ -352,9 +359,28 @@ export interface DiscoveryTerminalReasonMetadata {
 	is_stall: boolean;
 	/** The daemon's own log lines for the run say what happened. */
 	explained_by_daemon_logs: boolean;
-	/** What the Issues row for a run that ended this way offers. `null` for a run that finished
-	 *  or that someone stopped. */
-	issue_fix: components['schemas']['ScanFailureFix'] | null;
+	/** What clears the FailedScans Issue for runs that ended this way, overriding the type's own
+	 *  `fix`. `null` for a run that finished or that someone stopped. */
+	issue_fix: components['schemas']['IssueFix'] | null;
+}
+
+/** What `IssueDiscriminants` metadata carries. */
+export interface IssueTypeMetadata {
+	/** How urgent an Issue of this type is. A DaemonHealth row takes its status's instead. */
+	priority: components['schemas']['IssuePriority'];
+	/** What clears an Issue of this type. DaemonHealth and FailedScans rows take their status's
+	 *  or reason's `issue_fix` instead. */
+	fix: components['schemas']['IssueFix'];
+	/** Whether the sweep emails an Issue of this type once it crosses its priority's threshold. */
+	emails: boolean;
+}
+
+/** What `DaemonHealth` metadata carries: the title, priority and fix of the Issue the status
+ *  raises. Absent for Healthy. */
+export interface DaemonHealthMetadata {
+	issue_name?: string;
+	issue_priority?: components['schemas']['IssuePriority'];
+	issue_fix?: components['schemas']['IssueFix'];
 }
 
 export interface ContainerTypeMetadata {
@@ -386,7 +412,6 @@ export const metadata = writable<MetadataRegistry>({
 	discovery_types: discoveryTypesJson,
 	discovery_phases: discoveryPhasesJson,
 	discovery_terminal_reasons: discoveryTerminalReasonsJson,
-	scan_failure_fixes: scanFailureFixesJson,
 	billing_plans: billingPlansJson,
 	plan_statuses: planStatusesJson,
 	email_categories: emailCategoriesJson,
@@ -409,11 +434,14 @@ export const metadata = writable<MetadataRegistry>({
 	proxmox_guest_types: proxmoxGuestTypesJson,
 	container_network_types: containerNetworkTypesJson,
 	if_oper_statuses: ifOperStatusesJson,
+	interface_types: interfaceTypesJson,
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
 	setup_items: setupItemsJson,
-	setup_item_tiers: setupItemTiersJson,
+	issue_types: issueTypesJson,
 	issue_categories: issueCategoriesJson,
+	issue_priorities: issuePrioritiesJson,
+	issue_actions: issueActionsJson,
 	device_types: deviceTypesJson
 } as unknown as MetadataRegistry);
 
@@ -595,6 +623,8 @@ export const dependencyTypes = createTypeMetadataHelpers<
 >('dependency_types');
 export interface EntityTypeMetadata {
 	parent_taggable_entity?: string;
+	/** The entity whose editor edits this one, for an entity with no editor of its own. */
+	edited_through?: string;
 	is_taggable?: boolean;
 	/** Carries a status of its own, so the Status tag group never applies to it. */
 	has_status?: boolean;
@@ -661,21 +691,47 @@ export const containerNetworkTypes = createTypeMetadataHelpers<'container_networ
 export const ifOperStatuses = createTypeMetadataHelpers<'if_oper_statuses', object>(
 	'if_oper_statuses'
 );
+/** The interface types a person can add to a host, keyed by `InterfaceType`. */
+export interface InterfaceTypeMetadata {
+	/** The IANAifType an interface of this type records. */
+	if_type: number;
+}
+export const interfaceTypes = createTypeMetadataHelpers<'interface_types', InterfaceTypeMetadata>(
+	'interface_types'
+);
 /** A container's or VM's run state at the last scan (label, colour, icon), keyed by `GuestState`. */
 export const guestStates = createTypeMetadataHelpers<'guest_states', object>('guest_states');
 /** A daemon's health, the most severe status that applies, keyed by `DaemonHealth`. Fixture order
  *  is severity order, most severe first. */
-export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', object>('daemon_healths');
-/** The Setup list's item types (copy, icon, category: an Issue's `IssueCategory`, a step's tier), keyed by `SetupItemDiscriminants`. */
-export const setupItems = createTypeMetadataHelpers<'setup_items', object>('setup_items');
-/** The Setup list's tiers, in display order, keyed by `SetupItemTier`. */
-export const setupItemTiers = createTypeMetadataHelpers<'setup_item_tiers', object>(
-	'setup_item_tiers'
+export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
+	'daemon_healths'
+);
+export interface SetupItemMetadata {
+	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */
+	dismissable: boolean;
+	/** The step asks about the user rather than the network. */
+	question: boolean;
+	/** The label of the button on the step's row, which the Setup digest's link reads too. */
+	action_label: string;
+}
+/** The Setup list's step types (copy, icon), keyed by `SetupItemDiscriminants`. */
+export const setupItems = createTypeMetadataHelpers<'setup_items', SetupItemMetadata>(
+	'setup_items'
+);
+/** The Issue types (copy, icon, category, priority, fix), keyed by `IssueDiscriminants`. */
+export const issueTypes = createTypeMetadataHelpers<'issue_types', IssueTypeMetadata>(
+	'issue_types'
 );
 /** What an Issue's fix is about, in display order, keyed by `IssueCategory`. */
 export const issueCategories = createTypeMetadataHelpers<'issue_categories', object>(
 	'issue_categories'
 );
+/** How urgent an Issue is (name, color, icon), most urgent first, keyed by `IssuePriority`. */
+export const issuePriorities = createTypeMetadataHelpers<'issue_priorities', object>(
+	'issue_priorities'
+);
+/** What clears an Issue: each action's button label (name), keyed by `IssueAction`'s `type`. */
+export const issueActions = createTypeMetadataHelpers<'issue_actions', object>('issue_actions');
 export const deviceTypes = createTypeMetadataHelpers<'device_types', object>('device_types');
 export const discoveryTypes = createTypeMetadataHelpers<'discovery_types', DiscoveryTypeMetadata>(
 	'discovery_types'
@@ -688,17 +744,6 @@ export const discoveryTerminalReasons = createTypeMetadataHelpers<
 	'discovery_terminal_reasons',
 	DiscoveryTerminalReasonMetadata
 >('discovery_terminal_reasons');
-/** What `ScanFailureFix` metadata carries. */
-export interface ScanFailureFixMetadata {
-	/** The docs page the row links to. */
-	docs_url: string | null;
-}
-/** The fix an Issues row for a scan that didn't finish offers (button label, icon, docs link),
- *  keyed by `ScanFailureFix`. */
-export const scanFailureFixes = createTypeMetadataHelpers<
-	'scan_failure_fixes',
-	ScanFailureFixMetadata
->('scan_failure_fixes');
 export const billingPlans = createTypeMetadataHelpers<'billing_plans', BillingPlanMetadata>(
 	'billing_plans'
 );
@@ -840,6 +885,15 @@ export function metadataName(category: TypeMetadataKeys, id: string): string {
 		($registry?.[category] as TypeMetadata[] | undefined)?.find((item) => item.id === id)?.name ||
 		id;
 	return metaName(category, id, fallback);
+}
+
+/**
+ * `id` in any type-metadata fixture as the tag the UI draws for it everywhere else: its name,
+ * colour and icon, with its description as the tooltip. Chosen at runtime as `metadataName` is.
+ */
+export function metadataTag(category: TypeMetadataKeys, id: string): TagProps & { label: string } {
+	const helpers = createTypeMetadataHelpers(category);
+	return { ...helpers.getTag(id), icon: helpers.getIconComponent(id) };
 }
 
 /** The colour of `id` in any type-metadata fixture, chosen at runtime as `metadataName` is. */

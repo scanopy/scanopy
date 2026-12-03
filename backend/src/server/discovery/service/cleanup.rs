@@ -339,6 +339,8 @@ impl DiscoveryService {
             return;
         };
         session.daemon_version = daemon.base.version.map(|v| v.to_string());
+        // The record names the subnets this run swept. See `recorded_discovery_type`.
+        session.discovery_type = super::subnet_targets::recorded_discovery_type(&session);
 
         let name = self
             .historical_run_name(&session, session.discovery_id)
@@ -373,7 +375,20 @@ impl DiscoveryService {
                 error = %e,
                 "Failed to create historical discovery record for stalled session"
             );
-        } else if let Err(e) = self.record_warnings(&historical_discovery).await {
+            return;
+        }
+        if let Err(e) = self.save_subnet_targets(&historical_discovery).await {
+            super::dispatch::record_finish_error(
+                super::dispatch::DiscoveryFinishStep::SweptSubnets,
+            );
+            tracing::error!(
+                session_id = %session_id,
+                discovery_id = %historical_discovery.id,
+                error = %e,
+                "Failed to record swept subnets for stalled session"
+            );
+        }
+        if let Err(e) = self.record_warnings(&historical_discovery).await {
             super::dispatch::record_finish_error(
                 super::dispatch::DiscoveryFinishStep::WarningRecords,
             );

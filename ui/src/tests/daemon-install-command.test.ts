@@ -14,13 +14,17 @@ const artifacts: InstallArtifacts = {
 	macos: `macos-cmd --daemon-api-key ${API_KEY_PLACEHOLDER}`,
 	windows: `windows-cmd --daemon-api-key ${API_KEY_PLACEHOLDER}`,
 	freebsd: `freebsd-cmd --daemon-api-key ${API_KEY_PLACEHOLDER}`,
-	docker: { compose: `SCANOPY_DAEMON_API_KEY=${API_KEY_PLACEHOLDER}`, env: [] },
+	docker: {
+		compose: `SCANOPY_DAEMON_API_KEY=${API_KEY_PLACEHOLDER}`,
+		command: `docker-cmd SCANOPY_DAEMON_API_KEY=${API_KEY_PLACEHOLDER}`,
+		env: []
+	},
 	msi: { filename: 'scanopy-daemon-x.msi', omitted_config_keys: [] }
 };
 
 const methods: [OsInstallMethod, 'binary' | 'docker', string][] = [
 	['linux', 'binary', artifacts.linux],
-	['linux', 'docker', artifacts.docker.compose ?? ''],
+	['linux', 'docker', artifacts.docker.command ?? ''],
 	['macos', 'binary', artifacts.macos],
 	['windows', 'binary', artifacts.windows],
 	['freebsd', 'binary', artifacts.freebsd]

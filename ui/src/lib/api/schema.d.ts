@@ -716,6 +716,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/daemon-bundle/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download daemon bundle file
+         * @description Streams one file of the server's daemon bundle to a daemon host with no internet access. Needs
+         *     no authentication: the files are the public release assets GitHub serves, and a daemon host has
+         *     no session. Only the bundle's own file names resolve.
+         */
+        get: operations["get_daemon_bundle_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/daemons/register": {
         parameters: {
             query?: never;
@@ -1304,6 +1326,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/daemons/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get daemon bundle
+         * @description Whether this server holds the daemon files it gives daemon hosts with no internet access, the
+         *     version they are for, and how to download them. Read from the server's folder on each call.
+         *     `null` on Scanopy Cloud, which has no bundle.
+         */
+        get: operations["get_daemon_bundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/daemons/email-install-command": {
         parameters: {
             query?: never;
@@ -1543,48 +1587,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/dashboard/issues": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List dashboard Issues
-         * @description One page of the Issues the caller sees, sorted, grouped and filtered as asked. The Setup steps come with the
-         *     summary.
-         */
-        get: operations["get_dashboard_issues"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/dashboard/issues/export/csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export dashboard Issues to CSV
-         * @description Every Issue the caller sees that matches the filters, in the list's order, ignoring `limit`
-         *     and `offset`.
-         */
-        get: operations["export_dashboard_issues_csv"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/dashboard/summary": {
         parameters: {
             query?: never;
@@ -1594,7 +1596,7 @@ export interface paths {
         };
         /**
          * Get dashboard summary
-         * @description Returns site metrics, plan usage and the organization's Setup list as the caller sees it.
+         * @description Returns site metrics and plan usage as the caller sees them.
          */
         get: operations["get_dashboard_summary"];
         put?: never;
@@ -1958,6 +1960,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hosts/bulk-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk confirm unconfirmed hosts
+         * @description `POST /{id}/confirm` for several hosts. Every host is checked before any is confirmed, and
+         *     the request is refused if one is missing, outside the caller's sites, or already confirmed.
+         */
+        post: operations["bulk_confirm_hosts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hosts/bulk-delete": {
         parameters: {
             query?: never;
@@ -1973,6 +1996,27 @@ export interface paths {
          *     an array of host IDs to delete. Fails if any host has an associated daemon.
          */
         post: operations["bulk_delete_hosts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hosts/bulk-dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk dismiss unconfirmed hosts
+         * @description `POST /{id}/dismiss` for several hosts. Every host is checked before any is dismissed, and
+         *     the request is refused if one is missing, outside the caller's sites, or already confirmed.
+         */
+        post: operations["bulk_dismiss_hosts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2488,6 +2532,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Issues
+         * @description One page of the Issues the caller sees, sorted, grouped and filtered as asked.
+         */
+        get: operations["get_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/export/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Issues to CSV
+         * @description Every Issue the caller sees that matches the filters, in the list's order, ignoring `limit`
+         *     and `offset`.
+         */
+        get: operations["export_issues_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Issue summary
+         * @description The Issues the caller sees, counted by priority, with the most urgent priority open, the
+         *     sites they are on and the entities each one names.
+         */
+        get: operations["get_issue_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/email-install-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email server install command to the current user
+         * @description The emailed command carries the organization's current license key in place of the
+         *     placeholder. Requires a verified email, since the endpoint mails on demand. Session-only: a
+         *     user API key has no address to send to.
+         */
+        post: operations["email_server_install_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licenses/entitlement": {
         parameters: {
             query?: never;
@@ -2505,6 +2633,30 @@ export interface paths {
          *     paid-through date.
          */
         post: operations["get_entitlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/install-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build self-hosted server install commands
+         * @description One bash command per install method (two for an air-gapped server: a download step and an
+         *     install step), with `SCANOPY_LICENSE_KEY` set to the
+         *     `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
+         *     password is generated on the host when the command runs. Nothing in the request is stored, and
+         *     the settings travel in the body so no URL carries them.
+         */
+        post: operations["build_server_install_command"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2686,8 +2838,10 @@ export interface paths {
         /**
          * Record Setup item
          * @description Marks done a Setup item that is finished in the app with no other request to record it on: the
-         *     dependency tutorial, or a question dismissed unanswered. Recording an item already done changes
-         *     nothing.
+         *     dependency tutorial, or a dismissable step dismissed. The step then reads as done for the
+         *     whole organization, so the caller needs Setup write (a Viewer has none) and can record only a
+         *     step on their own Setup list, which holds the steps whose resources they can write. Recording
+         *     an item already done changes nothing.
          */
         post: operations["record_setup_item"];
         delete?: never;
@@ -3044,6 +3198,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Setup list
+         * @description The organization's Setup steps that apply to the caller, each with its state. A step the
+         *     organization's rows show done is recorded as done on the way.
+         */
+        get: operations["get_setup_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shares": {
         parameters: {
             query?: never;
@@ -3130,6 +3305,30 @@ export interface paths {
         put?: never;
         /** Get topology data for a public share */
         post: operations["get_share_topology"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/public/{id}/topology/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search public share topology
+         * @description The shared site's live entities matching `q` in their searchable fields, and its
+         *     organization's tags matching it by name. Takes the checks the share's topology does: a valid
+         *     share, a plan with sharing for an embed, and an access token for a password-protected share.
+         *     The app-wide anonymous rate limit applies; the password-attempt limit doesn't, since the token
+         *     was already issued for a correct password.
+         */
+        post: operations["search_share_topology"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3334,6 +3533,28 @@ export interface paths {
         put?: never;
         /** Create subnet */
         post: operations["create_subnet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/bulk-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk confirm assumed ranges
+         * @description Confirms several assumed subnet ranges, as saving each one unchanged would: the subnet and its
+         *     range become `Manual`. Every subnet is checked before any is confirmed, and the request is
+         *     refused if one is missing, outside the caller's sites, already settled, or a shared range.
+         */
+        post: operations["bulk_confirm_subnets"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3774,6 +3995,27 @@ export interface paths {
          * @description Export all topologies matching the filter criteria to CSV format. Ignores pagination parameters (limit/offset) and exports all matching records.
          */
         get: operations["export_topologies_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topologies/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search topology
+         * @description The site's entities matching `q` in their searchable fields, live or as of a snapshot, and the
+         *     organization's tags matching it by name. The viewer highlights the nodes that stand for them.
+         */
+        get: operations["search_topology"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4249,7 +4491,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.0"
+         *       "server_version": "0.20.1"
          *     }
          */
         ApiMeta: {
@@ -4260,7 +4502,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.0
+             * @example 0.20.1
              */
             server_version: string;
         };
@@ -4289,19 +4531,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-11-20T18:46:52.266512Z",
+             *       "created_at": "2026-12-03T19:01:33.421894Z",
              *       "first_discovery_id": null,
-             *       "id": "64eca7bc-56e3-4cf6-a098-10c4515e583f",
+             *       "id": "5514c206-8373-4348-b81a-77340732c7b2",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-11-20T18:46:52.266512Z",
+             *       "last_seen_at": "2026-12-03T19:01:33.421894Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-11-20T18:46:52.266512Z",
-             *       "valid_from": "2026-11-20T18:46:52.266512Z",
+             *       "updated_at": "2026-12-03T19:01:33.421894Z",
+             *       "valid_from": "2026-12-03T19:01:33.421894Z",
              *       "valid_to": null
              *     }
              */
@@ -4713,20 +4955,8 @@ export interface components {
         ApiResponse_DashboardSummary: {
             /** @description Dashboard summary response */
             data?: {
-                /**
-                 * Format: int64
-                 * @description The Issues the caller sees, on every site.
-                 */
-                issue_count: number;
-                /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
-                issue_site_ids: string[];
                 /** @description Current usage against the organization's plan allowances. */
                 plan_usage: components["schemas"]["PlanUsage"];
-                /**
-                 * @description The organization's Setup steps as the caller sees them. Issues are paged from
-                 *     `/dashboard/issues`.
-                 */
-                setup_items: components["schemas"]["SetupListEntry"][];
                 /** @description Per-site counts for every site the caller can see, which a site's tooltip shows. */
                 sites: components["schemas"]["SiteSummary"][];
             };
@@ -5084,7 +5314,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "Camera",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5217,19 +5447,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-11-20T18:46:52.222126Z",
+             *               "created_at": "2026-12-03T19:01:33.382582Z",
              *               "first_discovery_id": null,
-             *               "id": "d82715c2-10f1-4c29-bc18-d88474af4b65",
+             *               "id": "f75ff38e-56dc-4e40-9baa-79f9e2ad3d11",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-11-20T18:46:52.222126Z",
+             *               "last_seen_at": "2026-12-03T19:01:33.382582Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-11-20T18:46:52.222126Z",
-             *               "valid_from": "2026-11-20T18:46:52.222126Z",
+             *               "updated_at": "2026-12-03T19:01:33.382582Z",
+             *               "valid_from": "2026-12-03T19:01:33.382582Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5242,7 +5472,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Skype For Business Server",
+             *           "service_definition": "RTSP Camera",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -5700,6 +5930,13 @@ export interface components {
             data?: {
                 /** @description Every distinct LLDP/CDP record heard on this interface, resolved or not. */
                 candidates: components["schemas"]["InterfaceNeighborCandidate"][];
+                /**
+                 * @description What the last scan reported that a person-set adjacency on this interface doesn't agree
+                 *     with. Computed when read; a warning never removes the row.
+                 */
+                manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
+                /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+                neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
                 /** @description Adjacencies resolved for this interface. */
                 neighbours: components["schemas"]["InterfaceNeighborRow"][];
             };
@@ -5760,6 +5997,36 @@ export interface components {
                 /** @description Purchase order number printed on invoices. */
                 po_number?: string | null;
                 written_off_invoice?: components["schemas"]["InvoiceSummary"] | null;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_IssueSummary: {
+            /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
+            data?: {
+                /**
+                 * Format: int64
+                 * @description The Issues the caller sees, on every site.
+                 */
+                count: number;
+                /** @description The count of each priority, most urgent first. Every priority is listed, a zero included. */
+                counts_by_priority: components["schemas"]["IssuePriorityCount"][];
+                /** @description Each Issue the caller sees. */
+                open: components["schemas"]["OpenIssueSummary"][];
+                /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
+                site_ids: string[];
+                top_priority?: components["schemas"]["IssuePriority"] | null;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -5842,6 +6109,34 @@ export interface components {
                 use_case?: components["schemas"]["UseCase"] | null;
                 /** @description The text typed for "Something else" as the use case. */
                 use_case_other?: string | null;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_Option_DaemonBundleStatus: {
+            /** @description The result payload. Omitted on failure. */
+            data?: null | {
+                contents: components["schemas"]["DaemonBundleContents"];
+                /**
+                 * @description Run on a machine with internet access: downloads the bundle for `server_version` into a
+                 *     `daemon-bundle` folder, to copy to `path`.
+                 */
+                download_command: string;
+                /** @description The folder the server reads the bundle from. */
+                path: string;
+                /** @description This server's version. Daemons should run the same one. */
+                server_version: string;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -6169,6 +6464,18 @@ export interface components {
                  */
                 public_url: string;
                 /**
+                 * @description Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,
+                 *     and links built from it point at localhost.
+                 */
+                public_url_configured: boolean;
+                /**
+                 * @description Whether links built from `public_url` point somewhere other than where this request came
+                 *     from: `public_url` is unset and the app is open at another address. Invite links and
+                 *     Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+                 *     the same rule.
+                 */
+                public_url_mismatched: boolean;
+                /**
                  * Format: email
                  * @description Admin contact email to show users blocked by `org_limit_reached`,
                  *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -6276,25 +6583,47 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_ServerInstallArtifacts: {
+            /** @description The ready-to-paste install command for each method. */
+            data?: {
+                /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
+                binary: components["schemas"]["ServerInstallCommand"];
+                /** @description Docker Compose install command. */
+                compose: components["schemas"]["ServerInstallCommand"];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Service: {
             /**
              * @description The result payload. Omitted on failure.
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-11-20T18:46:52.260452Z",
+             *           "created_at": "2026-12-03T19:01:33.416068Z",
              *           "first_discovery_id": null,
-             *           "id": "4331a2f6-b8f2-4c2c-b243-9cac9469611a",
+             *           "id": "1734e3fd-29f0-4ae0-af80-01ffe9b74c32",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-11-20T18:46:52.260452Z",
+             *           "last_seen_at": "2026-12-03T19:01:33.416068Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-11-20T18:46:52.260452Z",
-             *           "valid_from": "2026-11-20T18:46:52.260452Z",
+             *           "updated_at": "2026-12-03T19:01:33.416068Z",
+             *           "valid_from": "2026-12-03T19:01:33.416068Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6307,7 +6636,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Skype For Business Server",
+             *       "service_definition": "RTSP Camera",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7068,6 +7397,30 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_TopologySearchMatches: {
+            /**
+             * @description What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,
+             *     IP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The
+             *     viewer resolves each id to the nodes that stand for it in the view on screen.
+             */
+            data?: {
+                /** @description One group per entity type with a match. */
+                groups: components["schemas"]["TopologySearchGroup"][];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_UnseenReleaseNotes: {
             /** @description The releases the caller hasn't dismissed. */
             data?: {
@@ -7582,7 +7935,7 @@ export interface components {
                  * @description Fields that services can be ordered/grouped by.
                  * @enum {string}
                  */
-                field: "created_at" | "name" | "updated_at" | "host" | "site_id" | "position" | "service_definition" | "last_seen_at" | "containerized_by" | "match_confidence" | "source";
+                field: "created_at" | "name" | "updated_at" | "host" | "site_id" | "position" | "service_definition" | "last_seen_at" | "containerized_by" | "match_confidence" | "source" | "category";
                 /** @description Each distinct value of the field and how many rows hold it. */
                 values: components["schemas"]["GroupCount"][];
             }[];
@@ -7725,6 +8078,230 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Vec_HostResponse: {
+            /** @description The result payload. Omitted on failure. */
+            data?: {
+                /**
+                 * @description The asset tag the device reports: ENTITY-MIB entPhysicalAssetID. Read-only: discovery is
+                 *     the only writer, so it always says what the device itself carries.
+                 */
+                readonly asset_tag?: string | null;
+                /** @description What produced the asset tag. Read-only. */
+                readonly asset_tag_source?: components["schemas"]["AttributeSource"];
+                /** @description LLDP chassis identifier, used to match the host to its neighbours. */
+                chassis_id?: string | null;
+                /** @description What produced the LLDP chassis identifier. Read-only: decided by whichever source read it. */
+                readonly chassis_id_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: date-time
+                 * @description When this record was first created.
+                 */
+                created_at: string;
+                /** @description Credentials assigned to scan this host. */
+                credential_assignments?: components["schemas"]["CredentialAssignment"][];
+                /** @description Free-text notes about the host. */
+                description?: string | null;
+                /**
+                 * @description What this host is, as a device: the role its icon shows everywhere it appears. Computed
+                 *     by [`Host::device_type`] from its services, a fingerprint match, its OS, its name or its MAC
+                 *     vendor, as the topology computes it.
+                 *     Read-only.
+                 */
+                readonly device_type?: components["schemas"]["DeviceType"];
+                /**
+                 * @description Which rung of the ladder decided `device_type`, and its evidence: a service, the stored
+                 *     fingerprint match with its source, or a field the type is derived from. Read-only.
+                 */
+                readonly device_type_source?: components["schemas"]["HostDeviceTypeSource"];
+                /**
+                 * Format: date-time
+                 * @description When a person dismissed this unconfirmed host. Read-only: set by the dismiss action.
+                 */
+                readonly dismissed_at?: string | null;
+                /**
+                 * @description What to call this host when `name` is empty: its hostname, sysName, chassis id or first
+                 *     address, whichever it has. `None` when nothing identifies it.
+                 *
+                 *     Read-only and separate from `name` rather than folded into it. `name` is what a person
+                 *     typed and what the editor writes back, so filling it with a fallback would turn a chassis
+                 *     id into a name the next save persists. Computed from [`Host::display_name`], the same
+                 *     ladder topology titles a host container with, so a host cannot be called one thing in the
+                 *     list and another on the map.
+                 */
+                readonly display_name?: string | null;
+                readonly display_name_rung?: components["schemas"]["HostNameRung"] | null;
+                /** @description ENTITY-MIB entPhysicalFirmwareRev — firmware revision of the device. Read-only, as above. */
+                readonly firmware_revision: string | null;
+                /** @description What produced the firmware revision. Read-only: decided by whichever source read it. */
+                readonly firmware_revision_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description The discovery run that first observed this host. Drives the "First found by" column.
+                 */
+                readonly first_discovery_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description For an unconfirmed host, the scan that first reported it. Absent for a confirmed host, or
+                 *     one no scan reported. Read-only.
+                 */
+                readonly found_by_discovery_id?: string | null;
+                /**
+                 * @description Always `false`. Kept because daemons before v0.17.23 require it when they read a host
+                 *     back; a host is hidden from topology by a tag of the Visibility group.
+                 */
+                readonly hidden: boolean;
+                /** @description Hostname as resolved or reported by the host. */
+                hostname?: string | null;
+                /**
+                 * @description What produced `hostname`: a PTR lookup, the host's own OS, a controller, mDNS, or a person.
+                 *     Read-only: decided by whichever source read it.
+                 */
+                readonly hostname_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * Format: uuid
+                 * @description Server-assigned unique identifier.
+                 */
+                id: string;
+                /** @description SNMP ifTable entries */
+                interfaces: components["schemas"]["Interface"][];
+                /** @description IP addresses on this host. */
+                ip_addresses: components["schemas"]["IPAddress"][];
+                /**
+                 * Format: uuid
+                 * @description The discovery run that last observed this host. Drives the "Last found by" column.
+                 */
+                readonly last_discovery_id?: string | null;
+                /**
+                 * Format: date-time
+                 * @description Last time discovery observed this host. User-facing (drives the "Last
+                 *     seen" column and the stale badge), which is why it is carried here while
+                 *     the version-history columns are not.
+                 */
+                last_seen_at: string;
+                /** @description Link to the host's own management interface. */
+                management_url?: string | null;
+                /** @description What produced the management URL. Read-only: decided by whichever source read it. */
+                readonly management_url_source?: components["schemas"]["AttributeSource"];
+                /** @description ENTITY-MIB entPhysicalMfgName — hardware manufacturer. Read-only, as above. */
+                readonly manufacturer?: string | null;
+                /** @description What produced the manufacturer. Read-only: decided by whichever source read it. */
+                readonly manufacturer_source?: components["schemas"]["AttributeSource"];
+                /** @description ENTITY-MIB entPhysicalModelName — hardware model. Read-only, as above. */
+                readonly model?: string | null;
+                /** @description What produced the model. Read-only: decided by whichever source read it. */
+                readonly model_source?: components["schemas"]["AttributeSource"];
+                /** @description Human-facing name for the host. */
+                name: string;
+                /** @description Every rung of the display-name ladder for this host, highest first, with what each holds. */
+                name_ladder?: components["schemas"]["HostNameLadderEntry"][];
+                /**
+                 * @description What produced `name`. Read-only: it is decided by whoever supplied the name, not by the
+                 *     caller.
+                 */
+                readonly name_source?: components["schemas"]["AttributeSource"];
+                readonly os: components["schemas"]["HostOs"] | null;
+                /**
+                 * @description What produced the OS. Read-only, as above. A source whose method is `Inferred` matched the OS
+                 *     in a string the host emitted rather than reading it off the host.
+                 */
+                readonly os_source?: components["schemas"]["AttributeSource"];
+                /** @description Open ports on this host. */
+                ports: components["schemas"]["Port"][];
+                /**
+                 * @description For an unconfirmed host, the hosts whose report it is known from: the switch whose
+                 *     forwarding table learned its MAC, or the neighbour that advertised it. Empty for a confirmed
+                 *     host. Read-only.
+                 */
+                reported_by_host_ids?: string[];
+                /** @description ENTITY-MIB entPhysicalSerialNum — hardware serial number. Read-only, as above. */
+                readonly serial_number?: string | null;
+                /** @description What produced the serial number. Read-only: decided by whichever source read it. */
+                readonly serial_number_source?: components["schemas"]["AttributeSource"];
+                /** @description Services running on this host. */
+                services: components["schemas"]["Service"][];
+                /**
+                 * Format: uuid
+                 * @description The site this entity belongs to.
+                 */
+                site_id: string;
+                /** @description ENTITY-MIB entPhysicalSoftwareRev — software revision of the device. Read-only, as above. */
+                readonly software_revision: string | null;
+                /** @description What produced the software revision. Read-only: decided by whichever source read it. */
+                readonly software_revision_source?: components["schemas"]["AttributeSource"];
+                /** @description How this host came to be known — discovered, imported, or created by hand. */
+                source: components["schemas"]["EntitySource"];
+                /** @description SNMP sysContact — administrative contact as configured on the device. */
+                sys_contact?: string | null;
+                /** @description What produced SNMP sysContact. Read-only: decided by whichever source read it. */
+                readonly sys_contact_source?: components["schemas"]["AttributeSource"];
+                /** @description SNMP sysDescr — the device's own description of itself. */
+                sys_descr?: string | null;
+                /** @description What produced SNMP sysDescr. Read-only: decided by whichever source read it. */
+                readonly sys_descr_source?: components["schemas"]["AttributeSource"];
+                /** @description SNMP sysLocation — physical location as configured on the device. */
+                sys_location?: string | null;
+                /** @description What produced SNMP sysLocation. Read-only: decided by whichever source read it. */
+                readonly sys_location_source?: components["schemas"]["AttributeSource"];
+                /**
+                 * @description SNMP sysName.0 — the administratively-assigned hostname. Read-only: discovery collects it
+                 *     from the device, so neither create nor update accepts it.
+                 */
+                readonly sys_name?: string | null;
+                /** @description What produced SNMP sysName. Read-only: decided by whichever source read it. */
+                readonly sys_name_source?: components["schemas"]["AttributeSource"];
+                /** @description SNMP sysObjectID — the vendor's identifier for the device model. */
+                sys_object_id?: string | null;
+                /** @description What produced SNMP sysObjectID. Read-only: decided by whichever source read it. */
+                readonly sys_object_id_source?: components["schemas"]["AttributeSource"];
+                /** @description Tags assigned to this entity. */
+                tags: string[];
+                /**
+                 * Format: date-time
+                 * @description When this record was last modified.
+                 */
+                updated_at: string;
+                /**
+                 * Format: int32
+                 * @description How many hosts sit above this one in its virtualization chain.
+                 */
+                readonly virtualization_depth?: number;
+                /**
+                 * Format: uuid
+                 * @description The interface on the virtualizing host that presents this host, for a network identity.
+                 */
+                virtualization_interface_id?: string | null;
+                virtualization_metadata?: components["schemas"]["HostVirtualization"] | null;
+                /**
+                 * Format: uuid
+                 * @description The host this one runs under: the host of its virtualizing service.
+                 */
+                readonly virtualization_parent_host_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description The host at the top of this host's virtualization chain, itself when it is the top.
+                 *     `null` when the host neither runs under nor runs another host.
+                 */
+                readonly virtualization_root_host_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description The hypervisor service this VM runs on.
+                 */
+                virtualization_service_id?: string | null;
+            }[];
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Vec_Invite: {
             /** @description The result payload. Omitted on failure. */
             data?: (components["schemas"]["InviteBase"] & {
@@ -7743,6 +8320,99 @@ export interface components {
                  * @description When this record was last modified.
                  */
                 readonly updated_at: string;
+            })[];
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_Vec_SetupListEntry: {
+            /** @description The result payload. Omitted on failure. */
+            data?: {
+                /**
+                 * @description Whether the Setup sweep reports the step opening and clearing, and on a trial, staying open
+                 *     a day: a first step still Open.
+                 */
+                alerts_when_stuck: boolean;
+                /**
+                 * @description Where the step's fix happens: an app-relative query and fragment, such as
+                 *     `?modal=create-daemon#daemons`. The row's button and the Setup digest's link both follow it.
+                 */
+                fix_path: string;
+                item: components["schemas"]["SetupItem"];
+                state: components["schemas"]["SetupItemState"];
+            }[];
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_Vec_Subnet: {
+            /** @description The result payload. Omitted on failure. */
+            data?: (components["schemas"]["SubnetBase"] & {
+                /**
+                 * Format: date-time
+                 * @description When this record was first created.
+                 */
+                readonly created_at: string;
+                /**
+                 * Format: uuid
+                 * @description The discovery that first observed this entity.
+                 */
+                readonly first_discovery_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description Server-assigned unique identifier.
+                 */
+                readonly id: string;
+                /**
+                 * Format: uuid
+                 * @description The most recent discovery that observed this entity.
+                 */
+                readonly last_discovery_id?: string | null;
+                /**
+                 * Format: date-time
+                 * @description When a discovery last observed this entity.
+                 */
+                readonly last_seen_at?: string;
+                /**
+                 * Format: uuid
+                 * @description Stable identifier shared by every revision of the same entity across its history.
+                 */
+                readonly lineage_id?: string | null;
+                /**
+                 * Format: date-time
+                 * @description When this record was last modified.
+                 */
+                readonly updated_at: string;
+                /**
+                 * Format: date-time
+                 * @description Start of the interval this revision was current for (SCD2 history).
+                 */
+                readonly valid_from?: string;
+                /**
+                 * Format: date-time
+                 * @description End of the interval this revision was current for. `null` while it is the live revision.
+                 */
+                readonly valid_to?: string | null;
             })[];
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -7947,7 +8617,7 @@ export interface components {
          *
          *     **Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three
          *     of these variants carry nothing, and a tag on a variant with no content is a key that distinguishes
-         *     nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The two
+         *     nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The three
          *     that do carry a [`ClientProbe`] keep it under their own name, `{"Probe":"Snmp"}`, which tells them
          *     apart from each other and from every bare name.
          */
@@ -7960,6 +8630,16 @@ export interface components {
              *     transport: SNMP `sysLocation`, a name set in a controller.
              */
             Authored: components["schemas"]["ClientProbe"];
+        } | {
+            /**
+             * @description A controller's client list naming the switch port or AP radio it sees each client on, read
+             *     over [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or
+             *     Instant On's client summary. Recorded as a port's forwarding table, because the controller
+             *     states where a client is reached, not that a cable joins them: the client can sit behind an
+             *     unmanaged switch. It outranks a port that only learned the MAC when the server picks the
+             *     port a MAC is placed on ([`Self::is_client_port`]).
+             */
+            ClientPort: components["schemas"]["ClientProbe"];
         } | "Manual";
         /** @description A newer release than the one this server runs. */
         AvailableUpgrade: {
@@ -8013,19 +8693,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-11-20T18:46:52.225618Z",
+         *       "created_at": "2026-12-03T19:01:33.383510Z",
          *       "first_discovery_id": null,
-         *       "id": "aec10768-ad26-4342-9c4c-4d5ed23c48f1",
+         *       "id": "243b1a98-6535-4ab6-a7f5-6f93e6ff8904",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-11-20T18:46:52.225618Z",
+         *       "last_seen_at": "2026-12-03T19:01:33.383510Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-11-20T18:46:52.225618Z",
-         *       "valid_from": "2026-11-20T18:46:52.225618Z",
+         *       "updated_at": "2026-12-03T19:01:33.383510Z",
+         *       "valid_from": "2026-12-03T19:01:33.383510Z",
          *       "valid_to": null
          *     }
          */
@@ -8325,6 +9005,30 @@ export interface components {
         ClockFormat: "browser_default" | "twelve_hour" | "twenty_four_hour";
         /** @enum {string} */
         Color: "Pink" | "Rose" | "Red" | "Amber" | "Orange" | "Green" | "Emerald" | "Teal" | "Cyan" | "Blue" | "Indigo" | "Purple" | "Fuchsia" | "Violet" | "Sky" | "Gray" | "Lime" | "Yellow";
+        /**
+         * @description A device a person set at the other end of a port's link that the port's last scan did not see.
+         *     The link stays as set: the warning asks the person to update or remove it.
+         */
+        ConnectedDeviceNotSeen: {
+            /**
+             * Format: uuid
+             * @description The device whose port it is. `None` once that host has been deleted.
+             */
+            host_id: string | null;
+            /** @description The port, by its display name. */
+            if_descr: string;
+            /**
+             * Format: uuid
+             * @description The port. `None` in a warning recorded before ports were named by id, or once the port
+             *     has been deleted.
+             */
+            interface_id: string | null;
+            /**
+             * Format: uuid
+             * @description The device the person set. `None` once that host has been deleted.
+             */
+            remote_host_id: string | null;
+        };
         /** @description A credential's addresses on bridge networks of the daemon's own host. */
         ContainerBridgeGap: {
             /** @description The credential's target addresses on bridge networks of the daemon's own host. */
@@ -8336,14 +9040,18 @@ export interface components {
          *     host. Containers on bridge networks stay services (`ServiceVirtualization`).
          */
         ContainerHostVirtualization: {
-            /** @description Compose project the container belongs to, when it was started by Compose. */
-            compose_project?: string | null;
             /** @description Container ID as reported by the runtime. */
             container_id?: string | null;
             /** @description Container name as reported by the runtime. */
             container_name?: string | null;
+            /**
+             * @description Image reference the container was created from, as the runtime reports it
+             *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+             */
+            image?: string | null;
             /** @description The network driver that gives the container its own LAN address. */
             network_type: components["schemas"]["ContainerNetworkType"];
+            orchestration?: components["schemas"]["ContainerOrchestration"] | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -8352,6 +9060,35 @@ export interface components {
          * @enum {string}
          */
         ContainerNetworkType: "MacVlan" | "IpVlan";
+        /**
+         * @description The orchestrator that started a container, with the slot it gave the container. A slot outlives
+         *     the container: the orchestrator recreates a container into the same slot under a new container
+         *     ID, and two replicas hold two slots.
+         */
+        ContainerOrchestration: {
+            /**
+             * Format: int32
+             * @description `com.docker.compose.container-number`, the replica's index within its service. Absent
+             *     from records of daemons older than v0.20.2.
+             */
+            number?: number | null;
+            /** @description `com.docker.compose.project`. */
+            project: string;
+            /** @description `com.docker.compose.service`. Absent from records of daemons older than v0.20.2. */
+            service?: string | null;
+            /** @enum {string} */
+            type: "Compose";
+        } | {
+            /** @description The swarm's cluster ID. Only a manager node's engine reports it. */
+            cluster?: string | null;
+            /** @description `com.docker.swarm.service.name`. */
+            service: string;
+            slot: components["schemas"]["SwarmSlot"];
+            /** @description `com.docker.stack.namespace`. Absent for a service created outside a stack. */
+            stack?: string | null;
+            /** @enum {string} */
+            type: "Swarm";
+        };
         /** @enum {string} */
         ContainerType: "Subnet" | "ServiceCategory" | "Application" | "ApplicationUngrouped" | "Root" | "Host" | "NestedTag" | "NestedServiceCategory" | "Hypervisor" | "ContainerRuntime" | "Stack" | "TrunkPort" | "VLAN" | "PortOpStatus" | "DeviceType";
         /** @description The ports of one protocol a scan covered at one address. */
@@ -8439,7 +9176,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "RTSP Camera",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9092,6 +9829,32 @@ export interface components {
              */
             version?: string | null;
         };
+        /** @description What the server's bundle folder holds. */
+        DaemonBundleContents: {
+            /** @enum {string} */
+            type: "absent";
+        } | {
+            /** @enum {string} */
+            type: "present";
+            /**
+             * @description The release the download step wrote to the bundle's `version` file. Offline Docker
+             *     commands name the image by it, since that is the image the archive loads.
+             */
+            version: string;
+        };
+        /** @description The server's daemon bundle, and how to add one. */
+        DaemonBundleStatus: {
+            contents: components["schemas"]["DaemonBundleContents"];
+            /**
+             * @description Run on a machine with internet access: downloads the bundle for `server_version` into a
+             *     `daemon-bundle` folder, to copy to `path`.
+             */
+            download_command: string;
+            /** @description The folder the server reads the bundle from. */
+            path: string;
+            /** @description This server's version. Daemons should run the same one. */
+            server_version: string;
+        };
         /**
          * @description A daemon's status, the most severe that applies, in that order.
          *
@@ -9304,20 +10067,8 @@ export interface components {
         };
         /** @description Dashboard summary response */
         DashboardSummary: {
-            /**
-             * Format: int64
-             * @description The Issues the caller sees, on every site.
-             */
-            issue_count: number;
-            /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
-            issue_site_ids: string[];
             /** @description Current usage against the organization's plan allowances. */
             plan_usage: components["schemas"]["PlanUsage"];
-            /**
-             * @description The organization's Setup steps as the caller sees them. Issues are paged from
-             *     `/dashboard/issues`.
-             */
-            setup_items: components["schemas"]["SetupListEntry"][];
             /** @description Per-site counts for every site the caller can see, which a site's tooltip shows. */
             sites: components["schemas"]["SiteSummary"][];
         };
@@ -9635,7 +10386,7 @@ export interface components {
          * @description Protocol that discovered the physical link between network devices
          * @enum {string}
          */
-        DiscoveryProtocol: "LLDP" | "CDP" | "ForwardingTable";
+        DiscoveryProtocol: "LLDP" | "CDP" | "ForwardingTable" | "Manual";
         /**
          * @description Why a session reached its terminal phase.
          *
@@ -9664,7 +10415,11 @@ export interface components {
              *     Server builds this mapping before initiating discovery
              */
             snmp_credentials?: Record<string, never>;
-            /** @description Subnets to sweep. `null` sweeps every subnet on the site. */
+            /**
+             * @description Routed subnets swept on top of the daemon's interfaced subnets, which every scan
+             *     sweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet
+             *     it swept.
+             */
             subnet_ids: string[] | null;
             /** @enum {string} */
             type: "Network";
@@ -9712,7 +10467,11 @@ export interface components {
             host_naming_fallback: components["schemas"]["HostNamingFallback"];
             /** @description Per-discovery scan performance settings */
             scan_settings?: components["schemas"]["ScanSettings"];
-            /** @description Subnets to scan. None = scan all interfaced subnets. */
+            /**
+             * @description Routed subnets scanned on top of the daemon's interfaced subnets, which every scan
+             *     scans. `null` scans the interfaced subnets alone. A historical run lists every subnet
+             *     it scanned.
+             */
             subnet_ids: string[] | null;
             /** @enum {string} */
             type: "Unified";
@@ -10503,6 +11262,15 @@ export interface components {
         }) | (components["schemas"]["UnresolvedPort"] & {
             /** @enum {string} */
             code: "LldpPortAmbiguous";
+        }) | (components["schemas"]["ConnectedDeviceNotSeen"] & {
+            /** @enum {string} */
+            code: "ConnectedDevicePortDown";
+        }) | (components["schemas"]["ConnectedDeviceNotSeen"] & {
+            /** @enum {string} */
+            code: "ConnectedDeviceNotLearned";
+        }) | (components["schemas"]["ConnectedDeviceNotSeen"] & {
+            /** @enum {string} */
+            code: "ConnectedDeviceDiscovered";
         }) | (components["schemas"]["ProvisionalSubnet"] & {
             /** @enum {string} */
             code: "ProvisionalSubnetInferred";
@@ -10573,7 +11341,7 @@ export interface components {
          *     [`DiscoveryWarning::code`] is an exhaustive match, so the two cannot drift.
          * @enum {string}
          */
-        DiscoveryWarningCode: "InterfaceSetCutShort" | "InterfaceDetailsCutShort" | "SnmpWalkEntryCap" | "SnmpWalkUnsupported" | "SnmpWalkDesynchronised" | "SnmpWalkPartialDiscarded" | "SnmpWalkPartialRecorded" | "SnmpWalkBridgeMibAbsent" | "SnmpWalkNoAnswer" | "SnmpWalkFailed" | "ClaimedCountReadCutShort" | "ClaimedCountUnderRead" | "ClaimedCapabilityReadCutShort" | "ClaimedCapabilityEmpty" | "LldpLocalPortDropped" | "LldpLocalPortDroppedReadCutShort" | "LldpLocalPortMisplaced" | "MalformedNeighboursWalkCutShort" | "MalformedNeighboursGhostRows" | "MalformedNeighboursIncompleteRecords" | "MalformedNeighboursUnexpectedType" | "MalformedNeighboursUnreadableIndex" | "SnmpCollectedNothing" | "VlanRecordingFailed" | "VlanPortsUnresolved" | "EqualReachIntegrationsMerged" | "CredentialTargetNotScanned" | "CredentialTargetNotResponding" | "CredentialDaemonOsMismatch" | "CredentialNeedsNewerDaemon" | "CredentialWithoutTarget" | "CredentialLoginUnavailable" | "CredentialGateClosed" | "CredentialRejected" | "CredentialMalformed" | "CredentialTlsFailed" | "CredentialNotThisService" | "CredentialCollectionFailed" | "CredentialCollectionTimedOut" | "CredentialUnreachable" | "CredentialTimedOut" | "IntegrationWithoutCredential" | "GuestOutsideScan" | "GuestBehindHypervisor" | "GuestIsolated" | "ConnectionsWithoutProtocolResponse" | "ScanTimeLimitWithEstimate" | "ScanTimeLimit" | "DcpSweepTimedOut" | "IcmpSweepTimedOut" | "ReverseDnsTimedOut" | "ArpSweepTruncated" | "IcmpSweepTruncated" | "SubnetProbedWithoutInterface" | "ContainerSubnetScanned" | "DeepScanConcurrencyReduced" | "PortScanDescriptorsExhausted" | "InterfaceFilterMatchedNothing" | "ArpSweepUnavailable" | "IcmpSweepUnavailable" | "LldpNeighbourNotFound" | "LldpNeighbourAmbiguous" | "LldpPortNoStrategy" | "LldpPortNotFound" | "LldpPortAmbiguous" | "ProvisionalSubnetInferred" | "UnconfirmedHostInferred" | "NeighbourResolutionIncomplete" | "FdbResolutionIncomplete" | "OutdatedDaemonFormat" | "DaemonInDesktopVm" | "WarningsTruncated" | "Unknown";
+        DiscoveryWarningCode: "InterfaceSetCutShort" | "InterfaceDetailsCutShort" | "SnmpWalkEntryCap" | "SnmpWalkUnsupported" | "SnmpWalkDesynchronised" | "SnmpWalkPartialDiscarded" | "SnmpWalkPartialRecorded" | "SnmpWalkBridgeMibAbsent" | "SnmpWalkNoAnswer" | "SnmpWalkFailed" | "ClaimedCountReadCutShort" | "ClaimedCountUnderRead" | "ClaimedCapabilityReadCutShort" | "ClaimedCapabilityEmpty" | "LldpLocalPortDropped" | "LldpLocalPortDroppedReadCutShort" | "LldpLocalPortMisplaced" | "MalformedNeighboursWalkCutShort" | "MalformedNeighboursGhostRows" | "MalformedNeighboursIncompleteRecords" | "MalformedNeighboursUnexpectedType" | "MalformedNeighboursUnreadableIndex" | "SnmpCollectedNothing" | "VlanRecordingFailed" | "VlanPortsUnresolved" | "EqualReachIntegrationsMerged" | "CredentialTargetNotScanned" | "CredentialTargetNotResponding" | "CredentialDaemonOsMismatch" | "CredentialNeedsNewerDaemon" | "CredentialWithoutTarget" | "CredentialLoginUnavailable" | "CredentialGateClosed" | "CredentialRejected" | "CredentialMalformed" | "CredentialTlsFailed" | "CredentialNotThisService" | "CredentialCollectionFailed" | "CredentialCollectionTimedOut" | "CredentialUnreachable" | "CredentialTimedOut" | "IntegrationWithoutCredential" | "GuestOutsideScan" | "GuestBehindHypervisor" | "GuestIsolated" | "ConnectionsWithoutProtocolResponse" | "ScanTimeLimitWithEstimate" | "ScanTimeLimit" | "DcpSweepTimedOut" | "IcmpSweepTimedOut" | "ReverseDnsTimedOut" | "ArpSweepTruncated" | "IcmpSweepTruncated" | "SubnetProbedWithoutInterface" | "ContainerSubnetScanned" | "DeepScanConcurrencyReduced" | "PortScanDescriptorsExhausted" | "InterfaceFilterMatchedNothing" | "ArpSweepUnavailable" | "IcmpSweepUnavailable" | "LldpNeighbourNotFound" | "LldpNeighbourAmbiguous" | "LldpPortNoStrategy" | "LldpPortNotFound" | "LldpPortAmbiguous" | "ConnectedDevicePortDown" | "ConnectedDeviceNotLearned" | "ConnectedDeviceDiscovered" | "ProvisionalSubnetInferred" | "UnconfirmedHostInferred" | "NeighbourResolutionIncomplete" | "FdbResolutionIncomplete" | "OutdatedDaemonFormat" | "DaemonInDesktopVm" | "WarningsTruncated" | "Unknown";
         /**
          * @description An action as the role comparison shows it. `Write` is one [`Action`] and reads as Edit, plus
          *     Create on a resource where it adds rows.
@@ -10624,8 +11392,14 @@ export interface components {
         /** @description The docker install method. */
         DockerInstall: {
             /**
-             * @description A ready-to-run `docker-compose.yml` for a first install. `None` for a reconfigure — the
-             *     operator keeps their own compose and swaps in `env`, rather than replacing the whole file.
+             * @description One command for a first install: writes `compose` into a `scanopy-daemon` folder and starts
+             *     it, loading the image from the server first when it comes from the bundle. `None` for a
+             *     reconfigure.
+             */
+            command?: string | null;
+            /**
+             * @description The `docker-compose.yml` for a first install. `None` for a reconfigure: the operator keeps
+             *     their own compose and swaps in `env`, rather than replacing the whole file.
              */
             compose?: string | null;
             /**
@@ -10641,18 +11415,30 @@ export interface components {
              *     images that keep config outside the volume, where the recreate would otherwise erase it.
              */
             config_copy?: string | null;
+            /**
+             * @description From the server: downloads and loads the bundle's image, before `pinned_image` is swapped
+             *     in. `None` from the internet.
+             */
+            load?: string | null;
             /** @description The compose `image:` line pinned to this server's version. */
             pinned_image: string;
-            /** @description Pulls and recreates on the `latest` tag. */
+            /**
+             * @description Recreates the container: on the `latest` tag after a pull from the internet, or on the
+             *     swapped-in `pinned_image` after `load` from the server.
+             */
             pull: string;
         };
         DockerVirtualization: {
-            /** @description Compose project the container belongs to, when it was started by Compose. */
-            compose_project?: string | null;
             /** @description Docker container ID. */
             container_id?: string | null;
             /** @description Container name as reported by Docker. */
             container_name?: string | null;
+            /**
+             * @description Image reference the container was created from, as the runtime reports it
+             *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+             */
+            image?: string | null;
+            orchestration?: components["schemas"]["ContainerOrchestration"] | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -10833,17 +11619,48 @@ export interface components {
             protocol: components["schemas"]["DiscoveryProtocol"];
             /**
              * Format: uuid
-             * @description One of the adjacent devices.
+             * @description The device whose port reported the neighbour.
              */
             source_host_id: string;
             /**
              * Format: uuid
-             * @description The other adjacent device.
+             * @description That port.
+             */
+            source_interface_id: string;
+            /**
+             * Format: uuid
+             * @description The device at the other end of the port's link.
              */
             target_host_id: string;
+        } | {
+            /** @enum {string} */
+            edge_type: "WirelessLink";
+            /**
+             * Format: uuid
+             * @description The link partner's Wi-Fi interface.
+             */
+            source_entity_id: string;
+            /**
+             * Format: uuid
+             * @description The device's interface.
+             */
+            target_entity_id: string;
+        } | {
+            /** @enum {string} */
+            edge_type: "ReachedThrough";
+            /**
+             * Format: uuid
+             * @description The device's interface.
+             */
+            target_entity_id: string;
+            /**
+             * Format: uuid
+             * @description The port's link partner the device is reached through.
+             */
+            via_host_id: string;
         };
         /** @enum {string} */
-        EdgeTypeDiscriminants: "SameHost" | "Hypervisor" | "NetworkIdentity" | "ContainerRuntime" | "SameContainer" | "RequestPath" | "HubAndSpoke" | "PhysicalLink" | "NeighborLink";
+        EdgeTypeDiscriminants: "SameHost" | "Hypervisor" | "NetworkIdentity" | "ContainerRuntime" | "SameContainer" | "RequestPath" | "HubAndSpoke" | "PhysicalLink" | "NeighborLink" | "WirelessLink" | "ReachedThrough";
         /** @description Per-view configuration for an edge: disabled (not in this view) or active with properties */
         EdgeViewConfig: {
             /** @enum {string} */
@@ -10947,6 +11764,11 @@ export interface components {
             /** @description Operating system the command targets. */
             os: components["schemas"]["DaemonOs"];
         };
+        /** @description Request for [`email_server_install_command`]. */
+        EmailServerInstallCommandRequest: {
+            method: components["schemas"]["ServerInstallMethod"];
+            settings: components["schemas"]["ServerInstallSettings"];
+        };
         /**
          * @description Per-user toggles for the pausable email categories. Each field is named
          *     after one [`EmailCategory`] whose `pausable()` is true; required
@@ -10958,10 +11780,12 @@ export interface components {
          *     JSON.
          */
         EmailSettings: {
-            /** @description Send an alert when a daemon stops reporting. */
-            daemon_alerts?: boolean;
             /** @description Send a periodic summary of what discovery found. */
             discovery_digest: boolean;
+            /** @description Send an email when an Issue needs attention. */
+            issue_alerts?: boolean;
+            /** @description Send the weekly summary of open Issues. */
+            issue_digest?: boolean;
             /** @description Send getting-started guidance. */
             product_onboarding?: boolean;
             /** @description Send the release notes when this server upgrades. */
@@ -11004,6 +11828,11 @@ export interface components {
          */
         EntityField: {
             /**
+             * @description Shown in the inspector's details though not a default table column: a fact that matters
+             *     on one entity (a container's image) more than across a list of them.
+             */
+            detail: boolean;
+            /**
              * @description Dotted path to the value on the last object, or `None` for the object itself (an
              *     `Entity` or `Port` field).
              */
@@ -11024,8 +11853,9 @@ export interface components {
             /** @description Steps from the entity to the objects the value is read from. Empty for the entity itself. */
             path: components["schemas"]["Hop"][];
             /**
-             * @description Matched by the topology search: a value that names or identifies the entity on the map
-             *     (a name, an address, a MAC, a port name, a vendor). The search reads only these.
+             * @description Matched by free-text search (global search, list search and the topology search): a value
+             *     that names or identifies the entity. Searched where it is stored, a column, a JSON path, or
+             *     one hop to related rows matched on their own searchable columns (`storage::filter::search`).
              */
             searchable: boolean;
             /** @description Sibling field holding the value's attribution, for attributed host facts. */
@@ -11107,7 +11937,21 @@ export interface components {
             /** @description Viewer may export the diagram as an editable Visio (VSDX) file. */
             vsdx_export: boolean;
         };
-        /** @description A scan on a [`SetupItem::FailedScans`] row, and the run of it that didn't finish. */
+        /** @description An existing PostgreSQL database for the server, without its password. */
+        ExternalDatabase: {
+            /** @description Hostname or IPv4 address of the PostgreSQL server. */
+            host: string;
+            /** @description The database the server uses. */
+            name: string;
+            /**
+             * Format: int32
+             * @description PostgreSQL's default, 5432, when unset.
+             */
+            port?: number | null;
+            /** @description The PostgreSQL user the server connects as. */
+            username: string;
+        };
+        /** @description A scan on an [`Issue::FailedScans`] row, and the run of it that didn't finish. */
         FailedScan: {
             /** @description The error the run ended with, if it has one. */
             error?: string | null;
@@ -11354,6 +12198,11 @@ export interface components {
             entity: components["schemas"]["EntityDiscriminants"];
             /** @description Field on the current object holding the parent's id or ids. */
             key: string;
+            /**
+             * @description The parent owns this entity and the inspector draws it as the entity's owner: the chip
+             *     above it, with no field row of its own. At most one per entity; built by [`Hop::owner`].
+             */
+            owner: boolean;
             /** @enum {string} */
             type: "Parent";
         } | {
@@ -11677,7 +12526,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "Camera",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -11810,19 +12659,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-11-20T18:46:52.221147Z",
+         *               "created_at": "2026-12-03T19:01:33.381579Z",
          *               "first_discovery_id": null,
-         *               "id": "094999ea-c422-4104-acee-6c1277b640ab",
+         *               "id": "3fa017bd-21f8-4551-9bf2-6989bdf00aa3",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-11-20T18:46:52.221147Z",
+         *               "last_seen_at": "2026-12-03T19:01:33.381579Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-11-20T18:46:52.221147Z",
-         *               "valid_from": "2026-11-20T18:46:52.221147Z",
+         *               "updated_at": "2026-12-03T19:01:33.381579Z",
+         *               "valid_from": "2026-12-03T19:01:33.381579Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -11835,7 +12684,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Skype For Business Server",
+         *           "service_definition": "RTSP Camera",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -12394,7 +13243,7 @@ export interface components {
          * @description A section that can appear in the inspector panel
          * @enum {string}
          */
-        InspectorSection: "Identity" | "Services" | "Dependencies" | "HostDetail" | "Virtualization" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
+        InspectorSection: "Identity" | "Services" | "Dependencies" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
         /**
          * @description Everything the UI needs to install (or reconfigure) a daemon, one field per install method so
          *     each is a first-class peer with its own content — no method is a special case bolted onto a
@@ -12440,6 +13289,11 @@ export interface components {
             log_file?: string | null;
             /** @description Log verbosity the daemon should run at (e.g. `info`, `debug`). */
             log_level?: string | null;
+            /**
+             * @description The daemon host has no internet access: download from this server's daemon bundle.
+             *     Refused on Scanopy Cloud and on a server with no bundle.
+             */
+            offline?: boolean;
             /** @description `install` or `rekey` (with the api-key placeholder), or `reconfigure` (credential-free). */
             purpose: components["schemas"]["InstallCommandType"];
         };
@@ -12712,9 +13566,10 @@ export interface components {
         };
         /**
          * @description Input for manually creating or updating an interface entry.
-         *     Used in `UpdateHostRequest`, synced the same way as `ip_addresses`/`ports`/`services`:
-         *     a client-provided `id` that already exists on this host is updated, one that doesn't is
-         *     created, and an existing row missing from the list is deleted.
+         *     Used in `UpdateHostRequest`, synced like `ip_addresses`/`ports`/`services`, but only over the
+         *     interfaces a person made: a client-provided `id` that is new is created, one a person made is
+         *     updated, and a person-made row missing from the list is deleted. Interfaces a scan or
+         *     integration reported keep every field whether or not the list names them.
          */
         InterfaceInput: {
             admin_status?: components["schemas"]["IfAdminStatus"] | null;
@@ -12726,12 +13581,14 @@ export interface components {
             /** @description SNMP ifAlias - user-configured description */
             if_alias?: string | null;
             /** @description SNMP ifDescr - interface description (e.g., GigabitEthernet0/1) */
-            if_descr: string;
+            if_descr?: string | null;
             /**
              * Format: int32
-             * @description SNMP ifIndex - stable identifier within device
+             * @description SNMP ifIndex - stable identifier within device. Absent for an interface no device reports.
              */
-            if_index: number;
+            if_index?: number | null;
+            /** @description The interface's name, such as `wlan0`. */
+            if_name?: string | null;
             /**
              * Format: int32
              * @description SNMP ifType - IANAifType integer (6=ethernet, 24=loopback, etc.)
@@ -12853,6 +13710,11 @@ export interface components {
              *     a time for it.
              */
             neighbor_seen_at?: string | null;
+            /**
+             * @description How this adjacency is known: the integration whose evidence resolved it, the forwarding
+             *     table, or `Manual` for a link a person set.
+             */
+            source: components["schemas"]["AttributeSource"];
         };
         /**
          * @description One interface's resolved adjacencies plus the raw LLDP/CDP evidence behind them, for the
@@ -12862,8 +13724,29 @@ export interface components {
         InterfaceNeighbours: {
             /** @description Every distinct LLDP/CDP record heard on this interface, resolved or not. */
             candidates: components["schemas"]["InterfaceNeighborCandidate"][];
+            /**
+             * @description What the last scan reported that a person-set adjacency on this interface doesn't agree
+             *     with. Computed when read; a warning never removes the row.
+             */
+            manual_neighbour_warnings?: components["schemas"]["ManualNeighbourWarning"][];
+            /** @description How each adjacency is known, by row: the protocol the topology labels its link with. */
+            neighbour_protocols?: components["schemas"]["NeighbourProtocol"][];
             /** @description Adjacencies resolved for this interface. */
             neighbours: components["schemas"]["InterfaceNeighborRow"][];
+        };
+        /**
+         * @description The devices a person set at the other end of one of the host's interfaces. The list is the
+         *     interface's complete set of person-set neighbours: a row missing from it is removed. Neighbours
+         *     discovery resolved are left as they are.
+         */
+        InterfaceNeighboursInput: {
+            /**
+             * Format: uuid
+             * @description One of the host's interfaces, stored or created by this request.
+             */
+            interface_id: string;
+            /** @description The devices a person set at the other end of this interface's link. */
+            neighbours?: components["schemas"]["ManualNeighbourInput"][];
         };
         Invite: components["schemas"]["InviteBase"] & {
             /**
@@ -12991,15 +13874,461 @@ export interface components {
             number?: string | null;
         };
         /**
+         * @description One problem on the org to fix. It stays open while its condition holds, and clears once the
+         *     condition clears.
+         */
+        Issue: {
+            /**
+             * Format: uuid
+             * @description The daemon.
+             */
+            daemon_id: string;
+            /** @description The daemon's status, the most severe that applies. */
+            health: components["schemas"]["DaemonHealth"];
+            /** @description The daemon's name. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The site the daemon scans.
+             */
+            site_id: string;
+            /**
+             * Format: date-time
+             * @description The day its release stops being supported, for a Deprecated daemon.
+             */
+            sunset?: string | null;
+            /** @enum {string} */
+            type: "DaemonHealth";
+        } | {
+            /**
+             * @description The hosts running its service, which the create flow pre-assigns when the
+             *     integration's credentials can only be pinned to hosts.
+             */
+            host_ids: string[];
+            /** @description The integration a credential would add. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /**
+             * @description The sites those hosts are on, pre-assigned instead when its credentials can apply to
+             *     a whole site.
+             */
+            site_ids: string[];
+            /** @enum {string} */
+            type: "UncoveredIntegration";
+        } | {
+            /**
+             * Format: uuid
+             * @description The credential.
+             */
+            credential_id: string;
+            /** @description The integration it authenticates. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @description The credential's name. */
+            name: string;
+            /** @enum {string} */
+            type: "TargetlessCredential";
+        } | {
+            /**
+             * Format: uuid
+             * @description The credential.
+             */
+            credential_id: string;
+            /** @description The daemon hosts it is assigned to where nothing answered. */
+            daemon_host_ids: string[];
+            /**
+             * @description Other hosts on those daemons' sites running the integration's service, which the fix
+             *     assigns the credential to. Empty when no scan finds the service without a credential,
+             *     or none found it.
+             */
+            host_ids: string[];
+            /** @description The integration it authenticates. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @description The credential's name. */
+            name: string;
+            /**
+             * @description The daemons' sites. The fix assigns the credential to them instead of `host_ids` when
+             *     its type applies to a whole site.
+             */
+            site_ids: string[];
+            /** @enum {string} */
+            type: "CredentialUnansweredOnDaemonHost";
+            /** @description The run warnings this Issue replaces: each address with what the attempt reported. */
+            warnings: components["schemas"]["DiscoveryWarning"][];
+        } | {
+            /** @description The site's name. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The site.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "SiteWithoutDaemon";
+        } | {
+            /** @description The warning code. */
+            code: components["schemas"]["DiscoveryWarningCode"];
+            /**
+             * Format: uuid
+             * @description The daemon that ran the scans.
+             */
+            daemon_id: string;
+            /** @description The daemon's name. */
+            daemon_name: string;
+            /**
+             * Format: uuid
+             * @description The newest run that raised the code.
+             */
+            discovery_id: string;
+            /**
+             * Format: uuid
+             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
+             *     recorded before runs carried it.
+             */
+            scan_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The site the daemon scans.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "RunWarnings";
+            /** @description Every warning of the code from the daemon's latest runs. */
+            warnings: components["schemas"]["DiscoveryWarning"][];
+        } | {
+            /**
+             * Format: uuid
+             * @description The daemon that ran the scans.
+             */
+            daemon_id: string;
+            /** @description The daemon's name. */
+            daemon_name: string;
+            /** @description Why the runs ended. */
+            reason: components["schemas"]["DiscoveryTerminalReason"];
+            /** @description The scans, newest run first. */
+            scans: components["schemas"]["FailedScan"][];
+            /**
+             * Format: uuid
+             * @description The site the daemon scans.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "FailedScans";
+        } | {
+            /**
+             * Format: int64
+             * @description The unconfirmed hosts on the site.
+             */
+            count: number;
+            /**
+             * Format: uuid
+             * @description The site the hosts are on.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "UnconfirmedHosts";
+        } | {
+            /**
+             * Format: int64
+             * @description The unconfirmed subnets on the site.
+             */
+            count: number;
+            /**
+             * Format: uuid
+             * @description The site the subnets are on.
+             */
+            site_id: string;
+            /** @enum {string} */
+            type: "UnconfirmedSubnets";
+        } | {
+            /**
+             * Format: date-time
+             * @description The next renewal, whose invoice has nothing to pay it.
+             */
+            renews_at: string;
+            /** @enum {string} */
+            type: "MissingPaymentMethod";
+        } | {
+            /**
+             * Format: date-time
+             * @description When the trial ends.
+             */
+            trial_end: string;
+            /** @enum {string} */
+            type: "TrialEndingWithoutPayment";
+        } | {
+            /** @enum {string} */
+            type: "BillingPastDue";
+        } | {
+            /**
+             * Format: date-time
+             * @description When the license runs out and its grace period starts.
+             */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @description When the grace period ends and the server turns read-only.
+             */
+            lockout_at: string;
+            /** @enum {string} */
+            type: "LicenseExpiring";
+        } | {
+            /**
+             * Format: int32
+             * @description The servers the key is active on, production or non-production, whichever is over.
+             */
+            active: number;
+            /**
+             * Format: int32
+             * @description The servers of that kind the key covers.
+             */
+            limit: number;
+            /** @enum {string} */
+            type: "LicenseInstanceLimit";
+        } | {
+            /**
+             * Format: date-time
+             * @description The key's last check-in.
+             */
+            last_check_in_at: string;
+            /**
+             * @description The address the last server to check in called from, if Cloud saw it.
+             * @example 203.0.113.7
+             */
+            last_seen_ip?: string | null;
+            /**
+             * Format: date-time
+             * @description When the entitlement that server holds runs out and it turns read-only.
+             */
+            lockout_at: string;
+            /**
+             * @description The release the server reported running, if it said.
+             * @example 0.18.0
+             */
+            server_version?: string | null;
+            /** @enum {string} */
+            type: "LicenseServerSilent";
+        } | {
+            /** @enum {string} */
+            type: "AirGappedKeyExpiring";
+            /**
+             * Format: date-time
+             * @description The end of the paid period.
+             */
+            valid_through: string;
+        } | {
+            /** @description That release's page on the public changelog. */
+            release_notes_url: string;
+            /**
+             * @description The release the server runs.
+             * @example 0.18.0
+             */
+            server_version: string;
+            /** @enum {string} */
+            type: "UpgradeAvailable";
+            /**
+             * @description The newest release.
+             * @example 0.19.0
+             */
+            version: string;
+        } | {
+            /** @description The error the most recent send failed with. `None` once a send succeeds. */
+            error?: string | null;
+            /** @description `SCANOPY_SMTP_PASSWORD` is still the setup wizard's placeholder. */
+            placeholder_password: boolean;
+            /** @enum {string} */
+            type: "EmailDeliveryFailing";
+        } | {
+            /** @description Email is on, so verification and password reset links point there too. */
+            email: boolean;
+            /** @description OIDC sign-in is on, so its callback points there too. */
+            oidc: boolean;
+            /** @description The address links point at now. */
+            public_url: string;
+            /** @enum {string} */
+            type: "PublicUrlNotSet";
+        } | {
+            /** @enum {string} */
+            type: "DefaultDatabasePassword";
+        } | {
+            /** @enum {string} */
+            type: "InsecureSessionCookies";
+        } | {
+            /** @enum {string} */
+            type: "ClientIpSourceNotSet";
+        };
+        /**
+         * @description What the user does to clear an Issue. The Issue row carries the ids the action needs (the
+         *     daemon to open, the hosts to pre-assign), so an action holds only what the row doesn't.
+         */
+        IssueAction: {
+            /** @enum {string} */
+            type: "OpenDaemon";
+        } | {
+            /** @enum {string} */
+            type: "TroubleshootConnection";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeDaemon";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeDaemonBeforeSunset";
+        } | {
+            /** @enum {string} */
+            type: "WakeDaemon";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnSite";
+        } | {
+            /** @enum {string} */
+            type: "CreateCredential";
+        } | {
+            /** @enum {string} */
+            type: "AssignCredentialTargets";
+        } | {
+            /** @enum {string} */
+            type: "ReassignCredential";
+        } | {
+            /** @enum {string} */
+            type: "FixWarning";
+        } | {
+            /** @enum {string} */
+            type: "RetryScan";
+        } | {
+            /** @enum {string} */
+            type: "RescheduleScan";
+        } | {
+            /** @enum {string} */
+            type: "RaiseMaxDuration";
+        } | {
+            /** @enum {string} */
+            type: "ReviewUnconfirmedHosts";
+        } | {
+            /** @enum {string} */
+            type: "ReviewUnconfirmedSubnets";
+        } | {
+            /** @enum {string} */
+            type: "AddPaymentMethod";
+        } | {
+            /** @enum {string} */
+            type: "OpenBilling";
+        } | {
+            /** @enum {string} */
+            type: "RenewLicense";
+        } | {
+            /** @enum {string} */
+            type: "ManageLicenseServers";
+        } | {
+            /** @enum {string} */
+            type: "TroubleshootLicenseCheckIn";
+        } | {
+            /** @enum {string} */
+            type: "DownloadLicenseKey";
+        } | {
+            /** @enum {string} */
+            type: "UpgradeServer";
+        } | {
+            /** @enum {string} */
+            type: "SetServerEnv";
+            /** @description The variables to set. */
+            vars: string[];
+        };
+        /**
          * @description What an Issue's fix is about, which groups the Issues list, in display order.
          * @enum {string}
          */
-        IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review";
+        IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
+        /** @enum {string} */
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
+        /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
+        IssueEntry: {
+            /**
+             * Format: date-time
+             * @description The date something stops working unless the Issue is fixed. Set exactly for a Deadline
+             *     Issue ([`Issue::deadline`]).
+             */
+            deadline?: string | null;
+            item: components["schemas"]["Issue"];
+            /** @description The Issue's identity: the same Issue on the next load has the same key. */
+            key: components["schemas"]["IssueKey"];
+            /**
+             * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
+             *     the whole org, which shows whatever sites are picked.
+             */
+            site_ids: string[];
+        };
+        /** @description The action that clears an Issue, and the docs section that explains it. */
+        IssueFix: {
+            action: components["schemas"]["IssueAction"];
+            /** @description A docs section for a fix the action can't make on its own. */
+            docs_url?: string | null;
+        };
+        /** @description One Issue's identity across sweeps and page loads. */
+        IssueKey: {
+            /**
+             * Format: uuid
+             * @description The daemon, credential or site the Issue concerns. For an uncovered integration, its
+             *     first host.
+             */
+            entity_id: string;
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            /** @enum {string} */
+            type: "Entity";
+        } | {
+            code: components["schemas"]["DiscoveryWarningCode"];
+            /**
+             * Format: uuid
+             * @description The daemon whose latest runs raised the warning.
+             */
+            daemon_id: string;
+            /** @enum {string} */
+            type: "RunWarning";
+        } | {
+            /**
+             * Format: uuid
+             * @description The daemon that ran the scans.
+             */
+            daemon_id: string;
+            reason: components["schemas"]["DiscoveryTerminalReason"];
+            /** @enum {string} */
+            type: "FailedScans";
+        } | {
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            /** @enum {string} */
+            type: "Org";
+        };
         /**
          * @description What the Issues list sorts and groups by. Derived in Rust, so its `to_sql` is never read.
          * @enum {string}
          */
-        IssueOrderField: "category" | "type";
+        IssueOrderField: "priority" | "category" | "type";
+        /**
+         * @description How urgent an Issue is, most urgent first.
+         * @enum {string}
+         */
+        IssuePriority: "Critical" | "Security" | "Degraded" | "Deadline" | "Improvement";
+        /** @description How many of the caller's Issues have one priority. */
+        IssuePriorityCount: {
+            /**
+             * Format: int64
+             * @description How many open Issues the caller sees at this priority.
+             */
+            count: number;
+            priority: components["schemas"]["IssuePriority"];
+        };
+        /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
+        IssueSummary: {
+            /**
+             * Format: int64
+             * @description The Issues the caller sees, on every site.
+             */
+            count: number;
+            /** @description The count of each priority, most urgent first. Every priority is listed, a zero included. */
+            counts_by_priority: components["schemas"]["IssuePriorityCount"][];
+            /** @description Each Issue the caller sees. */
+            open: components["schemas"]["OpenIssueSummary"][];
+            /** @description The sites those Issues are on, which the Issues list can be narrowed to. */
+            site_ids: string[];
+            top_priority?: components["schemas"]["IssuePriority"] | null;
+        };
         Ixy: {
             /** @description Horizontal position, which may be negative. */
             x: number;
@@ -13059,6 +14388,13 @@ export interface components {
              *     displaces one that held the slot meanwhile.
              */
             active_since: string;
+            /**
+             * Format: date-time
+             * @description When the entitlement handed out at the latest check-in runs out, the date a server that
+             *     stops checking in turns read-only. `None` on a check-in that was refused for being past
+             *     the limit, and on rows from before the date was recorded.
+             */
+            entitlement_expires_at?: string | null;
             /**
              * Format: date-time
              * @description First check-in.
@@ -13322,6 +14658,35 @@ export interface components {
             kept: number;
             snmp_version: components["schemas"]["SnmpVersion"] | null;
         };
+        /** @description One device a person set at the other end of an interface's link. */
+        ManualNeighbourInput: {
+            /**
+             * Format: uuid
+             * @description The device at the other end of the link, on the host's site.
+             */
+            host_id: string;
+            /**
+             * Format: uuid
+             * @description The device's interface the link ends on, when known. Absent means the device is known but
+             *     not which of its ports.
+             */
+            interface_id?: string | null;
+        };
+        /** @description One thing the last scan reported against a person-set adjacency. */
+        ManualNeighbourWarning: {
+            /**
+             * Format: uuid
+             * @description The person-set row the warning is about.
+             */
+            neighbour_id: string;
+            warning_type: components["schemas"]["ManualNeighbourWarningType"];
+        };
+        /**
+         * @description What the last scan reported against a person-set adjacency. Each is raised only from data the
+         *     scan read in full, so an unread value never produces one.
+         * @enum {string}
+         */
+        ManualNeighbourWarningType: "PortDown" | "NotInForwardingTable" | "AlsoDiscovered";
         /**
          * @description Where on an element card a mark paints.
          * @enum {string}
@@ -13443,6 +14808,11 @@ export interface components {
          */
         MsiInstall: {
             /**
+             * @description From the server: the MSI's path on this server, for the browser to download. `None`
+             *     downloads it from the internet through `/api/install/windows-msi`.
+             */
+            download_path?: string | null;
+            /**
              * @description Filename encoding this daemon's non-secret config. Save or rename the downloaded MSI to
              *     this name to pre-fill the installer — parse-filename.js decodes it. The api key is never
              *     encoded. Renaming a signed MSI doesn't affect its signature.
@@ -13476,6 +14846,15 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "Host";
+        };
+        /** @description How one adjacency row is known. */
+        NeighbourProtocol: {
+            /**
+             * Format: uuid
+             * @description The adjacency row.
+             */
+            neighbour_id: string;
+            protocol: components["schemas"]["DiscoveryProtocol"];
         };
         /**
          * @description An address and MAC that a host presents from an interface of its own beyond its configured
@@ -13611,6 +14990,20 @@ export interface components {
             use_case?: components["schemas"]["UseCase"] | null;
             /** @description The text typed for "Something else" as the use case: 3 to 200 characters once trimmed. */
             use_case_other?: string | null;
+        };
+        /** @description One Issue as the summary lists it: enough to mark the entities it names. */
+        OpenIssueSummary: {
+            /**
+             * Format: date-time
+             * @description The date something stops working, for a Deadline Issue ([`Issue::deadline`]).
+             */
+            deadline?: string | null;
+            /** @description The entities whose page holds the Issue's fix ([`Issue::fix_entity_ids`]). */
+            fix_entity_ids: string[];
+            health?: components["schemas"]["DaemonHealth"] | null;
+            issue_type: components["schemas"]["IssueDiscriminants"];
+            key: components["schemas"]["IssueKey"];
+            priority: components["schemas"]["IssuePriority"];
         };
         /**
          * @description Direction for ORDER BY clauses.
@@ -13768,7 +15161,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.0"
+         *       "server_version": "0.20.1"
          *     }
          */
         PaginatedApiMeta: {
@@ -13781,7 +15174,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.0
+             * @example 0.20.1
              */
             server_version: string;
         };
@@ -14168,6 +15561,32 @@ export interface components {
             success: boolean;
         };
         /** @description Response type for paginated list endpoints (pagination is always present in meta) */
+        PaginatedApiResponse_IssueEntry: {
+            /** @description The page of results. Empty when nothing matched the query. */
+            data: {
+                /**
+                 * Format: date-time
+                 * @description The date something stops working unless the Issue is fixed. Set exactly for a Deadline
+                 *     Issue ([`Issue::deadline`]).
+                 */
+                deadline?: string | null;
+                item: components["schemas"]["Issue"];
+                /** @description The Issue's identity: the same Issue on the next load has the same key. */
+                key: components["schemas"]["IssueKey"];
+                /**
+                 * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
+                 *     the whole org, which shows whatever sites are picked.
+                 */
+                site_ids: string[];
+            }[];
+            /** @description Human-readable failure message. Omitted on success. */
+            error?: string | null;
+            /** @description API and server version metadata, plus pagination counters. */
+            meta: components["schemas"]["PaginatedApiMeta"];
+            /** @description `true` when the request succeeded. `false` responses carry `error` instead of `data`. */
+            success: boolean;
+        };
+        /** @description Response type for paginated list endpoints (pagination is always present in meta) */
         PaginatedApiResponse_Member: {
             /** @description The page of results. Empty when nothing matched the query. */
             data: ({
@@ -14253,34 +15672,6 @@ export interface components {
                  */
                 readonly valid_to?: string | null;
             })[];
-            /** @description Human-readable failure message. Omitted on success. */
-            error?: string | null;
-            /** @description API and server version metadata, plus pagination counters. */
-            meta: components["schemas"]["PaginatedApiMeta"];
-            /** @description `true` when the request succeeded. `false` responses carry `error` instead of `data`. */
-            success: boolean;
-        };
-        /** @description Response type for paginated list endpoints (pagination is always present in meta) */
-        PaginatedApiResponse_SetupListEntry: {
-            /** @description The page of results. Empty when nothing matched the query. */
-            data: {
-                /**
-                 * @description Whether the Setup sweep reports the item opening and clearing, and on a trial, staying open
-                 *     a day: an Issue, or a first step still Open.
-                 */
-                alerts_when_stuck: boolean;
-                item: components["schemas"]["SetupItem"];
-                /** @description The item's identity: the same item on the next load has the same key. */
-                key: components["schemas"]["SetupItemKey"];
-                /**
-                 * @description The sites the item is about, which the list can be narrowed to. Empty for an item about
-                 *     the whole org, which shows whatever sites are picked.
-                 */
-                site_ids: string[];
-                state: components["schemas"]["SetupItemState"];
-                /** @description The group of the list the item sits in. */
-                tier: components["schemas"]["SetupItemTier"];
-            }[];
             /** @description Human-readable failure message. Omitted on success. */
             error?: string | null;
             /** @description API and server version metadata, plus pagination counters. */
@@ -14712,12 +16103,16 @@ export interface components {
             site_limit?: number | null;
         };
         PodmanVirtualization: {
-            /** @description Compose project the container belongs to, when it was started by Compose. */
-            compose_project?: string | null;
             /** @description Podman container ID. */
             container_id?: string | null;
             /** @description Container name as reported by Podman. */
             container_name?: string | null;
+            /**
+             * @description Image reference the container was created from, as the runtime reports it
+             *     (`glanceapp/glance:v0.7.4`). Absent from daemons older than v0.20.2.
+             */
+            image?: string | null;
+            orchestration?: components["schemas"]["ContainerOrchestration"] | null;
             /** @description Whether the container was running at the last scan. */
             state?: components["schemas"]["GuestState"];
         };
@@ -15097,6 +16492,18 @@ export interface components {
              */
             public_url: string;
             /**
+             * @description Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,
+             *     and links built from it point at localhost.
+             */
+            public_url_configured: boolean;
+            /**
+             * @description Whether links built from `public_url` point somewhere other than where this request came
+             *     from: `public_url` is unset and the app is open at another address. Invite links and
+             *     Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+             *     the same rule.
+             */
+            public_url_mismatched: boolean;
+            /**
              * Format: email
              * @description Admin contact email to show users blocked by `org_limit_reached`,
              *     from `SCANOPY_SERVER_ADMIN_CONTACT_EMAIL`.
@@ -15177,8 +16584,8 @@ export interface components {
         /** @description The Setup item a client finished. */
         RecordSetupRequest: {
             /**
-             * @description The item, which must be one the app records itself: the dependency tutorial, or a question
-             *     dismissed unanswered.
+             * @description The item, which must be one the app records itself: the dependency tutorial, or a
+             *     dismissable step dismissed.
              */
             item: components["schemas"]["SetupItemDiscriminants"];
         };
@@ -15304,7 +16711,7 @@ export interface components {
          * @description What a role grants access to. Child entities share their parent's resource.
          * @enum {string}
          */
-        Resource: "Site" | "Host" | "Service" | "Subnet" | "Vlan" | "Dependency" | "Topology" | "Share" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "Member" | "UserApiKey" | "Organization" | "Billing" | "License" | "NewSite";
+        Resource: "Site" | "Host" | "Service" | "Subnet" | "Vlan" | "Dependency" | "Topology" | "Share" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "Member" | "UserApiKey" | "Organization" | "Billing" | "License" | "NewSite" | "Setup";
         RunType: {
             /** @description Cron expression deciding when the scan runs. */
             cron_schedule: string;
@@ -15372,11 +16779,6 @@ export interface components {
              */
             percent_off: number;
         };
-        /**
-         * @description What the Issues row for a scan that didn't finish offers, by why it ended.
-         * @enum {string}
-         */
-        ScanFailureFix: "RetryScan" | "OpenRun" | "TroubleshootConnection" | "RescheduleScan" | "RaiseMaxDuration";
         /**
          * @description Scan performance settings. Lives on the discovery entity.
          *     Numeric fields are `Option<T>` — `None` means "use daemon default".
@@ -15583,6 +16985,11 @@ export interface components {
             /** @description Value submitted when this option is chosen. */
             value: string;
         };
+        /**
+         * @description A CPU architecture the server is published for.
+         * @enum {string}
+         */
+        ServerArch: "amd64" | "arm64";
         /** @description Server capabilities returned on startup/registration */
         ServerCapabilities: {
             /** @description Deprecation warnings for the daemon */
@@ -15601,22 +17008,109 @@ export interface components {
             server_version: string;
         };
         /**
+         * @description The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
+         *     downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
+         * @enum {string}
+         */
+        ServerDistro: "debian12" | "debian13" | "ubuntu2204" | "ubuntu2404" | "other";
+        /** @description The ready-to-paste install command for each method. */
+        ServerInstallArtifacts: {
+            /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
+            binary: components["schemas"]["ServerInstallCommand"];
+            /** @description Docker Compose install command. */
+            compose: components["schemas"]["ServerInstallCommand"];
+        };
+        /** @description One method's command. An air-gapped install has a download step to run first. */
+        ServerInstallCommand: {
+            /** @description Run on the server. */
+            install: string;
+            /**
+             * @description Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
+             *     it creates to the server.
+             */
+            prepare?: string | null;
+        };
+        /**
+         * @description How the server is installed.
+         * @enum {string}
+         */
+        ServerInstallMethod: "compose" | "binary";
+        /**
+         * @description The settings the server starts with. Each server setting is named after the `ServerCli` flag
+         *     it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
+         */
+        ServerInstallSettings: {
+            /**
+             * @description The server has no internet access, so the command splits into a download step on a
+             *     machine that has it and an install step on the server.
+             */
+            air_gapped?: boolean;
+            /**
+             * @description Air-gapped only: the server's CPU architecture. The download step runs on another machine,
+             *     so it fetches the binary and images for this one.
+             */
+            arch?: components["schemas"]["ServerArch"];
+            /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
+            disable_download_gateway?: boolean;
+            /** @description Only invited users can sign up. */
+            disable_registration?: boolean;
+            /** @description No release check against GitHub. */
+            disable_update_check?: boolean;
+            /**
+             * @description Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
+             *     are downloaded for.
+             */
+            distro?: components["schemas"]["ServerDistro"];
+            external_database?: components["schemas"]["ExternalDatabase"] | null;
+            /**
+             * @description Run a daemon on the server's host, which the server provisions for the first site at
+             *     signup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon
+             *     installed as a systemd service.
+             */
+            integrated_daemon?: boolean;
+            /**
+             * @description The address users reach the server at. Invite links, email links and Daemon Poll install
+             *     commands are built from it.
+             */
+            public_url?: string | null;
+            /** @description Shown to users who can't create an organization because the server is at its limit. */
+            server_admin_contact_email?: string | null;
+            /** @description The address emails are sent from. */
+            smtp_email?: string | null;
+            /**
+             * Format: int32
+             * @description SMTP port. The server defaults to 465.
+             */
+            smtp_port?: number | null;
+            /** @description SMTP relay host. Email is off when unset, and the other SMTP settings are then ignored. */
+            smtp_relay?: string | null;
+            /** @description SMTP username. The command leaves a password placeholder next to it. */
+            smtp_username?: string | null;
+            /**
+             * Format: int32
+             * @description Days to keep topology snapshots. Unset uses the plan's retention window.
+             */
+            snapshot_retention_days_override?: number | null;
+            /** @description The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure. */
+            use_secure_session_cookies?: boolean;
+        };
+        /**
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-11-20T18:46:52.225115Z",
+         *           "created_at": "2026-12-03T19:01:33.383148Z",
          *           "first_discovery_id": null,
-         *           "id": "d0db72fa-489d-4cfa-a2f5-42da10dfe724",
+         *           "id": "a2b37d51-b9ec-4793-a2aa-e6f34e3f1c47",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-11-20T18:46:52.225115Z",
+         *           "last_seen_at": "2026-12-03T19:01:33.383148Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-11-20T18:46:52.225115Z",
-         *           "valid_from": "2026-11-20T18:46:52.225115Z",
+         *           "updated_at": "2026-12-03T19:01:33.383148Z",
+         *           "valid_from": "2026-12-03T19:01:33.383148Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -15629,7 +17123,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Skype For Business Server",
+         *       "service_definition": "RTSP Camera",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -15763,7 +17257,7 @@ export interface components {
          * @description Fields that services can be ordered/grouped by.
          * @enum {string}
          */
-        ServiceOrderField: "created_at" | "name" | "updated_at" | "host" | "site_id" | "position" | "service_definition" | "last_seen_at" | "containerized_by" | "match_confidence" | "source";
+        ServiceOrderField: "created_at" | "name" | "updated_at" | "host" | "site_id" | "position" | "service_definition" | "last_seen_at" | "containerized_by" | "match_confidence" | "source" | "category";
         /** ServiceVirtualization */
         ServiceVirtualization: {
             details: components["schemas"]["DockerVirtualization"];
@@ -15795,145 +17289,19 @@ export interface components {
             client_secret: string;
         };
         /**
-         * @description One thing on the org's Setup list: a problem to fix (Issue), or a step of setting up Scanopy
-         *     (Setup).
+         * @description One step of setting up Scanopy on the org's Setup list. Every step is about the whole org, so
+         *     its type is its identity.
          */
         SetupItem: {
-            /**
-             * Format: uuid
-             * @description The daemon.
-             */
-            daemon_id: string;
-            /** @description The daemon's status, the most severe that applies. */
-            health: components["schemas"]["DaemonHealth"];
-            /** @description The daemon's name. */
-            name: string;
-            /**
-             * Format: uuid
-             * @description The site the daemon scans.
-             */
-            site_id: string;
             /** @enum {string} */
-            type: "DaemonHealth";
-        } | {
-            /**
-             * @description The hosts running its service, which the create flow pre-assigns when the
-             *     integration's credentials can only be pinned to hosts.
-             */
-            host_ids: string[];
-            /** @description The integration a credential would add. */
-            integration: components["schemas"]["CredentialIntegration"];
-            /**
-             * @description The sites those hosts are on, pre-assigned instead when its credentials can apply to
-             *     a whole site.
-             */
-            site_ids: string[];
-            /** @enum {string} */
-            type: "UncoveredIntegration";
-        } | {
-            /**
-             * Format: uuid
-             * @description The credential.
-             */
-            credential_id: string;
-            /** @description The integration it authenticates. */
-            integration: components["schemas"]["CredentialIntegration"];
-            /** @description The credential's name. */
-            name: string;
-            /** @enum {string} */
-            type: "TargetlessCredential";
-        } | {
-            /** @description The site's name. */
-            name: string;
-            /**
-             * Format: uuid
-             * @description The site.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "SiteWithoutDaemon";
-        } | {
-            /** @description The warning code. */
-            code: components["schemas"]["DiscoveryWarningCode"];
-            /**
-             * Format: uuid
-             * @description The daemon that ran the scans.
-             */
-            daemon_id: string;
-            /** @description The daemon's name. */
-            daemon_name: string;
-            /**
-             * Format: uuid
-             * @description The newest run that raised the code.
-             */
-            discovery_id: string;
-            /**
-             * Format: uuid
-             * @description The scan that run belongs to, whose settings answer some codes. `None` for a run
-             *     recorded before runs carried it.
-             */
-            scan_id?: string | null;
-            /**
-             * Format: uuid
-             * @description The site the daemon scans.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "RunWarnings";
-            /** @description Every warning of the code from the daemon's latest runs. */
-            warnings: components["schemas"]["DiscoveryWarning"][];
-        } | {
-            /**
-             * Format: uuid
-             * @description The daemon that ran the scans.
-             */
-            daemon_id: string;
-            /** @description The daemon's name. */
-            daemon_name: string;
-            /** @description Why the runs ended. */
-            reason: components["schemas"]["DiscoveryTerminalReason"];
-            /** @description The scans, newest run first. */
-            scans: components["schemas"]["FailedScan"][];
-            /**
-             * Format: uuid
-             * @description The site the daemon scans.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "FailedScans";
-        } | {
-            /**
-             * Format: int64
-             * @description The unconfirmed hosts on the site.
-             */
-            count: number;
-            /**
-             * Format: uuid
-             * @description The site the hosts are on.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "UnconfirmedHosts";
-        } | {
-            /**
-             * Format: int64
-             * @description The unconfirmed subnets on the site.
-             */
-            count: number;
-            /**
-             * Format: uuid
-             * @description The site the subnets are on.
-             */
-            site_id: string;
-            /** @enum {string} */
-            type: "UnconfirmedSubnets";
+            type: "InstallServer";
         } | {
             /** @enum {string} */
             type: "InstallDaemon";
         } | {
             /**
              * Format: uuid
-             * @description The first daemon to connect, which runs the first scan and whose progress the item
+             * @description The first daemon to connect, which runs the first scan and whose progress the step
              *     shows. `None` while no daemon has connected, or once that daemon is deleted.
              */
             daemon_id?: string | null;
@@ -15962,9 +17330,6 @@ export interface components {
             type: "Dependencies";
         } | {
             /** @enum {string} */
-            type: "InterfaceCredential";
-        } | {
-            /** @enum {string} */
             type: "Tags";
         } | {
             /** @enum {string} */
@@ -15980,72 +17345,26 @@ export interface components {
             type: "Share";
         };
         /** @enum {string} */
-        SetupItemDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "InterfaceCredential" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
-        /** @description One item's identity across sweeps and page loads. */
-        SetupItemKey: {
-            item_type: components["schemas"]["SetupItemDiscriminants"];
-            /** @enum {string} */
-            type: "Org";
-        } | {
-            /**
-             * Format: uuid
-             * @description The daemon, credential or site the item concerns. For an uncovered integration, its
-             *     first host.
-             */
-            entity_id: string;
-            item_type: components["schemas"]["SetupItemDiscriminants"];
-            /** @enum {string} */
-            type: "Entity";
-        } | {
-            code: components["schemas"]["DiscoveryWarningCode"];
-            /**
-             * Format: uuid
-             * @description The daemon whose latest runs raised the warning.
-             */
-            daemon_id: string;
-            /** @enum {string} */
-            type: "RunWarning";
-        } | {
-            /**
-             * Format: uuid
-             * @description The daemon that ran the scans.
-             */
-            daemon_id: string;
-            reason: components["schemas"]["DiscoveryTerminalReason"];
-            /** @enum {string} */
-            type: "FailedScans";
-        };
+        SetupItemDiscriminants: "InstallServer" | "InstallDaemon" | "RunFirstScan" | "OpenTopology" | "AnswerReferralSource" | "AnswerProfile" | "ExploreViews" | "ApplicationTags" | "DependencyTutorial" | "Dependencies" | "Tags" | "InviteTeam" | "MultiSite" | "ApiKeys" | "Share";
         /**
-         * @description Where a Setup item stands. Issues are always Open.
+         * @description Where a Setup step stands.
          * @enum {string}
          */
         SetupItemState: "Open" | "Locked" | "Done";
-        /**
-         * @description Which group of the Setup list an item sits in, in display order.
-         * @enum {string}
-         */
-        SetupItemTier: "Issue" | "Setup";
-        /**
-         * @description One Setup list row as the dashboard serves it: the item, with its identity, its tier and its
-         *     state.
-         */
+        /** @description One Setup list row as the API serves it: the step, with its state. */
         SetupListEntry: {
             /**
-             * @description Whether the Setup sweep reports the item opening and clearing, and on a trial, staying open
-             *     a day: an Issue, or a first step still Open.
+             * @description Whether the Setup sweep reports the step opening and clearing, and on a trial, staying open
+             *     a day: a first step still Open.
              */
             alerts_when_stuck: boolean;
-            item: components["schemas"]["SetupItem"];
-            /** @description The item's identity: the same item on the next load has the same key. */
-            key: components["schemas"]["SetupItemKey"];
             /**
-             * @description The sites the item is about, which the list can be narrowed to. Empty for an item about
-             *     the whole org, which shows whatever sites are picked.
+             * @description Where the step's fix happens: an app-relative query and fragment, such as
+             *     `?modal=create-daemon#daemons`. The row's button and the Setup digest's link both follow it.
              */
-            site_ids: string[];
+            fix_path: string;
+            item: components["schemas"]["SetupItem"];
             state: components["schemas"]["SetupItemState"];
-            /** @description The group of the list the item sits in. */
-            tier: components["schemas"]["SetupItemTier"];
         };
         /** @description Setup request for pre-registration org/site configuration */
         SetupRequest: {
@@ -16154,6 +17473,12 @@ export interface components {
             access_token?: string | null;
             /** @description Which topology view to return data for */
             view: components["schemas"]["TopologyView"];
+        };
+        ShareTopologySearchRequest: {
+            /** @description Server-issued access token obtained from `/verify`. Required when the share has a password. */
+            access_token?: string | null;
+            /** @description Text to find in the entities' searchable fields. */
+            q: string;
         };
         /**
          * @description Share with topology data (returned after authentication/verification).
@@ -16655,6 +17980,21 @@ export interface components {
             subnet_type: components["schemas"]["SubnetType"];
             subnet_type_source?: components["schemas"]["AttributeSource"];
         };
+        /** @description The slot of a Swarm task, read from its task name (`<service>.<slot>.<task id>`). */
+        SwarmSlot: {
+            /** @enum {string} */
+            type: "Replica";
+            /**
+             * Format: int64
+             * @description A replicated service's task slot, counted from 1.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            type: "Node";
+            /** @description A global service's task, one per node, keyed by the node's ID. */
+            value: string;
+        };
         /** @enum {string} */
         TableDensity: "comfortable" | "compact";
         /**
@@ -17125,7 +18465,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "439d7ead-655d-4b26-a2d3-023fced2e0be",
+             *           "id": "c2f40775-ff10-44bb-a509-4919a820b006",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -17135,23 +18475,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "75d93859-1e0a-41d7-a463-b793b0ed7fd1",
+             *           "id": "ef7f46cc-07d0-4d7c-9ff9-9b5d0ad8cded",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "b7a43477-899a-4413-9b36-8d559f7e0110",
+             *           "id": "44fa5fdf-496f-4160-8c61-cbc40b836dad",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "be222347-041f-421a-bb7f-1d4a97c1ab82",
+             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -17165,19 +18505,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "fa35e0f1-c417-4c22-a981-82e6f2df3847",
+             *         "id": "def05fde-6c7c-4c18-a05e-b232e78fe7fd",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "e3b9b19d-7226-4769-88f9-fc082e86286d",
+             *         "id": "4fd18520-0439-452c-bb17-77005ab4da4f",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "b7fd4635-f3da-4260-b550-61f6e99c55d5",
+             *         "id": "8d422b17-7adf-41dd-8ae9-35175f724c7a",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "e1c0f940-7ef8-432d-9f59-971e8820fc77",
+             *         "id": "9d99495c-4fcf-4dd4-8f29-39620725a399",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -17198,7 +18538,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "997fa815-929b-472f-8c85-d8eb386670d1",
+             *         "id": "647cb1a4-e5a8-4ed0-a128-293997d3e602",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -17207,19 +18547,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2d45d76f-8da3-48c5-ad91-7bafd21fbab9",
+             *         "id": "2bfca0bb-5e74-4f3d-8efc-f40ba463af76",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "f3cf9570-5d0a-4494-a14e-609c0a9d927a",
+             *         "id": "a79e9a30-3b53-442d-90fd-04cc41c9dfa0",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "ab6c811a-2581-47e5-b8fb-61d2a2c0f42a",
+             *         "id": "afb9ddc9-920d-47b0-b99b-e79954977bdb",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "55882564-f8ff-4445-80b7-a71b6ad6e7e3",
+             *         "id": "51829c86-714f-4e60-859b-6816700ff2a7",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -17292,6 +18632,21 @@ export interface components {
                     };
                 };
             };
+        };
+        /** @description The entities of one type a topology search matched. */
+        TopologySearchGroup: {
+            entity_type: components["schemas"]["EntityDiscriminants"];
+            /** @description The matched entities of this type. */
+            ids: string[];
+        };
+        /**
+         * @description What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,
+         *     IP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The
+         *     viewer resolves each id to the nodes that stand for it in the view on screen.
+         */
+        TopologySearchMatches: {
+            /** @description One group per entity type with a match. */
+            groups: components["schemas"]["TopologySearchGroup"][];
         };
         /**
          * @description A [`Service`] as the topology bundle ships it: the domain row plus its metadata filter values.
@@ -17463,6 +18818,12 @@ export interface components {
              * @description Server-assigned unique identifier.
              */
             id: string;
+            /**
+             * @description The devices a person set at the other end of the host's interfaces, per interface.
+             *     An interface listed here has its person-set neighbours replaced by its list. An interface
+             *     left out, or None, keeps what is stored.
+             */
+            interface_neighbours?: components["schemas"]["InterfaceNeighboursInput"][] | null;
             /**
              * @description Interfaces to sync with this host.
              *     If Some, server will create/update/delete to match this list.
@@ -17956,11 +19317,6 @@ export interface components {
              *     Hydrated by `VlanService` on read; not a column on `vlans`.
              */
             interface_ids?: string[];
-            /**
-             * Format: uuid
-             * @description The organization that owns this record.
-             */
-            organization_id: string;
             /**
              * Format: uuid
              * @description The site this entity belongs to.
@@ -19279,6 +20635,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_PublicConfigResponse"];
+                };
+            };
+        };
+    };
+    get_daemon_bundle_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description bundle file name, such as scanopy-daemon-linux-amd64 */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Not a bundle file, or the server doesn't have it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };
@@ -20787,6 +22175,26 @@ export interface operations {
             };
         };
     };
+    get_daemon_bundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's daemon bundle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Option_DaemonBundleStatus"];
+                };
+            };
+        };
+    };
     email_install_command: {
         parameters: {
             query?: never;
@@ -21223,6 +22631,11 @@ export interface operations {
                 interfaces?: string | null;
                 /** @description Comma-separated credential/integration tokens (for the docker-compose env). */
                 credential_refs?: string | null;
+                /**
+                 * @description The daemon host has no internet access: download from this server's daemon bundle.
+                 *     Refused on Scanopy Cloud and on a server with no bundle.
+                 */
+                offline?: boolean;
             };
             header?: never;
             path: {
@@ -21296,7 +22709,13 @@ export interface operations {
     };
     get_daemon_upgrade_command: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The daemon host has no internet access: download from this server's daemon bundle.
+                 *     Refused on Scanopy Cloud and on a server with no bundle.
+                 */
+                offline?: boolean;
+            };
             header?: never;
             path: {
                 /** @description daemon ID */
@@ -21322,86 +22741,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    get_dashboard_issues: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
-                 *     for several. Unset returns every site's.
-                 */
-                site_ids?: string[] | null;
-                /** @description Only Issues in one of these categories. Repeat for several. */
-                categories?: components["schemas"]["IssueCategory"][] | null;
-                /** @description Only Issues of one of these types. Repeat for several. */
-                types?: components["schemas"]["SetupItemDiscriminants"][] | null;
-                /** @description What the list is grouped by. */
-                group_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description What the list sorts by, inside its groups. */
-                order_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
-                order_direction?: components["schemas"]["OrderDirection"] | null;
-                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
-                limit?: number | null;
-                /** @description Number of results to skip. Default: 0. */
-                offset?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Issues */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaginatedApiResponse_SetupListEntry"];
-                };
-            };
-        };
-    };
-    export_dashboard_issues_csv: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
-                 *     for several. Unset returns every site's.
-                 */
-                site_ids?: string[] | null;
-                /** @description Only Issues in one of these categories. Repeat for several. */
-                categories?: components["schemas"]["IssueCategory"][] | null;
-                /** @description Only Issues of one of these types. Repeat for several. */
-                types?: components["schemas"]["SetupItemDiscriminants"][] | null;
-                /** @description What the list is grouped by. */
-                group_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description What the list sorts by, inside its groups. */
-                order_by?: components["schemas"]["IssueOrderField"] | null;
-                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
-                order_direction?: components["schemas"]["OrderDirection"] | null;
-                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
-                limit?: number | null;
-                /** @description Number of results to skip. Default: 0. */
-                offset?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description CSV file containing Issues */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
                 };
             };
         };
@@ -22526,6 +23865,49 @@ export interface operations {
             };
         };
     };
+    bulk_confirm_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description IDs of the unconfirmed hosts to confirm */
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Hosts confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_HostResponse"];
+                };
+            };
+            /** @description A host is already confirmed; the message names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A host was not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     bulk_delete_hosts: {
         parameters: {
             query?: never;
@@ -22551,6 +23933,49 @@ export interface operations {
             };
             /** @description One or more hosts has an associated daemon - delete daemons first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    bulk_dismiss_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description IDs of the unconfirmed hosts to dismiss */
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Hosts dismissed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_HostResponse"];
+                };
+            };
+            /** @description A host is already confirmed; the message names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A host was not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24000,6 +25425,152 @@ export interface operations {
             };
         };
     };
+    get_issues: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
+                 *     for several. Unset returns every site's.
+                 */
+                site_ids?: string[] | null;
+                /** @description Only Issues in one of these categories. Repeat for several. */
+                categories?: components["schemas"]["IssueCategory"][] | null;
+                /** @description Only Issues of one of these priorities. Repeat for several. */
+                priorities?: components["schemas"]["IssuePriority"][] | null;
+                /** @description Only Issues of one of these types. Repeat for several. */
+                types?: components["schemas"]["IssueDiscriminants"][] | null;
+                /** @description What the list is grouped by. */
+                group_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description What the list sorts by, inside its groups. */
+                order_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
+                order_direction?: components["schemas"]["OrderDirection"] | null;
+                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
+                limit?: number | null;
+                /** @description Number of results to skip. Default: 0. */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedApiResponse_IssueEntry"];
+                };
+            };
+        };
+    };
+    export_issues_csv: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only Issues on one of these sites, plus the Issues about the whole organization. Repeat
+                 *     for several. Unset returns every site's.
+                 */
+                site_ids?: string[] | null;
+                /** @description Only Issues in one of these categories. Repeat for several. */
+                categories?: components["schemas"]["IssueCategory"][] | null;
+                /** @description Only Issues of one of these priorities. Repeat for several. */
+                priorities?: components["schemas"]["IssuePriority"][] | null;
+                /** @description Only Issues of one of these types. Repeat for several. */
+                types?: components["schemas"]["IssueDiscriminants"][] | null;
+                /** @description What the list is grouped by. */
+                group_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description What the list sorts by, inside its groups. */
+                order_by?: components["schemas"]["IssueOrderField"] | null;
+                /** @description Direction for `order_by` (`group_by` always sorts ascending). */
+                order_direction?: components["schemas"]["OrderDirection"] | null;
+                /** @description Maximum number of results to return (1-1000, default: 50). Use 0 for no limit. */
+                limit?: number | null;
+                /** @description Number of results to skip. Default: 0. */
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file containing Issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    get_issue_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IssueSummary"];
+                };
+            };
+        };
+    };
+    email_server_install_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailServerInstallCommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Email sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Email service not configured, or a setting the command can't carry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description User session, verified email or license plan required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     get_entitlement: {
         parameters: {
             query?: never;
@@ -24042,6 +25613,48 @@ export interface operations {
             };
             /** @description Too many requests for this organization */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    build_server_install_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerInstallSettings"];
+            };
+        };
+        responses: {
+            /** @description Install commands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ServerInstallArtifacts"];
+                };
+            };
+            /** @description A setting the command can't carry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not an owner, or the plan has no license key */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24313,6 +25926,15 @@ export interface operations {
             };
             /** @description The item is not recorded by the app */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The caller lacks Setup write, or the step is not on their Setup list */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25340,6 +26962,26 @@ export interface operations {
             };
         };
     };
+    get_setup_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setup steps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_SetupListEntry"];
+                };
+            };
+        };
+    };
     list_shares: {
         parameters: {
             query?: {
@@ -25581,6 +27223,72 @@ export interface operations {
             };
             /** @description Too many requests for this share */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    search_share_topology: {
+        parameters: {
+            query?: {
+                /** @description Return the share prepared for embedding in another page. */
+                embed?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Share ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareTopologySearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Matched entity ids by type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TopologySearchMatches"];
+                };
+            };
+            /** @description Access token missing, expired or tampered with */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Embedding is not included in the share owner's plan */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Share is disabled or expired, or its password was not verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Share not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26407,6 +28115,49 @@ export interface operations {
             };
             /** @description Invalid request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    bulk_confirm_subnets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description IDs of the assumed subnets to confirm */
+        requestBody: {
+            content: {
+                "application/json": string[];
+            };
+        };
+        responses: {
+            /** @description Subnets confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Vec_Subnet"];
+                };
+            };
+            /** @description A subnet's range is not assumed; the message names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A subnet was not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27587,6 +29338,51 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+        };
+    };
+    search_topology: {
+        parameters: {
+            query: {
+                /** @description Site whose topology to search. */
+                site_id: string;
+                /** @description When set, searches the entity set as it was when this snapshot was taken. */
+                snapshot_id?: string | null;
+                /** @description Text to find in the entities' searchable fields. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matched entity ids by type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TopologySearchMatches"];
+                };
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Snapshot not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };

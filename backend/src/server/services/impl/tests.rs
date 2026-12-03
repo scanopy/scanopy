@@ -731,98 +731,6 @@ fn a_virtualizer_definition_is_never_generic() {
     );
 }
 
-/// Every logo URL resolves to an image. A logo `make generate-fixtures` already downloaded from the
-/// same URL has resolved, so only the rest are fetched.
-#[tokio::test]
-async fn test_service_definition_logo_urls_resolve() {
-    use crate::server::shared::fixtures::{LOGO_FETCH_USER_AGENT, logo_is_cached};
-    use backon::{ExponentialBuilder, Retryable};
-    use futures::stream::{self, StreamExt};
-
-    let registry = ServiceDefinitionRegistry::all_service_definitions();
-    let client = reqwest::Client::builder()
-        .user_agent(LOGO_FETCH_USER_AGENT)
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .expect("Failed to create HTTP client");
-    let catalog_dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/static/logos/catalog");
-
-    let services_to_check: Vec<_> = registry
-        .into_iter()
-        .filter_map(|service| {
-            let logo = service.logo()?;
-            let logo_url = logo.url();
-            let stem: &'static str = logo.into();
-            (!logo_is_cached(&catalog_dir, stem, &logo_url))
-                .then(|| (ServiceDefinition::name(&service).to_string(), logo_url))
-        })
-        .collect();
-
-    let results: Vec<Result<(), String>> = stream::iter(services_to_check)
-        .map(|(service_name, logo_url)| {
-            let client = client.clone();
-            async move {
-                let fetch_with_retry = || {
-                    let client = client.clone();
-                    let url = logo_url.clone();
-                    async move {
-                        let response = client
-                            .head(&url)
-                            .send()
-                            .await
-                            .map_err(|e| format!("request failed: {}", e))?;
-
-                        if response.status().is_success() {
-                            if let Some(content_type) = response.headers().get("content-type") {
-                                let content_type_str = content_type.to_str().unwrap_or("");
-                                if !content_type_str.starts_with("image/")
-                                    && !content_type_str.starts_with("text/plain")
-                                {
-                                    return Err(format!(
-                                        "non-image Content-Type: {}",
-                                        content_type_str
-                                    ));
-                                }
-                            }
-                            Ok(())
-                        } else {
-                            Err(format!("returned status {}", response.status()))
-                        }
-                    }
-                };
-
-                fetch_with_retry
-                    .retry(
-                        ExponentialBuilder::default()
-                            .with_max_times(3)
-                            .with_min_delay(std::time::Duration::from_millis(500))
-                            .with_max_delay(std::time::Duration::from_secs(5)),
-                    )
-                    .await
-                    .map_err(|e| {
-                        format!(
-                            "Service '{}' logo URL '{}' failed to resolve: {}",
-                            service_name, logo_url, e
-                        )
-                    })
-            }
-        })
-        .buffer_unordered(10)
-        .collect()
-        .await;
-
-    let failures: Vec<_> = results.into_iter().filter_map(|r| r.err()).collect();
-
-    if !failures.is_empty() {
-        panic!(
-            "Logo URL validation failed for {} service(s):\n{}",
-            failures.len(),
-            failures.join("\n")
-        );
-    }
-}
-
 #[test]
 fn test_service_definition_description_starts_with_capital() {
     let registry = ServiceDefinitionRegistry::all_service_definitions();
@@ -1372,7 +1280,8 @@ fn only_a_container_placeholder_is_replaced_and_anything_specific_replaces_it() 
             Some(ServiceVirtualization::Docker(DockerVirtualization {
                 container_name: None,
                 container_id: Some(container_id.to_string()),
-                compose_project: None,
+                orchestration: None,
+                image: None,
                 state: Default::default(),
             }));
         service

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plus } from '@lucide/svelte';
+	import { TagPlus } from '@lucide/svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import Popover from '#lib/shared/components/data/Popover.svelte';
 	import TagCompletionGhost from './TagCompletionGhost.svelte';
@@ -470,9 +470,11 @@
 					<button
 						type="button"
 						onclick={handleAddClick}
-						class="inline-flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-gray-400 text-tertiary transition-colors hover:text-secondary dark:border-gray-500"
+						class="btn-icon p-1"
+						title={tags_addTag()}
+						aria-label={tags_addTag()}
 					>
-						<Plus class="h-3 w-3" />
+						<TagPlus class="h-3.5 w-3.5" />
 					</button>
 				{/if}
 			</div>

@@ -4,6 +4,8 @@ import {
 	closeModal,
 	modalState,
 	navigateToEntity,
+	openModalOnTab,
+	registerEntityList,
 	resolveModalDeepLink
 } from '#lib/shared/stores/modal-registry.ts';
 import type { ModalState } from '#lib/shared/stores/modal-registry.ts';
@@ -305,5 +307,67 @@ describe('navigateToEntity', () => {
 
 		expect(window.location.hash).toBe('discovery-scans');
 		expect(get(modalState)).toMatchObject({ name: 'discovery-editor', id: 'scan' });
+	});
+
+	// The Hosts tab finds an editor's host in its current page, or in the data the link carries.
+	it('opens an interface in its host editor, findable when the host is off the current page', () => {
+		const host = { id: 'host', name: 'switch-offsite-01' };
+		const iface = { id: 'iface', host_id: host.id };
+		navigateToEntity('Interface', iface.id, iface, { parentData: host });
+
+		const opened = get(modalState);
+		expect(opened).toMatchObject({ name: 'host-editor', id: 'host', subEntityId: 'iface' });
+		expect(resolveModalDeepLink(opened, 'host-editor', [], false, null)).toEqual(host);
+	});
+});
+
+describe('a link to an entity from another tab', () => {
+	beforeEach(() => {
+		vi.stubGlobal('window', {
+			location: { href: 'http://localhost/#topology', hash: '#topology', search: '' },
+			history: { replaceState: () => {} }
+		});
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		closeModal();
+	});
+
+	/** A list on `tab` that records whether it was cleared, and whether a modal was open by then. */
+	function list(tab: string) {
+		const cleared: boolean[] = [];
+		const unregister = registerEntityList({
+			ids: () => [],
+			isVisible: () => false,
+			tab: () => tab,
+			clearNarrowing: () => cleared.push(get(modalState).name !== null)
+		});
+		return { cleared, unregister };
+	}
+
+	// A search on the Hosts tab would hide the host the link names.
+	it('clears the target tab lists before the modal opens, and leaves other tabs alone', () => {
+		const hosts = list('hosts');
+		const subnets = list('subnets');
+		try {
+			openModalOnTab('hosts', 'unconfirmed-host', { id: 'host' });
+			expect(hosts.cleared).toEqual([false]);
+			expect(subnets.cleared).toEqual([]);
+			expect(window.location.hash).toBe('hosts');
+			expect(get(modalState)).toMatchObject({ name: 'unconfirmed-host', id: 'host' });
+		} finally {
+			hosts.unregister();
+			subnets.unregister();
+		}
+	});
+
+	it('goes through the same path from navigateToEntity', () => {
+		const hosts = list('hosts');
+		try {
+			navigateToEntity('Host', 'host', { id: 'host' });
+			expect(hosts.cleared).toEqual([false]);
+		} finally {
+			hosts.unregister();
+		}
 	});
 });

@@ -98,6 +98,10 @@ mod tests {
     struct Probe;
 
     impl Email for Probe {
+        fn delivery(&self) -> crate::server::email::messages::Delivery {
+            crate::server::email::messages::Delivery::Immediate
+        }
+
         fn subject(&self) -> String {
             "probe".into()
         }

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::server::{
     dependencies::r#impl::{base::Dependency, types::DependencyType},
-    interfaces::r#impl::base::Neighbor,
+    interfaces::r#impl::base::{Interface, Neighbor, if_type},
     services::r#impl::{
         base::Service,
         definitions::{ServiceDefinitionExt, VirtualizationRole},
@@ -598,13 +598,7 @@ impl EdgeBuilder {
                     target_entry.display_name()
                 ));
 
-                // The specific adjacency row's own evidence, not an interface-level predicate —
-                // see `TopologyContext::interface_has_lldp_evidence`.
-                let protocol = if ctx.interface_has_lldp_evidence(source_id) {
-                    DiscoveryProtocol::LLDP
-                } else {
-                    DiscoveryProtocol::CDP
-                };
+                let protocol = ctx.neighbor_row_protocol(row);
 
                 Some(Edge {
                     id: Uuid::new_v4(),
@@ -659,23 +653,31 @@ impl EdgeBuilder {
             .collect()
     }
 
-    /// Create device-level adjacency edges for LLDP/CDP neighbours that resolved to a host but
-    /// not to a port. Without these the neighbour contributes nothing to the graph at all and
+    /// Create port-to-device adjacency edges for neighbours that resolved to a host but not to
+    /// one of its ports. Without these the neighbour contributes nothing to the graph at all and
     /// the device it identifies never appears (GH #649).
     ///
-    /// `node_for_host` maps a host to the node the calling view anchors on — each view renders
-    /// against its own node-id space, so the caller owns that mapping. `linked_host_pairs` are
-    /// pairs already joined by a `PhysicalLink`: the precise edge supersedes the approximate
-    /// one, so those are skipped rather than drawn on top of it.
+    /// `node_for_port` maps the local port to the node the calling view anchors the edge on (the
+    /// port itself where the view draws ports, its device's node where it does not), and
+    /// `node_for_host` the far device to its node. Each view renders against its own node-id
+    /// space, so the caller owns both mappings. One edge per pair of nodes: in a view that draws
+    /// ports, each port linked to the device draws its own, and in one that draws only devices
+    /// they share one. Two devices whose host-level rows name each other describe one cable seen
+    /// from both ends, so the second direction draws nothing. `linked_host_pairs` are pairs
+    /// already joined by a `PhysicalLink`: the precise edge supersedes the approximate one, so
+    /// those are skipped rather than drawn on top of it.
     pub fn create_neighbor_link_edges(
         ctx: &TopologyContext,
+        node_for_port: impl Fn(&Interface) -> Uuid,
         node_for_host: impl Fn(Uuid) -> Uuid,
         linked_host_pairs: &HashSet<(Uuid, Uuid)>,
     ) -> Vec<Edge> {
-        let mut processed_pairs: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut drawn_nodes: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut drawn_directions: HashSet<(Uuid, Uuid)> = HashSet::new();
 
-        ctx.get_interfaces_with_host_neighbor()
-            .into_iter()
+        let mut rows = ctx.get_interfaces_with_host_neighbor();
+        rows.sort_by_key(|row| (row.interface_id, row.id));
+        rows.into_iter()
             .filter_map(|row| {
                 let target_host_id = match row.neighbor {
                     Neighbor::Host(id) => id,
@@ -688,36 +690,34 @@ impl EdgeBuilder {
                 }
 
                 // Both ends must be in this topology, or the edge dangles.
-                let source_host = ctx.get_host_by_id(source_host_id)?;
+                ctx.get_host_by_id(source_host_id)?;
                 let target_host = ctx.get_host_by_id(target_host_id)?;
 
-                let pair_key = Self::host_pair_key(source_host_id, target_host_id);
-                if linked_host_pairs.contains(&pair_key) {
+                if linked_host_pairs.contains(&Self::host_pair_key(source_host_id, target_host_id))
+                    || drawn_directions.contains(&(target_host_id, source_host_id))
+                {
                     return None;
                 }
-                if !processed_pairs.insert(pair_key) {
+                let source = node_for_port(source_entry);
+                let target = node_for_host(target_host_id);
+                if !drawn_nodes.insert(Self::host_pair_key(source, target)) {
                     return None;
                 }
+                drawn_directions.insert((source_host_id, target_host_id));
 
-                // The specific adjacency row's own evidence, not an interface-level predicate — see
-                // `TopologyContext::interface_has_lldp_evidence`.
-                let protocol = if ctx.interface_has_lldp_evidence(row.interface_id) {
-                    DiscoveryProtocol::LLDP
-                } else {
-                    DiscoveryProtocol::CDP
-                };
+                let protocol = ctx.neighbor_row_protocol(row);
 
                 let endpoint_labels = [
-                    ctx.host_container_header(source_host).unwrap_or_default(),
+                    source_entry.display_name(),
                     ctx.host_container_header(target_host).unwrap_or_default(),
                 ];
-
                 Some(Edge {
                     id: Uuid::new_v4(),
-                    source: node_for_host(source_host_id),
-                    target: node_for_host(target_host_id),
+                    source,
+                    target,
                     edge_type: EdgeType::NeighborLink {
                         source_host_id,
+                        source_interface_id: source_entry.id,
                         target_host_id,
                         protocol,
                     },
@@ -740,11 +740,13 @@ impl EdgeBuilder {
     ///
     /// The device's port is the interface carrying the MAC or holding the address that does. A
     /// device with neither gets one minted by the forwarding-table pass, so until that pass runs it
-    /// has no link here. `joined_host_pairs` are pairs already linked by LLDP/CDP: that evidence is
-    /// stronger, so those are skipped.
+    /// has no link here. `joined_host_pairs` are pairs already linked port to port by LLDP/CDP, and
+    /// `joined_port_hosts` (port, device) pairs a host-level adjacency already draws on that port:
+    /// that evidence is stronger, so those are skipped.
     pub fn create_forwarding_table_edges(
         ctx: &TopologyContext,
         joined_host_pairs: &HashSet<(Uuid, Uuid)>,
+        joined_port_hosts: &HashSet<(Uuid, Uuid)>,
     ) -> Vec<Edge> {
         let mut processed_pairs: HashSet<(Uuid, Uuid)> = HashSet::new();
         let mut ports: Vec<(&Uuid, &Vec<LearnedHost>)> = ctx.learned_by_port.iter().collect();
@@ -764,18 +766,87 @@ impl EdgeBuilder {
                     continue;
                 };
                 let pair_key = Self::host_pair_key(port.base.host_id, device.host_id);
-                if joined_host_pairs.contains(&pair_key) || !processed_pairs.insert(pair_key) {
+                if joined_host_pairs.contains(&pair_key)
+                    || joined_port_hosts.contains(&(port.id, device.host_id))
+                    || !processed_pairs.insert(pair_key)
+                {
                     continue;
                 }
                 let endpoint_labels = [port.display_name(), target_port.display_name()];
+                // A link partner's radio, listed here for the devices reached through the
+                // partner, is associated to them rather than cabled.
+                let edge_type = if port.base.if_type == Some(if_type::IEEE80211) {
+                    EdgeType::WirelessLink {
+                        source_entity_id: port.id,
+                        target_entity_id: target_port.id,
+                    }
+                } else {
+                    EdgeType::PhysicalLink {
+                        source_entity_id: port.id,
+                        target_entity_id: target_port.id,
+                        protocol: DiscoveryProtocol::ForwardingTable,
+                    }
+                };
                 edges.push(Edge {
                     id: Uuid::new_v4(),
                     source: port.id,
                     target: target_port.id,
-                    edge_type: EdgeType::PhysicalLink {
-                        source_entity_id: port.id,
+                    edge_type,
+                    label: Some(endpoint_labels.join(" ↔ ")),
+                    endpoint_labels: Some(endpoint_labels),
+                    source_handle: EdgeHandle::Bottom,
+                    target_handle: EdgeHandle::Top,
+                    is_multi_hop: false,
+                    view_config: EdgeViewConfig::default(),
+                    relation_key: None,
+                });
+            }
+        }
+        edges
+    }
+
+    /// Devices a port learned behind its link partner, when the partner has no Wi-Fi interface to
+    /// draw them from: one edge from the partner's node to each device's port. See
+    /// `fdb::learned_placement`. `joined_host_pairs` are pairs already linked by stronger evidence,
+    /// skipped as in [`Self::create_forwarding_table_edges`].
+    pub fn create_reached_through_edges(
+        ctx: &TopologyContext,
+        node_for_host: impl Fn(Uuid) -> Uuid,
+        joined_host_pairs: &HashSet<(Uuid, Uuid)>,
+    ) -> Vec<Edge> {
+        let mut processed_pairs: HashSet<(Uuid, Uuid)> = HashSet::new();
+        let mut partners: Vec<(&Uuid, &Vec<LearnedHost>)> =
+            ctx.learned_through_host.iter().collect();
+        partners.sort_by_key(|(host_id, _)| **host_id);
+
+        let mut edges = Vec::new();
+        for (via_host_id, learned) in partners {
+            let Some(via_host) = ctx.get_host_by_id(*via_host_id) else {
+                continue;
+            };
+            for device in learned {
+                let Some(target_port) = device
+                    .interface_ids
+                    .iter()
+                    .find_map(|id| ctx.get_interface_by_id(*id))
+                else {
+                    continue;
+                };
+                let pair_key = Self::host_pair_key(*via_host_id, device.host_id);
+                if joined_host_pairs.contains(&pair_key) || !processed_pairs.insert(pair_key) {
+                    continue;
+                }
+                let endpoint_labels = [
+                    ctx.host_container_header(via_host).unwrap_or_default(),
+                    target_port.display_name(),
+                ];
+                edges.push(Edge {
+                    id: Uuid::new_v4(),
+                    source: node_for_host(*via_host_id),
+                    target: target_port.id,
+                    edge_type: EdgeType::ReachedThrough {
+                        via_host_id: *via_host_id,
                         target_entity_id: target_port.id,
-                        protocol: DiscoveryProtocol::ForwardingTable,
                     },
                     label: Some(endpoint_labels.join(" ↔ ")),
                     endpoint_labels: Some(endpoint_labels),
@@ -1037,7 +1108,8 @@ mod tests {
                         state: Default::default(),
                         container_name: Some("multi-attached".to_string()),
                         container_id: Some("abc123".to_string()),
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(runtime.id),
@@ -1141,7 +1213,8 @@ mod tests {
                         state: Default::default(),
                         container_name: Some("multi-attached".to_string()),
                         container_id: Some("abc123".to_string()),
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(runtime_id),
@@ -1230,7 +1303,8 @@ mod tests {
                         state: Default::default(),
                         container_name: Some("single".to_string()),
                         container_id: Some("def456".to_string()),
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(Uuid::new_v4()),
@@ -1309,7 +1383,8 @@ mod tests {
                         state: Default::default(),
                         container_name: Some(name.to_string()),
                         container_id: Some(name.to_string()),
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(runtime_id),
@@ -1407,7 +1482,8 @@ mod tests {
                         state: Default::default(),
                         container_id: Some(name.to_string()),
                         container_name: Some(name.to_string()),
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(runtime_id),
@@ -1508,7 +1584,8 @@ mod tests {
                         state: Default::default(),
                         container_name: Some(name.to_string()),
                         container_id: Some(name.to_string()),
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(runtime_id),
@@ -1641,7 +1718,8 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("pihole".to_string()),
                 container_id: Some("4f1c2a".to_string()),
-                compose_project: None,
+                orchestration: None,
+                image: None,
                 network_type: ContainerNetworkType::MacVlan,
             }));
         let pihole_ip = ip(site_id, pihole.id, lan.id, Ipv4Addr::new(172, 30, 0, 11));

@@ -91,6 +91,15 @@ impl HasResource for NewSite {
     }
 }
 
+/// The org's Setup list, written by dismissing a step.
+pub struct SetupList;
+
+impl HasResource for SetupList {
+    fn resource() -> Resource {
+        Resource::Setup
+    }
+}
+
 /// An [`Action`] as a type, for [`Can`].
 pub trait ActionType: 'static {
     const ACTION: Action;

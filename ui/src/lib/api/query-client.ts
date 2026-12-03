@@ -229,7 +229,9 @@ export const queryKeys = {
 	licenses: {
 		all: ['licenses'] as const,
 		currentKey: () => [...queryKeys.licenses.all, 'current-key'] as const,
-		instances: () => [...queryKeys.licenses.all, 'instances'] as const
+		instances: () => [...queryKeys.licenses.all, 'instances'] as const,
+		installCommand: (settings: unknown) =>
+			[...queryKeys.licenses.all, 'install-command', settings] as const
 	},
 	shares: {
 		all: ['shares'] as const,
@@ -237,13 +239,25 @@ export const queryKeys = {
 	},
 	dashboard: {
 		all: ['dashboard'] as const,
-		summary: () => [...queryKeys.dashboard.all, 'summary'] as const,
-		issues: () => [...queryKeys.dashboard.all, 'issues'] as const
+		summary: () => [...queryKeys.dashboard.all, 'summary'] as const
+	},
+	setup: {
+		all: ['setup'] as const
+	},
+	issues: {
+		all: ['issues'] as const,
+		list: () => [...queryKeys.issues.all, 'list'] as const,
+		summary: () => [...queryKeys.issues.all, 'summary'] as const
 	},
 	globalSearch: {
 		all: ['global-search'] as const,
 		results: (text: string, tagIds: string[]) =>
 			[...queryKeys.globalSearch.all, text, tagIds] as const
+	},
+	topologySearch: {
+		all: ['topology-search'] as const,
+		results: (scope: readonly unknown[], text: string) =>
+			[...queryKeys.topologySearch.all, ...scope, text] as const
 	},
 	config: {
 		all: ['config'] as const

@@ -521,6 +521,7 @@ impl ViewBuilder for WorkloadsBuilder {
         edges.extend(
             EdgeBuilder::create_neighbor_link_edges(
                 ctx,
+                |port| Self::container_id_for_host(port.base.host_id),
                 Self::container_id_for_host,
                 &linked_host_pairs,
             )
@@ -844,7 +845,8 @@ mod tests {
                         state: Default::default(),
                         container_name: Some(name.to_string()),
                         container_id: None,
-                        compose_project: None,
+                        orchestration: None,
+                        image: None,
                     },
                 )),
                 virtualization_service_id: Some(docker_service_id),
@@ -1383,7 +1385,8 @@ mod tests {
                 state: Default::default(),
                 container_name: Some(name.to_string()),
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
+                image: None,
                 network_type: ContainerNetworkType::MacVlan,
             }));
         host.base.virtualization_service_id = Some(docker_service_id);

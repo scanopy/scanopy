@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import type { Topology, RenderableTopology } from './types/base';
+import type { EntityDiscriminants } from '#lib/api/entities.ts';
 import { topology_optionDisabledRebuildRequired } from '#lib/paraglide/messages.js';
 
 /** Whether edit mode is active (nodes draggable, containers resizable). */
@@ -9,6 +10,10 @@ export interface TopologyEditState {
 	isReadonly: boolean;
 	isEditable: boolean;
 	disabledReason: 'readonly' | null;
+	/** In the inspector, the entity it is about: the selected node's, or the selected edge's own
+	 *  (a dependency edge's dependency). Only its row carries edit and tag controls; every other
+	 *  row is shown, not edited. `null` when the selection is no entity (a cable, a same-host link). */
+	selection?: { entityType: EntityDiscriminants; id: string } | null;
 }
 
 /**

@@ -138,6 +138,8 @@ pub struct HostNeighborUpdate {
     pub source_host_name: String,
     pub source_if_index: i32,
     pub target_host_name: String,
+    /// How the link is known: the switch's LLDP over SNMP, or `Manual` for a link a person set.
+    pub source: crate::server::shared::attribution::AttributeSource,
 }
 
 /// One generated estate on one site.
@@ -175,7 +177,6 @@ pub fn plant_site(organization_id: Uuid, now: DateTime<Utc>) -> Site {
 pub fn generate_large_estate(
     params: &EstateParams,
     site: &Site,
-    organization_id: Uuid,
     now: DateTime<Utc>,
 ) -> LargeEstate {
     let mut rng = fastrand::Rng::with_seed(params.seed);
@@ -183,7 +184,6 @@ pub fn generate_large_estate(
 
     let mut addressing = build_segments(
         site,
-        organization_id,
         &PLANT_NAMING,
         addressing::truncated_plan(params.vlans),
         |role| match role {

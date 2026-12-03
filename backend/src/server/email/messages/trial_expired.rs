@@ -8,6 +8,10 @@ pub struct TrialExpired<'a> {
 }
 
 impl Email for TrialExpired<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Trial Has Ended".to_string()
     }

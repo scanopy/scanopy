@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::discovery::r#impl::types::DiscoveryType;
+use crate::server::issues::types::{IssueAction, IssueFix, docs};
 use crate::server::shared::types::metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider};
 use crate::server::shared::types::{Color, Icon};
 
@@ -278,20 +279,24 @@ impl DiscoveryTerminalReason {
         })
     }
 
-    /// What the Issues row for a run that ended this way offers. `None` for a run that finished
-    /// or that someone stopped, which is no Issue.
-    pub fn issue_fix(self) -> Option<ScanFailureFix> {
+    /// What clears the FailedScans Issue for runs that ended this way. `None` for a run that
+    /// finished or that someone stopped, which is no Issue.
+    pub fn issue_fix(self) -> Option<IssueFix> {
+        use IssueAction as A;
         Some(match self {
             Self::Completed | Self::UserCancelled => return None,
-            // The error, or the daemon's logs it points to, says what to change.
-            Self::DaemonReportedFailure | Self::SessionStoppedAdvancing => ScanFailureFix::OpenRun,
-            Self::WatchdogTimeout => ScanFailureFix::RaiseMaxDuration,
+            // Only a run that finishes clears it. The run's error, which the row links beside the
+            // button, says what to change first when the cause is still there.
+            Self::DaemonReportedFailure | Self::SessionStoppedAdvancing => {
+                IssueFix::new(A::RetryScan)
+            }
+            Self::WatchdogTimeout => IssueFix::with_docs(A::RaiseMaxDuration, docs::SPLIT_SCANS),
             Self::StalledNoUpdates
             | Self::DaemonOffline
             | Self::DaemonUnreachable
-            | Self::SessionSilent => ScanFailureFix::TroubleshootConnection,
-            Self::DaemonRestarted | Self::DaemonDroppedSession => ScanFailureFix::RetryScan,
-            Self::DaemonBusy => ScanFailureFix::RescheduleScan,
+            | Self::SessionSilent => IssueFix::new(A::TroubleshootConnection),
+            Self::DaemonRestarted | Self::DaemonDroppedSession => IssueFix::new(A::RetryScan),
+            Self::DaemonBusy => IssueFix::new(A::RescheduleScan),
         })
     }
 
@@ -312,103 +317,6 @@ impl DiscoveryTerminalReason {
             self,
             Self::StalledNoUpdates | Self::DaemonOffline | Self::DaemonUnreachable
         )
-    }
-}
-
-/// What the Issues row for a scan that didn't finish offers, by why it ended.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    ToSchema,
-    EnumIter,
-    strum::IntoStaticStr,
-)]
-pub enum ScanFailureFix {
-    /// Run the scan again: what stopped it doesn't stop the next run.
-    RetryScan,
-    /// Open the run, whose error and the daemon's logs say what failed.
-    OpenRun,
-    /// Check the daemon is running and can reach the server.
-    TroubleshootConnection,
-    /// Move the scan's schedule off another scan's on the same daemon.
-    RescheduleScan,
-    /// Give the scan more time on its Performance tab, or split its subnets across daemons.
-    RaiseMaxDuration,
-}
-
-impl ScanFailureFix {
-    /// The docs page the Issues row links to, if any.
-    pub fn docs_url(self) -> Option<&'static str> {
-        match self {
-            Self::RaiseMaxDuration => Some(
-                "https://scanopy.net/docs/plan-your-deployment/daemons/#how-many-subnets-do-you-want-to-scan-on-this-site",
-            ),
-            Self::RetryScan
-            | Self::OpenRun
-            | Self::RescheduleScan
-            | Self::TroubleshootConnection => None,
-        }
-    }
-}
-
-impl HasId for ScanFailureFix {
-    fn id(&self) -> &'static str {
-        self.into()
-    }
-}
-
-impl EntityMetadataProvider for ScanFailureFix {
-    fn color(&self) -> Color {
-        Color::Gray
-    }
-
-    fn icon(&self) -> Icon {
-        match self {
-            Self::RetryScan => Icon::RotateCcw,
-            Self::OpenRun => Icon::ScanSearch,
-            Self::TroubleshootConnection => Icon::Unplug,
-            Self::RescheduleScan => Icon::Clock,
-            Self::RaiseMaxDuration => Icon::Hourglass,
-        }
-    }
-}
-
-impl TypeMetadataProvider for ScanFailureFix {
-    /// The fix button's label.
-    fn name(&self) -> &'static str {
-        match self {
-            Self::RetryScan => "Run scan again",
-            Self::OpenRun => "Open the run",
-            Self::TroubleshootConnection => "Troubleshoot connection",
-            Self::RescheduleScan => "Change schedule",
-            Self::RaiseMaxDuration => "Raise max duration",
-        }
-    }
-
-    fn description(&self) -> &'static str {
-        match self {
-            Self::RetryScan => "What stopped the scan doesn't stop the next run.",
-            Self::OpenRun => {
-                "The run shows its error, and the command that prints the daemon's log lines for it."
-            }
-            Self::TroubleshootConnection => {
-                "The daemon has to be running and able to reach the server."
-            }
-            Self::RescheduleScan => "Another scan on the same daemon was running at this time.",
-            Self::RaiseMaxDuration => {
-                "The scan needs more than its Max Discovery Duration, or fewer subnets per daemon."
-            }
-        }
-    }
-
-    fn metadata(&self) -> serde_json::Value {
-        serde_json::json!({ "docs_url": self.docs_url() })
     }
 }
 

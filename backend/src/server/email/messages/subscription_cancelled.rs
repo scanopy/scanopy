@@ -8,6 +8,10 @@ pub struct SubscriptionCancelled<'a> {
 }
 
 impl Email for SubscriptionCancelled<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Subscription Has Been Cancelled".to_string()
     }

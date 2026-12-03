@@ -1,7 +1,7 @@
 use crate::daemon::runtime::state::DaemonStatus;
 use crate::daemon::shared::config::{DaemonArgs, parse_integration_target_tokens};
 use crate::server::auth::middleware::permissions::{
-    And, Authorized, Can, Delete, IsDaemon, IsUser, Read, RequireVerified, Write,
+    And, Authorized, Can, Delete, InOrganization, IsDaemon, IsUser, Read, RequireVerified, Write,
 };
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemon_api_keys::r#impl::base::DaemonApiKey;
@@ -36,7 +36,7 @@ use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::error_codes::ErrorCode;
 use crate::server::shared::validation::validate_site_access;
 use crate::server::{
-    config::AppState,
+    config::{AppState, DeploymentType, get_deployment_type},
     daemons::r#impl::{
         api::{
             DaemonRegistrationRequest, DaemonRegistrationResponse, DaemonResponse,
@@ -44,8 +44,9 @@ use crate::server::{
         },
         base::{Daemon, DaemonMode},
         install_artifacts::{
-            API_KEY_PLACEHOLDER, DownloadSource, InstallCommandType, UpgradeArtifacts,
-            WINDOWS_MSI_SCARF_URL, WINDOWS_MSI_URL, build_upgrade_artifacts,
+            API_KEY_PLACEHOLDER, DaemonBundleStatus, DaemonDownload, DownloadSource,
+            InstallCommandType, UpgradeArtifacts, WINDOWS_MSI_SCARF_URL, WINDOWS_MSI_URL,
+            build_upgrade_artifacts, daemon_bundle_dir, serve_bundle_file,
         },
         version::DaemonVersionPolicy,
     },
@@ -60,7 +61,7 @@ use axum::{
     body::Body,
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, header},
-    response::{IntoResponse, Json},
+    response::{IntoResponse, Json, Response},
 };
 use axum_client_ip::ClientIp;
 use serde::{Deserialize, Serialize};
@@ -335,6 +336,19 @@ pub struct InstallCommandQuery {
     pub interfaces: Option<String>,
     /// Comma-separated credential/integration tokens (for the docker-compose env).
     pub credential_refs: Option<String>,
+    /// The daemon host has no internet access: download from this server's daemon bundle.
+    /// Refused on Scanopy Cloud and on a server with no bundle.
+    #[serde(default)]
+    pub offline: bool,
+}
+
+/// Query for [`get_upgrade_command`].
+#[derive(Deserialize, Serialize, Debug, Clone, Default, IntoParams, utoipa::ToSchema)]
+pub struct UpgradeCommandQuery {
+    /// The daemon host has no internet access: download from this server's daemon bundle.
+    /// Refused on Scanopy Cloud and on a server with no bundle.
+    #[serde(default)]
+    pub offline: bool,
 }
 
 impl InstallCommandQuery {
@@ -420,7 +434,7 @@ async fn get_install_command(
         Some(&install_config),
         &query.credential_refs(),
         query.purpose,
-        DownloadSource::for_server(&state).await,
+        DaemonDownload::for_request(&state, query.offline).await?,
     );
 
     Ok(Json(ApiResponse::success(artifacts)))
@@ -436,7 +450,7 @@ async fn get_install_command(
     tag = Daemon::ENTITY_NAME_PLURAL,
     operation_id = "get_daemon_upgrade_command",
     summary = "Generate daemon upgrade commands",
-    params(("id" = Uuid, Path, description = "daemon ID")),
+    params(("id" = Uuid, Path, description = "daemon ID"), UpgradeCommandQuery),
     responses(
         (status = 200, description = "Upgrade commands", body = ApiResponse<UpgradeArtifacts>),
         (status = 404, description = "daemon not found", body = ApiErrorResponse),
@@ -447,6 +461,7 @@ async fn get_upgrade_command(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<DaemonApiKey, Read>>,
     Path(id): Path<Uuid>,
+    Query(query): Query<UpgradeCommandQuery>,
 ) -> ApiResult<Json<ApiResponse<UpgradeArtifacts>>> {
     let daemon = Daemon::get_service(&state)
         .get_by_id(&id)
@@ -461,8 +476,59 @@ async fn get_upgrade_command(
 
     Ok(Json(ApiResponse::success(build_upgrade_artifacts(
         &daemon,
-        DownloadSource::for_server(&state).await,
+        DaemonDownload::for_request(&state, query.offline).await?,
     ))))
+}
+
+/// Get daemon bundle
+///
+/// Whether this server holds the daemon files it gives daemon hosts with no internet access, the
+/// version they are for, and how to download them. Read from the server's folder on each call.
+/// `null` on Scanopy Cloud, which has no bundle.
+#[utoipa::path(
+    get,
+    path = "/bundle",
+    tag = Daemon::ENTITY_NAME_PLURAL,
+    operation_id = "get_daemon_bundle",
+    summary = "Get daemon bundle",
+    responses(
+        (status = 200, description = "The server's daemon bundle", body = ApiResponse<Option<DaemonBundleStatus>>),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+async fn get_daemon_bundle(
+    State(state): State<Arc<AppState>>,
+    // Server-level facts with no tenant data, about public files.
+    _auth: Authorized<InOrganization>,
+) -> ApiResult<Json<ApiResponse<Option<DaemonBundleStatus>>>> {
+    let status = match get_deployment_type(&state.config) {
+        DeploymentType::Cloud => None,
+        DeploymentType::Commercial | DeploymentType::Community => {
+            Some(DaemonBundleStatus::read(&daemon_bundle_dir()).await)
+        }
+    };
+    Ok(Json(ApiResponse::success(status)))
+}
+
+/// Download daemon bundle file
+///
+/// Streams one file of the server's daemon bundle to a daemon host with no internet access. Needs
+/// no authentication: the files are the public release assets GitHub serves, and a daemon host has
+/// no session. Only the bundle's own file names resolve.
+#[utoipa::path(
+    get,
+    path = "/api/daemon-bundle/{file}",
+    tags = [Daemon::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    operation_id = "get_daemon_bundle_file",
+    summary = "Download daemon bundle file",
+    params(("file" = String, Path, description = "bundle file name, such as scanopy-daemon-linux-amd64")),
+    responses(
+        (status = 200, description = "The file", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 404, description = "Not a bundle file, or the server doesn't have it", body = ApiErrorResponse),
+    )
+)]
+pub async fn get_daemon_bundle_file(Path(file): Path<String>) -> ApiResult<Response> {
+    serve_bundle_file(&daemon_bundle_dir(), &file).await
 }
 
 /// Cache key for the proxied Windows MSI bytes (see [`get_windows_msi`]).
@@ -710,7 +776,7 @@ async fn email_install_command(
         Some(&request.query.install_config()),
         &request.query.credential_refs(),
         request.query.purpose,
-        DownloadSource::for_server(&state).await,
+        DaemonDownload::for_request(&state, request.query.offline).await?,
     );
     let command = artifacts
         .command(request.os, request.docker)
@@ -750,7 +816,13 @@ async fn email_install_command(
     // reply — relay hostname and provider diagnostics included — into the response body,
     // where the client's error middleware showed it to the user in a toast.
     email_service
-        .send_install_command_email(email, &command, request.os.into())
+        .send_install_command_email(
+            email,
+            &command,
+            crate::server::email::messages::install_command::InstallTarget::Daemon {
+                os: request.os.into(),
+            },
+        )
         .await?;
 
     Ok(Json(ApiResponse::success(())))
@@ -763,6 +835,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_by_id, update_daemon, delete_daemon))
         .routes(routes!(get_install_command))
         .routes(routes!(get_upgrade_command))
+        .routes(routes!(get_daemon_bundle))
         .routes(routes!(bulk_delete_daemons))
         .routes(routes!(generated::export_csv))
         .routes(routes!(generated::get_field_values))

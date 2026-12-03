@@ -10,6 +10,7 @@ impl DiscoveryService {
         entity_tag_service: Arc<EntityTagService>,
         credential_service: Arc<CredentialService>,
         site_service: Arc<SiteService>,
+        subnet_service: Arc<SubnetService>,
         organization_service: Arc<OrganizationService>,
         warning_service: Arc<DiscoveryWarningService>,
         deployment_type: DeploymentType,
@@ -38,12 +39,14 @@ impl DiscoveryService {
             entity_tag_service,
             credential_service,
             site_service,
+            subnet_service,
             organization_service,
             warning_service,
             deployment_type,
             daemon_service: std::sync::OnceLock::new(),
             host_service: std::sync::OnceLock::new(),
             digest_service: std::sync::OnceLock::new(),
+            link_resolution: link_resolution::LinkResolutionQueue::default(),
         }))
     }
 

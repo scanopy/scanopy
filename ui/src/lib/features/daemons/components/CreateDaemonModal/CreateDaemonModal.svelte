@@ -51,6 +51,7 @@
 	import { daemonSetupState, type DaemonConnectionStatus } from '../../stores/daemon-setup';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
 	import InstallStep from './steps/InstallStep.svelte';
+	import { useOfflineInstall } from '../../offline-install.svelte';
 	import AdvancedStep from './steps/AdvancedStep.svelte';
 	import ProvisionRefusedNotice from './ProvisionRefusedNotice.svelte';
 	import CredentialsStep, {
@@ -127,6 +128,8 @@
 
 	// Derived data
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	// A host with no internet access installs from the server's daemon bundle.
+	const offlineInstall = useOfflineInstall();
 	let org = $derived(organizationQuery.data);
 	let isFirstDaemon = $derived(!org?.daemon_connected);
 	// Snapshot: tracks whether wizard was opened as first-daemon flow.
@@ -262,7 +265,10 @@
 	// is substituted in for display. Regenerating them never rotates the key.
 	const installCommandQuery = useDaemonInstallCommandQuery(
 		() => provisionedDaemonId || null,
-		() => committedInstallParams ?? { purpose: 'install' },
+		() => ({
+			...(committedInstallParams ?? { purpose: 'install' }),
+			offline: offlineInstall.ready
+		}),
 		{ enabled: () => !!provisionedDaemonId && !!committedInstallParams }
 	);
 	let installArtifacts = $derived.by(() =>
@@ -274,6 +280,12 @@
 	let currentInstallCommand = $derived(
 		installStepCommand(installCommandQuery.data, keyState, selectedOS, linuxMethod)
 	);
+	// Set once the first command arrives, so the step stays up, controls included, while a change
+	// to Online or Air-gapped (or the bundle arriving) fetches the next one.
+	let installStepShown = $state(false);
+	$effect(() => {
+		if (currentInstallCommand) installStepShown = true;
+	});
 	let connectionStatus = $state<DaemonConnectionStatus>('idle');
 	let troubleTimeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
 
@@ -787,6 +799,7 @@
 		serverPollReachable = null;
 		serverPollReachabilityResult = null;
 		configureCommitted = false;
+		installStepShown = false;
 		hasCopied = false;
 		if (siteId) selectedSiteId = siteId;
 	}
@@ -818,12 +831,17 @@
 			{
 				daemon_id: provisionedDaemonId,
 				...committedInstallParams,
+				offline: offlineInstall.ready,
 				os: selectedOS,
 				docker: isDockerInstall,
 				api_key: keyState
 			},
 			{
-				onSuccess: () => pushSuccess(daemons_installCommandEmailed())
+				// The command is in their inbox, so the footer moves on as it does after a copy.
+				onSuccess: () => {
+					hasCopied = true;
+					pushSuccess(daemons_installCommandEmailed());
+				}
 			}
 		);
 	}
@@ -883,6 +901,11 @@
 				{ role: 'cancel', label: common_close(), onClick: handleOnClose }
 			];
 		}
+		// Air-gapped with no bundle: the step shows only the download command, and the install
+		// command (online until the bundle arrives) isn't the one to copy, email or confirm.
+		if (offlineInstall.blocked) {
+			return [{ role: 'cancel', label: common_close(), onClick: handleOnClose }];
+		}
 		return [
 			...(hasEmail && currentInstallCommand && committedInstallParams
 				? [
@@ -901,6 +924,8 @@
 						role: 'primary',
 						label: daemons_installCopyCommand(),
 						onClick: handleCopyCommand,
+						disabled: !currentInstallCommand,
+						busy: !currentInstallCommand,
 						icon: Copy
 					}
 		];
@@ -969,7 +994,7 @@
 								bind:reachabilityResult={serverPollReachabilityResult}
 							/>
 						{/if}
-					{:else if activeTab === 'install' && currentInstallCommand}
+					{:else if activeTab === 'install' && installStepShown}
 						<InstallStep
 							{selectedOS}
 							onOsSelect={(os) => (selectedOS = os)}
@@ -977,7 +1002,10 @@
 							onLinuxMethodChange={(method) => (linuxMethod = method)}
 							{windowsMethod}
 							onWindowsMethodChange={(method) => (windowsMethod = method)}
-							command={currentInstallCommand}
+							command={currentInstallCommand ?? ''}
+							offline={offlineInstall.offline}
+							onOfflineChange={offlineInstall.setOffline}
+							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}
 							{connectionStatus}

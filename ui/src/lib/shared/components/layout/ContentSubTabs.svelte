@@ -14,12 +14,10 @@
 
 	let {
 		tabs,
-		activeTab = $bindable(),
-		notifications
+		activeTab = $bindable()
 	}: {
 		tabs: SubTab[];
 		activeTab: string;
-		notifications?: Record<string, string>;
 	} = $props();
 
 	let showsTabs = $derived(tabs.length > 1);
@@ -34,8 +32,7 @@
 		<PageTitle
 			tabs={tabs.map((tab) => ({
 				id: tab.id,
-				label: tab.label,
-				notification: notifications?.[tab.id]
+				label: tab.label
 			}))}
 			{activeTab}
 			subtitle={active?.subtitle ?? null}
@@ -50,7 +47,10 @@
 		`overflow: hidden` and add scroll height to `main`.
 	-->
 	{#each tabs as tab (tab.id)}
-		<div class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}>
+		<div
+			data-tab={tab.id}
+			class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
+		>
 			<tab.component isActive={activeTab === tab.id} />
 		</div>
 	{/each}

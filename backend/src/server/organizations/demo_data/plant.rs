@@ -16,7 +16,7 @@ pub(super) fn add_plant_site(
 ) {
     let site = plant_site(organization_id, now);
     let params = EstateParams::default();
-    let estate = generate_large_estate(&params, &site, organization_id, now);
+    let estate = generate_large_estate(&params, &site, now);
 
     // Plant's one Issue: the first access switch didn't answer SNMP on the last scan, so Home
     // lists it on this site too. The run collected from every other switch and firewall.

@@ -30,6 +30,10 @@ pub struct TrialExtended<'a> {
 }
 
 impl Email for TrialExtended<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         match self.source {
             TrialExtensionSource::User => format!("Your trial now ends on {}", self.new_trial_end),

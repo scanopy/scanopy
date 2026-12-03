@@ -114,6 +114,15 @@ impl InstanceUsage {
         let over = |active: u32, limit: Option<u32>| limit.is_some_and(|limit| active > limit);
         over(self.active, self.limit) || over(self.non_production_active, self.non_production_limit)
     }
+
+    /// The active count and limit of one class of server.
+    pub fn for_class(&self, non_production: bool) -> (u32, Option<u32>) {
+        if non_production {
+            (self.non_production_active, self.non_production_limit)
+        } else {
+            (self.active, self.limit)
+        }
+    }
 }
 
 #[cfg(test)]

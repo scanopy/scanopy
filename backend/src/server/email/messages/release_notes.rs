@@ -44,6 +44,11 @@ pub(super) fn note_content(
 }
 
 impl Email for ReleaseNotes<'_> {
+    /// Sent once per release, claimed by its version row, so it stays outside the dispatcher.
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         subject(self.note)
     }

@@ -217,6 +217,22 @@ where
             .collect())
     }
 
+    /// [`Self::count_by_group`], with the groups in the order `order_sql` gives.
+    async fn count_by_group_ordered(
+        &self,
+        filter: StorableFilter<T>,
+        group_sql: &str,
+        order_sql: &str,
+    ) -> Result<Vec<GroupCount>, anyhow::Error> {
+        Ok(self
+            .storage()
+            .count_by_group_ordered(filter, group_sql, order_sql)
+            .await?
+            .into_iter()
+            .map(GroupCount::from)
+            .collect())
+    }
+
     /// [`Self::count_by_group`], counting distinct values of `distinct_sql` per group.
     async fn count_distinct_by_group(
         &self,
@@ -554,15 +570,15 @@ where
         Ok(updated)
     }
 
-    /// Write `entity`'s row in the caller's transaction: no tags and no event. The caller calls
-    /// [`Self::publish_updated`] after it commits.
+    /// Write `entity`'s row in the caller's transaction, `updated_at` set to now on both: no tags
+    /// and no event. The caller calls [`Self::publish_updated`] after it commits.
     async fn update_in_tx(
         &self,
-        entity: &T,
+        entity: &mut T,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     ) -> Result<(), anyhow::Error> {
-        GenericPostgresStorage::<T>::update_many_in_tx(std::slice::from_ref(entity), tx).await?;
-        Ok(())
+        entity.set_updated_at(crate::server::shared::clock::now());
+        GenericPostgresStorage::<T>::rewrite_many_in_tx(std::slice::from_ref(entity), tx).await
     }
 
     /// The Updated event for `before` becoming `after`, logged as the entity's [`EntityLog`](crate::server::shared::events::log::EntityLog)

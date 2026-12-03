@@ -18,7 +18,7 @@
 use serde_json::json;
 
 use super::{DiscoveryWarningCode, SnmpCheck, SnmpWalkGroup, WarningRemedy};
-use crate::server::setup::types::IssueCategory;
+use crate::server::issues::types::IssueCategory;
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -148,7 +148,10 @@ impl DiscoveryWarningCode {
             | Self::LldpNeighbourAmbiguous
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
-            | Self::LldpPortAmbiguous => &["count"],
+            | Self::LldpPortAmbiguous
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered => &["count"],
 
             Self::ProvisionalSubnetInferred | Self::UnconfirmedHostInferred => &["count"],
 
@@ -241,6 +244,10 @@ impl DiscoveryWarningCode {
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
             | Self::LldpPortAmbiguous
+            // The scan contradicts a device a person set, which may be stale or may be a device
+            // that went idle: uncertain, and the next scan can clear it.
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
             | Self::WarningsTruncated => Severity::Degraded,
 
             // True of the device, and no scan will change it.
@@ -259,6 +266,8 @@ impl DiscoveryWarningCode {
             // lost that the configuration did not choose.
             | Self::EqualReachIntegrationsMerged
             // Nothing failed: the scan found something more it could read with a credential.
+            // Discovery agrees with a device a person set: nothing is wrong with the map.
+            | Self::ConnectedDeviceDiscovered
             | Self::IntegrationWithoutCredential
             | Self::Unknown => Severity::Informational,
             // Links are missing that the device did advertise, which is data loss for this scan
@@ -305,7 +314,6 @@ impl DiscoveryWarningCode {
             // Scan settings: the duration to raise.
             | Self::ScanTimeLimitWithEstimate
             | Self::ScanTimeLimit
-            | Self::WarningsTruncated
             // The cutoff to lower, or the subnet to narrow or take out of the scan's targets.
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
@@ -322,6 +330,10 @@ impl DiscoveryWarningCode {
             // every scan until someone answers it.
             | Self::ProvisionalSubnetInferred
             | Self::UnconfirmedHostInferred
+            // A device a person set, which they update or remove in the port's Connected Devices.
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             // Duplicate host records are a Scanopy-side data problem, and merging them is a
             // shipped action.
             | Self::LldpNeighbourAmbiguous
@@ -361,6 +373,9 @@ impl DiscoveryWarningCode {
             | Self::DcpSweepTimedOut
             | Self::IcmpSweepTimedOut
             | Self::ReverseDnsTimedOut
+            // The run raised more warnings than its record holds. A later run that raises fewer
+            // records them all.
+            | Self::WarningsTruncated
             // The pass covers the whole site on the server and normally takes well under a
             // second, so no scan setting moves it. The next scan runs it again, and a repeat is a
             // fault to report.
@@ -427,6 +442,11 @@ impl DiscoveryWarningCode {
             | Self::SnmpWalkFailed
             | Self::ClaimedCountUnderRead
             | Self::ClaimedCapabilityEmpty
+            // A device a person set that the switch's scan no longer sees on its port, or that
+            // discovery now reports there too.
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             | Self::SnmpCollectedNothing => IssueCategory::Devices,
 
             Self::GuestOutsideScan
@@ -581,6 +601,9 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::LldpPortNoStrategy => "No lookup for the advertised port id",
             Self::LldpPortNotFound => "Advertised port not found",
             Self::LldpPortAmbiguous => "Advertised port not unique",
+            Self::ConnectedDevicePortDown => "Connected device on a port that is down",
+            Self::ConnectedDeviceNotLearned => "Connected device not seen on its port",
+            Self::ConnectedDeviceDiscovered => "Connected device now discovered",
             Self::ProvisionalSubnetInferred => "Address range assumed, please confirm",
             Self::UnconfirmedHostInferred => "Host known only from another device, please confirm",
             Self::NeighbourResolutionIncomplete => "Link resolution did not finish",
@@ -791,6 +814,15 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::LldpPortAmbiguous => {
                 "LLDP/CDP neighbours resolved to a device but several of its ports match the advertised port id ({count} in total), so it identifies none and Physical Topology draws a dashed device-level link instead of a port-to-port one."
             }
+            Self::ConnectedDevicePortDown => {
+                "{count} device(s) set as connected to a switch port are on a port the switch reports down, so nothing is reachable through it now. If a device was unplugged or moved, update or remove it in the port's Connected Devices."
+            }
+            Self::ConnectedDeviceNotLearned => {
+                "{count} device(s) set as connected to a switch port weren't in the port's forwarding table at this scan. If a device moved to another port, update or remove it in the port's Connected Devices. A device that was idle can drop out of the table and reappear on a later scan."
+            }
+            Self::ConnectedDeviceDiscovered => {
+                "{count} device(s) set as connected to a switch port are now reported on that port by discovery too, which draws the link on its own. Remove the entry you set in the port's Connected Devices."
+            }
             Self::ProvisionalSubnetInferred => {
                 "{count} subnet(s) on this site have a range Scanopy assumed rather than read, because devices reported addresses in them that nothing scanned holds. Nothing advertises a netmask, so the range around an address is a convention — confirm or correct it on the subnet. No daemon has an interface on these ranges, and they are reported on every scan until confirmed."
             }
@@ -918,6 +950,9 @@ impl DiscoveryWarningCode {
             | Self::LldpPortAmbiguous
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             | Self::MalformedNeighboursGhostRows
             | Self::MalformedNeighboursIncompleteRecords
             | Self::MalformedNeighboursUnexpectedType
@@ -1020,6 +1055,9 @@ impl DiscoveryWarningCode {
             | Self::LldpPortAmbiguous
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
+            | Self::ConnectedDevicePortDown
+            | Self::ConnectedDeviceNotLearned
+            | Self::ConnectedDeviceDiscovered
             | Self::NeighbourResolutionIncomplete
             | Self::OutdatedDaemonFormat
             | Self::DaemonInDesktopVm

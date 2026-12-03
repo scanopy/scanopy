@@ -34,7 +34,7 @@
 <div>
 	<button
 		type="button"
-		class="flex items-center gap-1 text-xs font-medium text-secondary hover:text-primary"
+		class="flex items-center gap-1 text-xs font-medium text-secondary hover:text-primary phone:min-h-11"
 		onclick={() => (expanded = !expanded)}
 		aria-expanded={expanded}
 	>

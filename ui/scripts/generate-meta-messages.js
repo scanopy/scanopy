@@ -36,7 +36,8 @@ export const MESSAGES_FILE = join(PROJECT_ROOT, 'messages/en.json');
  * deliberately excluded (proper nouns).
  *
  * kind:
- * - 'typeMetadata': entries are {id, name, description, ...}
+ * - 'typeMetadata': entries are {id, name, description, ...}, plus metadata.issue_name where a
+ *   status titles the Issue it raises (as meta_<fixtureKey>_<id>_issueName)
  * - 'fieldDefinitions': entries are flat field definitions {id, label, placeholder, help_text}
  * - 'credentialTypes': typeMetadata plus nested metadata.fields[] field definitions and
  *   metadata.transport_note (as meta_<fixtureKey>_<id>_transportNote)
@@ -103,6 +104,8 @@ export const COVERED_FIXTURES = [
 	{ file: 'service-virtualizations.json', key: 'service_virtualizations', kind: 'typeMetadata' },
 	// The neighbor protocol that reported a physical link, keyed by `DiscoveryProtocol`.
 	{ file: 'discovery-protocols.json', key: 'discovery_protocols', kind: 'typeMetadata' },
+	// The interface types a person can add to a host, keyed by `InterfaceType`.
+	{ file: 'interface-types.json', key: 'interface_types', kind: 'typeMetadata' },
 	// A Proxmox guest's type (VM or LXC container), keyed by `ProxmoxGuestType`.
 	{ file: 'proxmox-guest-types.json', key: 'proxmox_guest_types', kind: 'typeMetadata' },
 	// A container host's LAN network driver (macvlan or ipvlan), keyed by `ContainerNetworkType`.
@@ -111,10 +114,15 @@ export const COVERED_FIXTURES = [
 	{ file: 'guest-states.json', key: 'guest_states', kind: 'typeMetadata' },
 	// A daemon's health, the most severe status that applies, keyed by `DaemonHealth`.
 	{ file: 'daemon-healths.json', key: 'daemon_healths', kind: 'typeMetadata' },
-	// The Setup list's item types and tiers, keyed by `SetupItemDiscriminants` and `SetupItemTier`.
+	// The Setup list's step types, keyed by `SetupItemDiscriminants`.
 	{ file: 'setup-items.json', key: 'setup_items', kind: 'typeMetadata' },
-	{ file: 'setup-item-tiers.json', key: 'setup_item_tiers', kind: 'typeMetadata' },
+	// The Issues list: each Issue type, keyed by `IssueDiscriminants`, its category and priority
+	// (group headings, the Bell's color), and each action's button label (name) and fix sentence
+	// (description), keyed by `IssueActionDiscriminants`.
+	{ file: 'issue-types.json', key: 'issue_types', kind: 'typeMetadata' },
 	{ file: 'issue-categories.json', key: 'issue_categories', kind: 'typeMetadata' },
+	{ file: 'issue-priorities.json', key: 'issue_priorities', kind: 'typeMetadata' },
+	{ file: 'issue-actions.json', key: 'issue_actions', kind: 'typeMetadata' },
 	{ file: 'device-types.json', key: 'device_types', kind: 'typeMetadata' },
 	// Scan warnings. Descriptions here are templates with `{named}` slots, unlike every other
 	// entry above: the values are copied through verbatim, paraglide compiles them into functions
@@ -124,7 +132,6 @@ export const COVERED_FIXTURES = [
 	{ file: 'warning-codes.json', key: 'warning_codes', kind: 'typeMetadata' },
 	// The rung each code's `category` names. Heading and sub-line for a section of the list.
 	{ file: 'warning-remedies.json', key: 'warning_remedies', kind: 'typeMetadata' },
-	{ file: 'scan-failure-fixes.json', key: 'scan_failure_fixes', kind: 'typeMetadata' },
 	{ file: 'snmp-walk-groups.json', key: 'snmp_walk_groups', kind: 'typeMetadata' },
 	{ file: 'snmp-walk-causes.json', key: 'snmp_walk_causes', kind: 'typeMetadata' },
 	{ file: 'claim-sources.json', key: 'claim_sources', kind: 'typeMetadata' },
@@ -210,6 +217,8 @@ export function buildMetaMessages(dataDir = DATA_DIR) {
 			}
 			if (item.name) messages[`${prefix}_name`] = item.name;
 			if (item.description) messages[`${prefix}_description`] = item.description;
+			// A status that raises an Issue titles it (daemon healths).
+			if (item.metadata?.issue_name) messages[`${prefix}_issueName`] = item.metadata.issue_name;
 			if (kind === 'credentialTypes') {
 				if (item.metadata?.transport_note) {
 					messages[`${prefix}_transportNote`] = item.metadata.transport_note;

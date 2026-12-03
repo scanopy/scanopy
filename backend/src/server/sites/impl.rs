@@ -247,21 +247,14 @@ impl ChangeTriggersTopologyStaleness<Site> for Site {
 
 impl Storable for Site {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = SiteBase;
 
     fn table_name() -> &'static str {
         "sites"
-    }
-
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "sites.name ILIKE {}",
-            "EXISTS (SELECT 1 FROM daemons d WHERE d.site_id = sites.id AND d.name ILIKE {})",
-            "EXISTS (SELECT 1 FROM subnets s WHERE s.site_id = sites.id \
-             AND s.valid_to IS NULL AND s.name ILIKE {})",
-            "EXISTS (SELECT 1 FROM vlans v WHERE v.site_id = sites.id \
-             AND v.valid_to IS NULL AND v.name ILIKE {})",
-        ]
     }
 
     fn new(base: Self::BaseData) -> Self {
@@ -379,10 +372,6 @@ impl Entity for Site {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

@@ -4,6 +4,10 @@ use super::{Body, Content, Email, EmailCategory, links};
 pub struct OrganizationDeleted;
 
 impl Email for OrganizationDeleted {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Organization Has Been Deleted".to_string()
     }

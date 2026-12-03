@@ -45,7 +45,16 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc "$AGENT_TOOLSDIRECTORY"
           docker system prune -af --volumes
           df -h
-                  
+
+      # After the disk cleanup, which empties the tool cache setup-node installs into.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # generate-fixtures renders the email icon tiles with @resvg/resvg-js.
+      - name: Install UI dependencies
+        run: cd ui && npm ci --ignore-scripts
+
       - name: Generate UI fixtures before container build
         run: make generate-fixtures
 
@@ -120,10 +129,9 @@ jobs:
           path: ui/src/lib/data/*.json
           retention-days: 1
 
-      # `generate-fixtures` also downloads service logos, to a different tree.
-      # The Docker build gets them by running the generator inside its own
-      # rust-builder stage; the standalone UI build (build-ui) has no Rust
-      # toolchain, so it needs them as an artifact.
+      # The service logos are committed, and `generate-fixtures` (CI=true) checks
+      # them against the code without downloading any. This artifact carries the
+      # checked copy to the standalone UI build (build-ui) and the release bundle.
       - name: Upload generated logos
         uses: actions/upload-artifact@v7
         with:

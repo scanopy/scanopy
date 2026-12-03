@@ -205,7 +205,8 @@
     "Network",
     "Docker",
     "Unified",
-    "Rescan"
+    "Rescan",
+    "InterfaceRefresh"
   ],
   "DiscoveryWarningCode": [
     "InterfaceSetCutShort",
@@ -273,7 +274,18 @@
     "CredentialLoginUnavailable",
     "GuestOutsideScan",
     "GuestBehindHypervisor",
-    "GuestIsolated"
+    "GuestIsolated",
+    "VlanPortsUnresolved",
+    "ArpSweepTruncated",
+    "IcmpSweepTruncated",
+    "SubnetProbedWithoutInterface",
+    "ContainerSubnetScanned",
+    "DeepScanConcurrencyReduced",
+    "PortScanDescriptorsExhausted",
+    "InterfaceFilterMatchedNothing",
+    "ArpSweepUnavailable",
+    "IcmpSweepUnavailable",
+    "DaemonInDesktopVm"
   ],
   "EdgeStyle": [
     "Straight",
@@ -378,6 +390,38 @@
     "Site",
     "Hosts"
   ],
+  "IssueDiscriminants": [
+    "DaemonHealth",
+    "UncoveredIntegration",
+    "TargetlessCredential",
+    "CredentialUnansweredOnDaemonHost",
+    "SiteWithoutDaemon",
+    "RunWarnings",
+    "FailedScans",
+    "UnconfirmedHosts",
+    "UnconfirmedSubnets",
+    "MissingPaymentMethod",
+    "TrialEndingWithoutPayment",
+    "BillingPastDue",
+    "LicenseExpiring",
+    "LicenseGrace",
+    "LicenseInstanceLimit",
+    "UpgradeAvailable",
+    "EmailDeliveryFailing",
+    "PublicUrlNotSet",
+    "DefaultDatabasePassword",
+    "InsecureSessionCookies",
+    "ClientIpSourceNotSet",
+    "LicenseServerSilent",
+    "AirGappedKeyExpiring",
+    "LicensedServerOutdated"
+  ],
+  "IssueKey": [
+    "Entity",
+    "RunWarning",
+    "FailedScans",
+    "Org"
+  ],
   "LldpChassisId": [
     "ChassisComponent",
     "InterfaceAlias",
@@ -418,11 +462,6 @@
     "Podman"
   ],
   "SetupItemDiscriminants": [
-    "DaemonHealth",
-    "UncoveredIntegration",
-    "TargetlessCredential",
-    "SiteWithoutDaemon",
-    "RunWarnings",
     "InstallDaemon",
     "RunFirstScan",
     "OpenTopology",
@@ -432,12 +471,14 @@
     "ExplorePerspectives",
     "ApplicationTags",
     "Dependencies",
-    "InterfaceCredential",
     "Tags",
     "InviteTeam",
     "MultiSite",
     "ApiKeys",
-    "Share"
+    "Share",
+    "ExploreViews",
+    "DependencyTutorial",
+    "InstallServer"
   ],
   "SnmpWalkGroup": [
     "Lldp",

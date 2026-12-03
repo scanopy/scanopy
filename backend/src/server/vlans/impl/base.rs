@@ -59,8 +59,6 @@ pub struct VlanBase {
     pub description: Option<String>,
     /// The site this entity belongs to.
     pub site_id: Uuid,
-    /// The organization that owns this record.
-    pub organization_id: Uuid,
     /// How this VLAN came to be known — discovered, imported, or created by hand.
     #[serde(default)]
     pub source: EntitySource,
@@ -99,7 +97,6 @@ impl Default for VlanBase {
             ),
             description: None,
             site_id: Uuid::nil(),
-            organization_id: Uuid::nil(),
             source: EntitySource::Manual,
             subnet_ids: Vec::new(),
             interface_ids: Vec::new(),

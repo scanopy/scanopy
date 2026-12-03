@@ -5,6 +5,7 @@
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
 	import PreDaemonEmptyState from '#lib/shared/components/layout/PreDaemonEmptyState.svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import type { TableDefaults } from '#lib/shared/components/data/types.ts';
 	import type { Discovery } from '../../types/base';
 	import type { DiscoveryConfigOrderField } from '../../queries';
@@ -71,8 +72,11 @@
 		discovery_enableScheduleTooltip,
 		common_scans,
 		discovery_legacyDaemonsWarning,
-		discovery_noScheduledSessions
+		discovery_noScheduledSessions,
+		discovery_learnMoreDocs,
+		discovery_docsScanSettingsLinkText
 	} from '#lib/paraglide/messages.js';
+	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 
 	import { refusedUnless, useCan } from '#lib/features/auth/access.ts';
 
@@ -342,7 +346,8 @@
 	});
 
 	const tableDefaults: TableDefaults<DiscoveryConfigOrderField> = {
-		sort: { field: 'name', direction: 'asc' }
+		group: 'site_id',
+		sort: { field: 'last_run', direction: 'desc' }
 	};
 
 	// Related entities the registry's discovery fields read: the daemon, the site.
@@ -364,6 +369,9 @@
 			runTypeValues: () => fieldValuesQuery.data?.run_type
 		})
 	);
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
 {#snippet progressCell(discovery: Discovery)}
@@ -391,7 +399,14 @@
 				version: daemonVersionGates.last_without_unified_discovery
 			})}
 			dismissableKey="unified-discovery-migration"
-		/>
+		>
+			<DocsHint
+				class="mt-1"
+				text={discovery_learnMoreDocs()}
+				href="https://scanopy.net/docs/using-scanopy/discovery/"
+				linkText={discovery_docsScanSettingsLinkText()}
+			/>
+		</InlineWarning>
 	{/if}
 
 	{#if pageLoad.failed}
@@ -426,6 +441,7 @@
 			getItemTags={(item) => item.tags}
 			onCsvExport={handleCsvExport}
 			getActions={discoveryActions}
+			getRowBadges={issueBadges}
 			entityLabel={common_scans()}
 		></DataControls>
 	{/if}
@@ -441,6 +457,7 @@
 	onCreate={handleDiscoveryCreate}
 	onUpdate={handleDiscoveryUpdate}
 	onClose={handleCloseEditor}
+	onRun={(id) => initiateDiscoveryMutation.mutate(id)}
 	onDelete={editingDiscovery
 		? () => {
 				handleDeleteDiscovery(editingDiscovery!);

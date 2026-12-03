@@ -30,7 +30,7 @@
 		onboarding_referralSource_wordOfMouth
 	} from '#lib/paraglide/messages.js';
 
-	/** The AnswerReferralSource item's form. Opened over Home, so it carries no registry name. */
+	/** The AnswerReferralSource item's form, the `setup-referral-source` modal over the Setup tab. */
 	let { isOpen = false, onClose }: { isOpen?: boolean; onClose: () => void } = $props();
 
 	const referralSourceMutation = useReferralSourceMutation();
@@ -96,7 +96,7 @@
 
 <GenericModal title={onboarding_howDidYouHear()} {isOpen} {onClose} size="md" {actions}>
 	<form
-		class="space-y-3 p-6"
+		class="space-y-3 p-4 sm:p-6"
 		onsubmit={(e) => {
 			e.preventDefault();
 			e.stopPropagation();

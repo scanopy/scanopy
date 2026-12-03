@@ -82,7 +82,10 @@
 	// The card starts or continues a trial, so nothing is charged until it ends:
 	// a picked plan with a trial the org can still take, or an org already
 	// trialing (a switch keeps the trial).
-	let trialEndsAt = $derived(trialChargeDate(org, pendingPlan));
+	// A card for an air-gapped key is charged when the key is issued, so it gets no trial notice.
+	let trialEndsAt = $derived(
+		entityData?.forAirGapped === true ? null : trialChargeDate(org, pendingPlan)
+	);
 	// An org that defaulted on an invoice we wrote off has lost payment terms
 	// until it settles. The server refuses the request either way; withholding
 	// the link here is what stops the buyer walking into that refusal.

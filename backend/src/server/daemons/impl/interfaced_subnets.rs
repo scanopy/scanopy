@@ -33,6 +33,9 @@ impl Display for DaemonInterfacedSubnet {
 
 impl Storable for DaemonInterfacedSubnet {
     const HAS_SCD2: bool = false;
+
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: chrono::DateTime<chrono::Utc>) {}
     type BaseData = (Uuid, Uuid);
 
     fn table_name() -> &'static str {

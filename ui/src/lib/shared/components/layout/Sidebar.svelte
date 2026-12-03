@@ -6,21 +6,18 @@
 	import SettingsModal from '#lib/features/settings/SettingsModal.svelte';
 	import {
 		billingPlans,
-		daemonHealths,
 		entities,
-		productAreas,
-		setupItemTiers
+		issuePriorities,
+		productAreas
 	} from '#lib/shared/stores/metadata.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { useApiKeysQuery } from '#lib/features/daemon_api_keys/queries.ts';
-	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
-	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
-	import { Bell, Menu, ChevronDown, History, Settings, Clock, Search } from '@lucide/svelte';
+	import { Bell, Menu, ChevronDown, History, Settings, Rocket, Search } from '@lucide/svelte';
 	import KbdKey from '#lib/shared/components/feedback/KbdKey.svelte';
 	import PaidCrown from '#lib/shared/components/PaidCrown.svelte';
 	import NavBadge from '#lib/shared/components/layout/NavBadge.svelte';
@@ -32,23 +29,16 @@
 	import type { SubTab } from '#lib/shared/components/layout/ContentSubTabs.svelte';
 	import {
 		common_plans,
-		billing_trialPill,
-		billing_trialPillOneDay,
-		billing_trialPillToday,
 		globalSearch_openWithShortcut,
 		globalSearch_searchAll,
 		globalSearch_placeholder,
 		daemons_legacyKeyHelp,
 		common_settings,
-		common_shortcutsPausedInSearch
+		common_shortcutsPausedInSearch,
+		discovery_scansRunning
 	} from '#lib/paraglide/messages.js';
-	import {
-		getTrialDaysLeft,
-		isTrialingWithoutPayment,
-		isMissingPaymentMethod
-	} from '#lib/shared/utils/trial.ts';
-	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { useDashboardQuery } from '#lib/features/home/queries.ts';
+	import { useSetupQuery } from '#lib/features/home/queries.ts';
+	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 
 	// Import tab components
 	import TopologyTab from '#lib/features/topology/components/TopologyTab.svelte';
@@ -67,7 +57,7 @@
 	import TagGroupTab from '#lib/features/tags/components/TagGroupTab.svelte';
 	import CredentialsTab from '#lib/features/credentials/components/CredentialsTab.svelte';
 
-	import IssuesTab from '#lib/features/home/components/IssuesTab.svelte';
+	import IssuesTab from '#lib/features/issues/components/IssuesTab.svelte';
 	import SetupTab from '#lib/features/home/components/SetupTab.svelte';
 	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
 
@@ -82,7 +72,6 @@
 				component: any;
 				subTabIds?: string[];
 				subTabDefs?: SubTab[];
-				subTabNotifications?: Record<string, string>;
 			}>
 		>([]),
 		showSettings = $bindable(false),
@@ -90,6 +79,7 @@
 		settingsDismissible = true,
 		mainAppLocked = false,
 		mainAppAvailable = false,
+		homeTabsAvailable = false,
 		licensedPlanPending = false,
 		showLockedMainNav = false
 	}: {
@@ -101,7 +91,6 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
-			subTabNotifications?: Record<string, string>;
 		}>;
 		showSettings?: boolean;
 		settingsInitialTab?: string;
@@ -115,6 +104,10 @@
 		 * before the lock state is known, and the backend rejects them with 403
 		 * for a locked org. */
 		mainAppAvailable?: boolean;
+		/** The Issues and Setup entries can be read: the main app is available, or the org is on a
+		 * licensed self-hosted plan on Scanopy Cloud, which reads its account's Issues and Setup steps
+		 * here and nothing else. */
+		homeTabsAvailable?: boolean;
 		/** Passed through to the Settings modal, which shows the License tab on it
 		 * while the just-picked licensed plan is still in flight. */
 		licensedPlanPending?: boolean;
@@ -126,11 +119,6 @@
 	// TanStack Query for current user and organization
 	const organizationQuery = useOrganizationQuery();
 	let organization = $derived(organizationQuery.data);
-
-	const configQuery = useConfigQuery();
-	// Whether this is Scanopy Cloud, the only deployment that bills. Distinct from
-	// `isBillingEnabled` below, which asks whether the org's own plan is active.
-	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 
 	// Derived values from queries
 	const can = useCan();
@@ -144,55 +132,12 @@
 			(planMeta.is_commercial === false && planMeta.is_stripe_managed === false)
 	);
 	let isOwner = $derived(can('Billing', 'Write'));
-	let trialDaysLeft = $derived(getTrialDaysLeft(organization));
-	let showTrialPill = $derived(
-		isOwner &&
-			isBillingEnabled &&
-			isTrialingWithoutPayment(organization, isCloudDeployment) &&
-			trialDaysLeft !== null &&
-			trialDaysLeft <= 7
-	);
 	let showFreeUpgradeButton = $derived(isFreePlan && isOwner && isBillingEnabled);
-	let trialPillLabel = $derived.by(() => {
-		if (trialDaysLeft === null) return '';
-		if (trialDaysLeft <= 0) return billing_trialPillToday();
-		if (trialDaysLeft === 1) return billing_trialPillOneDay();
-		return billing_trialPill({ days: trialDaysLeft });
-	});
 
-	// Show notification on settings only when trialing without payment method
-	// Free plan users don't need a payment method, so no dot for them.
-	// Paused is intentionally excluded — the hard-gate billing modal already
-	// blocks the entire app, so a sidebar dot would be noise.
-	let showBillingNotification = $derived.by(() => {
-		if (!organization) return false;
-		// past_due stays its own clause: dunning needs attention even with a card
-		// on file. isMissingPaymentMethod is the shared no-card predicate, so this
-		// dot, the banner, and the BillingTab card all key off the same rule.
-		// Both clauses read org rows that only Stripe webhooks write, so they go
-		// stale where billing is switched off.
-		if (!isCloudDeployment) return false;
-		return (
-			organization.plan_status === 'past_due' ||
-			isMissingPaymentMethod(organization, isCloudDeployment)
-		);
-	});
-
-	// Active discovery sessions — used for notification dot on sidebar and sub-tabs
+	// How many scans are running, shown beside Scans. Activity, not something to fix, so a count in
+	// an outlined tag rather than a badge: the Bell is the only badge for something to act on.
 	const activeSessionsQuery = useActiveSessionsQuery(() => mainAppAvailable);
-	let hasActiveSessions = $derived((activeSessionsQuery.data?.length ?? 0) > 0);
-
-	// The most severe health among daemons that aren't Healthy — drives the Daemons nav dot,
-	// same mechanism as the Scans active-sessions dot. Fixture order is severity order.
-	const daemonsQuery = useDaemonsQuery({ enabled: () => mainAppAvailable });
-	let worstDaemonHealth = $derived.by(() => {
-		const daemons = daemonsQuery.data ?? [];
-		return (
-			daemonHealths
-				.getItems()
-				.find((h) => h.id !== 'healthy' && daemons.some((d) => d.health === h.id))?.id ?? null
-		);
-	});
+	let runningScans = $derived(activeSessionsQuery.data?.length ?? 0);
 
 	// Legacy (unbound) daemon API keys. When none exist, the Daemon API Keys sub-tab is
 	// hidden and the Daemons group collapses to a single-entity page (no tab strip).
@@ -211,25 +156,25 @@
 		return true;
 	}
 
-	// The Issues badge counts the Issues the summary reports, which the Issues tab pages through;
-	// the Setup badge counts the steps left. Each entry shows while it has any, and while it is
-	// the open tab, so clearing the last one doesn't take the page away.
-	const dashboardQuery = useDashboardQuery({ enabled: () => mainAppAvailable });
-	let setupIssues = $derived(dashboardQuery.data?.issue_count ?? 0);
+	// The Bell counts every Issue the summary reports, in the color of the most urgent priority
+	// open; the Setup badge counts the steps left. Each entry shows while it has any, and while it
+	// is the open tab, so clearing the last one doesn't take the page away. The Bell is the only
+	// badge for something to fix.
+	const issueSummaryQuery = useIssueSummaryQuery({ enabled: () => homeTabsAvailable });
+	let issueCount = $derived(issueSummaryQuery.data?.count ?? 0);
+	let topIssuePriority = $derived(issueSummaryQuery.data?.top_priority ?? null);
+	const setupQuery = useSetupQuery({ enabled: () => homeTabsAvailable });
 	let setupStepsRemaining = $derived(
-		setupStepsLeft(
-			dashboardQuery.data?.setup_items ?? [],
-			organization ? isPlanLapsed(organization) : false
-		)
+		setupStepsLeft(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
 	);
 
 	/**
-	 * Whether the Issues or Setup entry shows: while it has something in it, or is open. Never on
-	 * a licensed self-hosted plan, whose pages say to open them on its own server.
+	 * Whether the Issues or Setup entry shows: while it has something in it, or is open, and only
+	 * while it can be read.
 	 */
 	function isHomeTabVisible(id: string): boolean {
-		if ((id === 'issues' || id === 'setup') && showLockedMainNav) return false;
-		if (id === 'issues') return setupIssues > 0 || activeTab === 'issues';
+		if ((id === 'issues' || id === 'setup') && !homeTabsAvailable) return false;
+		if (id === 'issues') return issueCount > 0 || activeTab === 'issues';
 		if (id === 'setup') return setupStepsRemaining > 0 || activeTab === 'setup';
 		return true;
 	}
@@ -421,11 +366,14 @@
 			return items.length > 0 ? [{ id: area.id, label: productAreas.getName(area.id), items }] : [];
 		});
 
+	// The Setup entry's badge color. Its icon is the entry's own, below.
+	const SETUP_BADGE_COLOR = createColorHelper('Blue');
+
 	const baseNavConfig: NavConfig = [
 		{
 			id: 'setup',
 			label: TAB_LABELS['setup'],
-			icon: setupItemTiers.getIconComponent('Setup'),
+			icon: Rocket as IconComponent,
 			component: SetupTab
 		},
 		...entitySections,
@@ -459,7 +407,6 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
-			subTabNotifications?: Record<string, string>;
 		}> = [];
 
 		// Helper to extract tabs from an item and its children
@@ -472,11 +419,7 @@
 						id: item.id,
 						component: null,
 						subTabIds: visibleSubTabs.map((st) => st.id),
-						subTabDefs: visibleSubTabs,
-						subTabNotifications:
-							item.id === 'discovery' && hasActiveSessions
-								? { [entityUIConfig.Discovery!.tabId]: entities.getColorHelper('Discovery').rgb }
-								: undefined
+						subTabDefs: visibleSubTabs
 					});
 				}
 			} else if (item.component) {
@@ -610,6 +553,9 @@
 				const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
 				if (stored !== null) {
 					collapsed = JSON.parse(stored);
+				} else {
+					// Below `sm` the expanded sidebar takes most of the screen, so a phone starts collapsed.
+					collapsed = window.matchMedia('(width < 40rem)').matches;
 				}
 
 				// Load section states
@@ -678,24 +624,14 @@
 		return activeTab === item.id;
 	}
 
-	// The badge on a nav item, or null for none: one place that maps an item to its badge (Scans →
-	// active sessions; Daemons → a daemon that isn't Healthy; Issues → its Issues, counted;
-	// Setup → its steps left, counted; Settings → a billing action).
+	// The badge on a nav item, or null for none: one place that maps an item to its badge (Issues →
+	// its Issues, counted, in the most urgent priority's color; Setup → its steps left, counted).
 	function itemBadge(item: NavItem): { color: string; count?: number } | null {
-		if (item.id === 'discovery' && hasActiveSessions) {
-			return { color: entities.getColorHelper('Discovery').rgb };
-		}
-		if (item.id === 'daemons-group' && worstDaemonHealth) {
-			return { color: daemonHealths.getColorHelper(worstDaemonHealth).rgb };
-		}
-		if (item.id === 'issues' && setupIssues > 0) {
-			return { color: setupItemTiers.getColorHelper('Issue').rgb, count: setupIssues };
+		if (item.id === 'issues' && issueCount > 0) {
+			return { color: issuePriorities.getColorHelper(topIssuePriority).rgb, count: issueCount };
 		}
 		if (item.id === 'setup' && setupStepsRemaining > 0) {
-			return { color: setupItemTiers.getColorHelper('Setup').rgb, count: setupStepsRemaining };
-		}
-		if (item.id === 'settings' && showBillingNotification) {
-			return { color: createColorHelper('Amber').rgb };
+			return { color: SETUP_BADGE_COLOR.rgb, count: setupStepsRemaining };
 		}
 		return null;
 	}
@@ -793,27 +729,6 @@
 		<nav class="flex-1 overflow-y-auto px-2 py-2">
 			<ul class="space-y-3">
 				{#each mainNavItems as configItem (configItem.id)}
-					{#if showTrialPill && configItem.id === entityUIConfig.Topology!.tabId}
-						<!-- The trial's days left, above Topology. It opens the card dialog. -->
-						<li>
-							<button
-								class="{baseClasses} text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
-								style="height: 2rem; padding: 0.375rem 0.75rem;"
-								title={collapsed ? trialPillLabel : ''}
-								onclick={() =>
-									startSetupPayment({
-										org: organization,
-										source: 'sidebar_trial_pill',
-										trialDaysLeft
-									})}
-							>
-								<Clock class="h-5 w-5 shrink-0" />
-								{#if !collapsed}
-									<span class="ml-3 truncate">{trialPillLabel}</span>
-								{/if}
-							</button>
-						</li>
-					{/if}
 					{#if isSection(configItem)}
 						<!-- Section with items -->
 						<li>
@@ -853,6 +768,13 @@
 												</span>
 												{#if !collapsed}
 													<span class="ml-2.5 truncate">{item.label}</span>
+													{#if item.id === 'discovery' && runningScans > 0}
+														<span
+															class="ml-auto shrink-0 rounded-full border border-current px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap"
+														>
+															{discovery_scansRunning({ count: runningScans })}
+														</span>
+													{/if}
 												{/if}
 											</button>
 											<!-- Render children if present -->
@@ -920,10 +842,10 @@
 					{@render bottomButton(item, false)}
 				</li>
 			{/each}
-			{#if iconBottomItems.length > 0 || (!showTrialPill && showFreeUpgradeButton)}
+			{#if iconBottomItems.length > 0 || showFreeUpgradeButton}
 				<!-- Icon buttons spread evenly across one row (a centered column when collapsed), each label its tooltip. -->
 				<li class="flex items-center justify-evenly gap-1 {collapsed ? 'flex-col' : ''}">
-					{#if !showTrialPill && showFreeUpgradeButton}
+					{#if showFreeUpgradeButton}
 						<!-- The way to the plans, marked with the paid crown. -->
 						<button
 							class="{iconButtonClasses} {inactiveButtonClass}"

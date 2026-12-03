@@ -5,7 +5,10 @@ use uuid::Uuid;
 
 use crate::server::{
     auth::{access::Grants, middleware::auth::AuthenticatedEntity},
-    shared::storage::{filter::StorableFilter, traits::Entity},
+    shared::storage::{
+        filter::{StorableFilter, is_searchable},
+        traits::Entity,
+    },
 };
 
 /// Whose search this is: the rows a list endpoint would show this caller.
@@ -40,10 +43,8 @@ impl SearchScope {
     }
 }
 
-/// What to search for. Text matches an entity's [`search_predicates`]; every tag must be on the
-/// entity.
-///
-/// [`search_predicates`]: crate::server::shared::storage::traits::Storable::search_predicates
+/// What to search for. Text matches an entity's searchable fields (`EntityField::searchable`); every
+/// tag must be on the entity.
 #[derive(Debug, Clone, Default)]
 pub struct SearchQuery {
     text: String,
@@ -68,10 +69,10 @@ impl SearchQuery {
     }
 
     /// `filter` narrowed to live rows matching the text and carrying every tag, or `None` when `T`
-    /// can't match: it defines no search predicates, or tags were asked for and `T` takes none.
+    /// can't match: it has no searchable field, or tags were asked for and `T` takes none.
     /// The caller applies the page.
     pub fn narrow<T: Entity>(&self, filter: StorableFilter<T>) -> Option<StorableFilter<T>> {
-        if T::search_predicates().is_empty()
+        if !is_searchable(T::ENTITY_TYPE)
             || self.is_empty()
             || (!self.tag_ids.is_empty() && !T::is_taggable())
         {

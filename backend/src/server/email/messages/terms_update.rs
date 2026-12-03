@@ -36,6 +36,10 @@ fn document_link(document: TermsDocument, effective: NaiveDate) -> String {
 }
 
 impl Email for TermsUpdate<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Scheduled(super::ScheduledEmail::TermsUpdate)
+    }
+
     fn subject(&self) -> String {
         format!(
             "Scanopy's {} change on {}",

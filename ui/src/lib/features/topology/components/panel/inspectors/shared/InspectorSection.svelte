@@ -2,13 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { inspectorSections } from '#lib/shared/stores/metadata.ts';
 	import { common_collapse, common_expand } from '#lib/paraglide/messages.js';
 	import { collapsedInspectorSections, toggleInspectorSection } from './section-collapse';
 
 	/**
-	 * One section of the inspector: a collapsible heading that names what the section holds, with
-	 * a one-line description of why it is there, then the body.
+	 * One section of the inspector: a collapsible heading that names what the section holds, then the
+	 * body inside the heading's guide line. The description is the heading's tooltip.
 	 *
 	 * `section` reads the heading from the backend's `InspectorSection` metadata. Pass `title`,
 	 * `icon`, `iconClass` or `description` to override it (a dynamic title such as "Services Bound
@@ -24,6 +25,7 @@
 		count,
 		glyph,
 		actions,
+		inline,
 		children
 	}: {
 		/** Collapse key; persisted, shared by every node that shows this section. */
@@ -38,6 +40,8 @@
 		glyph?: Snippet;
 		/** Controls on the heading's right, outside the collapse button (e.g. focus). */
 		actions?: Snippet;
+		/** Drawn on the heading line right after the title, such as the host a link end sits on. */
+		inline?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -60,7 +64,10 @@
 	<div class="flex items-center gap-2">
 		<button
 			type="button"
-			class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+			class="flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
+			class:flex-1={!inline}
+			use:tooltip
+			data-tooltip={resolvedDescription}
 			aria-expanded={!collapsed}
 			aria-label={collapsed ? common_expand() : common_collapse()}
 			onclick={() => toggleInspectorSection(id)}
@@ -84,16 +91,18 @@
 				</span>
 			{/if}
 		</button>
+		{#if inline}
+			<div class="flex min-w-0 flex-1 items-center">{@render inline()}</div>
+		{/if}
 		{#if actions}
 			{@render actions()}
 		{/if}
 	</div>
 	{#if !collapsed}
-		{#if resolvedDescription}
-			<p class="mt-0.5 mb-2 pl-[22px] text-xs text-tertiary">{resolvedDescription}</p>
-		{:else}
-			<div class="mb-2"></div>
-		{/if}
-		{@render children()}
+		<!-- A guide line from under the chevron holds the body, so the heading owns all of it. The
+		     body starts in line with the title. -->
+		<div class="mt-1 ml-[7px] border-l border-(--color-border) pt-0.5 pl-[14px]">
+			{@render children()}
+		</div>
 	{/if}
 </section>

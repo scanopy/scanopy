@@ -198,6 +198,7 @@ async fn save_from_ui(
                 ports: None,
                 services: None,
                 interfaces: None,
+                interface_neighbours: None,
                 credential_assignments: None,
             },
             AuthenticatedEntity::System,

@@ -28,17 +28,11 @@ impl Storable for Subnet {
         "subnets"
     }
 
-    /// The columns the subnet list shows: a range is found by its name, its CIDR as typed, or the
-    /// notes on it.
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "subnets.name ILIKE {}",
-            "subnets.cidr ILIKE {}",
-            "subnets.description ILIKE {}",
-        ]
-    }
-
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -286,10 +280,6 @@ impl Entity for Subnet {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

@@ -373,7 +373,13 @@ async fn an_interface_already_resolved_is_left_alone() {
         .reconcile_interface_neighbors(
             lab.site_id,
             anchor.id,
-            &[(Neighbor::Host(far_end.id), Some(scan_time))],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(far_end.id),
+                    seen_at: Some(scan_time),
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             scan_time,
             None,
         )
@@ -545,7 +551,13 @@ async fn an_address_only_device_gets_a_port_where_the_switch_learned_it() {
         .reconcile_interface_neighbors(
             lab.site_id,
             anchor.id,
-            &[(Neighbor::Host(nas.id), None)],
+            &[
+                crate::server::interface_neighbors::service::DesiredNeighbor {
+                    neighbor: Neighbor::Host(nas.id),
+                    seen_at: None,
+                    source: crate::server::shared::attribution::AttributeSource::Unspecified,
+                },
+            ],
             crate::server::shared::clock::now(),
             None,
         )
@@ -564,6 +576,50 @@ async fn an_address_only_device_gets_a_port_where_the_switch_learned_it() {
 
     lab.resolve().await.unwrap();
     assert_eq!(lab.recorded_ports(nas.id).await.len(), 1);
+}
+
+/// GH #863: a device a person set on the switch port, without picking its port, keeps that row as
+/// set once the pass records a port for it. The upgrade to the new port is for a host-level row the
+/// forwarding table wrote; a person's row is protected from replacement, so the pass used to add a
+/// second, discovered row beside it and the port listed the device twice.
+#[tokio::test]
+async fn a_device_a_person_set_keeps_its_row_when_the_pass_records_its_port() {
+    let lab = Lab::new().await;
+    let switch = lab.host("switch").await;
+    let access_point = lab.host("access-point").await;
+    lab.address_with_mac(access_point.id, "00:1a:2b:86:3a:01")
+        .await;
+    let anchor = lab
+        .fdb_port(switch.id, 8, "Gi0/8", "00:1a:2b:86:3a:01")
+        .await;
+    lab.interface_neighbor_service
+        .set_manual_neighbor(
+            lab.site_id,
+            anchor.id,
+            Neighbor::Host(access_point.id),
+            crate::server::shared::clock::now(),
+        )
+        .await
+        .unwrap();
+
+    lab.resolve().await.unwrap();
+
+    assert_eq!(lab.recorded_ports(access_point.id).await.len(), 1);
+    let rows: Vec<_> = lab
+        .interface_neighbor_service
+        .resolved_for_interface(&anchor.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.neighbor, row.source))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![(
+            Neighbor::Host(access_point.id),
+            crate::server::shared::attribution::AttributeSource::Manual
+        )]
+    );
 }
 
 /// A device whose own walk listed its ports, none of which carries the MAC a switch learned
@@ -616,4 +672,49 @@ async fn a_recorded_port_is_kept_while_a_switch_still_learns_its_mac() {
             .await
             .unwrap()
     );
+}
+
+/// GH #860: a non-SNMP UniFi switch hangs off an SNMP switch's uplink, and the uplink learned only
+/// the one client behind it, so an earlier pass stored a link from the uplink to the client. Once
+/// the controller lists the client on the UniFi switch's port, that port is where the client is
+/// placed: it gets the link, and the uplink's stored link is deleted rather than drawn beside it.
+#[tokio::test]
+async fn a_client_the_controller_lists_moves_off_an_upstream_uplink() {
+    let lab = Lab::new().await;
+    let upstream = lab.host("snmp-switch").await;
+    let unifi_switch = lab.host("usw-flex-mini").await;
+    let client = lab.host("nas").await;
+    let client_port = lab
+        .port(client.id, 1, "eth0", Some("f8:bc:12:dc:16:01"))
+        .await;
+
+    let uplink = lab
+        .fdb_port(upstream.id, 24, "Gi0/24", "f8:bc:12:dc:16:01")
+        .await;
+    lab.resolve().await.unwrap();
+    assert_eq!(
+        lab.resolved_neighbor(uplink.id).await,
+        Some(Neighbor::Interface(client_port.id))
+    );
+
+    let listed = Interface::new(InterfaceBase {
+        host_id: unifi_switch.id,
+        site_id: lab.site_id,
+        if_index: Some(3),
+        if_descr: Some("Port 3".to_string()),
+        if_type: Some(if_type::ETHERNET_CSMA_CD),
+        fdb_macs: Some(FdbMacs::new(
+            FdbMacsValue(vec!["f8:bc:12:dc:16:01".to_string()]),
+            AttributeSource::ClientPort(ClientProbe::UnifiController),
+        )),
+        ..Default::default()
+    });
+    lab.storage.interfaces.create(&listed).await.unwrap();
+    lab.resolve().await.unwrap();
+
+    assert_eq!(
+        lab.resolved_neighbor(listed.id).await,
+        Some(Neighbor::Interface(client_port.id))
+    );
+    assert_eq!(lab.resolved_neighbor(uplink.id).await, None);
 }

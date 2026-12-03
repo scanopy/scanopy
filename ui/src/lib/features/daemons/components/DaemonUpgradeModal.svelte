@@ -17,8 +17,11 @@
 	import { VERSION } from '#lib/version.ts';
 	import { type DaemonOS, detectOS, isPreUnifiedDaemon } from '../utils';
 	import { useDaemonsQuery, useDaemonUpgradeCommandQuery } from '../queries';
+	import { useOfflineInstall } from '../offline-install.svelte';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import OsSelector from './OsSelector.svelte';
+	import OfflineInstallChoice from './OfflineInstallChoice.svelte';
+	import InternetAccessControl from './InternetAccessControl.svelte';
 	import {
 		common_close,
 		common_stepNumber,
@@ -44,11 +47,16 @@
 		daemons_upgradeDockerConfigCopyStep,
 		daemons_upgradeDockerConfigWarningBody,
 		daemons_upgradeDockerConfigWarningTitle,
+		daemons_upgradeDockerLoadStep,
+		daemons_upgradeDockerOfflineImageStep,
+		daemons_upgradeDockerOfflineUpStep,
 		daemons_sunsetDeprecatedTitle,
 		daemons_sunsetDeprecatedBody,
 		daemons_sunsetUnsupportedTitle,
 		daemons_sunsetUnsupportedBody,
-		discovery_upgradeConsolidationWarning
+		discovery_upgradeConsolidationWarning,
+		discovery_learnMoreDocs,
+		discovery_docsScanSettingsLinkText
 	} from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -83,10 +91,42 @@
 
 	// The server builds every upgrade command from the daemon record: download the new binary,
 	// then restart the installed service, which the daemon resolves from its id.
-	const upgradeQuery = useDaemonUpgradeCommandQuery(() => daemon.id);
+	// A host with no internet access upgrades from the server's daemon bundle.
+	const offlineInstall = useOfflineInstall();
+
+	const upgradeQuery = useDaemonUpgradeCommandQuery(
+		() => daemon.id,
+		() => offlineInstall.ready,
+		{ enabled: () => !offlineInstall.blocked }
+	);
 	let artifacts = $derived(upgradeQuery.data ?? null);
 	let binarySteps = $derived<UpgradeStep[]>(artifacts ? artifacts[selectedOS] : []);
 	let shellLanguage = $derived(selectedOS === 'windows' ? 'powershell' : 'bash');
+
+	// Docker from the server's bundle: copy the config if needed, load the image, swap in its
+	// tag, recreate. The tag swap is required, since only that image is on the host.
+	let offlineDockerSteps = $derived.by(() => {
+		const docker = artifacts?.docker;
+		if (!docker?.load) return [];
+		return [
+			...(docker.config_copy
+				? [
+						{
+							label: daemons_upgradeDockerConfigCopyStep(),
+							code: docker.config_copy,
+							language: 'bash'
+						}
+					]
+				: []),
+			{ label: daemons_upgradeDockerLoadStep(), code: docker.load, language: 'bash' },
+			{
+				label: daemons_upgradeDockerOfflineImageStep(),
+				code: docker.pinned_image,
+				language: 'yaml'
+			},
+			{ label: daemons_upgradeDockerOfflineUpStep(), code: docker.pull, language: 'bash' }
+		];
+	});
 
 	const stepLabels: Record<UpgradeStep['type'], () => string> = {
 		Download: () => daemons_upgradeDownload(),
@@ -151,7 +191,10 @@
 
 				<InlineInfo title="" body={daemons_upgradeConfigPreserved()} />
 
-				{#if checkedInVersion}
+				<!-- Air-gapped with no bundle shows no command, so there is no upgrade to wait for. -->
+				{#if offlineInstall.blocked}
+					<!-- OfflineInstallChoice says how to add the bundle. -->
+				{:else if checkedInVersion}
 					<InlineSuccess title="" body={daemons_upgradeUpdatedTo({ version: checkedInVersion })} />
 				{:else}
 					<InlineInfo title="" body={daemons_upgradeWaitingForCheckIn({ name: daemon.name })} />
@@ -164,17 +207,61 @@
 							version: daemonVersionGates.last_without_unified_discovery
 						})}
 						dismissableKey="unified-discovery-migration"
-					/>
+					>
+						<DocsHint
+							class="mt-1"
+							text={discovery_learnMoreDocs()}
+							href="https://scanopy.net/docs/using-scanopy/discovery/"
+							linkText={discovery_docsScanSettingsLinkText()}
+						/>
+					</InlineWarning>
 				{/if}
 
+				{#snippet internetAccess()}
+					<InternetAccessControl
+						offline={offlineInstall.offline}
+						onOfflineChange={offlineInstall.setOffline}
+					/>
+				{/snippet}
 				<OsSelector
 					{selectedOS}
 					onOsSelect={handleOsSelect}
 					showOs={!recordedOS}
+					controls={offlineInstall.bundle ? internetAccess : undefined}
 					{linuxMethod}
 					onLinuxMethodChange={(method) => (linuxMethod = method)}
 				>
-					{#if selectedOS === 'linux' && linuxMethod === 'docker'}
+					<OfflineInstallChoice
+						offline={offlineInstall.offline}
+						bundle={offlineInstall.bundle}
+						publicUrl={offlineInstall.publicUrl}
+						publicUrlConfigured={offlineInstall.publicUrlConfigured}
+					/>
+					{#if offlineInstall.blocked}
+						<!-- OfflineInstallChoice says how to add the bundle. -->
+					{:else if selectedOS === 'linux' && linuxMethod === 'docker' && artifacts?.docker.load}
+						<!-- Linux Docker Compose, from the server's bundle: load, swap the image, recreate -->
+						<div class="space-y-3">
+							{#if artifacts.docker.config_copy}
+								<InlineWarning
+									title={daemons_upgradeDockerConfigWarningTitle()}
+									body={daemons_upgradeDockerConfigWarningBody()}
+								/>
+							{/if}
+							{#each offlineDockerSteps as step, index (index)}
+								<div class="text-secondary">
+									<b>{common_stepNumber({ number: String(index + 1) })}</b>
+									{step.label}
+								</div>
+								<CodeContainer
+									showLineNumbers={false}
+									language={step.language}
+									expandable={false}
+									code={step.code}
+								/>
+							{/each}
+						</div>
+					{:else if selectedOS === 'linux' && linuxMethod === 'docker'}
 						<!-- Linux Docker Compose -->
 						{#if artifacts}
 							<div class="space-y-3">
@@ -188,6 +275,7 @@
 										{daemons_upgradeDockerConfigCopyStep()}
 									</div>
 									<CodeContainer
+										showLineNumbers={false}
 										language="bash"
 										expandable={false}
 										code={artifacts.docker.config_copy}
@@ -196,7 +284,12 @@
 										<b>{common_stepNumber({ number: '2' })}</b>
 										{daemons_dockerLatestTag()}
 									</div>
-									<CodeContainer language="bash" expandable={false} code={artifacts.docker.pull} />
+									<CodeContainer
+										showLineNumbers={false}
+										language="bash"
+										expandable={false}
+										code={artifacts.docker.pull}
+									/>
 									<DocsHint
 										text={daemons_docsUpgradeDockerConfigLost()}
 										href="https://scanopy.net/docs/troubleshooting/self-hosted-server/#daemon-waits-for-apiinitialize-after-a-restart-or-recreate"
@@ -208,6 +301,7 @@
 											{daemons_dockerLatestTag()}
 										</p>
 										<CodeContainer
+											showLineNumbers={false}
 											language="bash"
 											expandable={false}
 											code={artifacts.docker.pull}
@@ -241,7 +335,12 @@
 									<b>{common_stepNumber({ number: String(index + 1) })}</b>
 									{stepLabels[step.type]()}
 								</div>
-								<CodeContainer language={shellLanguage} expandable={false} code={step.command} />
+								<CodeContainer
+									showLineNumbers={false}
+									language={shellLanguage}
+									expandable={false}
+									code={step.command}
+								/>
 							{/each}
 
 							{#if artifacts.legacy_service_name}

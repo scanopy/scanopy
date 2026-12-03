@@ -2,12 +2,7 @@
 
 use super::*;
 
-pub(super) fn generate_vlans(
-    sites: &[Site],
-    tags: &[Tag],
-    organization_id: Uuid,
-    now: DateTime<Utc>,
-) -> Vec<Vlan> {
+pub(super) fn generate_vlans(sites: &[Site], tags: &[Tag], now: DateTime<Utc>) -> Vec<Vlan> {
     let mut vlans = Vec::new();
 
     let tag_id = |name: &str| tags.iter().find(|t| t.base.name == name).map(|t| t.id);
@@ -61,7 +56,6 @@ pub(super) fn generate_vlans(
                     ),
                     description: Some(description.to_string()),
                     site_id: site.id,
-                    organization_id,
                     source: EntitySource::Discovery,
                     subnet_ids: Vec::new(),
                     interface_ids: Vec::new(),

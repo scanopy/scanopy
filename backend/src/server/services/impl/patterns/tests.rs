@@ -134,6 +134,7 @@ impl TestContext {
             dns_sd: &self.dns_sd,
             certificates: &self.certificates,
             fingerprints: &self.fingerprints,
+            container_image: None,
         }
     }
 }
@@ -153,7 +154,8 @@ fn test_container_virtualization_matches_docker_and_podman() {
         state: Default::default(),
         container_name: Some("scanopy-test-web".to_string()),
         container_id: Some("73413cba1d1c".to_string()),
-        compose_project: None,
+        orchestration: None,
+        image: None,
     }));
     let baseline = ctx.create_baseline_params(&ports);
     let params = ctx.create_params_with_ports(&baseline, &ports);
@@ -181,7 +183,8 @@ fn test_container_virtualization_matches_docker_and_podman() {
             state: Default::default(),
             container_name: Some("nginx".to_string()),
             container_id: Some("abc123".to_string()),
-            compose_project: None,
+            orchestration: None,
+            image: None,
         },
     ));
     let dbaseline = dctx.create_baseline_params(&ports);
@@ -372,6 +375,7 @@ fn definition_matches_in(
         dns_sd: &None,
         certificates: &[],
         fingerprints: &[],
+        container_image: None,
     };
     let params = DiscoverySessionServiceMatchParams {
         host_id: &ctx.host_id,
@@ -653,6 +657,7 @@ fn test_jenkins_https_header_detection() {
         dns_sd: &None,
         certificates: &[],
         fingerprints: &[],
+        container_image: None,
     };
     let params = DiscoverySessionServiceMatchParams {
         host_id: &ctx.host_id,
@@ -2239,4 +2244,47 @@ fn google_cast_binds_the_advertised_port_unless_a_cast_device_holds_it() {
     let baseline = ctx.create_baseline_params(&scanned);
     let params = ctx.create_params_with_ports(&baseline, &unbound);
     assert!(GoogleCast.discovery_pattern().matches(&params).is_err());
+}
+
+/// rapportd listens on a port the OS picks; the `_companion-link._tcp` SRV record names it.
+#[test]
+fn companion_link_binds_the_advertised_port() {
+    use crate::server::services::definitions::companion_link::CompanionLink;
+
+    let mut ctx = TestContext::new();
+    let scanned = vec![PortType::new_tcp(55139)];
+    ctx.dns_sd = Some(announcing_on(DnsSdServiceType::COMPANION_LINK, &[], 55139));
+    let baseline = ctx.create_baseline_params(&scanned);
+    let params = ctx.create_params_with_ports(&baseline, &scanned);
+    let link = CompanionLink
+        .discovery_pattern()
+        .matches(&params)
+        .expect("an advertised Companion Link matches");
+    assert_eq!(link.ports, scanned);
+}
+
+/// A Zyxel EX5401-B1 serves hostapd's WPS device description on 49152. A bare 404 there, which
+/// the same server returns for `/`, is not evidence.
+#[test]
+fn wps_upnp_matches_the_wfa_device_description() {
+    let description = "<?xml version=\"1.0\"?><root xmlns=\"urn:schemas-upnp-org:device-1-0\">\
+        <device><deviceType>urn:schemas-wifialliance-org:device:WFADevice:1</deviceType>\
+        <friendlyName>WPS Access Point</friendlyName><manufacturer>ZYXEL</manufacturer>\
+        <modelName>EX5401-B1</modelName></device></root>";
+    assert!(definition_matches_status(
+        "WPS UPnP",
+        PortType::new_tcp(49152),
+        "/wps_device.xml",
+        200,
+        &[("server", "Unspecified, UPnP/1.0, Unspecified")],
+        description
+    ));
+    assert!(!definition_matches_status(
+        "WPS UPnP",
+        PortType::new_tcp(49152),
+        "/wps_device.xml",
+        404,
+        &[],
+        ""
+    ));
 }

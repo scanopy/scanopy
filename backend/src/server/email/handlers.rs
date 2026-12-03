@@ -20,7 +20,6 @@ use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
 };
 use crate::server::shared::types::metadata::HasId;
-use strum::IntoEnumIterator;
 
 /// Where the router is mounted. The rate limiter and license guard let the
 /// routes below through by these paths: a mail client's one-click POST and an
@@ -59,8 +58,7 @@ pub(crate) async fn unsubscribe(
     State(state): State<Arc<AppState>>,
     Path((token, category)): Path<(String, String)>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
-    let category = EmailCategory::iter()
-        .find(|c| c.pausable() && c.id() == category)
+    let category = EmailCategory::from_unsubscribe_id(&category)
         .ok_or_else(|| ApiError::bad_request("Unknown email category"))?;
     let Ok(token) = Uuid::parse_str(&token) else {
         return Ok(Json(ApiResponse::success(())));

@@ -11,6 +11,7 @@ use crate::server::hosts::r#impl::base::Host;
 use crate::server::interface_neighbors::r#impl::base::InterfaceNeighbours;
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::interfaces::service::InterfaceService;
+use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::handlers::query::HostChildQuery;
 use crate::server::shared::handlers::traits::{CrudHandlers, create_handler, update_handler};
 use crate::server::shared::services::traits::CrudService;
@@ -163,8 +164,23 @@ async fn get_interface_neighbours(
     let neighbours = neighbour_service.resolved_for_interface(&id).await?;
     let candidates = neighbour_service.candidates_for_interface(&id).await?;
 
-    Ok(Json(ApiResponse::success(InterfaceNeighbours {
+    let mut response = InterfaceNeighbours {
         neighbours,
         candidates,
-    })))
+        manual_neighbour_warnings: Vec::new(),
+        neighbour_protocols: Vec::new(),
+    };
+    response.compute_neighbour_protocols();
+    if response
+        .neighbours
+        .iter()
+        .any(|row| row.source == AttributeSource::Manual)
+    {
+        state
+            .services
+            .host_service
+            .compute_manual_neighbour_warnings(&interface, &mut response)
+            .await?;
+    }
+    Ok(Json(ApiResponse::success(response)))
 }

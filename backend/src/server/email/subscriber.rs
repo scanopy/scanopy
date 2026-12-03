@@ -1,34 +1,30 @@
-//! Email subscriber for entity (Host/Site/User Created/Deleted) and setup (the first daemon
-//! connecting) events, and failed discovery runs.
+//! Email subscriber for billing, auth, organization deletion and discovery digest events.
 //!
-//! Triggers transactional emails: plan-limit notifications on entity
-//! create/delete, and post-onboarding guides (discovery walkthrough,
-//! topology-ready notification).
+//! Each event sends its email when it happens. The scheduled emails (Issue and Setup digests,
+//! alerts, plan limits, terms and air-gapped key notices) go out through the dispatcher in
+//! [`super::dispatch`].
 
 use anyhow::Error;
 use async_trait::async_trait;
 use secrecy::ExposeSecret;
 use std::collections::HashMap;
 
-use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryPhaseDiscriminants};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::BillingReason,
     digest::payload::{DiscoveryDigestOperation, DiscoveryDigestOperationDiscriminants},
     email::{
-        messages::{ExtendedTrialEnd, TrialExtended},
+        messages::{
+            ExtendedTrialEnd, SelfHostedLicenseEnded, SelfHostedTrialEnding, TrialExtended,
+        },
         service::{EmailService, format_cents},
     },
     license::types::LicenseKeyType,
-    setup::types::{SetupItemDiscriminants, SetupOperation, SetupOperationDiscriminants},
     shared::{
         entities::{Entity, EntityDiscriminants},
         events::{
             registry::SubscriberRegistration,
-            traits::{
-                EntityEventFilter, Event, EventFilter, EventScope, NonRetryable, ScopeOrganization,
-                Subscriber,
-            },
+            traits::{EntityEventFilter, Event, EventFilter, NonRetryable, Subscriber},
             types::{
                 AuthOperation, AuthOperationDiscriminants, BillingOperation,
                 BillingOperationDiscriminants, EntityOperation, EntityOperationDiscriminants,
@@ -51,14 +47,34 @@ impl EmailService {
     /// showing two dates for the same licence. Understating is the safe
     /// direction, and both windows stay invisible.
     async fn license_key_expires(&self, organization_id: uuid::Uuid) -> Result<String, Error> {
-        Ok(self
+        Ok(self.license_state(organization_id).await?.key_expires)
+    }
+
+    /// [`Self::license_key_expires`], and whether the org runs a server on its key.
+    async fn license_state(&self, organization_id: uuid::Uuid) -> Result<LicenseState, Error> {
+        let org = self
             .organization_service
             .get_by_id(&organization_id)
-            .await?
-            .and_then(|org| org.base.license_paid_through)
-            .map(|at| at.format("%B %-d, %Y").to_string())
-            .unwrap_or_else(|| "the end of the period you paid for".to_string()))
+            .await?;
+        Ok(LicenseState {
+            key_expires: org
+                .as_ref()
+                .and_then(|org| org.base.license_paid_through)
+                .map(|at| at.format("%B %-d, %Y").to_string())
+                .unwrap_or_else(|| "the end of the period you paid for".to_string()),
+            // An online key shows a server by its check-in. An offline key never checks in, so
+            // its org counts as running one.
+            server_connected: org.is_some_and(|org| {
+                org.base.license_checkin_at.is_some()
+                    || org.base.license_key_type == Some(LicenseKeyType::Offline)
+            }),
+        })
     }
+}
+
+struct LicenseState {
+    key_expires: String,
+    server_connected: bool,
 }
 
 /// Records a billing email left unsent because the customer pays nothing, so
@@ -203,16 +219,17 @@ impl Subscriber<BillingOperation> for EmailService {
                     // are on the customer's own server, so the recap would be
                     // four zeros.
                     if plan.license_plan().is_some() {
-                        let key_expires = self
-                            .license_key_expires(event.scope.organization_id)
-                            .await?;
+                        let license = self.license_state(event.scope.organization_id).await?;
                         self.send_self_hosted_trial_ending_email(
                             org_owner,
-                            plan.name(),
-                            has_payment_method,
-                            plan.billing_period(),
-                            &key_expires,
-                            can_extend,
+                            &SelfHostedTrialEnding {
+                                plan_name: plan.name(),
+                                billing_period: plan.billing_period(),
+                                has_payment: has_payment_method,
+                                key_expires: &license.key_expires,
+                                can_extend,
+                                server_connected: license.server_connected,
+                            },
                         )
                         .await?;
                     } else {
@@ -285,16 +302,17 @@ impl Subscriber<BillingOperation> for EmailService {
                     // card-less trial by deleting the subscription, so the
                     // trial-expired email is sent from this arm.
                     if plan.license_plan().is_some() {
-                        let key_expires = self
-                            .license_key_expires(event.scope.organization_id)
-                            .await?;
+                        let license = self.license_state(event.scope.organization_id).await?;
                         self.send_self_hosted_license_ended_email(
                             org_owner,
-                            plan.name(),
-                            was_trialing,
-                            license_key_type == Some(LicenseKeyType::Offline),
-                            &key_expires,
-                            defaulted,
+                            &SelfHostedLicenseEnded {
+                                plan_name: plan.name(),
+                                was_trial: was_trialing,
+                                air_gapped: license_key_type == Some(LicenseKeyType::Offline),
+                                key_expires: &license.key_expires,
+                                defaulted,
+                                server_connected: license.server_connected,
+                            },
                         )
                         .await?;
                     } else if was_trialing {
@@ -640,114 +658,32 @@ inventory::submit!(SubscriberRegistration::new::<EmailService, AuthOperation>())
 
 #[async_trait]
 impl Subscriber<EntityOperation> for EmailService {
+    /// Organization deletion sends a confirmation email to the initiating user.
     fn filter(&self) -> EntityEventFilter {
-        let create_or_delete = Some(vec![
-            EntityOperationDiscriminants::Created,
-            EntityOperationDiscriminants::Deleted,
-        ]);
-        EntityEventFilter::by_entity(HashMap::from([
-            (EntityDiscriminants::Host, create_or_delete.clone()),
-            (EntityDiscriminants::Site, create_or_delete.clone()),
-            (EntityDiscriminants::User, create_or_delete.clone()),
-            // Organization deletion sends a confirmation email to the
-            // initiating user.
-            (
-                EntityDiscriminants::Organization,
-                Some(vec![EntityOperationDiscriminants::Deleted]),
-            ),
-        ]))
+        EntityEventFilter::by_entity(HashMap::from([(
+            EntityDiscriminants::Organization,
+            Some(vec![EntityOperationDiscriminants::Deleted]),
+        )]))
     }
 
     /// With no debounce window the bus passes one event per call, so a plain `Err` re-runs only
-    /// that event. `check_plan_limits` sends emails and writes the notification level, so its
-    /// failure is `NonRetryable`. For an org deletion it runs with emails suppressed and only
-    /// recomputes the same level, so retrying a failed org-deleted email is safe.
+    /// that event.
     async fn handle(&self, events: Vec<Event<EntityOperation>>) -> Result<(), Error> {
-        let mut plan_limit_failures = Vec::new();
-        let mut send_failure = None;
         for event in events {
-            let org_id = match event.scope.organization() {
-                Some(ScopeOrganization::Org(org_id)) => Some(org_id),
-                Some(ScopeOrganization::Site(site_id)) => self
-                    .site_service
-                    .get_by_id(&site_id)
-                    .await?
-                    .map(|n| n.base.organization_id),
-                None => None,
-            };
-
-            if let Some(org_id) = org_id
-                && let Err(e) = self
-                    .check_plan_limits(
-                        org_id,
-                        matches!(event.operation, EntityOperation::Deleted { .. }),
-                    )
-                    .await
-            {
-                plan_limit_failures
-                    .push(anyhow::anyhow!("check plan limits for org {org_id}: {e:#}"));
-            }
-
-            // Org-deleted confirmation email to the initiator. Skipped for
-            // non-User auth (System / Anonymous have no recipient).
+            // Skipped for non-User auth (System / Anonymous have no recipient).
             if matches!(event.scope.entity_type(), Entity::Organization(_))
                 && matches!(event.operation, EntityOperation::Deleted { .. })
                 && let AuthenticatedEntity::User { email, .. } = &event.authentication
-                && let Err(e) = self.send_organization_deleted_email(email.clone()).await
             {
-                send_failure.get_or_insert(e.context("send organization-deleted email"));
+                self.send_organization_deleted_email(email.clone())
+                    .await
+                    .map_err(|e| e.context("send organization-deleted email"))?;
             }
-        }
-        if !plan_limit_failures.is_empty() {
-            if let Some(e) = send_failure {
-                plan_limit_failures.push(anyhow::anyhow!("{e:#}"));
-            }
-            return NonRetryable::from_failures(plan_limit_failures)
-                .map_or(Ok(()), |e| Err(e.into()));
-        }
-        send_failure.map_or(Ok(()), Err)
-    }
-}
-inventory::submit!(SubscriberRegistration::new::<EmailService, EntityOperation>());
-
-#[async_trait]
-impl Subscriber<SetupOperation> for EmailService {
-    fn filter(&self) -> EventFilter<SetupOperation> {
-        EventFilter::ops(vec![SetupOperationDiscriminants::Completed])
-    }
-
-    /// The discovery guide goes out when the org's first daemon connects. One send per event, and
-    /// with no debounce window the bus passes one event per call, so a failure is a plain `Err`
-    /// the bus retries.
-    async fn handle(&self, events: Vec<Event<SetupOperation>>) -> Result<(), Error> {
-        for event in events {
-            let org_id = event.scope.organization_id;
-            let SetupOperation::Completed {
-                item_type: SetupItemDiscriminants::InstallDaemon,
-                subject_id,
-                ..
-            } = &event.operation
-            else {
-                continue;
-            };
-            let daemon = match subject_id {
-                Some(daemon_id) => self.daemon_service.get_by_id(daemon_id).await?,
-                None => None,
-            };
-            let site = match &daemon {
-                Some(daemon) => self.site_service.get_by_id(&daemon.base.site_id).await?,
-                None => None,
-            };
-            let daemon_name = daemon.map_or_else(|| "your daemon".to_string(), |d| d.base.name);
-            let site_name = site.map_or_else(|| "your site".to_string(), |s| s.base.name);
-            self.send_discovery_guide_for_org(org_id, &daemon_name, &site_name)
-                .await
-                .map_err(|e| e.context(format!("send discovery guide for org {org_id}")))?;
         }
         Ok(())
     }
 }
-inventory::submit!(SubscriberRegistration::new::<EmailService, SetupOperation>());
+inventory::submit!(SubscriberRegistration::new::<EmailService, EntityOperation>());
 
 #[async_trait]
 impl Subscriber<DiscoveryDigestOperation> for EmailService {
@@ -759,7 +695,7 @@ impl Subscriber<DiscoveryDigestOperation> for EmailService {
         let mut failures = Vec::new();
         for event in events {
             let DiscoveryDigestOperation::Computed { payload } = event.operation;
-            if !payload.should_send() {
+            if !payload.has_changes() {
                 continue;
             }
             // A scan on a cloud org that has moved to a self-hosted plan comes
@@ -795,35 +731,3 @@ inventory::submit!(SubscriberRegistration::new::<
     EmailService,
     DiscoveryDigestOperation,
 >());
-
-#[async_trait]
-impl Subscriber<DiscoveryPhase> for EmailService {
-    fn filter(&self) -> EventFilter<DiscoveryPhase> {
-        EventFilter::ops(vec![DiscoveryPhaseDiscriminants::Failed])
-    }
-
-    /// A failed run that brings its daemon to several failures in a row emails the daemon's
-    /// recipients. Every `Failed` event is a finished run, published once its historical row is
-    /// written. Not retried: a re-run would mail recipients that already got it.
-    async fn handle(&self, events: Vec<Event<DiscoveryPhase>>) -> Result<(), Error> {
-        let mut failures = Vec::new();
-        for event in events {
-            if let Err(e) = self
-                .daemon_service
-                .send_failure_streak_notification(
-                    event.scope.session_id,
-                    event.scope.daemon_id,
-                    self,
-                )
-                .await
-            {
-                failures.push(anyhow::anyhow!(
-                    "failure streak email for session {}: {e:#}",
-                    event.scope.session_id
-                ));
-            }
-        }
-        NonRetryable::from_failures(failures).map_or(Ok(()), |e| Err(e.into()))
-    }
-}
-inventory::submit!(SubscriberRegistration::new::<EmailService, DiscoveryPhase>());

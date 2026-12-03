@@ -60,6 +60,8 @@ pub enum Resource {
     License,
     /// Creating a site, which has no site to scope to. Updating and deleting one are `Site`.
     NewSite,
+    /// Dismissing an optional step from the org's Setup list, which hides it for everyone.
+    Setup,
 }
 
 /// What a role may do to a resource. `Write` is create and update, plus operations such as
@@ -178,6 +180,10 @@ impl Resource {
                 Viewer | Member => NONE,
                 Admin | Owner => W,
             }),
+            Resource::Setup => RoleTable::Organization(|role| match role {
+                Viewer => R,
+                Member | Admin | Owner => RW,
+            }),
         }
     }
 
@@ -216,6 +222,7 @@ impl Resource {
             | Resource::UserApiKey => true,
             Resource::Site
             | Resource::NewSite
+            | Resource::Setup
             | Resource::Organization
             | Resource::Billing
             | Resource::License => false,
@@ -256,9 +263,11 @@ impl Resource {
             | Resource::Daemon
             | Resource::DaemonApiKey
             | Resource::Credential => ProductArea::Discovery,
-            Resource::Tag | Resource::Member | Resource::UserApiKey | Resource::Organization => {
-                ProductArea::Platform
-            }
+            Resource::Tag
+            | Resource::Member
+            | Resource::UserApiKey
+            | Resource::Organization
+            | Resource::Setup => ProductArea::Platform,
             Resource::Billing | Resource::License => ProductArea::Billing,
         }
     }
@@ -311,6 +320,7 @@ impl TypeMetadataProvider for Resource {
             Resource::Billing => "Billing",
             Resource::License => "Licenses",
             Resource::NewSite => "New sites",
+            Resource::Setup => "Setup steps",
         }
     }
 
@@ -337,6 +347,7 @@ impl TypeMetadataProvider for Resource {
             Resource::Billing => "The plan, payment method and invoices",
             Resource::License => "Self-hosted license keys",
             Resource::NewSite => "Adding a site to the organization",
+            Resource::Setup => "Dismissing optional steps from the Setup list",
         }
     }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tagTarget } from '#lib/features/tags/tag-target.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import ListManager from '#lib/shared/components/forms/selection/ListManager.svelte';
 	import ExpandableChildList from '#lib/shared/components/forms/selection/ExpandableChildList.svelte';
@@ -7,6 +8,7 @@
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import type { ServiceDisplayContext } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import type { Host } from '#lib/features/hosts/types/base.ts';
+	import type { Service } from '#lib/features/services/types/base.ts';
 	import type { Tag as TagType } from '#lib/features/tags/types/base.ts';
 	import { useHostSummariesQuery } from '#lib/features/hosts/queries.ts';
 	import { hostDisplayContext } from '#lib/features/hosts/host-picker.svelte.ts';
@@ -81,19 +83,21 @@
 
 	function getHostContext(host: Host): HostDisplayContext {
 		return hostDisplayContext(allIpAddresses, allServices, {
-			showEntityTagPicker: true,
-			entityTags: getEntityTags(host),
-			allowTagCreate: false,
+			tagTarget: tagTarget('Host', host, {
+				availableTags: getEntityTags(host),
+				allowCreate: false
+			}),
 			// Each host row expands into its services, so service tags would list them twice.
 			hideTags: ['service']
 		});
 	}
 
-	function getServiceContext(service: { tags: string[] }): ServiceDisplayContext {
+	function getServiceContext(service: Service): ServiceDisplayContext {
 		return {
-			showEntityTagPicker: true,
-			entityTags: getEntityTags(service),
-			allowTagCreate: false
+			tagTarget: tagTarget('Service', service, {
+				availableTags: getEntityTags(service),
+				allowCreate: false
+			})
 		};
 	}
 

@@ -102,15 +102,34 @@ export function useDaemonInstallCommandQuery(
  * Query hook for a daemon's upgrade steps: per OS, the binary download and the service restart,
  * plus the docker method. Built on the server from the daemon record.
  */
-export function useDaemonUpgradeCommandQuery(id: () => string) {
+export function useDaemonUpgradeCommandQuery(
+	id: () => string,
+	offline: () => boolean,
+	options?: { enabled?: () => boolean }
+) {
 	return createQuery(() => ({
-		queryKey: [...queryKeys.daemons.detail(id()), 'upgrade-command'],
+		queryKey: [...queryKeys.daemons.detail(id()), 'upgrade-command', offline()],
 		queryFn: async () =>
 			unwrapData(
 				await apiClient.GET('/api/v1/daemons/{id}/upgrade-command', {
-					params: { path: { id: id() } }
+					params: { path: { id: id() }, query: { offline: offline() } }
 				})
-			)
+			),
+		enabled: options?.enabled?.() ?? true
+	}));
+}
+
+/**
+ * Query hook for the server's daemon bundle: the daemon files it gives daemon hosts with no
+ * internet access, read from its folder on each call. `null` on Scanopy Cloud. Refetched on
+ * focus, so the folder copied over while the modal is open shows up.
+ */
+export function useDaemonBundleQuery(options?: { enabled?: () => boolean }) {
+	return createQuery(() => ({
+		queryKey: [...queryKeys.daemons.all, 'bundle'],
+		queryFn: async () => unwrapData(await apiClient.GET('/api/v1/daemons/bundle')),
+		enabled: options?.enabled?.() ?? true,
+		refetchOnWindowFocus: true
 	}));
 }
 

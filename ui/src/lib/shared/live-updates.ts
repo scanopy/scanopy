@@ -2,6 +2,7 @@ import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 import type { components } from '#lib/api/schema';
 import { discoveryStream } from '#lib/features/discovery/queries.ts';
 import { invalidateAllLiveTopology, topologyStream } from '#lib/features/topology/queries.ts';
+import { discoveryPhases } from '#lib/shared/stores/metadata.ts';
 import { BaseSSEManager, type SSEConfig } from '#lib/shared/utils/sse.ts';
 
 type LiveUpdate = components['schemas']['LiveUpdate'];
@@ -18,19 +19,25 @@ class LiveUpdatesSSEManager extends BaseSSEManager<LiveUpdate> {
 				switch (update.type) {
 					case 'Discovery':
 						await discoveryStream.handleUpdate(update.data);
-						// A finished run can record the first scan and raise or clear Setup items.
+						// A run that ended can raise or clear Issues: a failed scan, its warnings.
+						if (discoveryPhases.getMetadata(update.data.phase).is_terminal) {
+							queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
+						}
+						// A finished run can also record the first scan and change site counts.
 						if (update.data.phase === 'Complete') {
 							queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+							queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
 							queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
 						}
 						break;
 					case 'Topology':
 						topologyStream.handleUpdate(update.data);
 						break;
-					// A daemon checked in on a new version or health: its row, its upgrade modal and Home.
+					// A daemon checked in on a new version or health: its row, its upgrade modal, Setup and Issues.
 					case 'Daemon':
 						queryClient.invalidateQueries({ queryKey: queryKeys.daemons.all });
-						queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+						queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+						queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 						queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
 						break;
 				}
@@ -49,6 +56,8 @@ class LiveUpdatesSSEManager extends BaseSSEManager<LiveUpdate> {
 			queryKeys.subnets.all,
 			queryKeys.daemons.all,
 			queryKeys.dashboard.all,
+			queryKeys.setup.all,
+			queryKeys.issues.all,
 			queryKeys.organizations.current()
 		]) {
 			queryClient.invalidateQueries({ queryKey });

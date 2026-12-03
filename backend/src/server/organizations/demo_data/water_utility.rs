@@ -19,7 +19,7 @@ pub(super) fn add_water_utility_site(
 ) {
     let site = water_utility_site(organization_id, now);
     let params = RingParams::default();
-    let estate = generate_ring_estate(&params, &site, organization_id, now);
+    let estate = generate_ring_estate(&params, &site, now);
 
     // Water Utility's one Issue: the first east-ring station switch didn't answer SNMP on the
     // last scan, so Home lists it on this site too. A station switch is named `east-<code><nn>`;

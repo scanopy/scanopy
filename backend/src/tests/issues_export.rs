@@ -54,7 +54,7 @@ async fn the_issues_export_holds_only_issues_on_sites_the_caller_reads() {
     let addr = serve(&state).await;
 
     let response = reqwest::Client::new()
-        .get(format!("http://{addr}/api/v1/dashboard/issues/export/csv"))
+        .get(format!("http://{addr}/api/v1/issues/export/csv"))
         .bearer_auth(&key)
         .send()
         .await

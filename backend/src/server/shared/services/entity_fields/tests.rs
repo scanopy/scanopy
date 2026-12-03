@@ -121,6 +121,7 @@ fn check_field(root: &str, field: &EntityField) {
             Hop::Parent {
                 entity: target,
                 key,
+                ..
             } => {
                 if !embedded {
                     let schema = props(&on).remove(key);
@@ -466,9 +467,24 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
     ),
     ("InterfaceInput", "ip_address_id", "validate_host_request"),
     (
+        "InterfaceNeighboursInput",
+        "interface_id",
+        "validate_interface_neighbours: one of the host's interfaces",
+    ),
+    (
         "LegacyCapabilities",
         "interfaced_subnet_ids",
         "filter_existing_subnet_ids",
+    ),
+    (
+        "ManualNeighbourInput",
+        "host_id",
+        "validate_interface_neighbours: same site as the host",
+    ),
+    (
+        "ManualNeighbourInput",
+        "interface_id",
+        "validate_interface_neighbours: belongs to host_id",
     ),
     (
         "MergeSubnetRequest",
@@ -511,6 +527,9 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
 /// resolved later in the viewer's own scope. `scope_discovery_report` fixes the daemon and
 /// site they sit under. A new id that is followed to another row belongs in `HANDLER_CHECKED`.
 const DAEMON_REPORTED_UNCHECKED: &[(&str, &str)] = &[
+    ("ConnectedDeviceNotSeen", "host_id"),
+    ("ConnectedDeviceNotSeen", "interface_id"),
+    ("ConnectedDeviceNotSeen", "remote_host_id"),
     ("CredentialAttempt", "credential_id"),
     ("CredentialRunOutcome", "hosts_with_guests_listed"),
     ("DiscoveryType", "host_id"),

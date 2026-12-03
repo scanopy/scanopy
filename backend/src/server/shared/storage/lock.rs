@@ -99,9 +99,12 @@ pub enum LockKey {
     /// Serialize recording license check-ins from an organization's server
     /// instances, so two first check-ins from one instance can't both insert it.
     LicenseInstances { organization_id: Uuid },
-    /// Serialize the terms-notice sweep across containers, so a user is sent
-    /// each terms update once. One server-wide key.
-    TermsNotice,
+    /// Serialize the email dispatch pass across containers, so one pass at a time sends the
+    /// scheduled emails and each user gets at most one of them per pass. One server-wide key.
+    EmailDispatch,
+    /// Serialize post-scan link resolution passes on one site across server
+    /// instances. Each instance already runs one pass per site at a time.
+    LinkResolution { site_id: Uuid },
 }
 
 impl LockKey {
@@ -132,10 +135,11 @@ impl LockKey {
             LockKey::SiteSetup { site_id } => format!("site-setup:{site_id}"),
             LockKey::ReleaseAnnouncement => "release-announcement".to_string(),
             LockKey::ServerInstance => "server-instance".to_string(),
-            LockKey::TermsNotice => "terms-notice".to_string(),
+            LockKey::EmailDispatch => "email-dispatch".to_string(),
             LockKey::LicenseInstances { organization_id } => {
                 format!("license-instances:{organization_id}")
             }
+            LockKey::LinkResolution { site_id } => format!("link-resolution:{site_id}"),
         }
     }
 
@@ -343,6 +347,7 @@ mod tests {
             }
             .pg_key(),
             LockKey::SiteSetup { site_id: uuid_a() }.pg_key(),
+            LockKey::LinkResolution { site_id: uuid_a() }.pg_key(),
         ];
         let unique: std::collections::HashSet<i64> = keys.iter().copied().collect();
         assert_eq!(unique.len(), keys.len(), "lock key collision: {keys:?}");

@@ -10,7 +10,7 @@ impl DaemonService {
     // ========================================================================
 
     /// Start the ServerPoll polling loop. Should be called once from main.
-    pub async fn start_polling_loop(self: Arc<Self>, email_service: Option<Arc<EmailService>>) {
+    pub async fn start_polling_loop(self: Arc<Self>) {
         let poll_interval = Duration::from_secs(DEFAULT_POLL_INTERVAL_SECS);
         let mut interval = tokio::time::interval(poll_interval);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -18,7 +18,7 @@ impl DaemonService {
         loop {
             interval.tick().await;
 
-            if let Err(e) = self.poll_all_daemons(email_service.as_deref()).await {
+            if let Err(e) = self.poll_all_daemons().await {
                 tracing::warn!("Daemon poller cycle failed: {}", e);
             }
         }
@@ -26,7 +26,7 @@ impl DaemonService {
 
     /// Poll all ServerPoll-mode daemons in parallel with semaphore-limited concurrency.
     /// Uses backon for per-daemon retries - daemon is marked unreachable after exhausting retries.
-    async fn poll_all_daemons(&self, email_service: Option<&EmailService>) -> Result<()> {
+    async fn poll_all_daemons(&self) -> Result<()> {
         let daemons = self.get_server_poll_daemons().await?;
 
         if daemons.is_empty() {
@@ -50,7 +50,7 @@ impl DaemonService {
                     let _permit = sem.acquire().await.expect("Semaphore closed");
                     // poll_daemon handles retries internally via backon, and every failure it
                     // returns is already logged or on the daemon's unreachable event.
-                    let _ = self.poll_daemon(&daemon, email_service).await;
+                    let _ = self.poll_daemon(&daemon).await;
                 }
             })
             .collect();
@@ -70,12 +70,11 @@ impl DaemonService {
         Ok(reachable_server_poll_daemons)
     }
 
-    /// Mark a daemon as unreachable in the database and send notification. `error` is why the
-    /// poll gave up; `rejected_by_daemon` when the daemon answered with a client error.
+    /// Mark a daemon as unreachable in the database, which its DaemonHealth Issue reports. `error`
+    /// is why the poll gave up; `rejected_by_daemon` when the daemon answered with a client error.
     async fn mark_daemon_unreachable(
         &self,
         daemon_id: Uuid,
-        email_service: Option<&EmailService>,
         error: &anyhow::Error,
         rejected_by_daemon: bool,
     ) -> Result<()> {
@@ -83,9 +82,6 @@ impl DaemonService {
             .get_by_id(&daemon_id)
             .await?
             .ok_or_else(|| anyhow::anyhow!("Daemon {} not found", daemon_id))?;
-
-        // Only notify if daemon was previously connected (skip if never seen = still setting up)
-        let should_notify = daemon.base.last_seen.is_some();
 
         daemon.base.is_unreachable = true;
 
@@ -98,19 +94,6 @@ impl DaemonService {
             },
         )
         .await?;
-
-        if should_notify
-            && let Some(email_service) = email_service
-            && let Err(e) = self
-                .send_unreachable_notification(&daemon, email_service)
-                .await
-        {
-            tracing::warn!(
-                daemon_id = %daemon.id,
-                error = %e,
-                "Failed to send daemon unreachable notification email"
-            );
-        }
 
         self.fail_sessions_on_unreachable(daemon_id).await;
 
@@ -235,11 +218,7 @@ impl DaemonService {
     /// the polling endpoints (/api/status, /api/poll, /api/first-contact,
     /// /api/discovery/entities-created). Legacy daemons stay alive via their
     /// own heartbeat calls to the server's backward-compat endpoint.
-    async fn poll_daemon(
-        &self,
-        daemon: &Daemon,
-        email_service: Option<&EmailService>,
-    ) -> Result<()> {
+    async fn poll_daemon(&self, daemon: &Daemon) -> Result<()> {
         Self::warn_if_insecure_daemon_url(&daemon.base.url);
 
         // Skip polling only for daemons KNOWN to predate the poll endpoints. A
@@ -291,7 +270,6 @@ impl DaemonService {
                     if let Err(mark_err) = self
                         .mark_daemon_unreachable(
                             daemon.id,
-                            email_service,
                             &e,
                             e.downcast_ref::<super::http::DaemonHttpError>()
                                 .is_some_and(|h| h.status.is_client_error()),
@@ -320,7 +298,7 @@ impl DaemonService {
                         .downcast_ref::<super::http::DaemonHttpError>()
                         .is_some_and(|h| h.status.is_client_error());
                     if let Err(mark_err) = self
-                        .mark_daemon_unreachable(daemon.id, email_service, &e, is_auth_failure)
+                        .mark_daemon_unreachable(daemon.id, &e, is_auth_failure)
                         .await
                     {
                         tracing::error!(
@@ -631,9 +609,9 @@ impl DaemonService {
     }
 }
 
-/// The subnets a credentialed scan sweeps: the ones it names, or its daemon's interfaced subnets
-/// when it names none. `None` for a type that is sent no credentials, or a rescan, which visits
-/// addresses rather than subnets.
+/// The subnets a credentialed scan sweeps: its daemon's interfaced subnets and the routed ones it
+/// names. `None` for a type that is sent no credentials, or a rescan, which visits addresses
+/// rather than subnets.
 fn unified_scan_subnets(
     discovery_type: &DiscoveryType,
     daemon_id: Uuid,
@@ -642,12 +620,14 @@ fn unified_scan_subnets(
     let DiscoveryType::Unified { subnet_ids, .. } = discovery_type else {
         return None;
     };
-    let ids = subnet_ids
-        .as_ref()
-        .or_else(|| interfaced.get(&daemon_id))
-        .cloned()
-        .unwrap_or_default();
-    Some(ids.into_iter().collect())
+    Some(
+        subnet_ids
+            .iter()
+            .flatten()
+            .chain(interfaced.get(&daemon_id).into_iter().flatten())
+            .copied()
+            .collect(),
+    )
 }
 
 /// See [`DaemonService::subnets_scanned_elsewhere`].
@@ -804,12 +784,13 @@ mod tests {
             std::collections::HashSet::from([other_lan, named])
         );
 
-        // Naming the other daemon's subnet makes it this scan's own too.
+        // Routing to the other daemon's subnet makes it this scan's own too, and the scan keeps
+        // its daemon's networks alongside it.
         let mut naming = session.clone();
-        naming.discovery_type = unified(Some(vec![own_lan, other_lan]));
+        naming.discovery_type = unified(Some(vec![other_lan]));
         assert_eq!(
             subnets_scanned_elsewhere(&naming, &discoveries, &interfaced),
-            std::collections::HashSet::from([shared, named])
+            std::collections::HashSet::from([named])
         );
 
         // A rescan keeps every assignment.

@@ -33,28 +33,6 @@
     }
   },
   {
-    "id": "HostDetail",
-    "name": "Host",
-    "description": "The host this element belongs to",
-    "category": null,
-    "icon": "server",
-    "color": "Amber",
-    "metadata": {
-      "shown_entity": "Host"
-    }
-  },
-  {
-    "id": "Virtualization",
-    "name": "Runs on",
-    "description": "The hypervisor, container runtime or guest that this host runs under",
-    "category": null,
-    "icon": "monitor-cog",
-    "color": "Amber",
-    "metadata": {
-      "shown_entity": "Service"
-    }
-  },
-  {
     "id": "OtherInterfaces",
     "name": "IP addresses",
     "description": "Every address this host holds",

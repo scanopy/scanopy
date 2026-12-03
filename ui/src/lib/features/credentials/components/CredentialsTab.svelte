@@ -16,6 +16,7 @@
 	import type { Credential } from '../types/base';
 	import type { CredentialOrderField } from '../types/base';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import type { TableDefaults } from '#lib/shared/components/data/types.ts';
 	import {
 		disabledWhen,
@@ -81,8 +82,9 @@
 			editingCredential?.id
 		);
 		if (result !== undefined) {
-			// Create mode opened from a prompt carries its integration and hosts in the URL.
-			prefill = result === null ? $modalState.prefill : undefined;
+			// Create mode from a prompt carries its integration and hosts in the URL. Edit mode from
+			// an Issue carries the assignments the Issue proposes.
+			prefill = $modalState.prefill;
 			editingCredential = result;
 			showCredentialEditor = true;
 		}
@@ -311,6 +313,9 @@
 		assignmentItems,
 		usersOfLogin
 	});
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
 <!-- The page's own actions, last in the table toolbar beside the filter and columns. -->
@@ -359,6 +364,7 @@
 			serverQuery={{ stale: false }}
 			onCsvExport={handleCsvExport}
 			getActions={credentialActions}
+			getRowBadges={issueBadges}
 			entityLabel={common_credentials()}
 		></DataControls>
 	{/if}
@@ -371,6 +377,7 @@
 	initialIntegration={prefill?.integration ?? null}
 	initialHostIds={prefill?.hosts?.split(',') ?? []}
 	initialSiteIds={prefill?.sites?.split(',') ?? []}
+	unassignHostIds={prefill?.unassignHosts?.split(',') ?? []}
 	onCreate={handleCredentialCreate}
 	onUpdate={handleCredentialUpdate}
 	onClose={handleCloseCredentialEditor}

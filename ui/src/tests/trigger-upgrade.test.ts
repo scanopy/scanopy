@@ -30,7 +30,7 @@ describe('billing modals opened from inside another modal', () => {
 	it('stacks the payment dialog over an open form too', () => {
 		openModal('discovery-editor');
 
-		startSetupPayment({ org: undefined, source: 'trial_banner', trialDaysLeft: null });
+		startSetupPayment({ org: undefined, source: 'trial_modal', trialDaysLeft: null });
 
 		expect(get(modalState).name).toBe('discovery-editor');
 		expect(get(billingOverModal)?.modal).toBe('payment-method');
@@ -52,5 +52,22 @@ describe('billing modals opened from inside another modal', () => {
 		expect(get(modalState).name).toBe('billing-plan');
 		expect(get(billingOverModal)).toBeNull();
 		expect(beforeModal).toHaveBeenCalled();
+	});
+
+	it('stacks over the server setup, which stays open to finish on the new plan', () => {
+		openModal('server-setup');
+
+		triggerUpgrade({
+			source: 'server_setup_air_gapped',
+			surface: 'server_setup',
+			feature: 'air_gapped_deployment',
+			hosting: 'self_hosted'
+		});
+
+		expect(get(modalState).name).toBe('server-setup');
+		expect(get(billingOverModal)).toEqual({
+			modal: 'billing-plan',
+			entityData: { hosting: 'self_hosted' }
+		});
 	});
 });

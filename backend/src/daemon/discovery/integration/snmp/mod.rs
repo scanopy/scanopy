@@ -84,7 +84,7 @@ use super::{
     Checkpoint, Completeness, DiscoveryIntegration, IntegrationContext, IntegrationFailure,
     ProbeContext, ProbeFailure, ProbeSuccess, ReportedRange, place_reported_range,
 };
-use crate::daemon::discovery::service::ops::HostData;
+use crate::daemon::discovery::service::ops::{DiscoveryOps, HostData};
 pub use crate::daemon::discovery::service::warnings::LocalPortPlacementReason;
 use crate::daemon::discovery::service::warnings::{
     AttemptOutcome, ClaimSource, DeviceClaim, IncompleteInterfaceWalk, MalformedNeighbours,
@@ -103,7 +103,24 @@ pub struct SnmpProbeHandle {
     pub key_extension: Option<snmp2::v3::KeyExtension>,
 }
 
-/// Run one SNMP query under `SNMP_WALK_TIMEOUT`, collapsing both a query error and a
+/// Run one SNMP read under `SNMP_WALK_TIMEOUT` and count its end, however it ended, as the scan
+/// advancing. A device that times out every table takes about a minute a table, and one collection
+/// runs up to `SnmpIntegration::timeout()`, so stamping only when `execute` returns left a host
+/// working through its tables looking stalled on the Scans page. The timeout bounds how long one
+/// read can go without a stamp.
+async fn timed_read<T, Fut>(
+    ops: &DiscoveryOps,
+    fut: Fut,
+) -> Result<Result<T>, tokio::time::error::Elapsed>
+where
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    let read = timeout(SNMP_WALK_TIMEOUT, fut).await;
+    ops.stamp_activity().await;
+    read
+}
+
+/// Run one SNMP query through [`timed_read`], collapsing both a query error and a
 /// timeout into `T::default()` — the empty/`None` fallback every call site already used
 /// for errors alone.
 ///
@@ -111,12 +128,12 @@ pub struct SnmpProbeHandle {
 /// `SnmpIntegration::timeout()` budget and the integration is aborted mid-sequence,
 /// discarding everything collected so far. Observed on Ubiquiti switches, where
 /// `query_bridge_fdb` hangs and the host ends up created with zero interfaces.
-async fn query_or_default<T, Fut>(ip: IpAddr, query: &str, fut: Fut) -> T
+async fn query_or_default<T, Fut>(ops: &DiscoveryOps, ip: IpAddr, query: &str, fut: Fut) -> T
 where
     T: Default,
     Fut: std::future::Future<Output = Result<T>>,
 {
-    match timeout(SNMP_WALK_TIMEOUT, fut).await {
+    match timed_read(ops, fut).await {
         Ok(Ok(v)) => v,
         Ok(Err(e)) => {
             debug!(ip = %ip, query, error = %e, "SNMP query failed");
@@ -131,12 +148,12 @@ where
 
 /// [`query_or_default`] for a table read, which keeps what ended a query that never reported:
 /// `SNMP_WALK_TIMEOUT` expiring is a timeout, and an error is whatever the error says.
-async fn query_or_failed<T, Fut>(ip: IpAddr, query: &str, fut: Fut) -> T
+async fn query_or_failed<T, Fut>(ops: &DiscoveryOps, ip: IpAddr, query: &str, fut: Fut) -> T
 where
     T: FailedQuery,
     Fut: std::future::Future<Output = Result<T>>,
 {
-    match timeout(SNMP_WALK_TIMEOUT, fut).await {
+    match timed_read(ops, fut).await {
         Ok(Ok(v)) => v,
         Ok(Err(e)) => {
             debug!(ip = %ip, query, error = %e, "SNMP query failed");
@@ -360,7 +377,13 @@ impl DiscoveryIntegration for SnmpIntegration {
         session.watch_cancel(ctx.cancel.clone());
 
         // Query system info
-        let info = query_or_default(ip, "system_info", query_system_info(&mut session, ip)).await;
+        let info = query_or_default(
+            ctx.ops,
+            ip,
+            "system_info",
+            query_system_info(&mut session, ip),
+        )
+        .await;
         let system_info = if info.sys_descr.is_some()
             || info.sys_name.is_some()
             || info.sys_object_id.is_some()
@@ -384,7 +407,8 @@ impl DiscoveryIntegration for SnmpIntegration {
         // authoritative full ifTable (safe to prune stale interfaces against) or a partial walk
         // cut short by timeout/error (must NOT prune — see GH #649). A hard failure yields an
         // empty set, which the server's existing empty-set guard already protects.
-        let if_table = query_or_failed(ip, "if_table", walk_if_table(&mut session, ip)).await;
+        let if_table =
+            query_or_failed(ctx.ops, ip, "if_table", walk_if_table(&mut session, ip)).await;
         let snmp_if_entries = if_table.entries;
         tracing::debug!(
             ip = %ip,
@@ -478,7 +502,8 @@ impl DiscoveryIntegration for SnmpIntegration {
         }
 
         // Query LLDP neighbors
-        let lldp = query_or_failed(ip, "lldp", query_lldp_neighbors(&mut session, ip)).await;
+        let lldp =
+            query_or_failed(ctx.ops, ip, "lldp", query_lldp_neighbors(&mut session, ip)).await;
         // Two different questions, deliberately not one flag.
         //
         // `lldp_complete` — did the walk finish? An agent with no LLDP-MIB answers immediately
@@ -507,7 +532,7 @@ impl DiscoveryIntegration for SnmpIntegration {
         let lldp_count = lldp_neighbors.len();
 
         // Query CDP neighbors (Cisco devices)
-        let cdp = query_or_failed(ip, "cdp", query_cdp_neighbors(&mut session, ip)).await;
+        let cdp = query_or_failed(ctx.ops, ip, "cdp", query_cdp_neighbors(&mut session, ip)).await;
         let cdp_complete = cdp.complete;
         let cdp_reason = cdp.reason;
         let cdp_discarded = cdp.discarded;
@@ -567,6 +592,7 @@ impl DiscoveryIntegration for SnmpIntegration {
         // classic `lldpLocPortTable` is not a table such a device serves.
         let lldp_local_ports = if lldp_count > 0 && !lldp_local_port_is_if_index {
             query_or_failed(
+                ctx.ops,
                 ip,
                 "lldp_local_ports",
                 query_lldp_local_ports(&mut session, ip),
@@ -618,8 +644,13 @@ impl DiscoveryIntegration for SnmpIntegration {
         }
 
         // Query ipAddrTable for IP->ifIndex+netMask mappings
-        let ip_addr_table =
-            query_or_failed(ip, "ip_addr_table", query_ip_addr_table(&mut session, ip)).await;
+        let ip_addr_table = query_or_failed(
+            ctx.ops,
+            ip,
+            "ip_addr_table",
+            query_ip_addr_table(&mut session, ip),
+        )
+        .await;
         let ip_addresses_outcome = SnmpGroupOutcome {
             complete: ip_addr_table.complete,
             observed: ip_addr_table.records.len(),
@@ -637,7 +668,7 @@ impl DiscoveryIntegration for SnmpIntegration {
             ip_addr_table.values().map(|entry| entry.if_index).collect();
 
         // Query ARP table for remote host discovery
-        let arp = query_or_failed(ip, "arp", query_arp_table(&mut session, ip)).await;
+        let arp = query_or_failed(ctx.ops, ip, "arp", query_arp_table(&mut session, ip)).await;
         let arp_outcome = SnmpGroupOutcome {
             complete: arp.complete,
             observed: arp.records.len(),
@@ -654,8 +685,13 @@ impl DiscoveryIntegration for SnmpIntegration {
         );
 
         // Query ENTITY-MIB for hardware inventory
-        let device_inventory =
-            query_or_failed(ip, "entity_mib", query_entity_physical(&mut session, ip)).await;
+        let device_inventory = query_or_failed(
+            ctx.ops,
+            ip,
+            "entity_mib",
+            query_entity_physical(&mut session, ip),
+        )
+        .await;
         let device_inventory_outcome = SnmpGroupOutcome {
             complete: device_inventory.complete,
             observed: usize::from(device_inventory.records.is_some()),
@@ -720,6 +756,7 @@ impl DiscoveryIntegration for SnmpIntegration {
         // Ubiquiti USW-Pro-Max does) paid the walk timeout twice per scan for a table that
         // was never going to arrive.
         let bridge_ports = query_or_failed(
+            ctx.ops,
             ip,
             "bridge_port_mapping",
             query_bridge_port_mapping(bridge_session, ip),
@@ -734,6 +771,7 @@ impl DiscoveryIntegration for SnmpIntegration {
 
         // Query bridge FDB for MAC-to-port mappings
         let fdb = query_or_failed(
+            ctx.ops,
             ip,
             "bridge_fdb",
             query_bridge_fdb(bridge_session, ip, &bridge_ports),
@@ -762,6 +800,7 @@ impl DiscoveryIntegration for SnmpIntegration {
             .as_ref()
             .and_then(|info| info.sys_object_id.as_deref());
         let vlan_table = query_or_failed(
+            ctx.ops,
             ip,
             "vlan_table",
             query_vlan_table(bridge_session, ip, sys_object_id),
@@ -807,6 +846,7 @@ impl DiscoveryIntegration for SnmpIntegration {
 
         // Query per-port VLAN membership
         let port_vlan_membership = query_or_failed(
+            ctx.ops,
             ip,
             "port_vlan_membership",
             query_port_vlan_membership(bridge_session, ip, &bridge_ports, sys_object_id),
@@ -831,8 +871,13 @@ impl DiscoveryIntegration for SnmpIntegration {
         );
 
         // Query local LLDP identity
-        let lldp_local =
-            query_or_default(ip, "lldp_local", query_lldp_local(&mut session, ip)).await;
+        let lldp_local = query_or_default(
+            ctx.ops,
+            ip,
+            "lldp_local",
+            query_lldp_local(&mut session, ip),
+        )
+        .await;
         tracing::info!(
             ip = %ip,
             has_lldp_local = lldp_local.is_some(),

@@ -37,6 +37,9 @@ fn parse_lldp_port_id(row: &PgRow, column: &str) -> Option<LldpPortId> {
 
 impl Storable for InterfaceNeighborCandidate {
     const HAS_SCD2: bool = false;
+
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: DateTime<Utc>) {}
     type BaseData = InterfaceNeighborCandidateBase;
 
     fn table_name() -> &'static str {
@@ -130,6 +133,10 @@ impl Storable for InterfaceNeighborInterface {
 
     const HAS_SCD2: bool = true;
 
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
+
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
     }
@@ -167,6 +174,7 @@ impl Storable for InterfaceNeighborInterface {
                 "last_seen_at",
                 "last_discovery_id",
                 "first_discovery_id",
+                "source",
             ],
             vec![
                 SqlValue::Uuid(self.id),
@@ -182,6 +190,7 @@ impl Storable for InterfaceNeighborInterface {
                 SqlValue::Timestamp(self.last_seen_at),
                 SqlValue::OptionalUuid(self.last_discovery_id),
                 SqlValue::OptionalUuid(self.first_discovery_id),
+                SqlValue::AttributeSource(self.base.source),
             ],
         ))
     }
@@ -202,6 +211,7 @@ impl Storable for InterfaceNeighborInterface {
                 interface_id: row.get("interface_id"),
                 neighbor_interface_id: row.get("neighbor_interface_id"),
                 neighbor_seen_at: row.get("neighbor_seen_at"),
+                source: attributed::read_source(row, "source")?,
             },
         })
     }
@@ -256,6 +266,10 @@ impl Storable for InterfaceNeighborHost {
 
     const HAS_SCD2: bool = true;
 
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
+
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
     }
@@ -293,6 +307,7 @@ impl Storable for InterfaceNeighborHost {
                 "last_seen_at",
                 "last_discovery_id",
                 "first_discovery_id",
+                "source",
             ],
             vec![
                 SqlValue::Uuid(self.id),
@@ -308,6 +323,7 @@ impl Storable for InterfaceNeighborHost {
                 SqlValue::Timestamp(self.last_seen_at),
                 SqlValue::OptionalUuid(self.last_discovery_id),
                 SqlValue::OptionalUuid(self.first_discovery_id),
+                SqlValue::AttributeSource(self.base.source),
             ],
         ))
     }
@@ -328,6 +344,7 @@ impl Storable for InterfaceNeighborHost {
                 interface_id: row.get("interface_id"),
                 neighbor_host_id: row.get("neighbor_host_id"),
                 neighbor_seen_at: row.get("neighbor_seen_at"),
+                source: attributed::read_source(row, "source")?,
             },
         })
     }

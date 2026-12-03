@@ -1,4 +1,4 @@
-.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config
+.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -49,7 +49,7 @@ help:
 	@echo "  make seed-target    - Start a new worktree's backend/target from the main checkout's third-party crates"
 	@echo "  make generate-types  - Generate TypeScript types from Rust"
 	@echo "  make generate-messages - Generate i18n message functions from messages/*.json"
-	@echo "  make generate-fixtures - Regenerate ui/src/lib/data/*.json and logos from backend; skipped when backend/ is unchanged"
+	@echo "  make generate-fixtures - Regenerate ui/src/lib/data/*.json, email icon tiles and logos from backend; skipped when backend/ is unchanged"
 	@echo "  make generate-fixtures FORCE=1 - Regenerate everything and re-download every logo"
 	@echo "  make generate-schema - Generate database schema diagram (requires tbls)"
 	@echo "  make issue-license  - Issue a signed Scanopy license key (requires LICENSE_SECRET_CMD + LICENSE_SECRET_REF env vars; PLAN defaults to standard, DAYS to 365)"
@@ -336,6 +336,35 @@ dev-daemon: daemon-build
 dev-ui:
 	cd ui && npm run dev
 
+# The dev Cloud for running the server setup wizard end to end against a stand-in customer
+# machine (tools/self-hosted-host/host.sh). Online install commands it builds tell the server to
+# check in here, at the address the stand-in machine reaches this Mac at.
+dev-server-selfhosted:
+	make generate-fixtures
+	@export DATABASE_URL="postgresql://postgres:password@localhost:5432/scanopy" && \
+	export SCANOPY_LICENSE_SERVER_URL="$$(tools/self-hosted-host/host.sh cloud-url)" && \
+	echo "Install commands will check in at $$SCANOPY_LICENSE_SERVER_URL" && \
+	cd backend && $(OP_RUN) cargo run --bin server -- --log-level debug
+
+selfhosted-host-compose:
+	@tools/self-hosted-host/host.sh up compose
+
+selfhosted-host-binary:
+	@tools/self-hosted-host/host.sh up binary
+
+selfhosted-host-shell:
+	@tools/self-hosted-host/host.sh shell
+
+# Air-gapped: make selfhosted-host-copy DIR=path/to/scanopy, then make selfhosted-host-offline.
+selfhosted-host-copy:
+	@tools/self-hosted-host/host.sh copy "$(DIR)"
+
+selfhosted-host-offline:
+	@tools/self-hosted-host/host.sh offline
+
+selfhosted-host-down:
+	@tools/self-hosted-host/host.sh down
+
 dev-container:
 	docker compose -f docker-compose.test.yml up
 
@@ -444,7 +473,7 @@ generate-messages:
 FIXTURE_STAMP := ui/src/lib/data/.fixtures-stamp
 LOGO_CACHE_RECORDS := ui/static/logos/catalog/.logo-cache.json
 FIXTURE_INPUTS = $(shell find backend -path backend/target -prune -o -type f -print) \
-	ui/scripts/generate-meta-messages.js messages/en.json
+	ui/scripts/generate-meta-messages.js ui/scripts/generate-email-icons.js messages/en.json
 
 ifeq ($(FORCE),1)
 .PHONY: $(FIXTURE_STAMP)
@@ -453,15 +482,20 @@ ifneq ($(words $(wildcard $(LOGO_CACHE_RECORDS))),$(words $(LOGO_CACHE_RECORDS))
 .PHONY: $(FIXTURE_STAMP)
 endif
 
+# CI (GitHub sets CI=true) checks the committed logo catalog and downloads nothing.
+LOGO_SYNC_ARG := $(if $(CI),--verify-logos,$(if $(filter 1,$(FORCE)),--force))
+
 generate-fixtures: $(FIXTURE_STAMP)
 	@echo "✅ Metadata fixtures in ui/src/lib/data/ are up to date"
 
 $(FIXTURE_STAMP): $(FIXTURE_INPUTS)
 	@echo "Generating metadata fixtures from backend..."
 	@mkdir -p $(@D) && touch $@.next
-	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-fixtures $(if $(filter 1,$(FORCE)),-- --force)
+	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-fixtures -- $(LOGO_SYNC_ARG)
 	@echo "Syncing meta_* i18n keys into en.json..."
 	cd ui && node scripts/generate-meta-messages.js
+	@echo "Rendering the email icon tiles..."
+	cd ui && node scripts/generate-email-icons.js
 	@mv $@.next $@
 
 refresh-vendored-data:
@@ -631,10 +665,29 @@ set-plan-self-hosted-plus:
 
 # Test Environments
 
+# The seeding SQL is a pure function of these files, but generating it builds the whole crate
+# with the snmp-sim feature. The SQL is cached under a hash of their on-disk contents
+# (uncommitted edits included) and regenerated only when one of them changes.
+SNMP_CREDENTIALS_INPUTS := backend/src/daemon/discovery/integration/snmp/sim \
+	backend/src/server/credentials/impl/types \
+	backend/src/bin/generate-snmp-fixtures.rs
+SNMP_CREDENTIALS_CACHE := tools/snmp/.cache
+
 snmp-seed-credentials:
 	@echo "Seeding SNMP simulation credentials..."
-	@cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --quiet --bin generate-snmp-fixtures --features snmp-sim -- --credentials \
-		| docker exec -i scanopy-postgres psql -U postgres -d scanopy -v ON_ERROR_STOP=1
+	@key=$$(find $(SNMP_CREDENTIALS_INPUTS) -type f | LC_ALL=C sort | xargs shasum | shasum | cut -c1-16); \
+	sql=$(SNMP_CREDENTIALS_CACHE)/credentials-$$key.sql; \
+	if [ -s $$sql ]; then \
+		echo "Sim definitions unchanged; using $$sql"; \
+	else \
+		echo "Sim definitions changed; regenerating the SQL (slow)..."; \
+		mkdir -p $(SNMP_CREDENTIALS_CACHE); \
+		(cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --quiet --bin generate-snmp-fixtures --features snmp-sim -- --credentials) > $$sql.tmp \
+			|| { rm -f $$sql.tmp; exit 1; }; \
+		rm -f $(SNMP_CREDENTIALS_CACHE)/credentials-*.sql; \
+		mv $$sql.tmp $$sql; \
+	fi; \
+	docker exec -i scanopy-postgres psql -U postgres -d scanopy -v ON_ERROR_STOP=1 < $$sql
 	@echo ""
 	@echo "Assigned to every network in the database. If 'networks' reads 0 above,"
 	@echo "create a network first — nothing was seeded."

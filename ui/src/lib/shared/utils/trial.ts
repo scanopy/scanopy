@@ -40,8 +40,11 @@ export function canPay(org: Organization | null | undefined): boolean {
 
 /**
  * True when the org is on a Stripe-managed plan that requires a card on file
- * but has none. Single source of truth for every payment-method nag (banner,
- * sidebar pill, BillingTab card) so they show/hide together. `is_stripe_managed
+ * but has none. The Cloud Billing tab reads it to offer adding a card for the whole
+ * trial; the prompt to add one elsewhere is the MissingPaymentMethod Issue, whose
+ * backend condition is the same rule, or the TrialEndingWithoutPayment Issue, which
+ * opens only in a Cloud trial's last 3 days. The License tab reads those Issues
+ * instead. `is_stripe_managed
  * === true` fails safe: missing/stale plan metadata hides the nag rather than
  * showing it. `has_payment_method` is authoritative — it only flips on Stripe
  * `payment_method.attached`/`detached` webhooks, not on plan changes — and an

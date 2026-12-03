@@ -185,7 +185,7 @@ impl<'a, S: RelatedSource> FieldResolver<'a, S> {
                 .into_iter()
                 .map(|objects| objects.iter().flat_map(|o| values_at(o, key)).collect())
                 .collect()),
-            Hop::Parent { entity, key } => {
+            Hop::Parent { entity, key, .. } => {
                 let ids: Vec<Uuid> = rows.iter().flatten().flat_map(|o| ids_at(o, key)).collect();
                 let by_id = self.related(entity, "id", ids).await?;
                 Ok(rows

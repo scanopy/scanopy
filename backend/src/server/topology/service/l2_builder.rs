@@ -13,7 +13,7 @@ use crate::server::{
     interfaces::r#impl::base::{InterfaceLinkState, Neighbor, if_type::EXCLUDED_IF_TYPES},
     shared::entities::EntityDiscriminants,
     topology::types::{
-        edges::{DiscoveryProtocol, Edge, EdgeHandle, EdgeType, EdgeViewConfig},
+        edges::{Edge, EdgeHandle, EdgeType, EdgeViewConfig},
         grouping::GroupingConfig,
         nodes::{ContainerType, ElementEntityType, Node, NodeType},
     },
@@ -77,7 +77,7 @@ impl ViewBuilder for L2Builder {
                 edge_type: EdgeType::PhysicalLink {
                     source_entity_id: source_entry.id,
                     target_entity_id: target_entry.id,
-                    protocol: DiscoveryProtocol::default(),
+                    protocol: ctx.neighbor_row_protocol(row),
                 },
                 label,
                 endpoint_labels: Some(endpoint_labels),
@@ -89,12 +89,13 @@ impl ViewBuilder for L2Builder {
             });
         }
 
-        // 1b. Device-level adjacencies: neighbours that resolved to a host but not to a port.
-        //     Anchored on the Host containers, since there is no port to attach them to.
+        // 1b. Port-to-device adjacencies: neighbours that resolved to a host but not to one of its
+        //     ports. Drawn from the local port, which is known, to the far device's container.
         let linked_host_pairs = EdgeBuilder::physical_link_host_pairs(ctx, &edges);
 
         let neighbor_link_edges = EdgeBuilder::create_neighbor_link_edges(
             ctx,
+            |port| port.id,
             Self::container_id_for_host,
             &linked_host_pairs,
         );
@@ -127,22 +128,33 @@ impl ViewBuilder for L2Builder {
 
         // 1c. Links a switch's forwarding table learned, port to port, between hosts LLDP/CDP joined
         //     nowhere. Both ends qualify, so a device known only by the MAC a port learned is drawn.
-        let mut joined_host_pairs = linked_host_pairs;
-        for edge in &neighbor_link_edges {
-            if let EdgeType::NeighborLink {
-                source_host_id,
-                target_host_id,
-                ..
-            } = &edge.edge_type
-            {
-                joined_host_pairs
-                    .insert(EdgeBuilder::host_pair_key(*source_host_id, *target_host_id));
-            }
-        }
+        //     A port-precise link joins the two devices; a port-to-device one joins only its port to
+        //     the device, so the same device learned on another port still draws there.
+        let joined_host_pairs = linked_host_pairs;
+        let joined_port_hosts: HashSet<(Uuid, Uuid)> = neighbor_link_edges
+            .iter()
+            .filter_map(|edge| match &edge.edge_type {
+                EdgeType::NeighborLink {
+                    source_interface_id,
+                    target_host_id,
+                    ..
+                } => Some((*source_interface_id, *target_host_id)),
+                _ => None,
+            })
+            .collect();
         let forwarding_table_edges =
-            EdgeBuilder::create_forwarding_table_edges(ctx, &joined_host_pairs);
+            EdgeBuilder::create_forwarding_table_edges(ctx, &joined_host_pairs, &joined_port_hosts);
+        // Devices behind a link partner with no Wi-Fi interface, drawn from the partner's box.
+        let reached_through_edges = EdgeBuilder::create_reached_through_edges(
+            ctx,
+            Self::container_id_for_host,
+            &joined_host_pairs,
+        );
         for edge in &forwarding_table_edges {
             if let EdgeType::PhysicalLink {
+                source_entity_id, ..
+            }
+            | EdgeType::WirelessLink {
                 source_entity_id, ..
             } = &edge.edge_type
                 && let Some(entry) = ctx.get_interface_by_id(*source_entity_id)
@@ -150,13 +162,25 @@ impl ViewBuilder for L2Builder {
                 qualifying_host_ids.insert(entry.base.host_id);
             }
         }
+        for edge in &reached_through_edges {
+            if let EdgeType::ReachedThrough { via_host_id, .. } = &edge.edge_type {
+                qualifying_host_ids.insert(*via_host_id);
+            }
+        }
 
         edges.extend(neighbor_link_edges);
         edges.extend(forwarding_table_edges);
+        edges.extend(reached_through_edges);
 
         // Hosts that are targets (look up target interface → host_id)
         for edge in &edges {
             if let EdgeType::PhysicalLink {
+                target_entity_id, ..
+            }
+            | EdgeType::WirelessLink {
+                target_entity_id, ..
+            }
+            | EdgeType::ReachedThrough {
                 target_entity_id, ..
             } = &edge.edge_type
                 && let Some(entry) = ctx.get_interface_by_id(*target_entity_id)
@@ -320,6 +344,7 @@ mod tests {
     };
     use crate::server::services::r#impl::patterns::ClientProbe;
     use crate::server::shared::attribution::{AttributeSource, Attributed};
+    use crate::server::topology::types::edges::DiscoveryProtocol;
     use crate::server::{
         hosts::r#impl::base::{Host, HostBase},
         interfaces::r#impl::base::{Interface, InterfaceBase, Neighbor, if_type},
@@ -374,6 +399,7 @@ mod tests {
             interface_id,
             neighbor,
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }
     }
 
@@ -872,9 +898,9 @@ mod tests {
     /// An LLDP neighbour that identifies the remote device but not the remote port used to
     /// contribute nothing: no edge, and — because host qualification ran off resolved links
     /// only — no container either, so the neighbour was absent from L2 Physical entirely
-    /// (GH #649). It now draws a device-level adjacency between the two Host containers.
+    /// (GH #649). It now draws from the local port, which is known, to the far device's container.
     #[test]
-    fn host_only_neighbor_draws_a_device_level_edge_between_both_hosts() {
+    fn host_only_neighbor_draws_from_the_port_to_the_far_device() {
         let h1 = make_host("switch-aruba-01");
         let h2 = make_host("switch-netgear-01");
 
@@ -883,6 +909,7 @@ mod tests {
         let candidates = vec![lldp_candidate(ie1.id)];
 
         let hosts = vec![h1.clone(), h2.clone()];
+        let port_id = ie1.id;
         let interfaces = vec![ie1];
         let options = TopologyOptions::default();
         let ctx = TopologyContext::new(
@@ -909,10 +936,12 @@ mod tests {
         match edges[0].edge_type {
             EdgeType::NeighborLink {
                 source_host_id,
+                source_interface_id,
                 target_host_id,
                 protocol,
             } => {
                 assert_eq!(source_host_id, h1.id);
+                assert_eq!(source_interface_id, port_id);
                 assert_eq!(target_host_id, h2.id);
                 assert_eq!(protocol, DiscoveryProtocol::LLDP);
             }
@@ -934,7 +963,9 @@ mod tests {
         assert!(container_entity_ids.contains(&h1.id));
         assert!(container_entity_ids.contains(&h2.id));
 
-        // The edge lands on those containers, not on ports.
+        // From the switch's port to the far device's container, both drawn.
+        assert_eq!(edges[0].source, port_id);
+        assert_eq!(edges[0].target, L2Builder::container_id_for_host(h2.id));
         assert!(nodes.iter().any(|n| n.id == edges[0].source));
         assert!(nodes.iter().any(|n| n.id == edges[0].target));
     }
@@ -1037,6 +1068,69 @@ mod tests {
             assert!(nodes.iter().any(|n| n.id == edge.source));
             assert!(nodes.iter().any(|n| n.id == edge.target));
         }
+    }
+
+    /// An AP radio holding the clients a controller lists on it draws each client as a Wi-Fi link
+    /// from the radio, and the AP's switch port that also learned the client draws nothing to it.
+    #[test]
+    fn a_radio_a_controller_lists_a_client_on_draws_a_wireless_link() {
+        use crate::server::interfaces::r#impl::base::{FdbMacs, FdbMacsValue};
+
+        const LAPTOP_MAC: &str = "3c:22:fb:30:35:01";
+        let switch = make_host("switch-01");
+        let ap = make_host("ap-01");
+        let laptop = make_host("laptop-01");
+
+        let mut radio = make_if_entry(ap.id, 0, if_type::IEEE80211);
+        radio.base.if_index = None;
+        radio.base.fdb_macs = Some(FdbMacs::new(
+            FdbMacsValue(vec![LAPTOP_MAC.to_string()]),
+            AttributeSource::ClientPort(ClientProbe::UnifiController),
+        ));
+        // The AP's switch port, which also learned the laptop behind the AP.
+        let mut ap_access = make_if_entry(switch.id, 8, 6);
+        ap_access.base.fdb_macs = Some(FdbMacs::new(
+            FdbMacsValue(vec![LAPTOP_MAC.to_string()]),
+            AttributeSource::ForwardingTable,
+        ));
+        let mut laptop_port = make_if_entry(laptop.id, 1, if_type::IEEE80211);
+        laptop_port.base.mac_address = Some(MacEvidence::new(
+            MacEvidenceValue(LAPTOP_MAC.parse().unwrap()),
+            AttributeSource::ArpReply,
+        ));
+
+        let hosts = vec![switch, ap, laptop];
+        let interfaces = vec![radio.clone(), ap_access.clone(), laptop_port.clone()];
+        let options = TopologyOptions::default();
+        let ctx = TopologyContext::new(
+            &hosts,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &interfaces,
+            &[],
+            &[],
+            &options,
+            crate::server::topology::types::views::TopologyView::L2Physical,
+        );
+
+        let (_, edges) = L2Builder.build(&ctx, &l2_grouping());
+
+        let wireless: Vec<(Uuid, Uuid)> = edges
+            .iter()
+            .filter_map(|e| match e.edge_type {
+                EdgeType::WirelessLink {
+                    source_entity_id,
+                    target_entity_id,
+                } => Some((source_entity_id, target_entity_id)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(wireless, vec![(radio.id, laptop_port.id)]);
+        assert!(edges.iter().all(|e| e.source != ap_access.id));
     }
 
     /// The precise link supersedes the approximate one: a second neighbour entry between the
@@ -1296,4 +1390,6 @@ mod tests {
              port onto a single link: {edges:?}"
         );
     }
+
+    mod gh_863_lab;
 }

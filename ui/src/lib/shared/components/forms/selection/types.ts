@@ -1,6 +1,5 @@
 import type { TagProps } from '../../data/types';
 import type { IconComponent } from '#lib/shared/utils/types.ts';
-import type { EntityDiscriminants } from '#lib/api/entities.ts';
 import type { Component } from 'svelte';
 
 /**
@@ -11,6 +10,9 @@ import type { Component } from 'svelte';
 export interface DisplayTagContext<R extends string = string> {
 	compact?: boolean;
 	hideTags?: R[];
+	/** Tags whose label another part of the view already shows, such as the inspector's field
+	 *  rows under the row. */
+	hideTagLabels?: ReadonlySet<string>;
 }
 
 // @typescript-eslint/no-explicit-any
@@ -35,18 +37,6 @@ export interface EntityDisplayComponent<T, C> {
 	 *  upgrade badge, say). Defaults to true. An option disabled for any other reason returns
 	 *  false, so it renders dimmed and ignores the click. */
 	getDisabledClickable?(item: T, context: C): boolean;
-
-	// Inline tag picker support
-	getTagPickerProps?(
-		item: T,
-		context: C
-	): {
-		selectedTagIds: string[];
-		entityId: string;
-		entityType: EntityDiscriminants;
-		availableTags?: import('#lib/features/tags/types/base.ts').Tag[];
-		allowCreate?: boolean;
-	} | null;
 
 	// Inline editing support
 	supportsInlineEdit?: boolean;

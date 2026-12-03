@@ -81,6 +81,7 @@ pub async fn create_hypervisor_host(
             dns_sd: &None,
             certificates: &[],
             fingerprints: &[],
+            container_image: None,
         },
         &[],
         &daemon_id,

@@ -216,6 +216,7 @@ struct NeighbourPass {
     re_advertised_addresses: HashSet<IpAddr>,
 }
 
+mod connected_devices;
 mod forwarding_table;
 mod inference;
 mod reciprocal;
@@ -223,8 +224,9 @@ mod reciprocal;
 use crate::server::hosts::r#impl::attributes::HostOsValue;
 use crate::server::hosts::r#impl::os::{HostOs, recog::RecogDatabase};
 use crate::server::interface_neighbors::r#impl::base::{
-    InterfaceNeighborCandidate, InterfaceNeighborEvidence, Neighbor,
+    InterfaceNeighborCandidate, InterfaceNeighborEvidence, InterfaceNeighborRow, Neighbor,
 };
+use crate::server::interface_neighbors::service::DesiredNeighbor;
 use crate::server::interfaces::r#impl::base::InterfaceBase;
 use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
 use crate::server::subnets::r#impl::inference::{UnplacedFarEnd, placeable_subnet};
@@ -355,23 +357,31 @@ impl HostService {
             // deleted": a remote host this pass gets no chance to re-confirm (no live candidate
             // names it any more) is carried forward unchanged rather than dropped, the same
             // direction `create.rs`'s interface prune takes when a scan is incomplete.
-            let mut desired: HashMap<Uuid, (Neighbor, Option<DateTime<Utc>>)> = HashMap::new();
+            let mut desired: HashMap<Uuid, DesiredNeighbor> = HashMap::new();
             for row in &existing_rows {
                 let remote_host_id = match row.neighbor {
                     Neighbor::Interface(id) => host_of_interface.get(&id).copied(),
                     Neighbor::Host(id) => Some(id),
                 };
                 if let Some(remote_host_id) = remote_host_id {
-                    desired.insert(remote_host_id, (row.neighbor, row.neighbor_seen_at));
+                    desired.insert(
+                        remote_host_id,
+                        DesiredNeighbor {
+                            neighbor: row.neighbor,
+                            seen_at: row.neighbor_seen_at,
+                            source: row.source,
+                        },
+                    );
                 }
             }
 
             // A row that already names a port is re-examined rather than resolved: it is not a
             // link that failed, it is one that may have been placed on a MAC the far end repeats
             // across every port, which looks authoritative and is not.
+            // A person-set row is not this pass's to re-examine.
             for row in existing_rows
                 .iter()
-                .filter(|r| r.neighbor.is_full_resolution())
+                .filter(|r| r.neighbor.is_full_resolution() && r.source != AttributeSource::Manual)
             {
                 let bound_id = row.neighbor.interface_id().expect("full resolution");
                 let Some(&remote_host_id) = host_of_interface.get(&bound_id) else {
@@ -393,7 +403,11 @@ impl HostService {
                         rebound += 1;
                         desired.insert(
                             remote_host_id,
-                            (Neighbor::Interface(paired), row.neighbor_seen_at),
+                            DesiredNeighbor {
+                                neighbor: Neighbor::Interface(paired),
+                                seen_at: row.neighbor_seen_at,
+                                source: row.source,
+                            },
                         );
                     }
                     // Downgraded to the far-end device, which was never in doubt, and then run
@@ -403,7 +417,11 @@ impl HostService {
                         reopened += 1;
                         desired.insert(
                             remote_host_id,
-                            (Neighbor::Host(remote_host_id), row.neighbor_seen_at),
+                            DesiredNeighbor {
+                                neighbor: Neighbor::Host(remote_host_id),
+                                seen_at: row.neighbor_seen_at,
+                                source: row.source,
+                            },
                         );
                     }
                 }
@@ -580,7 +598,14 @@ impl HostService {
                     // Evidence freshness for this adjacency = when this candidate's evidence was
                     // last confirmed by a scan (its `created_at` — see
                     // `InterfaceNeighborService::replace_candidates_from_discovery`).
-                    desired.insert(host_id, (neighbor, Some(candidate.created_at)));
+                    desired.insert(
+                        host_id,
+                        DesiredNeighbor {
+                            neighbor,
+                            seen_at: Some(candidate.created_at),
+                            source: evidence.evidence_source,
+                        },
+                    );
 
                     if let Some(sys_desc) = &evidence.lldp_sys_desc {
                         advertised_os.push((host_id, sys_desc.clone()));
@@ -604,8 +629,7 @@ impl HostService {
                 }
             }
 
-            let final_desired: Vec<(Neighbor, Option<DateTime<Utc>>)> =
-                desired.into_values().collect();
+            let final_desired: Vec<DesiredNeighbor> = desired.into_values().collect();
             self.interface_neighbor_service
                 .reconcile_interface_neighbors(
                     site_id,
@@ -1148,6 +1172,17 @@ impl HostService {
             self.storage.clone(),
         );
 
+        // Where the topology places each MAC. A single-MAC port that is not that place gets no
+        // stored link, so it is not drawn twice: once from the row and once from the port the
+        // topology chose (a controller's client list, or the port with the fewest MACs).
+        let interfaces = self
+            .interface_service
+            .get_all(StorableFilter::<Interface>::new_from_site_ids(&[site_id]).live())
+            .await?;
+        let placed = crate::server::topology::service::fdb::placed_ports(&interfaces);
+        self.clear_displaced_fdb_links(site_id, &interfaces, &placed, scan_time)
+            .await?;
+
         let filter = StorableFilter::<Interface>::new_for_unresolved_fdb_in_site(site_id);
         let unresolved = self.interface_service.get_all(filter).await?;
 
@@ -1161,6 +1196,14 @@ impl HostService {
                 Some([mac]) => mac,
                 _ => continue,
             };
+            if mac
+                .parse::<mac_address::MacAddress>()
+                .ok()
+                .and_then(|parsed| placed.get(&parsed))
+                != Some(&interface.id)
+            {
+                continue;
+            }
 
             // Try to find host by MAC. A MAC on more than one device names none of them, so an
             // ambiguous verdict leaves the row unresolved rather than picking a side.
@@ -1182,7 +1225,11 @@ impl HostService {
                 .reconcile_interface_neighbors(
                     site_id,
                     interface.id,
-                    &[(neighbor, Some(scan_time))],
+                    &[DesiredNeighbor {
+                        neighbor,
+                        seen_at: Some(scan_time),
+                        source: AttributeSource::ForwardingTable,
+                    }],
                     scan_time,
                     None,
                 )
@@ -1199,5 +1246,74 @@ impl HostService {
         }
 
         Ok(resolved_count)
+    }
+
+    /// Delete the forwarding-table links an earlier pass stored on a single-MAC port that is no
+    /// longer where its MAC is placed: an upstream uplink that learned only a client the
+    /// controller has since listed on the downstream switch's port.
+    ///
+    /// Only a port whose every stored link this pass wrote (`ForwardingTable`) and which carries no
+    /// LLDP/CDP evidence: links another pass resolved are that pass's to keep. A person-set link is
+    /// never deleted (`reconcile_interface_neighbors`).
+    async fn clear_displaced_fdb_links(
+        &self,
+        site_id: Uuid,
+        interfaces: &[Interface],
+        placed: &HashMap<mac_address::MacAddress, Uuid>,
+        scan_time: DateTime<Utc>,
+    ) -> Result<()> {
+        let mut rows_by_port: HashMap<Uuid, Vec<InterfaceNeighborRow>> = HashMap::new();
+        for row in self
+            .interface_neighbor_service
+            .resolved_for_site(site_id, None)
+            .await?
+        {
+            rows_by_port.entry(row.interface_id).or_default().push(row);
+        }
+        rows_by_port.retain(|_, rows| {
+            rows.iter()
+                .filter(|r| r.source != AttributeSource::Manual)
+                .all(|r| r.source == AttributeSource::ForwardingTable)
+                && rows
+                    .iter()
+                    .any(|r| r.source == AttributeSource::ForwardingTable)
+        });
+        if rows_by_port.is_empty() {
+            return Ok(());
+        }
+
+        let with_evidence: HashSet<Uuid> = self
+            .interface_neighbor_service
+            .candidates_for_site(site_id)
+            .await?
+            .into_iter()
+            .map(|c| c.base.interface_id)
+            .collect();
+
+        let by_id: HashMap<Uuid, &Interface> = interfaces.iter().map(|i| (i.id, i)).collect();
+        for (port_id, _) in rows_by_port {
+            if with_evidence.contains(&port_id) {
+                continue;
+            }
+            let Some(port) = by_id.get(&port_id) else {
+                continue;
+            };
+            let Some([mac]) = port.base.fdb_macs() else {
+                continue;
+            };
+            let Some(placed_port) = mac
+                .parse::<mac_address::MacAddress>()
+                .ok()
+                .and_then(|parsed| placed.get(&parsed))
+            else {
+                continue;
+            };
+            if *placed_port != port_id {
+                self.interface_neighbor_service
+                    .reconcile_interface_neighbors(site_id, port_id, &[], scan_time, None)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 }

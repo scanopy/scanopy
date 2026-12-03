@@ -23,11 +23,11 @@ impl Storable for Tag {
         "tags"
     }
 
-    fn search_predicates() -> &'static [&'static str] {
-        &["tags.name ILIKE {}", "tags.description ILIKE {}"]
-    }
-
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -202,10 +202,6 @@ impl Entity for Tag {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn set_source(&mut self, source: EntitySource) {

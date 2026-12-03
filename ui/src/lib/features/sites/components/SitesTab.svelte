@@ -9,6 +9,7 @@
 	import type { Site } from '../types';
 	import SiteEditModal from './SiteEditModal.svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import type { TableDefaults } from '#lib/shared/components/data/types.ts';
 	import type { RowAction } from '#lib/shared/components/data/types.ts';
 	import { useCredentialsQuery } from '#lib/features/credentials/queries.ts';
@@ -217,6 +218,9 @@
 			staleWindowValues: () => fieldValuesQuery.data?.effective_stale_after_hours
 		})
 	);
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
 <!-- The page's own actions, last in the table toolbar beside the filter and columns. -->
@@ -275,6 +279,7 @@
 			serverQuery={{ stale: false }}
 			onCsvExport={handleCsvExport}
 			getActions={siteActions}
+			getRowBadges={issueBadges}
 			entityLabel={common_sites()}
 		></DataControls>
 	{/if}

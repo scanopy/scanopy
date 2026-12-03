@@ -94,11 +94,7 @@ async fn returns_matches_of_several_types_within_the_callers_sites_and_org() {
 
     // The same name on every site: only the visible site's copies may come back.
     let mut visible_ids = Vec::new();
-    for (site_id, org_id) in [
-        (visible.id, org.id),
-        (hidden.id, org.id),
-        (foreign.id, other_org.id),
-    ] {
+    for site_id in [visible.id, hidden.id, foreign.id] {
         let mut h = host(&site_id);
         h.base.name = HostName::manual("lisbon-core".to_string());
         storage.hosts.create(&h).await.unwrap();
@@ -111,7 +107,6 @@ async fn returns_matches_of_several_types_within_the_callers_sites_and_org() {
                 AttributeSource::Manual,
             ),
             site_id,
-            organization_id: org_id,
             ..Default::default()
         });
         storage.vlans.create(&vlan).await.unwrap();

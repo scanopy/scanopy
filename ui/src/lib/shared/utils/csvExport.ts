@@ -58,7 +58,7 @@ export async function downloadCsv(
 
 /**
  * Download the CSV export at `/api/v1/{apiPath}/export/csv` with the given filter parameters,
- * saved as `{apiPath}.csv`. For a list that isn't one entity's, such as `dashboard/issues`.
+ * saved as `{apiPath}.csv`. For a list that isn't one entity's, such as `issues`.
  */
 export async function downloadCsvFrom(
 	apiPath: string,

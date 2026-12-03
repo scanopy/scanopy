@@ -135,7 +135,9 @@ impl CrudService<Tag> for TagService {
         }
 
         entity.valid_to = Some(crate::server::shared::clock::now());
-        let _ = self.storage().update(&mut entity).await?;
+        self.storage()
+            .rewrite_many(std::slice::from_ref(&entity))
+            .await?;
 
         let trigger_stale = entity.triggers_staleness(None);
         let entity_for_event = entity.clone();

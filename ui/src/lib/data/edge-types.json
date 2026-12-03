@@ -8,8 +8,10 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -23,6 +25,7 @@
             {
               "entity": "Host",
               "key": "host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -52,8 +55,10 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -67,6 +72,7 @@
             {
               "entity": "Service",
               "key": "hypervisor_service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -96,8 +102,10 @@
     "color": "Teal",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -111,6 +119,7 @@
             {
               "entity": "Service",
               "key": "identities_service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -140,8 +149,10 @@
     "color": "Indigo",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -155,6 +166,7 @@
             {
               "entity": "Host",
               "key": "host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -165,6 +177,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -178,6 +191,7 @@
             {
               "entity": "Service",
               "key": "service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -188,6 +202,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -201,6 +216,7 @@
             {
               "entity": "Service",
               "key": "containerized_service_ids",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -211,6 +227,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -224,6 +241,7 @@
             {
               "entity": "Subnet",
               "key": "subnet_ids",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -253,8 +271,10 @@
     "color": "Indigo",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -268,6 +288,7 @@
             {
               "entity": "Service",
               "key": "service_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -297,8 +318,13 @@
     "color": "Rose",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": {
+        "entity": "Dependency",
+        "key": "dependency_id"
+      },
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -312,6 +338,7 @@
             {
               "entity": "Dependency",
               "key": "dependency_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -341,8 +368,13 @@
     "color": "Rose",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": {
+        "entity": "Dependency",
+        "key": "dependency_id"
+      },
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -356,6 +388,7 @@
             {
               "entity": "Dependency",
               "key": "dependency_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -385,8 +418,10 @@
     "color": "Teal",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -400,6 +435,7 @@
             {
               "entity": "Interface",
               "key": "source_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -410,6 +446,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -423,6 +460,7 @@
             {
               "entity": "Interface",
               "key": "target_entity_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -433,6 +471,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": "protocol",
           "format": {
             "fixture": "discovery_protocols",
@@ -470,8 +509,10 @@
     "color": "Amber",
     "metadata": {
       "edge_style": "Bezier",
+      "entity": null,
       "fields": [
         {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -485,6 +526,7 @@
             {
               "entity": "Host",
               "key": "source_host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -495,6 +537,32 @@
           "tooltip": false
         },
         {
+          "detail": false,
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "source_interface_id",
+          "inspector": true,
+          "label": "From Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "source_interface_id",
+              "owner": false,
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "detail": false,
           "field": null,
           "format": {
             "type": "Entity"
@@ -508,6 +576,7 @@
             {
               "entity": "Host",
               "key": "target_host_id",
+              "owner": false,
               "type": "Parent"
             }
           ],
@@ -518,6 +587,7 @@
           "tooltip": false
         },
         {
+          "detail": false,
           "field": "protocol",
           "format": {
             "fixture": "discovery_protocols",
@@ -532,6 +602,150 @@
           "searchable": false,
           "source_field": null,
           "summary": false,
+          "table": true,
+          "tooltip": false
+        }
+      ],
+      "has_end_marker": false,
+      "has_start_marker": false,
+      "is_dependency_edge": false,
+      "is_host_edge": false,
+      "is_physical_edge": true,
+      "selection_scope": {
+        "type": "segment"
+      }
+    }
+  },
+  {
+    "id": "WirelessLink",
+    "name": "Wireless Link",
+    "description": null,
+    "category": null,
+    "icon": "wifi",
+    "color": "Teal",
+    "metadata": {
+      "edge_style": "Bezier",
+      "entity": null,
+      "fields": [
+        {
+          "detail": false,
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "source_entity_id",
+          "inspector": true,
+          "label": "From Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "source_entity_id",
+              "owner": false,
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "detail": false,
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "target_entity_id",
+          "inspector": true,
+          "label": "To Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "target_entity_id",
+              "owner": false,
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        }
+      ],
+      "has_end_marker": false,
+      "has_start_marker": false,
+      "is_dependency_edge": false,
+      "is_host_edge": false,
+      "is_physical_edge": true,
+      "selection_scope": {
+        "type": "segment"
+      }
+    }
+  },
+  {
+    "id": "ReachedThrough",
+    "name": "Reached Through",
+    "description": null,
+    "category": null,
+    "icon": "server",
+    "color": "Amber",
+    "metadata": {
+      "edge_style": "Bezier",
+      "entity": null,
+      "fields": [
+        {
+          "detail": false,
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "relationships",
+          "id": "via_host_id",
+          "inspector": true,
+          "label": "Through Host",
+          "many": false,
+          "path": [
+            {
+              "entity": "Host",
+              "key": "via_host_id",
+              "owner": false,
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
+          "table": true,
+          "tooltip": false
+        },
+        {
+          "detail": false,
+          "field": null,
+          "format": {
+            "type": "Entity"
+          },
+          "group": "network",
+          "id": "target_entity_id",
+          "inspector": true,
+          "label": "To Interface",
+          "many": false,
+          "path": [
+            {
+              "entity": "Interface",
+              "key": "target_entity_id",
+              "owner": false,
+              "type": "Parent"
+            }
+          ],
+          "searchable": false,
+          "source_field": null,
+          "summary": true,
           "table": true,
           "tooltip": false
         }

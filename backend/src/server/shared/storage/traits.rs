@@ -189,6 +189,15 @@ pub trait Storage<T: Storable>: Send + Sync {
         filter: StorableFilter<T>,
         group_sql: &str,
     ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error>;
+    /// [`Self::count_by_group`], with the groups in the order `order_sql` gives: an ORDER BY over
+    /// the grouped query, such as `OrderField::group_order_sql`, so the counts line up with a list
+    /// whose groups don't sort by their own value.
+    async fn count_by_group_ordered(
+        &self,
+        filter: StorableFilter<T>,
+        group_sql: &str,
+        order_sql: &str,
+    ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error>;
     /// [`Self::count_by_group`], counting distinct values of `distinct_sql` per group instead of
     /// rows. For tallies where two rows can stand for one thing, such as an address two hosts both
     /// hold.
@@ -242,21 +251,6 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
             .0
     }
 
-    /// SQL boolean fragments that `StorableFilter::text_search` ORs together to
-    /// implement free-text search over this entity. `{}` marks where the bound
-    /// `%pattern%` parameter is substituted; the same parameter is reused by
-    /// every fragment, so each may reference it once.
-    ///
-    /// Fragments are table-qualified and may reach into child tables via
-    /// `EXISTS` — the same latitude `OrderField::join_sql` already takes.
-    ///
-    /// The default is empty, which makes `text_search` match *nothing* rather
-    /// than everything: an entity that has not opted in cannot silently answer
-    /// a search request with its full table.
-    fn search_predicates() -> &'static [&'static str] {
-        &[]
-    }
-
     /// Whether this entity carries SCD2 columns (`valid_from` / `valid_to`).
     ///
     /// When `true`, reads filter to live rows (`valid_to IS NULL`) so closed historical
@@ -272,6 +266,14 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
     /// filter instead of consulting this. Answer it for every entity; the value must match
     /// what the table actually has.
     const HAS_SCD2: bool;
+
+    /// Set the row's `updated_at`. Storage calls it with the current time on every update, so
+    /// a write through [`Storage::update`] or [`Storage::update_many`] always moves the column.
+    /// A row without the column implements it as a no-op.
+    ///
+    /// Deliberately has no default, for the same reason as [`Self::HAS_SCD2`]: a type whose table
+    /// has the column must not stay silent and keep it frozen at insert time.
+    fn set_updated_at(&mut self, time: DateTime<Utc>);
 
     /// Whether this entity instance is a live row (i.e. `valid_to IS NULL`).
     /// Default `true` for non-SCD2 entities; SCD2 types override to consult
@@ -339,7 +341,6 @@ pub trait Entity: Storable + crate::server::shared::events::log::EntityLog {
 
     /// Last modification timestamp
     fn updated_at(&self) -> DateTime<Utc>;
-    fn set_updated_at(&mut self, time: DateTime<Utc>);
 
     /// Whether this entity type supports tagging.
     /// Default implementation delegates to `EntityDiscriminants::is_taggable`.
@@ -726,16 +727,27 @@ impl DbEnumContributor for IntegrationTarget {
     }
 }
 
-/// `OrgNotifications` holds the Setup sweep's `SetupItemKey`s, whose `type` tag nothing else
-/// stores. Its item types and warning codes are catalogued through their own columns.
+/// `OrgNotifications` holds the Issue sweep's `IssueKey`s, whose `type` tag nothing else stores,
+/// and the Issue types they name. Its step types and warning codes are catalogued through their
+/// own columns. The stored Issue type names are the serde names, as for `SetupItemDiscriminants`.
 impl DbEnumContributor for OrgNotifications {
     fn contribute(out: &mut std::collections::BTreeMap<&'static str, Vec<String>>) {
-        use crate::server::setup::types::{SetupItemKey, SetupItemKeyDiscriminants};
+        use crate::server::issues::types::{IssueDiscriminants, IssueKey, IssueKeyDiscriminants};
+        use strum::IntoEnumIterator;
         out.insert(
-            db_enum_key_for::<SetupItemKey>(),
-            <SetupItemKeyDiscriminants as ::strum::VariantNames>::VARIANTS
+            db_enum_key_for::<IssueKey>(),
+            <IssueKeyDiscriminants as ::strum::VariantNames>::VARIANTS
                 .iter()
                 .map(|s| s.to_string())
+                .collect(),
+        );
+        out.insert(
+            db_enum_key_for::<IssueDiscriminants>(),
+            IssueDiscriminants::iter()
+                .filter_map(|v| match serde_json::to_value(v) {
+                    Ok(serde_json::Value::String(name)) => Some(name),
+                    _ => None,
+                })
                 .collect(),
         );
     }

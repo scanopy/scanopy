@@ -802,7 +802,7 @@ async fn entity_tags_diff_by_soft_close() {
 #[tokio::test]
 async fn subnet_vlan_links_diff_by_soft_close() {
     let (storage, services, _container) = test_services().await;
-    let (org_id, s) = org_with_sites(&storage, 1).await;
+    let (_, s) = org_with_sites(&storage, 1).await;
     let sn = subnet(&s[0]);
     storage.subnets.create(&sn).await.unwrap();
     let mut vlans = Vec::new();
@@ -814,7 +814,6 @@ async fn subnet_vlan_links_diff_by_soft_close() {
                 AttributeSource::Manual,
             ),
             site_id: s[0],
-            organization_id: org_id,
             ..Default::default()
         });
         storage.vlans.create(&v).await.unwrap();
@@ -859,7 +858,7 @@ async fn a_scan_and_a_person_each_keep_their_own_subnet_vlan_links() {
     use crate::server::vlans::r#impl::subnet_vlans::SubnetVlanSource;
 
     let (storage, services, _container) = test_services().await;
-    let (org_id, s) = org_with_sites(&storage, 1).await;
+    let (_, s) = org_with_sites(&storage, 1).await;
     let sn = subnet(&s[0]);
     storage.subnets.create(&sn).await.unwrap();
     let mut vlans = Vec::new();
@@ -871,7 +870,6 @@ async fn a_scan_and_a_person_each_keep_their_own_subnet_vlan_links() {
                 AttributeSource::Manual,
             ),
             site_id: s[0],
-            organization_id: org_id,
             ..Default::default()
         });
         storage.vlans.create(&v).await.unwrap();

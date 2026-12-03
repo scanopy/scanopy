@@ -978,3 +978,235 @@ fn only_community_servers_download_outside_scarf() {
         }
     }
 }
+
+const SERVER_URL: &str = "https://scanopy.example.com";
+
+fn from_server() -> DaemonDownload {
+    DaemonDownload::Server {
+        url: SERVER_URL.to_string(),
+        version: semver::Version::new(0, 18, 2),
+    }
+}
+
+/// Every command an offline daemon host is given: each OS's install for both modes, the docker
+/// load and compose, and every upgrade step for a current and a pre-install-engine daemon.
+fn offline_commands() -> Vec<(String, String)> {
+    let mut commands = Vec::new();
+    for mode in [DaemonMode::DaemonPoll, DaemonMode::ServerPoll] {
+        let install = build_install_artifacts(
+            SERVER_URL,
+            &daemon(mode, "http://10.0.0.5:60073"),
+            None,
+            &[],
+            InstallCommandType::Install,
+            from_server(),
+        );
+        commands.extend([
+            (format!("{mode:?} linux"), install.linux),
+            (format!("{mode:?} macos"), install.macos),
+            (format!("{mode:?} freebsd"), install.freebsd),
+            (format!("{mode:?} windows"), install.windows),
+            (
+                format!("{mode:?} docker"),
+                install
+                    .docker
+                    .command
+                    .expect("an install yields a docker command"),
+            ),
+        ]);
+    }
+    for version in [Some("0.17.4"), Some("0.17.5")] {
+        let upgrade = build_upgrade_artifacts(&daemon_at(version, "edge-01"), from_server());
+        for (os, steps) in [
+            ("linux", upgrade.linux),
+            ("macos", upgrade.macos),
+            ("freebsd", upgrade.freebsd),
+            ("windows", upgrade.windows),
+        ] {
+            commands.extend(steps.into_iter().map(|s| {
+                (
+                    format!("{version:?} upgrade {os} {:?}", s.r#type),
+                    s.command,
+                )
+            }));
+        }
+        commands.push((
+            format!("{version:?} upgrade docker load"),
+            upgrade
+                .docker
+                .load
+                .expect("an offline upgrade loads the image"),
+        ));
+        commands.push((
+            format!("{version:?} upgrade docker up"),
+            upgrade.docker.pull,
+        ));
+        commands.push((
+            format!("{version:?} upgrade pinned image"),
+            upgrade.docker.pinned_image,
+        ));
+    }
+    commands
+}
+
+/// The inverse of [`only_community_servers_download_outside_scarf`]: offline, every URL in every
+/// command is the server's, and no command fetches from an internet host or pulls an image.
+#[test]
+fn offline_commands_download_only_from_the_server() {
+    let internet = [
+        "github.com",
+        "githubusercontent.com",
+        "get.scanopy.net",
+        "docker.scanopy.net",
+        "install.sh",
+        "docker pull",
+        "docker compose pull",
+    ];
+    for (name, command) in offline_commands() {
+        for host in internet {
+            assert!(!command.contains(host), "{name} reaches {host}: {command}");
+        }
+        for url in command
+            .split(|c: char| c.is_whitespace() || c == '"')
+            .filter(|token| token.starts_with("http://") || token.starts_with("https://"))
+        {
+            // The server's own address (a Daemon Poll `--server-url`), or a bundle file on it.
+            assert!(
+                url == SERVER_URL
+                    || url.starts_with(&format!("{SERVER_URL}{DAEMON_BUNDLE_ROUTE}/")),
+                "{name} reaches {url}"
+            );
+        }
+        // The image is named by its registry, but loaded from the bundle and never pulled.
+        if command.contains("image: ") {
+            assert!(command.contains("pull_policy: never"), "{name}: {command}");
+            assert!(command.contains(":v0.18.2"), "{name}: {command}");
+        }
+    }
+}
+
+/// What `uname -m` prints on the hosts daemons run on: Linux, macOS and FreeBSD.
+const HOST_UNAMES: [&str; 4] = ["x86_64", "amd64", "aarch64", "arm64"];
+
+/// Each OS's offline command names a file the server serves for that OS once the host expands
+/// `$(uname -m)`.
+#[test]
+fn offline_commands_name_bundle_files_for_their_os() {
+    for (name, command) in offline_commands() {
+        let picked: Vec<DaemonBundleFile> = command
+            .split('"')
+            .filter_map(|token| token.strip_prefix(&format!("{SERVER_URL}{DAEMON_BUNDLE_ROUTE}/")))
+            .flat_map(|file| {
+                HOST_UNAMES.iter().filter_map(move |uname| {
+                    DaemonBundleFile::from_request_name(&file.replace("$(uname -m)", uname))
+                })
+            })
+            .collect();
+        // Upgrade steps other than the download and the image load fetch nothing.
+        if name.contains("upgrade") && !name.contains("Download") && !name.contains("load") {
+            continue;
+        }
+        let prefix = if name.contains("docker") {
+            "scanopy-daemon-image-"
+        } else if name.contains("linux") {
+            "scanopy-daemon-linux-"
+        } else if name.contains("macos") {
+            "scanopy-daemon-darwin-"
+        } else if name.contains("freebsd") {
+            "scanopy-daemon-freebsd-"
+        } else {
+            continue;
+        };
+        assert!(!picked.is_empty(), "{name} picks no file: {command}");
+        for file in picked {
+            assert!(file.to_string().starts_with(prefix), "{name} picks {file}");
+        }
+    }
+}
+
+/// Runs a Docker install command in an empty folder, with `curl` and `docker` replaced by stubs
+/// that log their arguments. Returns the folder, the compose file the command wrote, and the log.
+fn run_docker_install(command: &str) -> (tempfile::TempDir, String, Vec<String>) {
+    let work = tempfile::tempdir().unwrap();
+    let stubs = tempfile::tempdir().unwrap();
+    let log = work.path().join("calls.log");
+    for (tool, body) in [
+        // Writes the file named after -o, as a download would.
+        (
+            "curl",
+            "while [ $# -gt 0 ]; do [ \"$1\" = -o ] && : > \"$2\"; shift; done",
+        ),
+        ("docker", ""),
+    ] {
+        let path = stubs.path().join(tool);
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/bash\necho \"{tool} $*\" >> \"{}\"\n{body}\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        std::fs::set_permissions(&path, permissions).unwrap();
+    }
+    let output = std::process::Command::new("/bin/bash")
+        .arg("-c")
+        .arg(command)
+        .current_dir(work.path())
+        .env("PATH", format!("{}:/usr/bin:/bin", stubs.path().display()))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let compose =
+        std::fs::read_to_string(work.path().join("scanopy-daemon/docker-compose.yml")).unwrap();
+    let calls = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    (work, compose, calls)
+}
+
+/// The Docker install is one paste: it writes the compose file and starts it, and from the
+/// server it loads the image first. Sent as one text, such as by email, it does the same.
+#[test]
+fn a_docker_install_command_writes_its_compose_and_starts_it() {
+    for (source, loads) in [
+        (DaemonDownload::from(DownloadSource::Scarf), false),
+        (from_server(), true),
+    ] {
+        let install = build_install_artifacts(
+            SERVER_URL,
+            &daemon(DaemonMode::DaemonPoll, ""),
+            None,
+            &[],
+            InstallCommandType::Install,
+            source,
+        );
+        let command = install.command(DaemonOs::Linux, true).unwrap();
+        let (_work, compose, calls) = run_docker_install(command);
+        // The heredoc ends the file with a newline.
+        assert_eq!(
+            compose.trim_end(),
+            install.docker.compose.as_deref().unwrap()
+        );
+        let up = calls
+            .iter()
+            .position(|call| call == "docker compose up -d")
+            .unwrap_or_else(|| panic!("no compose up: {calls:?}"));
+        assert_eq!(up, calls.len() - 1, "{calls:?}");
+        let load = calls
+            .iter()
+            .position(|call| call.starts_with("docker load"));
+        assert_eq!(load.is_some(), loads, "{calls:?}");
+        if let Some(load) = load {
+            assert!(load < up, "{calls:?}");
+        }
+    }
+}

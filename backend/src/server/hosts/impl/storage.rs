@@ -28,54 +28,11 @@ impl Storable for Host {
         "hosts"
     }
 
-    /// Spans what an operator actually types when hunting for a host: its
-    /// name/hostname, a snippet of its description, an IP, a MAC, or the name
-    /// of something running on it.
-    ///
-    /// The MAC predicates are not a convenience. A device identified only by
-    /// its MAC — one with no address at all — was unfindable by the single
-    /// identity it has, so the search box could not reach a host the fleet
-    /// holds. Both tables carry one, and which table depends on how the device
-    /// was found, so searching one would leave half of them unreachable.
-    /// Matched as text, so a partial address or a bare OUI prefix works the way
-    /// a partial IP already does.
-    ///
-    /// Every rung of the [`Host::display_name`] ladder is in here, which is why
-    /// `sys_name` and `chassis_id` are covered even though no column shows them
-    /// by default: a host that never got a name is *listed* under one of them,
-    /// and searching for the title on screen has to find the host wearing it.
-    ///
-    /// Serial number and asset tag are the identifiers someone holding the
-    /// physical device reads off its label, so they find it too.
-    ///
-    /// Children are matched with `EXISTS` rather than a JOIN so a host with
-    /// many IPs or services is not duplicated in the result set — which would
-    /// also corrupt the paginated `COUNT(*)`. The `valid_to IS NULL` guards
-    /// keep closed SCD2 copies from matching, so a host stops being findable
-    /// by an IP it no longer holds.
-    ///
-    /// [`Host::display_name`]: crate::server::hosts::r#impl::base::Host::display_name
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "hosts.name ILIKE {}",
-            "hosts.hostname ILIKE {}",
-            "hosts.sys_name ILIKE {}",
-            "hosts.chassis_id ILIKE {}",
-            "hosts.serial_number ILIKE {}",
-            "hosts.asset_tag ILIKE {}",
-            "hosts.description ILIKE {}",
-            "EXISTS (SELECT 1 FROM ip_addresses ia WHERE ia.host_id = hosts.id \
-             AND ia.valid_to IS NULL AND host(ia.ip_address) ILIKE {})",
-            "EXISTS (SELECT 1 FROM ip_addresses ia WHERE ia.host_id = hosts.id \
-             AND ia.valid_to IS NULL AND ia.mac_address::text ILIKE {})",
-            "EXISTS (SELECT 1 FROM interfaces i WHERE i.host_id = hosts.id \
-             AND i.valid_to IS NULL AND i.mac_address::text ILIKE {})",
-            "EXISTS (SELECT 1 FROM services s WHERE s.host_id = hosts.id \
-             AND s.valid_to IS NULL AND s.name ILIKE {})",
-        ]
-    }
-
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -382,10 +339,6 @@ impl Entity for Host {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

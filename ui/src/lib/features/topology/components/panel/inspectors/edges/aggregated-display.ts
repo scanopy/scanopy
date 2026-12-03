@@ -21,6 +21,8 @@ export const AGGREGATED_DISPLAY = {
 	SameHost: SameHostEdgeDisplay,
 	PhysicalLink: PhysicalLinkEdgeDisplay,
 	NeighborLink: PhysicalLinkEdgeDisplay,
+	WirelessLink: null,
+	ReachedThrough: null,
 	Hypervisor: HypervisorEdgeDisplay,
 	ContainerRuntime: ContainerRuntimeEdgeDisplay,
 	NetworkIdentity: null,

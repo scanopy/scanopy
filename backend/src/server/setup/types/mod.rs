@@ -1,11 +1,9 @@
-//! The Setup list's items and their metadata. Each item's identity and list entry live in
-//! [`key`], its events in [`operation`], and the Issues list's grouping and query in [`issues`].
+//! The Setup list's steps and their metadata. Each step's state and list entry live in [`key`],
+//! and its events in [`operation`].
 
-mod issues;
 mod key;
 mod operation;
 
-pub use issues::*;
 pub use key::*;
 pub use operation::*;
 
@@ -16,34 +14,18 @@ use strum_macros::EnumDiscriminants;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{
-    daemon::discovery::types::{
-        base::DiscoveryTerminalReason,
-        warnings::{DiscoveryWarning, DiscoveryWarningCode},
+use crate::server::{
+    billing::types::base::BillingPlan,
+    organizations::handlers::ReferralSource,
+    shared::types::{
+        Color, Icon,
+        metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
     },
-    server::{
-        auth::{
-            access::{Action, Resource},
-            middleware::auth::AuthenticatedEntity,
-        },
-        billing::types::base::BillingPlan,
-        credentials::r#impl::types::CredentialIntegration,
-        daemons::r#impl::api::DaemonHealth,
-        organizations::handlers::ReferralSource,
-        shared::types::{
-            Color, Icon,
-            metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
-        },
-        shared::{
-            concepts::Concept,
-            entities::EntityDiscriminants,
-            handlers::query::{OrderDirection, PaginationParams},
-        },
-    },
+    shared::{concepts::Concept, entities::EntityDiscriminants},
 };
 
-/// One thing on the org's Setup list: a problem to fix (Issue), or a step of setting up Scanopy
-/// (Setup).
+/// One step of setting up Scanopy on the org's Setup list. Every step is about the whole org, so
+/// its type is its identity.
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, EnumDiscriminants)]
 #[strum_discriminants(derive(
     Serialize,
@@ -59,101 +41,12 @@ use crate::{
 // fixture id, the i18n key and `type` on the wire are one string.
 #[serde(tag = "type")]
 pub enum SetupItem {
-    // Issues
-    /// A daemon whose health isn't Healthy.
-    #[schema(title = "DaemonHealth")]
-    DaemonHealth {
-        /// The daemon.
-        daemon_id: Uuid,
-        /// The daemon's name.
-        name: String,
-        /// The site the daemon scans.
-        site_id: Uuid,
-        /// The daemon's status, the most severe that applies.
-        health: DaemonHealth,
-    },
-    /// An integration the latest scans found on hosts with no credential of it.
-    #[schema(title = "UncoveredIntegration")]
-    UncoveredIntegration {
-        /// The integration a credential would add.
-        integration: CredentialIntegration,
-        /// The hosts running its service, which the create flow pre-assigns when the
-        /// integration's credentials can only be pinned to hosts.
-        host_ids: Vec<Uuid>,
-        /// The sites those hosts are on, pre-assigned instead when its credentials can apply to
-        /// a whole site.
-        site_ids: Vec<Uuid>,
-    },
-    /// A credential with no site or host assignment that no discovery targets, so no daemon
-    /// receives it.
-    #[schema(title = "TargetlessCredential")]
-    TargetlessCredential {
-        /// The credential.
-        credential_id: Uuid,
-        /// The credential's name.
-        name: String,
-        /// The integration it authenticates.
-        integration: CredentialIntegration,
-    },
-    /// A site with no daemon, once the org has connected one.
-    #[schema(title = "SiteWithoutDaemon")]
-    SiteWithoutDaemon {
-        /// The site.
-        site_id: Uuid,
-        /// The site's name.
-        name: String,
-    },
-    /// One warning code from a daemon's latest runs.
-    #[schema(title = "RunWarnings")]
-    RunWarnings {
-        /// The daemon that ran the scans.
-        daemon_id: Uuid,
-        /// The daemon's name.
-        daemon_name: String,
-        /// The site the daemon scans.
-        site_id: Uuid,
-        /// The newest run that raised the code.
-        discovery_id: Uuid,
-        /// The scan that run belongs to, whose settings answer some codes. `None` for a run
-        /// recorded before runs carried it.
-        scan_id: Option<Uuid>,
-        /// The warning code.
-        code: DiscoveryWarningCode,
-        /// Every warning of the code from the daemon's latest runs.
-        warnings: Vec<DiscoveryWarning>,
-    },
-    /// A daemon's scans whose latest run ended the same way short of finishing.
-    #[schema(title = "FailedScans")]
-    FailedScans {
-        /// The daemon that ran the scans.
-        daemon_id: Uuid,
-        /// The daemon's name.
-        daemon_name: String,
-        /// The site the daemon scans.
-        site_id: Uuid,
-        /// Why the runs ended.
-        reason: DiscoveryTerminalReason,
-        /// The scans, newest run first.
-        scans: Vec<FailedScan>,
-    },
-    /// Hosts known only from other devices' reports, which the user may review.
-    #[schema(title = "UnconfirmedHosts")]
-    UnconfirmedHosts {
-        /// The site the hosts are on.
-        site_id: Uuid,
-        /// The unconfirmed hosts on the site.
-        count: u64,
-    },
-    /// Subnets known only from other devices' reports, which the user may review.
-    #[schema(title = "UnconfirmedSubnets")]
-    UnconfirmedSubnets {
-        /// The site the subnets are on.
-        site_id: Uuid,
-        /// The unconfirmed subnets on the site.
-        count: u64,
-    },
-    // Setup, first steps first. The aliases read the onboarding milestones they replace, which
+    // First steps first. The aliases read the onboarding milestones they replace, which
     // `organizations.setup` was copied from.
+    /// Installing the org's own server, for a license-plan org on Scanopy Cloud: its only step
+    /// there, since the rest are worked on that server.
+    #[schema(title = "InstallServer")]
+    InstallServer,
     /// Installing a daemon.
     #[schema(title = "InstallDaemon")]
     #[strum_discriminants(serde(alias = "FirstDaemonRegistered"))]
@@ -162,7 +55,7 @@ pub enum SetupItem {
     #[schema(title = "RunFirstScan")]
     #[strum_discriminants(serde(alias = "FirstDiscoveryCompleted"))]
     RunFirstScan {
-        /// The first daemon to connect, which runs the first scan and whose progress the item
+        /// The first daemon to connect, which runs the first scan and whose progress the step
         /// shows. `None` while no daemon has connected, or once that daemon is deleted.
         daemon_id: Option<Uuid>,
     },
@@ -185,15 +78,12 @@ pub enum SetupItem {
     #[schema(title = "ApplicationTags")]
     ApplicationTags,
     /// The dependency tutorial, which opens until it is finished or a dependency exists. It reads
-    /// as the Dependencies item it unlocks, so the user sees one step whose click changes.
+    /// as the Dependencies step it unlocks, so the user sees one step whose click changes.
     #[schema(title = "DependencyTutorial")]
     DependencyTutorial,
     /// Dependencies between services.
     #[schema(title = "Dependencies")]
     Dependencies,
-    /// A credential whose integration reports interfaces.
-    #[schema(title = "InterfaceCredential")]
-    InterfaceCredential,
     /// Tags on hosts.
     #[schema(title = "Tags")]
     Tags,
@@ -211,167 +101,43 @@ pub enum SetupItem {
     Share,
 }
 
-/// A scan on a [`SetupItem::FailedScans`] row, and the run of it that didn't finish.
-#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq, Eq)]
-pub struct FailedScan {
-    /// The scan.
-    pub scan_id: Uuid,
-    /// The scan's name.
-    pub name: String,
-    /// The scan's latest run, which didn't finish.
-    pub run_id: Uuid,
-    /// The error the run ended with, if it has one.
-    pub error: Option<String>,
-    /// The scan's next run is a full scan again, because the full scan that didn't finish
-    /// doesn't count.
-    pub next_run_full: bool,
-}
-
-/// Which group of the Setup list an item sits in, in display order.
-#[derive(
-    Serialize,
-    Deserialize,
-    ToSchema,
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    EnumIter,
-    IntoStaticStr,
-)]
-pub enum SetupItemTier {
-    Issue,
-    Setup,
-}
-
-impl SetupItem {
-    /// This item's identity across sweeps. An integration's hosts are keyed by its first host.
-    pub fn key(&self) -> SetupItemKey {
-        let item_type = SetupItemDiscriminants::from(self);
-        let entity = |entity_id: Uuid| SetupItemKey::Entity {
-            item_type,
-            entity_id,
-        };
+impl SetupItemDiscriminants {
+    /// Whether the Setup sweep reports an Open step of this type opening and clearing, and on a
+    /// trial, left open a day: the first steps without which Scanopy maps nothing, and a
+    /// license-plan org's server, without which its key does nothing.
+    pub fn alerts_when_stuck(self) -> bool {
         match self {
-            Self::DaemonHealth { daemon_id, .. } => entity(*daemon_id),
-            Self::UncoveredIntegration { host_ids, .. } => match host_ids.first() {
-                Some(host_id) => entity(*host_id),
-                None => SetupItemKey::Org { item_type },
-            },
-            Self::TargetlessCredential { credential_id, .. } => entity(*credential_id),
-            Self::SiteWithoutDaemon { site_id, .. }
-            | Self::UnconfirmedHosts { site_id, .. }
-            | Self::UnconfirmedSubnets { site_id, .. } => entity(*site_id),
-            Self::RunWarnings {
-                daemon_id, code, ..
-            } => SetupItemKey::RunWarning {
-                daemon_id: *daemon_id,
-                code: *code,
-            },
-            Self::FailedScans {
-                daemon_id, reason, ..
-            } => SetupItemKey::FailedScans {
-                daemon_id: *daemon_id,
-                reason: *reason,
-            },
-            Self::InstallDaemon
-            | Self::RunFirstScan { .. }
-            | Self::OpenTopology
-            | Self::AnswerReferralSource
+            Self::InstallServer | Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => {
+                true
+            }
+            Self::AnswerReferralSource
             | Self::AnswerProfile
             | Self::ExploreViews
             | Self::ApplicationTags
             | Self::DependencyTutorial
             | Self::Dependencies
-            | Self::InterfaceCredential
             | Self::Tags
             | Self::InviteTeam
             | Self::MultiSite
             | Self::ApiKeys
-            | Self::Share => SetupItemKey::Org { item_type },
+            | Self::Share => false,
         }
     }
 
-    /// What this Issue's fix is about, which the Issues list groups by: a run warning's code's
-    /// category, else its type's. `None` for a Setup step.
-    pub fn issue_category(&self) -> Option<IssueCategory> {
+    /// Whether a user can dismiss an Open step of this type from the Setup list. Dismissing
+    /// records it in `organizations.setup`, so it reads as done for the whole org from then on.
+    /// The first steps can't be dismissed: a working install needs every one of them.
+    pub fn dismissable(self) -> bool {
         match self {
-            Self::RunWarnings { code, .. } => code.issue_category(),
-            _ => SetupItemDiscriminants::from(self).issue_category(),
-        }
-    }
-
-    /// The sites this item is about. Empty for one about the whole org: a credential with no
-    /// target, and every Setup item.
-    pub fn site_ids(&self) -> Vec<Uuid> {
-        match self {
-            Self::DaemonHealth { site_id, .. }
-            | Self::SiteWithoutDaemon { site_id, .. }
-            | Self::RunWarnings { site_id, .. }
-            | Self::FailedScans { site_id, .. }
-            | Self::UnconfirmedHosts { site_id, .. }
-            | Self::UnconfirmedSubnets { site_id, .. } => vec![*site_id],
-            Self::UncoveredIntegration { site_ids, .. } => site_ids.clone(),
-            Self::TargetlessCredential { .. }
-            | Self::InstallDaemon
-            | Self::RunFirstScan { .. }
-            | Self::OpenTopology
-            | Self::AnswerReferralSource
+            Self::InstallServer | Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => {
+                false
+            }
+            Self::AnswerReferralSource
             | Self::AnswerProfile
             | Self::ExploreViews
             | Self::ApplicationTags
             | Self::DependencyTutorial
             | Self::Dependencies
-            | Self::InterfaceCredential
-            | Self::Tags
-            | Self::InviteTeam
-            | Self::MultiSite
-            | Self::ApiKeys
-            | Self::Share => Vec::new(),
-        }
-    }
-
-    /// Whether `entity` may read what this item is about. An Issue names a daemon, a site, a run
-    /// or a credential, so it shows only to a reader of that resource on that item's site. Setup
-    /// items are about the org, and every member sees them.
-    pub fn readable_by(&self, entity: &AuthenticatedEntity) -> bool {
-        let on_site = |resource, site_id: &Uuid| {
-            entity
-                .site_ids_for(resource, Action::Read)
-                .contains(site_id)
-        };
-        match self {
-            Self::DaemonHealth { site_id, .. } => on_site(Resource::Daemon, site_id),
-            Self::SiteWithoutDaemon { site_id, .. } => on_site(Resource::Site, site_id),
-            Self::RunWarnings { site_id, code, .. } => {
-                on_site(Resource::Discovery, site_id)
-                    && (!code.concerns_credential()
-                        || entity.can(Resource::Credential, Action::Read))
-            }
-            Self::FailedScans { site_id, .. } => on_site(Resource::Discovery, site_id),
-            Self::TargetlessCredential { .. } => entity.can(Resource::Credential, Action::Read),
-            Self::UncoveredIntegration { site_ids, .. } => {
-                entity.can(Resource::Credential, Action::Read)
-                    && site_ids
-                        .iter()
-                        .any(|site_id| on_site(Resource::Host, site_id))
-            }
-            Self::UnconfirmedHosts { site_id, .. } => on_site(Resource::Host, site_id),
-            Self::UnconfirmedSubnets { site_id, .. } => on_site(Resource::Subnet, site_id),
-            Self::InstallDaemon
-            | Self::RunFirstScan { .. }
-            | Self::OpenTopology
-            | Self::AnswerReferralSource
-            | Self::AnswerProfile
-            | Self::ExploreViews
-            | Self::ApplicationTags
-            | Self::DependencyTutorial
-            | Self::Dependencies
-            | Self::InterfaceCredential
             | Self::Tags
             | Self::InviteTeam
             | Self::MultiSite
@@ -379,133 +145,44 @@ impl SetupItem {
             | Self::Share => true,
         }
     }
-}
 
-impl SetupItemDiscriminants {
-    pub fn tier(self) -> SetupItemTier {
+    /// The label of the button on the step's Setup row, which the Setup digest's link reads too.
+    pub fn action_label(self) -> &'static str {
         match self {
-            Self::DaemonHealth
-            | Self::UncoveredIntegration
-            | Self::TargetlessCredential
-            | Self::SiteWithoutDaemon
-            | Self::RunWarnings
-            | Self::FailedScans
-            | Self::UnconfirmedHosts
-            | Self::UnconfirmedSubnets => SetupItemTier::Issue,
-            Self::InstallDaemon
-            | Self::RunFirstScan
-            | Self::OpenTopology
-            | Self::AnswerReferralSource
-            | Self::AnswerProfile
-            | Self::ExploreViews
-            | Self::ApplicationTags
-            | Self::DependencyTutorial
-            | Self::Dependencies
-            | Self::InterfaceCredential
-            | Self::Tags
-            | Self::InviteTeam
-            | Self::MultiSite
-            | Self::ApiKeys
-            | Self::Share => SetupItemTier::Setup,
+            Self::InstallServer => "Set up server",
+            Self::InstallDaemon => "Install a daemon",
+            Self::RunFirstScan => "Run a discovery",
+            Self::OpenTopology => "View Topology",
+            Self::AnswerReferralSource | Self::AnswerProfile => "Answer",
+            Self::ExploreViews => "Switch Views",
+            Self::ApplicationTags => "Get Started",
+            // The same step to the user: the first opens the tutorial, the second (once the
+            // tutorial is finished) the map where the dependency is made.
+            Self::DependencyTutorial => "Learn how",
+            Self::Dependencies => "Create Dependency",
+            Self::Tags => "Tag a Host",
+            Self::InviteTeam => "Invite Members",
+            Self::MultiSite => "Add Site",
+            Self::ApiKeys => "Create Key",
+            Self::Share => "Create Share",
         }
     }
 
-    /// What an Issue type's fix is about. `None` for a Setup step. RunWarnings' own value is a
-    /// fallback: each of its rows takes its code's category ([`SetupItem::issue_category`]).
-    pub fn issue_category(self) -> Option<IssueCategory> {
-        Some(match self {
-            Self::DaemonHealth | Self::SiteWithoutDaemon => IssueCategory::Daemons,
-            Self::UncoveredIntegration | Self::TargetlessCredential => IssueCategory::Credentials,
-            Self::RunWarnings | Self::FailedScans => IssueCategory::Scans,
-            Self::UnconfirmedHosts | Self::UnconfirmedSubnets => IssueCategory::Review,
-            Self::InstallDaemon
-            | Self::RunFirstScan
-            | Self::OpenTopology
-            | Self::AnswerReferralSource
-            | Self::AnswerProfile
-            | Self::ExploreViews
-            | Self::ApplicationTags
-            | Self::DependencyTutorial
-            | Self::Dependencies
-            | Self::InterfaceCredential
-            | Self::Tags
-            | Self::InviteTeam
-            | Self::MultiSite
-            | Self::ApiKeys
-            | Self::Share => return None,
-        })
+    /// Whether this step asks about the user rather than the network.
+    pub fn is_question(self) -> bool {
+        matches!(self, Self::AnswerReferralSource | Self::AnswerProfile)
     }
 
-    /// Whether finishing this item is stored in `organizations.setup`: every Setup item is, the
-    /// first time it is done, so it stays done. Issues never are, so they clear only when their
-    /// condition clears.
-    pub fn recorded(self) -> bool {
-        self.tier() == SetupItemTier::Setup
-    }
-
-    /// Whether the Setup sweep reports an Open item of this type opening and clearing, and on a
-    /// trial, left open a day: every Issue, and the first steps without which Scanopy maps
-    /// nothing.
-    pub fn alerts_when_stuck(self) -> bool {
-        match self {
-            Self::DaemonHealth
-            | Self::UncoveredIntegration
-            | Self::TargetlessCredential
-            | Self::SiteWithoutDaemon
-            | Self::RunWarnings
-            | Self::FailedScans
-            | Self::UnconfirmedHosts
-            | Self::UnconfirmedSubnets
-            | Self::InstallDaemon
-            | Self::RunFirstScan
-            | Self::OpenTopology => true,
-            Self::AnswerReferralSource
-            | Self::AnswerProfile
-            | Self::ExploreViews
-            | Self::ApplicationTags
-            | Self::DependencyTutorial
-            | Self::Dependencies
-            | Self::InterfaceCredential
-            | Self::Tags
-            | Self::InviteTeam
-            | Self::MultiSite
-            | Self::ApiKeys
-            | Self::Share => false,
-        }
-    }
-
-    /// Whether the app records this item through `POST /organizations/setup`: an item finished in
-    /// the browser, with no request of its own the server could record it on, or a question
-    /// dismissed unanswered. Every other item is recorded where it happens, or from its live
-    /// condition.
+    /// Whether the app records this step through `POST /organizations/setup`: the dependency
+    /// tutorial, finished in the browser with no request of its own the server could record it
+    /// on, or a [`Self::dismissable`] step dismissed. Every other step is recorded where it
+    /// happens, or from its live condition.
     pub fn recorded_by_client(self) -> bool {
-        match self {
-            Self::DependencyTutorial | Self::AnswerReferralSource | Self::AnswerProfile => true,
-            Self::DaemonHealth
-            | Self::UncoveredIntegration
-            | Self::TargetlessCredential
-            | Self::SiteWithoutDaemon
-            | Self::RunWarnings
-            | Self::FailedScans
-            | Self::UnconfirmedHosts
-            | Self::UnconfirmedSubnets
-            | Self::InstallDaemon
-            | Self::RunFirstScan
-            | Self::OpenTopology
-            | Self::ExploreViews
-            | Self::ApplicationTags
-            | Self::Dependencies
-            | Self::InterfaceCredential
-            | Self::Tags
-            | Self::InviteTeam
-            | Self::MultiSite
-            | Self::ApiKeys
-            | Self::Share => false,
-        }
+        self == Self::DependencyTutorial || self.dismissable()
     }
 
     /// The types `values` names, read from stored JSON. A value no type or alias matches (an
-    /// onboarding milestone with no setup item) is dropped, and so is a repeat, so the next write
+    /// onboarding milestone with no Setup step) is dropped, and so is a repeat, so the next write
     /// stores the cleaned list.
     pub fn parse_recorded(values: Vec<serde_json::Value>) -> Vec<Self> {
         let mut recorded: Vec<Self> = Vec::new();
@@ -528,26 +205,18 @@ impl HasId for SetupItemDiscriminants {
 }
 
 impl SetupItemDiscriminants {
-    /// The entity or concept this item is about, whose icon and color it takes. `None` for an
-    /// item about neither.
+    /// The entity or concept this step is about, whose icon and color it takes. `None` for a
+    /// step about neither.
     fn subject(&self) -> Option<&'static dyn EntityMetadataProvider> {
         Some(match self {
-            Self::DaemonHealth | Self::InstallDaemon => &EntityDiscriminants::Daemon,
-            Self::UncoveredIntegration | Self::TargetlessCredential => {
-                &EntityDiscriminants::Credential
-            }
-            Self::SiteWithoutDaemon | Self::MultiSite => &EntityDiscriminants::Site,
-            Self::RunWarnings | Self::FailedScans | Self::RunFirstScan => {
-                &EntityDiscriminants::Discovery
-            }
+            Self::InstallServer => &EntityDiscriminants::Organization,
+            Self::InstallDaemon => &EntityDiscriminants::Daemon,
+            Self::MultiSite => &EntityDiscriminants::Site,
+            Self::RunFirstScan => &EntityDiscriminants::Discovery,
             Self::OpenTopology | Self::ExploreViews => &EntityDiscriminants::Topology,
             Self::AnswerProfile => &EntityDiscriminants::User,
-            Self::UnconfirmedHosts => &EntityDiscriminants::Host,
-            Self::UnconfirmedSubnets => &EntityDiscriminants::Subnet,
             Self::ApplicationTags => &Concept::Application,
             Self::DependencyTutorial | Self::Dependencies => &EntityDiscriminants::Dependency,
-            // Ports, neighbours and VLANs are what the credential adds.
-            Self::InterfaceCredential => &Concept::L2,
             Self::Tags => &EntityDiscriminants::Tag,
             Self::InviteTeam => &EntityDiscriminants::Invite,
             Self::ApiKeys => &EntityDiscriminants::UserApiKey,
@@ -572,23 +241,15 @@ impl EntityMetadataProvider for SetupItemDiscriminants {
 impl TypeMetadataProvider for SetupItemDiscriminants {
     fn name(&self) -> &'static str {
         match self {
-            Self::DaemonHealth => "Daemon needs attention",
-            Self::UncoveredIntegration => "Integration found with no credential",
-            Self::TargetlessCredential => "Credential not used by any scan",
-            Self::SiteWithoutDaemon => "Site has no daemon",
-            Self::RunWarnings => "Scan left data missing",
-            Self::FailedScans => "Scan didn't finish",
-            Self::UnconfirmedHosts => "Review unconfirmed hosts",
-            Self::UnconfirmedSubnets => "Review unconfirmed subnets",
+            Self::InstallServer => "Install your server",
             Self::InstallDaemon => "Install a daemon",
             Self::RunFirstScan => "Run your first scan",
             Self::OpenTopology => "Open your network map",
             Self::AnswerReferralSource => "How did you hear about Scanopy?",
             Self::AnswerProfile => "Tell us about your role",
             Self::ExploreViews => "Switch topology views",
-            Self::ApplicationTags => "Assign an application tag",
+            Self::ApplicationTags => "Visualize your applications",
             Self::DependencyTutorial | Self::Dependencies => "Map a dependency",
-            Self::InterfaceCredential => "Add a switch or router credential",
             Self::Tags => "Assign your first tag",
             Self::InviteTeam => "Invite your team",
             Self::MultiSite => "Add another site",
@@ -599,23 +260,8 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
 
     fn description(&self) -> &'static str {
         match self {
-            Self::DaemonHealth => "The daemon can't scan until its status is fixed.",
-            Self::UncoveredIntegration => {
-                "Scans found this integration on your hosts. Add a credential to read what it reports."
-            }
-            Self::TargetlessCredential => {
-                "No site, host or discovery uses this credential, so no daemon receives it. Assign it a target."
-            }
-            Self::SiteWithoutDaemon => "Nothing on this site is scanned until it has a daemon.",
-            Self::RunWarnings => "The daemon's latest scan couldn't read part of your network.",
-            Self::FailedScans => {
-                "Physical links weren't drawn, because a scan draws them only when it finishes."
-            }
-            Self::UnconfirmedHosts => {
-                "Other devices reported these hosts, and no scan has reached them yet. Confirm, merge or dismiss them."
-            }
-            Self::UnconfirmedSubnets => {
-                "Other devices reported these subnets, and no scan has reached them yet. Confirm, merge or dismiss them."
+            Self::InstallServer => {
+                "Install Scanopy on your own server with your license key. The step is done once the server checks in."
             }
             Self::InstallDaemon => {
                 "The daemon scans your network and reports what it finds. Install it on a host on the network you want to map."
@@ -631,9 +277,6 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             Self::DependencyTutorial | Self::Dependencies => {
                 "Record which services depend on which, and see the path requests take."
             }
-            Self::InterfaceCredential => {
-                "An SNMP or controller credential adds ports, neighbours and VLANs to your map."
-            }
             Self::Tags => {
                 "Tag a host, service or other record. Tags group records by role, owner or environment, and filter every list."
             }
@@ -646,53 +289,12 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
         }
     }
 
-    /// An Issue type's category, or the tier for a Setup step. A RunWarnings row groups by its
-    /// code's `issue_category`, so this one is only the type's fallback.
-    fn category(&self) -> &'static str {
-        match self.issue_category() {
-            Some(category) => category.id(),
-            None => self.tier().id(),
-        }
-    }
-}
-
-impl HasId for SetupItemTier {
-    fn id(&self) -> &'static str {
-        self.into()
-    }
-}
-
-impl EntityMetadataProvider for SetupItemTier {
-    fn color(&self) -> Color {
-        match self {
-            Self::Issue => Color::Red,
-            Self::Setup => Color::Blue,
-        }
-    }
-
-    fn icon(&self) -> Icon {
-        match self {
-            Self::Issue => Icon::CircleAlert,
-            Self::Setup => Icon::Rocket,
-        }
-    }
-}
-
-impl TypeMetadataProvider for SetupItemTier {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Issue => "Issues",
-            Self::Setup => "Setup",
-        }
-    }
-
-    fn description(&self) -> &'static str {
-        match self {
-            Self::Issue => {
-                "Problems that leave part of your network unscanned. Each clears once fixed."
-            }
-            Self::Setup => "The steps of setting up Scanopy. Each stays done once done.",
-        }
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({
+            "dismissable": self.dismissable(),
+            "action_label": self.action_label(),
+            "question": self.is_question(),
+        })
     }
 }
 
@@ -701,8 +303,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// `organizations.setup` was copied from `onboarding` as it was. Each milestone with a setup
-    /// item reads as that item, and the rest drop.
+    /// `organizations.setup` was copied from `onboarding` as it was. Each milestone with a Setup
+    /// step reads as that step, and the rest drop.
     #[test]
     fn onboarding_milestones_read_as_their_setup_items() {
         let stored = vec![
@@ -739,7 +341,18 @@ mod tests {
         );
     }
 
-    /// Every item type survives a write and a read of the record.
+    /// The removed switch-or-router credential step, which an org may hold recorded, drops on read:
+    /// the Issue about an integration found with no credential took its place.
+    #[test]
+    fn the_removed_interface_credential_step_drops_on_read() {
+        let stored = vec![json!("InterfaceCredential"), json!("Tags")];
+        assert_eq!(
+            SetupItemDiscriminants::parse_recorded(stored),
+            vec![SetupItemDiscriminants::Tags]
+        );
+    }
+
+    /// Every step type survives a write and a read of the record.
     #[test]
     fn every_item_type_reads_back_as_written() {
         use strum::IntoEnumIterator;

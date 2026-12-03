@@ -305,7 +305,16 @@ impl ListRows for MemberList {
         Some(match field {
             MemberOrderField::Email => text(member.email().map(|e| e.to_lowercase())),
             MemberOrderField::InviteStatus => text(Some(<&str>::from(member.status()).to_string())),
-            MemberOrderField::Permissions => text(Some(member.permissions().to_string())),
+            // Most privileged first: the order the roles are declared in.
+            MemberOrderField::Permissions => {
+                let permissions = member.permissions();
+                Computed {
+                    value: <UserOrgPermissions as strum::IntoEnumIterator>::iter()
+                        .position(|role| role == permissions)
+                        .map(|rank| ComputedValue::Number(rank as f64)),
+                    group: Some(permissions.to_string()),
+                }
+            }
             MemberOrderField::OidcProvider => text(match member {
                 Member::User { auth_method, .. } => Some(auth_method.clone()),
                 Member::Invite { .. } => None,

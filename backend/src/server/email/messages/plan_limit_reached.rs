@@ -11,6 +11,10 @@ pub struct PlanLimitReached<'a> {
 }
 
 impl Email for PlanLimitReached<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Scheduled(super::ScheduledEmail::PlanLimitReached)
+    }
+
     fn subject(&self) -> String {
         format!("You've Reached Your {} Limit", self.limit_type)
     }

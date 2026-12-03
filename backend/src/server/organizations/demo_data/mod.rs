@@ -54,7 +54,7 @@ use crate::server::{
         r#impl::{
             base::{Service, ServiceBase},
             definitions::ServiceDefinition,
-            virtualization::{DockerVirtualization, ServiceVirtualization},
+            virtualization::{ContainerOrchestration, DockerVirtualization, ServiceVirtualization},
         },
     },
     shared::attribution::{AttributeSource, Attributed},
@@ -215,7 +215,7 @@ impl DemoData {
             .flat_map(|h| h.ip_addresses.iter())
             .collect();
 
-        let vlans = generate_vlans(&sites, &tags, organization_id, now);
+        let vlans = generate_vlans(&sites, &tags, now);
         let (interfaces, neighbor_updates) =
             generate_interfaces(&sites, &hosts, &ip_addresses, &vlans, now);
         let mut subnet_vlan_records =
@@ -230,6 +230,7 @@ impl DemoData {
             &sites,
             &subnets,
             &daemons,
+            &daemon_interfaced_subnets,
             &hosts,
             &interfaces,
             &credentials,
@@ -262,7 +263,7 @@ impl DemoData {
             discoveries,
             shares,
             user_api_keys,
-            host_neighbor_updates: Vec::new(),
+            host_neighbor_updates: generate_manual_host_neighbor_updates(),
             snapshot_site_ids,
             snapshot_taken_at: now - SNAPSHOT_AGE,
         };
@@ -329,7 +330,7 @@ use daemons::{generate_daemon_interfaced_subnets, generate_daemons};
 use dependencies::generate_dependencies;
 use discoveries::generate_discoveries;
 use hosts::{generate_hosts_and_services, generate_recent_hosts};
-use interfaces::generate_interfaces;
+use interfaces::{generate_interfaces, generate_manual_host_neighbor_updates};
 use shares::generate_shares;
 use sites::generate_sites;
 use subnets::generate_subnets;
@@ -781,6 +782,7 @@ fn create_container_service(
     port_type: Option<PortType>,
     container_name: &str,
     container_id: &str,
+    image: &str,
     docker_daemon_svc_id: Uuid,
     tags: Vec<Uuid>,
     now: DateTime<Utc>,
@@ -819,7 +821,12 @@ fn create_container_service(
                         state: Default::default(),
                         container_name: Some(container_name.to_string()),
                         container_id: Some(container_id.to_string()),
-                        compose_project: Some("media-stack".to_string()),
+                        orchestration: Some(ContainerOrchestration::Compose {
+                            project: "media-stack".to_string(),
+                            service: Some(container_name.to_string()),
+                            number: Some(1),
+                        }),
+                        image: Some(image.to_string()),
                     },
                 )),
                 virtualization_service_id: Some(docker_daemon_svc_id),

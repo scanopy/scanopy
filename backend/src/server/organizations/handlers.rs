@@ -1,6 +1,6 @@
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
-    And, Authorized, Can, Delete, IsUser, Read, Write,
+    And, Authorized, Can, Delete, IsUser, Read, SetupList, Write,
 };
 use crate::server::config::AppState;
 use crate::server::openapi::tags as api_tags;
@@ -8,6 +8,7 @@ use crate::server::organizations::demo_seed::seed_demo_data;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::api::OrganizationResponse;
 use crate::server::organizations::r#impl::base::Organization;
+use crate::server::setup::service::SetupService;
 use crate::server::setup::types::{SetupAnswers, SetupItemDiscriminants, SetupOperation};
 use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::handlers::traits::CrudHandlers;
@@ -268,16 +269,18 @@ async fn submit_referral_source(
 /// The Setup item a client finished.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct RecordSetupRequest {
-    /// The item, which must be one the app records itself: the dependency tutorial, or a question
-    /// dismissed unanswered.
+    /// The item, which must be one the app records itself: the dependency tutorial, or a
+    /// dismissable step dismissed.
     pub item: SetupItemDiscriminants,
 }
 
 /// Record Setup item
 ///
 /// Marks done a Setup item that is finished in the app with no other request to record it on: the
-/// dependency tutorial, or a question dismissed unanswered. Recording an item already done changes
-/// nothing.
+/// dependency tutorial, or a dismissable step dismissed. The step then reads as done for the
+/// whole organization, so the caller needs Setup write (a Viewer has none) and can record only a
+/// step on their own Setup list, which holds the steps whose resources they can write. Recording
+/// an item already done changes nothing.
 #[utoipa::path(
     post,
     path = "/setup",
@@ -286,10 +289,11 @@ pub struct RecordSetupRequest {
     responses(
         (status = 200, description = "Setup item recorded", body = EmptyApiResponse),
         (status = 400, description = "The item is not recorded by the app", body = ApiErrorResponse),
+        (status = 403, description = "The caller lacks Setup write, or the step is not on their Setup list", body = ApiErrorResponse),
     )
 )]
-async fn record_setup_item(
-    auth: Authorized<IsUser>,
+pub(crate) async fn record_setup_item(
+    auth: Authorized<And<IsUser, Can<SetupList, Write>>>,
     State(state): State<Arc<AppState>>,
     ApiJson(request): ApiJson<RecordSetupRequest>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
@@ -299,6 +303,29 @@ async fn record_setup_item(
         ));
     }
     let org_id = auth.organization_id().unwrap();
+    let org = state
+        .services
+        .organization_service
+        .get_by_id(&org_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Organization>(org_id))?;
+    if org.has_setup(request.item) {
+        return Ok(Json(ApiResponse::success(())));
+    }
+    // The caller's own list carries each step's gate (a plan feature, a write permission), so a
+    // step the caller isn't shown is one they can't dismiss.
+    let ctx = state
+        .services
+        .setup_service
+        .gather(&org, Some(&auth.entity))
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?;
+    if !SetupService::list(&ctx)
+        .iter()
+        .any(|entry| SetupItemDiscriminants::from(&entry.item) == request.item)
+    {
+        return Err(ApiError::permission_denied());
+    }
     let authentication: AuthenticatedEntity = auth.into();
 
     state

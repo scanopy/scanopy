@@ -2,8 +2,9 @@
 	import FormField from './FormField.svelte';
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
 	import type { Snippet } from 'svelte';
-	import { Lock } from '@lucide/svelte';
+	import { Eye, EyeOff, Lock } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { common_hide, common_show } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		label: string;
@@ -22,6 +23,8 @@
 		 */
 		disabledReason?: string | null;
 		autofocus?: boolean;
+		/** Browser autofill hint, such as `new-password` for a password that isn't a login. */
+		autocomplete?: HTMLInputElement['autocomplete'];
 		/** The field's accessible name when `label` is empty because a label is drawn beside it. */
 		ariaLabel?: string;
 	}
@@ -38,10 +41,15 @@
 		disabled = false,
 		disabledReason = null,
 		autofocus = false,
+		autocomplete = undefined,
 		ariaLabel = undefined
 	}: Props = $props();
 
 	let hasErrors = $derived(field.state.meta.isTouched && field.state.meta.errors.length > 0);
+
+	// A password field masks its value, with a button to show it.
+	let revealed = $state(false);
+	let secret = $derived(type === 'password' && !disabledReason);
 
 	function focusOnMount(node: HTMLInputElement) {
 		if (autofocus) node.focus();
@@ -53,7 +61,7 @@
 		<input
 			use:focusOnMount
 			{id}
-			{type}
+			type={secret && revealed ? 'text' : type}
 			value={field.state.value ?? ''}
 			onblur={() => field.handleBlur()}
 			oninput={(e) => {
@@ -62,12 +70,27 @@
 				field.handleChange(type === 'number' ? (value === '' ? '' : Number(value)) : value);
 			}}
 			{placeholder}
+			{autocomplete}
 			aria-label={ariaLabel}
 			disabled={disabled || !!disabledReason}
 			class="input-field"
-			class:pr-9={!!disabledReason}
+			class:pr-9={!!disabledReason || secret}
 			class:input-field-error={hasErrors}
 		/>
+		{#if secret}
+			<button
+				type="button"
+				class="absolute top-1/2 right-3 -translate-y-1/2 text-tertiary hover:text-secondary phone:right-0.5 phone:p-3.5"
+				aria-label={revealed ? common_hide() : common_show()}
+				onclick={() => (revealed = !revealed)}
+			>
+				{#if revealed}
+					<EyeOff class="h-4 w-4" />
+				{:else}
+					<Eye class="h-4 w-4" />
+				{/if}
+			</button>
+		{/if}
 		{#if disabledReason}
 			<Lock
 				class="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-tertiary"

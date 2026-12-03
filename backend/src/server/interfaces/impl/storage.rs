@@ -34,6 +34,10 @@ impl Storable for Interface {
 
     const HAS_SCD2: bool = true;
 
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
+
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
     }
@@ -264,10 +268,6 @@ impl Entity for Interface {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }
 

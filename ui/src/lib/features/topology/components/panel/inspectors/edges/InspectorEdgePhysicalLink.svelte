@@ -1,20 +1,22 @@
 <script lang="ts">
-	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
-	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
-	import { InterfaceDisplay } from '#lib/shared/components/forms/selection/display/InterfaceDisplay.svelte';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
+	import FieldRows from '../shared/FieldRows.svelte';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import {
-		common_source,
+		common_link,
+		common_protocol,
 		common_speed,
-		common_target,
 		topology_neighborEvidence,
 		topology_speedMismatchNote
 	} from '#lib/paraglide/messages.js';
-	import { discoveryProtocols, entities } from '#lib/shared/stores/metadata.ts';
+	import { discoveryProtocols, edgeTypes } from '#lib/shared/stores/metadata.ts';
+	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import type { components } from '#lib/api/schema';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { inspectorEditState } from '../shared/inspector-scope';
 	import HostLinkTrace from '../shared/HostLinkTrace.svelte';
 	import type { Edge } from '@xyflow/svelte';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
@@ -25,12 +27,15 @@
 		edge,
 		sourceEntityId,
 		targetEntityId,
-		protocol
+		protocol,
+		description
 	}: {
 		edge?: Edge;
 		sourceEntityId?: string;
 		targetEntityId?: string;
 		protocol?: components['schemas']['DiscoveryProtocol'];
+		/** What the edge stands for, for a link no protocol describes. */
+		description?: string;
 	} = $props();
 
 	const topo = useTopology();
@@ -42,15 +47,12 @@
 					RenderableTopology | undefined)
 	);
 
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
+
 	// Derive Interface and Host data
 	let sourceInterface = $derived(topology?.interfaces.find((e) => e.id === sourceEntityId));
 	let targetInterface = $derived(topology?.interfaces.find((e) => e.id === targetEntityId));
-	let sourceHost = $derived(
-		sourceInterface ? topology?.hosts.find((h) => h.id === sourceInterface.host_id) : null
-	);
-	let targetHost = $derived(
-		targetInterface ? topology?.hosts.find((h) => h.id === targetInterface.host_id) : null
-	);
 	// Each end's reported speed, formatted. Shown as one when the ends agree or only one reports.
 	let sourceSpeed = $derived(
 		sourceInterface?.speed_bps ? formatBitsPerSecond(sourceInterface.speed_bps) : null
@@ -89,121 +91,62 @@
 		(sitesQuery.data ?? []).find((n) => n.id === evidenceInterface?.site_id)
 	);
 	let evidenceTag = $derived(evidenceRow ? neighborEvidenceTag(evidenceRow, evidenceSite) : null);
+
+	let edgeType = $derived((edge?.data as TopologyEdge | undefined)?.edge_type ?? 'PhysicalLink');
+	let hasLinkFacts = $derived(
+		!!protocol || !!evidenceRow?.neighbor_seen_at || !!sourceSpeed || !!targetSpeed
+	);
 </script>
 
 <div class="space-y-4">
-	{#if protocol}
-		<div class="flex items-center gap-2">
-			<Tag {...discoveryProtocols.getTag(protocol)} />
-		</div>
-	{/if}
-
-	{#if evidenceRow?.neighbor_seen_at}
-		<div class="flex items-center gap-2 text-sm">
-			<span class="font-medium text-secondary">{topology_neighborEvidence()}</span>
-			<span>{formatRelativeTime(evidenceRow.neighbor_seen_at)}</span>
-			{#if evidenceTag}
-				<Tag {...evidenceTag} pill />
-			{/if}
-		</div>
-	{/if}
-
-	{#if sourceSpeed || targetSpeed}
-		<div class="flex items-center gap-2 text-sm">
-			<span class="font-medium text-secondary">{common_speed()}</span>
-			{#if sourceSpeed && targetSpeed && sourceSpeed !== targetSpeed}
-				<span>{topology_speedMismatchNote({ source: sourceSpeed, target: targetSpeed })}</span>
-			{:else}
-				<span>{sourceSpeed ?? targetSpeed}</span>
-			{/if}
-		</div>
-	{/if}
-
-	{#if sourceHost || sourceInterface}
+	{#if hasLinkFacts}
 		<InspectorSection
-			id="edge:PhysicalLink:source"
-			title={common_source()}
-			icon={entities.getIconComponent('Interface')}
-			iconClass={entities.getColorHelper('Interface').icon}
-			description={null}
+			id="edge:PhysicalLink:link"
+			title={common_link()}
+			icon={edgeTypes.getIconComponent(edgeType)}
+			iconClass={edgeTypes.getColorHelper(edgeType).icon}
+			description={description ?? null}
 		>
-			<div class="space-y-1">
-				{#if sourceHost}
-					<div class="card-static card">
-						<EntityDisplayWrapper
-							context={{
-								services: topology?.services.filter((s) => s.host_id === sourceHost.id) ?? [],
-								compact: true,
-								// The link is about which port meets which; the guest type is noise.
-								hideTags: ['guest']
-							}}
-							item={sourceHost}
-							displayComponent={HostDisplay}
-						/>
-					</div>
+			<FieldRows>
+				{#if protocol}
+					<InfoRow label={common_protocol()}>
+						<Tag {...discoveryProtocols.getTag(protocol)} />
+					</InfoRow>
 				{/if}
-				{#if sourceInterface}
-					<div class="card-static card">
-						<EntityDisplayWrapper
-							context={{ compact: true }}
-							item={sourceInterface}
-							displayComponent={InterfaceDisplay}
-						/>
-					</div>
+				{#if evidenceRow?.neighbor_seen_at}
+					<InfoRow label={topology_neighborEvidence()}>
+						<span class="inline-flex items-center gap-1.5 text-sm text-primary">
+							{formatRelativeTime(evidenceRow.neighbor_seen_at)}
+							{#if evidenceTag}
+								<Tag {...evidenceTag} pill />
+							{/if}
+						</span>
+					</InfoRow>
 				{/if}
-				{#if edge && topology && sourceHost}
-					<HostLinkTrace
-						{edge}
-						hostId={sourceHost.id}
-						{topology}
-						sectionId="edge:PhysicalLink:source:links"
-					/>
+				{#if sourceSpeed || targetSpeed}
+					<InfoRow label={common_speed()}>
+						<span class="text-sm text-primary">
+							{sourceSpeed && targetSpeed && sourceSpeed !== targetSpeed
+								? topology_speedMismatchNote({ source: sourceSpeed, target: targetSpeed })
+								: (sourceSpeed ?? targetSpeed)}
+						</span>
+					</InfoRow>
 				{/if}
-			</div>
+			</FieldRows>
 		</InspectorSection>
 	{/if}
 
-	{#if targetHost || targetInterface}
-		<InspectorSection
-			id="edge:PhysicalLink:target"
-			title={common_target()}
-			icon={entities.getIconComponent('Interface')}
-			iconClass={entities.getColorHelper('Interface').icon}
-			description={null}
-		>
-			<div class="space-y-1">
-				{#if targetHost}
-					<div class="card-static card">
-						<EntityDisplayWrapper
-							context={{
-								services: topology?.services.filter((s) => s.host_id === targetHost.id) ?? [],
-								compact: true,
-								// The link is about which port meets which; the guest type is noise.
-								hideTags: ['guest']
-							}}
-							item={targetHost}
-							displayComponent={HostDisplay}
-						/>
-					</div>
-				{/if}
-				{#if targetInterface}
-					<div class="card-static card">
-						<EntityDisplayWrapper
-							context={{ compact: true }}
-							item={targetInterface}
-							displayComponent={InterfaceDisplay}
-						/>
-					</div>
-				{/if}
-				{#if edge && topology && targetHost}
-					<HostLinkTrace
-						{edge}
-						hostId={targetHost.id}
-						{topology}
-						sectionId="edge:PhysicalLink:target:links"
-					/>
-				{/if}
-			</div>
-		</InspectorSection>
+	{#if edge && topology}
+		<!-- Each end as a selected port is drawn, read-only, then its device's other links. -->
+		<EdgeEnds {edge} {topology} {editState}>
+			{#snippet end(e)}
+				<HostLinkTrace
+					{edge}
+					hostId={(e.owner ?? e).entity.id}
+					{topology}
+					sectionId={`edge:end:${e.side}:links`}
+				/>
+			{/snippet}
+		</EdgeEnds>
 	{/if}
 </div>

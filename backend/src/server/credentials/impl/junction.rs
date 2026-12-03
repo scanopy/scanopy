@@ -33,6 +33,9 @@ impl Display for SiteCredential {
 
 impl Storable for SiteCredential {
     const HAS_SCD2: bool = false;
+
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: chrono::DateTime<chrono::Utc>) {}
     type BaseData = (Uuid, Uuid);
 
     fn table_name() -> &'static str {
@@ -97,6 +100,9 @@ impl Display for HostCredential {
 
 impl Storable for HostCredential {
     const HAS_SCD2: bool = false;
+
+    /// No `updated_at` column.
+    fn set_updated_at(&mut self, _time: chrono::DateTime<chrono::Utc>) {}
     type BaseData = (Uuid, Uuid, Option<Vec<Uuid>>);
 
     fn table_name() -> &'static str {

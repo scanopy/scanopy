@@ -176,7 +176,7 @@
 	}
 
 	const tableDefaults: TableDefaults<DaemonApiKeyOrderField> = {
-		sort: { field: 'name', direction: 'asc' }
+		sort: { field: 'last_used', direction: 'desc' }
 	};
 
 	// Related entities the registry's key fields read: the site.

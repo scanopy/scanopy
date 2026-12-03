@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import AuthBackground from '#lib/shared/components/layout/AuthBackground.svelte';
-	import { ChevronLeft } from '@lucide/svelte';
 	import Toast from '#lib/shared/components/feedback/Toast.svelte';
 	import OrgSitesModal from '#lib/features/auth/components/onboarding/OrgSitesModal.svelte';
 	import OrgLimitModal from '#lib/features/auth/components/OrgLimitModal.svelte';
@@ -11,6 +10,7 @@
 	import UseCaseStep from '#lib/features/auth/components/onboarding/UseCaseStep.svelte';
 	import HostingStep from '#lib/features/auth/components/onboarding/HostingStep.svelte';
 	import IntentStep from '#lib/features/auth/components/onboarding/IntentStep.svelte';
+	import OnboardingProgress from '#lib/features/auth/components/onboarding/OnboardingProgress.svelte';
 	import type { RegisterRequest, SetupRequest } from '#lib/features/auth/types/base.ts';
 	import {
 		useSetupMutation,
@@ -31,12 +31,7 @@
 	} from '#lib/features/auth/stores/onboarding.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { pushError } from '#lib/shared/stores/feedback.ts';
-	import {
-		auth_emailAlreadyInUse,
-		common_goBack,
-		onboarding_noCreditCard,
-		onboarding_stepProgress
-	} from '#lib/paraglide/messages.js';
+	import { auth_emailAlreadyInUse } from '#lib/paraglide/messages.js';
 	import {
 		useConfigQuery,
 		isCloud,
@@ -206,6 +201,9 @@
 	let totalSteps = $derived(isInviteFlow ? 1 : steps.length);
 	let currentStepNumber = $derived(isInviteFlow ? 1 : steps.indexOf(currentStep) + 1);
 
+	let showProgress = $derived(!isInviteFlow && !showOrgLimitGate && configLoaded);
+	let progressHeight = $state(0);
+
 	// Note: Auth check is handled by +layout.svelte
 
 	function goToNextStep() {
@@ -241,22 +239,13 @@
 			await registerMutation.mutateAsync(data);
 			setLastLoginMethod('email');
 
-			// Before clearing onboarding store, get state for tracking
-			const state = onboardingStore.getState();
-
-			// Track successful registration with context
-			trackEvent('onboarding_registration_completed', {
-				use_case: state.useCase
-			});
-
 			// Fetch organization data before navigating
 			await fetchOrganization();
 
 			// Clear onboarding store
 			onboardingStore.reset();
 
-			// Navigate to main app — daemon prompt auto-opens via +page.svelte
-			// for new orgs without daemons (both cloud and non-cloud)
+			// Navigate to the main app, which opens on the Setup list for a new org.
 			await navigate();
 		} catch {
 			// Error handled by mutation
@@ -272,46 +261,23 @@
 	}
 </script>
 
-<div class="relative flex min-h-screen flex-col items-center bg-(--color-bg-elevated) p-4">
+<!-- The step modals render inside this element, so they inherit the inset that keeps them clear
+     of the step pill on a phone. -->
+<div
+	class="relative flex min-h-screen flex-col items-center bg-(--color-bg-elevated) p-4"
+	style:--modal-top-inset={showProgress ? `${progressHeight}px` : undefined}
+>
 	<AuthBackground />
 
-	<!-- Progress Indicator - fixed position above modal (hidden for invite flow
-	     and when the org-limit gate replaces the whole flow) -->
-	{#if !isInviteFlow && !showOrgLimitGate && configLoaded}
-		<div class="fixed top-2 left-1/2 z-200 -translate-x-1/2 sm:top-6">
-			<div class="flex flex-col items-center gap-1">
-				<div
-					class="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 shadow-lg backdrop-blur-xs dark:bg-gray-800/90"
-				>
-					{#if currentStepNumber > 1}
-						<button
-							type="button"
-							onclick={handleBack}
-							class="-ml-1 flex items-center text-secondary transition-colors hover:text-primary"
-							aria-label={common_goBack()}
-						>
-							<ChevronLeft class="h-4 w-4" />
-						</button>
-					{/if}
-					<span class="text-sm text-secondary">
-						{onboarding_stepProgress({ current: currentStepNumber, total: totalSteps })}
-					</span>
-					<div class="flex gap-1">
-						<!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->
-						{#each Array(totalSteps) as _, i (i)}
-							<div
-								class="h-2 w-2 rounded-full transition-colors {i < currentStepNumber
-									? 'bg-primary-500'
-									: 'bg-gray-300 dark:bg-gray-600'}"
-							></div>
-						{/each}
-					</div>
-				</div>
-				{#if onboardingConfigData && isCloud(onboardingConfigData)}
-					<span class="text-xs text-tertiary">{onboarding_noCreditCard()}</span>
-				{/if}
-			</div>
-		</div>
+	<!-- Hidden for an invite, which has one step, and when the org-limit gate replaces the flow. -->
+	{#if showProgress}
+		<OnboardingProgress
+			current={currentStepNumber}
+			total={totalSteps}
+			showNoCreditCard={!!onboardingConfigData && isCloud(onboardingConfigData)}
+			onBack={handleBack}
+			bind:height={progressHeight}
+		/>
 	{/if}
 
 	<!-- Content container -->

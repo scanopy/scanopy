@@ -27,6 +27,8 @@ use std::net::IpAddr;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::server::topology::types::edges::DiscoveryProtocol;
+
 use crate::server::lldp::{
     AdvertisedFarEndPort, AdvertisedIdentity, LldpChassisId, LldpPortId, is_usable_identity_address,
 };
@@ -333,6 +335,9 @@ pub struct InterfaceNeighborInterfaceBase {
     pub interface_id: Uuid,
     pub neighbor_interface_id: Uuid,
     pub neighbor_seen_at: Option<DateTime<Utc>>,
+    /// How this adjacency is known. `Manual` rows are a person's statement: resolution never
+    /// deletes or overwrites them.
+    pub source: AttributeSource,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -402,6 +407,8 @@ pub struct InterfaceNeighborHostBase {
     pub interface_id: Uuid,
     pub neighbor_host_id: Uuid,
     pub neighbor_seen_at: Option<DateTime<Utc>>,
+    /// How this adjacency is known. See `InterfaceNeighborInterfaceBase::source`.
+    pub source: AttributeSource,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -509,6 +516,9 @@ pub struct InterfaceNeighborRow {
     /// When a scan last saw the evidence behind this adjacency. Absent when no scan has recorded
     /// a time for it.
     pub neighbor_seen_at: Option<DateTime<Utc>>,
+    /// How this adjacency is known: the integration whose evidence resolved it, the forwarding
+    /// table, or `Manual` for a link a person set.
+    pub source: AttributeSource,
 }
 
 impl From<&InterfaceNeighborInterface> for InterfaceNeighborRow {
@@ -518,6 +528,7 @@ impl From<&InterfaceNeighborInterface> for InterfaceNeighborRow {
             interface_id: row.base.interface_id,
             neighbor: Neighbor::Interface(row.base.neighbor_interface_id),
             neighbor_seen_at: row.base.neighbor_seen_at,
+            source: row.base.source,
         }
     }
 }
@@ -529,6 +540,7 @@ impl From<&InterfaceNeighborHost> for InterfaceNeighborRow {
             interface_id: row.base.interface_id,
             neighbor: Neighbor::Host(row.base.neighbor_host_id),
             neighbor_seen_at: row.base.neighbor_seen_at,
+            source: row.base.source,
         }
     }
 }
@@ -542,4 +554,264 @@ pub struct InterfaceNeighbours {
     pub neighbours: Vec<InterfaceNeighborRow>,
     /// Every distinct LLDP/CDP record heard on this interface, resolved or not.
     pub candidates: Vec<InterfaceNeighborCandidate>,
+    /// What the last scan reported that a person-set adjacency on this interface doesn't agree
+    /// with. Computed when read; a warning never removes the row.
+    #[serde(default)]
+    pub manual_neighbour_warnings: Vec<ManualNeighbourWarning>,
+    /// How each adjacency is known, by row: the protocol the topology labels its link with.
+    #[serde(default)]
+    pub neighbour_protocols: Vec<NeighbourProtocol>,
+}
+
+impl InterfaceNeighbours {
+    /// Fill `neighbour_protocols` from the rows and the LLDP evidence among the candidates, by
+    /// the rule the topology uses for the link it draws.
+    pub fn compute_neighbour_protocols(&mut self) {
+        let has_lldp = self
+            .candidates
+            .iter()
+            .any(|c| c.base.evidence.has_lldp_data());
+        self.neighbour_protocols = self
+            .neighbours
+            .iter()
+            .map(|row| NeighbourProtocol {
+                neighbour_id: row.id,
+                protocol: DiscoveryProtocol::of_row(row.source, has_lldp),
+            })
+            .collect();
+    }
+}
+
+/// How one adjacency row is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NeighbourProtocol {
+    /// The adjacency row.
+    pub neighbour_id: Uuid,
+    pub protocol: DiscoveryProtocol,
+}
+
+/// One thing the last scan reported against a person-set adjacency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ManualNeighbourWarning {
+    /// The person-set row the warning is about.
+    pub neighbour_id: Uuid,
+    pub warning_type: ManualNeighbourWarningType,
+}
+
+/// What the last scan reported against a person-set adjacency. Each is raised only from data the
+/// scan read in full, so an unread value never produces one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub enum ManualNeighbourWarningType {
+    /// The port's operational status is down.
+    PortDown,
+    /// The port's forwarding table was read and holds none of the device's MACs.
+    NotInForwardingTable,
+    /// Discovery found the same device on this port, so the discovered link draws it and the
+    /// person's entry can be removed.
+    AlsoDiscovered,
+}
+
+/// Whether a link discovery found on a port already says what a person's entry says. Each is a
+/// far device and, when it names one, the far interface. Discovery covers the entry when it
+/// reaches the same device on the same interface, or when the entry names no interface. An entry
+/// naming another interface is a second link, and one naming an interface discovery didn't says
+/// more than discovery did.
+///
+/// The "Discovered too" warning on a stored entry and the refusal of a new one both read this.
+pub fn discovery_covers(found: (Uuid, Option<Uuid>), entry: (Uuid, Option<Uuid>)) -> bool {
+    found.0 == entry.0 && (entry.1.is_none() || found.1 == entry.1)
+}
+
+impl InterfaceNeighbours {
+    /// The warnings for each person-set row on a port.
+    ///
+    /// `port_down` is the port's read operational status. `fdb_macs` is the port's forwarding
+    /// table when it was read. `far_end_macs` gives the MACs each row's far end carries.
+    ///
+    /// Another device on the same port is not a warning: a port can have several neighbours, on
+    /// a shared segment or behind an unmanaged switch.
+    pub fn compute_manual_warnings(
+        &mut self,
+        port_down: bool,
+        fdb_macs: Option<&[String]>,
+        far_end_macs: impl Fn(&InterfaceNeighborRow) -> Vec<String>,
+        far_host: impl Fn(&InterfaceNeighborRow) -> Option<Uuid>,
+    ) {
+        // The devices discovery itself found on this port, with the far interface when it named
+        // one.
+        let discovered: Vec<(Uuid, Option<Uuid>)> = self
+            .neighbours
+            .iter()
+            .filter(|row| row.source != AttributeSource::Manual)
+            .filter_map(|row| far_host(row).map(|host| (host, row.neighbor.interface_id())))
+            .collect();
+        let learned: Option<Vec<String>> =
+            fdb_macs.map(|macs| macs.iter().map(|m| m.to_lowercase()).collect());
+
+        let mut warnings = Vec::new();
+        for row in self
+            .neighbours
+            .iter()
+            .filter(|row| row.source == AttributeSource::Manual)
+        {
+            let warn = |warning_type| ManualNeighbourWarning {
+                neighbour_id: row.id,
+                warning_type,
+            };
+            if port_down {
+                warnings.push(warn(ManualNeighbourWarningType::PortDown));
+            }
+            if let Some(learned) = &learned {
+                let macs = far_end_macs(row);
+                if !macs.iter().any(|m| learned.contains(&m.to_lowercase())) {
+                    warnings.push(warn(ManualNeighbourWarningType::NotInForwardingTable));
+                }
+            }
+            let covered = far_host(row).is_some_and(|host| {
+                discovered
+                    .iter()
+                    .any(|found| discovery_covers(*found, (host, row.neighbor.interface_id())))
+            });
+            if covered {
+                warnings.push(warn(ManualNeighbourWarningType::AlsoDiscovered));
+            }
+        }
+        self.manual_neighbour_warnings = warnings;
+    }
+}
+
+#[cfg(test)]
+mod manual_warning_tests {
+    use super::*;
+
+    const AP: Uuid = Uuid::from_u128(1);
+    const OTHER: Uuid = Uuid::from_u128(2);
+    const AP_MAC: &str = "50:c7:bf:30:34:01";
+    const AP_ETH0: Uuid = Uuid::from_u128(10);
+    const AP_ETH1: Uuid = Uuid::from_u128(11);
+
+    fn row(host: Uuid, source: AttributeSource) -> InterfaceNeighborRow {
+        InterfaceNeighborRow {
+            id: Uuid::new_v4(),
+            interface_id: Uuid::from_u128(9),
+            neighbor: Neighbor::Host(host),
+            neighbor_seen_at: None,
+            source,
+        }
+    }
+
+    /// A row ending on one of the AP's interfaces.
+    fn on(interface: Uuid, source: AttributeSource) -> InterfaceNeighborRow {
+        InterfaceNeighborRow {
+            neighbor: Neighbor::Interface(interface),
+            ..row(AP, source)
+        }
+    }
+
+    fn warnings_for(
+        rows: Vec<InterfaceNeighborRow>,
+        port_down: bool,
+        fdb: Option<&[String]>,
+    ) -> Vec<ManualNeighbourWarningType> {
+        let mut response = InterfaceNeighbours {
+            neighbours: rows,
+            ..Default::default()
+        };
+        response.compute_manual_warnings(
+            port_down,
+            fdb,
+            |r| match r.neighbor {
+                Neighbor::Host(h) if h == AP => vec![AP_MAC.to_uppercase()],
+                _ => vec![],
+            },
+            |r| match r.neighbor {
+                Neighbor::Host(h) => Some(h),
+                Neighbor::Interface(i) if i == AP_ETH0 || i == AP_ETH1 => Some(AP),
+                Neighbor::Interface(_) => None,
+            },
+        );
+        response
+            .manual_neighbour_warnings
+            .into_iter()
+            .map(|w| w.warning_type)
+            .collect()
+    }
+
+    /// A person-set link the last scan agrees with raises nothing; MACs compare without case.
+    #[test]
+    fn a_manual_link_the_scan_agrees_with_has_no_warning() {
+        let fdb = vec![AP_MAC.to_string(), "3c:22:fb:30:35:01".to_string()];
+        assert!(warnings_for(vec![row(AP, AttributeSource::Manual)], false, Some(&fdb)).is_empty());
+    }
+
+    /// Each fact the scan read in full against the link raises its own warning. A discovered
+    /// device on the same port raises none: a port can have several neighbours.
+    #[test]
+    fn each_contradicting_fact_raises_its_warning() {
+        let fdb = vec!["3c:22:fb:30:35:01".to_string()];
+        let warnings = warnings_for(
+            vec![
+                row(AP, AttributeSource::Manual),
+                row(OTHER, AttributeSource::ForwardingTable),
+            ],
+            true,
+            Some(&fdb),
+        );
+        assert_eq!(
+            warnings,
+            vec![
+                ManualNeighbourWarningType::PortDown,
+                ManualNeighbourWarningType::NotInForwardingTable,
+            ]
+        );
+    }
+
+    /// Discovery finding the same device on the port makes the person's entry one they can remove.
+    #[test]
+    fn the_same_device_discovered_on_the_port_raises_also_discovered() {
+        let warnings = warnings_for(
+            vec![
+                row(AP, AttributeSource::Manual),
+                row(AP, AttributeSource::ForwardingTable),
+            ],
+            false,
+            None,
+        );
+        assert_eq!(warnings, vec![ManualNeighbourWarningType::AlsoDiscovered]);
+    }
+
+    /// Which entries a discovered link covers: the same device on the same far interface, or an
+    /// entry naming none. Another interface is a second link, and an interface discovery didn't
+    /// name is more than it found.
+    #[test]
+    fn also_discovered_only_where_discovery_covers_the_entry() {
+        let also = vec![ManualNeighbourWarningType::AlsoDiscovered];
+        let fdb = AttributeSource::ForwardingTable;
+        let manual = AttributeSource::Manual;
+        let cases: [(
+            InterfaceNeighborRow,
+            InterfaceNeighborRow,
+            &[ManualNeighbourWarningType],
+        ); 5] = [
+            (on(AP_ETH0, fdb), row(AP, manual), &also),
+            (on(AP_ETH0, fdb), on(AP_ETH0, manual), &also),
+            (on(AP_ETH0, fdb), on(AP_ETH1, manual), &[]),
+            (row(AP, fdb), row(AP, manual), &also),
+            (row(AP, fdb), on(AP_ETH0, manual), &[]),
+        ];
+        for (found, set, expected) in cases {
+            let label = format!("{:?} against {:?}", found.neighbor, set.neighbor);
+            assert_eq!(
+                warnings_for(vec![found, set], false, None),
+                expected,
+                "{label}"
+            );
+        }
+    }
+
+    /// A forwarding table the scan never read says nothing about the device.
+    #[test]
+    fn an_unread_forwarding_table_raises_no_warning() {
+        assert!(warnings_for(vec![row(AP, AttributeSource::Manual)], false, None).is_empty());
+    }
 }

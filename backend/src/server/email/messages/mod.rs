@@ -10,20 +10,18 @@ mod airgap_expiring;
 mod airgap_renewal;
 mod cancellation_initiated;
 mod checkout_completed;
+mod components;
 mod compose;
-mod daemon_scans_failing;
-mod daemon_standby;
-mod daemon_sunset;
-mod daemon_unreachable;
 mod discovery_digest;
-mod discovery_guide;
 mod email_changed_old;
-mod install_command;
+pub mod install_command;
 mod invite;
 mod invoice_credited;
 mod invoice_finalization_failed;
 mod invoice_issued;
 mod invoice_overdue;
+mod issue_alert;
+mod issue_digest;
 mod licensed_server_upgrade;
 pub mod links;
 mod oidc_linked;
@@ -46,6 +44,7 @@ mod self_hosted_payment_failed;
 mod self_hosted_plan_changed;
 mod self_hosted_trial_ending;
 mod self_hosted_welcome;
+mod setup_digest;
 mod subscription_cancelled;
 mod subscription_paused;
 mod subscription_reactivated;
@@ -62,6 +61,8 @@ mod verification;
 use crate::server::shared::logos::Logo;
 use strum::{EnumIter, IntoStaticStr};
 
+pub use super::dispatch::{Delivery, ScheduledEmail};
+
 use crate::server::shared::types::{
     Color,
     icon::Icon,
@@ -73,12 +74,7 @@ pub use airgap_renewal::AirgapRenewal;
 pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
-pub use daemon_scans_failing::DaemonScansFailing;
-pub use daemon_standby::DaemonStandby;
-pub use daemon_sunset::DaemonSunset;
-pub use daemon_unreachable::DaemonUnreachable;
 pub use discovery_digest::DiscoveryDigest;
-pub use discovery_guide::DiscoveryGuide;
 pub use email_changed_old::EmailChangedOld;
 pub use install_command::InstallCommand;
 pub use invite::Invite;
@@ -86,6 +82,8 @@ pub use invoice_credited::InvoiceCredited;
 pub use invoice_finalization_failed::InvoiceFinalizationFailed;
 pub use invoice_issued::InvoiceIssued;
 pub use invoice_overdue::InvoiceOverdue;
+pub use issue_alert::{IssueAlert, IssueChip, IssueLine};
+pub use issue_digest::IssueDigest;
 pub use licensed_server_upgrade::LicensedServerUpgrade;
 pub use oidc_linked::OidcLinked;
 pub use oidc_unlinked::OidcUnlinked;
@@ -107,6 +105,7 @@ pub use self_hosted_payment_failed::SelfHostedPaymentFailed;
 pub use self_hosted_plan_changed::SelfHostedPlanChanged;
 pub use self_hosted_trial_ending::SelfHostedTrialEnding;
 pub use self_hosted_welcome::SelfHostedWelcome;
+pub use setup_digest::{SetupDigest, SetupLine};
 pub use subscription_cancelled::SubscriptionCancelled;
 pub use subscription_paused::SubscriptionPaused;
 pub use subscription_reactivated::SubscriptionReactivated;
@@ -139,8 +138,10 @@ pub enum EmailCategory {
     TrialAndUsage,
     /// The daemon install command a user asked to be sent.
     DaemonSetup,
-    /// Daemon connectivity notices (standby, unreachable, sunset).
-    DaemonAlerts,
+    /// An email when an Issue needs attention.
+    IssueAlerts,
+    /// The weekly summary of open Issues.
+    IssueDigest,
     /// An invitation to join an organization.
     Invitation,
     /// First-run walkthrough nudges.
@@ -168,7 +169,8 @@ impl EmailCategory {
             | Self::Invitation
             | Self::Legal => false,
             Self::TrialAndUsage
-            | Self::DaemonAlerts
+            | Self::IssueAlerts
+            | Self::IssueDigest
             | Self::ProductOnboarding
             | Self::DiscoveryDigest
             | Self::ProductUpdates => true,
@@ -191,8 +193,10 @@ impl EmailCategory {
             // A licensed trial gets SelfHostedWelcome and SelfHostedTrialEnding
             // instead, and both are Billing.
             Self::TrialAndUsage => false,
-            // Daemons left on the cloud org are expected to go quiet.
-            Self::DaemonAlerts => false,
+            // Cloud lists a license-plan org's billing Issues and its server limit, which the
+            // Issues tab, open to it on Cloud, also shows. The server limit alerts; the digest
+            // lists both.
+            Self::IssueAlerts | Self::IssueDigest => true,
             // A guide to discovery and topology in an app it can't open.
             Self::ProductOnboarding => false,
             // Every link leads into the locked app, and the org's scans run
@@ -212,17 +216,30 @@ impl EmailCategory {
             Self::Auth => "auth",
             Self::Account => "account",
             Self::Billing | Self::TrialAndUsage => "billing",
-            Self::DaemonSetup | Self::DaemonAlerts => "daemon",
+            Self::DaemonSetup => "daemon",
+            Self::IssueAlerts | Self::IssueDigest => "issues",
             Self::Invitation | Self::ProductOnboarding => "onboarding",
             Self::DiscoveryDigest => "digest",
             Self::ProductUpdates => "product",
             Self::Legal => "legal",
         }
     }
+
+    /// The pausable category a one-click unsubscribe URL names: by its current id, or by the id
+    /// it had when an email already sent was rendered.
+    pub fn from_unsubscribe_id(id: &str) -> Option<Self> {
+        let id = match id {
+            // IssueAlerts was DaemonAlerts until the Issue email replaced the daemon emails.
+            "daemon_alerts" => Self::IssueAlerts.id(),
+            id => id,
+        };
+        <Self as strum::IntoEnumIterator>::iter().find(|c| c.pausable() && c.id() == id)
+    }
 }
 
 /// The id is also the category segment of the one-click unsubscribe URL, so
-/// renaming a pausable variant breaks the links in emails already sent.
+/// renaming a pausable variant breaks the links in emails already sent. A
+/// renamed variant's old id goes in [`EmailCategory::from_unsubscribe_id`].
 impl HasId for EmailCategory {
     fn id(&self) -> &'static str {
         self.into()
@@ -247,7 +264,8 @@ impl TypeMetadataProvider for EmailCategory {
             Self::Billing => "Billing and license",
             Self::TrialAndUsage => "Trial and usage",
             Self::DaemonSetup => "Daemon setup",
-            Self::DaemonAlerts => "Daemon alerts",
+            Self::IssueAlerts => "Issue alerts",
+            Self::IssueDigest => "Weekly Issue summary",
             Self::Invitation => "Invitations",
             Self::ProductOnboarding => "Product onboarding",
             Self::DiscoveryDigest => "Discovery digest",
@@ -273,6 +291,58 @@ pub struct EmailAttachment {
     pub bytes: Vec<u8>,
 }
 
+/// An image the HTML shows inline as `cid:<content_id>`, sent as a part of the message rather
+/// than fetched, so mail clients show it without loading remote images.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineImage {
+    pub content_id: String,
+    /// PNG bytes.
+    pub bytes: std::borrow::Cow<'static, [u8]>,
+}
+
+impl InlineImage {
+    /// The row icon tile for `icon` on `color`, as the Setup list and the Issues tab draw it.
+    /// `None` for a pair with no rendered tile ([`super::icons::tile_png`]).
+    pub fn tile(icon: Icon, color: Color) -> Option<Self> {
+        let bytes = super::icons::tile_png(icon, color)?;
+        Some(Self {
+            content_id: format!("tile-{icon}-{}", color.to_string().to_lowercase()),
+            bytes,
+        })
+    }
+
+    /// The `<img>` that shows the tile at 40px, ahead of a card's title.
+    pub fn tile_html(&self) -> String {
+        format!(
+            r#"<img src="cid:{}" width="40" height="40" alt="" style="display: block; width: 40px; height: 40px; border: 0;">"#,
+            self.content_id
+        )
+    }
+
+    /// Each image in `images` once, in first-seen order.
+    pub fn distinct<'a>(images: impl IntoIterator<Item = &'a InlineImage>) -> Vec<InlineImage> {
+        let mut distinct: Vec<InlineImage> = Vec::new();
+        for image in images {
+            if !distinct.iter().any(|i| i.content_id == image.content_id) {
+                distinct.push(image.clone());
+            }
+        }
+        distinct
+    }
+}
+
+/// A card header with the row's icon tile on the left of `title_html`, or `title_html` alone with
+/// no tile.
+pub(super) fn tiled_header(tile: Option<&InlineImage>, title_html: &str) -> String {
+    match tile {
+        Some(tile) => format!(
+            r#"<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding: 0 12px 0 0; vertical-align: middle;">{}</td><td style="vertical-align: middle;">{title_html}</td></tr></table>"#,
+            tile.tile_html()
+        ),
+        None => title_html.to_string(),
+    }
+}
+
 /// A single transactional email.
 ///
 /// Implementors are plain data structs carrying the template variables for one
@@ -287,6 +357,11 @@ pub struct EmailAttachment {
 /// (`{current_year}`, `{base_url}`, `{utm}`); individual emails never override
 /// them.
 pub trait Email: Send + Sync {
+    /// Whether the email goes out when its trigger happens, or through the dispatcher at a
+    /// [`ScheduledEmail`] priority. No default, so a new email states one or the other, and a
+    /// scheduled one gets its place in the dispatcher's order.
+    fn delivery(&self) -> Delivery;
+
     /// The fully-rendered subject line. Implementors substitute any
     /// subject-level variables themselves.
     fn subject(&self) -> String;
@@ -370,6 +445,12 @@ pub trait Email: Send + Sync {
         Vec::new()
     }
 
+    /// Images the HTML shows as `cid:` references, one per distinct image. Default-empty; the
+    /// transports send them in a `multipart/related` part with the HTML.
+    fn inline_images(&self) -> Vec<InlineImage> {
+        Vec::new()
+    }
+
     /// Tags this email adds to the SES message tags every cloud send carries
     /// (`category`, `campaign`, `user_id`), as `(name, value)`. Values hold
     /// only ASCII letters, digits, `_` and `-`. Default-empty.
@@ -450,9 +531,27 @@ mod tests {
     use super::*;
     use crate::server::digest::payload::DiscoveryDigestPayload;
     use crate::server::license::types::LicenseKeyType;
+    use crate::server::shared::entities::EntityDiscriminants;
     use crate::server::shared::events::types::TrialExtensionSource;
     use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
     use uuid::Uuid;
+
+    /// Every setup item and Issue type has a rendered tile for its icon on its color, so no row
+    /// in a digest goes without one. Run `make generate-fixtures` when this fails.
+    #[test]
+    fn every_setup_item_and_issue_type_has_a_tile() {
+        use crate::server::{
+            issues::types::IssueDiscriminants, setup::types::SetupItemDiscriminants,
+        };
+        use strum::IntoEnumIterator;
+        let missing: Vec<String> = SetupItemDiscriminants::iter()
+            .map(|t| (t.icon(), t.color()))
+            .chain(IssueDiscriminants::iter().map(|t| (t.icon(), t.color())))
+            .filter(|(icon, color)| InlineImage::tile(*icon, *color).is_none())
+            .map(|(icon, color)| format!("{icon} on {color}"))
+            .collect();
+        assert!(missing.is_empty(), "no tile for {missing:?}");
+    }
 
     /// True if `s` still contains a `{snake_case}` placeholder — i.e. an
     /// unsubstituted template variable (`{plan_name}`, `{base_url}`, `{utm}`,
@@ -549,52 +648,123 @@ mod tests {
             },
         );
         f(
-            "discovery_guide",
-            &DiscoveryGuide {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-            },
-        );
-        f(
             "install_command",
             &InstallCommand {
                 install_command: "curl … | sh",
-                os: "linux",
+                target: install_command::InstallTarget::Daemon { os: "linux" },
             },
         );
         f(
-            "daemon_standby",
-            &DaemonStandby {
-                daemon_name: "daemon-1",
-                site_name: "Home",
+            "server_install_command",
+            &InstallCommand {
+                install_command: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>",
+                target: install_command::InstallTarget::Server {
+                    method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                    prepare: None,
+                },
             },
         );
         f(
-            "daemon_unreachable",
-            &DaemonUnreachable {
-                daemon_name: "daemon-1",
-                site_name: "Home",
+            "server_install_command_air_gapped",
+            &InstallCommand {
+                install_command: "docker load -i scanopy-images.tar",
+                target: install_command::InstallTarget::Server {
+                    method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                    prepare: Some("mkdir -p scanopy && cd scanopy"),
+                },
+            },
+        );
+        let chip = |label: &str, entity| IssueChip {
+            label: label.to_string(),
+            entity,
+            id: Uuid::nil(),
+        };
+        let issue_lines = [
+            IssueLine {
+                name: "Scan didn't finish",
+                about: Some("Office LAN on daemon-1".to_string()),
+                sentence: "The daemon reported an error and stopped the scan.".to_string(),
+                deadline: None,
+                priority: crate::server::issues::types::IssuePriority::Critical,
+                chips: vec![
+                    chip("Office LAN", EntityDiscriminants::Discovery),
+                    chip("daemon-1", EntityDiscriminants::Daemon),
+                ],
+                action: "Run scan again".to_string(),
+                link: links::APP_ISSUES,
+                tile: InlineImage::tile(Icon::Radar, Color::Green),
+            },
+            IssueLine {
+                name: "Daemon needs attention",
+                about: Some("daemon-2 on Home (Deprecated)".to_string()),
+                sentence: "The daemon's release is deprecated and stops being supported on its sunset date.".to_string(),
+                deadline: Some(crate::server::shared::clock::now() + chrono::Duration::days(30)),
+                priority: crate::server::issues::types::IssuePriority::Deadline,
+                chips: vec![
+                    chip("daemon-2", EntityDiscriminants::Daemon),
+                    chip("Home", EntityDiscriminants::Site),
+                ],
+                action: "Upgrade daemon".to_string(),
+                link: links::APP_ISSUES,
+                tile: InlineImage::tile(Icon::SatelliteDish, Color::Green),
+            },
+        ];
+        f(
+            "issue_alert_one",
+            &IssueAlert {
+                issues: &issue_lines[..1],
             },
         );
         f(
-            "daemon_scans_failing",
-            &DaemonScansFailing {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-                failed_runs: 3,
-                discovery_names: &["Office LAN", "Server VLAN"],
-                reason_name: "Daemon offline",
-                reason_description: "The daemon stopped checking in with the server during the scan, so no progress or cancellation could get through. Check that the daemon is running and can reach the server.",
-                log_command: Some(
-                    "sudo grep -h '0b8f7c52-4d1e-4f3a-9a77-1c2d3e4f5a6b' /var/log/scanopy/*.log | sort -u",
-                ),
+            "issue_alert_many",
+            &IssueAlert {
+                issues: &issue_lines,
             },
         );
         f(
-            "daemon_sunset",
-            &DaemonSunset {
-                daemon_names: &["daemon-1", "daemon-2"],
-                sunset_date: "November 1, 2026",
+            "issue_digest",
+            &IssueDigest {
+                attention: &[],
+                issues: &issue_lines,
+            },
+        );
+        f(
+            "issue_digest_with_alert",
+            &IssueDigest {
+                attention: &issue_lines[..1],
+                issues: &issue_lines[1..],
+            },
+        );
+        let setup_steps = [
+            SetupLine {
+                name: "Install a daemon",
+                description: "The daemon scans your network and reports what it finds.",
+                action: "Install a daemon",
+                link: links::setup_item("?modal=create-daemon#daemons"),
+                tile: InlineImage::tile(Icon::SatelliteDish, Color::Green),
+            },
+            SetupLine {
+                name: "Run your first scan",
+                description: "Your daemon is connected. Its first scan maps your network.",
+                action: "Run a discovery",
+                link: links::setup_item("#discovery-scans"),
+                tile: InlineImage::tile(Icon::Radar, Color::Green),
+            },
+        ];
+        f(
+            "setup_digest",
+            &SetupDigest {
+                steps: &setup_steps,
+                steps_left: 5,
+                license_server: false,
+            },
+        );
+        f(
+            "setup_digest_license_server",
+            &SetupDigest {
+                steps: &setup_steps[..1],
+                steps_left: 1,
+                license_server: true,
             },
         );
         f("organization_deleted", &OrganizationDeleted);
@@ -844,6 +1014,7 @@ mod tests {
                 has_payment: true,
                 key_expires: "October 8, 2026",
                 can_extend: true,
+                server_connected: true,
             },
         );
         f(
@@ -854,6 +1025,18 @@ mod tests {
                 has_payment: false,
                 key_expires: "October 8, 2026",
                 can_extend: true,
+                server_connected: true,
+            },
+        );
+        f(
+            "self_hosted_trial_ending_no_server",
+            &SelfHostedTrialEnding {
+                plan_name: "Self-Hosted Standard",
+                billing_period: "Yearly",
+                has_payment: false,
+                key_expires: "October 8, 2026",
+                can_extend: true,
+                server_connected: false,
             },
         );
         f(
@@ -864,6 +1047,18 @@ mod tests {
                 air_gapped: false,
                 key_expires: "March 22, 2026",
                 defaulted: false,
+                server_connected: true,
+            },
+        );
+        f(
+            "self_hosted_license_ended_trial_no_server",
+            &SelfHostedLicenseEnded {
+                plan_name: "Self-Hosted Standard",
+                was_trial: true,
+                air_gapped: false,
+                key_expires: "March 22, 2026",
+                defaulted: false,
+                server_connected: false,
             },
         );
         f(
@@ -874,6 +1069,7 @@ mod tests {
                 air_gapped: false,
                 key_expires: "March 22, 2026",
                 defaulted: false,
+                server_connected: true,
             },
         );
         f(
@@ -884,6 +1080,7 @@ mod tests {
                 air_gapped: true,
                 key_expires: "March 22, 2026",
                 defaulted: false,
+                server_connected: true,
             },
         );
         f(
@@ -894,6 +1091,7 @@ mod tests {
                 air_gapped: false,
                 key_expires: "March 22, 2026",
                 defaulted: true,
+                server_connected: true,
             },
         );
         f(
@@ -1019,27 +1217,6 @@ mod tests {
             vlans_stale: vec![],
             recipients: vec![],
             discovery_id: Some(Uuid::nil()),
-            warnings: crate::server::digest::payload::WarningCounts {
-                fix_credentials: 2,
-                fix_other: 1,
-                check_device: 0,
-                no_action: 3,
-                add_credentials: 1,
-            },
-            credentials_used: 4,
-            credential_problems: vec![crate::server::digest::payload::CredentialProblem {
-                name: Some("Lab switches".to_string()),
-                type_label: "SNMP v2c".to_string(),
-                hosts_reached: 0,
-                warnings: 2,
-            }],
-            integrations_without_credentials: vec![
-                crate::server::digest::payload::IntegrationWithoutCredential {
-                    integration:
-                        crate::server::credentials::r#impl::types::CredentialIntegration::Proxmox,
-                    host_ids: vec![Uuid::nil(), Uuid::nil()],
-                },
-            ],
         };
         f(
             "discovery_digest",
@@ -1096,10 +1273,41 @@ mod tests {
                 has_payment: true,
                 key_expires: "October 8, 2026",
                 can_extend,
+                server_connected: true,
             };
             for email in [&cloud as &dyn Email, &self_hosted] {
                 assert_eq!(email.body_html().contains(&offer), can_extend);
             }
+        }
+    }
+
+    /// An org whose key never reached a server is sent to the server setup, and is told nothing
+    /// about a server going read-only on a date. One that connected keeps the key's end date.
+    #[test]
+    fn license_emails_send_an_org_with_no_server_to_the_setup() {
+        for server_connected in [true, false] {
+            let ending = SelfHostedTrialEnding {
+                plan_name: "Self-Hosted Standard",
+                billing_period: "Yearly",
+                has_payment: false,
+                key_expires: "October 8, 2026",
+                can_extend: false,
+                server_connected,
+            }
+            .body_html();
+            assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);
+            assert_eq!(ending.contains("October 8, 2026"), server_connected);
+
+            let ended = SelfHostedLicenseEnded {
+                plan_name: "Self-Hosted Standard",
+                was_trial: true,
+                air_gapped: false,
+                key_expires: "March 22, 2026",
+                defaulted: false,
+                server_connected,
+            }
+            .body_html();
+            assert_eq!(ended.contains("March 22, 2026"), server_connected);
         }
     }
 }

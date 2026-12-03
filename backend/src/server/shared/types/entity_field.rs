@@ -8,7 +8,7 @@
 
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::storage::{
-    relation::{Reference, Relation},
+    relation::{Ownership, Reference, Relation, Target},
     traits::Entity,
 };
 use crate::server::shared::types::{
@@ -114,6 +114,9 @@ pub enum Hop {
         entity: EntityDiscriminants,
         /// Field on the current object holding the parent's id or ids.
         key: &'static str,
+        /// The parent owns this entity and the inspector draws it as the entity's owner: the chip
+        /// above it, with no field row of its own. At most one per entity; built by [`Hop::owner`].
+        owner: bool,
     },
     /// Every entity of type `entity` whose `key` holds the current object's id.
     #[schema(title = "Children")]
@@ -136,6 +139,25 @@ impl Hop {
         Hop::Parent {
             entity: reference.to,
             key: reference.key,
+            owner: false,
+        }
+    }
+
+    /// The entity that owns the current object, through one of its owner relations: the host an
+    /// address sits on. Of an entity's cascade owners (an address goes with its host and with its
+    /// subnet), this names the one it is drawn under.
+    pub const fn owner<T: 'static>(relation: &Relation<T>) -> Self {
+        assert!(
+            matches!(relation.ownership, Ownership::Owner),
+            "Hop::owner needs an Ownership::Owner relation"
+        );
+        let Target::Entity(entity) = relation.target else {
+            panic!("Hop::owner needs a relation to one entity type");
+        };
+        Hop::Parent {
+            entity,
+            key: relation.column,
+            owner: true,
         }
     }
 
@@ -299,13 +321,17 @@ pub struct EntityField {
     pub source_field: Option<&'static str>,
     /// Shown by default in tables and in the inspector's details.
     pub summary: bool,
+    /// Shown in the inspector's details though not a default table column: a fact that matters
+    /// on one entity (a container's image) more than across a list of them.
+    pub detail: bool,
     /// Shown on the entity's hover tooltip, for a fact that isn't a `summary` default column.
     pub tooltip: bool,
     /// Whether one entity can hold several values: set by any `Children` or `Embedded` hop, and
     /// declared with [`EntityField::many`] for a key holding an array of ids or values.
     pub many: bool,
-    /// Matched by the topology search: a value that names or identifies the entity on the map
-    /// (a name, an address, a MAC, a port name, a vendor). The search reads only these.
+    /// Matched by free-text search (global search, list search and the topology search): a value
+    /// that names or identifies the entity. Searched where it is stored, a column, a JSON path, or
+    /// one hop to related rows matched on their own searchable columns (`storage::filter::search`).
     pub searchable: bool,
     /// Offered as a list-table column.
     pub table: bool,
@@ -349,6 +375,7 @@ impl EntityField {
             format: FieldFormat::Text,
             source_field: None,
             summary: false,
+            detail: false,
             tooltip: false,
             many: false,
             searchable: false,
@@ -447,7 +474,7 @@ impl EntityField {
         }
     }
 
-    /// Matched by the topology search.
+    /// Matched by free-text search. See the `searchable` field.
     pub const fn searchable(self) -> Self {
         EntityField {
             searchable: true,
@@ -498,6 +525,13 @@ impl EntityField {
     pub const fn summary(self) -> Self {
         EntityField {
             summary: true,
+            ..self
+        }
+    }
+
+    pub const fn detail(self) -> Self {
+        EntityField {
+            detail: true,
             ..self
         }
     }

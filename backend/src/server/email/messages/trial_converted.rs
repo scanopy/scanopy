@@ -7,6 +7,10 @@ pub struct TrialConverted<'a> {
 }
 
 impl Email for TrialConverted<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Subscription is Now Active".to_string()
     }

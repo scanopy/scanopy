@@ -2,7 +2,7 @@
  * Where one discovered value came from, as a label and a tag.
  *
  * The labels are backend metadata: `attribute-sources.json` names each source by its variant, and
- * `client-probes.json` names the probe that `Probe` and `Authored` carry. Every tag is the same
+ * `client-probes.json` names the probe that `Probe`, `Authored` and `ClientPort` carry. Every tag is the same
  * neutral grey: the label says where a value came from, and colour adds no ranking on top of it.
  */
 
@@ -18,8 +18,8 @@ export type AttributeSource = components['schemas']['AttributeSource'];
 /**
  * The variant, and the probe it carries.
  *
- * Externally tagged: a source with nothing to carry is its own bare name, and the two that carry a
- * probe are a single-entry object keyed by the variant, `{ Probe: 'Snmp' }`.
+ * Externally tagged: a source with nothing to carry is its own bare name, and one that carries a
+ * probe is a single-entry object keyed by the variant, `{ Probe: 'Snmp' }`.
  */
 function sourceParts(source: AttributeSource): { variant: string; probe: string | null } {
 	if (typeof source === 'string') return { variant: source, probe: null };

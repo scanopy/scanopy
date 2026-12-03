@@ -98,14 +98,16 @@ impl LoggingEmailProvider {
 
         // The metadata rides in an HTML comment so the file stays a faithful
         // rendering of what the recipient would have seen.
+        // Each inline image goes next to the `.html`, and the logged copy's `cid:` sources point
+        // at those files, so it opens in a browser with its images.
+        let mut html = email.render_html(base_url, self_hosted);
+        for image in email.inline_images() {
+            let file = format!("{stem}-{}.png", image.content_id);
+            std::fs::write(dir.join(&file), &image.bytes)?;
+            html = html.replace(&format!("cid:{}", image.content_id), &file);
+        }
         let html_path = dir.join(format!("{stem}.html"));
-        std::fs::write(
-            &html_path,
-            format!(
-                "<!--\n{metadata}\n-->\n{}",
-                email.render_html(base_url, self_hosted)
-            ),
-        )?;
+        std::fs::write(&html_path, format!("<!--\n{metadata}\n-->\n{html}"))?;
 
         std::fs::write(
             dir.join(format!("{stem}.txt")),
@@ -203,6 +205,10 @@ mod tests {
     struct TestEmail;
 
     impl Email for TestEmail {
+        fn delivery(&self) -> crate::server::email::messages::Delivery {
+            crate::server::email::messages::Delivery::Immediate
+        }
+
         fn subject(&self) -> String {
             "Reset your password".to_string()
         }

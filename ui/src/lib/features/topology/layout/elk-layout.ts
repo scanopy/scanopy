@@ -213,6 +213,8 @@ function buildElkGraph(
 	containerIds: Set<string>;
 } {
 	const containers: Map<string, ElkNode> = new Map();
+	// Each open container's header-only size, for one that ends up holding nothing (below).
+	const headerSizeOf: Map<string, { width: number; height: number }> = new Map();
 	const containerIds = new Set<string>();
 
 	// Indexed lookups, built once.
@@ -303,6 +305,14 @@ function buildElkGraph(
 							'elk.nodeSize.minimum': `(0,${isSubcontainer ? meta.collapsed_size.height : collapsedHeight})`
 						}
 					};
+			if (!isCollapsed) {
+				// At least the type's declared header size: the size cached for an open container is
+				// the one it last rendered at, which for an empty one is the sliver being replaced.
+				headerSizeOf.set(node.id, {
+					width: Math.max(elkCollapsedWidth, meta.collapsed_size.width),
+					height: Math.max(collapsedHeight, meta.collapsed_size.height)
+				});
+			}
 			containers.set(node.id, elkNode);
 		}
 	}
@@ -446,6 +456,20 @@ function buildElkGraph(
 					}
 				});
 			}
+		}
+	}
+
+	// An open container with nothing in it (a device a link names that owns no port to draw) has no
+	// children to be as wide as, so its zero width floor left it as a sliver of padding with its
+	// header cut off. It is drawn as its header instead, the size it has collapsed.
+	for (const [id, header] of headerSizeOf) {
+		const container = containers.get(id);
+		if (container && container.children?.length === 0 && container.layoutOptions) {
+			// With no children ELK lays the box out as a leaf, sized by its own width and height:
+			// `nodeSize.minimum` applies only to a box ELK sizes from its contents.
+			container.width = header.width;
+			container.height = header.height;
+			container.layoutOptions['elk.nodeSize.minimum'] = `(${header.width},${header.height})`;
 		}
 	}
 

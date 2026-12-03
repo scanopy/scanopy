@@ -1964,6 +1964,7 @@ impl NetworkScan {
                     dns_sd: &dns_sd,
                     certificates: &certificates,
                     fingerprints: &fingerprints,
+                    container_image: None,
                 },
                 hostname,
                 self.host_naming_fallback,

@@ -493,7 +493,7 @@ export const activeView = writable<TopologyView>('L3Logical');
  *  The single reactive source the inspectors / grouping editor / edit-mode read. */
 export const topologyReadOnly = writable(false);
 
-// Tutorial / hint flags (set by nudges, consumed by topology components)
+// Tutorial / hint flags, set from a link's `view_switcher_hint` and `dependency_tutorial`
 export const showViewSwitcherHint = writable(false);
 export const showDependencyTutorial = writable(false);
 
@@ -503,15 +503,34 @@ export const showDependencyTutorial = writable(false);
 
 const VALID_VIEWS: Set<string> = new Set(viewsJson.map((v) => v.id));
 
-/** The topology and view a link names. A view this build doesn't have is ignored. */
-export function topologyParamsFrom(params: URLSearchParams): {
+/** The topology params a link carries. */
+export interface TopologyLinkParams {
 	topologyId: string | null;
+	/** A view this build doesn't have reads as none. */
 	view: TopologyView | null;
-} {
+	/** Point out the view switcher. */
+	viewSwitcherHint: boolean;
+	/** Open the dependency tutorial. */
+	dependencyTutorial: boolean;
+}
+
+/** The topology params a link names. */
+export function topologyParamsFrom(params: URLSearchParams): TopologyLinkParams {
 	const topologyId = params.get('topologyId');
 	const viewParam = params.get('view');
 	const view = viewParam && VALID_VIEWS.has(viewParam) ? (viewParam as TopologyView) : null;
-	return { topologyId, view };
+	return {
+		topologyId,
+		view,
+		viewSwitcherHint: params.get('view_switcher_hint') === 'true',
+		dependencyTutorial: params.get('dependency_tutorial') === 'true'
+	};
+}
+
+/** Show the hint and the tutorial a link asks for. A link that doesn't ask leaves them as they are. */
+export function showLinkedTopologyGuides(link: TopologyLinkParams): void {
+	if (link.viewSwitcherHint) showViewSwitcherHint.set(true);
+	if (link.dependencyTutorial) showDependencyTutorial.set(true);
 }
 
 /** Step to the topology and view of a history entry the user went back or forward to. */
@@ -932,7 +951,11 @@ if (browser) {
 			if (id) params.set('topologyId', id);
 			return params;
 		},
-		restore: restoreTopologyParams
+		restore: restoreTopologyParams,
+		follow: (params) => {
+			restoreTopologyParams(params);
+			showLinkedTopologyGuides(topologyParamsFrom(params));
+		}
 	});
 	selectedTopologyId.subscribe(() => syncUrl());
 	activeView.subscribe(() => syncUrl());

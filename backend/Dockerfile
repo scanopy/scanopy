@@ -33,8 +33,10 @@ RUN cargo build --release --bin server --bin generate-fixtures
 # Verify binary exists
 RUN test -f /app/target/release/server || (echo "Server binary not found" && exit 1)
 
-# Generate fixture JSON files for the UI build
-RUN /app/target/release/generate-fixtures --output-dir /fixtures
+# Generate fixture JSON files for the UI build. The logos are committed: the generator checks the
+# copy against the logos in the code and downloads nothing, so a CDN outage can't drop one.
+COPY ui/static/logos/catalog/ /static/logos/catalog/
+RUN /app/target/release/generate-fixtures --output-dir /fixtures --verify-logos
 
 # ============================================
 # Stage 3: Build UI (SvelteKit static site)
@@ -59,9 +61,6 @@ COPY backend/THIRD-PARTY-NOTICES.txt ../backend/THIRD-PARTY-NOTICES.txt
 
 # Copy generated fixtures from rust-builder
 COPY --from=rust-builder /fixtures/ ./src/lib/data/
-
-# Copy downloaded logos from rust-builder
-COPY --from=rust-builder /static/logos/catalog/ ./static/logos/catalog/
 
 # Accept build-time configuration
 ARG PUBLIC_SERVER_HOSTNAME=default

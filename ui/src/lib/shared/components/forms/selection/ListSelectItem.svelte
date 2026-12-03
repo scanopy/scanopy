@@ -2,10 +2,14 @@
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 <script lang="ts" generics="T, C">
 	import { onMount, getContext } from 'svelte';
+	import { CircleDashedCheck, Pencil, TagPlus, Trash2 } from '@lucide/svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { common_delete, common_edit, tags_addTag } from '#lib/paraglide/messages.js';
 	import Tag from '../../data/Tag.svelte';
+	import type { TagProps } from '../../data/types';
 	import TagPickerInline from '#lib/features/tags/components/TagPickerInline.svelte';
-	import InlineDescription from '#lib/features/topology/components/panel/inspectors/InlineDescription.svelte';
+	import type { TagTarget } from '#lib/features/tags/tag-target.ts';
+	import Popover from '../../data/Popover.svelte';
 	import type { EntityDisplayComponent } from './types';
 	import { displayTags, fitTags, HIDDEN_TAGS_CHIP_WIDTH } from './display-tags';
 	import DisplayTag from './DisplayTag.svelte';
@@ -37,25 +41,46 @@
 	let tags = $derived(displayTags(displayComponent, item, context));
 	let label = $derived(displayComponent.getLabel(item, context));
 	let description = $derived(displayComponent.getDescription?.(item, context) || '');
-	let tagPickerProps = $derived(displayComponent.getTagPickerProps?.(item, context) ?? null);
 	let contextFields = $derived(
 		context && typeof context === 'object' ? (context as Record<string, unknown>) : null
 	);
-	let showTagPicker = $derived(!!tagPickerProps && !!contextFields?.showEntityTagPicker);
-	let tagPickerDisabled = $derived(!!contextFields?.tagPickerDisabled);
+	// The entity's fields are rows below it (the inspector's selection), so its name stands alone.
+	let showSubtitle = $derived(!contextFields?.hideSubtitle);
+	// The entity's tags, set only for a type the entity metadata marks taggable (see `tagTarget`).
+	let tagPickerProps = $derived((contextFields?.tagTarget as TagTarget | null | undefined) ?? null);
+	let showTagPicker = $derived(!!tagPickerProps);
+	let tagPickerDisabled = $derived(!!tagPickerProps?.disabled);
 
-	let showEditableDescription = $derived(!!contextFields?.showEditableEntityDescription);
-	let descriptionValue = $derived(
-		showEditableDescription ? ((contextFields?.entityDescription as string | null) ?? null) : null
+	// The tag button beside the pencil opens the picker in a popover that opens leftward from it,
+	// over the panel; the assigned tags show under the label.
+	let tagPopoverOpen = $state(false);
+	let tagPickerInputOpen = $state(false);
+	let tagButtonEl = $state<HTMLButtonElement>();
+	let showTagChips = $derived(
+		showTagPicker && !!tagPickerProps && tagPickerProps.selectedTagIds.length > 0
 	);
-	let descriptionDisabled = $derived(
-		showEditableDescription ? !!contextFields?.entityDescriptionDisabled : true
+
+	// The entity's own description, written by a user: shown as text, and edited in its editor.
+	let entityDescription = $derived((contextFields?.entityDescription as string | null) ?? null);
+	// The section heading already carries the entity's glyph.
+	let showIcon = $derived(!!icon && !contextFields?.hideIcon);
+	// The inspector's selection: its name reads first.
+	let labelClass = $derived(
+		contextFields?.rowRole === 'selection' ? 'font-medium text-primary' : 'text-secondary'
 	);
-	let descriptionOnSave = $derived(
-		showEditableDescription
-			? (contextFields?.onEntityDescriptionSave as ((value: string | null) => void) | undefined)
-			: undefined
+
+	// Opens the entity's editor. Set only where the entity may be edited, so a read-only view has none.
+	let onEntityEdit = $derived(contextFields?.onEntityEdit as (() => void) | undefined);
+	let entityEditDisabledReason = $derived(
+		(contextFields?.entityEditDisabledReason as string | null | undefined) ?? null
 	);
+	let onEntityDelete = $derived(contextFields?.onEntityDelete as (() => void) | undefined);
+	let onEntityConfirm = $derived(contextFields?.onEntityConfirm as (() => void) | undefined);
+	let entityConfirmLabel = $derived(
+		(contextFields?.entityConfirmLabel as string | undefined) ?? ''
+	);
+	// The entity's status badges (Unconfirmed, Stale), icon only as on its list row (`rowStatusBadges`).
+	let statusBadges = $derived((contextFields?.statusBadges as TagProps[] | undefined) ?? []);
 
 	let containerEl = $state<HTMLDivElement>();
 	let labelMeasureEl = $state<HTMLSpanElement>();
@@ -130,75 +155,173 @@
 	let hiddenTags = $derived(tags.slice(visibleTagCount));
 </script>
 
-<div class="flex min-w-0 items-center gap-3" class:list-select-item-container={showTagPicker}>
-	<!-- Icon -->
-	{#if icon}
-		{@const Icon = icon}
-		<div class="flex h-7 w-7 shrink-0 items-center justify-center">
-			<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
+<div class="min-w-0">
+	<!-- The name and its subtitle, with the row's buttons centred against both. -->
+	<div class="flex min-w-0 items-center gap-3">
+		<!-- Icon -->
+		{#if showIcon && icon}
+			{@const Icon = icon}
+			<div data-branch-target class="flex h-7 w-7 shrink-0 items-center justify-center">
+				<!-- `size` sizes a logo's round frame to the slot, as a host's tile fills it; a lucide glyph
 			     keeps the 20px its classes give it. -->
-			<Icon
-				size={28}
-				class="h-5 w-5 {displayComponent.getIconColor?.(item, context) || 'text-secondary'}"
-			/>
-		</div>
-	{/if}
+				<Icon
+					size={28}
+					class="h-5 w-5 {displayComponent.getIconColor?.(item, context) || 'text-secondary'}"
+				/>
+			</div>
+		{/if}
 
-	<!-- Label and description -->
-	<div class="min-w-0 flex-1 overflow-hidden text-left">
-		<div bind:this={containerEl} class="flex min-w-0 items-center gap-2">
-			{#if truncateLabel}
-				<!-- Registered only here: the innermost tooltip wins, so one on every row's label would
+		<!-- Label and description -->
+		<div class="min-w-0 flex-1 overflow-hidden text-left">
+			<div class="flex min-w-0 items-center gap-2">
+				{#each statusBadges as badge, index (index)}
+					<span class="shrink-0"><Tag {...badge} label={undefined} /></span>
+				{/each}
+				<div bind:this={containerEl} class="flex min-w-0 flex-1 items-center gap-2">
+					{#if truncateLabel}
+						<!-- Registered only here: the innermost tooltip wins, so one on every row's label would
 				     cover an option's own, such as its disabled reason. -->
-				<span
-					bind:this={labelEl}
-					use:tooltip
-					data-tooltip={labelCut ? label : null}
-					class="min-w-0 truncate text-secondary">{label}</span
-				>
-			{:else}
-				<span class="min-w-0 wrap-anywhere text-secondary">{label}</span>
-			{/if}
-			{#if tags.length > 0}
-				<div class="flex shrink-0 items-center gap-1">
-					{#each visibleTags as tag, i (`${tag.label}-${i}`)}
-						<DisplayTag {tag} interactive={!staticTags && !staticTagsContext} />
-					{/each}
-					{#if hiddenTags.length > 0}
-						<HiddenTagsChip tags={hiddenTags} interactive={!staticTags && !staticTagsContext} />
+						<span
+							bind:this={labelEl}
+							use:tooltip
+							data-tooltip={labelCut ? label : null}
+							class="min-w-0 truncate {labelClass}">{label}</span
+						>
+					{:else}
+						<span class="min-w-0 wrap-anywhere {labelClass}">{label}</span>
+					{/if}
+					{#if tags.length > 0}
+						<div class="flex shrink-0 items-center gap-1">
+							{#each visibleTags as tag, i (`${tag.label}-${i}`)}
+								<DisplayTag {tag} interactive={!staticTags && !staticTagsContext} />
+							{/each}
+							{#if hiddenTags.length > 0}
+								<HiddenTagsChip tags={hiddenTags} interactive={!staticTags && !staticTagsContext} />
+							{/if}
+						</div>
 					{/if}
 				</div>
+			</div>
+			{#if showSubtitle && description.length > 0}
+				<span class="mt-1 block text-xs text-tertiary">{description}</span>
 			{/if}
 		</div>
-		{#if description.length > 0}
-			<span class="mt-1 block text-xs text-tertiary">{description}</span>
-		{/if}
-		{#if showEditableDescription && descriptionOnSave}
-			<div class="mt-2 border-t border-gray-700/50 pt-2">
-				<InlineDescription
-					value={descriptionValue}
-					editable={!descriptionDisabled}
-					onSave={descriptionOnSave}
-				/>
+
+		{#if (showTagPicker && !tagPickerDisabled) || onEntityEdit || onEntityDelete || onEntityConfirm}
+			<div class="flex shrink-0 items-center gap-0.5">
+				{#if onEntityConfirm}
+					<button
+						type="button"
+						class="btn-icon p-1"
+						use:tooltip
+						data-tooltip={entityConfirmLabel}
+						aria-label={entityConfirmLabel}
+						onclick={(e) => {
+							e.stopPropagation();
+							onEntityConfirm?.();
+						}}
+					>
+						<CircleDashedCheck class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+				{#if showTagPicker && !tagPickerDisabled}
+					<button
+						bind:this={tagButtonEl}
+						type="button"
+						class="btn-icon p-1"
+						title={tags_addTag()}
+						aria-label={tags_addTag()}
+						aria-expanded={tagPopoverOpen}
+						onclick={(e) => {
+							e.stopPropagation();
+							tagPopoverOpen = !tagPopoverOpen;
+							tagPickerInputOpen = tagPopoverOpen;
+						}}
+					>
+						<TagPlus class="h-3.5 w-3.5" />
+					</button>
+				{/if}
+				{#if onEntityEdit}
+					<!-- A disabled button gets no hover, so the reason sits on a wrapper. -->
+					<span use:tooltip data-tooltip={entityEditDisabledReason}>
+						<button
+							type="button"
+							class="btn-icon p-1"
+							disabled={!!entityEditDisabledReason}
+							title={entityEditDisabledReason ? undefined : common_edit()}
+							aria-label={common_edit()}
+							onclick={(e) => {
+								e.stopPropagation();
+								onEntityEdit?.();
+							}}
+						>
+							<Pencil class="h-3.5 w-3.5" />
+						</button>
+					</span>
+				{/if}
+				{#if onEntityDelete}
+					<button
+						type="button"
+						class="btn-icon p-1 hover:text-red-500"
+						title={common_delete()}
+						aria-label={common_delete()}
+						onclick={(e) => {
+							e.stopPropagation();
+							onEntityDelete?.();
+						}}
+					>
+						<Trash2 class="h-3.5 w-3.5" />
+					</button>
+				{/if}
 			</div>
 		{/if}
 	</div>
 
-	<!-- Tag picker as direct child for container query positioning -->
-	{#if showTagPicker && tagPickerProps && (!tagPickerDisabled || tagPickerProps.selectedTagIds.length > 0)}
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="tag-picker-section flex items-start gap-1.5" onclick={(e) => e.stopPropagation()}>
-			<TagPickerInline
-				selectedTagIds={tagPickerProps.selectedTagIds}
-				entityId={tagPickerProps.entityId}
-				entityType={tagPickerProps.entityType}
-				disabled={tagPickerDisabled}
-				availableTags={tagPickerProps.availableTags}
-				allowCreate={tagPickerProps.allowCreate ?? true}
-			/>
+	<!-- The entity's own description and its tags, under the name: in line with it past the icon. -->
+	{#if entityDescription || (showTagChips && tagPickerProps)}
+		<div class="mt-1.5 space-y-1.5" class:pl-10={showIcon && !!icon}>
+			{#if entityDescription}
+				<p class="text-xs whitespace-pre-line text-secondary">{entityDescription}</p>
+			{/if}
+			{#if showTagChips && tagPickerProps}
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div onclick={(e) => e.stopPropagation()}>
+					<TagPickerInline
+						hideAddButton
+						selectedTagIds={tagPickerProps.selectedTagIds}
+						entityId={tagPickerProps.entityId}
+						entityType={tagPickerProps.entityType}
+						disabled={tagPickerDisabled}
+						availableTags={tagPickerProps.availableTags}
+						allowCreate={tagPickerProps.allowCreate ?? true}
+					/>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>
+
+{#if tagPickerProps && showTagPicker && !tagPickerDisabled}
+	<Popover
+		triggerElement={tagButtonEl ?? null}
+		isOpen={tagPopoverOpen}
+		onClose={() => (tagPopoverOpen = false)}
+		role="dialog"
+		ariaLabel={tags_addTag()}
+		align="end"
+		minWidth="14rem"
+		maxWidth="20rem"
+	>
+		<TagPickerInline
+			bind:open={tagPickerInputOpen}
+			selectedTagIds={tagPickerProps.selectedTagIds}
+			entityId={tagPickerProps.entityId}
+			entityType={tagPickerProps.entityType}
+			availableTags={tagPickerProps.availableTags}
+			allowCreate={tagPickerProps.allowCreate ?? true}
+		/>
+	</Popover>
+{/if}
 
 <!-- Hidden measurement container -->
 {#if tags.length > 0}
@@ -218,30 +341,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	.list-select-item-container {
-		container-type: inline-size;
-		flex-wrap: wrap;
-	}
-
-	/* Default (narrow): tag picker takes full width below */
-	.list-select-item-container :global(.tag-picker-section) {
-		width: 100%;
-		border-top: 1px solid rgb(55 65 81 / 0.5);
-		padding-top: 0.5rem;
-		margin-top: 0.25rem;
-	}
-
-	/* Wide: tag picker sits inline at the end */
-	@container (min-width: 500px) {
-		.list-select-item-container :global(.tag-picker-section) {
-			width: auto;
-			border-top: none;
-			padding-top: 0;
-			margin-top: 0;
-			margin-left: auto;
-			flex-shrink: 0;
-		}
-	}
-</style>

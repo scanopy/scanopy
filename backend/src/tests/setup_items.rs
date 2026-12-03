@@ -1,5 +1,5 @@
-//! `SetupService`: the Setup list read back from stored rows, for the conditions that live in
-//! storage rather than in the pure arms (`setup/items.rs`).
+//! `SetupService` and `IssueService`: the Setup list and the Issues read back from stored rows, for
+//! the conditions that live in storage rather than in the pure arms (`setup/items`, `issues/items`).
 
 use std::collections::HashSet;
 
@@ -21,11 +21,12 @@ use crate::server::{
     },
     daemons::r#impl::{api::DiscoveryUpdatePayload, base::Daemon},
     discovery::r#impl::types::DiscoveryType,
-    organizations::{demo_data::DemoData, demo_seed::insert_demo_data, r#impl::base::Organization},
-    setup::{
-        service::SetupService,
-        types::{SetupItem, SetupItemDiscriminants, SetupItemState, SetupItemTier},
+    issues::{
+        service::IssueService,
+        types::{Issue, IssueCategory, IssueDiscriminants},
     },
+    organizations::{demo_data::DemoData, demo_seed::insert_demo_data, r#impl::base::Organization},
+    setup::types::{SetupItemDiscriminants, SetupItemState},
     shared::{
         entities::EntityDiscriminants,
         services::{factory::ServiceFactory, traits::CrudService},
@@ -89,20 +90,20 @@ async fn fixture(
     }
 }
 
-async fn list(services: &ServiceFactory, f: &Fixture) -> Vec<SetupItem> {
+async fn list(services: &ServiceFactory, f: &Fixture) -> Vec<Issue> {
     let ctx = services
-        .setup_service
+        .issue_service
         .gather(&f.org, Some(&owner_on(&f.org, &[f.site_id])))
         .await
         .unwrap();
-    SetupService::list(&ctx)
+    IssueService::list(&ctx)
         .into_iter()
         .map(|e| e.item)
         .collect()
 }
 
-fn types(items: &[SetupItem]) -> Vec<SetupItemDiscriminants> {
-    items.iter().map(SetupItemDiscriminants::from).collect()
+fn types(items: &[Issue]) -> Vec<IssueDiscriminants> {
+    items.iter().map(IssueDiscriminants::from).collect()
 }
 
 /// Finish a session of `discovery_type` on the fixture's daemon carrying `warnings`.
@@ -141,10 +142,10 @@ fn time_limit() -> DiscoveryWarning {
     }
 }
 
-fn run_warning_codes(items: &[SetupItem]) -> usize {
+fn run_warning_codes(items: &[Issue]) -> usize {
     items
         .iter()
-        .filter(|i| matches!(i, SetupItem::RunWarnings { .. }))
+        .filter(|i| matches!(i, Issue::RunWarnings { .. }))
         .count()
 }
 
@@ -165,7 +166,7 @@ async fn a_credential_with_no_target_is_an_issue_until_assigned_to_a_site() {
 
     assert!(list(&services, &f).await.iter().any(|item| matches!(
         item,
-        SetupItem::TargetlessCredential { credential_id, .. } if *credential_id == credential.id
+        Issue::TargetlessCredential { credential_id, .. } if *credential_id == credential.id
     )));
 
     services
@@ -173,9 +174,7 @@ async fn a_credential_with_no_target_is_an_issue_until_assigned_to_a_site() {
         .create_site_credentials(&[(f.site_id, credential.id)])
         .await
         .unwrap();
-    assert!(
-        !types(&list(&services, &f).await).contains(&SetupItemDiscriminants::TargetlessCredential)
-    );
+    assert!(!types(&list(&services, &f).await).contains(&IssueDiscriminants::TargetlessCredential));
 }
 
 /// The latest run of each type holds the daemon's warnings: a clean newer run of the same type
@@ -309,7 +308,7 @@ async fn assigning_a_tag_completes_tags_for_good() {
     );
 }
 
-/// An application tag on a host completes "Assign an application tag", as one on a service does:
+/// An application tag on a host completes "Visualize your applications", as one on a service does:
 /// the Application view groups by either.
 #[tokio::test]
 async fn an_application_tag_on_a_host_completes_application_tags() {
@@ -387,24 +386,29 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
     .await
     .unwrap();
 
-    let issues: Vec<SetupItem> = services
-        .setup_service
+    let issues: Vec<Issue> = services
+        .issue_service
         .for_user(&org, &owner_on(&org, &site_ids))
         .await
         .unwrap()
         .into_iter()
-        .filter(|e| e.tier == SetupItemTier::Issue)
         .map(|e| e.item)
+        // Account and Server Issues come from this server's plan and config, not the demo data.
+        .filter(|issue| {
+            !matches!(
+                issue.issue_category(),
+                IssueCategory::Account | IssueCategory::Server
+            )
+        })
         .collect();
-    let types: HashSet<SetupItemDiscriminants> =
-        issues.iter().map(SetupItemDiscriminants::from).collect();
+    let types: HashSet<IssueDiscriminants> = issues.iter().map(IssueDiscriminants::from).collect();
     assert_eq!(
         types,
         HashSet::from([
-            SetupItemDiscriminants::DaemonHealth,
-            SetupItemDiscriminants::RunWarnings,
-            SetupItemDiscriminants::UnconfirmedHosts,
-            SetupItemDiscriminants::UnconfirmedSubnets,
+            IssueDiscriminants::DaemonHealth,
+            IssueDiscriminants::RunWarnings,
+            IssueDiscriminants::UnconfirmedHosts,
+            IssueDiscriminants::UnconfirmedSubnets,
         ]),
         "{issues:#?}"
     );
@@ -418,14 +422,16 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
 async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
     use crate::server::billing::types::base::PlanStatus;
     use crate::server::organizations::r#impl::base::OrgNotifications;
-    use crate::server::setup::types::SetupItemKey;
 
     let (storage, services, _container) = test_services().await;
     let start = crate::server::shared::clock::now();
     let mut orgs = Vec::new();
-    for status in [PlanStatus::Trialing, PlanStatus::Active] {
+    for (plan, status) in [
+        (get_enterprise_plan(), PlanStatus::Trialing),
+        (get_enterprise_plan(), PlanStatus::Active),
+    ] {
         let mut org = organization();
-        org.base.plan = get_enterprise_plan();
+        org.base.plan = plan;
         org.base.plan_status = Some(status);
         org.base.trial_end_date = Some(start + Duration::days(10));
         storage.organizations.create(&org).await.unwrap();
@@ -443,9 +449,7 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
                 .notifications
         }
     };
-    let install_daemon = SetupItemKey::Org {
-        item_type: SetupItemDiscriminants::InstallDaemon,
-    };
+    let install_daemon = SetupItemDiscriminants::InstallDaemon;
 
     let setup = &services.setup_service;
     setup.sweep_all(start).await.unwrap();
@@ -456,12 +460,62 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
         notifications
             .setup_items_open
             .iter()
-            .any(|open| open.key == install_daemon && open.open_since == start)
+            .any(|open| open.item_type == install_daemon && open.open_since == start)
     };
     let trialing = notifications(orgs[0]).await;
-    assert_eq!(trialing.setup_items_reported, vec![install_daemon.clone()]);
+    assert_eq!(trialing.setup_items_reported, vec![install_daemon]);
     assert!(opened_at_start(&trialing));
     let active = notifications(orgs[1]).await;
     assert!(opened_at_start(&active));
     assert!(active.setup_items_reported.is_empty());
+}
+
+/// A Failing daemon is reported stuck on the first dispatch pass after the sweep sees it, on an org
+/// off a trial, and once while it stays down.
+#[tokio::test]
+async fn a_failing_daemon_is_reported_once_on_any_org() {
+    use crate::server::issues::types::IssueKey;
+
+    let (storage, services, _container) = test_services().await;
+    let mut f = fixture(
+        &storage,
+        &services,
+        &[SetupItemDiscriminants::InstallDaemon],
+    )
+    .await;
+    f.daemon.base.is_unreachable = true;
+    storage.daemons.update(&mut f.daemon).await.unwrap();
+
+    let start = crate::server::shared::clock::now();
+    let issues = &services.issue_service;
+    for at in [start, start + Duration::hours(2)] {
+        issues.sweep_all(at).await.unwrap();
+        services.email_dispatch_service.run_pass(at).await.unwrap();
+    }
+
+    let notifications = |id: Uuid| {
+        let organizations = services.organization_service.clone();
+        async move {
+            organizations
+                .get_by_id(&id)
+                .await
+                .unwrap()
+                .unwrap()
+                .base
+                .notifications
+        }
+    };
+    let daemon_key = IssueKey::Entity {
+        issue_type: IssueDiscriminants::DaemonHealth,
+        entity_id: f.daemon.id,
+    };
+    let swept = notifications(f.org.id).await;
+    assert!(
+        swept
+            .issues_open
+            .iter()
+            .any(|open| open.key == daemon_key && open.open_since == start)
+    );
+    let reported: Vec<&IssueKey> = swept.issues_reported.iter().map(|r| &r.key).collect();
+    assert_eq!(reported, [&daemon_key]);
 }

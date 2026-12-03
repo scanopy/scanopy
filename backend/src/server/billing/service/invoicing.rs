@@ -265,6 +265,24 @@ impl BillingService {
         })
     }
 
+    /// Whether the org on a license plan has a quote out that it hasn't accepted, so it is
+    /// arranging payment by invoice and the card prompts stand down. False for an org on any other
+    /// plan, or with no Stripe customer, which can't have one.
+    pub async fn has_open_quote(&self, organization: &Organization) -> Result<bool, Error> {
+        if organization.base.plan.license_plan().is_none() {
+            return Ok(false);
+        }
+        let Some(customer_id) = organization
+            .base
+            .stripe_customer_id
+            .clone()
+            .map(CustomerId::from)
+        else {
+            return Ok(false);
+        };
+        Ok(self.open_quote(&customer_id).await?.is_some())
+    }
+
     /// Start of the earliest license period an open (unpaid) invoice bills
     /// for, or `None` when every license invoice is paid. Air-gapped keys are
     /// capped here, since nothing can take one back once minted.

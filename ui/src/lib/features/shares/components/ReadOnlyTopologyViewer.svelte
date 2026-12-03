@@ -25,6 +25,8 @@
 		type TopologyView
 	} from '#lib/features/topology/queries.ts';
 	import { searchOpen } from '#lib/features/topology/interactions.ts';
+	import { provideTopologySearcher } from '#lib/features/topology/search.ts';
+	import { shareTopologySearcher } from '../queries';
 	import { createTopologyKeydownHandler } from '#lib/features/topology/keyboard.ts';
 	import { views } from '#lib/shared/stores/metadata.ts';
 	import {
@@ -85,6 +87,7 @@
 	const topologyContext = writable<RenderableTopology>(topology);
 	setContext('topology', topologyContext);
 	provideShareEdgeColoring(edgeColoring);
+	if (shareId) provideTopologySearcher(shareTopologySearcher(shareId, isEmbed));
 
 	// Create local stores for selected node/edge (instead of using global store).
 	// BaseTopologyViewer resolves these via getContext and uses them as its selection source.

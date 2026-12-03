@@ -572,6 +572,7 @@
 						>
 							<GroupHeading
 								name={group.name}
+								tag={group.tag ?? null}
 								count={group.items.length}
 								range={group.range}
 								collapsed={isCollapsed}

@@ -30,7 +30,7 @@
 		home_profileTitle
 	} from '#lib/paraglide/messages.js';
 
-	/** The AnswerProfile item's form. Opened over Home, so it carries no registry name. */
+	/** The AnswerProfile item's form, the `setup-profile` modal over the Setup tab. */
 	let { isOpen = false, onClose }: { isOpen?: boolean; onClose: () => void } = $props();
 
 	const profileMutation = useProfileUpdateMutation();
@@ -90,7 +90,7 @@
 
 <GenericModal title={home_profileTitle()} {isOpen} {onClose} size="md" {actions}>
 	<form
-		class="space-y-3 p-6"
+		class="space-y-3 p-4 sm:p-6"
 		onsubmit={(e) => {
 			e.preventDefault();
 			e.stopPropagation();

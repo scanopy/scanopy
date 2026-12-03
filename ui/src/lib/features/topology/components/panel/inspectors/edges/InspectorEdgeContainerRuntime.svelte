@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { hostIcon } from '#lib/features/hosts/host-icon.ts';
 	import type { Edge } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import { SubnetDisplay } from '#lib/shared/components/forms/selection/display/SubnetDisplay.svelte';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import { HostDisplay } from '#lib/shared/components/forms/selection/display/HostDisplay.svelte';
 	import type { RenderableTopology, TopologyEdge } from '#lib/features/topology/types/base.ts';
 	import { containerHostsOfEdge } from '#lib/features/topology/resolvers.ts';
@@ -15,18 +14,17 @@
 		common_containerizedServices,
 		hosts_virtualization_containerHosts,
 		topology_containerBridgeSubnet,
-		topology_containerBridgeSubnets,
-		topology_containerHost,
-		topology_containerService
+		topology_containerBridgeSubnets
 	} from '#lib/paraglide/messages.js';
 	import { entities } from '#lib/shared/stores/metadata.ts';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
-	let { edge, serviceId }: { edge: Edge; serviceId: string } = $props();
+	let { edge }: { edge: Edge } = $props();
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let topology = $derived(
 		topoStore
 			? $topoStore
@@ -35,17 +33,16 @@
 	);
 
 	// Unified edit state
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
 
-	let containerizingService = $derived(
-		topology ? topology.services.find((s) => s.id == serviceId) : null
-	);
-
-	let containerizingHost = $derived(
-		containerizingService && topology
-			? topology.hosts.find((h) => h.id == containerizingService.host_id)
-			: null
-	);
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
+	}
 
 	// The edge names the containers it stands for — the ones on the bridge subnet(s) it
 	// reaches, already narrowed for the current grouping. Resolving them here from the edge's
@@ -79,55 +76,9 @@
 </script>
 
 <div class="space-y-4">
-	{#if containerizingHost}
-		<InspectorSection
-			id="edge:ContainerRuntime:host"
-			title={topology_containerHost()}
-			icon={hostIcon(containerizingHost)}
-			iconClass={entities.getColorHelper('Host').icon}
-			description={null}
-		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						services:
-							topology?.services.filter((s) =>
-								containerizingHost ? s.host_id == containerizingHost.id : false
-							) ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={containerizingHost}
-					displayComponent={HostDisplay}
-				/>
-			</div>
-		</InspectorSection>
-	{/if}
-	{#if containerizingService}
-		<InspectorSection
-			id="edge:ContainerRuntime:service"
-			title={topology_containerService()}
-			icon={entities.getIconComponent('Service')}
-			iconClass={entities.getColorHelper('Service').icon}
-			description={null}
-		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						ipAddressId: null,
-						ports: topology?.ports ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={containerizingService}
-					displayComponent={ServiceDisplay}
-				/>
-			</div>
-		</InspectorSection>
+	{#if edge && topology}
+		<!-- The runtime service and what it reaches, read-only: the edge is the selection. -->
+		<EdgeEnds {edge} {topology} {editState} />
 	{/if}
 
 	{#if containerHosts.length > 0}
@@ -140,16 +91,13 @@
 			description={null}
 			count={containerHosts.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#each containerHosts as host (host.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								services: topology?.services.filter((s) => s.host_id == host.id) ?? [],
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
+								...row('Host', host)
 							}}
 							item={host}
 							displayComponent={HostDisplay}
@@ -170,17 +118,14 @@
 			description={null}
 			count={containerizedServices.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#each containerizedServices as service (service.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							context={{
 								ipAddressId: null,
 								ports: topology?.ports ?? [],
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
+								...row('Service', service)
 							}}
 							item={service}
 							displayComponent={ServiceDisplay}
@@ -202,11 +147,11 @@
 			description={null}
 			count={allBridgeSubnets.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#each allBridgeSubnets as subnet (subnet.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
-							context={{ compact: true }}
+							context={{ ...row('Subnet', subnet) }}
 							item={subnet}
 							displayComponent={SubnetDisplay}
 						/>

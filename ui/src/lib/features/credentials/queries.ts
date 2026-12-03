@@ -25,8 +25,9 @@ import { invalidateListPages, useListPageQuery, type ListPageParams } from '#lib
 function invalidateAssignmentTargets(queryClient: QueryClient): void {
 	queryClient.invalidateQueries({ queryKey: queryKeys.sites.all });
 	queryClient.invalidateQueries({ queryKey: queryKeys.hosts.all });
-	// Home's integration nudges re-check coverage against current assignments.
-	queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+	// Issues and Setup steps re-check coverage against current assignments.
+	queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
+	queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
 	// The credentials page reads its own page query, which the writes to the full list miss.
 	invalidateListPages(queryClient, queryKeys.credentials.all);
 }
@@ -34,9 +35,10 @@ function invalidateAssignmentTargets(queryClient: QueryClient): void {
 /**
  * Query hook for fetching all credentials
  */
-export function useCredentialsQuery() {
+export function useCredentialsQuery(options?: { enabled?: () => boolean }) {
 	return createQuery(() => ({
 		queryKey: queryKeys.credentials.all,
+		enabled: options?.enabled?.() ?? true,
 		queryFn: async () => {
 			return unwrapData(
 				await apiClient.GET('/api/v1/credentials', {

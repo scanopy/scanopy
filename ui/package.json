@@ -1,7 +1,7 @@
 {
 	"name": "scanopy-ui",
 	"private": true,
-	"version": "0.20.0",
+	"version": "0.20.2",
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
@@ -21,18 +21,19 @@
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@inlang/paraglide-js": "^2.15.1",
-		"@magidoc/plugin-svelte-prismjs": "^7.0.0",
-		"@playwright/test": "^1.64.1",
+		"@magidoc/plugin-svelte-prismjs": "^8.0.2",
+		"@playwright/test": "^1.65.0",
+		"@resvg/resvg-js": "^2.6.2",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.1.0",
 		"@sveltejs/load-config": "^0.2.2",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/canvas-confetti": "^1.9.0",
-		"@types/node": "^26.6.5",
+		"@types/node": "^24.19.4",
 		"@types/prismjs": "^1.26.5",
 		"@types/semver": "^7.8.0",
 		"baseline-browser-mapping": "^2.8.32",
-		"eslint": "^10.0.1",
+		"eslint": "^10.16.0",
 		"eslint-config-prettier": "^10.0.1",
 		"eslint-plugin-svelte": "^3.15.0",
 		"globals": "^16.0.0",
@@ -44,7 +45,7 @@
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"typescript": "~6.0.3",
-		"typescript-eslint": "^8.72.2",
+		"typescript-eslint": "^8.74.0",
 		"vite-node": "^6.0.0",
 		"vitest": "^4.1.12"
 	},
@@ -69,7 +70,7 @@
 			}
 		},
 		"@redocly/openapi-core": {
-			"minimatch": "10.2.6"
+			"minimatch": "11.0.10"
 		}
 	},
 	"dependencies": {

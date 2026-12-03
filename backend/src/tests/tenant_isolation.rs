@@ -46,7 +46,7 @@ pub(super) struct Tenant {
     pub(super) org: Organization,
     pub(super) site: Site,
     owner: User,
-    addr: SocketAddr,
+    pub(super) addr: SocketAddr,
 }
 
 fn session(user: &User, sites: Vec<Uuid>) -> AuthenticatedEntity {
@@ -250,6 +250,40 @@ async fn a_share_already_pointing_off_its_site_is_not_served() {
     let view = json!({ "view": TopologyView::default() });
     let (status, _) = post(mine.addr, &format!("{path}/topology"), &view).await;
     assert_eq!(status, 404, "topology");
+    let search = json!({ "q": "host" });
+    let (status, _) = post(mine.addr, &format!("{path}/topology/search"), &search).await;
+    assert_eq!(status, 404, "search");
+}
+
+#[tokio::test]
+async fn a_password_share_is_searched_only_with_an_access_token() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let own = stored_topology(&state, mine.site.id).await;
+
+    let mut row = Share::new(ShareBase {
+        site_id: mine.site.id,
+        topology_id: own.id,
+        created_by: mine.owner.id,
+        name: "protected".to_string(),
+        is_enabled: true,
+        password_hash: Some("hash".to_string()),
+        ..ShareBase::default()
+    });
+    row.id = Uuid::new_v4();
+    let share = state
+        .services
+        .share_service
+        .create(row, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+
+    let path = format!("/api/v1/shares/public/{}/topology/search", share.id);
+    let (status, _) = post(mine.addr, &path, &json!({ "q": "host" })).await;
+    assert_ne!(status, 200, "no token");
+    let forged = json!({ "q": "host", "access_token": "not-a-token" });
+    let (status, _) = post(mine.addr, &path, &forged).await;
+    assert_ne!(status, 200, "forged token");
 }
 
 #[tokio::test]
@@ -932,7 +966,6 @@ async fn an_interface_cannot_name_a_vlan_from_another_organization() {
         };
         row.base.vlan_number = 42;
         row.base.site_id = theirs.site.id;
-        row.base.organization_id = theirs.org.id;
         state
             .services
             .vlan_service
@@ -948,4 +981,61 @@ async fn an_interface_cannot_name_a_vlan_from_another_organization() {
     });
     let (status, _) = post(mine.addr, "/api/v1/interfaces", &body).await;
     assert_eq!(status, 400);
+}
+
+/// A VLAN carries no organization, so the only thing between a caller and another
+/// organization's VLAN is the check against the caller's sites. It must refuse every operation.
+#[tokio::test]
+async fn a_vlan_on_another_organizations_site_is_refused_through_the_site_check() {
+    let (state, _container) = cloud_test_state().await;
+    let mine = tenant(&state, "a@example.com").await;
+    let theirs = tenant(&state, "b@example.com").await;
+    let foreign_vlan = state
+        .services
+        .vlan_service
+        .create(
+            Vlan::new(crate::server::vlans::r#impl::base::VlanBase {
+                vlan_number: 42,
+                site_id: theirs.site.id,
+                ..Default::default()
+            }),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        crate::server::shared::storage::traits::Entity::organization_id(&foreign_vlan),
+        None
+    );
+
+    let foreign = format!("/api/v1/vlans/{}", foreign_vlan.id);
+    for method in [Method::GET, Method::DELETE] {
+        let (status, _) = send(mine.addr, method.clone(), &foreign, "session", None).await;
+        assert_eq!(status, 403, "{method} on a foreign VLAN");
+    }
+
+    let mut renamed = serde_json::to_value(&foreign_vlan).unwrap();
+    renamed["name"] = json!("taken over");
+    let (status, _) = put(mine.addr, &foreign, &renamed).await;
+    assert_eq!(status, 403, "PUT on a foreign VLAN");
+
+    let mut planted =
+        serde_json::to_value(Vlan::new(crate::server::vlans::r#impl::base::VlanBase {
+            vlan_number: 43,
+            site_id: theirs.site.id,
+            ..Default::default()
+        }))
+        .unwrap();
+    planted["name"] = json!("planted");
+    let (status, _) = post(mine.addr, "/api/v1/vlans", &planted).await;
+    assert_eq!(status, 403, "POST onto a foreign site");
+
+    let after = state
+        .services
+        .vlan_service
+        .get_by_id(&foreign_vlan.id)
+        .await
+        .unwrap()
+        .expect("the foreign VLAN survives");
+    assert_eq!(after.base.name.value().0, "Default");
 }

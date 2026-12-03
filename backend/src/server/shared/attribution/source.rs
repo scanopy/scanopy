@@ -117,7 +117,7 @@ impl AttributeMethod {
 ///
 /// **Externally tagged**, which is serde's default and is left unstated for that reason. Thirty-three
 /// of these variants carry nothing, and a tag on a variant with no content is a key that distinguishes
-/// nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The two
+/// nothing — `"Unspecified"`, not `{"type":"Unspecified"}`, in every row of every column. The three
 /// that do carry a [`ClientProbe`] keep it under their own name, `{"Probe":"Snmp"}`, which tells them
 /// apart from each other and from every bare name.
 #[derive(
@@ -277,6 +277,14 @@ pub enum AttributeSource {
     /// transport: SNMP `sysLocation`, a name set in a controller.
     #[schema(title = "Authored")]
     Authored(ClientProbe),
+    /// A controller's client list naming the switch port or AP radio it sees each client on, read
+    /// over [`ClientProbe`]: UniFi's `stat/sta` (`sw_mac`/`sw_port`, `ap_mac`/`radio_name`) or
+    /// Instant On's client summary. Recorded as a port's forwarding table, because the controller
+    /// states where a client is reached, not that a cable joins them: the client can sit behind an
+    /// unmanaged switch. It outranks a port that only learned the MAC when the server picks the
+    /// port a MAC is placed on ([`Self::is_client_port`]).
+    #[schema(title = "ClientPort")]
+    ClientPort(ClientProbe),
 
     /// A person asserted it in Scanopy. Nothing discovery reads displaces it.
     Manual,
@@ -319,7 +327,8 @@ impl AttributeSource {
             | Self::LldpChassisId
             | Self::Lldpd => M::Announced,
 
-            Self::ReverseDns | Self::ForwardingTable => M::Reported,
+            // The controller is a known speaker, and the client it places is not the speaker.
+            Self::ReverseDns | Self::ForwardingTable | Self::ClientPort(_) => M::Reported,
 
             Self::ArpReply
             | Self::IcmpEcho
@@ -387,8 +396,16 @@ impl AttributeSource {
             | Self::ContainerRuntimeInfo
             | Self::HypervisorConfig
             | Self::GuestAgent
-            | Self::Probe(_) => Authorship::Machine,
+            | Self::Probe(_)
+            | Self::ClientPort(_) => Authorship::Machine,
         }
+    }
+
+    /// Whether a port's forwarding table came from a controller's record of the clients on that
+    /// port, rather than from MACs the port learned. The server places a MAC on such a port ahead
+    /// of any port that only learned it (`topology::service::fdb`).
+    pub fn is_client_port(&self) -> bool {
+        matches!(self, Self::ClientPort(_))
     }
 
     /// Lexicographic: authorship first, binding second.
@@ -432,7 +449,7 @@ impl AttributeSource {
     }
 
     fn fill_probe(&self, template: &str) -> String {
-        if let Self::Probe(probe) | Self::Authored(probe) = self {
+        if let Self::Probe(probe) | Self::Authored(probe) | Self::ClientPort(probe) = self {
             template.replace("{probe}", TypeMetadataProvider::name(probe))
         } else {
             template.to_string()
@@ -477,6 +494,9 @@ impl AttributeSource {
                 }
                 AttributeSourceDiscriminants::Authored => {
                     ClientProbe::iter().map(Self::Authored).collect()
+                }
+                AttributeSourceDiscriminants::ClientPort => {
+                    ClientProbe::iter().map(Self::ClientPort).collect()
                 }
                 AttributeSourceDiscriminants::Unspecified => vec![Self::Unspecified],
                 AttributeSourceDiscriminants::OwnAddress => vec![Self::OwnAddress],
@@ -545,7 +565,7 @@ impl AttributeSource {
             return Self::Unspecified;
         };
 
-        // `Probe` and `Authored` are the only variants carrying one, and one that needs a probe
+        // `Probe`, `Authored` and `ClientPort` are the only variants carrying one, and one that needs a probe
         // without one is as unreadable as an unknown name.
         let carried = || {
             let parsed = probe.and_then(|p| ClientProbe::from_str(p).ok());
@@ -563,6 +583,9 @@ impl AttributeSource {
             AttributeSourceDiscriminants::Probe => carried().map_or(Self::Unspecified, Self::Probe),
             AttributeSourceDiscriminants::Authored => {
                 carried().map_or(Self::Unspecified, Self::Authored)
+            }
+            AttributeSourceDiscriminants::ClientPort => {
+                carried().map_or(Self::Unspecified, Self::ClientPort)
             }
             AttributeSourceDiscriminants::Unspecified => Self::Unspecified,
             AttributeSourceDiscriminants::OwnAddress => Self::OwnAddress,
@@ -613,7 +636,7 @@ impl fmt::Display for AttributeSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name: &'static str = AttributeSourceDiscriminants::from(self).into();
         match self {
-            Self::Probe(p) | Self::Authored(p) => {
+            Self::Probe(p) | Self::Authored(p) | Self::ClientPort(p) => {
                 write!(f, "{name}({})", <&'static str>::from(*p))
             }
             _ => f.write_str(name),
@@ -741,6 +764,7 @@ impl TypeMetadataProvider for AttributeSourceDiscriminants {
             Self::SshScript => "SSH script",
             Self::Probe => "{probe}",
             Self::Authored => "{probe}, set by a person",
+            Self::ClientPort => "{probe} client list",
             Self::Manual => "Entered in Scanopy",
         }
     }
@@ -849,6 +873,9 @@ impl TypeMetadataProvider for AttributeSourceDiscriminants {
             Self::Probe => "The device reported this about itself over {probe}.",
             Self::Authored => {
                 "A person set this on the device or its controller, and Scanopy read it over {probe}."
+            }
+            Self::ClientPort => {
+                "The {probe} controller listed these clients on this port or radio."
             }
             Self::Manual => "Someone entered this in Scanopy. Discovery never overwrites it.",
         }

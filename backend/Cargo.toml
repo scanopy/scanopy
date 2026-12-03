@@ -1,6 +1,6 @@
 [package]
 name = "scanopy-server"
-version = "0.20.0"
+version = "0.20.2"
 edition = "2024"
 description = "Scanopy HTTP API server"
 # LICENSE.md (AGPL-3.0) or COMMERCIAL-LICENSE.md.
@@ -278,6 +278,8 @@ tempfile = "3.23.0"
 # below: net-route on linux/macos/windows, netdev on FreeBSD/OpenBSD. See the
 # `[target.'cfg(...)']` sections near the end of this file.
 bollard = { version = "0.20.2", features = ["ssl"] }
+# Parses the container image references the runtimes report (registry, repository, tag, digest).
+oci-spec = { version = "0.10.0", default-features = false, features = ["distribution"] }
 httparse = "1.10.1"
 async-stream = "0.3.6"
 serial_test = "3.2.0"
@@ -308,7 +310,7 @@ openidconnect = { version = "4.0.1", default-features = false, features = ["reqw
 oauth2 = { version = "5.0.0", default-features = false, features = ["rustls-tls"] }
 email_address = "0.2.9"
 urlencoding = "2.1.3"
-rlimit = "0.10.2"
+rlimit = "0.11"
 libc = "0.2.177"
 async-stripe = { version = "1.0.0-rc.8", default-features = false, features = ["rustls-tls-webpki-roots", "rustls-ring"] }
 async-stripe-client-core = { version = "1.0.0-rc.8", default-features = false }
@@ -378,6 +380,8 @@ tar = "0.4"
 testcontainers = "0.27.2"
 top-english-words = "1.1.1"
 jsonschema = "0.29"
+# `figment::Jail`, so a test can load `ServerConfig` from a generated env file.
+figment = { version = "0.10", features = ["test"] }
 
 [features]
 generate-fixtures = []

@@ -10,7 +10,13 @@ use validator::Validate;
 
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
-    license::{instances::InstanceLimits, online::InstanceUsage},
+    license::{
+        instances::{
+            InstanceLimits,
+            service::{CheckIn, RecordedCheckIn},
+        },
+        online::InstanceUsage,
+    },
     organizations::r#impl::intent::SignupIntent,
     setup::types::SetupItemDiscriminants,
     shared::{
@@ -117,7 +123,11 @@ where
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
+/// How far an org's count of one resource is into its plan's limit, and so the last plan-limit
+/// email it was sent for that resource. Declaration order is severity.
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
 pub enum LimitNotificationLevel {
     #[default]
     None,
@@ -126,21 +136,13 @@ pub enum LimitNotificationLevel {
 }
 
 /// Per-organization notification bookkeeping stored in the `notifications`
-/// JSONB column. Started as plan-limit ratchets; now also carries the daemon
-/// sunset ratchet, hence the generalized name. Internal (never on the API).
+/// JSONB column: the plan-limit and license ratchets, and the Setup and Issue sweeps'
+/// bookkeeping. Internal (never on the API).
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OrgNotifications {
     pub hosts: LimitNotificationLevel,
     pub sites: LimitNotificationLevel,
     pub seats: LimitNotificationLevel,
-    /// The **highest** announced daemon-sunset ceiling (last unsupported version) this org has
-    /// already been emailed about (e.g. "0.17.4"); every cutover at or below it counts as
-    /// communicated. Because ceilings are totally ordered, a higher one always supersedes a lower
-    /// one, so this single value ratchets monotonically even when several announced cutovers
-    /// affect one org at once — the boot-time sweep emails each org at most once per ceiling and
-    /// never oscillates. `None` until the first sunset email is sent.
-    #[serde(default)]
-    pub sunset_notified_last_unsupported: Option<Version>,
     /// The `license_paid_through` an air-gapped organization has already been
     /// warned about. The warning goes out once per licence period; a renewal
     /// moves the date, so the next period's warning sends. `None` until the
@@ -159,13 +161,29 @@ pub struct OrgNotifications {
     /// per overrun.
     #[serde(default)]
     pub license_over_instance_limit: bool,
-    /// The Issues and Next steps the hourly Setup sweep last saw on the org's Setup list, each
-    /// with when the sweep first saw it. An item that clears leaves the list.
+    /// The first steps the hourly Setup sweep last saw open on the org's Setup list, each with
+    /// when the sweep first saw it. A step that clears leaves the list.
     #[serde(default)]
     pub setup_items_open: Vec<crate::server::setup::types::OpenSetupItem>,
-    /// The items already reported as stuck. Never pruned, so each item is reported once per org.
+    /// The steps already reported as stuck. Never pruned, so each step is reported once per org.
     #[serde(default)]
-    pub setup_items_reported: Vec<crate::server::setup::types::SetupItemKey>,
+    pub setup_items_reported: Vec<crate::server::setup::types::SetupItemDiscriminants>,
+    /// The Issues the hourly Issue sweep last saw open, each with when the sweep first saw it. An
+    /// Issue that clears leaves the list.
+    #[serde(default)]
+    pub issues_open: Vec<crate::server::issues::types::OpenIssue>,
+    /// The Issues reported as stuck, kept while open and for their priority's re-email cooldown
+    /// after they clear.
+    #[serde(default)]
+    pub issues_reported: Vec<crate::server::issues::types::ReportedIssue>,
+    /// When the email dispatcher last claimed the weekly Issue digest. The next one is due 7 days
+    /// later, on a dispatch pass that finds an Issue open. `None` until the first one.
+    #[serde(default)]
+    pub issue_digest_sent_at: Option<DateTime<Utc>>,
+    /// When the email dispatcher last claimed the weekly Setup digest. The next one is due 7 days
+    /// later, while a step it lists is still open. `None` until the first one.
+    #[serde(default)]
+    pub setup_digest_sent_at: Option<DateTime<Utc>>,
 }
 
 #[derive(
@@ -272,7 +290,7 @@ pub struct OrganizationBase {
     /// When Scanopy Cloud last answered this instance's license check-in.
     #[serde(skip)]
     pub license_entitlement_at: Option<DateTime<Utc>>,
-    /// Per-org notification bookkeeping (plan-limit ratchets + daemon sunset).
+    /// Per-org notification bookkeeping ([`OrgNotifications`]).
     #[serde(default, skip_serializing)]
     pub notifications: OrgNotifications,
     /// Use case selection (homelab, company, msp, other)
@@ -497,28 +515,13 @@ impl Organization {
     }
 
     /// The `LicenseCheckInsStopped` report for an online key that has gone
-    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] without checking in, marking it
-    /// reported so the daily sweep sends it once per silence. `None` when the
-    /// key is still checking in, was already reported, or is not expected to
-    /// check in at all: an air-gapped key, a non-license plan, a lapsed
-    /// subscription, or a license past its expiry, where the server stopping
-    /// is the license ending rather than an uninstall.
+    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] without checking in
+    /// ([`Self::license_silent_since`]), marking it reported so the daily sweep
+    /// sends it once per silence. `None` when no silence is due or it was
+    /// already reported.
     pub fn report_license_silence(&mut self, now: DateTime<Utc>) -> Option<BillingOperation> {
-        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
-        use crate::server::license::types::LicenseKeyType;
-
-        let last_check_in_at = self.base.license_checkin_at?;
-        let paid_through = self.base.license_paid_through?;
-        let licensed = self.base.plan.license_plan().is_some();
-        let online = self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online;
-        let expires_at =
-            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS);
-        let silent =
-            now - last_check_in_at >= chrono::Duration::days(LICENSE_SILENCE_THRESHOLD_DAYS);
-        let reported =
-            self.base.notifications.license_silence_reported_for == Some(last_check_in_at);
-
-        if !licensed || !online || self.is_lapsed() || now >= expires_at || !silent || reported {
+        let last_check_in_at = self.license_silent_since(now)?;
+        if self.base.notifications.license_silence_reported_for == Some(last_check_in_at) {
             return None;
         }
 
@@ -527,6 +530,61 @@ impl Organization {
             last_check_in_at,
             server_version: self.base.license_server_version.clone(),
         })
+    }
+
+    /// An online key on a license plan whose subscription hasn't lapsed: one
+    /// whose servers are expected to check in. An air-gapped key never does.
+    pub fn expects_license_check_ins(&self) -> bool {
+        use crate::server::license::types::LicenseKeyType;
+
+        self.base.plan.license_plan().is_some()
+            && self.base.license_key_type.unwrap_or_default() == LicenseKeyType::Online
+            && !self.is_lapsed()
+    }
+
+    /// The org's online key is waiting for its first server: none has checked
+    /// in with it, though one is expected to.
+    pub fn awaits_first_license_check_in(&self) -> bool {
+        self.expects_license_check_ins() && self.base.license_checkin_at.is_none()
+    }
+
+    /// When a license minted now runs out and its server turns read-only: the paid-through date
+    /// plus the buffer and grace days, the `exp` an entitlement or key carries. `None` with no
+    /// paid-through date.
+    pub fn license_lockout_at(&self) -> Option<DateTime<Utc>> {
+        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
+
+        self.base.license_paid_through.map(|paid_through| {
+            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS)
+        })
+    }
+
+    /// When the org's online key last checked in, once that is
+    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] or more before `now` and a check-in
+    /// is still expected: before the license's expiry, after which the server
+    /// stopping is the license ending rather than an uninstall. `None` while it
+    /// checks in, and for a key no server has used.
+    pub fn license_silent_since(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let last_check_in_at = self.base.license_checkin_at?;
+        let expires_at = self.license_lockout_at()?;
+        let silent =
+            now - last_check_in_at >= chrono::Duration::days(LICENSE_SILENCE_THRESHOLD_DAYS);
+        (self.expects_license_check_ins() && now < expires_at && silent).then_some(last_check_in_at)
+    }
+
+    /// The end of the paid period of the org's air-gapped key, when it falls
+    /// within [`AIRGAP_EXPIRY_WARNING_DAYS`] after `now`: the window the
+    /// air-gapped expiry email warns in. `None` off a license plan and for an
+    /// online key.
+    pub fn airgap_key_expiring(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        use crate::server::license::types::LicenseKeyType;
+
+        let paid_through = self.base.license_paid_through?;
+        let window = now..now + chrono::Duration::days(AIRGAP_EXPIRY_WARNING_DAYS);
+        (self.base.plan.license_plan().is_some()
+            && self.base.license_key_type == Some(LicenseKeyType::Offline)
+            && window.contains(&paid_through))
+        .then_some(paid_through)
     }
 }
 
@@ -537,13 +595,36 @@ impl Organization {
         self.base.plan.license_instance_limits()
     }
 
+    /// Record what an instance's check-in found, returning its events:
+    /// `LicenseInstanceLimitExceeded` when it starts an overrun (see
+    /// [`Self::record_license_instance_usage`]), then `LicenseCheckedIn`,
+    /// which every check-in gets, entitled or refused.
+    pub fn record_license_instance_check_in(
+        &mut self,
+        check_in: &CheckIn,
+        recorded: RecordedCheckIn,
+    ) -> Vec<BillingOperation> {
+        let mut events: Vec<_> = self
+            .record_license_instance_usage(recorded.usage)
+            .into_iter()
+            .collect();
+        let non_production = check_in.non_production.unwrap_or(false);
+        let (active, limit) = recorded.usage.for_class(non_production);
+        events.push(BillingOperation::LicenseCheckedIn {
+            instance_id: check_in.instance_id,
+            server_version: check_in.server_version.clone(),
+            non_production,
+            refused: recorded.refused,
+            active,
+            limit,
+        });
+        events
+    }
+
     /// Record the instance counts a check-in found, returning
     /// `LicenseInstanceLimitExceeded` when it is the first check-in of an
     /// overrun. Back within the limits re-arms the report.
-    pub fn record_license_instance_usage(
-        &mut self,
-        usage: InstanceUsage,
-    ) -> Option<BillingOperation> {
+    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<BillingOperation> {
         let was_over = self.base.notifications.license_over_instance_limit;
         let over = usage.is_over();
         self.base.notifications.license_over_instance_limit = over;
@@ -564,6 +645,11 @@ impl Organization {
 /// enough to rule out a maintenance window, and the same span as the
 /// entitlement grace period.
 pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
+
+/// How far ahead an air-gapped organization is warned that its licence period
+/// is ending. Long enough to cancel before the renewal bills, or to plan a
+/// move to another plan, which only becomes possible once the key expires.
+pub const AIRGAP_EXPIRY_WARNING_DAYS: i64 = 14;
 
 impl Display for Organization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -897,6 +983,37 @@ mod tests {
         assert_eq!(never_checked_in.report_license_silence(silent_day), None);
     }
 
+    /// The silence the Issues list shows stays open, unlike the report, until the next check-in.
+    #[test]
+    fn a_silent_key_stays_silent_until_its_next_check_in() {
+        let mut org = checking_in();
+        assert_eq!(org.license_silent_since(at(7)), None);
+        assert_eq!(org.license_silent_since(at(8)), Some(at(1)));
+        org.report_license_silence(at(8));
+        assert_eq!(org.license_silent_since(at(9)), Some(at(1)));
+        org.record_license_check_in(at(10), None);
+        assert_eq!(org.license_silent_since(at(11)), None);
+    }
+
+    /// An air-gapped key is expiring in the 14 days before its paid period ends, and not before
+    /// them, after the end, once renewed, or for an online key.
+    #[test]
+    fn an_air_gapped_key_is_expiring_in_its_last_fourteen_days() {
+        let mut org = checking_in();
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        org.base.license_paid_through = Some(at(30));
+        assert_eq!(org.airgap_key_expiring(at(15)), None);
+        assert_eq!(org.airgap_key_expiring(at(17)), Some(at(30)));
+        assert_eq!(org.airgap_key_expiring(at(31)), None);
+
+        org.base.license_paid_through = Some(at(395));
+        assert_eq!(org.airgap_key_expiring(at(17)), None, "renewed");
+
+        let mut online = checking_in();
+        online.base.license_paid_through = Some(at(30));
+        assert_eq!(online.airgap_key_expiring(at(17)), None);
+    }
+
     /// Every check-in reports the count, so the overrun has to be reported on
     /// the first one only, and again only after the key was back within.
     #[test]
@@ -921,6 +1038,92 @@ mod tests {
         assert_eq!(org.record_license_instance_usage(over), None);
         assert_eq!(org.record_license_instance_usage(within), None);
         assert!(org.record_license_instance_usage(over).is_some());
+    }
+
+    fn check_in(non_production: Option<bool>) -> CheckIn {
+        CheckIn {
+            organization_id: Uuid::new_v4(),
+            instance_id: Some(Uuid::new_v4()),
+            server_version: Some(Version::new(0, 17, 21)),
+            ip: None,
+            non_production,
+            at: at(1),
+            entitlement_expires_at: None,
+        }
+    }
+
+    /// An entitled check-in sends `LicenseCheckedIn` alone, with the counts
+    /// of the class it runs in. A server that doesn't report its class counts
+    /// as production.
+    #[test]
+    fn an_entitled_check_in_reports_its_class_counts() {
+        let usage = InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 2,
+            non_production_limit: Some(2),
+        };
+        let check_in = check_in(None);
+        let mut org = Organization::default();
+
+        assert_eq!(
+            org.record_license_instance_check_in(
+                &check_in,
+                RecordedCheckIn {
+                    usage,
+                    refused: false
+                }
+            ),
+            vec![BillingOperation::LicenseCheckedIn {
+                instance_id: check_in.instance_id,
+                server_version: check_in.server_version.clone(),
+                non_production: false,
+                refused: false,
+                active: 1,
+                limit: Some(1),
+            }]
+        );
+    }
+
+    /// A refused check-in still sends `LicenseCheckedIn`, marked refused,
+    /// after the overrun report on its first check-in and alone after that.
+    #[test]
+    fn a_refused_check_in_is_reported_on_every_check_in() {
+        let usage = InstanceUsage {
+            active: 1,
+            limit: Some(1),
+            non_production_active: 3,
+            non_production_limit: Some(2),
+        };
+        let recorded = RecordedCheckIn {
+            usage,
+            refused: true,
+        };
+        let check_in = check_in(Some(true));
+        let checked_in = BillingOperation::LicenseCheckedIn {
+            instance_id: check_in.instance_id,
+            server_version: check_in.server_version.clone(),
+            non_production: true,
+            refused: true,
+            active: 3,
+            limit: Some(2),
+        };
+        let mut org = Organization::default();
+
+        assert_eq!(
+            org.record_license_instance_check_in(&check_in, recorded),
+            vec![
+                BillingOperation::LicenseInstanceLimitExceeded {
+                    active: 3,
+                    limit: 2
+                },
+                checked_in.clone(),
+            ]
+        );
+        assert_eq!(
+            org.record_license_instance_check_in(&check_in, recorded),
+            vec![checked_in]
+        );
     }
 
     /// A third non-production server is over on a paid self-hosted tier and

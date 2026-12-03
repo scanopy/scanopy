@@ -294,6 +294,9 @@ pub(super) fn build_fabric(
                     source_host_name: name.clone(),
                     source_if_index: source_port,
                     target_host_name: dist_names[d].clone(),
+                    source: crate::server::shared::attribution::AttributeSource::Probe(
+                        crate::server::services::r#impl::patterns::ClientProbe::Snmp,
+                    ),
                 });
                 cabled.push((dist_names[d].clone(), dist_port));
             } else {

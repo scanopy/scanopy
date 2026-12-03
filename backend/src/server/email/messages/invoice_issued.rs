@@ -17,6 +17,10 @@ pub struct InvoiceIssued<'a> {
 }
 
 impl Email for InvoiceIssued<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!(
             "Your Scanopy invoice: {} due {}",

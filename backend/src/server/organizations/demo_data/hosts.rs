@@ -706,13 +706,14 @@ pub(super) fn generate_hosts_and_services(
     }
     // The runner's job cache and its queue run beside it in the same Compose project, on the
     // engine's default bridge, so they publish ports on the VM's address instead of taking their own.
-    for (def_id, name, pt, cname, cid) in [
+    for (def_id, name, pt, cname, cid, image) in [
         (
             "MinIO",
             "Runner Cache",
             PortType::Http9000,
             "runner-cache",
             "c4d5e6f7a8b9",
+            "minio/minio:RELEASE.2025-04-22T22-12-26Z",
         ),
         (
             "Redis",
@@ -720,6 +721,7 @@ pub(super) fn generate_hosts_and_services(
             PortType::Redis,
             "runner-queue",
             "d5e6f7a8b9c0",
+            "redis:7.4-alpine",
         ),
     ] {
         if let Some((mut svc, port)) = create_container_service(
@@ -730,6 +732,7 @@ pub(super) fn generate_hosts_and_services(
             Some(pt),
             cname,
             cid,
+            image,
             docker_gitlab_svc_id,
             ci_cd_tag.into_iter().collect(),
             now,
@@ -737,7 +740,11 @@ pub(super) fn generate_hosts_and_services(
             if let Some(ServiceVirtualization::Docker(docker)) =
                 svc.base.virtualization_metadata.as_mut()
             {
-                docker.compose_project = Some("ci".to_string());
+                docker.orchestration = Some(ContainerOrchestration::Compose {
+                    project: "ci".to_string(),
+                    service: Some(cname.to_string()),
+                    number: Some(1),
+                });
             }
             if let Some(p) = port {
                 gitlab_vm.ports.push(p);
@@ -763,7 +770,12 @@ pub(super) fn generate_hosts_and_services(
                     state: Default::default(),
                     container_name: Some("gitlab-runner".to_string()),
                     container_id: Some("7b1c2d3e4f5a".to_string()),
-                    compose_project: Some("ci".to_string()),
+                    orchestration: Some(ContainerOrchestration::Compose {
+                        project: "ci".to_string(),
+                        service: Some("gitlab-runner".to_string()),
+                        number: Some(1),
+                    }),
+                    image: Some("gitlab/gitlab-runner:v17.9.0".to_string()),
                     network_type: ContainerNetworkType::MacVlan,
                 }),
                 docker_gitlab_svc_id,
@@ -1061,6 +1073,7 @@ pub(super) fn generate_hosts_and_services(
             Some(PortType::Ssh),
             "bastion",
             "b5c6d7e8f9a0",
+            "lscr.io/linuxserver/openssh-server:9.9_p2-r0-ls190",
             docker_hq_svc_id,
             Vec::new(),
             now,
@@ -1112,6 +1125,7 @@ pub(super) fn generate_hosts_and_services(
             Some(PortType::Https),
             "traefik",
             "a1b2c3d4e5f6",
+            "traefik:v3.3",
             docker_hq_svc_id,
             vec![],
             now,
@@ -1130,6 +1144,7 @@ pub(super) fn generate_hosts_and_services(
             Some(PortType::Http3000),
             "gitea",
             "g7h8i9j0k1l2",
+            "gitea/gitea:1.23",
             docker_hq_svc_id,
             ci_cd_tag.into_iter().collect(),
             now,
@@ -1140,13 +1155,14 @@ pub(super) fn generate_hosts_and_services(
             services.push(svc);
         }
         // Other container services on docker0
-        for (def_id, name, pt, cname, cid, tags, state) in [
+        for (def_id, name, pt, cname, cid, image, tags, state) in [
             (
                 "Vaultwarden",
                 "Vaultwarden",
                 Some(PortType::Http8080),
                 "vaultwarden",
                 "d4e5f6a7b8c9",
+                "vaultwarden/server:1.33.2",
                 identity_tag.into_iter().collect::<Vec<_>>(),
                 GuestState::Running,
             ),
@@ -1156,6 +1172,7 @@ pub(super) fn generate_hosts_and_services(
                 Some(PortType::Https8443),
                 "mailcow",
                 "j0k1l2m3n4o5",
+                "ghcr.io/mailcow/nginx:1.03",
                 Vec::new(),
                 // Stopped while mail moves to a hosted provider; it is still on the runtime.
                 GuestState::Stopped,
@@ -1169,6 +1186,7 @@ pub(super) fn generate_hosts_and_services(
                 pt,
                 cname,
                 cid,
+                image,
                 docker_hq_svc_id,
                 tags,
                 now,
@@ -1211,7 +1229,12 @@ pub(super) fn generate_hosts_and_services(
                     state: Default::default(),
                     container_name: Some("pihole".to_string()),
                     container_id: Some("e3f4a5b6c7d8".to_string()),
-                    compose_project: Some("dns".to_string()),
+                    orchestration: Some(ContainerOrchestration::Compose {
+                        project: "dns".to_string(),
+                        service: Some("pihole".to_string()),
+                        number: Some(1),
+                    }),
+                    image: Some("pihole/pihole:2025.03.0".to_string()),
                     network_type: ContainerNetworkType::MacVlan,
                 }),
                 docker_hq_svc_id,
@@ -1944,6 +1967,55 @@ pub(super) fn generate_hosts_and_services(
             Some(PortType::new_tcp(7000)),
             iot_tag.into_iter().collect()
         ),
+    ));
+
+    // 33a. Boardroom AP: a consumer access point on HQ switch port 10 that answers neither SNMP
+    // nor LLDP. A person set it as the port's connected device and gave it a Wi-Fi interface, so
+    // L2 draws the Apple TV and the laptop the port learned as its wireless clients.
+    result.push(host_with_services!(
+        with_mac(
+            create_host(
+                "boardroom-ap",
+                None,
+                Some("Boardroom Wi-Fi access point (unmanaged)"),
+                hq,
+                hq_iot,
+                Ipv4Addr::new(10, 0, 30, 90),
+                iot_tag.into_iter().collect(),
+                None,
+                None,
+                now
+            ),
+            [0x50, 0xc7, 0xbf, 0x30, 0x34, 0x01],
+        ),
+        now,
+        (
+            "Access Point",
+            "Access Point",
+            Some(PortType::Http),
+            iot_tag.into_iter().collect()
+        ),
+    ));
+
+    // 33b. A laptop on the boardroom AP's Wi-Fi.
+    result.push(host_with_services!(
+        with_mac(
+            create_host(
+                "hq-laptop-rkim",
+                Some("rkim-laptop.acme.local"),
+                Some("Laptop — R. Kim"),
+                hq,
+                hq_iot,
+                Ipv4Addr::new(10, 0, 30, 91),
+                vec![],
+                None,
+                None,
+                now
+            ),
+            [0x3c, 0x22, 0xfb, 0x30, 0x35, 0x01],
+        ),
+        now,
+        ("Workstation", "Remote Desktop", Some(PortType::Rdp), vec![]),
     ));
 
     // -- Annex (10.0.50.x) — known only via an LLDP neighbor advertisement from the HQ core
@@ -2909,13 +2981,14 @@ pub(super) fn generate_hosts_and_services(
         }
 
         // Container services on docker0
-        for (def_id, name, pt, cname, cid, state) in [
+        for (def_id, name, pt, cname, cid, image, state) in [
             (
                 "Prometheus",
                 "Prometheus",
                 Some(PortType::new_tcp(9090)),
                 "prometheus",
                 "p1r2o3m4e5t6",
+                "prom/prometheus:v3.2.1",
                 GuestState::Running,
             ),
             (
@@ -2924,6 +2997,7 @@ pub(super) fn generate_hosts_and_services(
                 Some(PortType::Http3000),
                 "grafana",
                 "g1r2a3f4a5n6",
+                "grafana/grafana:11.5.2",
                 GuestState::Running,
             ),
             (
@@ -2932,6 +3006,7 @@ pub(super) fn generate_hosts_and_services(
                 Some(PortType::Https),
                 "jaeger",
                 "j1a2e3g4e5r6",
+                "jaegertracing/all-in-one:1.66.0",
                 // Paused between tracing investigations; the runtime keeps it.
                 GuestState::Paused,
             ),
@@ -2941,6 +3016,7 @@ pub(super) fn generate_hosts_and_services(
                 Some(PortType::new_tcp(3100)),
                 "loki",
                 "l1o2k3i4d5c6",
+                "grafana/loki:3.4.2",
                 GuestState::Running,
             ),
         ] {
@@ -2952,6 +3028,7 @@ pub(super) fn generate_hosts_and_services(
                 pt,
                 cname,
                 cid,
+                image,
                 docker_dc_svc_id,
                 monitoring_tag.into_iter().collect(),
                 now,

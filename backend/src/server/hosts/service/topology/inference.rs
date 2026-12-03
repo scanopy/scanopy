@@ -477,6 +477,24 @@ impl HostService {
         // `unplaced_far_end` — and because it is what `select_matching_host` later merges on.
         let mut seen: HashSet<&str> = HashSet::new();
         let mut minted = ScannedEntityIds::default();
+        if far_ends.is_empty() {
+            return minted;
+        }
+
+        // Once for the whole batch rather than once per far end, which queued each mint behind
+        // every discovery write on the site.
+        let dedup_guard = match self.lock_host_dedup(site_id).await {
+            Ok(guard) => guard,
+            Err(e) => {
+                tracing::warn!(
+                    site_id = %site_id,
+                    far_ends = far_ends.len(),
+                    error = %e,
+                    "Could not take the site's dedup lock to mint far ends"
+                );
+                return minted;
+            }
+        };
 
         for far_end in far_ends {
             if !seen.insert(far_end.chassis_id.as_str()) {
@@ -589,7 +607,8 @@ impl HostService {
             };
 
             match self
-                .create_with_children(
+                .create_with_children_holding_dedup(
+                    &dedup_guard,
                     host,
                     ip_addresses,
                     vec![],
@@ -628,6 +647,9 @@ impl HostService {
             }
         }
 
+        if let Err(e) = dedup_guard.release().await {
+            tracing::warn!(site_id = %site_id, error = %e, "Could not release the site's dedup lock");
+        }
         minted
     }
 }

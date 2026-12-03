@@ -130,8 +130,9 @@ export function useCreateDiscoveryMutation() {
 			// The history tab reads a paginated key under this prefix, which
 			// setQueryData above doesn't touch.
 			queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
-			// A discovery's integration targets give a credential a target, which home's nudges re-check.
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			// A discovery's integration targets give a credential a target, which the Issues list re-checks.
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }
@@ -157,7 +158,8 @@ export function useUpdateDiscoveryMutation() {
 				(old) => old?.map((d) => (d.id === updatedDiscovery.id ? updatedDiscovery : d)) ?? []
 			);
 			queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }
@@ -206,7 +208,8 @@ export function useDeleteDiscoveryMutation() {
 				(old) => old?.filter((d) => d.id !== id) ?? []
 			);
 			queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }
@@ -228,7 +231,8 @@ export function useBulkDeleteDiscoveriesMutation() {
 				(old) => old?.filter((d) => !ids.includes(d.id)) ?? []
 			);
 			queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }
@@ -509,6 +513,8 @@ export const discoveryFields = (
 			daemons.find((d) => d.id === id)?.name ??
 			m.common_unknownEntity({ entity: m.common_daemon() }),
 		groupable: true,
+		// Displayed as a name, but grouped by id on the server.
+		getGroupValue: (item: Discovery) => item.daemon_id,
 		getValue: (item: Discovery) =>
 			daemons.find((d) => d.id == item.daemon_id)?.name ??
 			m.common_unknownEntity({ entity: m.common_daemon() }),
@@ -523,6 +529,8 @@ export const discoveryFields = (
 		getFilterValue: (item: Discovery) => item.site_id,
 		filterLabel: (id: string) => sites.find((n) => n.id === id)?.name ?? m.common_unknownSite(),
 		groupable: true,
+		// Displayed as a name, but grouped by id on the server.
+		getGroupValue: (item: Discovery) => item.site_id,
 		getValue: (item: Discovery) =>
 			sites.find((n) => n.id === item.site_id)?.name ?? m.common_unknownSite(),
 		display: { getItems: (item: Discovery) => siteItems(item.site_id, sites) }

@@ -8,6 +8,7 @@ import { apiClient } from '#lib/api/client.ts';
 import { requireSuccess, unwrapData } from '#lib/api/query-helpers.ts';
 import { publicApiClient, publicFailure } from '#lib/api/public-client.ts';
 import type { Share, CreateUpdateShareRequest } from './types/base';
+import type { TopologySearcher } from '#lib/features/topology/search.ts';
 
 /**
  * Query hook for fetching all shares
@@ -208,6 +209,25 @@ export async function getPublicShareTopology(
 	} catch {
 		return { success: false, error: 'Failed to fetch topology' };
 	}
+}
+
+/**
+ * The topology search for a share's viewer: the shared site's live entities matching `q`, read
+ * through the share with its stored access token. Throws on a refused search, which the overlay
+ * shows as no matches.
+ */
+export function shareTopologySearcher(shareId: string, embed: boolean): TopologySearcher {
+	return {
+		scope: () => [shareId, embed],
+		search: async (q) => {
+			const { data } = await publicApiClient.POST('/api/v1/shares/public/{id}/topology/search', {
+				params: { path: { id: shareId }, query: embed ? { embed: true } : undefined },
+				body: { access_token: getStoredShareAccessToken(shareId) ?? undefined, q }
+			});
+			if (!data?.success || !data.data) throw new Error('Share search failed');
+			return data.data;
+		}
+	};
 }
 
 // ============================================================================

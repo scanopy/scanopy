@@ -266,6 +266,7 @@
 	}
 
 	const tableDefaults: TableDefaults<MemberOrderField> = {
+		group: 'permissions',
 		sort: { field: 'email', direction: 'asc' }
 	};
 

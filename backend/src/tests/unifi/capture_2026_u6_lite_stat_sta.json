@@ -1,0 +1,284 @@
+{
+  "meta": {
+    "rc": "ok"
+  },
+  "data": [
+    {
+      "oui": "Chengdu Meross Technology Co., Ltd.",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:00",
+      "sw_mac": "02:00:0d:00:00:08",
+      "sw_port": 2,
+      "sw_depth": 2,
+      "ip": "192.168.1.170",
+      "hostname": "client-1"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Sonos, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:01",
+      "ip": "192.168.1.153",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-2"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:02",
+      "sw_mac": "02:00:0d:00:01:06",
+      "sw_port": 5,
+      "sw_depth": 1,
+      "ip": "192.168.1.21",
+      "hostname": "client-3"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Apple, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:03",
+      "ip": "192.168.1.184",
+      "channel": 149,
+      "radio": "na",
+      "radio_name": "rai0",
+      "hostname": "client-4"
+    },
+    {
+      "oui": "Raspberry Pi Trading Ltd",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:04",
+      "ip": "192.168.1.5",
+      "sw_mac": "02:00:0d:00:01:03",
+      "sw_port": 6,
+      "sw_depth": 2,
+      "hostname": "client-5"
+    },
+    {
+      "oui": "Raspberry Pi Trading Ltd",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:05",
+      "sw_mac": "02:00:0d:00:00:08",
+      "sw_port": 2,
+      "sw_depth": 2,
+      "ip": "192.168.1.4",
+      "hostname": "client-6"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:06",
+      "ip": "192.168.1.38",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-7"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Apple, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:07",
+      "ip": "192.168.1.40",
+      "channel": 149,
+      "radio": "na",
+      "radio_name": "rai0",
+      "hostname": "client-8"
+    },
+    {
+      "oui": "ASUSTek COMPUTER INC.",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:08",
+      "sw_mac": "02:00:0d:00:01:05",
+      "sw_port": 2,
+      "sw_depth": 3,
+      "ip": "192.168.1.29",
+      "hostname": "client-9"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Apple, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:09",
+      "ip": "192.168.1.144",
+      "channel": 149,
+      "radio": "na",
+      "radio_name": "rai0",
+      "hostname": "client-10"
+    },
+    {
+      "oui": "Hangzhou BroadLink Technology Co.,Ltd",
+      "mac": "02:00:0d:00:00:10",
+      "is_wired": false,
+      "sw_mac": "02:00:0d:00:01:06",
+      "sw_port": 5,
+      "sw_depth": 1,
+      "ip": "192.168.1.100",
+      "ap_mac": "02:00:0d:00:01:04",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-11"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Apple, Inc.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:11",
+      "ip": "192.168.1.168",
+      "channel": 149,
+      "radio": "na",
+      "radio_name": "rai0",
+      "hostname": "client-12"
+    },
+    {
+      "oui": "ASUSTek COMPUTER INC.",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:12",
+      "sw_mac": "02:00:0d:00:01:05",
+      "sw_port": 5,
+      "sw_depth": 3,
+      "ip": "192.168.1.28",
+      "hostname": "client-13"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:13",
+      "ip": "192.168.1.142",
+      "channel": 149,
+      "radio": "na",
+      "radio_name": "rai0",
+      "hostname": "client-14"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Beijing Roborock Technology Co., Ltd.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:14",
+      "ip": "192.168.1.102",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-15"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:16",
+      "ip": "192.168.1.8",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-16"
+    },
+    {
+      "oui": "ASUSTek COMPUTER INC.",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:17",
+      "sw_mac": "02:00:0d:00:01:05",
+      "sw_port": 4,
+      "sw_depth": 3,
+      "ip": "192.168.1.27",
+      "hostname": "client-17"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "Tuya Smart Inc.",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:18",
+      "ip": "192.168.1.35",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-18"
+    },
+    {
+      "oui": "Dexatek Technology LTD.",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:19",
+      "sw_mac": "02:00:0d:00:00:08",
+      "sw_port": 2,
+      "sw_depth": 2,
+      "ip": "192.168.1.159",
+      "hostname": "client-19"
+    },
+    {
+      "oui": "Philips Lighting BV",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:20",
+      "sw_mac": "02:00:0d:00:01:06",
+      "sw_port": 5,
+      "sw_depth": 1,
+      "ip": "192.168.1.22",
+      "hostname": "client-20"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:21",
+      "ip": "192.168.1.111",
+      "channel": 149,
+      "radio": "na",
+      "radio_name": "rai0",
+      "hostname": "client-21"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:22",
+      "ip": "192.168.1.37",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-22"
+    },
+    {
+      "oui": "Espressif Inc.",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:23",
+      "sw_mac": "02:00:0d:00:01:06",
+      "sw_port": 5,
+      "sw_depth": 1,
+      "ip": "192.168.1.152",
+      "hostname": "client-23"
+    },
+    {
+      "ap_mac": "02:00:0d:00:01:04",
+      "oui": "",
+      "is_wired": false,
+      "mac": "02:00:0d:00:00:24",
+      "ip": "192.168.1.39",
+      "channel": 6,
+      "radio": "ng",
+      "radio_name": "ra0",
+      "hostname": "client-24"
+    },
+    {
+      "oui": "Philips Lighting BV",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:26",
+      "sw_mac": "02:00:0d:00:01:06",
+      "sw_port": 5,
+      "sw_depth": 1,
+      "ip": "192.168.1.23",
+      "hostname": "client-25"
+    },
+    {
+      "oui": "",
+      "is_wired": true,
+      "mac": "02:00:0d:00:00:27",
+      "sw_mac": "02:00:0d:00:01:06",
+      "sw_port": 5,
+      "sw_depth": 1,
+      "ip": "192.168.1.20",
+      "hostname": "client-26"
+    }
+  ]
+}

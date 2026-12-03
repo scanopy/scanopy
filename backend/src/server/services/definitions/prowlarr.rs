@@ -23,13 +23,24 @@ impl ServiceDefinition for Prowlarr {
         DeviceTypeImplication::Server
     }
 
+    /// Prowlarr listens on 9696 (`ConfigFileProvider.DEFAULT_PORT`) and serves its manifest at
+    /// `/Content/manifest.json` without auth, its name filled in from the instance name, which
+    /// defaults to `Prowlarr` (`ManifestMapper`, `BuildInfo.AppName`). Prowlarr publishes no image of its
+    /// own; its wiki lists the LinuxServer and hotio ones.
     fn discovery_pattern(&self) -> Pattern<'_> {
-        Pattern::Endpoint(
-            PortType::new_tcp(3232),
-            "/Content/Images/Icons/manifest.json",
-            "Prowlarr",
-            None,
-        )
+        Pattern::AnyOf(vec![
+            Pattern::ContainerImage(&[
+                "lscr.io/linuxserver/prowlarr",
+                "linuxserver/prowlarr",
+                "ghcr.io/hotio/prowlarr",
+            ]),
+            Pattern::Endpoint(
+                PortType::new_tcp(9696),
+                "/Content/manifest.json",
+                "Prowlarr",
+                None,
+            ),
+        ])
     }
 
     fn logo(&self) -> Option<Logo> {

@@ -570,6 +570,9 @@ const WARNING_PARAMS = {
 	LldpPortNoStrategy: portParams,
 	LldpPortNotFound: portParams,
 	LldpPortAmbiguous: portParams,
+	ConnectedDevicePortDown: connectedDeviceParams,
+	ConnectedDeviceNotLearned: connectedDeviceParams,
+	ConnectedDeviceDiscovered: connectedDeviceParams,
 
 	ProvisionalSubnetInferred: (w) => ({ count: w.length }),
 	UnconfirmedHostInferred: (w) => ({ count: w.length }),
@@ -830,6 +833,14 @@ function portParams(
 	return { count: w.length };
 }
 
+function connectedDeviceParams(
+	w: WarningOf<
+		'ConnectedDevicePortDown' | 'ConnectedDeviceNotLearned' | 'ConnectedDeviceDiscovered'
+	>[]
+): Params {
+	return { count: w.length };
+}
+
 /**
  * The slots whose value is computed from a whole group rather than from one occurrence.
  *
@@ -904,6 +915,18 @@ function examplesOf(group_: DiscoveryWarning[], hostName: HostNameLookup): Warni
 			case 'LldpPortNotFound':
 			case 'LldpPortAmbiguous':
 				return [describePort(w, hostName)];
+			// The switch and its port, then the device a person set on it.
+			case 'ConnectedDevicePortDown':
+			case 'ConnectedDeviceNotLearned':
+			case 'ConnectedDeviceDiscovered':
+				return [
+					{
+						near: hostSubject(w.host_id, hostName),
+						nearText: w.if_descr,
+						far: hostSubject(w.remote_host_id, hostName),
+						farText: ''
+					}
+				];
 			case 'ProvisionalSubnetInferred':
 				return [describeProvisionalSubnet(w, hostName)];
 			// Each host, linking to it, beside what it is known by.

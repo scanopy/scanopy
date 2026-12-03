@@ -34,8 +34,9 @@ export function fitToViewport({
 	/** The popover's rendered width. */
 	width: number;
 	viewport: { width: number; height: number };
-	/** `start` lines the popover's left edge up with the trigger's; `center` centres it. */
-	align?: 'start' | 'center';
+	/** `start` lines the popover's left edge up with the trigger's, `end` its right edge with the
+	 *  trigger's (it opens leftward); `center` centres it. */
+	align?: 'start' | 'center' | 'end';
 	/** The side to open on when the content fits there or that side has the more room. */
 	prefer?: 'below' | 'above';
 }): PopoverPlacement {
@@ -46,7 +47,12 @@ export function fitToViewport({
 	const onPreferred = contentHeight <= preferred || preferred >= other;
 	const below = (prefer === 'below') === onPreferred;
 
-	const start = align === 'start' ? trigger.left : trigger.left + trigger.width / 2 - width / 2;
+	const start =
+		align === 'start'
+			? trigger.left
+			: align === 'end'
+				? trigger.left + trigger.width - width
+				: trigger.left + trigger.width / 2 - width / 2;
 	const left = Math.max(
 		VIEWPORT_MARGIN_PX,
 		Math.min(start, viewport.width - width - VIEWPORT_MARGIN_PX)

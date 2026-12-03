@@ -3,7 +3,16 @@
 	import type { Edge } from '@xyflow/svelte';
 	import type { components } from '#lib/api/schema';
 	import type { TopologyEdge } from '#lib/features/topology/types/base.ts';
-	import { activeView, aggregatedEdgeOriginals } from '#lib/features/topology/queries.ts';
+	import {
+		activeView,
+		aggregatedEdgeOriginals,
+		topologyReadOnly
+	} from '#lib/features/topology/queries.ts';
+	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
+	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
+	import { edgeTypes } from '#lib/shared/stores/metadata.ts';
+	import { provideInspectorEditState } from './shared/inspector-scope';
 	import InspectorEdgeDependency from './edges/InspectorEdgeDependency.svelte';
 	import InspectorEdgeIPAddress from './edges/InspectorEdgeIPAddress.svelte';
 	import InspectorEdgeHypervisor from './edges/InspectorEdgeHypervisor.svelte';
@@ -13,8 +22,11 @@
 	import InspectorEdgeNeighborLink from './edges/InspectorEdgeNeighborLink.svelte';
 	import InspectorEdgeSameContainer from './edges/InspectorEdgeSameContainer.svelte';
 	import InspectorEdgeAggregated from './edges/InspectorEdgeAggregated.svelte';
-	import EdgeFocusActions from './shared/EdgeFocusActions.svelte';
-	import { inspector_edgeDataUnavailable } from '#lib/paraglide/messages.js';
+	import {
+		inspector_edgeDataUnavailable,
+		topology_reachedThroughDescription,
+		topology_wirelessLinkDescription
+	} from '#lib/paraglide/messages.js';
 
 	type EdgeType = components['schemas']['EdgeTypeDiscriminants'];
 	type EdgeOf<K extends EdgeType> = Extract<TopologyEdge, { edge_type: K }>;
@@ -43,7 +55,7 @@
 		HubAndSpoke: dependency,
 		SameHost: {
 			component: InspectorEdgeIPAddress,
-			props: (edge, data, view) => ({ edge, hostId: data.host_id, view })
+			props: (edge, data) => ({ edge, hostId: data.host_id })
 		},
 		Hypervisor: {
 			component: InspectorEdgeHypervisor,
@@ -51,15 +63,15 @@
 		},
 		NetworkIdentity: {
 			component: InspectorEdgeNetworkIdentity,
-			props: (edge, data) => ({ edge, identitiesServiceId: data.identities_service_id })
+			props: (edge) => ({ edge })
 		},
 		ContainerRuntime: {
 			component: InspectorEdgeContainerRuntime,
-			props: (edge, data) => ({ edge, serviceId: data.service_id })
+			props: (edge) => ({ edge })
 		},
 		SameContainer: {
 			component: InspectorEdgeSameContainer,
-			props: (_edge, data) => ({ serviceId: data.service_id })
+			props: (edge, data) => ({ edge, serviceId: data.service_id })
 		},
 		PhysicalLink: {
 			component: InspectorEdgePhysicalLink,
@@ -78,6 +90,24 @@
 				targetHostId: data.target_host_id,
 				protocol: data.protocol
 			})
+		},
+		WirelessLink: {
+			component: InspectorEdgePhysicalLink,
+			props: (edge, data) => ({
+				edge,
+				sourceEntityId: data.source_entity_id,
+				targetEntityId: data.target_entity_id,
+				description: topology_wirelessLinkDescription()
+			})
+		},
+		ReachedThrough: {
+			component: InspectorEdgeNeighborLink,
+			props: (edge, data) => ({
+				edge,
+				sourceHostId: data.via_host_id,
+				targetInterfaceId: data.target_entity_id,
+				description: topology_reachedThroughDescription()
+			})
 		}
 	};
 
@@ -95,12 +125,30 @@
 		edgeData?.isAggregated ? $aggregatedEdgeOriginals.get(edge.id) : undefined
 	);
 	let inspector = $derived(edgeData ? inspectorFor(edge, edgeData, view) : null);
+
+	const topo = useTopology();
+	const topoStore = topo.fromContext ? topo.store : null;
+	let topology = $derived(
+		topoStore
+			? $topoStore
+			: (topo.query?.data?.find((t) => t.id === $selectedTopologyId) as
+					RenderableTopology | undefined)
+	);
+	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
+
+	// The edge's own entity, if it is one (a dependency edge is its dependency), is the only thing
+	// its inspector lets you edit. An aggregated edge stands for several, so it is none of them.
+	let selection = $derived.by(() => {
+		if (!edgeData || edgeData.isAggregated) return null;
+		const own = edgeTypes.getMetadata(edgeData.edge_type)?.entity;
+		const id = own ? (edgeData as unknown as Record<string, unknown>)[own.key] : null;
+		return own && typeof id === 'string' ? { entityType: own.entity, id } : null;
+	});
+	let editState = $derived({ ...getTopologyEditState(topology, false, isReadonly), selection });
+	provideInspectorEditState(() => editState);
 </script>
 
 <div class="w-full space-y-4">
-	{#if edgeData}
-		<EdgeFocusActions {edge} originals={originalEdges} />
-	{/if}
 	{#if !edgeData}
 		<div class="space-y-3">
 			<p class="text-sm text-tertiary">{inspector_edgeDataUnavailable()}</p>
