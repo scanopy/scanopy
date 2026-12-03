@@ -6,12 +6,14 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
 use email_address::EmailAddress;
+use uuid::Uuid;
 
 use super::self_hosted_license_emails::{campaign, create_owner, email_service_for};
 use super::self_hosted_licensing::{
     create_org, reload, test_state_with_email_dir, whole_seconds_from_now,
 };
 use super::{daemon, host, site, user};
+use crate::server::auth::access::Assignment;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_plus_plan};
 use crate::server::billing::types::base::{BillingPlan, PlanConfig};
@@ -22,6 +24,7 @@ use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::events::types::UpdateReason;
 use crate::server::shared::services::traits::CrudService;
+use crate::server::site_assignments::r#impl::base::Principal;
 use crate::server::users::r#impl::base::User;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
@@ -42,6 +45,7 @@ pub(super) fn dispatch_for(
         services.host_service.clone(),
         services.issue_service.clone(),
         services.setup_service.clone(),
+        services.access_service.clone(),
         deployment_type,
         rate_limit::per_second(1000),
     )
@@ -86,6 +90,22 @@ async fn owner(state: &AppState) -> User {
         .unwrap()
 }
 
+/// Store `user_id`'s `role` on `site_ids`, as signup and invites do. The dispatcher sends each
+/// recipient only the Issues the access a session of theirs holds can read.
+async fn grant(state: &AppState, user_id: Uuid, role: UserOrgPermissions, site_ids: &[Uuid]) {
+    state
+        .services
+        .access_service
+        .set_access(
+            Principal::User(user_id),
+            role,
+            &Assignment::for_person(role, site_ids),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+}
+
 /// Two dispatchers' passes at once, as two containers run them.
 async fn concurrent_passes(dispatchers: &[EmailDispatchService], now: DateTime<Utc>) {
     let results =
@@ -112,8 +132,10 @@ async fn org_with_unreachable_daemon(state: &AppState) -> Organization {
         .create(host(&site.id), AuthenticatedEntity::System)
         .await
         .unwrap();
+    let owner_id = owner(state).await.id;
+    grant(state, owner_id, UserOrgPermissions::Owner, &[]).await;
     let mut unreachable = daemon(&site.id, &daemon_host.id);
-    unreachable.base.user_id = owner(state).await.id;
+    unreachable.base.user_id = owner_id;
     unreachable.base.is_unreachable = true;
     state
         .services
@@ -166,6 +188,13 @@ async fn an_alert_reaches_the_owner_and_installers_with_issue_alerts_on() {
         .create(site(&org.id), AuthenticatedEntity::System)
         .await
         .unwrap();
+    grant(
+        &state,
+        owner(&state).await.id,
+        UserOrgPermissions::Owner,
+        &[],
+    )
+    .await;
     for (address, issue_alerts) in [
         ("installer@example.test", true),
         ("quiet@example.test", false),
@@ -180,6 +209,7 @@ async fn an_alert_reaches_the_owner_and_installers_with_issue_alerts_on() {
             .create(member, AuthenticatedEntity::System)
             .await
             .unwrap();
+        grant(&state, member.id, UserOrgPermissions::Member, &[site.id]).await;
         let daemon_host = state
             .services
             .host_service

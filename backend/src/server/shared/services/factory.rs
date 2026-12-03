@@ -682,6 +682,7 @@ impl ServiceFactory {
             host_service.clone(),
             issue_service.clone(),
             setup_service.clone(),
+            access_service.clone(),
             deployment_type,
             bulk_email_quota,
         ));

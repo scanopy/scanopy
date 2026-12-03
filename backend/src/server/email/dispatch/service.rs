@@ -12,16 +12,14 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use super::due::{limit_level, setup_digest_due, setup_steps, terms_due};
+use super::render::{IssueLists, Rendered, RenderedIssue};
 use super::{Candidate, Covers, DispatchPass, LimitResource, ScheduledEmail, deferred, queue};
 use crate::server::{
-    auth::middleware::auth::AuthenticatedEntity,
+    auth::{access_service::AccessService, middleware::auth::AuthenticatedEntity},
     config::DeploymentType,
     daemons::service::DaemonService,
     email::{
-        messages::{
-            AirgapExpiring, Email, EmailCategory, InlineImage, IssueAlert, IssueDigest, IssueLine,
-            PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate, links,
-        },
+        messages::{InlineImage, SetupLine, links},
         rate_limit,
         service::{EmailService, format_cents, format_timestamp, self_hosted_plan_locked},
     },
@@ -37,7 +35,7 @@ use crate::server::{
         r#impl::base::{LimitNotificationLevel, Organization},
         service::OrganizationService,
     },
-    release_notes::terms::{TermsCatalog, TermsUpdate as Update},
+    release_notes::terms::TermsCatalog,
     setup::{
         service::SetupService,
         types::{SetupItemDiscriminants, SetupItemState},
@@ -73,6 +71,8 @@ pub struct EmailDispatchService {
     host_service: Arc<HostService>,
     issue_service: Arc<IssueService>,
     setup_service: Arc<SetupService>,
+    /// Builds each Issue email recipient's access, which decides the Issues they are sent.
+    access_service: Arc<AccessService>,
     deployment_type: DeploymentType,
     terms: &'static TermsCatalog,
     /// Paces the pass's sends at half the relay's rate, so other email keeps the rest.
@@ -127,119 +127,6 @@ impl OrgSnapshot {
     }
 }
 
-/// An email built from what a claim recorded, before it is addressed.
-enum Rendered<'a> {
-    Issues {
-        attention: Vec<IssueLine>,
-        rest: Vec<IssueLine>,
-        all: Vec<IssueLine>,
-        digest: bool,
-    },
-    Terms(&'a Update),
-    AirGap {
-        plan_name: &'static str,
-        key_expires: String,
-        amount: String,
-    },
-    Limit {
-        reached: bool,
-        resource: LimitResource,
-        count: u64,
-        limit: u64,
-        plan_name: String,
-        has_overage: bool,
-    },
-    Setup {
-        steps: &'a [SetupLine],
-        steps_left: usize,
-        license_server: bool,
-    },
-}
-
-impl Rendered<'_> {
-    /// The email `user` gets. A digest that carries an alert goes plain to a user who turned off
-    /// Issue alerts, so they still get the digest they asked for.
-    fn email_for(&self, user: &User) -> Box<dyn Email + '_> {
-        match self {
-            Self::Issues {
-                attention,
-                digest: false,
-                ..
-            } => Box::new(IssueAlert { issues: attention }),
-            Self::Issues {
-                attention,
-                rest,
-                all,
-                digest: true,
-            } => {
-                if attention.is_empty()
-                    || !user.base.email_settings.allows(EmailCategory::IssueAlerts)
-                {
-                    Box::new(IssueDigest {
-                        attention: &[],
-                        issues: all,
-                    })
-                } else {
-                    Box::new(IssueDigest {
-                        attention,
-                        issues: rest,
-                    })
-                }
-            }
-            Self::Terms(update) => Box::new(TermsUpdate { update }),
-            Self::AirGap {
-                plan_name,
-                key_expires,
-                amount,
-            } => Box::new(AirgapExpiring {
-                plan_name,
-                key_expires,
-                renews_at: key_expires,
-                amount,
-            }),
-            Self::Limit {
-                reached: true,
-                resource,
-                count,
-                limit,
-                plan_name,
-                has_overage,
-            } => Box::new(PlanLimitReached {
-                first_name: None,
-                limit_type: resource.as_str(),
-                current_count: *count,
-                limit: *limit,
-                plan_name,
-                has_overage: *has_overage,
-            }),
-            Self::Limit {
-                reached: false,
-                resource,
-                count,
-                limit,
-                plan_name,
-                has_overage,
-            } => Box::new(PlanLimitApproaching {
-                first_name: None,
-                limit_type: resource.as_str(),
-                current_count: *count,
-                limit: *limit,
-                plan_name,
-                has_overage: *has_overage,
-            }),
-            Self::Setup {
-                steps,
-                steps_left,
-                license_server,
-            } => Box::new(SetupDigest {
-                steps,
-                steps_left: *steps_left,
-                license_server: *license_server,
-            }),
-        }
-    }
-}
-
 impl EmailDispatchService {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -251,6 +138,7 @@ impl EmailDispatchService {
         host_service: Arc<HostService>,
         issue_service: Arc<IssueService>,
         setup_service: Arc<SetupService>,
+        access_service: Arc<AccessService>,
         deployment_type: DeploymentType,
         bulk_quota: Quota,
     ) -> Self {
@@ -263,6 +151,7 @@ impl EmailDispatchService {
             host_service,
             issue_service,
             setup_service,
+            access_service,
             deployment_type,
             terms: TermsCatalog::embedded(),
             bulk_limiter: RateLimiter::direct(bulk_quota),
@@ -347,8 +236,11 @@ impl EmailDispatchService {
                 let Some(user) = snapshot.user(recipient) else {
                     continue;
                 };
+                let lists = self.issue_lists_for(&rendered, user).await?;
+                let Some(email) = rendered.email_for(user, &lists) else {
+                    continue;
+                };
                 self.bulk_limiter.until_ready().await;
-                let email = rendered.email_for(user);
                 match email_service
                     .send_scheduled(user.base.email.clone(), email.as_ref(), pass)
                     .await
@@ -370,6 +262,24 @@ impl EmailDispatchService {
             }
         }
         Ok(sent)
+    }
+
+    /// The Issues `user` may read of `rendered`, by the access a session of theirs holds: their
+    /// role and their sites. Empty for an email that lists no Issue, with no access read.
+    async fn issue_lists_for(&self, rendered: &Rendered<'_>, user: &User) -> Result<IssueLists> {
+        if !matches!(rendered, Rendered::Issues { .. }) {
+            return Ok(IssueLists::default());
+        }
+        let reader = AuthenticatedEntity::User {
+            user_id: user.id,
+            organization_id: user.base.organization_id,
+            permissions: user.base.permissions,
+            access: self.access_service.user_access(user).await?,
+            email: user.base.email.clone(),
+            email_verified: user.base.email_verified,
+            terms_accepted_at: user.base.terms_accepted_at,
+        };
+        Ok(rendered.issue_lists(|issue| issue.readable_by(&reader)))
     }
 
     async fn snapshot(&self, org: Organization) -> Result<OrgSnapshot> {
@@ -752,21 +662,18 @@ impl EmailDispatchService {
                 | ScheduledEmail::IssueAlert
                 | ScheduledEmail::IssueDigest,
                 Covers::Issues { alert, digest },
-            ) => {
-                let line = |entry: &IssueEntry| issue_line(entry, &snapshot.sites);
-                let in_alert = |entry: &&IssueEntry| alert.contains(&entry.key);
-                Rendered::Issues {
-                    attention: snapshot.issues.iter().filter(in_alert).map(line).collect(),
-                    rest: snapshot
-                        .issues
-                        .iter()
-                        .filter(|entry| !in_alert(entry))
-                        .map(line)
-                        .collect(),
-                    all: snapshot.issues.iter().map(line).collect(),
-                    digest: *digest,
-                }
-            }
+            ) => Rendered::Issues {
+                issues: snapshot
+                    .issues
+                    .iter()
+                    .map(|entry| RenderedIssue {
+                        line: issue_line(entry, &snapshot.sites),
+                        issue: &entry.item,
+                        in_alert: alert.contains(&entry.key),
+                    })
+                    .collect(),
+                digest: *digest,
+            },
             (ScheduledEmail::TermsUpdate, Covers::TermsVersion(version)) => Rendered::Terms(
                 self.terms
                     .get(*version)

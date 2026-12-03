@@ -8,6 +8,7 @@
 //! through here.
 
 pub mod due;
+mod render;
 mod service;
 
 use std::collections::HashSet;
