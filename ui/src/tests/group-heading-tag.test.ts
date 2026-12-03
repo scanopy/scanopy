@@ -9,8 +9,8 @@ interface Row {
 }
 
 const rows: Row[] = [
-	{ id: 'a', priority: 'Failing', tags: ['x', 'y'] },
-	{ id: 'b', priority: 'Failing', tags: ['z'] }
+	{ id: 'a', priority: 'Critical', tags: ['x', 'y'] },
+	{ id: 'b', priority: 'Critical', tags: ['z'] }
 ];
 
 const field = (getItems?: (row: Row) => { id: string; label?: string }[]): FieldConfig<Row> =>
@@ -28,7 +28,7 @@ describe('group headings', () => {
 			field((row) => [{ id: row.priority, label: row.priority, color: 'Red' as const }]),
 			rows
 		);
-		expect(tag?.label).toBe('Failing');
+		expect(tag?.label).toBe('Critical');
 	});
 
 	it('stay text for a field drawn as text, or as several chips', () => {
