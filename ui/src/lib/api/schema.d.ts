@@ -4529,19 +4529,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T00:43:01.750031Z",
+             *       "created_at": "2026-12-03T01:15:00.104663Z",
              *       "first_discovery_id": null,
-             *       "id": "41cd407f-dada-49cc-871c-77538a5ac66d",
+             *       "id": "d1160144-7b78-4961-a219-a4c60bdda06e",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T00:43:01.750031Z",
+             *       "last_seen_at": "2026-12-03T01:15:00.104663Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T00:43:01.750031Z",
-             *       "valid_from": "2026-12-03T00:43:01.750031Z",
+             *       "updated_at": "2026-12-03T01:15:00.104663Z",
+             *       "valid_from": "2026-12-03T01:15:00.104663Z",
              *       "valid_to": null
              *     }
              */
@@ -5445,19 +5445,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T00:43:01.711469Z",
+             *               "created_at": "2026-12-03T01:15:00.066942Z",
              *               "first_discovery_id": null,
-             *               "id": "3fc315c0-d919-4cd4-98b9-b58001496915",
+             *               "id": "c145c2de-85a5-437d-948a-46721d46f52b",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T00:43:01.711469Z",
+             *               "last_seen_at": "2026-12-03T01:15:00.066942Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T00:43:01.711469Z",
-             *               "valid_from": "2026-12-03T00:43:01.711469Z",
+             *               "updated_at": "2026-12-03T01:15:00.066942Z",
+             *               "valid_from": "2026-12-03T01:15:00.066942Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5470,7 +5470,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Metabase",
+             *           "service_definition": "Seafile",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6609,19 +6609,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T00:43:01.744247Z",
+             *           "created_at": "2026-12-03T01:15:00.098901Z",
              *           "first_discovery_id": null,
-             *           "id": "2895a33e-3cbe-473a-823f-f79d8599fb47",
+             *           "id": "bf1084a1-fbeb-4e06-80a0-257af2f54a6b",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T00:43:01.744247Z",
+             *           "last_seen_at": "2026-12-03T01:15:00.098901Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T00:43:01.744247Z",
-             *           "valid_from": "2026-12-03T00:43:01.744247Z",
+             *           "updated_at": "2026-12-03T01:15:00.098901Z",
+             *           "valid_from": "2026-12-03T01:15:00.098901Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6634,7 +6634,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Metabase",
+             *       "service_definition": "Seafile",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8686,19 +8686,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T00:43:01.712195Z",
+         *       "created_at": "2026-12-03T01:15:00.067665Z",
          *       "first_discovery_id": null,
-         *       "id": "1dcc56cd-8b77-4ebf-8d32-7311e5d89434",
+         *       "id": "da4ba3f9-eed5-4ec7-9542-73168314ed1c",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T00:43:01.712195Z",
+         *       "last_seen_at": "2026-12-03T01:15:00.067665Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T00:43:01.712195Z",
-         *       "valid_from": "2026-12-03T00:43:01.712195Z",
+         *       "updated_at": "2026-12-03T01:15:00.067665Z",
+         *       "valid_from": "2026-12-03T01:15:00.067665Z",
          *       "valid_to": null
          *     }
          */
@@ -9169,7 +9169,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Metabase",
+         *           "service_definition": "Seafile",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12652,19 +12652,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T00:43:01.710599Z",
+         *               "created_at": "2026-12-03T01:15:00.066109Z",
          *               "first_discovery_id": null,
-         *               "id": "c7f281bc-e379-48a9-aa31-38fd529fd5bb",
+         *               "id": "8e8705cb-ad51-40eb-9dcc-c4c340a01fe5",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T00:43:01.710599Z",
+         *               "last_seen_at": "2026-12-03T01:15:00.066109Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T00:43:01.710599Z",
-         *               "valid_from": "2026-12-03T00:43:01.710599Z",
+         *               "updated_at": "2026-12-03T01:15:00.066109Z",
+         *               "valid_from": "2026-12-03T01:15:00.066109Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12677,7 +12677,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Metabase",
+         *           "service_definition": "Seafile",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14307,7 +14307,7 @@ export interface components {
          * @description How urgent an Issue is, most urgent first.
          * @enum {string}
          */
-        IssuePriority: "Failing" | "Degraded" | "Deadline" | "Improvement";
+        IssuePriority: "Critical" | "Degraded" | "Deadline" | "Improvement";
         /** @description How many of the caller's Issues have one priority. */
         IssuePriorityCount: {
             /**
@@ -17093,19 +17093,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T00:43:01.711914Z",
+         *           "created_at": "2026-12-03T01:15:00.067386Z",
          *           "first_discovery_id": null,
-         *           "id": "bd5da583-018c-47d0-aec0-e2a85f7a1b69",
+         *           "id": "84bd66fd-0def-4332-ba88-9526f13b86b7",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T00:43:01.711914Z",
+         *           "last_seen_at": "2026-12-03T01:15:00.067386Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T00:43:01.711914Z",
-         *           "valid_from": "2026-12-03T00:43:01.711914Z",
+         *           "updated_at": "2026-12-03T01:15:00.067386Z",
+         *           "valid_from": "2026-12-03T01:15:00.067386Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17118,7 +17118,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Metabase",
+         *       "service_definition": "Seafile",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18455,7 +18455,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "39e92d35-2969-4156-9fdf-3e4aa5e3b5c4",
+             *           "id": "96d4be05-1167-4891-aa4a-f40794cac8f4",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18465,23 +18465,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "117f2bd6-f1a2-4eb7-9c5c-1db6733ea29c",
+             *           "id": "003fad13-0644-4e1c-bb02-6e3cd3d71d7a",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "f0f3d358-83b9-467a-82c1-08d812742f8f",
+             *           "id": "88c01a52-891e-4c83-bce5-8ba2ae69e737",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "9253ad88-4dc9-4f33-bd9b-d16aec4c3e54",
+             *           "id": "cb1343b5-5685-4634-b67c-e93a38ce0b7c",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "117f2bd6-f1a2-4eb7-9c5c-1db6733ea29c",
+             *           "id": "003fad13-0644-4e1c-bb02-6e3cd3d71d7a",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18495,19 +18495,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "a4844524-7170-4e26-8123-e3eb6cef7ebe",
+             *         "id": "e17a78ec-05d3-42f1-97fa-ae54ea35d647",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "2e566528-693a-407a-bf02-c19a35087a55",
+             *         "id": "71bf974d-de70-45d2-b88b-d9961ff972e1",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "0ba71ace-cc77-4c79-bcf7-62687ac34c9e",
+             *         "id": "cd285b61-28c5-4e00-84dc-63142e7f3d9f",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "6b407e33-849a-423a-9549-c13fbe870ee0",
+             *         "id": "115b1808-80ad-480a-9ed4-fad19f5f5d54",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18528,7 +18528,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "ae464926-5279-4251-bc9a-17fa9071f68d",
+             *         "id": "233f6977-b91f-4a21-abee-2d9c28793076",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18537,19 +18537,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "5b2cdad5-728e-440e-ab7a-28ef6576980b",
+             *         "id": "9b891e7a-f634-4bba-9ae4-79514256cf13",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "53c4bc89-b339-4f8e-b430-9e8e0f846b1c",
+             *         "id": "bcdf8d58-6994-46c9-bd08-9267a7278cd1",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "65b04488-c7e8-4de3-b149-6d6e5a054cab",
+             *         "id": "de613184-2cfa-497d-9e75-832cb4318912",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "3624ac3f-afab-4b04-a219-f899d3a49cbc",
+             *         "id": "8d4bd672-4782-4f05-9448-36716dcdcb35",
              *         "rule": "ByStack"
              *       }
              *     ]
