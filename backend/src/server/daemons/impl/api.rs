@@ -1372,6 +1372,19 @@ mod health_tests {
         assert_eq!(health.issue_priority(), Some(IssuePriority::Critical));
     }
 
+    /// Every status that raises an Issue titles it, and Healthy, which raises none, has no title.
+    #[test]
+    fn every_status_that_raises_an_issue_titles_it() {
+        use strum::IntoEnumIterator;
+        for health in DaemonHealth::iter() {
+            assert_eq!(
+                health.issue_name().is_some(),
+                health.issue_priority().is_some(),
+                "{health:?}"
+            );
+        }
+    }
+
     /// Only a daemon that polls the server can stop checking in. The server polls a ServerPoll
     /// daemon, so its poll loop marks it Unreachable instead.
     #[test]
