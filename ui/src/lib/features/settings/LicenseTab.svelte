@@ -330,8 +330,7 @@
 									<button
 										type="button"
 										class="btn-primary"
-										onclick={() =>
-											openModal('server-setup', { entityData: { source: 'license_tab' } })}
+										onclick={() => openModal('server-setup', { source: 'license_tab' })}
 										disabled={!currentKey}
 									>
 										{keyType === 'Offline'

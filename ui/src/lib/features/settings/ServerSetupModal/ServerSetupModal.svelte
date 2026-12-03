@@ -989,9 +989,8 @@
 		advancing = false;
 		resetProgress();
 		resetCopied();
-		// Opened from a link or a restored URL carries no source.
-		const source = $modalState.entityData?.source;
-		trackEvent('server_setup_opened', { source: typeof source === 'string' ? source : 'link' });
+		// Opened from a link carries no source.
+		trackEvent('server_setup_opened', { source: $modalState.source ?? 'link' });
 	}
 
 	function handleClose() {

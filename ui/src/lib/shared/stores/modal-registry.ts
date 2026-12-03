@@ -18,6 +18,8 @@ export interface ModalState {
 	returnUrl: string | null;
 	returnTitle: string | null;
 	entityData?: Record<string, unknown>;
+	/** Where in the app the modal was opened from, for its analytics. Unset for a link. */
+	source?: string;
 	/**
 	 * Values a create-mode modal opens with, carried in the URL so a link from an email or a
 	 * reload opens the same pre-filled form. Keys are limited to {@link PREFILL_PARAMS}.
@@ -52,6 +54,7 @@ export function openModal(
 		returnUrl?: string;
 		returnTitle?: string;
 		entityData?: Record<string, unknown>;
+		source?: string;
 		prefill?: Partial<Record<PrefillParam, string>>;
 	}
 ): void {
@@ -63,6 +66,7 @@ export function openModal(
 		returnUrl: opts?.returnUrl ?? null,
 		returnTitle: opts?.returnTitle ?? null,
 		entityData: opts?.entityData,
+		source: opts?.source,
 		prefill: opts?.prefill
 	};
 	modalState.set(state);
@@ -169,22 +173,27 @@ export function setModalTab(tab: string): void {
  */
 export function initModalFromUrl(): void {
 	if (typeof window === 'undefined') return;
-	const params = takeInitialParams('modal');
+	const state = modalStateFromParams(takeInitialParams('modal'));
+	if (state) modalState.set(state);
+}
+
+/** The modal a link's params open, or null when they name none. */
+function modalStateFromParams(params: URLSearchParams): ModalState | null {
 	const name = params.get('modal');
-	if (!name) return;
+	if (!name) return null;
 	// Support was its own modal before it became a Settings tab; older links
 	// still name it.
 	const isLegacySupport = name === 'support';
-	const state: ModalState = {
+	return {
 		name: isLegacySupport ? 'settings' : name,
 		id: params.get('id'),
 		tab: isLegacySupport ? 'support' : params.get('tab'),
 		subEntityId: params.get('subEntityId'),
 		returnUrl: null,
 		returnTitle: null,
+		source: params.get('source') ?? undefined,
 		prefill: prefillFromParams(params)
 	};
-	modalState.set(state);
 }
 
 function prefillFromParams(params: URLSearchParams): ModalState['prefill'] {
@@ -318,6 +327,7 @@ function modalParams(state: ModalState): Record<string, string> {
 	if (state.id) params.id = state.id;
 	if (state.tab) params.tab = state.tab;
 	if (state.subEntityId) params.subEntityId = state.subEntityId;
+	if (state.source) params.source = state.source;
 	for (const key of PREFILL_PARAMS) {
 		const value = state.prefill?.[key];
 		if (value) params[key] = value;
@@ -328,7 +338,13 @@ function modalParams(state: ModalState): Record<string, string> {
 registerUrlOwner({
 	scope: 'modal',
 	isActive: () => true,
-	params: () => new URLSearchParams(modalParams(get(modalState)))
+	params: () => new URLSearchParams(modalParams(get(modalState))),
+	follow: (params) => {
+		const state = modalStateFromParams(params);
+		if (!state) return;
+		modalState.set(state);
+		syncUrl();
+	}
 });
 
 /**

@@ -344,6 +344,17 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .map(|t| t.to_metadata())
             .collect();
     write_fixture(&setup_items, output_dir, "setup-items.json");
+    // Every fix path a Setup row can carry, which the frontend checks against its tabs, modals and
+    // URL scopes.
+    let setup_fix_paths: Vec<serde_json::Value> =
+        crate::server::setup::types::SetupItemDiscriminants::iter()
+            .flat_map(|t| {
+                t.sample_fix_paths()
+                    .into_iter()
+                    .map(move |fix_path| serde_json::json!({ "type": t, "fix_path": fix_path }))
+            })
+            .collect();
+    write_fixture(&setup_fix_paths, output_dir, "setup-fix-paths.json");
     // The Issues list: each Issue type (icon, copy, category, priority), each category and each
     // priority (group headings, the Bell's color).
     let issue_types: Vec<TypeMetadata> = crate::server::issues::types::IssueDiscriminants::iter()

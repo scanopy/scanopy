@@ -377,3 +377,74 @@ fn a_license_plan_org_on_cloud_lists_its_server_and_the_questions() {
     assert_eq!(listed(&license(false, false)), questions);
     assert_eq!(state(T::InstallServer, &ctx()), None);
 }
+
+/// Every fix path is a query and fragment relative to the app's root, so the Setup digest can put
+/// it after the server's public URL and the app can follow it in place.
+#[test]
+fn every_fix_path_is_relative_to_the_app_root() {
+    let base = url::Url::parse("https://scanopy.example/").unwrap();
+    for item_type in T::iter() {
+        for path in item_type.sample_fix_paths() {
+            assert!(
+                path.starts_with('?') || path.starts_with('#'),
+                "{item_type:?}: {path} names more than a query and fragment"
+            );
+            let url = base.join(&path).unwrap();
+            assert_eq!(url.path(), "/", "{item_type:?}: {path}");
+            assert!(
+                url.query_pairs()
+                    .all(|(key, value)| !key.is_empty() && !value.is_empty()),
+                "{item_type:?}: {path} has an empty param"
+            );
+            if let Some(fragment) = url.fragment() {
+                assert!(
+                    !fragment.is_empty(),
+                    "{item_type:?}: {path} has an empty tab"
+                );
+            }
+        }
+    }
+}
+
+/// A RunFirstScan row whose daemon has been deleted leads to installing a daemon, and one with its
+/// daemon leads somewhere that names it.
+#[test]
+fn run_first_scan_without_its_daemon_leads_to_installing_one() {
+    let daemon_id = Uuid::new_v4();
+    let with = SetupItem::RunFirstScan {
+        daemon_id: Some(daemon_id),
+    };
+    let without = SetupItem::RunFirstScan { daemon_id: None };
+    assert_eq!(
+        without.fix_path(false),
+        SetupItem::InstallDaemon.fix_path(false)
+    );
+    assert!(with.fix_path(false).contains(&daemon_id.to_string()));
+}
+
+/// The dependency steps open the view the org's services are grouped on: Application once
+/// application tags are done, and another view before.
+#[test]
+fn the_dependency_row_follows_application_tags() {
+    let view = |ctx: &SetupContext| -> Option<String> {
+        let entries: Vec<SetupListEntry> = [T::DependencyTutorial, T::Dependencies]
+            .into_iter()
+            .flat_map(|t| t.items(ctx))
+            .collect();
+        let [entry] = entries.as_slice() else {
+            panic!("the dependency pair listed {} rows", entries.len());
+        };
+        let url = url::Url::parse("https://scanopy.example/")
+            .unwrap()
+            .join(&entry.fix_path)
+            .unwrap();
+        url.query_pairs()
+            .find(|(key, _)| key == "view")
+            .map(|(_, value)| value.into_owned())
+    };
+    let application: &'static str = TopologyView::Application.into();
+    let before = recorded(ctx(), &[T::OpenTopology]);
+    let after = recorded(ctx(), &[T::OpenTopology, T::ApplicationTags]);
+    assert_ne!(view(&before).as_deref(), Some(application));
+    assert_eq!(view(&after).as_deref(), Some(application));
+}

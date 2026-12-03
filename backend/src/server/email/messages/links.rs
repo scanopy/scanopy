@@ -38,6 +38,27 @@ pub const SETTINGS_EMAIL: &str = "{base_url}/?modal=settings&tab=email&{utm}";
 /// The Issues tab.
 pub const APP_ISSUES: &str = "{base_url}/?{utm}#issues";
 
+/// The app link that follows a Setup step's `fix_path` (`?modal=create-daemon#daemons`): the
+/// step's params and `{utm}` in the query, and its tab in the fragment, which a URL keeps last.
+pub fn setup_item(fix_path: &str) -> String {
+    let (query, fragment) = match fix_path.split_once('#') {
+        Some((query, fragment)) => (query, Some(fragment)),
+        None => (fix_path, None),
+    };
+    let query = query.trim_start_matches('?');
+    let mut link = String::from("{base_url}/?");
+    if !query.is_empty() {
+        link.push_str(query);
+        link.push('&');
+    }
+    link.push_str("{utm}");
+    if let Some(fragment) = fragment {
+        link.push('#');
+        link.push_str(fragment);
+    }
+    link
+}
+
 /// The one-click unsubscribe link (RFC 8058) for one pausable category,
 /// served by `email/handlers.rs`. Built from the installed public URL rather
 /// than a `{base_url}` token because it goes into a header, which is never
@@ -53,4 +74,40 @@ pub fn unsubscribe_url(
         public_url.trim_end_matches('/'),
         category.id()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::setup::types::SetupItemDiscriminants;
+    use strum::IntoEnumIterator;
+
+    /// Every Setup step's link, expanded as `render_html` expands it, opens the step's tab with its
+    /// params and the UTM tags in the query.
+    #[test]
+    fn a_setup_item_link_keeps_its_tab_last_and_utm_in_the_query() {
+        for item_type in SetupItemDiscriminants::iter() {
+            for fix_path in item_type.sample_fix_paths() {
+                let expanded = setup_item(&fix_path)
+                    .replace("{base_url}", "https://scanopy.example")
+                    .replace("{utm}", "utm_source=email&utm_campaign=setup_digest");
+                let link = url::Url::parse(&expanded).unwrap();
+                let step = url::Url::parse("https://scanopy.example/")
+                    .unwrap()
+                    .join(&fix_path)
+                    .unwrap();
+
+                assert_eq!(link.path(), "/", "{expanded}");
+                assert_eq!(link.fragment(), step.fragment(), "{expanded}");
+                let pairs: Vec<(String, String)> = link.query_pairs().into_owned().collect();
+                for pair in step.query_pairs().into_owned() {
+                    assert!(pairs.contains(&pair), "{expanded} lost {pair:?}");
+                }
+                assert!(
+                    pairs.contains(&("utm_source".into(), "email".into())),
+                    "{expanded}"
+                );
+            }
+        }
+    }
 }

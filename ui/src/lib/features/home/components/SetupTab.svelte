@@ -34,6 +34,7 @@
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
 	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
+	import { closeModal, modalState } from '#lib/shared/stores/modal-registry.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import { daemonSetupState } from '#lib/features/daemons/stores/daemon-setup.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
@@ -85,8 +86,6 @@
 	let progress = $derived(setupProgress(entries));
 	let showCompleted = $state(false);
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
-
-	let answering = $state<'AnswerReferralSource' | 'AnswerProfile' | null>(null);
 
 	/**
 	 * The running scan a RunFirstScan item shows: its daemon's, or else any network scan in the
@@ -158,13 +157,7 @@
 </script>
 
 {#snippet row(entry: SetupListEntry)}
-	<SetupListRow
-		{entry}
-		{setup}
-		session={firstScanSession(entry.item)}
-		{hasEmail}
-		onAnswer={(type) => (answering = type)}
-	/>
+	<SetupListRow {entry} session={firstScanSession(entry.item)} {hasEmail} />
 {/snippet}
 
 <div class="space-y-6">
@@ -250,8 +243,5 @@
 	{/if}
 </div>
 
-<ReferralSourceModal
-	isOpen={answering === 'AnswerReferralSource'}
-	onClose={() => (answering = null)}
-/>
-<ProfileModal isOpen={answering === 'AnswerProfile'} onClose={() => (answering = null)} />
+<ReferralSourceModal isOpen={$modalState.name === 'setup-referral-source'} onClose={closeModal} />
+<ProfileModal isOpen={$modalState.name === 'setup-profile'} onClose={closeModal} />

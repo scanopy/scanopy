@@ -21,15 +21,19 @@ pub struct SetupListEntry {
     /// a day: a first step still Open.
     pub alerts_when_stuck: bool,
     pub item: SetupItem,
+    /// Where the step's fix happens: an app-relative query and fragment, such as
+    /// `?modal=create-daemon#daemons`. The row's button and the Setup digest's link both follow it.
+    pub fix_path: String,
 }
 
 impl SetupListEntry {
-    pub fn new(item: SetupItem, state: SetupItemState) -> Self {
+    pub fn new(item: SetupItem, state: SetupItemState, fix_path: String) -> Self {
         Self {
             alerts_when_stuck: SetupItemDiscriminants::from(&item).alerts_when_stuck()
                 && state == SetupItemState::Open,
             state,
             item,
+            fix_path,
         }
     }
 }

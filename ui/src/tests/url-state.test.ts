@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
 	attachUrlState,
 	buildUrl,
+	followAppPath,
 	openTab,
 	registerUrlOwner,
 	scopeKeysIn,
@@ -208,5 +209,66 @@ describe('openTab', () => {
 
 		expect(hosts.list.view.getAll('ids')).toEqual(['a']);
 		hosts.unregister();
+	});
+
+	describe('followAppPath', () => {
+		/** An owner of `scope` that records the params it is handed to follow. */
+		function following(scope: UrlOwner['scope']) {
+			const followed: URLSearchParams[] = [];
+			const unregister = registerUrlOwner({
+				scope,
+				isActive: () => true,
+				params: () => new URLSearchParams(),
+				follow: (params) => followed.push(params)
+			});
+			return { followed, unregister };
+		}
+
+		it("opens the path's tab and hands each scope its own params", async () => {
+			let tab = 'home';
+			const scans = trackedList(() => tab === 'discovery-scans');
+			const modal = following('modal');
+			const topology = following('topology');
+
+			followAppPath('?daemon_ids=d1&modal=create-daemon#discovery-scans');
+			tab = 'discovery-scans';
+			setActiveTab('discovery-scans');
+			await Promise.resolve();
+
+			expect(new URL(href).hash).toBe('#discovery-scans');
+			expect([...scans.list.view]).toEqual([['daemon_ids', 'd1']]);
+			expect(modal.followed.map((p) => p.toString())).toEqual(['modal=create-daemon']);
+			expect(topology.followed).toEqual([]);
+			scans.unregister();
+			modal.unregister();
+			topology.unregister();
+		});
+
+		it("leaves the tab's list as it was when the path carries no list params", async () => {
+			const hosts = trackedList(() => true);
+			hosts.list.view = new URLSearchParams('ids=kept');
+			const topology = following('topology');
+
+			followAppPath('?view=Application&dependency_tutorial=true#topology');
+			await Promise.resolve();
+
+			expect(new URL(href).hash).toBe('#topology');
+			expect(hosts.list.view.getAll('ids')).toEqual(['kept']);
+			expect(topology.followed.map((p) => p.toString())).toEqual([
+				'view=Application&dependency_tutorial=true'
+			]);
+			hosts.unregister();
+			topology.unregister();
+		});
+
+		it('stays on the tab on screen for a path with no fragment', () => {
+			const modal = following('modal');
+
+			followAppPath('?modal=server-setup', { source: 'setup_tab' });
+
+			expect(new URL(href).hash).toBe('#home');
+			expect(modal.followed.map((p) => p.get('source'))).toEqual(['setup_tab']);
+			modal.unregister();
+		});
 	});
 });
