@@ -14,6 +14,10 @@ pub struct AirgapRenewal<'a> {
 }
 
 impl Email for AirgapRenewal<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Copy your renewed Scanopy license key".to_string()
     }

@@ -38,6 +38,9 @@ pub const SETTINGS_EMAIL: &str = "{base_url}/?modal=settings&tab=email&{utm}";
 /// The Issues tab.
 pub const APP_ISSUES: &str = "{base_url}/?{utm}#issues";
 
+/// The Setup tab.
+pub const APP_SETUP: &str = "{base_url}/?{utm}#setup";
+
 /// The app link that follows a Setup step's `fix_path` (`?modal=create-daemon#daemons`): the
 /// step's params and `{utm}` in the query, and its tab in the fragment, which a URL keeps last.
 pub fn setup_item(fix_path: &str) -> String {

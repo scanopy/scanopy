@@ -123,7 +123,11 @@ where
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
+/// How far an org's count of one resource is into its plan's limit, and so the last plan-limit
+/// email it was sent for that resource. Declaration order is severity.
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
 pub enum LimitNotificationLevel {
     #[default]
     None,
@@ -151,11 +155,6 @@ pub struct OrgNotifications {
     /// as resumed. `None` until the first silence.
     #[serde(default)]
     pub license_silence_reported_for: Option<DateTime<Utc>>,
-    /// The `license_key_issued_at` of the key already reported as never reaching a server. Reported
-    /// once per key; a rotated key gets a new issue time, which re-arms the report. `None` until
-    /// the first report.
-    #[serde(default)]
-    pub license_server_missing_reported_for: Option<DateTime<Utc>>,
     /// Whether the org's online key is reported as running on more server
     /// instances than it covers. Set when a check-in first finds it over the
     /// limit and cleared once it is back within, so the report goes out once
@@ -177,10 +176,14 @@ pub struct OrgNotifications {
     /// after they clear.
     #[serde(default)]
     pub issues_reported: Vec<crate::server::issues::types::ReportedIssue>,
-    /// When the hourly Issue sweep last sent the weekly Issue digest. The next one goes out 7 days
-    /// later, on a sweep that finds an open Issue that emails. `None` until the first one.
+    /// When the email dispatcher last claimed the weekly Issue digest. The next one is due 7 days
+    /// later, on a dispatch pass that finds an Issue open. `None` until the first one.
     #[serde(default)]
     pub issue_digest_sent_at: Option<DateTime<Utc>>,
+    /// When the email dispatcher last claimed the weekly Setup digest. The next one is due 7 days
+    /// later, while a step it lists is still open. `None` until the first one.
+    #[serde(default)]
+    pub setup_digest_sent_at: Option<DateTime<Utc>>,
 }
 
 #[derive(
@@ -529,30 +532,6 @@ impl Organization {
         })
     }
 
-    /// The `LicenseServerMissing` report for an online key issued
-    /// [`LICENSE_SERVER_MISSING_AFTER_HOURS`] ago that is still waiting for its
-    /// first server ([`Self::awaits_first_license_check_in`]), marking it
-    /// reported so the sweep sends it once per key. `None` when the key is
-    /// newer, was already reported, or isn't waiting.
-    pub fn report_license_server_missing(
-        &mut self,
-        now: DateTime<Utc>,
-    ) -> Option<BillingOperation> {
-        let issued_at = self.base.license_key_issued_at?;
-        let waited = now - issued_at >= chrono::Duration::hours(LICENSE_SERVER_MISSING_AFTER_HOURS);
-        let reported =
-            self.base.notifications.license_server_missing_reported_for == Some(issued_at);
-
-        if !self.awaits_first_license_check_in() || !waited || reported {
-            return None;
-        }
-
-        self.base.notifications.license_server_missing_reported_for = Some(issued_at);
-        Some(BillingOperation::LicenseServerMissing {
-            hours_since_key_issued: (now - issued_at).num_hours(),
-        })
-    }
-
     /// An online key on a license plan whose subscription hasn't lapsed: one
     /// whose servers are expected to check in. An air-gapped key never does.
     pub fn expects_license_check_ins(&self) -> bool {
@@ -666,11 +645,6 @@ impl Organization {
 /// enough to rule out a maintenance window, and the same span as the
 /// entitlement grace period.
 pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
-
-/// Hours after an online key is issued with no server checking in before the
-/// owner is sent the install steps again. Every trial that connected did so
-/// within a week, half of them on the first day.
-pub const LICENSE_SERVER_MISSING_AFTER_HOURS: i64 = 48;
 
 /// How far ahead an air-gapped organization is warned that its licence period
 /// is ending. Long enough to cancel before the renewal bills, or to plan a
@@ -1038,65 +1012,6 @@ mod tests {
         let mut online = checking_in();
         online.base.license_paid_through = Some(at(30));
         assert_eq!(online.airgap_key_expiring(at(17)), None);
-    }
-
-    /// A trialing self-hosted org whose online key was issued on day 0 and has
-    /// never checked in.
-    fn waiting_for_server() -> Organization {
-        use crate::server::billing::plans::get_self_hosted_standard_plan;
-        let mut org = issued();
-        org.base.plan = get_self_hosted_standard_plan();
-        org.base.plan_status = Some(PlanStatus::Trialing);
-        org.base.license_paid_through = Some(at(30));
-        org
-    }
-
-    #[test]
-    fn a_key_no_server_checked_in_with_is_reported_once_after_two_days() {
-        let mut org = waiting_for_server();
-        assert_eq!(
-            org.report_license_server_missing(at(1)),
-            None,
-            "one day is too early"
-        );
-        assert_eq!(
-            org.report_license_server_missing(at(2)),
-            Some(BillingOperation::LicenseServerMissing {
-                hours_since_key_issued: 48
-            })
-        );
-        assert_eq!(
-            org.report_license_server_missing(at(3)),
-            None,
-            "already reported"
-        );
-
-        // A rotated key that no server picks up is reported in its turn.
-        org.base.license_key_issued_at = Some(at(4));
-        assert_eq!(org.report_license_server_missing(at(5)), None);
-        assert!(org.report_license_server_missing(at(6)).is_some());
-    }
-
-    #[test]
-    fn a_key_with_a_server_or_no_check_in_to_expect_is_never_reported_missing() {
-        use crate::server::billing::plans::get_free_plan;
-        let late = at(10);
-
-        let mut connected = waiting_for_server();
-        connected.record_license_check_in(at(1), None);
-        assert_eq!(connected.report_license_server_missing(late), None);
-
-        let mut air_gapped = waiting_for_server();
-        air_gapped.base.license_key_type = Some(LicenseKeyType::Offline);
-        assert_eq!(air_gapped.report_license_server_missing(late), None);
-
-        let mut cancelled = waiting_for_server();
-        cancelled.base.plan_status = Some(PlanStatus::Cancelled);
-        assert_eq!(cancelled.report_license_server_missing(late), None);
-
-        let mut cloud = waiting_for_server();
-        cloud.base.plan = get_free_plan();
-        assert_eq!(cloud.report_license_server_missing(late), None);
     }
 
     /// Every check-in reports the count, so the overrun has to be reported on

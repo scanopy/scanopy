@@ -1,8 +1,8 @@
-//! Email subscriber for billing, auth, entity (Host/Site/User Created/Deleted) and discovery
-//! digest events.
+//! Email subscriber for billing, auth, organization deletion and discovery digest events.
 //!
-//! Triggers transactional emails: plan-limit notifications on entity create/delete, and the
-//! discovery digest after each scan.
+//! Each event sends its email when it happens. The scheduled emails (Issue and Setup digests,
+//! alerts, plan limits, terms and air-gapped key notices) go out through the dispatcher in
+//! [`super::dispatch`].
 
 use anyhow::Error;
 use async_trait::async_trait;
@@ -24,10 +24,7 @@ use crate::server::{
         entities::{Entity, EntityDiscriminants},
         events::{
             registry::SubscriberRegistration,
-            traits::{
-                EntityEventFilter, Event, EventFilter, EventScope, NonRetryable, ScopeOrganization,
-                Subscriber,
-            },
+            traits::{EntityEventFilter, Event, EventFilter, NonRetryable, Subscriber},
             types::{
                 AuthOperation, AuthOperationDiscriminants, BillingOperation,
                 BillingOperationDiscriminants, EntityOperation, EntityOperationDiscriminants,
@@ -116,7 +113,6 @@ impl Subscriber<BillingOperation> for EmailService {
             BillingOperationDiscriminants::Paused,
             BillingOperationDiscriminants::Resumed,
             BillingOperationDiscriminants::LicenseResumed,
-            BillingOperationDiscriminants::LicenseServerMissing,
         ])
     }
 
@@ -515,17 +511,6 @@ impl Subscriber<BillingOperation> for EmailService {
                     )
                     .await?;
                 }
-                BillingOperation::LicenseServerMissing { .. } => {
-                    let Some(organization) = self
-                        .organization_service
-                        .get_by_id(&event.scope.organization_id)
-                        .await?
-                    else {
-                        continue;
-                    };
-                    self.send_server_install_nudge_email(org_owner, organization.base.plan.name())
-                        .await?;
-                }
                 BillingOperation::CancellationInitiated {
                     plan,
                     planned_period_end,
@@ -673,72 +658,29 @@ inventory::submit!(SubscriberRegistration::new::<EmailService, AuthOperation>())
 
 #[async_trait]
 impl Subscriber<EntityOperation> for EmailService {
+    /// Organization deletion sends a confirmation email to the initiating user.
     fn filter(&self) -> EntityEventFilter {
-        let create_or_delete = Some(vec![
-            EntityOperationDiscriminants::Created,
-            EntityOperationDiscriminants::Deleted,
-        ]);
-        EntityEventFilter::by_entity(HashMap::from([
-            (EntityDiscriminants::Host, create_or_delete.clone()),
-            (EntityDiscriminants::Site, create_or_delete.clone()),
-            (EntityDiscriminants::User, create_or_delete.clone()),
-            // Organization deletion sends a confirmation email to the
-            // initiating user.
-            (
-                EntityDiscriminants::Organization,
-                Some(vec![EntityOperationDiscriminants::Deleted]),
-            ),
-        ]))
+        EntityEventFilter::by_entity(HashMap::from([(
+            EntityDiscriminants::Organization,
+            Some(vec![EntityOperationDiscriminants::Deleted]),
+        )]))
     }
 
     /// With no debounce window the bus passes one event per call, so a plain `Err` re-runs only
-    /// that event. `check_plan_limits` sends emails and writes the notification level, so its
-    /// failure is `NonRetryable`. For an org deletion it runs with emails suppressed and only
-    /// recomputes the same level, so retrying a failed org-deleted email is safe.
+    /// that event.
     async fn handle(&self, events: Vec<Event<EntityOperation>>) -> Result<(), Error> {
-        let mut plan_limit_failures = Vec::new();
-        let mut send_failure = None;
         for event in events {
-            let org_id = match event.scope.organization() {
-                Some(ScopeOrganization::Org(org_id)) => Some(org_id),
-                Some(ScopeOrganization::Site(site_id)) => self
-                    .site_service
-                    .get_by_id(&site_id)
-                    .await?
-                    .map(|n| n.base.organization_id),
-                None => None,
-            };
-
-            if let Some(org_id) = org_id
-                && let Err(e) = self
-                    .check_plan_limits(
-                        org_id,
-                        matches!(event.operation, EntityOperation::Deleted { .. }),
-                    )
-                    .await
-            {
-                plan_limit_failures
-                    .push(anyhow::anyhow!("check plan limits for org {org_id}: {e:#}"));
-            }
-
-            // Org-deleted confirmation email to the initiator. Skipped for
-            // non-User auth (System / Anonymous have no recipient).
+            // Skipped for non-User auth (System / Anonymous have no recipient).
             if matches!(event.scope.entity_type(), Entity::Organization(_))
                 && matches!(event.operation, EntityOperation::Deleted { .. })
                 && let AuthenticatedEntity::User { email, .. } = &event.authentication
-                && let Err(e) = self.send_organization_deleted_email(email.clone()).await
             {
-                send_failure.get_or_insert(e.context("send organization-deleted email"));
+                self.send_organization_deleted_email(email.clone())
+                    .await
+                    .map_err(|e| e.context("send organization-deleted email"))?;
             }
         }
-        if !plan_limit_failures.is_empty() {
-            if let Some(e) = send_failure {
-                plan_limit_failures.push(anyhow::anyhow!("{e:#}"));
-            }
-            return NonRetryable::from_failures(plan_limit_failures)
-                .map_or(Ok(()), |e| Err(e.into()));
-        }
-        send_failure.map_or(Ok(()), Err)
+        Ok(())
     }
 }
 inventory::submit!(SubscriberRegistration::new::<EmailService, EntityOperation>());

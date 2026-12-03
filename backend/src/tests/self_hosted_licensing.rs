@@ -133,7 +133,7 @@ pub(super) async fn reload(state: &AppState, organization_id: Uuid) -> Organizat
 
 /// Postgres stores microseconds; keep test timestamps on whole seconds so
 /// they round-trip exactly.
-fn whole_seconds_from_now(days: i64) -> DateTime<Utc> {
+pub(super) fn whole_seconds_from_now(days: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(
         (crate::server::shared::clock::now() + Duration::days(days)).timestamp(),
         0,
@@ -1210,15 +1210,16 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
     assert_eq!(cancelled.base.license_paid_through, term_end);
 }
 
-/// The air-gapped expiry sweep: who it warns, and that it says so once per
-/// licence period. Stripe's `invoice.upcoming` never fires for invoice-billed
-/// subscriptions, so this sweep is the only warning these customers get.
+/// The air-gapped expiry email: who the dispatch pass warns, and that it says so once per
+/// license period. Stripe's `invoice.upcoming` never fires for invoice-billed
+/// subscriptions, so this email is the only warning these customers get.
 #[tokio::test]
-async fn the_airgap_expiry_sweep_warns_once_per_licence_period() {
+async fn the_airgap_expiry_email_warns_once_per_license_period() {
     let dir = tempfile::tempdir().unwrap();
     let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
     let service = &state.services.organization_service;
-    let email_service = state.services.email_service.clone().unwrap();
+    let dispatch = state.services.email_dispatch_service.clone();
+    let pass = || dispatch.run_pass(crate::server::shared::clock::now());
 
     let air_gapped = |org: &Organization| {
         let service = service.clone();
@@ -1279,7 +1280,7 @@ async fn the_airgap_expiry_sweep_warns_once_per_licence_period() {
             .join("\n")
     };
 
-    email_service.warn_expiring_airgap_keys().await.unwrap();
+    pass().await.unwrap();
     let first_pass = sent(dir.path());
     assert!(
         first_pass.contains(&expiring_soon.format("%B %-d, %Y").to_string()),
@@ -1312,11 +1313,13 @@ async fn the_airgap_expiry_sweep_warns_once_per_licence_period() {
         "an org months from expiry is warned nearer the time"
     );
 
-    // A second run the same day says nothing further.
-    let before_second = first_pass.len();
-    email_service.warn_expiring_airgap_keys().await.unwrap();
+    // A second pass the same day says nothing further.
+    let warnings =
+        |dir: &std::path::Path| sent(dir).matches("utm_campaign=airgap_expiring").count();
+    let before_second = warnings(dir.path());
+    pass().await.unwrap();
     assert_eq!(
-        sent(dir.path()).len(),
+        warnings(dir.path()),
         before_second,
         "the ratchet should stop a second warning for the same period"
     );
@@ -1333,7 +1336,7 @@ async fn the_airgap_expiry_sweep_warns_once_per_licence_period() {
         )
         .await
         .unwrap();
-    email_service.warn_expiring_airgap_keys().await.unwrap();
+    pass().await.unwrap();
     assert_eq!(
         reload(&state, warned.id)
             .await

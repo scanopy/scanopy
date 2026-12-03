@@ -7,6 +7,10 @@ pub struct Invite<'a> {
 }
 
 impl Email for Invite<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("You've been invited to join {} on Scanopy", self.inviter)
     }

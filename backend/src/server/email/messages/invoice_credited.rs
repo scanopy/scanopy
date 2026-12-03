@@ -11,6 +11,10 @@ pub struct InvoiceCredited<'a> {
 }
 
 impl Email for InvoiceCredited<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Scanopy account has a {} credit", self.credit)
     }

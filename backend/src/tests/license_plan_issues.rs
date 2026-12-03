@@ -240,7 +240,7 @@ async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
         "{types:?}"
     );
 
-    // Degraded: the first sweep opens it, and the sweep a day later reports it.
+    // Degraded: the first sweep opens it, and the dispatch pass a day later reports it.
     let services = &state.services;
     let start = clock::now();
     let limit = IssueKey::Org {
@@ -248,6 +248,11 @@ async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
     };
     for (sweep_at, reported) in [(start, false), (start + Duration::hours(25), true)] {
         services.issue_service.sweep_all(sweep_at).await.unwrap();
+        services
+            .email_dispatch_service
+            .run_pass(sweep_at)
+            .await
+            .unwrap();
         for (org_id, listed) in [(over.id, true), (within.id, false)] {
             let org = services
                 .organization_service
@@ -420,6 +425,11 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
     services
         .issue_service
         .sweep_all(now + Duration::hours(25))
+        .await
+        .unwrap();
+    services
+        .email_dispatch_service
+        .run_pass(now + Duration::hours(25))
         .await
         .unwrap();
     let silent = IssueKey::Org {

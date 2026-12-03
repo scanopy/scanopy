@@ -6,6 +6,10 @@ pub struct PasswordChanged<'a> {
 }
 
 impl Email for PasswordChanged<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Password Was Changed".to_string()
     }

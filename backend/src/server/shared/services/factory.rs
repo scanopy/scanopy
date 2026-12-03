@@ -16,6 +16,7 @@ use crate::server::{
     discovery::service::DiscoveryService,
     discovery_warnings::service::DiscoveryWarningService,
     email::{
+        dispatch::EmailDispatchService,
         feedback::EmailFeedbackService,
         logging::LoggingEmailProvider,
         rate_limit::{self, RateLimitedTransport},
@@ -107,6 +108,8 @@ pub struct ServiceFactory {
     pub release_notes_service: Arc<ReleaseNotesService>,
     pub setup_service: Arc<SetupService>,
     pub issue_service: Arc<IssueService>,
+    /// Sends the scheduled emails, one pass an hour.
+    pub email_dispatch_service: Arc<EmailDispatchService>,
     /// Present only when a license key applies (self-hosted commercial). A
     /// keyless deployment (community or cloud) has no license service —
     /// licensing is "not required".
@@ -670,6 +673,19 @@ impl ServiceFactory {
             app_cache: app_cache.clone(),
         });
 
+        let email_dispatch_service = Arc::new(EmailDispatchService::new(
+            email_service.clone(),
+            organization_service.clone(),
+            user_service.clone(),
+            daemon_service.clone(),
+            site_service.clone(),
+            host_service.clone(),
+            issue_service.clone(),
+            setup_service.clone(),
+            deployment_type,
+            bulk_email_quota,
+        ));
+
         let factory = Self {
             user_service,
             auth_service,
@@ -713,6 +729,7 @@ impl ServiceFactory {
             release_notes_service,
             setup_service,
             issue_service,
+            email_dispatch_service,
             license_service,
             license_instance_service,
             trusted_ca,
@@ -780,6 +797,7 @@ impl ServiceFactory {
             release_notes_service: _, // not a Subscriber: run at boot and by its handlers
             setup_service: _,         // not a Subscriber: read by the Setup handler and the sweep
             issue_service: _,         // not a Subscriber: read by the Issues handlers and the sweep
+            email_dispatch_service: _, // not a Subscriber: run by the hourly dispatch pass
             license_service: _,       // not a Subscriber: bespoke service, no EventBusService impl
             license_instance_service: _, // not a Subscriber: called by the license handlers
             trusted_ca: _,            // not a service; shared TLS roots

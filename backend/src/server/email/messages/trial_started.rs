@@ -9,6 +9,10 @@ pub struct TrialStarted<'a> {
 }
 
 impl Email for TrialStarted<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Welcome to Scanopy! Your Trial Has Started".to_string()
     }

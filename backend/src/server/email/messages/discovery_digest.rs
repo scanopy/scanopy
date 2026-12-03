@@ -27,6 +27,10 @@ pub struct DiscoveryDigest<'a> {
 }
 
 impl Email for DiscoveryDigest<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("{}: {}", TITLE, self.payload.site_name)
     }

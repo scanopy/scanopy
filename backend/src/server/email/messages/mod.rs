@@ -44,7 +44,7 @@ mod self_hosted_payment_failed;
 mod self_hosted_plan_changed;
 mod self_hosted_trial_ending;
 mod self_hosted_welcome;
-mod server_install_nudge;
+mod setup_digest;
 mod subscription_cancelled;
 mod subscription_paused;
 mod subscription_reactivated;
@@ -60,6 +60,8 @@ mod verification;
 
 use crate::server::shared::logos::Logo;
 use strum::{EnumIter, IntoStaticStr};
+
+pub use super::dispatch::{Delivery, ScheduledEmail};
 
 use crate::server::shared::types::{
     Color,
@@ -103,7 +105,7 @@ pub use self_hosted_payment_failed::SelfHostedPaymentFailed;
 pub use self_hosted_plan_changed::SelfHostedPlanChanged;
 pub use self_hosted_trial_ending::SelfHostedTrialEnding;
 pub use self_hosted_welcome::SelfHostedWelcome;
-pub use server_install_nudge::ServerInstallNudge;
+pub use setup_digest::{SetupDigest, SetupLine};
 pub use subscription_cancelled::SubscriptionCancelled;
 pub use subscription_paused::SubscriptionPaused;
 pub use subscription_reactivated::SubscriptionReactivated;
@@ -303,6 +305,11 @@ pub struct EmailAttachment {
 /// (`{current_year}`, `{base_url}`, `{utm}`); individual emails never override
 /// them.
 pub trait Email: Send + Sync {
+    /// Whether the email goes out when its trigger happens, or through the dispatcher at a
+    /// [`ScheduledEmail`] priority. No default, so a new email states one or the other, and a
+    /// scheduled one gets its place in the dispatcher's order.
+    fn delivery(&self) -> Delivery;
+
     /// The fully-rendered subject line. Implementors substitute any
     /// subject-level variables themselves.
     fn subject(&self) -> String;
@@ -640,7 +647,41 @@ mod tests {
         f(
             "issue_digest",
             &IssueDigest {
+                attention: &[],
                 issues: &issue_lines,
+            },
+        );
+        f(
+            "issue_digest_with_alert",
+            &IssueDigest {
+                attention: &issue_lines[..1],
+                issues: &issue_lines[1..],
+            },
+        );
+        let setup_steps = [
+            SetupLine {
+                name: "Install a daemon",
+                description: "The daemon scans your network and reports what it finds.",
+                link: links::setup_item("?modal=create-daemon#daemons"),
+            },
+            SetupLine {
+                name: "Run your first scan",
+                description: "Your daemon is connected. Its first scan maps your network.",
+                link: links::setup_item("#discovery-scans"),
+            },
+        ];
+        f(
+            "setup_digest",
+            &SetupDigest {
+                steps: &setup_steps,
+                license_server: false,
+            },
+        );
+        f(
+            "setup_digest_license_server",
+            &SetupDigest {
+                steps: &setup_steps[..1],
+                license_server: true,
             },
         );
         f("organization_deleted", &OrganizationDeleted);
@@ -968,12 +1009,6 @@ mod tests {
                 key_expires: "March 22, 2026",
                 defaulted: true,
                 server_connected: true,
-            },
-        );
-        f(
-            "self_hosted_server_install_nudge",
-            &ServerInstallNudge {
-                plan_name: "Self-Hosted Standard",
             },
         );
         f(

@@ -16,6 +16,10 @@ pub struct LicensedServerUpgrade<'a> {
 }
 
 impl Email for LicensedServerUpgrade<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         release_notes::subject(self.note)
     }
