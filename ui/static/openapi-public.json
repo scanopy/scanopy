@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T18:15:46.564527Z",
+              "created_at": "2026-12-03T19:01:33.527101Z",
               "first_discovery_id": null,
-              "id": "3d135aec-8bb3-46e5-b8ad-8f419aeaef3d",
+              "id": "6811fd68-4b70-4344-b7d8-bd1af71db004",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T18:15:46.564527Z",
+              "last_seen_at": "2026-12-03T19:01:33.527101Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T18:15:46.564527Z",
-              "valid_from": "2026-12-03T18:15:46.564527Z",
+              "updated_at": "2026-12-03T19:01:33.527101Z",
+              "valid_from": "2026-12-03T19:01:33.527101Z",
               "valid_to": null
             }
           },
@@ -17866,7 +17866,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "Camera",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T18:15:46.531524Z",
+                      "created_at": "2026-12-03T19:01:33.494137Z",
                       "first_discovery_id": null,
-                      "id": "ac2e0305-0244-4028-9751-bdfdce5a4d82",
+                      "id": "8afcf16f-fee6-4b36-95f0-10c273628bbd",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T18:15:46.531524Z",
+                      "last_seen_at": "2026-12-03T19:01:33.494137Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T18:15:46.531524Z",
-                      "valid_from": "2026-12-03T18:15:46.531524Z",
+                      "updated_at": "2026-12-03T19:01:33.494137Z",
+                      "valid_from": "2026-12-03T19:01:33.494137Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Wizarr",
+                  "service_definition": "RTSP Camera",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T18:15:46.559302Z",
+                  "created_at": "2026-12-03T19:01:33.521935Z",
                   "first_discovery_id": null,
-                  "id": "71add516-6beb-4248-ab9f-a363b114e677",
+                  "id": "ac8716b4-0631-47ca-85fd-1037395c6dc8",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T18:15:46.559302Z",
+                  "last_seen_at": "2026-12-03T19:01:33.521935Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T18:15:46.559302Z",
-                  "valid_from": "2026-12-03T18:15:46.559302Z",
+                  "updated_at": "2026-12-03T19:01:33.521935Z",
+                  "valid_from": "2026-12-03T19:01:33.521935Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "RTSP Camera",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23092,7 +23092,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Camera",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -23225,19 +23225,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T18:15:46.528507Z",
+                        "created_at": "2026-12-03T19:01:33.490993Z",
                         "first_discovery_id": null,
-                        "id": "78933e90-d728-4605-ae9b-b74beb10bb73",
+                        "id": "d78867ab-00a0-4af7-8aef-9f24954831d0",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T18:15:46.528507Z",
+                        "last_seen_at": "2026-12-03T19:01:33.490993Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T18:15:46.528507Z",
-                        "valid_from": "2026-12-03T18:15:46.528507Z",
+                        "updated_at": "2026-12-03T19:01:33.490993Z",
+                        "valid_from": "2026-12-03T19:01:33.490993Z",
                         "valid_to": null
                       }
                     ],
@@ -23250,7 +23250,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wizarr",
+                    "service_definition": "RTSP Camera",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24583,19 +24583,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T18:15:46.532218Z",
+          "created_at": "2026-12-03T19:01:33.494838Z",
           "first_discovery_id": null,
-          "id": "095f9e1a-4add-4f9a-862d-791189102d3a",
+          "id": "e2ff3abb-f628-4cf5-8799-462fff55fb7b",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T18:15:46.532218Z",
+          "last_seen_at": "2026-12-03T19:01:33.494838Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T18:15:46.532218Z",
-          "valid_from": "2026-12-03T18:15:46.532218Z",
+          "updated_at": "2026-12-03T19:01:33.494838Z",
+          "valid_from": "2026-12-03T19:01:33.494838Z",
           "valid_to": null
         }
       },
@@ -25721,7 +25721,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "RTSP Camera",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34686,7 +34686,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "Camera",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -34819,19 +34819,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T18:15:46.530691Z",
+                  "created_at": "2026-12-03T19:01:33.493258Z",
                   "first_discovery_id": null,
-                  "id": "b8a26700-360d-40ad-aef9-8896dfd7228e",
+                  "id": "205b082d-f5a6-479f-b83f-14fa8a37f665",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T18:15:46.530691Z",
+                  "last_seen_at": "2026-12-03T19:01:33.493258Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T18:15:46.530691Z",
-                  "valid_from": "2026-12-03T18:15:46.530691Z",
+                  "updated_at": "2026-12-03T19:01:33.493258Z",
+                  "valid_from": "2026-12-03T19:01:33.493258Z",
                   "valid_to": null
                 }
               ],
@@ -34844,7 +34844,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "RTSP Camera",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -40818,7 +40818,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Camera",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -40951,19 +40951,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T18:15:46.509597Z",
+                        "created_at": "2026-12-03T19:01:33.472162Z",
                         "first_discovery_id": null,
-                        "id": "bfd143fe-7560-4e5f-a881-2f902bf887c8",
+                        "id": "317c7723-0791-4e37-8838-f7378d7addc6",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T18:15:46.509597Z",
+                        "last_seen_at": "2026-12-03T19:01:33.472162Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T18:15:46.509597Z",
-                        "valid_from": "2026-12-03T18:15:46.509597Z",
+                        "updated_at": "2026-12-03T19:01:33.472162Z",
+                        "valid_from": "2026-12-03T19:01:33.472162Z",
                         "valid_to": null
                       }
                     ],
@@ -40976,7 +40976,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wizarr",
+                    "service_definition": "RTSP Camera",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41287,19 +41287,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T18:15:46.558391Z",
+                    "created_at": "2026-12-03T19:01:33.521026Z",
                     "first_discovery_id": null,
-                    "id": "2f8521e4-be2f-475e-89e8-093763638074",
+                    "id": "57c4e9ff-838c-4e7e-8e57-c8a96bbcdf72",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T18:15:46.558391Z",
+                    "last_seen_at": "2026-12-03T19:01:33.521026Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T18:15:46.558391Z",
-                    "valid_from": "2026-12-03T18:15:46.558391Z",
+                    "updated_at": "2026-12-03T19:01:33.521026Z",
+                    "valid_from": "2026-12-03T19:01:33.521026Z",
                     "valid_to": null
                   }
                 ],
@@ -41312,7 +41312,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Wizarr",
+                "service_definition": "RTSP Camera",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -43322,7 +43322,8 @@
           "Organization",
           "Billing",
           "License",
-          "NewSite"
+          "NewSite",
+          "Setup"
         ]
       },
       "RunType": {
@@ -44289,19 +44290,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T18:15:46.531948Z",
+              "created_at": "2026-12-03T19:01:33.494567Z",
               "first_discovery_id": null,
-              "id": "119f7a1c-556d-4060-b834-50269a5c3bfa",
+              "id": "7a3b838e-2768-4f34-9037-03e965d90f93",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T18:15:46.531948Z",
+              "last_seen_at": "2026-12-03T19:01:33.494567Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T18:15:46.531948Z",
-              "valid_from": "2026-12-03T18:15:46.531948Z",
+              "updated_at": "2026-12-03T19:01:33.494567Z",
+              "valid_from": "2026-12-03T19:01:33.494567Z",
               "valid_to": null
             }
           ],
@@ -44314,7 +44315,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Wizarr",
+          "service_definition": "RTSP Camera",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47199,7 +47200,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "4377e96f-61bb-41c7-b307-81a47125b7b9",
+                  "id": "315d6843-0e53-4dd2-979a-c058b39e07a0",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47209,23 +47210,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "ebf2de7c-2373-45b7-9fc8-13773821ff11",
+                  "id": "44ba2d09-66a6-4d52-8add-90c3c4aabfd3",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "2b3c6d7a-c5ab-47c3-b0c2-d1fde8dab4de",
+                  "id": "fd2c4f75-e7ee-4b14-b4be-1f49730f6ab7",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "4e2a4782-3c1f-44cf-b798-ac5a5102f49f",
+                  "id": "1c13807f-c971-4fcb-8233-4f2ba5d69071",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "ebf2de7c-2373-45b7-9fc8-13773821ff11",
+                  "id": "44ba2d09-66a6-4d52-8add-90c3c4aabfd3",
                   "rule": "ByHost"
                 }
               ]
@@ -47255,19 +47256,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "4f55daa6-a7dc-4f8f-bc96-9c3dadc7f60b",
+                "id": "74cc741f-f176-48f3-aac5-b5e1f29c3c2e",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "0b4269ad-7015-4d82-aec4-acdb2f189db7",
+                "id": "17e736d4-0da5-48ef-8429-fc84aa09d250",
                 "rule": "ByVLAN"
               },
               {
-                "id": "5ec0cbef-372a-4456-826d-21df49346491",
+                "id": "2218a6fd-41c8-4c82-8f9d-e7433dc3a262",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "0de1702e-e943-4efe-8cd1-dc92de2bd163",
+                "id": "f4a73e93-4a3e-495b-b4b6-ef05320d0a99",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47288,7 +47289,7 @@
                 }
               },
               {
-                "id": "0b1f104e-a176-4b67-ac70-ec71cc26c6b3",
+                "id": "2dd6da89-850d-4619-96ab-0dad1f68a1eb",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47297,19 +47298,19 @@
                 }
               },
               {
-                "id": "ec00427b-0fde-4ac1-b6d4-a6fd15778873",
+                "id": "874688b4-74f0-4f34-b0b5-dac48fded8b1",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "e822879b-7312-4d5f-a83b-3beb941741a4",
+                "id": "bd401a4c-7691-433a-a6b9-5d674a51c98c",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "5d022b13-f0a9-41d9-83b3-c661d363ecc1",
+                "id": "959ed591-0b1c-4ab2-aa89-5c87707898c0",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "f735c7fb-c527-48fb-89c9-674ca0c294f6",
+                "id": "0e2cca43-33b2-469e-b70a-b6d7880b3436",
                 "rule": "ByStack"
               }
             ]

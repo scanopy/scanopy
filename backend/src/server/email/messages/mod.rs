@@ -297,7 +297,7 @@ pub struct EmailAttachment {
 pub struct InlineImage {
     pub content_id: String,
     /// PNG bytes.
-    pub bytes: &'static [u8],
+    pub bytes: std::borrow::Cow<'static, [u8]>,
 }
 
 impl InlineImage {

@@ -14,7 +14,7 @@ use super::{access_on, daemon, organization, site, test_services, test_state, us
 use crate::server::{
     auth::middleware::{
         auth::AuthenticatedEntity,
-        permissions::{Authorized, IsUser},
+        permissions::{And, Authorized, Can, IsUser, SetupList, Write},
     },
     billing::plans::get_enterprise_plan,
     config::AppState,
@@ -69,10 +69,11 @@ async fn dismiss(
     let mut request = Request::new(Body::empty());
     request.extensions_mut().insert(entity);
     let (mut parts, _) = request.into_parts();
-    let auth = Authorized::<IsUser>::from_request_parts(&mut parts, state)
-        .await
-        .ok()
-        .expect("a user passes IsUser");
+    // A role without Setup write is refused here, before the handler runs.
+    let auth =
+        Authorized::<And<IsUser, Can<SetupList, Write>>>::from_request_parts(&mut parts, state)
+            .await
+            .map_err(|e| e.0.status)?;
     record_setup_item(
         auth,
         State(state.clone()),
@@ -112,12 +113,17 @@ async fn only_dismissable_steps_are_recorded_and_read_as_done() {
         Err(StatusCode::FORBIDDEN)
     );
     assert_eq!(dismiss(&state, org.id, Admin, T::InviteTeam).await, Ok(()));
-    // ExploreViews and ApiKeys have no write gate.
+    // ExploreViews and ApiKeys have no resource gate, so Setup write alone decides: a Viewer
+    // has none, a Member has it.
     assert_eq!(
         dismiss(&state, org.id, Viewer, T::ExploreViews).await,
+        Err(StatusCode::FORBIDDEN)
+    );
+    assert_eq!(
+        dismiss(&state, org.id, Member, T::ExploreViews).await,
         Ok(())
     );
-    assert_eq!(dismiss(&state, org.id, Viewer, T::ApiKeys).await, Ok(()));
+    assert_eq!(dismiss(&state, org.id, Member, T::ApiKeys).await, Ok(()));
 
     let org = state
         .services
