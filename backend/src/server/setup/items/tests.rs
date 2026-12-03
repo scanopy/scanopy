@@ -334,11 +334,11 @@ fn intents_move_their_steps_up_without_unlocking_them() {
     assert_eq!(tutorial.state, SetupItemState::Locked);
 }
 
-/// A license-plan org on Scanopy Cloud lists its server and nothing else: Open until a server
-/// checks in with its key, then Done. An air-gapped key, which never checks in, lists nothing,
-/// and no other org lists the step.
+/// A license-plan org on Scanopy Cloud lists its server and the two questions: the server Open
+/// until a server checks in with its key, then Done. An air-gapped key, which never checks in,
+/// lists the questions alone, and no other org lists the server step.
 #[test]
-fn a_license_plan_org_on_cloud_lists_only_its_server() {
+fn a_license_plan_org_on_cloud_lists_its_server_and_the_questions() {
     let license = |expects_check_ins, checked_in| SetupContext {
         license_server: Some(LicenseServerFacts {
             expects_check_ins,
@@ -352,16 +352,20 @@ fn a_license_plan_org_on_cloud_lists_only_its_server() {
             .map(|e| (T::from(&e.item), e.state))
             .collect()
     };
+    let questions = [
+        (T::AnswerReferralSource, SetupItemState::Open),
+        (T::AnswerProfile, SetupItemState::Open),
+    ];
 
     assert_eq!(
         listed(&license(true, false)),
-        [(T::InstallServer, SetupItemState::Open)]
+        [[(T::InstallServer, SetupItemState::Open)].as_slice(), &questions].concat()
     );
     assert_eq!(
         listed(&license(true, true)),
-        [(T::InstallServer, SetupItemState::Done)]
+        [[(T::InstallServer, SetupItemState::Done)].as_slice(), &questions].concat()
     );
     assert!(T::InstallServer.live_done(&license(true, true)));
-    assert!(listed(&license(false, false)).is_empty());
+    assert_eq!(listed(&license(false, false)), questions);
     assert_eq!(state(T::InstallServer, &ctx()), None);
 }

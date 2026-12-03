@@ -110,8 +110,16 @@ impl SetupItemDiscriminants {
     pub fn items(self, ctx: &SetupContext) -> Vec<SetupListEntry> {
         use SetupItemDiscriminants as T;
         let features = ctx.plan.features();
-        // A license-plan org on Cloud lists its server and nothing else, and no other org lists it.
-        if ctx.license_server.is_some() != (self == T::InstallServer) {
+        // A license-plan org on Cloud lists its server and the two questions, since the rest of
+        // its app runs on that server. No other org lists the server.
+        let listed = match ctx.license_server {
+            Some(_) => matches!(
+                self,
+                T::InstallServer | T::AnswerReferralSource | T::AnswerProfile
+            ),
+            None => self != T::InstallServer,
+        };
+        if !listed {
             return Vec::new();
         }
         let step = |applies: bool, locked: bool, item: SetupItem| {

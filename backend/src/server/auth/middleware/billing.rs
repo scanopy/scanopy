@@ -180,9 +180,10 @@ fn topology_preview_route(method: &Method, path: &str) -> bool {
 
 /// The routes open to an org on a self-hosted license plan on Scanopy Cloud:
 /// the [`settings_route`]s, the Issues tab's reads (list, summary, CSV export),
-/// and the Setup list. For these orgs the Issues are their account's
+/// the Setup list, and the answers to its two questions (referral source and
+/// profile). For these orgs the Issues are their account's
 /// ([`IssueService::gather`](crate::server::issues::service::IssueService::gather))
-/// and the Setup list is their server
+/// and the Setup list is their server and the questions
 /// ([`SetupService::gather`](crate::server::setup::service::SetupService::gather)).
 fn license_plan_route(method: &Method, path: &str) -> bool {
     settings_route(method, path)
@@ -193,6 +194,11 @@ fn license_plan_route(method: &Method, path: &str) -> bool {
                     | "/api/v1/issues/summary"
                     | "/api/v1/issues/export/csv"
                     | "/api/v1/setup"
+            ))
+        || (*method == Method::POST
+            && matches!(
+                path,
+                "/api/v1/organizations/referral-source" | "/api/v1/organizations/profile"
             ))
 }
 
