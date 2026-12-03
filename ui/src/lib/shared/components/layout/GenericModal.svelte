@@ -848,20 +848,23 @@
 			{:else if keyedActions.length > 0 || footerNote}
 				<div class="modal-footer {footerLayout === 'stack' ? 'space-y-4' : ''}">
 					{#if keyedActions.length > 0}
+						<!-- On a phone every button grows to fill its row, so a lone button spans the footer.
+						     The rows wrap upward (`flex-wrap-reverse`) and the primary action comes last, so
+						     once they stack it sits on top. -->
 						<div
-							class="flex flex-wrap items-center gap-3 {startActions.length > 0
+							class="flex flex-wrap items-center gap-3 phone:flex-wrap-reverse {startActions.length > 0
 								? 'justify-between'
 								: 'justify-end'}"
 						>
 							{#if startActions.length > 0}
-								<div class="flex flex-wrap items-center gap-3">
+								<div class="flex flex-wrap items-center gap-3 phone:grow phone:flex-wrap-reverse">
 									{#each startActions as keyed, i (i)}
 										{@render actionButton(keyed.action, keyed.key)}
 									{/each}
 								</div>
 							{/if}
 							<div
-								class="flex flex-wrap items-center justify-end gap-3 {footerLayout === 'stack'
+								class="flex flex-wrap items-center justify-end gap-3 phone:grow phone:flex-wrap-reverse {footerLayout === 'stack'
 									? 'w-full'
 									: ''}"
 							>
@@ -889,7 +892,7 @@
 		data-tooltip={action.tooltip}
 		class="{actionClass(action)} {footerLayout === 'stack' && action.role === 'primary'
 			? 'flex-1'
-			: ''} flex items-center gap-2"
+			: ''} {action.role === 'primary' ? 'phone:order-last' : ''} flex items-center justify-center gap-2 phone:grow"
 	>
 		{#if Icon}
 			<Icon class="h-4 w-4 {action.busy ? 'animate-spin' : ''}" />
