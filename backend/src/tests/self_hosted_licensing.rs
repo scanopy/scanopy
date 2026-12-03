@@ -11,7 +11,7 @@ use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::middleware::{self, Next};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_client_ip::ClientIp;
 use chrono::{DateTime, Duration, Utc};
@@ -596,6 +596,12 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
         .route("/api/v1/issues", get(|| async { "ok" }))
         .route("/api/v1/issues/summary", get(|| async { "ok" }))
         .route("/api/v1/issues/export/csv", get(|| async { "ok" }))
+        .route(
+            "/api/v1/organizations/referral-source",
+            post(|| async { "ok" }),
+        )
+        .route("/api/v1/organizations/profile", post(|| async { "ok" }))
+        .route("/api/v1/organizations/setup", post(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_billing_for_users,
@@ -621,10 +627,23 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
         get_status(addr, "/api/v1/organizations/current").await.0,
         200
     );
-    // The billing Issues are open to it; the export of the full list is not.
+    // Its account's Issues and their export are open to it, and so are the Setup questions'
+    // answers; other writes to the org are not.
     assert_eq!(get_status(addr, "/api/v1/issues").await.0, 200);
     assert_eq!(get_status(addr, "/api/v1/issues/summary").await.0, 200);
-    assert_eq!(get_status(addr, "/api/v1/issues/export/csv").await.0, 403);
+    assert_eq!(get_status(addr, "/api/v1/issues/export/csv").await.0, 200);
+    for path in [
+        "/api/v1/organizations/referral-source",
+        "/api/v1/organizations/profile",
+    ] {
+        assert_eq!(send_status(addr, reqwest::Method::POST, path).await.0, 200);
+    }
+    assert_eq!(
+        send_status(addr, reqwest::Method::POST, "/api/v1/organizations/setup")
+            .await
+            .0,
+        403
+    );
 
     // Switching to a cloud plan unlocks the main app; switching back locks it.
     set_plan(&state, org.id, get_enterprise_plan()).await;
