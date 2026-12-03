@@ -24,6 +24,9 @@ pub enum IssuePriority {
     /// failed.
     #[serde(alias = "Broken", alias = "Failing")]
     Critical,
+    /// Something leaves the server open to attack: a default password, cookies sent in the clear,
+    /// or login throttling that every user shares.
+    Security,
     /// Something works only in part: a scan leaves part of the network unread, or a server
     /// runs past what the license covers while the first one keeps working.
     Degraded,
@@ -38,7 +41,7 @@ impl IssuePriority {
     /// emails it. `None` for one that is never reported.
     pub fn stuck_after(self) -> Option<chrono::Duration> {
         match self {
-            Self::Critical | Self::Deadline => Some(chrono::Duration::zero()),
+            Self::Critical | Self::Security | Self::Deadline => Some(chrono::Duration::zero()),
             Self::Degraded => Some(chrono::Duration::hours(24)),
             Self::Improvement => None,
         }
@@ -49,7 +52,7 @@ impl IssuePriority {
     pub fn reemail_after(self) -> chrono::Duration {
         match self {
             Self::Critical => chrono::Duration::hours(24),
-            Self::Degraded => chrono::Duration::days(7),
+            Self::Security | Self::Degraded => chrono::Duration::days(7),
             Self::Deadline | Self::Improvement => chrono::Duration::zero(),
         }
     }
@@ -65,6 +68,7 @@ impl EntityMetadataProvider for IssuePriority {
     fn color(&self) -> Color {
         match self {
             Self::Critical => Color::Red,
+            Self::Security => Color::Orange,
             Self::Degraded => Color::Amber,
             Self::Deadline => Color::Purple,
             Self::Improvement => Color::Blue,
@@ -74,6 +78,7 @@ impl EntityMetadataProvider for IssuePriority {
     fn icon(&self) -> Icon {
         match self {
             Self::Critical => Icon::OctagonAlert,
+            Self::Security => Icon::ShieldAlert,
             Self::Degraded => Icon::TriangleAlert,
             Self::Deadline => Icon::CalendarClock,
             Self::Improvement => Icon::Lightbulb,
@@ -85,6 +90,7 @@ impl TypeMetadataProvider for IssuePriority {
     fn name(&self) -> &'static str {
         match self {
             Self::Critical => "Critical",
+            Self::Security => "Security",
             Self::Degraded => "Degraded",
             Self::Deadline => "Deadline",
             Self::Improvement => "Improvement",
@@ -95,6 +101,9 @@ impl TypeMetadataProvider for IssuePriority {
         match self {
             Self::Critical => {
                 "Something is failing now: scanning has stopped or can't finish, or a payment failed. Fix these first."
+            }
+            Self::Security => {
+                "Something leaves your server open to attack, such as a default password or cookies sent without HTTPS. Everything still works."
             }
             Self::Degraded => {
                 "Something works only in part, such as scans that leave part of your network unread, or a server your license doesn't cover."

@@ -685,11 +685,12 @@ impl IssueDiscriminants {
             Self::BillingPastDue => IssuePriority::Critical,
             // The server holding the slot keeps working; only the servers past the limit lock.
             Self::LicenseInstanceLimit => IssuePriority::Degraded,
-            Self::EmailDeliveryFailing
-            | Self::PublicUrlNotSet
-            | Self::DefaultDatabasePassword
+            Self::EmailDeliveryFailing | Self::PublicUrlNotSet => IssuePriority::Degraded,
+            // Everything works; the server is open to attack. A shared login rate limit lets one
+            // client lock every user out, and auth logs can't name who signed in.
+            Self::DefaultDatabasePassword
             | Self::InsecureSessionCookies
-            | Self::ClientIpSourceNotSet => IssuePriority::Degraded,
+            | Self::ClientIpSourceNotSet => IssuePriority::Security,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::LicenseExpiring
