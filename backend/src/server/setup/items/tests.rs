@@ -359,11 +359,19 @@ fn a_license_plan_org_on_cloud_lists_its_server_and_the_questions() {
 
     assert_eq!(
         listed(&license(true, false)),
-        [[(T::InstallServer, SetupItemState::Open)].as_slice(), &questions].concat()
+        [
+            [(T::InstallServer, SetupItemState::Open)].as_slice(),
+            &questions
+        ]
+        .concat()
     );
     assert_eq!(
         listed(&license(true, true)),
-        [[(T::InstallServer, SetupItemState::Done)].as_slice(), &questions].concat()
+        [
+            [(T::InstallServer, SetupItemState::Done)].as_slice(),
+            &questions
+        ]
+        .concat()
     );
     assert!(T::InstallServer.live_done(&license(true, true)));
     assert_eq!(listed(&license(false, false)), questions);
