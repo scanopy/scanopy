@@ -292,6 +292,14 @@ async fn main() -> anyhow::Result<()> {
                 }
             };
             sweep(scanopy::server::shared::clock::now()).await;
+            // TEMPORARY, for manual testing: run a dispatch pass at boot so a restart sends the
+            // due emails. Revert before merge; boot must not run a pass (crash loops).
+            if let Err(e) = dispatch
+                .run_pass(scanopy::server::shared::clock::now())
+                .await
+            {
+                tracing::error!(error = %e, "Email dispatch pass failed");
+            }
             let hour = Duration::from_secs(60 * 60);
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
             loop {
