@@ -345,7 +345,8 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 			const lockout = formatLongDate(item.lockout_at, 'UTC');
 			const version = item.server_version;
 			const ip = item.last_seen_ip;
-			if (version && ip) return plain(issues_serverLastCheckInVersionIp({ date, version, ip, lockout }));
+			if (version && ip)
+				return plain(issues_serverLastCheckInVersionIp({ date, version, ip, lockout }));
 			if (version) return plain(issues_serverLastCheckInVersion({ date, version, lockout }));
 			if (ip) return plain(issues_serverLastCheckInIp({ date, ip, lockout }));
 			return plain(issues_serverLastCheckIn({ date, lockout }));

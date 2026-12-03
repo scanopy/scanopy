@@ -782,7 +782,10 @@ fn a_silent_cloud_license_server_raises_its_issue_until_it_checks_in() {
             && *lockout_at == lockout
     ));
     assert_eq!(raised[0].deadline(), Some(lockout));
-    assert_eq!(raised[0].priority(), crate::server::issues::types::IssuePriority::Deadline);
+    assert_eq!(
+        raised[0].priority(),
+        crate::server::issues::types::IssuePriority::Deadline
+    );
     ctx.cloud_license = Some(cloud_license());
     assert!(account_types(&ctx).is_empty());
 }
