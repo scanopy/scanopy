@@ -11,7 +11,9 @@ use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
 
 use super::service::IssueService;
-use super::types::{IssueEntry, IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedIssue};
+use super::types::{
+    DeadlineWindow, IssueEntry, IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedIssue,
+};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingPlan, PlanStatus},
@@ -96,6 +98,14 @@ pub(crate) fn listed(entries: &[IssueEntry]) -> BTreeMap<IssueKey, IssuePriority
         .collect()
 }
 
+/// Each listed Issue's date, for the ones that have one ([`IssueEntry::deadline`]).
+pub(crate) fn deadlines(entries: &[IssueEntry]) -> BTreeMap<IssueKey, DateTime<Utc>> {
+    entries
+        .iter()
+        .filter_map(|entry| Some((entry.key.clone(), entry.deadline?)))
+        .collect()
+}
+
 /// The org's plan and trial, which Stuck reports carry.
 pub(crate) struct Account {
     pub plan: BillingPlan,
@@ -120,6 +130,8 @@ impl Account {
 pub(crate) struct StuckIssue {
     pub key: IssueKey,
     pub priority: IssuePriority,
+    /// The window a Deadline Issue is alerted in. `None` for any other priority.
+    pub window: Option<DeadlineWindow>,
     pub hours_open: u32,
 }
 
@@ -147,10 +159,15 @@ impl StuckIssue {
 /// lower priority it isn't. A type that doesn't alert ([`IssueDiscriminants::alerts`]) is never
 /// due. [`record_stuck`] records what an alert reported.
 ///
+/// A Deadline Issue alerts by the [`DeadlineWindow`] its date in `deadlines` is in: never while
+/// Distant, and again when its window is more urgent than the one it was last alerted in. One
+/// with no date counts as Approaching.
+///
 /// [`IssueDiscriminants::alerts`]: super::types::IssueDiscriminants::alerts
 pub(crate) fn stuck(
     notifications: &OrgNotifications,
     listed: &BTreeMap<IssueKey, IssuePriority>,
+    deadlines: &BTreeMap<IssueKey, DateTime<Utc>>,
     now: DateTime<Utc>,
 ) -> Vec<StuckIssue> {
     let mut due = Vec::new();
@@ -167,15 +184,32 @@ pub(crate) fn stuck(
         if now - open.open_since < stuck_after {
             continue;
         }
+        let window = (priority == IssuePriority::Deadline).then(|| {
+            deadlines
+                .get(&open.key)
+                .map_or(DeadlineWindow::Approaching, |deadline| {
+                    DeadlineWindow::of(*deadline, now)
+                })
+        });
+        if window == Some(DeadlineWindow::Distant) {
+            continue;
+        }
         let reported = notifications
             .issues_reported
             .iter()
             .find(|r| r.key == open.key);
-        // More urgent than when it was reported: a daemon on standby that went unreachable.
-        if reported.is_none_or(|reported| priority < reported.priority) {
+        let due_again = |reported: &ReportedIssue| {
+            // More urgent than when it was reported: a daemon on standby that went unreachable.
+            priority < reported.priority
+                // A date that moved into a closer window since its last alert.
+                || (priority == reported.priority
+                    && window.is_some_and(|window| window < reported.deadline_window()))
+        };
+        if reported.is_none_or(due_again) {
             due.push(StuckIssue {
                 key: open.key.clone(),
                 priority,
+                window,
                 hours_open: (now - open.open_since).num_hours().max(0) as u32,
             });
         }
@@ -191,12 +225,15 @@ pub(crate) fn record_stuck(notifications: &mut OrgNotifications, stuck: &[StuckI
             .iter_mut()
             .find(|r| r.key == issue.key)
         {
-            Some(reported) => reported.priority = issue.priority,
+            Some(reported) => {
+                reported.priority = issue.priority;
+                reported.deadline_window = issue.window;
+            }
             None => notifications.issues_reported.push(ReportedIssue {
                 key: issue.key.clone(),
                 priority: issue.priority,
                 resolved_at: None,
-                deadline_window: None,
+                deadline_window: issue.window,
             }),
         }
     }
@@ -362,7 +399,7 @@ mod tests {
             };
             let listed = listed.iter().cloned().collect();
             let mut operations = sweep(&mut self.notifications, &listed, now);
-            let due = stuck(&self.notifications, &listed, now);
+            let due = stuck(&self.notifications, &listed, &BTreeMap::new(), now);
             record_stuck(&mut self.notifications, &due);
             operations.extend(due.iter().map(|issue| issue.operation(&account, None)));
             operations
@@ -399,11 +436,11 @@ mod tests {
         let listed: BTreeMap<IssueKey, IssuePriority> =
             [(failed_scans(), IssuePriority::Critical)].into();
         sweep(&mut org.notifications, &listed, org.start);
-        let first = stuck(&org.notifications, &listed, org.start);
+        let first = stuck(&org.notifications, &listed, &BTreeMap::new(), org.start);
         let later = org.start + Duration::hours(1);
-        assert_eq!(stuck(&org.notifications, &listed, later).len(), 1);
+        assert_eq!(stuck(&org.notifications, &listed, &BTreeMap::new(), later).len(), 1);
         record_stuck(&mut org.notifications, &first);
-        assert!(stuck(&org.notifications, &listed, later).is_empty());
+        assert!(stuck(&org.notifications, &listed, &BTreeMap::new(), later).is_empty());
     }
 
     /// An Issue that stays open is reported once however long it stays.

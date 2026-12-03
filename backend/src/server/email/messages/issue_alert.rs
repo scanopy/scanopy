@@ -8,7 +8,7 @@ use super::{
     links,
 };
 use crate::server::{
-    issues::types::IssuePriority,
+    issues::types::{DeadlineWindow, IssuePriority},
     shared::{
         entities::EntityDiscriminants,
         types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
@@ -36,6 +36,18 @@ pub struct IssueLine {
     /// Where the fix button leads: the place the fix happens when the email can link it (the
     /// payment dialog, Billing or License settings), and the Issues tab otherwise.
     pub link: &'static str,
+}
+
+impl IssueLine {
+    /// The line's priority, with its date's window at send time for a Deadline Issue, which
+    /// [`super::ScheduledEmail::for_alert`] reads.
+    pub fn alert_tier(&self) -> (IssuePriority, Option<DeadlineWindow>) {
+        let window = self
+            .deadline
+            .filter(|_| self.priority == IssuePriority::Deadline)
+            .map(|deadline| DeadlineWindow::of(deadline, crate::server::shared::clock::now()));
+        (self.priority, window)
+    }
 }
 
 /// An entity an Issue names, by name.
@@ -136,7 +148,7 @@ impl Email for IssueAlert<'_> {
     /// At the most urgent priority among its Issues.
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Scheduled(super::ScheduledEmail::for_alert(
-            self.issues.iter().map(|line| line.priority),
+            self.issues.iter().map(IssueLine::alert_tier),
         ))
     }
 

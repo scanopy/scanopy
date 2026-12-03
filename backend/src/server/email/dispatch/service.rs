@@ -30,7 +30,7 @@ use crate::server::{
         email::{digest_due, issue_line, recipients},
         items::IssueSite,
         service::IssueService,
-        sweep::{Account, listed, record_stuck, stuck},
+        sweep::{Account, deadlines, listed, record_stuck, stuck},
         types::{IssueEntry, IssueKey, IssuePriority},
     },
     organizations::{
@@ -92,6 +92,8 @@ struct OrgSnapshot {
     owner: Option<Uuid>,
     issues: Vec<IssueEntry>,
     listed: BTreeMap<IssueKey, IssuePriority>,
+    /// Each listed Issue's date, which sets a Deadline Issue's alert window.
+    deadlines: BTreeMap<IssueKey, DateTime<Utc>>,
     sites: Vec<IssueSite>,
     /// The user who installed each daemon an Issue names, when still in the org.
     installers: HashMap<Uuid, Uuid>,
@@ -410,6 +412,7 @@ impl EmailDispatchService {
 
         Ok(OrgSnapshot {
             listed: listed(&issues),
+            deadlines: deadlines(&issues),
             sites: issue_ctx.sites,
             license_server: setup_ctx.license_server.is_some(),
             org,
@@ -499,13 +502,15 @@ impl EmailDispatchService {
     fn due(&self, snapshot: &OrgSnapshot, now: DateTime<Utc>) -> Vec<Candidate> {
         let org = &snapshot.org;
         let notifications = &org.base.notifications;
-        let alert = stuck(notifications, &snapshot.listed, now);
+        let alert = stuck(notifications, &snapshot.listed, &snapshot.deadlines, now);
         let mut due = Vec::new();
         for email in ScheduledEmail::iter() {
             match email {
                 ScheduledEmail::UrgentIssueAlert | ScheduledEmail::IssueAlert => {
                     if alert.is_empty()
-                        || ScheduledEmail::for_alert(alert.iter().map(|issue| issue.priority))
+                        || ScheduledEmail::for_alert(
+                            alert.iter().map(|issue| (issue.priority, issue.window)),
+                        )
                             != email
                     {
                         continue;
@@ -652,7 +657,7 @@ impl EmailDispatchService {
         let mut reported = Vec::new();
         let claimed = match &candidate.covers {
             Covers::Issues { alert, digest } => {
-                reported = stuck(notifications, &snapshot.listed, now)
+                reported = stuck(notifications, &snapshot.listed, &snapshot.deadlines, now)
                     .into_iter()
                     .filter(|issue| alert.contains(&issue.key))
                     .collect();

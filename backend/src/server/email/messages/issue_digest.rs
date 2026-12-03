@@ -28,7 +28,7 @@ impl Email for IssueDigest<'_> {
             super::Delivery::Scheduled(super::ScheduledEmail::IssueDigest)
         } else {
             super::Delivery::Scheduled(super::ScheduledEmail::for_alert(
-                self.attention.iter().map(|line| line.priority),
+                self.attention.iter().map(IssueLine::alert_tier),
             ))
         }
     }
