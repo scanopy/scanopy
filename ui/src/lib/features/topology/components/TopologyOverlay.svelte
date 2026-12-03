@@ -16,7 +16,7 @@
 	import type { Snippet } from 'svelte';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
-	import { OPTIONS_PANEL_FITVIEW_PADDING_PX } from '../queries';
+	import { OPTIONS_PANEL_FITVIEW_PADDING_PX, optionsPanelExpanded } from '../queries';
 
 	let {
 		title,
@@ -30,7 +30,7 @@
 		title: string;
 		size?: 'sm' | 'md' | 'lg' | 'xl' | 'full' | 'max';
 		fixedHeight?: boolean;
-		/** Inset the modal to the right of the options panel so the panel stays reachable. */
+		/** Inset the modal to the right of the options panel, while it is expanded, so the panel stays reachable. */
 		offsetForPanel?: boolean;
 		children: Snippet;
 		/** The modal's footer actions. */
@@ -39,7 +39,9 @@
 		footerLayout?: 'row' | 'stack';
 	} = $props();
 
-	let leftOffset = $derived(offsetForPanel ? OPTIONS_PANEL_FITVIEW_PADDING_PX : 0);
+	let leftOffset = $derived(
+		offsetForPanel && $optionsPanelExpanded ? OPTIONS_PANEL_FITVIEW_PADDING_PX : 0
+	);
 </script>
 
 <!-- Shroud over the topology viewer -->
