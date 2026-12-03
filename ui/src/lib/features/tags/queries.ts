@@ -284,20 +284,13 @@ const entityTypeToQueryKeyName: Record<EntityDiscriminants, keyof typeof queryKe
 
 /**
  * Get the query key for an entity type, or undefined if not taggable.
- * Returns the list query key pattern (e.g., ['hosts', 'list']) to ensure
- * invalidation matches paginated list queries.
+ * Returns the entity's root key (e.g., ['hosts']), so invalidation reaches every query that
+ * reads its tags: paginated lists, details, and side queries such as the host summaries the
+ * application wizard reads.
  */
 function getQueryKeyForEntityType(entityType: EntityDiscriminants): readonly string[] | undefined {
 	const keyName = entityTypeToQueryKeyName[entityType];
-	if (keyName) {
-		const queryKeyGroup = queryKeys[keyName];
-		// Use 'lists' key if available (for paginated queries), otherwise fall back to 'all'
-		if ('lists' in queryKeyGroup && typeof queryKeyGroup.lists === 'function') {
-			return queryKeyGroup.lists();
-		}
-		return queryKeyGroup.all;
-	}
-	return undefined;
+	return keyName ? queryKeys[keyName].all : undefined;
 }
 
 /**
