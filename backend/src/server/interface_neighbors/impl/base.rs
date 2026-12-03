@@ -788,7 +788,11 @@ mod manual_warning_tests {
         let also = vec![ManualNeighbourWarningType::AlsoDiscovered];
         let fdb = AttributeSource::ForwardingTable;
         let manual = AttributeSource::Manual;
-        let cases: [(InterfaceNeighborRow, InterfaceNeighborRow, &[ManualNeighbourWarningType]); 5] = [
+        let cases: [(
+            InterfaceNeighborRow,
+            InterfaceNeighborRow,
+            &[ManualNeighbourWarningType],
+        ); 5] = [
             (on(AP_ETH0, fdb), row(AP, manual), &also),
             (on(AP_ETH0, fdb), on(AP_ETH0, manual), &also),
             (on(AP_ETH0, fdb), on(AP_ETH1, manual), &[]),
@@ -797,7 +801,11 @@ mod manual_warning_tests {
         ];
         for (found, set, expected) in cases {
             let label = format!("{:?} against {:?}", found.neighbor, set.neighbor);
-            assert_eq!(warnings_for(vec![found, set], false, None), expected, "{label}");
+            assert_eq!(
+                warnings_for(vec![found, set], false, None),
+                expected,
+                "{label}"
+            );
         }
     }
 

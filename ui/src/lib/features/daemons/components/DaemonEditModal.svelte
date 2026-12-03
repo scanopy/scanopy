@@ -416,7 +416,8 @@
 										preventSelect={true}
 									/>
 								{:else}
-									<CodeContainer showLineNumbers={false}
+									<CodeContainer
+										showLineNumbers={false}
 										language={syncLanguage}
 										expandable={false}
 										maxHeight=""

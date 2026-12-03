@@ -446,7 +446,8 @@
 						<p class="text-sm text-secondary">
 							{installDescription}
 						</p>
-						<CodeContainer showLineNumbers={false}
+						<CodeContainer
+							showLineNumbers={false}
 							language="bash"
 							expandable={false}
 							maxHeight=""
@@ -462,7 +463,8 @@
 									})
 								: daemons_dockerInstallCommandDescription()}
 						</p>
-						<CodeContainer showLineNumbers={false}
+						<CodeContainer
+							showLineNumbers={false}
 							language="bash"
 							expandable={false}
 							maxHeight=""
@@ -475,7 +477,8 @@
 					<p class="text-sm text-secondary">
 						{installDescription}
 					</p>
-					<CodeContainer showLineNumbers={false}
+					<CodeContainer
+						showLineNumbers={false}
 						language="bash"
 						expandable={false}
 						maxHeight=""
@@ -495,7 +498,8 @@
 						<p class="text-sm text-secondary">
 							{installDescription}
 						</p>
-						<CodeContainer showLineNumbers={false}
+						<CodeContainer
+							showLineNumbers={false}
 							language="powershell"
 							expandable={false}
 							maxHeight=""
@@ -538,7 +542,8 @@
 					<p class="text-sm text-secondary">
 						{installDescription}
 					</p>
-					<CodeContainer showLineNumbers={false}
+					<CodeContainer
+						showLineNumbers={false}
 						language="bash"
 						expandable={false}
 						maxHeight=""

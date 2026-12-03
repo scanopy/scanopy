@@ -66,7 +66,7 @@
 				<button
 					type="button"
 					disabled={optionDisabled}
-					class="{sizeClasses} flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 {selected ===
+					class="{sizeClasses} flex items-center justify-center gap-1 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset {selected ===
 					option.value
 						? 'bg-blue-600 text-white'
 						: optionDisabled
