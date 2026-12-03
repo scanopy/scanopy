@@ -74,7 +74,6 @@ export function issueColumns(ctx: IssueColumnsContext) {
 				getFilterValue: priorityOf,
 				display: {
 					group: 'status',
-					hiddenByDefault: true,
 					getItems: (entry) => tagOf(issuePriorities, priorityOf(entry))
 				}
 			},
