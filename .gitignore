@@ -53,3 +53,6 @@ ui/test-results/
 
 # Air-gapped daemon bundle a dev server serves (make dev-server reads backend/daemon-bundle)
 daemon-bundle/
+
+# SNMP sim credential SQL, cached by make snmp-seed-credentials
+tools/snmp/.cache/

@@ -663,10 +663,29 @@ set-plan-self-hosted-plus:
 
 # Test Environments
 
+# The seeding SQL is a pure function of these files, but generating it builds the whole crate
+# with the snmp-sim feature. The SQL is cached under a hash of their on-disk contents
+# (uncommitted edits included) and regenerated only when one of them changes.
+SNMP_CREDENTIALS_INPUTS := backend/src/daemon/discovery/integration/snmp/sim \
+	backend/src/server/credentials/impl/types \
+	backend/src/bin/generate-snmp-fixtures.rs
+SNMP_CREDENTIALS_CACHE := tools/snmp/.cache
+
 snmp-seed-credentials:
 	@echo "Seeding SNMP simulation credentials..."
-	@cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --quiet --bin generate-snmp-fixtures --features snmp-sim -- --credentials \
-		| docker exec -i scanopy-postgres psql -U postgres -d scanopy -v ON_ERROR_STOP=1
+	@key=$$(find $(SNMP_CREDENTIALS_INPUTS) -type f | LC_ALL=C sort | xargs shasum | shasum | cut -c1-16); \
+	sql=$(SNMP_CREDENTIALS_CACHE)/credentials-$$key.sql; \
+	if [ -s $$sql ]; then \
+		echo "Sim definitions unchanged; using $$sql"; \
+	else \
+		echo "Sim definitions changed; regenerating the SQL (slow)..."; \
+		mkdir -p $(SNMP_CREDENTIALS_CACHE); \
+		(cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --quiet --bin generate-snmp-fixtures --features snmp-sim -- --credentials) > $$sql.tmp \
+			|| { rm -f $$sql.tmp; exit 1; }; \
+		rm -f $(SNMP_CREDENTIALS_CACHE)/credentials-*.sql; \
+		mv $$sql.tmp $$sql; \
+	fi; \
+	docker exec -i scanopy-postgres psql -U postgres -d scanopy -v ON_ERROR_STOP=1 < $$sql
 	@echo ""
 	@echo "Assigned to every network in the database. If 'networks' reads 0 above,"
 	@echo "create a network first — nothing was seeded."
