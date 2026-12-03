@@ -2846,8 +2846,6 @@
 	"meta_issue_types_LicenseInstanceLimit_name": "License in use on too many servers",
 	"meta_issue_types_LicenseServerSilent_description": "A server that can't check in keeps running on its last license until that runs out, then turns read-only.",
 	"meta_issue_types_LicenseServerSilent_name": "Reconnect the server before it turns read-only",
-	"meta_issue_types_LicensedServerOutdated_description": "A newer Scanopy release is out.",
-	"meta_issue_types_LicensedServerOutdated_name": "Server upgrade available",
 	"meta_issue_types_MissingPaymentMethod_description": "Without a payment method, the subscription ends at the next renewal.",
 	"meta_issue_types_MissingPaymentMethod_name": "Add a payment method before the subscription renews",
 	"meta_issue_types_PublicUrlNotSet_description": "SCANOPY_PUBLIC_URL isn't set, so invites and Daemon Poll are blocked, and email links and OIDC sign-in point at its localhost default.",

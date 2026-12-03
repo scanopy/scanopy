@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T03:05:45.279971Z",
+              "created_at": "2026-12-03T03:23:40.825098Z",
               "first_discovery_id": null,
-              "id": "23526ecd-8bcc-4528-8c7b-1e24cb22b8f1",
+              "id": "28bea949-dc1a-4b76-8501-8e4c87e10074",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T03:05:45.279971Z",
+              "last_seen_at": "2026-12-03T03:23:40.825098Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T03:05:45.279971Z",
-              "valid_from": "2026-12-03T03:05:45.279971Z",
+              "updated_at": "2026-12-03T03:23:40.825098Z",
+              "valid_from": "2026-12-03T03:23:40.825098Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T03:05:45.243165Z",
+                      "created_at": "2026-12-03T03:23:40.780376Z",
                       "first_discovery_id": null,
-                      "id": "a2dd4c02-1053-45bb-a47f-1c3ca9e4b3f9",
+                      "id": "43c75502-676b-4638-9204-51ecddbf89b1",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T03:05:45.243165Z",
+                      "last_seen_at": "2026-12-03T03:23:40.780376Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T03:05:45.243165Z",
-                      "valid_from": "2026-12-03T03:05:45.243165Z",
+                      "updated_at": "2026-12-03T03:23:40.780376Z",
+                      "valid_from": "2026-12-03T03:23:40.780376Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Kiwi Syslog Server",
+                  "service_definition": "Jamf Pro",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T03:05:45.274052Z",
+                  "created_at": "2026-12-03T03:23:40.817659Z",
                   "first_discovery_id": null,
-                  "id": "433eafae-bb0e-441d-992b-f60d3f336a9d",
+                  "id": "c9365239-cb8c-4273-b950-fcd950aeb389",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T03:05:45.274052Z",
+                  "last_seen_at": "2026-12-03T03:23:40.817659Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T03:05:45.274052Z",
-                  "valid_from": "2026-12-03T03:05:45.274052Z",
+                  "updated_at": "2026-12-03T03:23:40.817659Z",
+                  "valid_from": "2026-12-03T03:23:40.817659Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Kiwi Syslog Server",
+              "service_definition": "Jamf Pro",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23224,19 +23224,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T03:05:45.239763Z",
+                        "created_at": "2026-12-03T03:23:40.777170Z",
                         "first_discovery_id": null,
-                        "id": "b1f71c46-823d-4547-b230-3fe2b3c57b2e",
+                        "id": "1023b8c3-c76b-4c19-af76-3dc46c57165a",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T03:05:45.239763Z",
+                        "last_seen_at": "2026-12-03T03:23:40.777170Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T03:05:45.239763Z",
-                        "valid_from": "2026-12-03T03:05:45.239763Z",
+                        "updated_at": "2026-12-03T03:23:40.777170Z",
+                        "valid_from": "2026-12-03T03:23:40.777170Z",
                         "valid_to": null
                       }
                     ],
@@ -23249,7 +23249,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Kiwi Syslog Server",
+                    "service_definition": "Jamf Pro",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24577,19 +24577,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T03:05:45.243953Z",
+          "created_at": "2026-12-03T03:23:40.781106Z",
           "first_discovery_id": null,
-          "id": "2aa70d01-513f-4ddb-9227-6d1684b55b9d",
+          "id": "0a74326e-2c53-4476-9ca2-aac9644d9c2c",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T03:05:45.243953Z",
+          "last_seen_at": "2026-12-03T03:23:40.781106Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T03:05:45.243953Z",
-          "valid_from": "2026-12-03T03:05:45.243953Z",
+          "updated_at": "2026-12-03T03:23:40.781106Z",
+          "valid_from": "2026-12-03T03:23:40.781106Z",
           "valid_to": null
         }
       },
@@ -25715,7 +25715,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Kiwi Syslog Server",
+              "service_definition": "Jamf Pro",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34813,19 +34813,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T03:05:45.242258Z",
+                  "created_at": "2026-12-03T03:23:40.779498Z",
                   "first_discovery_id": null,
-                  "id": "0fe2bade-aad7-462e-b6f2-970bd059ca3f",
+                  "id": "e5a8f915-9d27-4ff4-ad51-8ae81891ca10",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T03:05:45.242258Z",
+                  "last_seen_at": "2026-12-03T03:23:40.779498Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T03:05:45.242258Z",
-                  "valid_from": "2026-12-03T03:05:45.242258Z",
+                  "updated_at": "2026-12-03T03:23:40.779498Z",
+                  "valid_from": "2026-12-03T03:23:40.779498Z",
                   "valid_to": null
                 }
               ],
@@ -34838,7 +34838,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Kiwi Syslog Server",
+              "service_definition": "Jamf Pro",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37320,8 +37320,8 @@
           },
           {
             "type": "object",
-            "title": "LicensedServerOutdated",
-            "description": "The org's server runs an older release than Scanopy Cloud. Scanopy Cloud only, for a\nlicense-plan org.",
+            "title": "UpgradeAvailable",
+            "description": "A newer Scanopy release than the server runs. A self-hosted server reads it from its own\nrelease check; Scanopy Cloud reads it for a license-plan org from the release its server\nreported at its last check-in.",
             "required": [
               "server_version",
               "version",
@@ -37335,35 +37335,8 @@
               },
               "server_version": {
                 "type": "string",
-                "description": "The release the server reported at its last check-in.",
+                "description": "The release the server runs.",
                 "example": "0.18.0"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "LicensedServerOutdated"
-                ]
-              },
-              "version": {
-                "type": "string",
-                "description": "The newest release.",
-                "example": "0.19.0"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "UpgradeAvailable",
-            "description": "A newer Scanopy release than the one this server runs.",
-            "required": [
-              "version",
-              "release_notes_url",
-              "type"
-            ],
-            "properties": {
-              "release_notes_url": {
-                "type": "string",
-                "description": "That release's page on the public changelog."
               },
               "type": {
                 "type": "string",
@@ -37901,7 +37874,6 @@
           "LicenseInstanceLimit",
           "LicenseServerSilent",
           "AirGappedKeyExpiring",
-          "LicensedServerOutdated",
           "UpgradeAvailable",
           "EmailDeliveryFailing",
           "PublicUrlNotSet",
@@ -40973,19 +40945,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T03:05:45.217999Z",
+                        "created_at": "2026-12-03T03:23:40.756227Z",
                         "first_discovery_id": null,
-                        "id": "bcdc085a-05c9-465e-9a99-622f9fa359a4",
+                        "id": "4f4ec248-18cf-404c-b12d-80e3c30b4dc3",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T03:05:45.217999Z",
+                        "last_seen_at": "2026-12-03T03:23:40.756227Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T03:05:45.217999Z",
-                        "valid_from": "2026-12-03T03:05:45.217999Z",
+                        "updated_at": "2026-12-03T03:23:40.756227Z",
+                        "valid_from": "2026-12-03T03:23:40.756227Z",
                         "valid_to": null
                       }
                     ],
@@ -40998,7 +40970,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Kiwi Syslog Server",
+                    "service_definition": "Jamf Pro",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41309,19 +41281,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T03:05:45.272936Z",
+                    "created_at": "2026-12-03T03:23:40.816358Z",
                     "first_discovery_id": null,
-                    "id": "9f32fc11-adb1-46c2-9314-bdc1f73f4f25",
+                    "id": "1135d426-d5d8-40fc-bdf9-254ee6b6c899",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T03:05:45.272936Z",
+                    "last_seen_at": "2026-12-03T03:23:40.816358Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T03:05:45.272936Z",
-                    "valid_from": "2026-12-03T03:05:45.272936Z",
+                    "updated_at": "2026-12-03T03:23:40.816358Z",
+                    "valid_from": "2026-12-03T03:23:40.816358Z",
                     "valid_to": null
                   }
                 ],
@@ -41334,7 +41306,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Kiwi Syslog Server",
+                "service_definition": "Jamf Pro",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44311,19 +44283,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T03:05:45.243659Z",
+              "created_at": "2026-12-03T03:23:40.780825Z",
               "first_discovery_id": null,
-              "id": "9ab97a12-b4a2-4eca-8b27-1e1429f2e629",
+              "id": "acdc39ec-fc09-4dbb-bdcb-3640ab629e8d",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T03:05:45.243659Z",
+              "last_seen_at": "2026-12-03T03:23:40.780825Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T03:05:45.243659Z",
-              "valid_from": "2026-12-03T03:05:45.243659Z",
+              "updated_at": "2026-12-03T03:23:40.780825Z",
+              "valid_from": "2026-12-03T03:23:40.780825Z",
               "valid_to": null
             }
           ],
@@ -44336,7 +44308,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Kiwi Syslog Server",
+          "service_definition": "Jamf Pro",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47215,7 +47187,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "8406c919-2257-408b-84fe-f1417e9fe14b",
+                  "id": "26de6945-c717-4eab-9437-fe0e6b682ca7",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47225,23 +47197,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "caa84101-c5ab-4a5b-8ac5-93f90364b375",
+                  "id": "3afc6a01-a320-4de6-a03f-c343d1866869",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "18abb0d7-1962-422b-82dc-03815f2b4765",
+                  "id": "d4adf0b2-4791-4f35-9cd0-699b75774f5d",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "a0ff5ec8-3b0a-4de7-9317-7ba67af44d18",
+                  "id": "0a7f15b2-3659-4203-90fb-abdb1f6b7a3f",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "caa84101-c5ab-4a5b-8ac5-93f90364b375",
+                  "id": "3afc6a01-a320-4de6-a03f-c343d1866869",
                   "rule": "ByHost"
                 }
               ]
@@ -47271,19 +47243,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "c17489a3-522c-4284-ba1e-a4aa1875290b",
+                "id": "c413e9b7-d151-49ce-a70e-d7251e3e7f9c",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "c4c1fbc1-6751-42d1-93dc-7f6f34b0d3f7",
+                "id": "f6118ac7-ae63-4bb5-a3ef-ff3b84fc343d",
                 "rule": "ByVLAN"
               },
               {
-                "id": "5840d649-8666-4cff-9601-15fa9ace0180",
+                "id": "f267349f-18fa-418c-8c99-c0f9bb5e8725",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c1071fb3-f894-4a27-83f5-7d4e8411c00c",
+                "id": "055a3202-7ccf-4e54-af78-408d2ac83e0f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47304,7 +47276,7 @@
                 }
               },
               {
-                "id": "3ca135dd-e768-4ee5-9e3b-6a9660cbbdee",
+                "id": "96d9347d-ab28-40bc-8bc4-2436949dbffd",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47313,19 +47285,19 @@
                 }
               },
               {
-                "id": "d2bd26d6-3e9a-4c22-a615-33216dcd3784",
+                "id": "0c61a753-db3f-478b-871d-97f218d27f3d",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "dad9f84e-c2d3-4a76-93d2-7a079730b64d",
+                "id": "d5c95d6a-55b7-4b68-8d50-655aab1256d5",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "f5fd6838-c70d-4fb3-a1f4-c4fb83cd4ff0",
+                "id": "c3963a03-435c-46e8-ab7a-600906a7e957",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "68e739b7-2fdc-4b3a-b7b3-a6577ac7516a",
+                "id": "4c61ff21-0763-4172-b71e-da43362236d3",
                 "rule": "ByStack"
               }
             ]

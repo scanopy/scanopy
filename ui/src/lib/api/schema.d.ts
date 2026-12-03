@@ -4529,19 +4529,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T03:05:45.163940Z",
+             *       "created_at": "2026-12-03T03:23:40.703738Z",
              *       "first_discovery_id": null,
-             *       "id": "14113ed7-9fee-425b-b253-e233c88c632d",
+             *       "id": "37dee711-ad6e-459d-935d-39d46718461b",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T03:05:45.163940Z",
+             *       "last_seen_at": "2026-12-03T03:23:40.703738Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T03:05:45.163940Z",
-             *       "valid_from": "2026-12-03T03:05:45.163940Z",
+             *       "updated_at": "2026-12-03T03:23:40.703738Z",
+             *       "valid_from": "2026-12-03T03:23:40.703738Z",
              *       "valid_to": null
              *     }
              */
@@ -5445,19 +5445,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T03:05:45.121737Z",
+             *               "created_at": "2026-12-03T03:23:40.664085Z",
              *               "first_discovery_id": null,
-             *               "id": "16e428f0-46a4-4c18-b8ce-61ca827e8d3e",
+             *               "id": "3b9c8e50-6ea9-4864-8df2-de39a3382ab9",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T03:05:45.121737Z",
+             *               "last_seen_at": "2026-12-03T03:23:40.664085Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T03:05:45.121737Z",
-             *               "valid_from": "2026-12-03T03:05:45.121737Z",
+             *               "updated_at": "2026-12-03T03:23:40.664085Z",
+             *               "valid_from": "2026-12-03T03:23:40.664085Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5470,7 +5470,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Kiwi Syslog Server",
+             *           "service_definition": "Jamf Pro",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6609,19 +6609,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T03:05:45.157622Z",
+             *           "created_at": "2026-12-03T03:23:40.697599Z",
              *           "first_discovery_id": null,
-             *           "id": "e463c0df-bf3c-482b-a840-3dde38d20df8",
+             *           "id": "321b74d9-279a-468d-ad89-bec4265ce87a",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T03:05:45.157622Z",
+             *           "last_seen_at": "2026-12-03T03:23:40.697599Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T03:05:45.157622Z",
-             *           "valid_from": "2026-12-03T03:05:45.157622Z",
+             *           "updated_at": "2026-12-03T03:23:40.697599Z",
+             *           "valid_from": "2026-12-03T03:23:40.697599Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6634,7 +6634,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Kiwi Syslog Server",
+             *       "service_definition": "Jamf Pro",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8686,19 +8686,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T03:05:45.122488Z",
+         *       "created_at": "2026-12-03T03:23:40.664837Z",
          *       "first_discovery_id": null,
-         *       "id": "d2a46ea9-8025-4d5a-8a04-726659d4e924",
+         *       "id": "c0914d85-fd97-44e7-8967-cb5b7ee90035",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T03:05:45.122488Z",
+         *       "last_seen_at": "2026-12-03T03:23:40.664837Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T03:05:45.122488Z",
-         *       "valid_from": "2026-12-03T03:05:45.122488Z",
+         *       "updated_at": "2026-12-03T03:23:40.664837Z",
+         *       "valid_from": "2026-12-03T03:23:40.664837Z",
          *       "valid_to": null
          *     }
          */
@@ -9169,7 +9169,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Kiwi Syslog Server",
+         *           "service_definition": "Jamf Pro",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12652,19 +12652,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T03:05:45.120824Z",
+         *               "created_at": "2026-12-03T03:23:40.663171Z",
          *               "first_discovery_id": null,
-         *               "id": "c4e6f42a-48c4-4173-90bb-9e6c0869b6ad",
+         *               "id": "456d6687-9379-4cba-ae51-64a0412cebed",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T03:05:45.120824Z",
+         *               "last_seen_at": "2026-12-03T03:23:40.663171Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T03:05:45.120824Z",
-         *               "valid_from": "2026-12-03T03:05:45.120824Z",
+         *               "updated_at": "2026-12-03T03:23:40.663171Z",
+         *               "valid_from": "2026-12-03T03:23:40.663171Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12677,7 +12677,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Kiwi Syslog Server",
+         *           "service_definition": "Jamf Pro",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14111,20 +14111,10 @@ export interface components {
             /** @description That release's page on the public changelog. */
             release_notes_url: string;
             /**
-             * @description The release the server reported at its last check-in.
+             * @description The release the server runs.
              * @example 0.18.0
              */
             server_version: string;
-            /** @enum {string} */
-            type: "LicensedServerOutdated";
-            /**
-             * @description The newest release.
-             * @example 0.19.0
-             */
-            version: string;
-        } | {
-            /** @description That release's page on the public changelog. */
-            release_notes_url: string;
             /** @enum {string} */
             type: "UpgradeAvailable";
             /**
@@ -14240,7 +14230,7 @@ export interface components {
          */
         IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
         /** @enum {string} */
-        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "LicensedServerOutdated" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
         IssueEntry: {
             /**
@@ -17101,19 +17091,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T03:05:45.122200Z",
+         *           "created_at": "2026-12-03T03:23:40.664555Z",
          *           "first_discovery_id": null,
-         *           "id": "71b41d08-698e-4198-afa2-168d40e80a4f",
+         *           "id": "073d85f6-e5fb-439e-92f4-8cfcdb694917",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T03:05:45.122200Z",
+         *           "last_seen_at": "2026-12-03T03:23:40.664555Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T03:05:45.122200Z",
-         *           "valid_from": "2026-12-03T03:05:45.122200Z",
+         *           "updated_at": "2026-12-03T03:23:40.664555Z",
+         *           "valid_from": "2026-12-03T03:23:40.664555Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17126,7 +17116,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Kiwi Syslog Server",
+         *       "service_definition": "Jamf Pro",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18463,7 +18453,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "bc4a72ec-160d-4957-ae5d-bd7676a2fd65",
+             *           "id": "e836f268-51ba-456a-96e7-c499e86ee93a",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18473,23 +18463,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "f96e90bf-afee-4d81-8b1e-23e41b601ae3",
+             *           "id": "def7fe73-4023-444c-afd5-83e8c2d484a0",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "5c11067f-5eaf-4f17-b08e-558d2f40c459",
+             *           "id": "9a3dad72-e090-4e0c-9c02-83cc0a6f64dc",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "d225896a-4511-4f9a-badc-e7db9480ab84",
+             *           "id": "3fdc4bf6-6cda-4e78-88eb-9cee556e8d5e",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "f96e90bf-afee-4d81-8b1e-23e41b601ae3",
+             *           "id": "def7fe73-4023-444c-afd5-83e8c2d484a0",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18503,19 +18493,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "706eac37-c06c-4ea5-9b4c-f0baab2b4f0e",
+             *         "id": "150ece40-e642-4912-80dd-02ec58d31d99",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "ad7f9901-adbb-476c-a9c9-bbf42e6f1fa9",
+             *         "id": "cfcdfaea-2e1d-494a-8c1e-25c70fa737b0",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "078bc7b4-8754-4b40-9dc3-850abc6fe38c",
+             *         "id": "fce4f9ec-2733-41d2-a43a-00a0f7410899",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "efafca6b-a3ee-4f90-a0c9-a09cfa0bc4b2",
+             *         "id": "06a63fdf-c510-4aca-8581-bd580201158c",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18536,7 +18526,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "110bcf17-4c23-4321-a9dc-631b1f2d2fd7",
+             *         "id": "e51869dc-58b8-47f5-bf0e-92748305b8ad",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18545,19 +18535,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "3d68a240-ebd1-4648-af46-42fc48bb8c87",
+             *         "id": "cc4b7563-d74a-4caf-98a2-3cf30ec2f932",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "a1d83d80-5841-4dca-9263-191c6010f200",
+             *         "id": "9e4e8e6b-8dfd-4009-8083-d58d4ce293d1",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "f36b4575-5ae5-488c-a78b-8019767b4d2e",
+             *         "id": "d464e671-1a2c-4140-9915-d50b55a82b4d",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "6f904179-b04e-4175-9f36-ba0828ba869c",
+             *         "id": "8cbd4ea9-e96c-4b36-a69f-6b5ff27b79a8",
              *         "rule": "ByStack"
              *       }
              *     ]
