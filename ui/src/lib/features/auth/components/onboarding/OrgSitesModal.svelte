@@ -136,7 +136,7 @@
 		}}
 		class="flex min-h-0 flex-1 flex-col"
 	>
-		<div class="flex-1 overflow-auto p-6">
+		<div class="flex-1 overflow-auto p-4 sm:p-6">
 			<div class="space-y-6">
 				<form.Field
 					name="organizationName"

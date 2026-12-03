@@ -173,7 +173,7 @@
 				<button
 					type="button"
 					onclick={onSwitchToLogin}
-					class="font-medium text-blue-400 hover:text-blue-300"
+					class="link-tap font-medium text-blue-400 hover:text-blue-300"
 				>
 					{onboarding_logInHere()}
 				</button>
@@ -182,7 +182,7 @@
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col">
-		<div class="flex-1 overflow-y-auto p-6">
+		<div class="flex-1 overflow-y-auto p-4 sm:p-6">
 			{#if notice && pendingUseCase}
 				<!-- The choice, then what it means. The buttons sit in the footer. -->
 				{@const colors = getUseCases()[pendingUseCase].colors}

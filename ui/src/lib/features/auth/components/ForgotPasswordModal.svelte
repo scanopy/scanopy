@@ -94,7 +94,7 @@
 				<button
 					type="button"
 					onclick={onBackToLogin}
-					class="text-sm font-medium text-blue-400 hover:text-blue-300"
+					class="text-sm font-medium text-blue-400 hover:text-blue-300 phone:min-h-11"
 				>
 					{auth_backToLogin()}
 				</button>
@@ -110,7 +110,7 @@
 		}}
 		class="flex min-h-0 flex-1 flex-col"
 	>
-		<div class="flex-1 overflow-auto p-6">
+		<div class="flex-1 overflow-auto p-4 sm:p-6">
 			{#if emailSent}
 				<InlineInfo title={auth_resetLinkSentTitle()} body={auth_resetLinkSentBody()} />
 			{:else}

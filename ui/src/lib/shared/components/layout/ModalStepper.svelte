@@ -46,7 +46,9 @@
 			onclick={() => isClickable && onTabClick(tab.id)}
 			class="flex items-center {inline
 				? 'shrink-0 flex-row gap-1.5'
-				: 'flex-col gap-1.5'} {isClickable ? 'cursor-pointer' : 'cursor-default'}"
+				: 'flex-col gap-1.5 phone:min-h-11 phone:min-w-11'} {isClickable
+				? 'cursor-pointer'
+				: 'cursor-default'}"
 			aria-current={isCurrent ? 'step' : undefined}
 			aria-disabled={tab.disabled ? 'true' : undefined}
 			tabindex={isClickable ? 0 : -1}

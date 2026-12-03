@@ -5,6 +5,18 @@
 @source './**/*.{html,js,svelte,ts}';
 
 @custom-variant dark (&:is(.dark *));
+/* A phone: narrower than `sm`, or a landscape screen too short for the desktop modal gutters.
+   Layout and tap-target sizes that only phones need. Declared after the breakpoints, so it wins
+   over an `sm:` value at the same specificity. Two blocks: the shorthand form splits a media
+   query list on its comma. */
+@custom-variant phone {
+	@media (width < 40rem) {
+		@slot;
+	}
+	@media (height < 30rem) {
+		@slot;
+	}
+}
 
 @theme {
 	/* Blue-500, the colour `.input-field`'s focus ring names, so a selected button and a focused
@@ -52,6 +64,12 @@
    same specificity, later rule wins), and any Tailwind utility on the element overrides both from
    the utilities layer. The cost: these take no variants (`hover:btn-secondary` doesn't exist). */
 @layer components {
+	.link-tap {
+		/* A text button inside a sentence ("Log in here"). On a phone its hit area grows to 44px
+		   tall without moving the line it sits on. */
+		@apply phone:-my-3 phone:inline-block phone:py-3;
+	}
+
 	.explainer {
 		/* A term with a tooltip explaining it: hover, or tap on touch, shows the explanation. */
 		cursor: help;
@@ -64,7 +82,7 @@
 		/* Primary action button - blue accent for emphasis */
 		@apply bg-blue-700 hover:bg-blue-600;
 		@apply border border-blue-600 hover:border-blue-500;
-		@apply rounded-md px-4 py-2 font-medium text-white;
+		@apply rounded-md px-4 py-2 font-medium text-white phone:min-h-11;
 		@apply transition-colors duration-150;
 		@apply inline-flex items-center justify-center gap-2;
 		@apply disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:border-blue-600 disabled:hover:bg-blue-700;
@@ -86,7 +104,7 @@
 		/* Secondary action button - outlined, less prominent */
 		@apply bg-transparent hover:bg-gray-100 dark:hover:bg-gray-800;
 		@apply border border-gray-300 hover:border-gray-400 dark:border-gray-700 dark:hover:border-gray-600;
-		@apply rounded-md px-4 py-2 font-medium text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200;
+		@apply rounded-md px-4 py-2 font-medium text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 phone:min-h-11;
 		@apply transition-colors duration-150;
 		@apply inline-flex items-center justify-center gap-2;
 		@apply disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:border-gray-300 disabled:hover:bg-transparent disabled:hover:text-gray-600 dark:disabled:hover:border-gray-700 dark:disabled:hover:text-gray-400;
@@ -96,7 +114,7 @@
 		/* Destructive action button - for dangerous operations */
 		@apply bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60;
 		@apply border border-red-300 hover:border-red-400 dark:border-red-800/50 dark:hover:border-red-700;
-		@apply rounded-md px-4 py-2 font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300;
+		@apply rounded-md px-4 py-2 font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 phone:min-h-11;
 		@apply transition-colors duration-150;
 		@apply inline-flex items-center justify-center gap-2;
 		@apply disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:border-red-300 disabled:hover:bg-red-50 disabled:hover:text-red-600 dark:disabled:hover:border-red-800/50 dark:disabled:hover:bg-red-950/40 dark:disabled:hover:text-red-400;
@@ -136,7 +154,7 @@
 		/* Icon buttons - minimal style for icon-only actions */
 		@apply rounded-sm p-2 text-tertiary hover:bg-gray-100 hover:text-secondary dark:hover:bg-gray-800;
 		@apply transition-colors duration-150;
-		@apply inline-flex items-center justify-center;
+		@apply inline-flex items-center justify-center phone:min-h-11 phone:min-w-11;
 		@apply disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-tertiary;
 	}
 
@@ -144,7 +162,7 @@
 		/* Icon button - danger variant */
 		@apply rounded-sm p-2 text-tertiary hover:text-red-600 dark:hover:text-red-400;
 		@apply transition-colors duration-150;
-		@apply inline-flex items-center justify-center;
+		@apply inline-flex items-center justify-center phone:min-h-11 phone:min-w-11;
 		@apply disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-tertiary;
 	}
 
@@ -152,7 +170,7 @@
 		/* Icon button - info variant */
 		@apply rounded-sm p-2 text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300;
 		@apply transition-colors duration-150;
-		@apply inline-flex items-center justify-center;
+		@apply inline-flex items-center justify-center phone:min-h-11 phone:min-w-11;
 		@apply disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-blue-600 dark:disabled:hover:text-blue-400;
 	}
 
@@ -160,7 +178,7 @@
 		/* Icon button - warning variant */
 		@apply rounded-sm p-2 text-orange-600 hover:text-orange-500 dark:text-orange-400 dark:hover:text-orange-300;
 		@apply transition-colors duration-150;
-		@apply inline-flex items-center justify-center;
+		@apply inline-flex items-center justify-center phone:min-h-11 phone:min-w-11;
 		@apply disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-orange-600 dark:disabled:hover:text-orange-400;
 	}
 
@@ -168,7 +186,7 @@
 		/* Icon button - success variant */
 		@apply rounded-sm p-2 text-green-600 hover:text-green-500 dark:text-green-400 dark:hover:text-green-300;
 		@apply transition-colors duration-150;
-		@apply inline-flex items-center justify-center;
+		@apply inline-flex items-center justify-center phone:min-h-11 phone:min-w-11;
 		@apply disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-green-600 dark:disabled:hover:text-green-400;
 	}
 
@@ -335,7 +353,12 @@
 	}
 
 	.modal-page {
-		@apply fixed inset-0 z-50 flex items-center justify-center overscroll-contain px-2 py-2 sm:px-0 sm:py-16;
+		/* On a phone the panel nearly fills the screen; from `sm` it keeps a 4rem gutter.
+		   `--modal-top-inset` is room kept at the top for something floating over the page: the
+		   signup step pill, a modal's back button. From `sm` the top gutter grows only where the
+		   inset is taller than it. GenericModal's panel height subtracts the same top gutter. */
+		@apply fixed inset-0 z-50 flex items-center justify-center overscroll-contain sm:px-0 sm:pt-[max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))] sm:pb-16;
+		@apply phone:px-2 phone:pt-[calc(0.5rem+var(--modal-top-inset,0px))] phone:pb-2;
 	}
 
 	.modal-page-anchored {
@@ -377,7 +400,7 @@
 
 	.input-field {
 		/* Form inputs */
-		@apply w-full rounded-md px-3 py-2;
+		@apply w-full rounded-md px-3 py-2 phone:min-h-11;
 		border: 1px solid var(--color-border-input);
 		background: var(--color-bg-input);
 		color: var(--color-text-primary);

@@ -472,24 +472,20 @@
 	};
 
 	// The panel's height, less the backdrop's padding. `dvh`, not `vh`: on iOS the browser's
-	// toolbar covers the bottom of a `vh` box, and with it the footer. Below `sm` the back button
-	// takes the top 4rem of the backdrop.
+	// toolbar covers the bottom of a `vh` box, and with it the footer. The top gutter matches
+	// `.modal-page`, which keeps `--modal-top-inset` clear.
 	let heightClass = $derived.by(() => {
 		const fills = size === 'full' || size === 'wide' || fixedHeight;
 		const phone = fills
-			? showBackButton
-				? 'h-[calc(100dvh-4.5rem)]'
-				: 'h-[calc(100dvh-1rem)]'
-			: showBackButton
-				? 'max-h-[calc(100dvh-4.5rem)]'
-				: 'max-h-[calc(100dvh-1rem)]';
+			? 'phone:h-[calc(100dvh-1rem-var(--modal-top-inset,0px))]'
+			: 'phone:max-h-[calc(100dvh-1rem-var(--modal-top-inset,0px))]';
 		const desktop = fills
 			? compactPadding
 				? 'sm:h-[calc(100dvh-2rem)]'
-				: 'sm:h-[calc(100dvh-8rem)]'
+				: 'sm:h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]'
 			: compactPadding
 				? 'sm:max-h-[calc(100dvh-2rem)]'
-				: 'sm:max-h-[calc(100dvh-8rem)]';
+				: 'sm:max-h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]';
 		return `${phone} ${desktop}`;
 	});
 
@@ -561,7 +557,8 @@
 			? 'modal-page-anchored'
 			: ''} {compactPadding ? 'px-2! py-1! sm:px-4! sm:py-4!' : ''} {listOrder
 			? 'sm:px-16!'
-			: ''} {showBackButton ? 'max-sm:pt-16!' : ''} {isOpen ? '' : 'invisible'}"
+			: ''} {isOpen ? '' : 'invisible'}"
+		style:--modal-top-inset={showBackButton ? '3.5rem' : undefined}
 		inert={!isOpen}
 		aria-hidden={!isOpen}
 		onclick={handleBackdropClick}
@@ -638,39 +635,45 @@
 				<div class="modal-header flex-col gap-0 {tabs.length > 0 && !inlineTabs ? 'pb-0' : ''}">
 					<!-- Title row -->
 					{#if showTitleRow}
-						<div class="flex w-full items-center justify-between {inlineTabs ? 'gap-6' : ''}">
-							{#if centerTitle}
-								{@render headerIcon?.()}
-								<h2
-									id="modal-title"
-									class="absolute left-1/2 max-w-[calc(100%-5rem)] -translate-x-1/2 text-center text-xl font-semibold text-primary"
-								>
+						{#if centerTitle}
+							<!-- Icon, title, close button. The side columns share what the title leaves, so
+							     the title stays centered on the panel, and a title too long for one line wraps
+							     and grows the header. -->
+							<div
+								class="grid w-full grid-cols-[minmax(2.5rem,1fr)_auto_minmax(2.5rem,1fr)] items-center gap-3"
+							>
+								<div class="flex justify-start">{@render headerIcon?.()}</div>
+								<h2 id="modal-title" class="text-center text-xl font-semibold text-primary">
 									{title}
 								</h2>
-							{:else}
+								<div class="flex justify-end">
+									{#if showCloseButton}
+										{@render closeButton()}
+									{/if}
+								</div>
+							</div>
+						{:else}
+							<div class="flex w-full items-center justify-between {inlineTabs ? 'gap-6' : ''}">
 								<div class="flex min-w-0 items-center gap-3 {inlineTabs ? 'mr-4' : ''}">
 									{@render headerIcon?.()}
-									<h2 id="modal-title" class="truncate text-xl font-semibold text-primary">
+									<!-- A phone wraps a long title rather than cutting it off. -->
+									<h2
+										id="modal-title"
+										class="truncate text-xl font-semibold text-primary phone:whitespace-normal"
+									>
 										{title}
 									</h2>
 								</div>
-							{/if}
 
-							{#if inlineTabs}
-								{@render tabNav(true)}
-							{/if}
+								{#if inlineTabs}
+									{@render tabNav(true)}
+								{/if}
 
-							{#if showCloseButton}
-								<button
-									type="button"
-									onclick={handleClose}
-									class="btn-icon"
-									aria-label={common_closeModal()}
-								>
-									<X class="h-5 w-5" />
-								</button>
-							{/if}
-						</div>
+								{#if showCloseButton}
+									{@render closeButton()}
+								{/if}
+							</div>
+						{/if}
 					{/if}
 
 					<!-- Tab navigation on its own row, when the title row can't hold it -->
@@ -679,6 +682,17 @@
 					{/if}
 				</div>
 			{/if}
+
+			{#snippet closeButton()}
+				<button
+					type="button"
+					onclick={handleClose}
+					class="btn-icon shrink-0"
+					aria-label={common_closeModal()}
+				>
+					<X class="h-5 w-5" />
+				</button>
+			{/snippet}
 
 			{#snippet tabNav(inline: boolean)}
 				{#if tabStyle === 'stepper'}
