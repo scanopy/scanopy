@@ -33,6 +33,8 @@ pub struct OpenIssueSummary {
     pub priority: IssuePriority,
     /// The entities whose page holds the Issue's fix ([`Issue::fix_entity_ids`]).
     pub fix_entity_ids: Vec<Uuid>,
+    /// The date something stops working, for a Deadline Issue ([`Issue::deadline`]).
+    pub deadline: Option<DateTime<Utc>>,
 }
 
 impl IssueSummary {
@@ -46,6 +48,7 @@ impl IssueSummary {
                 issue_type: IssueDiscriminants::from(&entry.item),
                 priority: entry.item.priority(),
                 fix_entity_ids: entry.item.fix_entity_ids(),
+                deadline: entry.deadline,
             })
             .collect();
         let counts_by_priority: Vec<IssuePriorityCount> = IssuePriority::iter()

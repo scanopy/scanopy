@@ -16,18 +16,8 @@
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
-	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
-	import {
-		Bell,
-		Menu,
-		ChevronDown,
-		History,
-		Settings,
-		Clock,
-		Rocket,
-		Search
-	} from '@lucide/svelte';
+	import { Bell, Menu, ChevronDown, History, Settings, Rocket, Search } from '@lucide/svelte';
 	import KbdKey from '#lib/shared/components/feedback/KbdKey.svelte';
 	import PaidCrown from '#lib/shared/components/PaidCrown.svelte';
 	import NavBadge from '#lib/shared/components/layout/NavBadge.svelte';
@@ -39,9 +29,6 @@
 	import type { SubTab } from '#lib/shared/components/layout/ContentSubTabs.svelte';
 	import {
 		common_plans,
-		billing_trialPill,
-		billing_trialPillOneDay,
-		billing_trialPillToday,
 		globalSearch_openWithShortcut,
 		globalSearch_searchAll,
 		globalSearch_placeholder,
@@ -50,8 +37,6 @@
 		common_shortcutsPausedInSearch,
 		discovery_scansRunning
 	} from '#lib/paraglide/messages.js';
-	import { getTrialDaysLeft, isTrialingWithoutPayment } from '#lib/shared/utils/trial.ts';
-	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 
@@ -135,11 +120,6 @@
 	const organizationQuery = useOrganizationQuery();
 	let organization = $derived(organizationQuery.data);
 
-	const configQuery = useConfigQuery();
-	// Whether this is Scanopy Cloud, the only deployment that bills. Distinct from
-	// `isBillingEnabled` below, which asks whether the org's own plan is active.
-	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
-
 	// Derived values from queries
 	const can = useCan();
 	let isBillingEnabled = $derived(organization ? isBillingPlanActive(organization) : false);
@@ -152,21 +132,7 @@
 			(planMeta.is_commercial === false && planMeta.is_stripe_managed === false)
 	);
 	let isOwner = $derived(can('Billing', 'Write'));
-	let trialDaysLeft = $derived(getTrialDaysLeft(organization));
-	let showTrialPill = $derived(
-		isOwner &&
-			isBillingEnabled &&
-			isTrialingWithoutPayment(organization, isCloudDeployment) &&
-			trialDaysLeft !== null &&
-			trialDaysLeft <= 7
-	);
 	let showFreeUpgradeButton = $derived(isFreePlan && isOwner && isBillingEnabled);
-	let trialPillLabel = $derived.by(() => {
-		if (trialDaysLeft === null) return '';
-		if (trialDaysLeft <= 0) return billing_trialPillToday();
-		if (trialDaysLeft === 1) return billing_trialPillOneDay();
-		return billing_trialPill({ days: trialDaysLeft });
-	});
 
 	// How many scans are running, shown beside Scans. Activity, not something to fix, so a count in
 	// an outlined tag rather than a badge: the Bell is the only badge for something to act on.
@@ -760,27 +726,6 @@
 		<nav class="flex-1 overflow-y-auto px-2 py-2">
 			<ul class="space-y-3">
 				{#each mainNavItems as configItem (configItem.id)}
-					{#if showTrialPill && configItem.id === entityUIConfig.Topology!.tabId}
-						<!-- The trial's days left, above Topology. It opens the card dialog. -->
-						<li>
-							<button
-								class="{baseClasses} text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
-								style="height: 2rem; padding: 0.375rem 0.75rem;"
-								title={collapsed ? trialPillLabel : ''}
-								onclick={() =>
-									startSetupPayment({
-										org: organization,
-										source: 'sidebar_trial_pill',
-										trialDaysLeft
-									})}
-							>
-								<Clock class="h-5 w-5 shrink-0" />
-								{#if !collapsed}
-									<span class="ml-3 truncate">{trialPillLabel}</span>
-								{/if}
-							</button>
-						</li>
-					{/if}
 					{#if isSection(configItem)}
 						<!-- Section with items -->
 						<li>
@@ -894,10 +839,10 @@
 					{@render bottomButton(item, false)}
 				</li>
 			{/each}
-			{#if iconBottomItems.length > 0 || (!showTrialPill && showFreeUpgradeButton)}
+			{#if iconBottomItems.length > 0 || showFreeUpgradeButton}
 				<!-- Icon buttons spread evenly across one row (a centered column when collapsed), each label its tooltip. -->
 				<li class="flex items-center justify-evenly gap-1 {collapsed ? 'flex-col' : ''}">
-					{#if !showTrialPill && showFreeUpgradeButton}
+					{#if showFreeUpgradeButton}
 						<!-- The way to the plans, marked with the paid crown. -->
 						<button
 							class="{iconButtonClasses} {inactiveButtonClass}"
