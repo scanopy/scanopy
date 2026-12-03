@@ -8,6 +8,7 @@ use crate::server::organizations::demo_seed::seed_demo_data;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::api::OrganizationResponse;
 use crate::server::organizations::r#impl::base::Organization;
+use crate::server::setup::service::SetupService;
 use crate::server::setup::types::{SetupAnswers, SetupItemDiscriminants, SetupOperation};
 use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::handlers::traits::CrudHandlers;
@@ -277,8 +278,9 @@ pub struct RecordSetupRequest {
 ///
 /// Marks done a Setup item that is finished in the app with no other request to record it on: the
 /// dependency tutorial, or a dismissable step dismissed. A step other than a question then reads
-/// as done for the whole organization, so a Viewer can dismiss only the questions. Recording an
-/// item already done changes nothing.
+/// as done for the whole organization, so the caller can record only a step on their own Setup
+/// list, which holds the steps whose resources they can write. Recording an item already done
+/// changes nothing.
 #[utoipa::path(
     post,
     path = "/setup",
@@ -287,7 +289,7 @@ pub struct RecordSetupRequest {
     responses(
         (status = 200, description = "Setup item recorded", body = EmptyApiResponse),
         (status = 400, description = "The item is not recorded by the app", body = ApiErrorResponse),
-        (status = 403, description = "A Viewer dismissing a step other than a question", body = ApiErrorResponse),
+        (status = 403, description = "The step is not on the caller's Setup list", body = ApiErrorResponse),
     )
 )]
 pub(crate) async fn record_setup_item(
@@ -300,11 +302,30 @@ pub(crate) async fn record_setup_item(
             "This Setup item is recorded by the server, not the app",
         ));
     }
-    if !request.item.is_question() && auth.entity.permissions() == Some(UserOrgPermissions::Viewer)
+    let org_id = auth.organization_id().unwrap();
+    let org = state
+        .services
+        .organization_service
+        .get_by_id(&org_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Organization>(org_id))?;
+    if org.has_setup(request.item) {
+        return Ok(Json(ApiResponse::success(())));
+    }
+    // The caller's own list carries each step's gate (a plan feature, a write permission), so a
+    // step the caller isn't shown is one they can't dismiss.
+    let ctx = state
+        .services
+        .setup_service
+        .gather(&org, Some(&auth.entity))
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?;
+    if !SetupService::list(&ctx)
+        .iter()
+        .any(|entry| SetupItemDiscriminants::from(&entry.item) == request.item)
     {
         return Err(ApiError::permission_denied());
     }
-    let org_id = auth.organization_id().unwrap();
     let authentication: AuthenticatedEntity = auth.into();
 
     state
