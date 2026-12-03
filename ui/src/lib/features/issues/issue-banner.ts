@@ -3,12 +3,12 @@ import { issueKeyId } from './issue-list';
 
 /** Where each priority's banner remembers the Issues open when it was dismissed. */
 const DISMISSED_KEYS: Partial<Record<IssuePriority, string>> = {
-	Failing: 'issues_failing_banner_dismissed',
+	Critical: 'issues_critical_banner_dismissed',
 	Deadline: 'issues_deadline_banner_dismissed'
 };
 
-/** How many Failing Issue types the Failing banner names before counting the rest. */
-export const FAILING_BANNER_NAMED = 2;
+/** How many Critical Issue types the Critical banner names before counting the rest. */
+export const CRITICAL_BANNER_NAMED = 2;
 
 /**
  * What a banner's dismissal remembers of each Issue it shows: its key, and for a Deadline Issue

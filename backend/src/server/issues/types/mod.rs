@@ -197,7 +197,7 @@ pub enum Issue {
         /// When the trial ends.
         trial_end: DateTime<Utc>,
     },
-    /// A subscription whose last payment failed. Failing, not Deadline: Stripe retries the payment
+    /// A subscription whose last payment failed. Critical, not Deadline: Stripe retries the payment
     /// on its own schedule, so no date says when the subscription stops. Cloud only.
     #[schema(title = "BillingPastDue")]
     BillingPastDue {},
@@ -666,7 +666,7 @@ impl IssueDiscriminants {
     /// cooldown).
     pub fn priority(self) -> IssuePriority {
         match self {
-            Self::FailedScans | Self::DaemonHealth => IssuePriority::Failing,
+            Self::FailedScans | Self::DaemonHealth => IssuePriority::Critical,
             Self::RunWarnings
             | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon => IssuePriority::Degraded,
@@ -674,8 +674,9 @@ impl IssueDiscriminants {
             | Self::UncoveredIntegration
             | Self::UnconfirmedHosts
             | Self::UnconfirmedSubnets => IssuePriority::Improvement,
-            Self::LicenseInstanceLimit | Self::BillingPastDue => IssuePriority::Failing,
-            Self::LicenseServerSilent => IssuePriority::Degraded,
+            Self::BillingPastDue => IssuePriority::Critical,
+            // The server holding the slot keeps working; only the servers past the limit lock.
+            Self::LicenseInstanceLimit | Self::LicenseServerSilent => IssuePriority::Degraded,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
             | Self::DefaultDatabasePassword

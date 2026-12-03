@@ -194,12 +194,12 @@ pub(super) mod tests {
             line(
                 "Daemon needs attention",
                 "edge-01 on Head office",
-                IssuePriority::Failing,
+                IssuePriority::Critical,
             ),
             line(
                 "Scan didn't finish",
                 "Office LAN on plant-02",
-                IssuePriority::Failing,
+                IssuePriority::Critical,
             ),
             line("Site has no daemon", "Branch", IssuePriority::Degraded),
         ];
@@ -211,7 +211,7 @@ pub(super) mod tests {
         assert!(html.matches(links::APP_ISSUES).count() > issues.len());
         assert!(html.contains("modal=daemon-editor"));
         assert!(html.contains(IssuePriority::Degraded.name()));
-        let (bg, _) = IssuePriority::Failing.color().email_tag_hex();
+        let (bg, _) = IssuePriority::Critical.color().email_tag_hex();
         assert!(html.contains(bg));
     }
 

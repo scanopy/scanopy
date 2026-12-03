@@ -58,7 +58,7 @@ describe('deadlineIssues', () => {
 		const later = open('Deadline', 'LicenseExpiring', '2026-12-08T00:00:00Z');
 		const sooner = open('Deadline', 'TrialEndingWithoutPayment', '2026-12-04T00:00:00Z');
 		const farOff = open('Deadline', 'AirGappedKeyExpiring', '2026-12-20T00:00:00Z');
-		const failing = open('Failing', 'BillingPastDue');
+		const critical = open('Critical', 'BillingPastDue');
 		expect(deadlineIssues(summary([later, farOff, failing, sooner]), NOW)).toEqual([sooner, later]);
 	});
 

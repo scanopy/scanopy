@@ -62,9 +62,9 @@ export function issueKeyId(key: IssueKey): string {
 	return JSON.stringify(key);
 }
 
-/** The open Failing Issues in a summary, in the server's order. */
-export function failingIssues(summary: IssueSummary | undefined): OpenIssueSummary[] {
-	return (summary?.open ?? []).filter((issue) => issue.priority === 'Failing');
+/** The open Critical Issues in a summary, in the server's order. */
+export function criticalIssues(summary: IssueSummary | undefined): OpenIssueSummary[] {
+	return (summary?.open ?? []).filter((issue) => issue.priority === 'Critical');
 }
 
 /** How close a deadline must be for the Deadline banner to name it. */
