@@ -2829,7 +2829,7 @@
 	"meta_issue_types_CredentialUnansweredOnDaemonHost_name": "Credential assigned to the daemon's own machine",
 	"meta_issue_types_DaemonHealth_description": "The daemon can't scan until its status is fixed.",
 	"meta_issue_types_DaemonHealth_name": "Daemon needs attention",
-	"meta_issue_types_DefaultDatabasePassword_description": "The PostgreSQL password is \"password\", so anyone who can reach the database can read it.",
+	"meta_issue_types_DefaultDatabasePassword_description": "PostgreSQL still has the default password from the install files, so anyone who can reach the database can read it.",
 	"meta_issue_types_DefaultDatabasePassword_name": "Database uses the default password",
 	"meta_issue_types_EmailDeliveryFailing_description": "Password reset, verification and Issue emails don't arrive. The SMTP password is still the setup wizard's placeholder, or the last send failed.",
 	"meta_issue_types_EmailDeliveryFailing_name": "Email isn't being sent",

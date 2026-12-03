@@ -827,7 +827,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "SCANOPY_PUBLIC_URL isn't set, so invites and Daemon Poll are blocked, and email links and OIDC sign-in point at its localhost default."
             }
             Self::DefaultDatabasePassword => {
-                "The PostgreSQL password is \"password\", so anyone who can reach the database can read it."
+                "PostgreSQL still has the default password from the install files, so anyone who can reach the database can read it."
             }
             Self::InsecureSessionCookies => {
                 "The server is served over HTTPS, and its session cookies are also sent over plain HTTP."
