@@ -876,6 +876,12 @@ mod tests {
                 expires_at: at,
                 lockout_at: at,
             }),
+            IssueDiscriminants::LicenseServerSilent => Some(Issue::LicenseServerSilent {
+                last_check_in_at: at,
+                server_version: None,
+                last_seen_ip: None,
+                lockout_at: at,
+            }),
             IssueDiscriminants::AirGappedKeyExpiring => {
                 Some(Issue::AirGappedKeyExpiring { valid_through: at })
             }
