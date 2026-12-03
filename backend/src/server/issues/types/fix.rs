@@ -232,9 +232,6 @@ impl IssueDiscriminants {
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
             Self::LicenseServerSilent => IssueFix::new(A::TroubleshootLicenseCheckIn),
             Self::AirGappedKeyExpiring => IssueFix::new(A::DownloadLicenseKey),
-            Self::LicensedServerOutdated => {
-                IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER)
-            }
             Self::UpgradeAvailable => IssueFix::with_docs(A::UpgradeServer, docs::UPGRADE_SERVER),
             Self::EmailDeliveryFailing => IssueFix::server_env(
                 &[

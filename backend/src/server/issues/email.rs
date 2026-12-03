@@ -164,7 +164,6 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
         | Issue::LicenseInstanceLimit { .. }
         | Issue::LicenseServerSilent { .. }
         | Issue::AirGappedKeyExpiring { .. }
-        | Issue::LicensedServerOutdated { .. }
         | Issue::UpgradeAvailable { .. }
         | Issue::EmailDeliveryFailing { .. }
         | Issue::PublicUrlNotSet { .. }
@@ -233,15 +232,11 @@ fn sentence(issue: &Issue) -> String {
                 last_check_in_at.format("%B %-d, %Y")
             )
         }
-        Issue::LicensedServerOutdated {
+        Issue::UpgradeAvailable {
             server_version,
             version,
             ..
         } => format!("Scanopy v{version} is out. This server runs v{server_version}."),
-        Issue::UpgradeAvailable { version, .. } => format!(
-            "Scanopy v{version} is out. This server runs v{}.",
-            crate::server::openapi::SERVER_VERSION
-        ),
         _ => IssueDiscriminants::from(issue).description().to_string(),
     }
 }
@@ -314,7 +309,6 @@ pub(crate) fn chips(issue: &Issue, sites: &[IssueSite]) -> Vec<IssueChip> {
         | Issue::LicenseInstanceLimit { .. }
         | Issue::LicenseServerSilent { .. }
         | Issue::AirGappedKeyExpiring { .. }
-        | Issue::LicensedServerOutdated { .. }
         | Issue::UpgradeAvailable { .. }
         | Issue::EmailDeliveryFailing { .. }
         | Issue::PublicUrlNotSet { .. }

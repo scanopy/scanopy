@@ -247,7 +247,6 @@ impl IssueDiscriminants {
             T::LicenseInstanceLimit => account::instance_limit_items(ctx),
             T::LicenseServerSilent => account::server_silent_items(ctx),
             T::AirGappedKeyExpiring => account::airgap_expiring_items(ctx),
-            T::LicensedServerOutdated => account::server_outdated_items(ctx),
             T::UpgradeAvailable => account::upgrade_items(ctx),
             T::EmailDeliveryFailing => server::email_items(ctx),
             T::PublicUrlNotSet => server::public_url_items(ctx),
