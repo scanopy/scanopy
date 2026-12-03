@@ -1,6 +1,6 @@
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
-    And, Authorized, Can, Delete, IsUser, Read, Write,
+    And, Authorized, Can, Delete, IsUser, Read, SetupList, Write,
 };
 use crate::server::config::AppState;
 use crate::server::openapi::tags as api_tags;
@@ -277,10 +277,10 @@ pub struct RecordSetupRequest {
 /// Record Setup item
 ///
 /// Marks done a Setup item that is finished in the app with no other request to record it on: the
-/// dependency tutorial, or a dismissable step dismissed. A step other than a question then reads
-/// as done for the whole organization, so the caller can record only a step on their own Setup
-/// list, which holds the steps whose resources they can write. Recording an item already done
-/// changes nothing.
+/// dependency tutorial, or a dismissable step dismissed. The step then reads as done for the
+/// whole organization, so the caller needs Setup write (a Viewer has none) and can record only a
+/// step on their own Setup list, which holds the steps whose resources they can write. Recording
+/// an item already done changes nothing.
 #[utoipa::path(
     post,
     path = "/setup",
@@ -289,11 +289,11 @@ pub struct RecordSetupRequest {
     responses(
         (status = 200, description = "Setup item recorded", body = EmptyApiResponse),
         (status = 400, description = "The item is not recorded by the app", body = ApiErrorResponse),
-        (status = 403, description = "The step is not on the caller's Setup list", body = ApiErrorResponse),
+        (status = 403, description = "The caller lacks Setup write, or the step is not on their Setup list", body = ApiErrorResponse),
     )
 )]
 pub(crate) async fn record_setup_item(
-    auth: Authorized<IsUser>,
+    auth: Authorized<And<IsUser, Can<SetupList, Write>>>,
     State(state): State<Arc<AppState>>,
     ApiJson(request): ApiJson<RecordSetupRequest>,
 ) -> ApiResult<Json<ApiResponse<()>>> {

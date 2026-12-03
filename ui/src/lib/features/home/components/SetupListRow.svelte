@@ -8,6 +8,7 @@
 	import { setupItems } from '#lib/shared/stores/metadata.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { common_dismiss, gettingStarted_emailNotification } from '#lib/paraglide/messages.js';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import { followAppPath } from '#lib/shared/stores/url-state.ts';
 	import type { SetupListEntry } from '../setup-list';
 	import { setupRowView } from '../setup-row-view';
@@ -30,9 +31,12 @@
 	let done = $derived(entry.state === 'Done');
 	/** A step waiting on an earlier one: shown disabled, with nothing to click. */
 	let locked = $derived(entry.state === 'Locked');
-	/** A step the user can dismiss. The server lists only the steps whose resources the user can
-	 *  write, so every dismissable row here is one the user may dismiss. */
-	let dismissable = $derived(setupItems.getMetadata(item.type).dismissable);
+	const can = useCan();
+	/** A step the user can dismiss: a dismissable step, and Setup write (a Viewer has none). The
+	 *  server lists only the steps whose resources the user can write, so that covers the rest. */
+	let dismissable = $derived(
+		setupItems.getMetadata(item.type).dismissable && can('Setup', 'Write')
+	);
 	const recordSetupItem = useRecordSetupItemMutation();
 	/** A first-scan row whose scan is running shows its progress, with nothing to click. */
 	let running = $derived(!done && !locked && item.type === 'RunFirstScan' && session !== null);

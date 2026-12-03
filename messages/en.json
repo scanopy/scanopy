@@ -3061,6 +3061,8 @@
 	"meta_resources_Organization_name": "Organization settings",
 	"meta_resources_Service_description": "Services and their bindings",
 	"meta_resources_Service_name": "Services",
+	"meta_resources_Setup_description": "Dismissing optional steps from the Setup list",
+	"meta_resources_Setup_name": "Setup steps",
 	"meta_resources_Share_description": "Share links and embeds",
 	"meta_resources_Share_name": "Shares",
 	"meta_resources_Site_description": "Site details and the sites themselves",
