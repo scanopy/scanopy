@@ -852,7 +852,8 @@
 						     The rows wrap upward (`flex-wrap-reverse`) and the primary action comes last, so
 						     once they stack it sits on top. -->
 						<div
-							class="flex flex-wrap items-center gap-3 phone:flex-wrap-reverse {startActions.length > 0
+							class="flex flex-wrap items-center gap-3 phone:flex-wrap-reverse {startActions.length >
+							0
 								? 'justify-between'
 								: 'justify-end'}"
 						>
@@ -864,7 +865,8 @@
 								</div>
 							{/if}
 							<div
-								class="flex flex-wrap items-center justify-end gap-3 phone:grow phone:flex-wrap-reverse {footerLayout === 'stack'
+								class="flex flex-wrap items-center justify-end gap-3 phone:grow phone:flex-wrap-reverse {footerLayout ===
+								'stack'
 									? 'w-full'
 									: ''}"
 							>
@@ -892,7 +894,9 @@
 		data-tooltip={action.tooltip}
 		class="{actionClass(action)} {footerLayout === 'stack' && action.role === 'primary'
 			? 'flex-1'
-			: ''} {action.role === 'primary' ? 'phone:order-last' : ''} flex items-center justify-center gap-2 phone:grow"
+			: ''} {action.role === 'primary'
+			? 'phone:order-last'
+			: ''} flex items-center justify-center gap-2 phone:grow"
 	>
 		{#if Icon}
 			<Icon class="h-4 w-4 {action.busy ? 'animate-spin' : ''}" />
