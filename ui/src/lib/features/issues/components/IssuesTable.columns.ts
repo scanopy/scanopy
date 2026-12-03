@@ -74,6 +74,7 @@ export function issueColumns(ctx: IssueColumnsContext) {
 				getFilterValue: priorityOf,
 				display: {
 					group: 'status',
+					hiddenByDefault: true,
 					getItems: (entry) => tagOf(issuePriorities, priorityOf(entry))
 				}
 			},
@@ -108,6 +109,7 @@ export function issueColumns(ctx: IssueColumnsContext) {
 				getFilterValue: (entry) => entry.site_ids,
 				display: {
 					group: 'relationships',
+					hiddenByDefault: true,
 					getItems: (entry) => siteItems(entry.site_ids, ctx.sites())
 				}
 			},
