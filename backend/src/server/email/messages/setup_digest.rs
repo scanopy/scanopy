@@ -1,5 +1,6 @@
 use super::{
-    Body, Content, Email, EmailCategory, components::render_card, compose::html_escape, links,
+    Body, Content, Email, EmailCategory, InlineImage, components::render_card,
+    compose::html_escape, links, tiled_header,
 };
 
 const COMMERCIAL_DOCS_URL: &str =
@@ -12,14 +13,21 @@ pub struct SetupLine {
     pub name: &'static str,
     /// What the step does.
     pub description: &'static str,
+    /// The label of the button on the step's Setup row, which the link reads.
+    pub action: &'static str,
     /// Where the step's fix happens in the app: [`links::setup_item`] of its `fix_path`.
     pub link: String,
+    /// The step's row icon tile. `None` for a pair with no rendered tile.
+    pub tile: Option<InlineImage>,
 }
 
 /// The weekly reminder of the org's open Setup steps, sent to its owner.
 pub struct SetupDigest<'a> {
     /// Never empty: with no step open the digest isn't due.
     pub steps: &'a [SetupLine],
+    /// The Open steps on the owner's Setup list, the same count the app's Setup badge shows.
+    /// Locked and Done steps don't count.
+    pub steps_left: usize,
     /// The org holds a self-hosted license on Scanopy Cloud, so its one step is installing its
     /// server. The email is about the license key, like the other license emails.
     pub license_server: bool,
@@ -31,10 +39,10 @@ impl Email for SetupDigest<'_> {
     }
 
     fn subject(&self) -> String {
-        match self.steps {
+        match self.steps_left {
             _ if self.license_server => "Your Scanopy server hasn't connected yet".to_string(),
-            [one] => format!("Next step in Scanopy: {}", one.name),
-            many => format!("{} Setup steps are still open in Scanopy", many.len()),
+            1 => "1 Setup step left in Scanopy".to_string(),
+            n => format!("{n} Setup steps left in Scanopy"),
         }
     }
 
@@ -52,19 +60,25 @@ impl Email for SetupDigest<'_> {
         "setup_digest"
     }
 
+    fn inline_images(&self) -> Vec<InlineImage> {
+        InlineImage::distinct(self.steps.iter().filter_map(|step| step.tile.as_ref()))
+    }
+
     fn body_html(&self) -> String {
         let cards: String = self
             .steps
             .iter()
             .map(|step| {
-                let header = format!(
+                let title = format!(
                     r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;">{}</div>"#,
                     html_escape(step.name)
                 );
+                let header = tiled_header(step.tile.as_ref(), &title);
                 let body = format!(
-                    r#"<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">Open in Scanopy &rarr;</a>"#,
+                    r#"<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
                     html_escape(step.description),
                     step.link,
+                    html_escape(step.action),
                 );
                 render_card(&header, &body)
             })

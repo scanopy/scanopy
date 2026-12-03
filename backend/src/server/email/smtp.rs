@@ -130,6 +130,45 @@ fn with_unsubscribe_headers(
     }
 }
 
+/// The message body: the plain and HTML alternatives, the HTML in a `related` part with its inline
+/// images when it has any, all in a `mixed` part with the attachments when it has any.
+fn mime_body(email: &dyn Email, base_url: &str, self_hosted: bool) -> Result<MultiPart, Error> {
+    let html = email.render_html(base_url, self_hosted);
+    let text = email.render_text(base_url, self_hosted);
+
+    let inline_images = email.inline_images();
+    let body_alternative = if inline_images.is_empty() {
+        MultiPart::alternative()
+            .singlepart(SinglePart::plain(text))
+            .singlepart(SinglePart::html(html))
+    } else {
+        let png = ContentType::parse("image/png").map_err(|e| anyhow!("{e}"))?;
+        let mut related = MultiPart::related().singlepart(SinglePart::html(html));
+        for image in inline_images {
+            related = related.singlepart(
+                Attachment::new_inline(image.content_id).body(image.bytes.to_vec(), png.clone()),
+            );
+        }
+        MultiPart::alternative()
+            .singlepart(SinglePart::plain(text))
+            .multipart(related)
+    };
+
+    // With no attachments, send the plain/HTML alternative directly. With
+    // attachments, wrap it in a `mixed` part and append each file.
+    let attachments = email.attachments();
+    if attachments.is_empty() {
+        return Ok(body_alternative);
+    }
+    let mut mixed = MultiPart::mixed().multipart(body_alternative);
+    for a in attachments {
+        let content_type = ContentType::parse(&a.content_type)
+            .map_err(|e| anyhow!("Invalid attachment content type: {}", e))?;
+        mixed = mixed.singlepart(Attachment::new(a.filename).body(a.bytes, content_type));
+    }
+    Ok(mixed)
+}
+
 /// SMTP-based email transport (lettre), used whenever `SCANOPY_EMAIL_LOG_DIR`
 /// is not set.
 pub struct SmtpEmailProvider {
@@ -208,27 +247,7 @@ impl EmailTransport for SmtpEmailProvider {
                 .map_err(|e| anyhow!("Invalid recipient email address: {}", e))?,
         );
 
-        let html = email.render_html(base_url, self_hosted);
-        let text = email.render_text(base_url, self_hosted);
-
-        let body_alternative = MultiPart::alternative()
-            .singlepart(SinglePart::plain(text))
-            .singlepart(SinglePart::html(html));
-
-        // With no attachments, send the plain/HTML alternative directly. With
-        // attachments, wrap it in a `mixed` part and append each file.
-        let attachments = email.attachments();
-        let body = if attachments.is_empty() {
-            body_alternative
-        } else {
-            let mut mixed = MultiPart::mixed().multipart(body_alternative);
-            for a in attachments {
-                let content_type = ContentType::parse(&a.content_type)
-                    .map_err(|e| anyhow!("Invalid attachment content type: {}", e))?;
-                mixed = mixed.singlepart(Attachment::new(a.filename).body(a.bytes, content_type));
-            }
-            mixed
-        };
+        let body = mime_body(email, base_url, self_hosted)?;
 
         let builder = lettre::Message::builder()
             .from(self.from.clone())
@@ -476,5 +495,57 @@ mod tests {
                 .build();
         let err = mailer.test_connection().await.unwrap_err();
         assert!(is_untrusted_certificate(&err), "{err}");
+    }
+
+    /// An email with inline images goes out as `multipart/related`, and every `cid:` the HTML
+    /// references names an image part in the message.
+    #[test]
+    fn inline_images_travel_in_a_related_part_the_html_resolves() {
+        use crate::server::email::messages::{InlineImage, SetupDigest, SetupLine, links};
+        use crate::server::shared::types::{Color, Icon};
+
+        let step = |tile| SetupLine {
+            name: "Install a daemon",
+            description: "Scans your network.",
+            action: "Install a daemon",
+            link: links::setup_item("#daemons"),
+            tile,
+        };
+        let daemon = InlineImage::tile(Icon::SatelliteDish, Color::Green);
+        let steps = [step(daemon.clone()), step(daemon)];
+        let email = SetupDigest {
+            steps: &steps,
+            steps_left: 2,
+            license_server: false,
+        };
+        assert_eq!(
+            email.inline_images().len(),
+            1,
+            "one part per distinct image"
+        );
+
+        let body = mime_body(&email, "https://app.example.test", false).unwrap();
+        let message = lettre::Message::builder()
+            .from("Scanopy <scanopy@example.test>".parse().unwrap())
+            .to("user@example.test".parse().unwrap())
+            .subject("Digest")
+            .multipart(body)
+            .unwrap();
+        let raw = String::from_utf8(message.formatted()).unwrap();
+        assert!(raw.contains("multipart/related"));
+
+        let html = email.render_html("https://app.example.test", false);
+        let cids: Vec<&str> = html
+            .split("cid:")
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap())
+            .collect();
+        assert!(!cids.is_empty());
+        for cid in cids {
+            assert!(
+                raw.contains(&format!("Content-ID: <{cid}>")),
+                "no part for cid:{cid}"
+            );
+        }
     }
 }

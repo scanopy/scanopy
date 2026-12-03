@@ -8,6 +8,7 @@
 //! through here.
 
 pub mod due;
+mod render;
 mod service;
 
 use std::collections::HashSet;
@@ -17,7 +18,7 @@ use strum::EnumIter;
 use uuid::Uuid;
 
 use crate::server::{
-    issues::types::{IssueKey, IssuePriority},
+    issues::types::{DeadlineWindow, IssueKey, IssuePriority},
     organizations::r#impl::base::{LimitNotificationLevel, OrgNotifications},
 };
 
@@ -35,11 +36,11 @@ pub enum Delivery {
 /// Emails the dispatcher sends. Declaration order is priority, highest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, EnumIter)]
 pub enum ScheduledEmail {
-    /// An alert listing a Critical, Security or Deadline Issue.
+    /// An alert listing a Critical or Security Issue, or a Deadline Issue whose date is Imminent.
     UrgentIssueAlert,
     TermsUpdate,
     AirGapKeyExpiring,
-    /// An alert listing Degraded Issues only.
+    /// An alert listing Degraded Issues, and Deadline Issues whose date is Approaching, only.
     IssueAlert,
     PlanLimitReached,
     IssueDigest,
@@ -48,15 +49,22 @@ pub enum ScheduledEmail {
 }
 
 impl ScheduledEmail {
-    /// The alert for Issues at `priorities`: urgent when any of them alerts at once.
-    pub fn for_alert(priorities: impl IntoIterator<Item = IssuePriority>) -> Self {
-        priorities
+    /// The alert for Issues at these priorities, each Deadline Issue with its window: urgent when
+    /// any is Critical or Security, or a Deadline Issue is Imminent. A Deadline Issue with no
+    /// window counts as Approaching.
+    pub fn for_alert(
+        issues: impl IntoIterator<Item = (IssuePriority, Option<DeadlineWindow>)>,
+    ) -> Self {
+        issues
             .into_iter()
-            .map(|priority| match priority {
-                IssuePriority::Critical | IssuePriority::Security | IssuePriority::Deadline => {
+            .map(|(priority, window)| match priority {
+                IssuePriority::Critical | IssuePriority::Security => Self::UrgentIssueAlert,
+                IssuePriority::Deadline if window == Some(DeadlineWindow::Imminent) => {
                     Self::UrgentIssueAlert
                 }
-                IssuePriority::Degraded | IssuePriority::Improvement => Self::IssueAlert,
+                IssuePriority::Deadline | IssuePriority::Degraded | IssuePriority::Improvement => {
+                    Self::IssueAlert
+                }
             })
             .min()
             .unwrap_or(Self::IssueAlert)
@@ -189,8 +197,14 @@ mod tests {
             AirgapExpiring, Email, IssueAlert, IssueDigest, IssueLine, PlanLimitApproaching,
             PlanLimitReached, SetupDigest, SetupLine, TermsUpdate, links,
         },
+        issues::{
+            sweep::{record_stuck, stuck, sweep},
+            types::{IssueDiscriminants, ReportedIssue},
+        },
         release_notes::terms::{TermsCatalog, tests::terms_file},
     };
+    use chrono::Duration;
+    use std::collections::BTreeMap;
     use strum::IntoEnumIterator;
 
     fn candidate(email: ScheduledEmail, org: Uuid, recipients: &[Uuid]) -> Candidate {
@@ -306,16 +320,28 @@ mod tests {
         assert_eq!(queued[1].organization_id, other_org);
     }
 
-    /// An alert is urgent when any Issue it lists alerts at once.
+    /// An alert is urgent when any Issue it lists is: a Critical one, or a Deadline one whose date
+    /// is Imminent.
     #[test]
     fn an_alert_takes_its_most_urgent_issue() {
+        use DeadlineWindow::{Approaching, Imminent};
         assert_eq!(
-            ScheduledEmail::for_alert([IssuePriority::Degraded, IssuePriority::Deadline]),
+            ScheduledEmail::for_alert([
+                (IssuePriority::Degraded, None),
+                (IssuePriority::Critical, None)
+            ]),
             ScheduledEmail::UrgentIssueAlert
         );
         assert_eq!(
-            ScheduledEmail::for_alert([IssuePriority::Degraded]),
+            ScheduledEmail::for_alert([
+                (IssuePriority::Degraded, None),
+                (IssuePriority::Deadline, Some(Approaching))
+            ]),
             ScheduledEmail::IssueAlert
+        );
+        assert_eq!(
+            ScheduledEmail::for_alert([(IssuePriority::Deadline, Some(Imminent))]),
+            ScheduledEmail::UrgentIssueAlert
         );
     }
 
@@ -332,6 +358,7 @@ mod tests {
             chips: Vec::new(),
             action: "Fix".to_string(),
             link: links::APP_ISSUES,
+            tile: None,
         };
         let critical = [line(IssuePriority::Critical)];
         let degraded = [line(IssuePriority::Degraded)];
@@ -340,7 +367,9 @@ mod tests {
         let step = [SetupLine {
             name: "Install a daemon",
             description: "Scans your network.",
+            action: "Install a daemon",
             link: links::setup_item("#daemons"),
+            tile: None,
         }];
         for scheduled in ScheduledEmail::iter() {
             let delivery = match scheduled {
@@ -379,11 +408,91 @@ mod tests {
                 .delivery(),
                 ScheduledEmail::SetupDigest => SetupDigest {
                     steps: &step,
+                    steps_left: 1,
                     license_server: false,
                 }
                 .delivery(),
             };
             assert_eq!(delivery, Delivery::Scheduled(scheduled));
         }
+    }
+
+    /// One org's bookkeeping for a Deadline Issue whose date is `deadline`: each `alert_at` runs
+    /// the sweep and the alert selection at `now`, and records what it would send.
+    struct DeadlineOrg {
+        notifications: OrgNotifications,
+        listed: BTreeMap<IssueKey, IssuePriority>,
+        deadlines: BTreeMap<IssueKey, DateTime<Utc>>,
+    }
+
+    impl DeadlineOrg {
+        fn new(deadline: DateTime<Utc>) -> Self {
+            let key = IssueKey::Entity {
+                issue_type: IssueDiscriminants::DaemonHealth,
+                entity_id: Uuid::nil(),
+            };
+            Self {
+                notifications: OrgNotifications::default(),
+                listed: [(key.clone(), IssuePriority::Deadline)].into(),
+                deadlines: [(key, deadline)].into(),
+            }
+        }
+
+        /// The alert due at `now`, recorded as its claim would.
+        fn alert_at(&mut self, now: DateTime<Utc>) -> Option<ScheduledEmail> {
+            sweep(&mut self.notifications, &self.listed, now);
+            let due = stuck(&self.notifications, &self.listed, &self.deadlines, now);
+            record_stuck(&mut self.notifications, &due);
+            (!due.is_empty())
+                .then(|| ScheduledEmail::for_alert(due.iter().map(|i| (i.priority, i.window))))
+        }
+    }
+
+    /// A Deadline Issue alerts as its date nears: nothing while it is further out than 14 days
+    /// (the weekly digest lists every open Issue), an alert at 14 days, and an urgent one at 3.
+    #[test]
+    fn a_deadline_alerts_at_fourteen_days_then_urgently_at_three() {
+        let start = Utc::now();
+        let mut org = DeadlineOrg::new(start + Duration::days(20));
+        let day = |n: i64| start + Duration::days(n);
+        assert_eq!(org.alert_at(day(0)), None);
+        assert_eq!(org.alert_at(day(6)), Some(ScheduledEmail::IssueAlert));
+        assert_eq!(org.alert_at(day(10)), None);
+        assert_eq!(
+            org.alert_at(day(17)),
+            Some(ScheduledEmail::UrgentIssueAlert)
+        );
+        assert_eq!(org.alert_at(day(19)), None);
+    }
+
+    /// An Issue first seen inside 3 days of its date sends one urgent alert.
+    #[test]
+    fn a_deadline_first_seen_a_day_out_alerts_once_urgently() {
+        let start = Utc::now();
+        let mut org = DeadlineOrg::new(start + Duration::days(1));
+        assert_eq!(org.alert_at(start), Some(ScheduledEmail::UrgentIssueAlert));
+        assert_eq!(org.alert_at(start + Duration::hours(12)), None);
+    }
+
+    /// A row reported before windows were recorded reads as Approaching: inside 3 days of its date
+    /// it gets one urgent alert, and none before.
+    #[test]
+    fn a_row_reported_without_a_window_gets_one_urgent_alert() {
+        let start = Utc::now();
+        let mut org = DeadlineOrg::new(start + Duration::days(5));
+        sweep(&mut org.notifications, &org.listed, start);
+        let key = org.listed.keys().next().unwrap().clone();
+        org.notifications.issues_reported.push(ReportedIssue {
+            key,
+            priority: IssuePriority::Deadline,
+            resolved_at: None,
+            deadline_window: None,
+        });
+        assert_eq!(org.alert_at(start + Duration::days(1)), None);
+        assert_eq!(
+            org.alert_at(start + Duration::days(3)),
+            Some(ScheduledEmail::UrgentIssueAlert)
+        );
+        assert_eq!(org.alert_at(start + Duration::days(4)), None);
     }
 }

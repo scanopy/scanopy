@@ -291,6 +291,58 @@ pub struct EmailAttachment {
     pub bytes: Vec<u8>,
 }
 
+/// An image the HTML shows inline as `cid:<content_id>`, sent as a part of the message rather
+/// than fetched, so mail clients show it without loading remote images.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineImage {
+    pub content_id: String,
+    /// PNG bytes.
+    pub bytes: &'static [u8],
+}
+
+impl InlineImage {
+    /// The row icon tile for `icon` on `color`, as the Setup list and the Issues tab draw it.
+    /// `None` for a pair with no rendered tile ([`super::icons::tile_png`]).
+    pub fn tile(icon: Icon, color: Color) -> Option<Self> {
+        let bytes = super::icons::tile_png(icon, color)?;
+        Some(Self {
+            content_id: format!("tile-{icon}-{}", color.to_string().to_lowercase()),
+            bytes,
+        })
+    }
+
+    /// The `<img>` that shows the tile at 40px, ahead of a card's title.
+    pub fn tile_html(&self) -> String {
+        format!(
+            r#"<img src="cid:{}" width="40" height="40" alt="" style="display: block; width: 40px; height: 40px; border: 0;">"#,
+            self.content_id
+        )
+    }
+
+    /// Each image in `images` once, in first-seen order.
+    pub fn distinct<'a>(images: impl IntoIterator<Item = &'a InlineImage>) -> Vec<InlineImage> {
+        let mut distinct: Vec<InlineImage> = Vec::new();
+        for image in images {
+            if !distinct.iter().any(|i| i.content_id == image.content_id) {
+                distinct.push(image.clone());
+            }
+        }
+        distinct
+    }
+}
+
+/// A card header with the row's icon tile on the left of `title_html`, or `title_html` alone with
+/// no tile.
+pub(super) fn tiled_header(tile: Option<&InlineImage>, title_html: &str) -> String {
+    match tile {
+        Some(tile) => format!(
+            r#"<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding: 0 12px 0 0; vertical-align: middle;">{}</td><td style="vertical-align: middle;">{title_html}</td></tr></table>"#,
+            tile.tile_html()
+        ),
+        None => title_html.to_string(),
+    }
+}
+
 /// A single transactional email.
 ///
 /// Implementors are plain data structs carrying the template variables for one
@@ -393,6 +445,12 @@ pub trait Email: Send + Sync {
         Vec::new()
     }
 
+    /// Images the HTML shows as `cid:` references, one per distinct image. Default-empty; the
+    /// transports send them in a `multipart/related` part with the HTML.
+    fn inline_images(&self) -> Vec<InlineImage> {
+        Vec::new()
+    }
+
     /// Tags this email adds to the SES message tags every cloud send carries
     /// (`category`, `campaign`, `user_id`), as `(name, value)`. Values hold
     /// only ASCII letters, digits, `_` and `-`. Default-empty.
@@ -477,6 +535,23 @@ mod tests {
     use crate::server::shared::events::types::TrialExtensionSource;
     use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
     use uuid::Uuid;
+
+    /// Every setup item and Issue type has a rendered tile for its icon on its color, so no row
+    /// in a digest goes without one. Run `make generate-fixtures` when this fails.
+    #[test]
+    fn every_setup_item_and_issue_type_has_a_tile() {
+        use crate::server::{
+            issues::types::IssueDiscriminants, setup::types::SetupItemDiscriminants,
+        };
+        use strum::IntoEnumIterator;
+        let missing: Vec<String> = SetupItemDiscriminants::iter()
+            .map(|t| (t.icon(), t.color()))
+            .chain(IssueDiscriminants::iter().map(|t| (t.icon(), t.color())))
+            .filter(|(icon, color)| InlineImage::tile(*icon, *color).is_none())
+            .map(|(icon, color)| format!("{icon} on {color}"))
+            .collect();
+        assert!(missing.is_empty(), "no tile for {missing:?}");
+    }
 
     /// True if `s` still contains a `{snake_case}` placeholder — i.e. an
     /// unsubstituted template variable (`{plan_name}`, `{base_url}`, `{utm}`,
@@ -617,6 +692,7 @@ mod tests {
                 ],
                 action: "Run scan again".to_string(),
                 link: links::APP_ISSUES,
+                tile: InlineImage::tile(Icon::Radar, Color::Green),
             },
             IssueLine {
                 name: "Daemon needs attention",
@@ -630,6 +706,7 @@ mod tests {
                 ],
                 action: "Upgrade daemon".to_string(),
                 link: links::APP_ISSUES,
+                tile: InlineImage::tile(Icon::SatelliteDish, Color::Green),
             },
         ];
         f(
@@ -662,18 +739,23 @@ mod tests {
             SetupLine {
                 name: "Install a daemon",
                 description: "The daemon scans your network and reports what it finds.",
+                action: "Install a daemon",
                 link: links::setup_item("?modal=create-daemon#daemons"),
+                tile: InlineImage::tile(Icon::SatelliteDish, Color::Green),
             },
             SetupLine {
                 name: "Run your first scan",
                 description: "Your daemon is connected. Its first scan maps your network.",
+                action: "Run a discovery",
                 link: links::setup_item("#discovery-scans"),
+                tile: InlineImage::tile(Icon::Radar, Color::Green),
             },
         ];
         f(
             "setup_digest",
             &SetupDigest {
                 steps: &setup_steps,
+                steps_left: 5,
                 license_server: false,
             },
         );
@@ -681,6 +763,7 @@ mod tests {
             "setup_digest_license_server",
             &SetupDigest {
                 steps: &setup_steps[..1],
+                steps_left: 1,
                 license_server: true,
             },
         );

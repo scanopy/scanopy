@@ -2839,8 +2839,9 @@ export interface paths {
          * Record Setup item
          * @description Marks done a Setup item that is finished in the app with no other request to record it on: the
          *     dependency tutorial, or a dismissable step dismissed. A step other than a question then reads
-         *     as done for the whole organization, so a Viewer can dismiss only the questions. Recording an
-         *     item already done changes nothing.
+         *     as done for the whole organization, so the caller can record only a step on their own Setup
+         *     list, which holds the steps whose resources they can write. Recording an item already done
+         *     changes nothing.
          */
         post: operations["record_setup_item"];
         delete?: never;
@@ -4530,19 +4531,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T16:40:44.043460Z",
+             *       "created_at": "2026-12-03T18:15:46.462698Z",
              *       "first_discovery_id": null,
-             *       "id": "ebe879b8-6fc0-4cb5-9181-4837c9b1dff4",
+             *       "id": "ff221c83-f475-47b1-8e6d-f3182aba9055",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T16:40:44.043460Z",
+             *       "last_seen_at": "2026-12-03T18:15:46.462698Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T16:40:44.043460Z",
-             *       "valid_from": "2026-12-03T16:40:44.043460Z",
+             *       "updated_at": "2026-12-03T18:15:46.462698Z",
+             *       "valid_from": "2026-12-03T18:15:46.462698Z",
              *       "valid_to": null
              *     }
              */
@@ -5446,19 +5447,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T16:40:44.006768Z",
+             *               "created_at": "2026-12-03T18:15:46.424699Z",
              *               "first_discovery_id": null,
-             *               "id": "78895470-fc23-487d-8bab-9a3bffc19f0f",
+             *               "id": "358feecd-2418-4591-9ce2-95b9ab3e51d0",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T16:40:44.006768Z",
+             *               "last_seen_at": "2026-12-03T18:15:46.424699Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T16:40:44.006768Z",
-             *               "valid_from": "2026-12-03T16:40:44.006768Z",
+             *               "updated_at": "2026-12-03T18:15:46.424699Z",
+             *               "valid_from": "2026-12-03T18:15:46.424699Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5471,7 +5472,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Observium",
+             *           "service_definition": "Wizarr",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6610,19 +6611,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T16:40:44.037742Z",
+             *           "created_at": "2026-12-03T18:15:46.456809Z",
              *           "first_discovery_id": null,
-             *           "id": "62e89ca5-2b83-4ca1-b637-742345c0f952",
+             *           "id": "e7122214-f964-4672-a51b-3d14fc2701ab",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T16:40:44.037742Z",
+             *           "last_seen_at": "2026-12-03T18:15:46.456809Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T16:40:44.037742Z",
-             *           "valid_from": "2026-12-03T16:40:44.037742Z",
+             *           "updated_at": "2026-12-03T18:15:46.456809Z",
+             *           "valid_from": "2026-12-03T18:15:46.456809Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6635,7 +6636,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Observium",
+             *       "service_definition": "Wizarr",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8692,19 +8693,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T16:40:44.007476Z",
+         *       "created_at": "2026-12-03T18:15:46.425416Z",
          *       "first_discovery_id": null,
-         *       "id": "88edc833-83d9-4836-9dd4-710c9c0af638",
+         *       "id": "6e6bb0ca-1045-43ae-bd06-e6634618f671",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T16:40:44.007476Z",
+         *       "last_seen_at": "2026-12-03T18:15:46.425416Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T16:40:44.007476Z",
-         *       "valid_from": "2026-12-03T16:40:44.007476Z",
+         *       "updated_at": "2026-12-03T18:15:46.425416Z",
+         *       "valid_from": "2026-12-03T18:15:46.425416Z",
          *       "valid_to": null
          *     }
          */
@@ -9175,7 +9176,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Observium",
+         *           "service_definition": "Wizarr",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12658,19 +12659,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T16:40:44.005902Z",
+         *               "created_at": "2026-12-03T18:15:46.423840Z",
          *               "first_discovery_id": null,
-         *               "id": "3a077e26-67b1-4311-91b3-486c16b4e043",
+         *               "id": "470849d8-282b-4dd6-8e3f-c5b36dde23b6",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T16:40:44.005902Z",
+         *               "last_seen_at": "2026-12-03T18:15:46.423840Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T16:40:44.005902Z",
-         *               "valid_from": "2026-12-03T16:40:44.005902Z",
+         *               "updated_at": "2026-12-03T18:15:46.423840Z",
+         *               "valid_from": "2026-12-03T18:15:46.423840Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12683,7 +12684,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Observium",
+         *           "service_definition": "Wizarr",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17097,19 +17098,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T16:40:44.007204Z",
+         *           "created_at": "2026-12-03T18:15:46.425142Z",
          *           "first_discovery_id": null,
-         *           "id": "a473a742-d84f-4fd9-9d1e-5c447441fe5b",
+         *           "id": "cebb710f-8709-4609-9b32-e2af1f820603",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T16:40:44.007204Z",
+         *           "last_seen_at": "2026-12-03T18:15:46.425142Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T16:40:44.007204Z",
-         *           "valid_from": "2026-12-03T16:40:44.007204Z",
+         *           "updated_at": "2026-12-03T18:15:46.425142Z",
+         *           "valid_from": "2026-12-03T18:15:46.425142Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17122,7 +17123,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Observium",
+         *       "service_definition": "Wizarr",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18464,7 +18465,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "4d2c72e0-ca10-4b6a-abe7-9a2607433ab4",
+             *           "id": "d53d9b56-570d-4501-9962-e80d0d92bb73",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18474,23 +18475,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "425bb80c-6ace-4d48-8346-975d871642c9",
+             *           "id": "c4fe6c4c-3065-4725-b3bf-14150e219a78",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "445c90d4-2c4d-40c1-8a38-3eb7a17bf60b",
+             *           "id": "a3619c62-8a30-4ad5-8a8c-e9b971c5c963",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "bdabed12-3286-4dde-bf45-6d54524cd838",
+             *           "id": "17d11dfb-9a47-4283-bd8a-f61c61b1e7f0",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "425bb80c-6ace-4d48-8346-975d871642c9",
+             *           "id": "c4fe6c4c-3065-4725-b3bf-14150e219a78",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18504,19 +18505,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "5383193a-6e39-4245-989a-b491c269cc11",
+             *         "id": "489d4795-0dc8-4dd8-9bf4-081d6e5c4c29",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "866aba32-ee70-4eff-9303-f40ce8e107a4",
+             *         "id": "a0db96df-5906-4e80-9aa4-62743b6c414b",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "6cad2c3e-6aee-4638-8382-69af12537f3e",
+             *         "id": "e57d026a-df3e-4f52-a15c-503dee39a6cd",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "91df1bf2-da27-4cd2-8355-e9d1b67a409d",
+             *         "id": "d46b87ce-284d-4bca-9ed8-10ffdc0455b4",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18537,7 +18538,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "ec069acb-ae86-49a8-9c1d-9be635bf7c37",
+             *         "id": "6b27cf9a-a367-4418-a30f-3e0293515fc7",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18546,19 +18547,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "a44b4626-8d8b-4c0f-b321-2857e66dd5d7",
+             *         "id": "36891e4b-4077-4a2b-b8c7-44d0128f4a04",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "19e71693-6d8f-49f2-9c4b-1c511419cea8",
+             *         "id": "7d52622d-c1e3-48ff-bf71-d628c70d0260",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "4341ab36-5919-44c6-8a27-d2e4369f8855",
+             *         "id": "1086d045-be83-4531-aed2-7411088beb2b",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "646f3850-b0e1-4dcc-bbf3-1a2c7df6b45c",
+             *         "id": "c4efcb02-0048-48bf-95b7-30d20d4d9ca8",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -25932,7 +25933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description A Viewer dismissing a step other than a question */
+            /** @description The step is not on the caller's Setup list */
             403: {
                 headers: {
                     [name: string]: unknown;

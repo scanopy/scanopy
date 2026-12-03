@@ -59,6 +59,11 @@ function setupItemName(id: string): string {
 	return setupItems.find((s) => s.id === id)!.name;
 }
 
+/** The label of the button on a Setup row, from the step's metadata. */
+function setupItemAction(id: string): string {
+	return setupItems.find((s) => s.id === id)!.metadata.action_label;
+}
+
 type ConfigOverride = Record<string, unknown>;
 
 /**
@@ -394,11 +399,13 @@ async function mockSetupList(page: Page) {
 }
 
 /** Opens the Setup row named `itemId` whose action reads `action`. */
-async function openSetupRow(page: Page, itemId: string, action: string) {
+async function openSetupRow(page: Page, itemId: string) {
 	// A hash-only change doesn't reload, and the previous row's modal would still be open.
 	await page.goto('/#setup');
 	await page.reload();
-	await page.locator(`button[aria-label="${setupItemName(itemId)}: ${action}"]`).click();
+	await page
+		.locator(`button[aria-label="${setupItemName(itemId)}: ${setupItemAction(itemId)}"]`)
+		.click();
 }
 
 for (const vp of VIEWPORTS) {
@@ -549,25 +556,25 @@ for (const vp of VIEWPORTS) {
 				await screenshot(page, 'home-setup');
 				expect.soft(overflow, `home setup scrolls sideways at ${vp.name}`).toBeLessThanOrEqual(1);
 
-				await openSetupRow(page, 'AnswerProfile', en.common_answer);
+				await openSetupRow(page, 'AnswerProfile');
 				await audit(page, 'setup-profile');
 
-				await openSetupRow(page, 'AnswerReferralSource', en.common_answer);
+				await openSetupRow(page, 'AnswerReferralSource');
 				await page.locator('#referral-source').selectOption('other');
 				await audit(page, 'setup-referral-other');
 				await auditKeyboard(page, 'setup-referral-other', page.locator('#referral-source-other'));
 
-				await openSetupRow(page, 'InviteTeam', en.home_nudges_inviteTeamAction);
+				await openSetupRow(page, 'InviteTeam');
 				await audit(page, 'setup-invite');
 
-				await openSetupRow(page, 'MultiSite', en.home_nudges_multiSiteAction);
+				await openSetupRow(page, 'MultiSite');
 				await audit(page, 'setup-site');
 				await auditKeyboard(page, 'setup-site', page.locator('.modal-container input').first());
 
-				await openSetupRow(page, 'ApiKeys', en.home_nudges_apiKeysAction);
+				await openSetupRow(page, 'ApiKeys');
 				await audit(page, 'setup-api-key');
 
-				await openSetupRow(page, 'Share', en.home_nudges_shareAction);
+				await openSetupRow(page, 'Share');
 				await audit(page, 'setup-share');
 			});
 
@@ -579,7 +586,7 @@ for (const vp of VIEWPORTS) {
 					}
 				});
 				try {
-					await openSetupRow(page, 'InstallDaemon', en.gettingStarted_stepDaemonLabel);
+					await openSetupRow(page, 'InstallDaemon');
 					await audit(page, 'daemon-configure');
 					await auditKeyboard(
 						page,
@@ -641,7 +648,7 @@ for (const vp of VIEWPORTS) {
 			test('email verification notice in the invite modal', async ({ page }) => {
 				await mockConfig(page, { has_email_service: true });
 				await mockCurrentUser(page, { email_verified: false });
-				await openSetupRow(page, 'InviteTeam', en.home_nudges_inviteTeamAction);
+				await openSetupRow(page, 'InviteTeam');
 				await audit(page, 'setup-invite-unverified');
 			});
 		});

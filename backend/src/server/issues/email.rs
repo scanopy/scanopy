@@ -25,8 +25,11 @@ use uuid::Uuid;
 use super::items::IssueSite;
 use super::types::{Issue, IssueActionDiscriminants, IssueDiscriminants, IssueEntry};
 use crate::server::{
-    email::messages::{IssueChip, IssueLine},
-    shared::{entities::EntityDiscriminants, types::metadata::TypeMetadataProvider},
+    email::messages::{InlineImage, IssueChip, IssueLine},
+    shared::{
+        entities::EntityDiscriminants,
+        types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
+    },
 };
 
 /// How long after one weekly digest the next is due.
@@ -64,6 +67,10 @@ pub(crate) fn issue_line(entry: &IssueEntry, sites: &[IssueSite]) -> IssueLine {
         chips: chips(issue, sites),
         action: action_label(issue),
         link: action_link(issue),
+        tile: {
+            let issue_type = IssueDiscriminants::from(issue);
+            InlineImage::tile(issue_type.icon(), issue_type.color())
+        },
     }
 }
 

@@ -1,6 +1,7 @@
 pub mod dispatch;
 pub mod feedback;
 pub mod handlers;
+pub mod icons;
 pub mod logging;
 pub mod messages;
 pub mod rate_limit;

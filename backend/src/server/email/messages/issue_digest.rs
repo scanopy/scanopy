@@ -1,7 +1,7 @@
 use strum::IntoEnumIterator;
 
 use super::{
-    Body, Content, Email, EmailCategory, IssueLine,
+    Body, Content, Email, EmailCategory, InlineImage, IssueLine,
     components::{BannerCount, render_count_banner, render_section},
     issue_alert::{alert_subject, issue_card},
     links,
@@ -28,7 +28,7 @@ impl Email for IssueDigest<'_> {
             super::Delivery::Scheduled(super::ScheduledEmail::IssueDigest)
         } else {
             super::Delivery::Scheduled(super::ScheduledEmail::for_alert(
-                self.attention.iter().map(|line| line.priority),
+                self.attention.iter().map(IssueLine::alert_tier),
             ))
         }
     }
@@ -55,6 +55,15 @@ impl Email for IssueDigest<'_> {
 
     fn campaign(&self) -> &'static str {
         "issue_digest"
+    }
+
+    fn inline_images(&self) -> Vec<InlineImage> {
+        InlineImage::distinct(
+            self.attention
+                .iter()
+                .chain(self.issues)
+                .filter_map(|line| line.tile.as_ref()),
+        )
     }
 
     fn body_html(&self) -> String {

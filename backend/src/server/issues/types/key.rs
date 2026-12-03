@@ -102,4 +102,43 @@ pub struct ReportedIssue {
     /// When the Issue last cleared. `None` while it is open.
     #[serde(default)]
     pub resolved_at: Option<DateTime<Utc>>,
+    /// The window a Deadline Issue was last alerted in. `None` for any other priority, and for a
+    /// Deadline Issue reported before windows were recorded, which [`Self::deadline_window`]
+    /// reads as Approaching.
+    #[serde(default)]
+    pub deadline_window: Option<DeadlineWindow>,
+}
+
+impl ReportedIssue {
+    /// The window a Deadline Issue was last alerted in. A row stored before windows were
+    /// recorded was alerted on first sight, so it reads as Approaching: the 3-day alert is still
+    /// due.
+    pub fn deadline_window(&self) -> DeadlineWindow {
+        self.deadline_window.unwrap_or(DeadlineWindow::Approaching)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row stored before windows were recorded has no `deadline_window`, still reads, and
+    /// counts as Approaching.
+    #[test]
+    fn a_reported_row_without_a_window_reads_as_approaching() {
+        let reported = ReportedIssue {
+            key: IssueKey::Entity {
+                issue_type: IssueDiscriminants::DaemonHealth,
+                entity_id: Uuid::nil(),
+            },
+            priority: IssuePriority::Deadline,
+            resolved_at: None,
+            deadline_window: Some(DeadlineWindow::Imminent),
+        };
+        let mut stored = serde_json::to_value(&reported).unwrap();
+        stored.as_object_mut().unwrap().remove("deadline_window");
+        let read: ReportedIssue = serde_json::from_value(stored).unwrap();
+        assert_eq!(read.deadline_window, None);
+        assert_eq!(read.deadline_window(), DeadlineWindow::Approaching);
+    }
 }

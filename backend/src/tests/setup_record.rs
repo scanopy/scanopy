@@ -117,10 +117,7 @@ async fn only_dismissable_steps_are_recorded_and_read_as_done() {
         dismiss(&state, org.id, Viewer, T::ExploreViews).await,
         Ok(())
     );
-    assert_eq!(
-        dismiss(&state, org.id, Viewer, T::ApiKeys).await,
-        Ok(())
-    );
+    assert_eq!(dismiss(&state, org.id, Viewer, T::ApiKeys).await, Ok(()));
 
     let org = state
         .services

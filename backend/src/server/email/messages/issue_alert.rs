@@ -2,13 +2,13 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::{
-    Body, Content, Email, EmailCategory,
+    Body, Content, Email, EmailCategory, InlineImage,
     components::{TagItem, render_card, render_status_tag, render_tag_bag},
     compose::html_escape,
-    links,
+    links, tiled_header,
 };
 use crate::server::{
-    issues::types::IssuePriority,
+    issues::types::{DeadlineWindow, IssuePriority},
     shared::{
         entities::EntityDiscriminants,
         types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
@@ -36,6 +36,21 @@ pub struct IssueLine {
     /// Where the fix button leads: the place the fix happens when the email can link it (the
     /// payment dialog, Billing or License settings), and the Issues tab otherwise.
     pub link: &'static str,
+    /// The Issue type's row icon tile, as the Issues tab draws it. `None` for a pair with no
+    /// rendered tile.
+    pub tile: Option<InlineImage>,
+}
+
+impl IssueLine {
+    /// The line's priority, with its date's window at send time for a Deadline Issue, which
+    /// [`super::ScheduledEmail::for_alert`] reads.
+    pub fn alert_tier(&self) -> (IssuePriority, Option<DeadlineWindow>) {
+        let window = self
+            .deadline
+            .filter(|_| self.priority == IssuePriority::Deadline)
+            .map(|deadline| DeadlineWindow::of(deadline, crate::server::shared::clock::now()));
+        (self.priority, window)
+    }
 }
 
 /// An entity an Issue names, by name.
@@ -76,11 +91,12 @@ impl IssueChip {
 /// `line` as a card: its name with its priority's status tag beside it, the entities it names,
 /// what is wrong, and the button that leads to the fix on the Issues tab.
 pub(super) fn issue_card(line: &IssueLine) -> String {
-    let header = format!(
+    let title = format!(
         r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;"><span style="vertical-align: middle; margin-right: 8px;">{}</span>{}</div>"#,
         html_escape(line.name),
         render_status_tag(line.priority.name(), line.priority.color()),
     );
+    let header = tiled_header(line.tile.as_ref(), &title);
     let chips: Vec<TagItem> = line.chips.iter().map(IssueChip::tag).collect();
     // The about line stands in for chips, and an org Issue has neither: its sentence says it.
     let about = if !chips.is_empty() {
@@ -136,7 +152,7 @@ impl Email for IssueAlert<'_> {
     /// At the most urgent priority among its Issues.
     fn delivery(&self) -> super::Delivery {
         super::Delivery::Scheduled(super::ScheduledEmail::for_alert(
-            self.issues.iter().map(|line| line.priority),
+            self.issues.iter().map(IssueLine::alert_tier),
         ))
     }
 
@@ -150,6 +166,10 @@ impl Email for IssueAlert<'_> {
 
     fn campaign(&self) -> &'static str {
         "issue_alert"
+    }
+
+    fn inline_images(&self) -> Vec<InlineImage> {
+        InlineImage::distinct(self.issues.iter().filter_map(|line| line.tile.as_ref()))
     }
 
     fn body_html(&self) -> String {
@@ -194,6 +214,7 @@ pub(super) mod tests {
             }],
             action: "Upgrade daemon".to_string(),
             link: links::APP_ISSUES,
+            tile: None,
         }
     }
 

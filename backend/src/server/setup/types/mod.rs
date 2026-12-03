@@ -146,6 +146,28 @@ impl SetupItemDiscriminants {
         }
     }
 
+    /// The label of the button on the step's Setup row, which the Setup digest's link reads too.
+    pub fn action_label(self) -> &'static str {
+        match self {
+            Self::InstallServer => "Set up server",
+            Self::InstallDaemon => "Install a daemon",
+            Self::RunFirstScan => "Run a discovery",
+            Self::OpenTopology => "View Topology",
+            Self::AnswerReferralSource | Self::AnswerProfile => "Answer",
+            Self::ExploreViews => "Switch Views",
+            Self::ApplicationTags => "Get Started",
+            // The same step to the user: the first opens the tutorial, the second (once the
+            // tutorial is finished) the map where the dependency is made.
+            Self::DependencyTutorial => "Learn how",
+            Self::Dependencies => "Create Dependency",
+            Self::Tags => "Tag a Host",
+            Self::InviteTeam => "Invite Members",
+            Self::MultiSite => "Add Site",
+            Self::ApiKeys => "Create Key",
+            Self::Share => "Create Share",
+        }
+    }
+
     /// Whether this step asks about the user rather than the network.
     pub fn is_question(self) -> bool {
         matches!(self, Self::AnswerReferralSource | Self::AnswerProfile)
@@ -270,6 +292,7 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
     fn metadata(&self) -> serde_json::Value {
         serde_json::json!({
             "dismissable": self.dismissable(),
+            "action_label": self.action_label(),
             "question": self.is_question(),
         })
     }

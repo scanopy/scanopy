@@ -49,7 +49,7 @@ help:
 	@echo "  make seed-target    - Start a new worktree's backend/target from the main checkout's third-party crates"
 	@echo "  make generate-types  - Generate TypeScript types from Rust"
 	@echo "  make generate-messages - Generate i18n message functions from messages/*.json"
-	@echo "  make generate-fixtures - Regenerate ui/src/lib/data/*.json and logos from backend; skipped when backend/ is unchanged"
+	@echo "  make generate-fixtures - Regenerate ui/src/lib/data/*.json, email icon tiles and logos from backend; skipped when backend/ is unchanged"
 	@echo "  make generate-fixtures FORCE=1 - Regenerate everything and re-download every logo"
 	@echo "  make generate-schema - Generate database schema diagram (requires tbls)"
 	@echo "  make issue-license  - Issue a signed Scanopy license key (requires LICENSE_SECRET_CMD + LICENSE_SECRET_REF env vars; PLAN defaults to standard, DAYS to 365)"
@@ -473,7 +473,7 @@ generate-messages:
 FIXTURE_STAMP := ui/src/lib/data/.fixtures-stamp
 LOGO_CACHE_RECORDS := ui/static/logos/catalog/.logo-cache.json
 FIXTURE_INPUTS = $(shell find backend -path backend/target -prune -o -type f -print) \
-	ui/scripts/generate-meta-messages.js messages/en.json
+	ui/scripts/generate-meta-messages.js ui/scripts/generate-email-icons.js messages/en.json
 
 ifeq ($(FORCE),1)
 .PHONY: $(FIXTURE_STAMP)
@@ -494,6 +494,8 @@ $(FIXTURE_STAMP): $(FIXTURE_INPUTS)
 	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-fixtures -- $(LOGO_SYNC_ARG)
 	@echo "Syncing meta_* i18n keys into en.json..."
 	cd ui && node scripts/generate-meta-messages.js
+	@echo "Rendering the email icon tiles..."
+	cd ui && node scripts/generate-email-icons.js
 	@mv $@.next $@
 
 refresh-vendored-data:
