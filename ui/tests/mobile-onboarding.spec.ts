@@ -290,26 +290,29 @@ async function auditKeyboard(page: Page, surface: string, field: Locator) {
 	if (page.viewportSize()!.width >= 640) return;
 	await field.focus();
 	// iOS also pans the page up toward the focused field: `offsetTop` is that pan.
-	await page.evaluate(([keyboard, pan]) => {
-		const viewport = window.visualViewport!;
-		const layoutHeight = document.documentElement.clientHeight;
-		Object.defineProperty(viewport, 'height', {
-			configurable: true,
-			get: () => layoutHeight - keyboard
-		});
-		// iOS reports the visible height as `innerHeight` too.
-		Object.defineProperty(window, 'innerHeight', {
-			configurable: true,
-			get: () => layoutHeight - keyboard
-		});
-		Object.defineProperty(viewport, 'offsetTop', { configurable: true, get: () => pan });
-		viewport.dispatchEvent(new Event('resize'));
-		// Stands in for the keyboard in the screenshot.
-		const keys = document.createElement('div');
-		keys.id = 'fake-keyboard';
-		keys.style.cssText = `position:fixed;left:0;right:0;top:${pan + layoutHeight - keyboard}px;height:${keyboard}px;background:rgba(120,120,120,.85);z-index:9999;pointer-events:none`;
-		document.body.append(keys);
-	}, [KEYBOARD, PAN] as const);
+	await page.evaluate(
+		([keyboard, pan]) => {
+			const viewport = window.visualViewport!;
+			const layoutHeight = document.documentElement.clientHeight;
+			Object.defineProperty(viewport, 'height', {
+				configurable: true,
+				get: () => layoutHeight - keyboard
+			});
+			// iOS reports the visible height as `innerHeight` too.
+			Object.defineProperty(window, 'innerHeight', {
+				configurable: true,
+				get: () => layoutHeight - keyboard
+			});
+			Object.defineProperty(viewport, 'offsetTop', { configurable: true, get: () => pan });
+			viewport.dispatchEvent(new Event('resize'));
+			// Stands in for the keyboard in the screenshot.
+			const keys = document.createElement('div');
+			keys.id = 'fake-keyboard';
+			keys.style.cssText = `position:fixed;left:0;right:0;top:${pan + layoutHeight - keyboard}px;height:${keyboard}px;background:rgba(120,120,120,.85);z-index:9999;pointer-events:none`;
+			document.body.append(keys);
+		},
+		[KEYBOARD, PAN] as const
+	);
 	await page.waitForTimeout(400);
 	const problems = await field.evaluate((el) => {
 		const out: string[] = [];
