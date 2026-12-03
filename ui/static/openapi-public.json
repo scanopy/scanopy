@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T00:22:27.876628Z",
+              "created_at": "2026-12-03T00:43:01.866602Z",
               "first_discovery_id": null,
-              "id": "0b12ef73-f2d1-4e38-b820-f4bd7c732902",
+              "id": "03b45e46-466d-44c8-9631-8c3a547acdb7",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T00:22:27.876628Z",
+              "last_seen_at": "2026-12-03T00:43:01.866602Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T00:22:27.876628Z",
-              "valid_from": "2026-12-03T00:22:27.876628Z",
+              "updated_at": "2026-12-03T00:43:01.866602Z",
+              "valid_from": "2026-12-03T00:43:01.866602Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T00:22:27.844119Z",
+                      "created_at": "2026-12-03T00:43:01.832247Z",
                       "first_discovery_id": null,
-                      "id": "0e1df895-be02-4b28-a6c5-8a8202bb8cc7",
+                      "id": "7de66f1e-2793-4298-85d3-1be7060b7988",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T00:22:27.844119Z",
+                      "last_seen_at": "2026-12-03T00:43:01.832247Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T00:22:27.844119Z",
-                      "valid_from": "2026-12-03T00:22:27.844119Z",
+                      "updated_at": "2026-12-03T00:43:01.832247Z",
+                      "valid_from": "2026-12-03T00:43:01.832247Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Redmine",
+                  "service_definition": "Metabase",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T00:22:27.871439Z",
+                  "created_at": "2026-12-03T00:43:01.861327Z",
                   "first_discovery_id": null,
-                  "id": "3df76492-3f48-4c8c-8778-048e895f100d",
+                  "id": "f7fde528-1b0e-401a-85e6-9b85fe9cc959",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T00:22:27.871439Z",
+                  "last_seen_at": "2026-12-03T00:43:01.861327Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T00:22:27.871439Z",
-                  "valid_from": "2026-12-03T00:22:27.871439Z",
+                  "updated_at": "2026-12-03T00:43:01.861327Z",
+                  "valid_from": "2026-12-03T00:43:01.861327Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Redmine",
+              "service_definition": "Metabase",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23224,19 +23224,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T00:22:27.841107Z",
+                        "created_at": "2026-12-03T00:43:01.829122Z",
                         "first_discovery_id": null,
-                        "id": "83a031f5-e7fe-46e4-9ff0-d99472f34349",
+                        "id": "ec7e1b88-1dc1-4680-98ce-4fdbf11ec94f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T00:22:27.841107Z",
+                        "last_seen_at": "2026-12-03T00:43:01.829122Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T00:22:27.841107Z",
-                        "valid_from": "2026-12-03T00:22:27.841107Z",
+                        "updated_at": "2026-12-03T00:43:01.829122Z",
+                        "valid_from": "2026-12-03T00:43:01.829122Z",
                         "valid_to": null
                       }
                     ],
@@ -23249,7 +23249,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Redmine",
+                    "service_definition": "Metabase",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24577,19 +24577,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T00:22:27.844814Z",
+          "created_at": "2026-12-03T00:43:01.832981Z",
           "first_discovery_id": null,
-          "id": "46183d8f-e0d0-4631-90c6-d8db59b030e0",
+          "id": "71cd7f09-8c3f-4696-993b-f4a3000bb4b4",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T00:22:27.844814Z",
+          "last_seen_at": "2026-12-03T00:43:01.832981Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T00:22:27.844814Z",
-          "valid_from": "2026-12-03T00:22:27.844814Z",
+          "updated_at": "2026-12-03T00:43:01.832981Z",
+          "valid_from": "2026-12-03T00:43:01.832981Z",
           "valid_to": null
         }
       },
@@ -25715,7 +25715,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Redmine",
+              "service_definition": "Metabase",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34813,19 +34813,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T00:22:27.843292Z",
+                  "created_at": "2026-12-03T00:43:01.831391Z",
                   "first_discovery_id": null,
-                  "id": "7bc0621b-1017-4c1d-8a02-6bdc8d3c97e3",
+                  "id": "5f16baf2-da17-4710-a1af-03326b2ea138",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T00:22:27.843292Z",
+                  "last_seen_at": "2026-12-03T00:43:01.831391Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T00:22:27.843292Z",
-                  "valid_from": "2026-12-03T00:22:27.843292Z",
+                  "updated_at": "2026-12-03T00:43:01.831391Z",
+                  "valid_from": "2026-12-03T00:43:01.831391Z",
                   "valid_to": null
                 }
               ],
@@ -34838,7 +34838,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Redmine",
+              "service_definition": "Metabase",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -39692,6 +39692,14 @@
           "fix_entity_ids"
         ],
         "properties": {
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The date something stops working, for a Deadline Issue ([`Issue::deadline`])."
+          },
           "fix_entity_ids": {
             "type": "array",
             "items": {
@@ -40959,19 +40967,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T00:22:27.822421Z",
+                        "created_at": "2026-12-03T00:43:01.809292Z",
                         "first_discovery_id": null,
-                        "id": "66bc2d35-e04a-44f6-b6d2-222a72c66fcc",
+                        "id": "10a34f3b-602f-458c-b327-76e0eb530120",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T00:22:27.822421Z",
+                        "last_seen_at": "2026-12-03T00:43:01.809292Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T00:22:27.822421Z",
-                        "valid_from": "2026-12-03T00:22:27.822421Z",
+                        "updated_at": "2026-12-03T00:43:01.809292Z",
+                        "valid_from": "2026-12-03T00:43:01.809292Z",
                         "valid_to": null
                       }
                     ],
@@ -40984,7 +40992,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Redmine",
+                    "service_definition": "Metabase",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41295,19 +41303,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T00:22:27.870554Z",
+                    "created_at": "2026-12-03T00:43:01.860397Z",
                     "first_discovery_id": null,
-                    "id": "fdc4cad1-7c01-4513-ad67-40ca81c738cb",
+                    "id": "29ca5c1a-d8ae-4889-8cff-e993c2837e31",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T00:22:27.870554Z",
+                    "last_seen_at": "2026-12-03T00:43:01.860397Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T00:22:27.870554Z",
-                    "valid_from": "2026-12-03T00:22:27.870554Z",
+                    "updated_at": "2026-12-03T00:43:01.860397Z",
+                    "valid_from": "2026-12-03T00:43:01.860397Z",
                     "valid_to": null
                   }
                 ],
@@ -41320,7 +41328,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Redmine",
+                "service_definition": "Metabase",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44297,19 +44305,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T00:22:27.844544Z",
+              "created_at": "2026-12-03T00:43:01.832696Z",
               "first_discovery_id": null,
-              "id": "3012d0b5-ed98-4ada-8fe2-02e3554f4a40",
+              "id": "717cb73e-03f2-4272-a8bf-be5c30a1a84e",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T00:22:27.844544Z",
+              "last_seen_at": "2026-12-03T00:43:01.832696Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T00:22:27.844544Z",
-              "valid_from": "2026-12-03T00:22:27.844544Z",
+              "updated_at": "2026-12-03T00:43:01.832696Z",
+              "valid_from": "2026-12-03T00:43:01.832696Z",
               "valid_to": null
             }
           ],
@@ -44322,7 +44330,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Redmine",
+          "service_definition": "Metabase",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47201,7 +47209,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "c510524a-1fb9-4677-967f-82c976a9dccc",
+                  "id": "08cf5bbd-26e9-4844-a172-501f7f78cefd",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47211,23 +47219,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "84269f6c-e56f-4072-b743-5d4d9b619ac4",
+                  "id": "8a8f5407-6642-4585-9cd8-e05d653a3dca",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "8e179741-c3f4-41e2-ac1f-43db946c58df",
+                  "id": "5e7419b6-5171-4a3c-8f00-b8b984ade64c",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "0559d364-cb18-4917-b269-231a8a510774",
+                  "id": "00cf73b0-e0b4-4295-89db-85cacc9c4fb3",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "84269f6c-e56f-4072-b743-5d4d9b619ac4",
+                  "id": "8a8f5407-6642-4585-9cd8-e05d653a3dca",
                   "rule": "ByHost"
                 }
               ]
@@ -47257,19 +47265,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "405d0a50-cc3e-4b02-af25-5b859b90fc5d",
+                "id": "e80aeb5b-fb7f-4ba5-97a1-bc7fa56860dd",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "36a17e42-bfeb-4e49-b1bc-020462ebc113",
+                "id": "b2e1bcb7-fa55-4c0f-a6c9-90c3d8a37d6b",
                 "rule": "ByVLAN"
               },
               {
-                "id": "75d87e9b-d891-4536-93e5-5cf6a6fa7159",
+                "id": "1f7458d9-179e-49f9-a7bc-550bf0a2bfa7",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "de956c87-623d-48e9-83da-c3c76e302358",
+                "id": "3bfab4aa-05ec-4a0e-ae31-5798842f1bc7",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47290,7 +47298,7 @@
                 }
               },
               {
-                "id": "648be104-6a01-4a94-9520-ae7650111ea8",
+                "id": "49fd371d-c74f-4c62-8589-ac811d2fcd41",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47299,19 +47307,19 @@
                 }
               },
               {
-                "id": "e03b1024-e381-4f22-bfdb-c493a53d6ffa",
+                "id": "d2eab494-45da-403b-ae9b-4702b0383680",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "85562da6-98d7-4572-9e96-990b8a7cd665",
+                "id": "68b32bad-2559-4cc9-8cb6-2a138aa3ce52",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "77f4c0f4-8f5a-48e5-aab2-22f63bf1bf0f",
+                "id": "430c059e-fe4f-4d88-9ab7-a9b8a0a36874",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "e1289af5-4564-463c-b042-619ed9d42bcb",
+                "id": "3796871c-4c62-4fe0-9776-6993726db971",
                 "rule": "ByStack"
               }
             ]

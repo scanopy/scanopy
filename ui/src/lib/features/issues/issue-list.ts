@@ -66,3 +66,23 @@ export function issueKeyId(key: IssueKey): string {
 export function failingIssues(summary: IssueSummary | undefined): OpenIssueSummary[] {
 	return (summary?.open ?? []).filter((issue) => issue.priority === 'Failing');
 }
+
+/** How close a deadline must be for the Deadline banner to name it. */
+export const DEADLINE_BANNER_DAYS = 7;
+
+/**
+ * The open Deadline Issues whose date is at most {@link DEADLINE_BANNER_DAYS} days after `now`,
+ * soonest first. A date already passed counts: the Issue is still open.
+ */
+export function deadlineIssues(
+	summary: IssueSummary | undefined,
+	now: Date = new Date()
+): OpenIssueSummary[] {
+	const horizon = now.getTime() + DEADLINE_BANNER_DAYS * 24 * 60 * 60 * 1000;
+	const at = (issue: OpenIssueSummary) => new Date(issue.deadline ?? 0).getTime();
+	return (summary?.open ?? [])
+		.filter(
+			(issue) => issue.priority === 'Deadline' && issue.deadline != null && at(issue) <= horizon
+		)
+		.sort((a, b) => at(a) - at(b));
+}
