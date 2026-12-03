@@ -38,7 +38,8 @@ import {
 	issues_licenseLastCheckIn,
 	issues_licenseLastCheckInVersion,
 	issues_airGappedKeyEnds,
-	issues_licenseLockout,
+	issues_licenseRanOut,
+	issues_licenseRunsOut,
 	issues_nextRunFull,
 	issues_publicUrlPointsAt,
 	issues_readGuide,
@@ -54,7 +55,7 @@ import {
 	issues_renewsOn,
 	issues_supportEndsOn
 } from '#lib/paraglide/messages.js';
-import { issueFixOf, type Issue, type IssueAction } from './issue-list';
+import { issueFixOf, issueTitleOf, type Issue, type IssueAction } from './issue-list';
 
 /** A button on a row: its label, and what it does. */
 export interface IssueRowButton {
@@ -200,7 +201,7 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 		data: lookups.daemon(id)
 	});
 
-	const title = issueTypes.getName(item.type);
+	const title = issueTitleOf(item.type, item.type === 'DaemonHealth' ? item.health : null);
 	const sentence = issueTypes.getDescription(item.type);
 	const plain = (extra?: string): IssueContent => ({
 		title,
@@ -322,9 +323,17 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 		case 'InsecureSessionCookies':
 		case 'ClientIpSourceNotSet':
 			return plain();
-		case 'LicenseExpiring':
-		case 'LicenseGrace':
-			return plain(issues_licenseLockout({ lockout: formatLongDate(item.lockout_at, 'UTC') }));
+		case 'LicenseExpiring': {
+			const dates = {
+				date: formatLongDate(item.expires_at, 'UTC'),
+				lockout: formatLongDate(item.lockout_at, 'UTC')
+			};
+			return plain(
+				new Date(item.expires_at) <= new Date()
+					? issues_licenseRanOut(dates)
+					: issues_licenseRunsOut(dates)
+			);
+		}
 		case 'LicenseInstanceLimit':
 			return plain(issues_licenseInstanceCounts({ active: item.active, limit: item.limit }));
 		case 'LicenseServerSilent': {
@@ -337,10 +346,16 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 		}
 		case 'AirGappedKeyExpiring':
 			return plain(issues_airGappedKeyEnds({ date: formatLongDate(item.valid_through, 'UTC') }));
+		// The versions say all the description does, so they replace it.
 		case 'LicensedServerOutdated':
-			return plain(
-				issues_upgradeAvailableVersions({ latest: item.version, current: item.server_version })
-			);
+			return {
+				title,
+				sentence: issues_upgradeAvailableVersions({
+					latest: item.version,
+					current: item.server_version
+				}),
+				subjects: []
+			};
 		case 'UpgradeAvailable':
 			return {
 				title,

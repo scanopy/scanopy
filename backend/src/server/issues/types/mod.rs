@@ -201,20 +201,12 @@ pub enum Issue {
     /// on its own schedule, so no date says when the subscription stops. Cloud only.
     #[schema(title = "BillingPastDue")]
     BillingPastDue {},
-    /// The server's license key reaches its user-visible expiry within 7 days.
+    /// The server's license key runs out within 7 days, or ran out and is in its grace period.
     #[schema(title = "LicenseExpiring")]
     LicenseExpiring {
-        /// The end of the paid period.
-        valid_through: DateTime<Utc>,
-        /// When the key stops working and the server locks.
-        lockout_at: DateTime<Utc>,
-    },
-    /// The server's license key is past its user-visible expiry, in its grace period.
-    #[schema(title = "LicenseGrace")]
-    LicenseGrace {
-        /// The end of the paid period.
-        valid_through: DateTime<Utc>,
-        /// When the key stops working and the server locks.
+        /// When the license runs out and its grace period starts.
+        expires_at: DateTime<Utc>,
+        /// When the grace period ends and the server turns read-only.
         lockout_at: DateTime<Utc>,
     },
     /// The server's license key is in use on more servers than its plan covers. Each server past
@@ -351,7 +343,6 @@ impl Issue {
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
-            | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
@@ -371,9 +362,7 @@ impl Issue {
         match self {
             Self::TrialEndingWithoutPayment { trial_end } => Some(*trial_end),
             Self::MissingPaymentMethod { renews_at } => Some(*renews_at),
-            Self::LicenseExpiring { lockout_at, .. } | Self::LicenseGrace { lockout_at, .. } => {
-                Some(*lockout_at)
-            }
+            Self::LicenseExpiring { lockout_at, .. } => Some(*lockout_at),
             Self::AirGappedKeyExpiring { valid_through } => Some(*valid_through),
             Self::DaemonHealth { sunset, .. } => *sunset,
             Self::UncoveredIntegration { .. }
@@ -429,6 +418,25 @@ impl Issue {
         }
     }
 
+    /// What the Issue is called: a DaemonHealth row takes its status's title
+    /// ([`DaemonHealth::issue_name`]), every other Issue its type's name.
+    pub fn title(&self) -> &'static str {
+        match self {
+            Self::DaemonHealth { health, .. } => health
+                .issue_name()
+                .unwrap_or(IssueDiscriminants::DaemonHealth.name()),
+            _ => IssueDiscriminants::from(self).name(),
+        }
+    }
+
+    /// The status of a DaemonHealth Issue, which names it. `None` for every other Issue.
+    pub fn daemon_health(&self) -> Option<DaemonHealth> {
+        match self {
+            Self::DaemonHealth { health, .. } => Some(*health),
+            _ => None,
+        }
+    }
+
     /// The sites this Issue is about. Empty for one about the whole org: a credential with no
     /// target, the org's billing, the server's license and settings.
     pub fn site_ids(&self) -> Vec<Uuid> {
@@ -446,7 +454,6 @@ impl Issue {
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
-            | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
@@ -499,7 +506,6 @@ impl Issue {
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
-            | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
@@ -531,7 +537,6 @@ impl Issue {
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
-            | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
@@ -576,7 +581,6 @@ impl Issue {
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. } => entity.can(Resource::Billing, Action::Read),
             Self::LicenseExpiring { .. }
-            | Self::LicenseGrace { .. }
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
@@ -609,7 +613,6 @@ impl IssueDiscriminants {
             | Self::TrialEndingWithoutPayment
             | Self::BillingPastDue
             | Self::LicenseExpiring
-            | Self::LicenseGrace
             | Self::LicenseInstanceLimit
             | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring
@@ -648,7 +651,6 @@ impl IssueDiscriminants {
             | Self::TrialEndingWithoutPayment
             | Self::BillingPastDue
             | Self::LicenseExpiring
-            | Self::LicenseGrace
             | Self::AirGappedKeyExpiring
             | Self::LicensedServerOutdated
             | Self::UpgradeAvailable
@@ -685,7 +687,6 @@ impl IssueDiscriminants {
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::LicenseExpiring
-            | Self::LicenseGrace
             | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
             Self::UpgradeAvailable | Self::LicensedServerOutdated => IssuePriority::Improvement,
         }
@@ -706,7 +707,6 @@ impl IssueDiscriminants {
             | Self::TrialEndingWithoutPayment
             | Self::BillingPastDue
             | Self::LicenseExpiring
-            | Self::LicenseGrace
             | Self::LicenseInstanceLimit
             | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring
@@ -751,15 +751,16 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::FailedScans => "Scan didn't finish",
             Self::UnconfirmedHosts => "Review unconfirmed hosts",
             Self::UnconfirmedSubnets => "Review unconfirmed subnets",
-            Self::MissingPaymentMethod => "No payment method on file",
-            Self::TrialEndingWithoutPayment => "Trial ends with no payment method",
+            Self::MissingPaymentMethod => "Add a payment method before the subscription renews",
+            Self::TrialEndingWithoutPayment => "Add a payment method before the trial ends",
             Self::BillingPastDue => "Payment past due",
-            Self::LicenseExpiring => "License expires soon",
-            Self::LicenseGrace => "License expired",
+            Self::LicenseExpiring => "Renew the license before the server turns read-only",
             Self::LicenseInstanceLimit => "License in use on too many servers",
             Self::LicenseServerSilent => "Server stopped checking in",
-            Self::AirGappedKeyExpiring => "Air-gapped key expires soon",
-            Self::LicensedServerOutdated => "Server runs an older release",
+            Self::AirGappedKeyExpiring => {
+                "Set the renewed air-gapped key before its paid period ends"
+            }
+            Self::LicensedServerOutdated => "Server upgrade available",
             Self::UpgradeAvailable => "Server upgrade available",
             Self::EmailDeliveryFailing => "Email isn't being sent",
             Self::PublicUrlNotSet => "Server address isn't set",
@@ -793,28 +794,23 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "Other devices reported these subnets, and no scan has reached them yet."
             }
             Self::MissingPaymentMethod => {
-                "The subscription has no payment method on file, so it stops at the next renewal."
+                "Without a payment method, the subscription ends at the next renewal."
             }
             Self::TrialEndingWithoutPayment => {
-                "The trial ends with no payment method on file to continue it."
+                "Without a payment method, the subscription ends with the trial."
             }
             Self::BillingPastDue => "The last payment failed, and the subscription is past due.",
             Self::LicenseExpiring => {
-                "The license key reaches its expiry within 7 days. The server locks once its grace period ends."
+                "Once the license runs out, the server keeps running for 7 more days, then turns read-only."
             }
-            Self::LicenseGrace => {
-                "The license key is past its expiry. The server locks once its grace period ends."
-            }
-            Self::LicenseInstanceLimit => {
-                "The license key is in use on more servers than the plan covers, so the newest server past the limit is read-only."
-            }
+            Self::LicenseInstanceLimit => "Servers past the plan's limit are read-only.",
             Self::LicenseServerSilent => {
                 "No server has checked in with the license key for 7 days. A server that can't check in turns read-only."
             }
             Self::AirGappedKeyExpiring => {
-                "The air-gapped key's paid period ends within 14 days. Download the renewed key and set it on the server before then."
+                "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
             }
-            Self::LicensedServerOutdated => "The server runs an older release than the newest one.",
+            Self::LicensedServerOutdated => "A newer Scanopy release is out.",
             Self::UpgradeAvailable => "A newer Scanopy release is out.",
             Self::EmailDeliveryFailing => {
                 "Password reset, verification and Issue emails don't arrive. The SMTP password is still the setup wizard's placeholder, or the last send failed."
@@ -869,11 +865,7 @@ mod tests {
                 Some(Issue::MissingPaymentMethod { renews_at: at })
             }
             IssueDiscriminants::LicenseExpiring => Some(Issue::LicenseExpiring {
-                valid_through: at,
-                lockout_at: at,
-            }),
-            IssueDiscriminants::LicenseGrace => Some(Issue::LicenseGrace {
-                valid_through: at,
+                expires_at: at,
                 lockout_at: at,
             }),
             IssueDiscriminants::AirGappedKeyExpiring => {

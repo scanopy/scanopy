@@ -96,7 +96,9 @@ impl TypeMetadataProvider for IssuePriority {
             Self::Critical => {
                 "Something is failing now: scanning has stopped or can't finish, or a payment failed. Fix these first."
             }
-            Self::Degraded => "Something works only in part, such as scans that leave part of your network unread, or a server your license doesn't cover.",
+            Self::Degraded => {
+                "Something works only in part, such as scans that leave part of your network unread, or a server your license doesn't cover."
+            }
             Self::Deadline => "Something stops working on a known date unless you act before it.",
             Self::Improvement => "Nothing is missing now. Each one adds to what Scanopy maps.",
         }

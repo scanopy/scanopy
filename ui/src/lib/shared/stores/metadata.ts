@@ -375,9 +375,10 @@ export interface IssueTypeMetadata {
 	emails: boolean;
 }
 
-/** What `DaemonHealth` metadata carries: the priority and fix of the Issue the status raises.
- *  Absent for Healthy. */
+/** What `DaemonHealth` metadata carries: the title, priority and fix of the Issue the status
+ *  raises. Absent for Healthy. */
 export interface DaemonHealthMetadata {
+	issue_name?: string;
 	issue_priority?: components['schemas']['IssuePriority'];
 	issue_fix?: components['schemas']['IssueFix'];
 }

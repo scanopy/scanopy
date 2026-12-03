@@ -106,7 +106,7 @@ impl IssueCsvRow {
         let item = &entry.item;
         let issue = match item {
             Issue::RunWarnings { code, .. } => code.name(),
-            _ => IssueDiscriminants::from(item).name(),
+            _ => item.title(),
         };
         let mut daemon_ids = Vec::new();
         let mut credential_ids = BTreeSet::new();
@@ -173,7 +173,6 @@ impl IssueCsvRow {
             | Issue::TrialEndingWithoutPayment { .. }
             | Issue::BillingPastDue { .. }
             | Issue::LicenseExpiring { .. }
-            | Issue::LicenseGrace { .. }
             | Issue::LicenseInstanceLimit { .. }
             | Issue::LicenseServerSilent { .. }
             | Issue::AirGappedKeyExpiring { .. }

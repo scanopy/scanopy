@@ -111,6 +111,12 @@ export function metaDescription(fixtureKey: string, id: string | null, fallback:
 	return resolveMeta(`meta_${fixtureKey}_${id}_description`, fallback);
 }
 
+/** Resolve the title of the Issue a status raises, falling back to the fixture string. */
+export function metaIssueName(fixtureKey: string, id: string | null, fallback: string): string {
+	if (!id) return fallback;
+	return resolveMeta(`meta_${fixtureKey}_${id}_issueName`, fallback);
+}
+
 /** Resolve a credential type's translated transport note, falling back to the fixture string. */
 export function metaTransportNote(fixtureKey: string, id: string | null, fallback: string): string {
 	if (!id) return fallback;
