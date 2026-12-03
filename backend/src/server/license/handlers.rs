@@ -229,6 +229,8 @@ pub async fn get_entitlement(
         ip: Some(ip),
         non_production: request.non_production,
         at: now,
+        // The `exp` the entitlement minted below carries.
+        entitlement_expires_at: organization.license_lockout_at(),
     };
     let recorded = state
         .services

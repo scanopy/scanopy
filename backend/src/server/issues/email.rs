@@ -190,8 +190,8 @@ fn action_label(issue: &Issue) -> String {
 
 /// Where `issue`'s fix button leads in an email: the payment dialog, or the Billing or License
 /// settings, for the fixes the Issues tab makes there on Scanopy Cloud, the only server that sends
-/// them; the guide, for a fix made on the org's own server; the Issues tab, whose row opens the
-/// fix, for the rest.
+/// them; the upgrade guide, for a server the email can't reach; the Issues tab, whose row opens
+/// the fix, for the rest.
 fn action_link(issue: &Issue) -> &'static str {
     use crate::server::email::messages::links;
     match IssueActionDiscriminants::from(&issue.fix().action) {
@@ -201,8 +201,7 @@ fn action_link(issue: &Issue) -> &'static str {
         | IssueActionDiscriminants::ManageLicenseServers
         | IssueActionDiscriminants::DownloadLicenseKey => links::SETTINGS_LICENSE,
         // A guide is the fix, for a server the email can't reach.
-        IssueActionDiscriminants::TroubleshootLicenseCheckIn
-        | IssueActionDiscriminants::UpgradeServer => {
+        IssueActionDiscriminants::UpgradeServer => {
             issue.fix().docs_url.unwrap_or(links::APP_ISSUES)
         }
         _ => links::APP_ISSUES,
@@ -215,16 +214,21 @@ fn sentence(issue: &Issue) -> String {
     match issue {
         Issue::DaemonHealth { health, .. } => health.description().to_string(),
         Issue::FailedScans { reason, .. } => reason.description().to_string(),
+        // The read-only date is the card's Deadline line.
         Issue::LicenseServerSilent {
             last_check_in_at,
             server_version,
+            last_seen_ip,
+            ..
         } => {
-            let running = server_version
-                .as_deref()
-                .map(|v| format!(", running v{v}"))
-                .unwrap_or_default();
+            let from = match (server_version, last_seen_ip) {
+                (Some(version), Some(ip)) => format!(", from v{version} at {ip}"),
+                (Some(version), None) => format!(", from v{version}"),
+                (None, Some(ip)) => format!(", from {ip}"),
+                (None, None) => String::new(),
+            };
             format!(
-                "{} The last check-in was {}{running}.",
+                "{} The last check-in was on {}{from}.",
                 IssueDiscriminants::LicenseServerSilent.description(),
                 last_check_in_at.format("%B %-d, %Y")
             )

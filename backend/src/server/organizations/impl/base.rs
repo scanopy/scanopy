@@ -569,18 +569,25 @@ impl Organization {
         self.expects_license_check_ins() && self.base.license_checkin_at.is_none()
     }
 
+    /// When a license minted now runs out and its server turns read-only: the paid-through date
+    /// plus the buffer and grace days, the `exp` an entitlement or key carries. `None` with no
+    /// paid-through date.
+    pub fn license_lockout_at(&self) -> Option<DateTime<Utc>> {
+        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
+
+        self.base.license_paid_through.map(|paid_through| {
+            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS)
+        })
+    }
+
     /// When the org's online key last checked in, once that is
     /// [`LICENSE_SILENCE_THRESHOLD_DAYS`] or more before `now` and a check-in
     /// is still expected: before the license's expiry, after which the server
     /// stopping is the license ending rather than an uninstall. `None` while it
     /// checks in, and for a key no server has used.
     pub fn license_silent_since(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        use crate::server::license::mint::{GRACE_PERIOD_DAYS, PAID_THROUGH_BUFFER_DAYS};
-
         let last_check_in_at = self.base.license_checkin_at?;
-        let paid_through = self.base.license_paid_through?;
-        let expires_at =
-            paid_through + chrono::Duration::days(PAID_THROUGH_BUFFER_DAYS + GRACE_PERIOD_DAYS);
+        let expires_at = self.license_lockout_at()?;
         let silent =
             now - last_check_in_at >= chrono::Duration::days(LICENSE_SILENCE_THRESHOLD_DAYS);
         (self.expects_license_check_ins() && now < expires_at && silent).then_some(last_check_in_at)
@@ -1126,6 +1133,7 @@ mod tests {
             ip: None,
             non_production,
             at: at(1),
+            entitlement_expires_at: None,
         }
     }
 

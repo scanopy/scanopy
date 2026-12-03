@@ -728,6 +728,8 @@ fn cloud_license() -> CloudLicenseFacts {
             non_production_limit: Some(2),
         },
         silent_since: None,
+        last_seen_ip: Some("203.0.113.7".parse().unwrap()),
+        lockout_at: Some(chrono::Utc::now() + chrono::Duration::days(20)),
         server_version: Some(Version::new(0, 19, 0)),
         airgap_valid_through: None,
         latest_release: Some(Version::new(0, 19, 0)),
@@ -753,23 +755,34 @@ fn a_cloud_license_org_over_its_server_limit_raises_the_limit() {
     assert!(account_types(&ctx).is_empty());
 }
 
-/// A key silent for 7 days raises the silent-server Issue with its last check-in and release,
-/// and the next check-in, which clears the silence, clears it.
+/// A key silent for 7 days raises the silent-server Issue with its last check-in, release and
+/// address, due when the server's entitlement runs out; the next check-in, which clears the
+/// silence, clears it.
 #[test]
 fn a_silent_cloud_license_server_raises_its_issue_until_it_checks_in() {
     let mut ctx = ctx();
     let last = ctx.now - chrono::Duration::days(8);
+    let lockout = ctx.now + chrono::Duration::days(5);
     ctx.cloud_license = Some(CloudLicenseFacts {
         silent_since: Some(last),
+        lockout_at: Some(lockout),
         ..cloud_license()
     });
+    let raised = items(T::LicenseServerSilent, &ctx);
     assert!(matches!(
-        items(T::LicenseServerSilent, &ctx).as_slice(),
+        raised.as_slice(),
         [Issue::LicenseServerSilent {
             last_check_in_at,
             server_version: Some(version),
-        }] if *last_check_in_at == last && version == "0.19.0"
+            last_seen_ip: Some(ip),
+            lockout_at,
+        }] if *last_check_in_at == last
+            && *version == Version::new(0, 19, 0)
+            && ip.to_string() == "203.0.113.7"
+            && *lockout_at == lockout
     ));
+    assert_eq!(raised[0].deadline(), Some(lockout));
+    assert_eq!(raised[0].priority(), crate::server::issues::types::IssuePriority::Deadline);
     ctx.cloud_license = Some(cloud_license());
     assert!(account_types(&ctx).is_empty());
 }

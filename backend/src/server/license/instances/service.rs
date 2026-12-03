@@ -26,6 +26,8 @@ pub struct CheckIn {
     /// as production.
     pub non_production: Option<bool>,
     pub at: DateTime<Utc>,
+    /// When the entitlement this check-in is answered with runs out, unless it is refused.
+    pub entitlement_expires_at: Option<DateTime<Utc>>,
 }
 
 /// What a recorded check-in found: the organization's instance counts, and
@@ -139,6 +141,7 @@ impl LicenseInstanceService {
                 instance.base.last_seen_ip = check_in.ip.or(instance.base.last_seen_ip);
                 instance.base.server_version =
                     server_version.or(instance.base.server_version.take());
+                instance.base.entitlement_expires_at = check_in.entitlement_expires_at;
                 self.instances.update(instance).await?;
                 index
             }
@@ -154,6 +157,7 @@ impl LicenseInstanceService {
                         first_seen_at: check_in.at,
                         last_seen_at: check_in.at,
                         active_since: check_in.at,
+                        entitlement_expires_at: check_in.entitlement_expires_at,
                     }))
                     .await?;
                 instances.push(created);
@@ -161,9 +165,16 @@ impl LicenseInstanceService {
             }
         };
 
+        // A refused server gets no entitlement, and drops the one it held.
+        let refused = is_refused(&instances, &instances[index], limits, check_in.at);
+        if refused && instances[index].base.entitlement_expires_at.is_some() {
+            instances[index].base.entitlement_expires_at = None;
+            self.instances.update(&mut instances[index]).await?;
+        }
+
         Ok(RecordedCheckIn {
             usage: usage(&instances, limits, check_in.at),
-            refused: is_refused(&instances, &instances[index], limits, check_in.at),
+            refused,
         })
     }
 
@@ -226,6 +237,7 @@ mod tests {
             ip: Some("203.0.113.7".parse().unwrap()),
             non_production: Some(false),
             at,
+            entitlement_expires_at: Some(at + chrono::Duration::days(30)),
         }
     }
 
@@ -526,6 +538,45 @@ mod tests {
             .await
             .unwrap();
         assert!(declared.refused);
+    }
+
+    /// A check-in answered with an entitlement records when it runs out; a refused one gets none,
+    /// so its row holds no date.
+    #[tokio::test]
+    async fn only_an_answered_check_in_records_its_entitlement_expiry() {
+        let (storage, _container) = test_storage().await;
+        let org = org_id(&storage).await;
+        let service = service(&storage);
+        let start = crate::server::shared::clock::now();
+        let holder = Some(Uuid::new_v4());
+        let refused = Some(Uuid::new_v4());
+        service
+            .record_check_in(check_in(org, holder, start), LIMITS)
+            .await
+            .unwrap();
+        let at = start + chrono::Duration::minutes(1);
+        assert!(
+            service
+                .record_check_in(check_in(org, refused, at), LIMITS)
+                .await
+                .unwrap()
+                .refused
+        );
+
+        let instances = service.list(org).await.unwrap();
+        let expiry = |id| {
+            instances
+                .iter()
+                .find(|i| i.base.instance_id == id)
+                .unwrap()
+                .base
+                .entitlement_expires_at
+        };
+        assert_eq!(
+            expiry(holder).map(|t| t.timestamp()),
+            Some((start + chrono::Duration::days(30)).timestamp())
+        );
+        assert_eq!(expiry(refused), None);
     }
 
     /// A restart, and a rolling deploy with old and new containers checking in
