@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { ChevronRight, CircleCheck, Lock, X } from '@lucide/svelte';
-	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 	import { useRecordSetupItemMutation } from '#lib/features/organizations/queries.ts';
 	import type { components } from '#lib/api/schema';
 	import DiscoveryEstimation from '#lib/features/discovery/components/DiscoveryEstimation.svelte';
@@ -31,15 +30,9 @@
 	let done = $derived(entry.state === 'Done');
 	/** A step waiting on an earlier one: shown disabled, with nothing to click. */
 	let locked = $derived(entry.state === 'Locked');
-	const currentUserQuery = useCurrentUserQuery();
-	/** A step the user can dismiss. Any other step than a question then reads as done for the
-	 *  whole org, so a Viewer dismisses only the questions, as the server allows. */
-	let dismissable = $derived.by(() => {
-		const metadata = setupItems.getMetadata(item.type);
-		return (
-			metadata.dismissable && (metadata.question || currentUserQuery.data?.permissions !== 'Viewer')
-		);
-	});
+	/** A step the user can dismiss. The server lists only the steps whose resources the user can
+	 *  write, so every dismissable row here is one the user may dismiss. */
+	let dismissable = $derived(setupItems.getMetadata(item.type).dismissable);
 	const recordSetupItem = useRecordSetupItemMutation();
 	/** A first-scan row whose scan is running shows its progress, with nothing to click. */
 	let running = $derived(!done && !locked && item.type === 'RunFirstScan' && session !== null);
@@ -96,8 +89,8 @@
      app's other clickable cards do). A transparent button covers the card and runs the fix; the
      content sits over it with pointer events off, except the entity chips, which keep their own
      tooltip and click. The label on the right says what the card click does. A done row, a locked
-     row, and a first-scan row whose scan is running, is a static card that only reports. A question
-     row the user can dismiss also has an X that records it done. -->
+     row, and a first-scan row whose scan is running, is a static card that only reports. An open
+     dismissable row also has an X that records it done. -->
 <li>
 	{#if done || locked || running}
 		<div
