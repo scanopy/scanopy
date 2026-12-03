@@ -21,7 +21,7 @@ export function useIssuesListQuery(params: () => ListPageParams) {
 
 /**
  * The Issues the caller sees, counted by priority, with each one's key and the entities it names.
- * The Bell, the Failing banner, the landing tab and entity chips read it.
+ * The Bell, the Critical banner, the landing tab and entity chips read it.
  * @param options.enabled - Optional getter function to control when query is enabled
  */
 export function useIssueSummaryQuery(options?: { enabled?: () => boolean }) {

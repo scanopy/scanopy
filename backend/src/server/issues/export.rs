@@ -322,7 +322,7 @@ mod tests {
         );
         assert_eq!(rows[0]["health"], wire(json!(DaemonHealth::Unreachable)));
         // Each row carries its Issue's priority.
-        assert_eq!(rows[0]["priority"], IssuePriority::Failing.name());
+        assert_eq!(rows[0]["priority"], IssuePriority::Critical.name());
         assert_eq!(rows[1]["priority"], IssuePriority::Improvement.name());
         assert_eq!(rows[0]["integration"], "");
         assert_eq!(rows[1]["hosts"], "printer");

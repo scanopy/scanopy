@@ -612,7 +612,7 @@ mod tests {
                 about: Some("Office LAN on daemon-1".to_string()),
                 sentence: "The daemon reported an error and stopped the scan.".to_string(),
                 deadline: None,
-                priority: crate::server::issues::types::IssuePriority::Failing,
+                priority: crate::server::issues::types::IssuePriority::Critical,
                 chips: vec![
                     chip("Office LAN", EntityDiscriminants::Discovery),
                     chip("daemon-1", EntityDiscriminants::Daemon),

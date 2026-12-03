@@ -9,26 +9,27 @@
 		common_andNMore,
 		issues_deadlineBanner,
 		issues_deadlineBannerMore,
-		issues_failingBanner,
+		issues_criticalBanner,
+		issues_criticalBannerOne,
 		issues_viewIssues
 	} from '#lib/paraglide/messages.js';
 	import { useIssueSummaryQuery } from '../queries';
-	import { deadlineIssues, failingIssues } from '../issue-list';
+	import { deadlineIssues, criticalIssues } from '../issue-list';
 	import {
-		FAILING_BANNER_NAMED,
+		CRITICAL_BANNER_NAMED,
 		bannerKeys,
 		bannerShows,
 		readDismissedKeys,
 		writeDismissedKeys
 	} from '../issue-banner';
 
-	/** The open Failing Issues, or the Deadline Issues due within a week. */
-	let { enabled, priority }: { enabled: boolean; priority: 'Failing' | 'Deadline' } = $props();
+	/** The open Critical Issues, or the Deadline Issues due within a week. */
+	let { enabled, priority }: { enabled: boolean; priority: 'Critical' | 'Deadline' } = $props();
 
 	const summaryQuery = useIssueSummaryQuery({ enabled: () => enabled });
 
 	let issues = $derived(
-		priority === 'Failing' ? failingIssues(summaryQuery.data) : deadlineIssues(summaryQuery.data)
+		priority === 'Critical' ? criticalIssues(summaryQuery.data) : deadlineIssues(summaryQuery.data)
 	);
 	let openKeys = $derived(bannerKeys(issues));
 	let dismissedKeys = $state<string[] | null>(null);
@@ -48,11 +49,16 @@
 				? issues_deadlineBannerMore({ issue, date, count: rest.length })
 				: issues_deadlineBanner({ issue, date });
 		}
-		// The first two Failing Issue types by name, then how many more types are open.
+		// How many Critical Issues are open, then the first two types by name and how many more
+		// types there are.
+		if (issues.length === 1) {
+			return issues_criticalBannerOne({ issue: issueTypes.getName(issues[0].issue_type) });
+		}
 		const names = [...new Set(issues.map((issue) => issueTypes.getName(issue.issue_type)))];
-		const listed = names.slice(0, FAILING_BANNER_NAMED);
+		const listed = names.slice(0, CRITICAL_BANNER_NAMED);
 		const more = names.length - listed.length;
-		return issues_failingBanner({
+		return issues_criticalBanner({
+			count: issues.length,
 			issues: joinList(
 				more > 0 ? [...listed, common_andNMore({ count: more })] : listed,
 				'conjunction'
@@ -70,8 +76,8 @@
 	<!-- No `dismissableKey`: the dismissal covers the Issues shown now, so the banner returns when
 	     another appears, or a Deadline Issue's date moves. -->
 	<AppBanner
-		variant={priority === 'Failing' ? 'danger' : 'warning'}
-		icon={priority === 'Failing' ? OctagonAlert : CalendarClock}
+		variant={priority === 'Critical' ? 'danger' : 'warning'}
+		icon={priority === 'Critical' ? OctagonAlert : CalendarClock}
 		{body}
 		onDismiss={dismiss}
 	>

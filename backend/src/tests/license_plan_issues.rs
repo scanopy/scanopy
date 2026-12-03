@@ -234,27 +234,31 @@ async fn a_license_plan_org_over_its_server_limit_lists_and_reports_it() {
         "{types:?}"
     );
 
+    // Degraded: the first sweep opens it, and the sweep a day later reports it.
     let services = &state.services;
-    services.issue_service.sweep_all(Utc::now()).await.unwrap();
+    let start = Utc::now();
     let limit = IssueKey::Org {
         issue_type: IssueDiscriminants::LicenseInstanceLimit,
     };
-    for (org_id, listed) in [(over.id, true), (within.id, false)] {
-        let org = services
-            .organization_service
-            .get_by_id(&org_id)
-            .await
-            .unwrap()
-            .unwrap();
-        let notifications = &org.base.notifications;
-        assert_eq!(
-            notifications.issues_open.iter().any(|o| o.key == limit),
-            listed
-        );
-        assert_eq!(
-            notifications.issues_reported.iter().any(|r| r.key == limit),
-            listed
-        );
+    for (sweep_at, reported) in [(start, false), (start + Duration::hours(25), true)] {
+        services.issue_service.sweep_all(sweep_at).await.unwrap();
+        for (org_id, listed) in [(over.id, true), (within.id, false)] {
+            let org = services
+                .organization_service
+                .get_by_id(&org_id)
+                .await
+                .unwrap()
+                .unwrap();
+            let notifications = &org.base.notifications;
+            assert_eq!(
+                notifications.issues_open.iter().any(|o| o.key == limit),
+                listed
+            );
+            assert_eq!(
+                notifications.issues_reported.iter().any(|r| r.key == limit),
+                listed && reported
+            );
+        }
     }
 }
 /// A Cloud plan's trial without a card is reported in its last 3 days only, beside its network

@@ -77,5 +77,5 @@
 {#if configQuery.data?.non_production}
 	<NonProductionBanner />
 {/if}
-<IssuesBanner enabled={issuesAvailable} priority="Failing" />
+<IssuesBanner enabled={issuesAvailable} priority="Critical" />
 <IssuesBanner enabled={issuesAvailable} priority="Deadline" />
