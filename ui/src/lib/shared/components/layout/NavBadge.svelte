@@ -19,7 +19,10 @@
 	// WCAG relative luminance of `color`. Above 0.4 (amber-500 and yellow-500 sit at 0.44 and 0.50;
 	// red, orange, purple and blue at 0.33 or below), white text loses to dark.
 	let isLight = $derived.by(() => {
-		const channels = color.match(/\d+(\.\d+)?/g)?.slice(0, 3).map(Number);
+		const channels = color
+			.match(/\d+(\.\d+)?/g)
+			?.slice(0, 3)
+			.map(Number);
 		if (!channels || channels.length < 3) return false;
 		const [r, g, b] = channels.map((c) => {
 			const s = c / 255;
