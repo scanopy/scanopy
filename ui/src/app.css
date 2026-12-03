@@ -356,10 +356,11 @@
 		/* On a phone the panel nearly fills the screen; from `sm` it keeps a 4rem gutter.
 		   `--modal-top-inset` is room kept at the top for something floating over the page: the
 		   signup step pill, a modal's back button. From `sm` the top gutter grows only where the
-		   inset is taller than it. `--modal-keyboard-inset` is the height an on-screen keyboard covers,
-		   kept clear at the bottom. GenericModal sets it and subtracts both from the panel height. */
-		@apply fixed inset-0 z-50 flex items-center justify-center overscroll-contain sm:px-0 sm:pt-[max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))] sm:pb-[calc(4rem+var(--modal-keyboard-inset,0px))];
-		@apply phone:px-2 phone:pt-[calc(0.5rem+var(--modal-top-inset,0px))] phone:pb-[calc(0.5rem+var(--modal-keyboard-inset,0px))];
+		   inset is taller than it.
+		   GenericModal's panel height subtracts the same gutters. While an on-screen keyboard is up,
+		   GenericModal places this backdrop over the visible area only. */
+		@apply fixed inset-0 z-50 flex items-center justify-center overscroll-contain sm:px-0 sm:pt-[max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))] sm:pb-16;
+		@apply phone:px-2 phone:pt-[calc(0.5rem+var(--modal-top-inset,0px))] phone:pb-2;
 	}
 
 	.modal-page-anchored {

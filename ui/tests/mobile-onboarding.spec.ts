@@ -37,6 +37,8 @@ const VIEWPORTS = [
 const MIN_TAP = 44;
 /** Height an on-screen keyboard takes from a phone's viewport. */
 const KEYBOARD = 300;
+/** How far iOS pans the page up toward a focused field low on the screen. */
+const PAN = 120;
 
 const SHOT_DIR = process.env.SCREENSHOT_DIR;
 const SESSION_ID = process.env.SESSION_ID;
@@ -287,25 +289,35 @@ async function audit(page: Page, surface: string) {
 async function auditKeyboard(page: Page, surface: string, field: Locator) {
 	if (page.viewportSize()!.width >= 640) return;
 	await field.focus();
-	await page.evaluate((keyboard) => {
+	// iOS also pans the page up toward the focused field: `offsetTop` is that pan.
+	await page.evaluate(([keyboard, pan]) => {
 		const viewport = window.visualViewport!;
+		const layoutHeight = document.documentElement.clientHeight;
 		Object.defineProperty(viewport, 'height', {
 			configurable: true,
-			get: () => window.innerHeight - keyboard
+			get: () => layoutHeight - keyboard
 		});
+		// iOS reports the visible height as `innerHeight` too.
+		Object.defineProperty(window, 'innerHeight', {
+			configurable: true,
+			get: () => layoutHeight - keyboard
+		});
+		Object.defineProperty(viewport, 'offsetTop', { configurable: true, get: () => pan });
 		viewport.dispatchEvent(new Event('resize'));
 		// Stands in for the keyboard in the screenshot.
 		const keys = document.createElement('div');
 		keys.id = 'fake-keyboard';
-		keys.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${keyboard}px;background:rgba(120,120,120,.85);z-index:9999;pointer-events:none`;
+		keys.style.cssText = `position:fixed;left:0;right:0;top:${pan + layoutHeight - keyboard}px;height:${keyboard}px;background:rgba(120,120,120,.85);z-index:9999;pointer-events:none`;
 		document.body.append(keys);
-	}, KEYBOARD);
+	}, [KEYBOARD, PAN] as const);
 	await page.waitForTimeout(400);
 	const problems = await field.evaluate((el) => {
 		const out: string[] = [];
-		const visible = window.visualViewport!.height;
+		// The visible area, in layout coordinates.
+		const top = window.visualViewport!.offsetTop;
+		const visible = top + window.visualViewport!.height;
 		const r = el.getBoundingClientRect();
-		if (r.top < 0 || r.bottom > visible) {
+		if (r.top < top || r.bottom > visible) {
 			out.push(
 				`focused field is under the keyboard (${Math.round(r.top)}..${Math.round(r.bottom)}, keyboard from ${Math.round(visible)})`
 			);
@@ -313,7 +325,7 @@ async function auditKeyboard(page: Page, surface: string, field: Locator) {
 		const panel = el.closest('.modal-container');
 		for (const b of panel?.querySelectorAll('.modal-footer button') ?? []) {
 			const br = b.getBoundingClientRect();
-			if (br.height > 0 && (br.top < 0 || br.bottom > visible)) {
+			if (br.height > 0 && (br.top < top || br.bottom > visible)) {
 				out.push(
 					`footer "${(b.textContent ?? '').trim()}" is under the keyboard (${Math.round(br.top)}..${Math.round(br.bottom)}, keyboard from ${Math.round(visible)})`
 				);
@@ -327,6 +339,8 @@ async function auditKeyboard(page: Page, surface: string, field: Locator) {
 		document.getElementById('fake-keyboard')?.remove();
 		const viewport = window.visualViewport!;
 		delete (viewport as unknown as { height?: number }).height;
+		delete (viewport as unknown as { offsetTop?: number }).offsetTop;
+		delete (window as unknown as { innerHeight?: number }).innerHeight;
 		viewport.dispatchEvent(new Event('resize'));
 	});
 	await page.waitForTimeout(200);

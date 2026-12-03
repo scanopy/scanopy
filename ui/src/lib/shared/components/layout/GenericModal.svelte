@@ -297,38 +297,96 @@
 		};
 	});
 
-	// An on-screen keyboard shrinks only the visual viewport: the fixed backdrop keeps its height and
-	// the keyboard covers the panel's bottom, and with it a field that opens there ("Something
-	// else"). The backdrop keeps the covered height clear (`--modal-keyboard-inset`, see
-	// `.modal-page`), and the focused field scrolls into what is left.
-	let keyboardInset = $state(0);
+	// An on-screen keyboard shrinks only the visual viewport. The fixed backdrop keeps the layout
+	// viewport's height, so the keyboard covers the panel's bottom, and iOS also pans the page up
+	// (`offsetTop`) to chase the focused field. While a field in the panel has the keyboard up, the
+	// backdrop covers exactly the visible area instead, the panel's height follows it
+	// (`--modal-viewport-height`), and the field scrolls into view inside its own scroll area.
+	let keyboardViewport = $state<{ top: number; height: number } | null>(null);
 	$effect(() => {
 		if (!isOpen) return;
 		const viewport = window.visualViewport;
 		if (!viewport) return;
 		const update = () => {
-			keyboardInset = Math.max(
-				0,
-				Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
-			);
-			if (keyboardInset > 0) revealFocusedField();
+			// The layout viewport's height: `innerHeight` shrinks with the keyboard on iOS.
+			const covered = document.documentElement.clientHeight - viewport.height;
+			// A pinch zoom shrinks the visual viewport too; only a keyboard does it at scale 1.
+			const keyboardUp =
+				Math.abs(viewport.scale - 1) < 0.01 && covered > 60 && focusedField() !== null;
+			const next = keyboardUp
+				? { top: Math.round(viewport.offsetTop), height: Math.round(viewport.height) }
+				: null;
+			if (next?.top !== keyboardViewport?.top || next?.height !== keyboardViewport?.height) {
+				keyboardViewport = next;
+			}
+			if (next) revealAfterLayout();
 		};
 		viewport.addEventListener('resize', update);
 		viewport.addEventListener('scroll', update);
-		update();
+		// Untracked: `update` reads and writes `keyboardViewport`, which would re-run this effect.
+		untrack(update);
 		return () => {
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
+			keyboardViewport = null;
 		};
 	});
 
-	/** Scrolls the panel's focused field into view, once the backdrop has made room for it. */
-	function revealFocusedField() {
+	/** The panel's focused text field, if any. */
+	function focusedField(): HTMLElement | null {
 		const field = document.activeElement;
-		if (!(field instanceof HTMLElement) || !panel?.contains(field) || !isEditableTarget(field)) {
-			return;
+		return field instanceof HTMLElement && panel?.contains(field) && isEditableTarget(field)
+			? field
+			: null;
+	}
+
+	/** The nearest ancestor of `field` inside the panel that scrolls vertically. */
+	function scrollAreaOf(field: HTMLElement): HTMLElement | null {
+		for (let area = field.parentElement; area && area !== panel; area = area.parentElement) {
+			const overflow = getComputedStyle(area).overflowY;
+			if (overflow === 'auto' || overflow === 'scroll') return area;
 		}
-		tick().then(() => requestAnimationFrame(() => field.scrollIntoView({ block: 'nearest' })));
+		return null;
+	}
+
+	/**
+	 * Scrolls the focused field's own scroll area until the field shows, with a margin. Leaves the
+	 * page alone: scrolling it would undo the backdrop's placement over the visible area.
+	 */
+	function revealFocusedField() {
+		const field = focusedField();
+		const area = field && scrollAreaOf(field);
+		if (!field || !area) return;
+		const margin = 16;
+		const box = area.getBoundingClientRect();
+		const rect = field.getBoundingClientRect();
+		if (rect.bottom + margin > box.bottom) area.scrollTop += rect.bottom + margin - box.bottom;
+		else if (rect.top - margin < box.top) area.scrollTop -= box.top - (rect.top - margin);
+	}
+
+	/** Reveals the focused field once the DOM and layout have caught up with a state change. */
+	function revealAfterLayout() {
+		tick().then(() => requestAnimationFrame(revealFocusedField));
+	}
+
+	// While the keyboard is up, the focused field's scroll area keeps changing size: the panel
+	// shrinks as the keyboard slides in, and a field that opens inside its card grows the content.
+	// Each change re-reveals the field, so it ends in view whatever order these land in.
+	let focusedArea = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!keyboardViewport || !focusedArea) return;
+		const area = focusedArea;
+		const observer = new ResizeObserver(revealFocusedField);
+		observer.observe(area);
+		for (const child of area.children) observer.observe(child);
+		return () => observer.disconnect();
+	});
+
+	function handleFocusIn(event: FocusEvent) {
+		trackFocus(event);
+		const field = focusedField();
+		focusedArea = field && scrollAreaOf(field);
+		if (keyboardViewport) revealAfterLayout();
 	}
 
 	// Left and Right step to the previous and next entity of the on-screen list this modal's
@@ -511,15 +569,15 @@
 	let heightClass = $derived.by(() => {
 		const fills = size === 'full' || size === 'wide' || fixedHeight;
 		const phone = fills
-			? 'phone:h-[calc(100dvh-1rem-var(--modal-top-inset,0px)-var(--modal-keyboard-inset,0px))]'
-			: 'phone:max-h-[calc(100dvh-1rem-var(--modal-top-inset,0px)-var(--modal-keyboard-inset,0px))]';
+			? 'phone:h-[calc(var(--modal-viewport-height,100dvh)-1rem-var(--modal-top-inset,0px))]'
+			: 'phone:max-h-[calc(var(--modal-viewport-height,100dvh)-1rem-var(--modal-top-inset,0px))]';
 		const desktop = fills
 			? compactPadding
-				? 'sm:h-[calc(100dvh-2rem)]'
-				: 'sm:h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))-var(--modal-keyboard-inset,0px))]'
+				? 'sm:h-[calc(var(--modal-viewport-height,100dvh)-2rem)]'
+				: 'sm:h-[calc(var(--modal-viewport-height,100dvh)-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]'
 			: compactPadding
-				? 'sm:max-h-[calc(100dvh-2rem)]'
-				: 'sm:max-h-[calc(100dvh-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem))-var(--modal-keyboard-inset,0px))]';
+				? 'sm:max-h-[calc(var(--modal-viewport-height,100dvh)-2rem)]'
+				: 'sm:max-h-[calc(var(--modal-viewport-height,100dvh)-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]';
 		return `${phone} ${desktop}`;
 	});
 
@@ -593,7 +651,10 @@
 			? 'sm:px-16!'
 			: ''} {isOpen ? '' : 'invisible'}"
 		style:--modal-top-inset={showBackButton ? '3.5rem' : undefined}
-		style:--modal-keyboard-inset={keyboardInset > 0 ? `${keyboardInset}px` : undefined}
+		style:top={keyboardViewport ? `${keyboardViewport.top}px` : undefined}
+		style:bottom={keyboardViewport ? 'auto' : undefined}
+		style:height={keyboardViewport ? `${keyboardViewport.height}px` : undefined}
+		style:--modal-viewport-height={keyboardViewport ? `${keyboardViewport.height}px` : undefined}
 		inert={!isOpen}
 		aria-hidden={!isOpen}
 		onclick={handleBackdropClick}
@@ -636,7 +697,7 @@
 			tabindex="-1"
 			onpointerdowncapture={captureBaseline}
 			onkeydowncapture={captureBaseline}
-			onfocusin={trackFocus}
+			onfocusin={handleFocusIn}
 			onfocusout={trackFocus}
 		>
 			<!-- Floating close button (absolute positioned within modal container) -->
