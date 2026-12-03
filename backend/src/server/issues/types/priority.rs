@@ -38,7 +38,9 @@ pub enum IssuePriority {
 
 impl IssuePriority {
     /// How long an Issue of this priority stays open before the sweep reports it stuck, which
-    /// emails it. `None` for one that is never reported.
+    /// emails it. `None` for one that is never reported. A Deadline Issue is reported at once, but
+    /// its [`DeadlineWindow`] decides when it alerts: not while Distant, then once Approaching and
+    /// once Imminent.
     pub fn stuck_after(self) -> Option<chrono::Duration> {
         match self {
             Self::Critical | Self::Security | Self::Deadline => Some(chrono::Duration::zero()),
