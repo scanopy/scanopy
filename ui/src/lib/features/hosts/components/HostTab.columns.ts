@@ -31,6 +31,8 @@ import {
 	common_tags,
 	common_unknownEntity,
 	common_unknownSite,
+	common_unknown,
+	hosts_macVendor,
 	common_contact,
 	common_location,
 	hosts_fields_presentedBy,
@@ -355,6 +357,21 @@ export function hostColumns(ctx: HostColumnsContext) {
 			}
 		},
 		[
+			{
+				key: 'mac_vendors',
+				label: hosts_macVendor(),
+				type: 'string',
+				getValue: (host: Host) =>
+					(host.mac_vendors ?? []).map((entry) => entry.vendor ?? common_unknown()).join(', '),
+				display: {
+					order: 5,
+					getItems: (host: Host) =>
+						(host.mac_vendors ?? []).map((entry) => ({
+							id: entry.mac_address,
+							label: `${entry.vendor ?? common_unknown()} (${entry.mac_address})`
+						}))
+				}
+			},
 			// Computed by the server, so it can be shown but not sorted or filtered.
 			{
 				key: 'device_type',
