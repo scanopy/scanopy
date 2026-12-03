@@ -83,13 +83,13 @@ async fn dismiss(
     .map_err(|e| e.status)
 }
 
-/// The endpoint records a dismissable step and refuses a first step. A Viewer dismisses only the
-/// questions, since any other step then reads as done for the whole org. A dismissed step reads
-/// as done in the list the sweep reads.
+/// The endpoint records a dismissable step and refuses a first step. A caller dismisses only a
+/// step on their own list, so a step gated on a resource needs write access to it. A dismissed
+/// step reads as done in the list the sweep reads.
 #[tokio::test]
 async fn only_dismissable_steps_are_recorded_and_read_as_done() {
     use SetupItemDiscriminants as T;
-    use UserOrgPermissions::{Member, Viewer};
+    use UserOrgPermissions::{Admin, Member, Viewer};
     let (storage, state, _container) = test_state().await;
     let state = Arc::new(state);
     let mut org = organization();
@@ -100,16 +100,25 @@ async fn only_dismissable_steps_are_recorded_and_read_as_done() {
         dismiss(&state, org.id, Member, T::InstallDaemon).await,
         Err(StatusCode::BAD_REQUEST)
     );
+    // Tags needs Tag write, which a Member has and a Viewer doesn't.
     assert_eq!(
-        dismiss(&state, org.id, Viewer, T::ExploreViews).await,
+        dismiss(&state, org.id, Viewer, T::Tags).await,
         Err(StatusCode::FORBIDDEN)
     );
+    assert_eq!(dismiss(&state, org.id, Member, T::Tags).await, Ok(()));
+    // InviteTeam needs Member write, which an Admin has and a Member doesn't.
     assert_eq!(
-        dismiss(&state, org.id, Viewer, T::AnswerProfile).await,
+        dismiss(&state, org.id, Member, T::InviteTeam).await,
+        Err(StatusCode::FORBIDDEN)
+    );
+    assert_eq!(dismiss(&state, org.id, Admin, T::InviteTeam).await, Ok(()));
+    // ExploreViews and ApiKeys have no write gate.
+    assert_eq!(
+        dismiss(&state, org.id, Viewer, T::ExploreViews).await,
         Ok(())
     );
     assert_eq!(
-        dismiss(&state, org.id, Member, T::ExploreViews).await,
+        dismiss(&state, org.id, Viewer, T::ApiKeys).await,
         Ok(())
     );
 
@@ -120,7 +129,10 @@ async fn only_dismissable_steps_are_recorded_and_read_as_done() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(org.base.setup, vec![T::AnswerProfile, T::ExploreViews]);
+    assert_eq!(
+        org.base.setup,
+        vec![T::Tags, T::InviteTeam, T::ExploreViews, T::ApiKeys]
+    );
 
     let ctx = state
         .services
