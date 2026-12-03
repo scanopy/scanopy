@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T02:44:45.431707Z",
+              "created_at": "2026-12-03T03:47:14.535289Z",
               "first_discovery_id": null,
-              "id": "c81cb007-3ec1-41f2-80e2-65abf964f373",
+              "id": "73d80bde-5bd3-45bd-9876-b5ddde99dac4",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T02:44:45.431707Z",
+              "last_seen_at": "2026-12-03T03:47:14.535289Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T02:44:45.431707Z",
-              "valid_from": "2026-12-03T02:44:45.431707Z",
+              "updated_at": "2026-12-03T03:47:14.535289Z",
+              "valid_from": "2026-12-03T03:47:14.535289Z",
               "valid_to": null
             }
           },
@@ -17866,7 +17866,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "NetworkAudio",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T02:44:45.394911Z",
+                      "created_at": "2026-12-03T03:47:14.502923Z",
                       "first_discovery_id": null,
-                      "id": "2b87b973-cab8-42c4-8472-c46d2ae35e51",
+                      "id": "9f5788e9-2e6f-45de-8c08-3ed079a2ea89",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T02:44:45.394911Z",
+                      "last_seen_at": "2026-12-03T03:47:14.502923Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T02:44:45.394911Z",
-                      "valid_from": "2026-12-03T02:44:45.394911Z",
+                      "updated_at": "2026-12-03T03:47:14.502923Z",
+                      "valid_from": "2026-12-03T03:47:14.502923Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Tenable Nessus",
+                  "service_definition": "Spotify Connect",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T02:44:45.425780Z",
+                  "created_at": "2026-12-03T03:47:14.530151Z",
                   "first_discovery_id": null,
-                  "id": "9a33a02b-c592-46e2-aee9-f62fc5bc48a4",
+                  "id": "e2686ba7-a2d1-4f90-9014-80352eb83c4b",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T02:44:45.425780Z",
+                  "last_seen_at": "2026-12-03T03:47:14.530151Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T02:44:45.425780Z",
-                  "valid_from": "2026-12-03T02:44:45.425780Z",
+                  "updated_at": "2026-12-03T03:47:14.530151Z",
+                  "valid_from": "2026-12-03T03:47:14.530151Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Tenable Nessus",
+              "service_definition": "Spotify Connect",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -22304,7 +22304,8 @@
                     "last_seen_at",
                     "containerized_by",
                     "match_confidence",
-                    "source"
+                    "source",
+                    "category"
                   ]
                 },
                 "values": {
@@ -23091,7 +23092,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "NetworkAudio",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -23224,19 +23225,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T02:44:45.391604Z",
+                        "created_at": "2026-12-03T03:47:14.499908Z",
                         "first_discovery_id": null,
-                        "id": "abf05799-05cf-4e69-90ea-fe47ac2cf487",
+                        "id": "ee0288d8-ca9b-49b5-ae0e-612a64772c11",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T02:44:45.391604Z",
+                        "last_seen_at": "2026-12-03T03:47:14.499908Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T02:44:45.391604Z",
-                        "valid_from": "2026-12-03T02:44:45.391604Z",
+                        "updated_at": "2026-12-03T03:47:14.499908Z",
+                        "valid_from": "2026-12-03T03:47:14.499908Z",
                         "valid_to": null
                       }
                     ],
@@ -23249,7 +23250,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Tenable Nessus",
+                    "service_definition": "Spotify Connect",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24577,19 +24578,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T02:44:45.395639Z",
+          "created_at": "2026-12-03T03:47:14.503610Z",
           "first_discovery_id": null,
-          "id": "60a5f279-a47b-4e3c-b2c9-5028d3e4886e",
+          "id": "83bc8246-20a4-47bd-8b00-619abe4fbde4",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T02:44:45.395639Z",
+          "last_seen_at": "2026-12-03T03:47:14.503610Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T02:44:45.395639Z",
-          "valid_from": "2026-12-03T02:44:45.395639Z",
+          "updated_at": "2026-12-03T03:47:14.503610Z",
+          "valid_from": "2026-12-03T03:47:14.503610Z",
           "valid_to": null
         }
       },
@@ -25715,7 +25716,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Tenable Nessus",
+              "service_definition": "Spotify Connect",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34680,7 +34681,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "NetworkAudio",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -34813,19 +34814,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T02:44:45.394Z",
+                  "created_at": "2026-12-03T03:47:14.502096Z",
                   "first_discovery_id": null,
-                  "id": "37cd9ad1-7c86-4a33-a944-c1c9a106d0e1",
+                  "id": "1ecb27ba-c618-4f43-a3a6-48c858527c08",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T02:44:45.394Z",
+                  "last_seen_at": "2026-12-03T03:47:14.502096Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T02:44:45.394Z",
-                  "valid_from": "2026-12-03T02:44:45.394Z",
+                  "updated_at": "2026-12-03T03:47:14.502096Z",
+                  "valid_from": "2026-12-03T03:47:14.502096Z",
                   "valid_to": null
                 }
               ],
@@ -34838,7 +34839,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Tenable Nessus",
+              "service_definition": "Spotify Connect",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -38080,6 +38081,7 @@
         "description": "How urgent an Issue is, most urgent first.",
         "enum": [
           "Critical",
+          "Security",
           "Degraded",
           "Deadline",
           "Improvement"
@@ -40839,7 +40841,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "NetworkAudio",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -40972,19 +40974,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T02:44:45.370376Z",
+                        "created_at": "2026-12-03T03:47:14.481251Z",
                         "first_discovery_id": null,
-                        "id": "760a96f6-0423-4fb7-93a7-366da13719bc",
+                        "id": "d9436f98-dc2a-42f5-98bb-9c4fbfc5e879",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T02:44:45.370376Z",
+                        "last_seen_at": "2026-12-03T03:47:14.481251Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T02:44:45.370376Z",
-                        "valid_from": "2026-12-03T02:44:45.370376Z",
+                        "updated_at": "2026-12-03T03:47:14.481251Z",
+                        "valid_from": "2026-12-03T03:47:14.481251Z",
                         "valid_to": null
                       }
                     ],
@@ -40997,7 +40999,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Tenable Nessus",
+                    "service_definition": "Spotify Connect",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41308,19 +41310,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T02:44:45.424770Z",
+                    "created_at": "2026-12-03T03:47:14.529256Z",
                     "first_discovery_id": null,
-                    "id": "41dab21a-56ca-40dd-a787-76cd9bdd4491",
+                    "id": "56274070-55df-492f-b521-21b06702a8a0",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T02:44:45.424770Z",
+                    "last_seen_at": "2026-12-03T03:47:14.529256Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T02:44:45.424770Z",
-                    "valid_from": "2026-12-03T02:44:45.424770Z",
+                    "updated_at": "2026-12-03T03:47:14.529256Z",
+                    "valid_from": "2026-12-03T03:47:14.529256Z",
                     "valid_to": null
                   }
                 ],
@@ -41333,7 +41335,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Tenable Nessus",
+                "service_definition": "Spotify Connect",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44310,19 +44312,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T02:44:45.395362Z",
+              "created_at": "2026-12-03T03:47:14.503342Z",
               "first_discovery_id": null,
-              "id": "44b9bd3d-2e64-4a0e-8619-d241a521824f",
+              "id": "d69d93b2-cfbb-4070-9471-6c72b9484b19",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T02:44:45.395362Z",
+              "last_seen_at": "2026-12-03T03:47:14.503342Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T02:44:45.395362Z",
-              "valid_from": "2026-12-03T02:44:45.395362Z",
+              "updated_at": "2026-12-03T03:47:14.503342Z",
+              "valid_from": "2026-12-03T03:47:14.503342Z",
               "valid_to": null
             }
           ],
@@ -44335,7 +44337,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Tenable Nessus",
+          "service_definition": "Spotify Connect",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -44551,7 +44553,8 @@
           "last_seen_at",
           "containerized_by",
           "match_confidence",
-          "source"
+          "source",
+          "category"
         ]
       },
       "ServiceVirtualization": {
@@ -47214,7 +47217,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "20a79c3b-4828-4033-84d3-a00e3c067ae7",
+                  "id": "186ab895-8685-479e-9125-c03a03b93e74",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47224,23 +47227,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "b0d3b94f-a310-4741-ba92-87c2f6c3055a",
+                  "id": "54570fdc-191c-4532-8391-cebc35dc179c",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "95fbf256-54cd-4630-b9d4-0721b32a085b",
+                  "id": "b8515532-f7f7-411d-a6a5-2bed66dd0d09",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "8ff5e3c3-4ca1-4b90-b881-73b53f4e6c52",
+                  "id": "fb5088c5-27b6-4518-9ddc-6866cf38e9fd",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "b0d3b94f-a310-4741-ba92-87c2f6c3055a",
+                  "id": "54570fdc-191c-4532-8391-cebc35dc179c",
                   "rule": "ByHost"
                 }
               ]
@@ -47270,19 +47273,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8116743b-a6ba-49b6-8367-0e2850f5b8ef",
+                "id": "6d707e67-275f-42a4-9ff4-67760dd2e765",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "ba934288-c41f-4570-b908-c8e779f66ce9",
+                "id": "380a6c0a-68ac-48dd-828a-946259d71d8d",
                 "rule": "ByVLAN"
               },
               {
-                "id": "871c0657-15fe-4725-95bd-e9686cf7df54",
+                "id": "310bafcc-4f59-478c-9105-a0c89afa1132",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "8eb908a9-5cfe-4e54-bb02-066bf8c05f83",
+                "id": "6e6918c6-b241-4339-bdfc-4b7bfcecab92",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47303,7 +47306,7 @@
                 }
               },
               {
-                "id": "8ad839f9-f17c-4eb0-97fd-075eec113e39",
+                "id": "15fa4960-ef4b-4161-86f1-977035bf75e5",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47312,19 +47315,19 @@
                 }
               },
               {
-                "id": "02914683-fa03-425a-a8cf-50daab62f1f9",
+                "id": "95743a9f-7098-48f0-a95a-9748be6a83f5",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "6366c914-f3b7-4d1c-bcdc-21252f3008c6",
+                "id": "e468cb67-d78b-48a7-a0ec-bbdda675efed",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "eebdd7e0-18bc-4d35-8877-8baa1eac21f3",
+                "id": "62c46c32-5e84-4ef9-bfee-c7cc04bf986a",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "7ac445b0-c4a8-4d5d-9a9a-e52814ced141",
+                "id": "1dfef313-96cc-4b4d-accf-4642266c3438",
                 "rule": "ByStack"
               }
             ]

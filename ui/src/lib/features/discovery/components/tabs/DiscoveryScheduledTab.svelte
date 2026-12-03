@@ -346,7 +346,8 @@
 	});
 
 	const tableDefaults: TableDefaults<DiscoveryConfigOrderField> = {
-		sort: { field: 'name', direction: 'asc' }
+		group: 'site_id',
+		sort: { field: 'last_run', direction: 'desc' }
 	};
 
 	// Related entities the registry's discovery fields read: the daemon, the site.

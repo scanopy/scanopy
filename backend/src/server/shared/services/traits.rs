@@ -217,6 +217,22 @@ where
             .collect())
     }
 
+    /// [`Self::count_by_group`], with the groups in the order `order_sql` gives.
+    async fn count_by_group_ordered(
+        &self,
+        filter: StorableFilter<T>,
+        group_sql: &str,
+        order_sql: &str,
+    ) -> Result<Vec<GroupCount>, anyhow::Error> {
+        Ok(self
+            .storage()
+            .count_by_group_ordered(filter, group_sql, order_sql)
+            .await?
+            .into_iter()
+            .map(GroupCount::from)
+            .collect())
+    }
+
     /// [`Self::count_by_group`], counting distinct values of `distinct_sql` per group.
     async fn count_distinct_by_group(
         &self,

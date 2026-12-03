@@ -196,6 +196,7 @@
 	}
 
 	const tableDefaults: TableDefaults<VlanOrderField> = {
+		group: 'site_id',
 		sort: { field: 'vlan_number', direction: 'asc' }
 	};
 

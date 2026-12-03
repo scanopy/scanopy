@@ -851,16 +851,26 @@ where
         filter: StorableFilter<T>,
         group_sql: &str,
     ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error> {
+        self.count_by_group_ordered(filter, group_sql, &format!("{group_sql} ASC"))
+            .await
+    }
+
+    async fn count_by_group_ordered(
+        &self,
+        filter: StorableFilter<T>,
+        group_sql: &str,
+        order_sql: &str,
+    ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error> {
         // The filter's limit/offset are deliberately not applied: these are the
         // totals for the whole result set, which is the whole point — the
         // caller already knows how much of each group is on the page.
         //
-        // GROUP BY / ORDER BY use the raw expression while only the SELECT
+        // GROUP BY / ORDER BY use raw expressions while only the SELECT
         // casts to text, so the group order matches the list query's ORDER BY
         // exactly rather than whatever the text rendering would collate to.
         let query_str = format!(
             "SELECT ({expr})::text, COUNT(*) FROM {table} {joins} {filter} \
-             GROUP BY {expr} ORDER BY {expr} ASC",
+             GROUP BY {expr} ORDER BY {order_sql}",
             expr = group_sql,
             table = T::table_name(),
             joins = filter.to_join_clause(),

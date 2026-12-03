@@ -513,6 +513,8 @@ export const discoveryFields = (
 			daemons.find((d) => d.id === id)?.name ??
 			m.common_unknownEntity({ entity: m.common_daemon() }),
 		groupable: true,
+		// Displayed as a name, but grouped by id on the server.
+		getGroupValue: (item: Discovery) => item.daemon_id,
 		getValue: (item: Discovery) =>
 			daemons.find((d) => d.id == item.daemon_id)?.name ??
 			m.common_unknownEntity({ entity: m.common_daemon() }),
@@ -527,6 +529,8 @@ export const discoveryFields = (
 		getFilterValue: (item: Discovery) => item.site_id,
 		filterLabel: (id: string) => sites.find((n) => n.id === id)?.name ?? m.common_unknownSite(),
 		groupable: true,
+		// Displayed as a name, but grouped by id on the server.
+		getGroupValue: (item: Discovery) => item.site_id,
 		getValue: (item: Discovery) =>
 			sites.find((n) => n.id === item.site_id)?.name ?? m.common_unknownSite(),
 		display: { getItems: (item: Discovery) => siteItems(item.site_id, sites) }
