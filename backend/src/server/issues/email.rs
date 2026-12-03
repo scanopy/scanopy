@@ -2,10 +2,15 @@
 //! weekly digest of the org's open Issues. Both go to the org's owner and the installer of each
 //! daemon an Issue names. The email lists the types that alert ([`IssueDiscriminants::alerts`]);
 //! the digest lists every Issue the sweep sees open, so a type that doesn't alert, such as a
-//! billing Issue whose live warning is a Stripe or trial email, still reaches the digest. The
-//! Issues a self-hosted server reads on a request only (license dates, upgrades, server settings)
-//! never reach the sweep, so neither email lists them. `EmailService::dispatch` drops an alert to
-//! a user who turned off `issue_alerts`, and a digest to one who turned off `issue_digest`.
+//! billing Issue whose live warning is a Stripe or trial email, still reaches the digest. A
+//! self-hosted server's own Issues (license dates and limit, upgrades, server settings) reach the
+//! sweep too: it reads the license from memory, the release from the router's cache, and the
+//! request and email facts the server records on its `server_instance` row. Scanopy Cloud lists
+//! none of the server Issues. `EmailService::dispatch` drops an alert to a user who turned off
+//! `issue_alerts`, and a digest to one who turned off `issue_digest`.
+//!
+//! While SMTP fails, the digest that would list EmailDeliveryFailing fails too, so that Issue shows
+//! only on the Issues tab and the bell until a send goes out.
 //!
 //! Each Issue reads as on its row: what is wrong and the entities it names, with a link to its
 //! fix on the Issues tab. What the fix takes is shown where it happens.

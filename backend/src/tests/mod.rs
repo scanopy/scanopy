@@ -102,6 +102,7 @@ pub mod provision_eligibility;
 pub mod rescan_link_resolution;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;
+pub mod server_issues;
 pub mod session_gate;
 pub mod setup_items;
 pub mod setup_record;

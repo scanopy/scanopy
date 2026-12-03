@@ -84,6 +84,7 @@ pub(super) fn email_service_for(
         services.site_service.clone(),
         services.service_service.clone(),
         services.daemon_service.clone(),
+        services.license_instance_service.clone(),
         "https://app.example.test".to_string(),
         deployment_type,
     )

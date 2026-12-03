@@ -1,9 +1,8 @@
-//! Email subscriber for billing, auth, entity (Host/Site/User Created/Deleted), setup (the first
-//! daemon connecting) and discovery digest events.
+//! Email subscriber for billing, auth, entity (Host/Site/User Created/Deleted) and discovery
+//! digest events.
 //!
-//! Triggers transactional emails: plan-limit notifications on entity
-//! create/delete, and post-onboarding guides (discovery walkthrough,
-//! topology-ready notification).
+//! Triggers transactional emails: plan-limit notifications on entity create/delete, and the
+//! discovery digest after each scan.
 
 use anyhow::Error;
 use async_trait::async_trait;
@@ -21,7 +20,6 @@ use crate::server::{
         service::{EmailService, format_cents},
     },
     license::types::LicenseKeyType,
-    setup::types::{SetupItemDiscriminants, SetupOperation, SetupOperationDiscriminants},
     shared::{
         entities::{Entity, EntityDiscriminants},
         events::{
@@ -744,45 +742,6 @@ impl Subscriber<EntityOperation> for EmailService {
     }
 }
 inventory::submit!(SubscriberRegistration::new::<EmailService, EntityOperation>());
-
-#[async_trait]
-impl Subscriber<SetupOperation> for EmailService {
-    fn filter(&self) -> EventFilter<SetupOperation> {
-        EventFilter::ops(vec![SetupOperationDiscriminants::Completed])
-    }
-
-    /// The discovery guide goes out when the org's first daemon connects. One send per event, and
-    /// with no debounce window the bus passes one event per call, so a failure is a plain `Err`
-    /// the bus retries.
-    async fn handle(&self, events: Vec<Event<SetupOperation>>) -> Result<(), Error> {
-        for event in events {
-            let org_id = event.scope.organization_id;
-            let SetupOperation::Completed {
-                item_type: SetupItemDiscriminants::InstallDaemon,
-                subject_id,
-                ..
-            } = &event.operation
-            else {
-                continue;
-            };
-            let daemon = match subject_id {
-                Some(daemon_id) => self.daemon_service.get_by_id(daemon_id).await?,
-                None => None,
-            };
-            let site = match &daemon {
-                Some(daemon) => self.site_service.get_by_id(&daemon.base.site_id).await?,
-                None => None,
-            };
-            let daemon_name = daemon.map_or_else(|| "your daemon".to_string(), |d| d.base.name);
-            let site_name = site.map_or_else(|| "your site".to_string(), |s| s.base.name);
-            self.send_discovery_guide_for_org(org_id, &daemon_name, &site_name)
-                .await
-                .map_err(|e| e.context(format!("send discovery guide for org {org_id}")))?;
-        }
-        Ok(())
-    }
-}
-inventory::submit!(SubscriberRegistration::new::<EmailService, SetupOperation>());
 
 #[async_trait]
 impl Subscriber<DiscoveryDigestOperation> for EmailService {

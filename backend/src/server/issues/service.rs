@@ -3,10 +3,7 @@
 use std::{
     collections::{BTreeSet, HashMap},
     net::IpAddr,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
 
 use anyhow::Result;
@@ -22,7 +19,10 @@ use super::types::{
 };
 use crate::server::openapi::SERVER_VERSION;
 use crate::server::shared::{
-    handlers::list::{Computed, ComputedValue, ListOrdering, ListRows},
+    handlers::{
+        cache::AppCache,
+        list::{Computed, ComputedValue, ListOrdering, ListRows},
+    },
     types::metadata::HasId,
 };
 use crate::server::{
@@ -46,7 +46,7 @@ use crate::server::{
     },
     discovery::service::DiscoveryService,
     email::service::EmailService,
-    github::latest_release::AvailableUpgrade,
+    github::latest_release,
     hosts::service::HostService,
     license::{instances::service::LicenseInstanceService, service::LicenseService},
     organizations::{r#impl::base::Organization, service::OrganizationService},
@@ -77,47 +77,30 @@ pub struct IssueService {
     /// Reads the server's license. A server with a license key only.
     pub license_service: Option<Arc<LicenseService>>,
     /// Reads the servers a license-plan org's key checked in from, which Scanopy Cloud counts
-    /// against the plan's limit.
+    /// against the plan's limit, and the facts a self-hosted server recorded about itself.
     pub license_instance_service: Arc<LicenseInstanceService>,
-    /// Reads the last send's outcome. A server with email set up only.
+    /// Sends the Issue emails. A server with email set up only.
     pub email_service: Option<Arc<EmailService>>,
     /// The server's settings, which the Server Issues read.
     pub config: ServerConfig,
     pub deployment_type: DeploymentType,
     /// An OIDC provider is set up, so its callback uses the public URL.
     pub oidc_on: bool,
-    /// A request carried a forwarding header while `SCANOPY_CLIENT_IP_SOURCE` was unset. Set by
-    /// `rate_limit_middleware`, which reads the client address of every request, and kept until
-    /// restart, since setting the variable takes one.
-    pub forwarded_header_seen: AtomicBool,
-}
-
-/// What a request adds to the facts the sweep reads: where it came from, and the release check's
-/// answer, which only the router's cache holds.
-#[derive(Debug, Clone, Default)]
-pub struct IssueRequest {
-    /// The request's origin ([`RequestOrigin`](crate::server::shared::extractors::RequestOrigin)).
-    pub origin: Option<String>,
-    /// A newer release than this server's. `None` on Scanopy Cloud.
-    pub available_upgrade: Option<AvailableUpgrade>,
+    /// The router's cache, which holds the latest release check's answer. Read on a self-hosted
+    /// server only.
+    pub app_cache: Arc<AppCache>,
 }
 
 impl IssueService {
-    /// Record a request that named its client in a forwarding header while
-    /// `SCANOPY_CLIENT_IP_SOURCE` was unset.
-    pub fn saw_forwarded_header(&self) {
-        self.forwarded_header_seen.store(true, Ordering::Relaxed);
-    }
-
     /// The org's facts. `entity` is the user the list is for, whose writable resources decide
-    /// which Issues apply and whose readable sites count the unconfirmed rows. `request` adds the
-    /// server's license, release and settings. Both are `None` for the sweep, which reads the
-    /// org's own facts only. A license-plan org on Scanopy Cloud gets its account's facts only.
+    /// which Issues apply and whose readable sites count the unconfirmed rows. It is `None` for
+    /// the sweep, which reads the whole org. A self-hosted server adds its license, release and
+    /// settings, the same for a request and the sweep. A license-plan org on Scanopy Cloud gets
+    /// its account's facts only.
     pub async fn gather(
         &self,
         org: &Organization,
         entity: Option<&AuthenticatedEntity>,
-        request: Option<&IssueRequest>,
     ) -> Result<IssueContext> {
         let org_id = org.id;
         let now = crate::server::shared::clock::now();
@@ -165,30 +148,32 @@ impl IssueService {
             };
             return Ok(IssueContext::account_only(billing, cloud_license, now));
         }
-        let license = match (request, &self.license_service) {
-            (Some(_), Some(license_service)) => Some(LicenseFacts {
+        // Held in memory and revalidated every 5 minutes, so the sweep reads what a request does.
+        let license = match &self.license_service {
+            Some(license_service) => Some(LicenseFacts {
                 status: license_service.current_status().await,
                 instances: license_service.instance_usage().await,
             }),
-            _ => None,
+            None => None,
         };
-        let self_hosted = self.deployment_type.is_self_hosted();
-        let server = request.filter(|_| self_hosted).map(|request| {
-            ServerFacts::read(ServerState {
+        // The server's own settings and release, which Scanopy Cloud's users don't run, so Cloud
+        // lists none of their Issues.
+        let (server, available_upgrade) = if self.deployment_type.is_self_hosted() {
+            let recorded = self.license_instance_service.server_facts().await?;
+            let server = ServerFacts::read(ServerState {
                 config: &self.config,
-                request_origin: request.origin.as_deref(),
-                last_send_error: self
-                    .email_service
-                    .as_ref()
-                    .and_then(|email| email.last_send_error()),
+                recorded: &recorded,
                 email_on: self.email_service.is_some(),
                 oidc_on: self.oidc_on,
-                forwarded_header_seen: self.forwarded_header_seen.load(Ordering::Relaxed),
-            })
-        });
-        let available_upgrade = request
-            .filter(|_| self_hosted)
-            .and_then(|request| request.available_upgrade.clone());
+                now,
+            });
+            (
+                Some(server),
+                latest_release::available_upgrade(&self.app_cache).await,
+            )
+        } else {
+            (None, None)
+        };
 
         let sites: Vec<IssueSite> = self
             .site_service
@@ -317,14 +302,13 @@ impl IssueService {
             .collect()
     }
 
-    /// The Issues `entity` may read, with the server's own for `request`.
+    /// The Issues `entity` may read.
     pub async fn for_user(
         &self,
         org: &Organization,
         entity: &AuthenticatedEntity,
-        request: &IssueRequest,
     ) -> Result<Vec<IssueEntry>> {
-        let ctx = self.gather(org, Some(entity), Some(request)).await?;
+        let ctx = self.gather(org, Some(entity)).await?;
         Ok(Self::for_reader(Self::list(&ctx), entity))
     }
 

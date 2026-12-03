@@ -13,7 +13,6 @@ mod checkout_completed;
 mod components;
 mod compose;
 mod discovery_digest;
-mod discovery_guide;
 mod email_changed_old;
 pub mod install_command;
 mod invite;
@@ -74,7 +73,6 @@ pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
 pub use discovery_digest::DiscoveryDigest;
-pub use discovery_guide::DiscoveryGuide;
 pub use email_changed_old::EmailChangedOld;
 pub use install_command::InstallCommand;
 pub use invite::Invite;
@@ -565,13 +563,6 @@ mod tests {
             &Invite {
                 url: "https://app.example.test/invite/abc",
                 inviter: "owner@example.test",
-            },
-        );
-        f(
-            "discovery_guide",
-            &DiscoveryGuide {
-                daemon_name: "daemon-1",
-                site_name: "Home",
             },
         );
         f(

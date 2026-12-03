@@ -54,7 +54,7 @@ impl IssueService {
     /// Issues only ([`IssueService::gather`]), so its Cloud sweep records those, and its digest
     /// lists them; its own server sweeps the rest.
     async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
-        let ctx = self.gather(&org, None, None).await?;
+        let ctx = self.gather(&org, None).await?;
         let entries = Self::list(&ctx);
         let listed: BTreeMap<IssueKey, IssuePriority> = entries
             .iter()

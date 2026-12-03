@@ -110,7 +110,7 @@ impl BillingFacts {
 }
 
 /// The server's license, as the Account Issues read it. Present only on a licensed self-hosted
-/// server, and only for a request: the sweep reads no server state.
+/// server, for a request and the sweep alike.
 #[derive(Debug, Clone)]
 pub struct LicenseFacts {
     pub status: LicenseStatus,

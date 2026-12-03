@@ -3584,7 +3584,7 @@
 	"settings_email_issueAlertsLabel": "Issue alerts",
 	"settings_email_issueDigestDescription": "Sends a weekly summary of the Issues still open.",
 	"settings_email_issueDigestLabel": "Weekly Issue summary",
-	"settings_email_onboardingDescription": "Getting-started walkthroughs, like the discovery guide sent after your first daemon connects.",
+	"settings_email_onboardingDescription": "Sends a weekly reminder of the Setup steps still open.",
 	"settings_email_onboardingLabel": "Product tips & onboarding",
 	"settings_email_productUpdatesDescription": "The release notes when this Scanopy server upgrades to a release with notable changes.",
 	"settings_email_requiredDescription": "Security, billing, account and legal emails, such as password resets, receipts, payment notices and changes to our terms. These are always sent and can't be turned off.",

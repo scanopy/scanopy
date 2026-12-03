@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::messages::{
     AirgapExpiring, AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest,
-    DiscoveryGuide, Email, EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite,
+    Email, EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite,
     InvoiceCredited, InvoiceFinalizationFailed, InvoiceIssued, InvoiceOverdue, IssueAlert,
     IssueDigest, IssueLine, LicensedServerUpgrade, OidcLinked, OidcUnlinked, OrganizationDeleted,
     PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed, PaymentMethodAdded,
@@ -27,7 +27,7 @@ use crate::server::{
     daemons::service::DaemonService,
     digest::payload::DiscoveryDigestPayload,
     hosts::service::HostService,
-    license::types::LicenseKeyType,
+    license::{instances::service::LicenseInstanceService, types::LicenseKeyType},
     organizations::{
         r#impl::base::{LimitNotificationLevel, OrgNotifications, Organization},
         service::OrganizationService,
@@ -116,9 +116,8 @@ pub struct EmailService {
     /// HTTP client for fetching invoice PDFs from Stripe's public links before
     /// attaching them to billing emails.
     http: reqwest::Client,
-    /// The error the most recent send failed with, cleared by the next send that succeeds. In
-    /// memory only, for the `EmailDeliveryFailing` Issue.
-    last_send_error: std::sync::RwLock<Option<String>>,
+    /// Records each send's outcome on a self-hosted server, for the `EmailDeliveryFailing` Issue.
+    license_instance_service: Arc<LicenseInstanceService>,
 }
 
 impl EmailService {
@@ -131,6 +130,7 @@ impl EmailService {
         site_service: Arc<SiteService>,
         service_service: Arc<ServiceService>,
         daemon_service: Arc<DaemonService>,
+        license_instance_service: Arc<LicenseInstanceService>,
         public_url: String,
         deployment_type: DeploymentType,
     ) -> Self {
@@ -145,7 +145,7 @@ impl EmailService {
             public_url,
             deployment_type,
             http: reqwest::Client::new(),
-            last_send_error: std::sync::RwLock::new(None),
+            license_instance_service,
         }
     }
 
@@ -197,7 +197,8 @@ impl EmailService {
                 ses_tags.as_deref(),
             )
             .await;
-        self.record_send(sent.as_ref().err().map(|e| format!("{e:#}")));
+        self.record_send(sent.as_ref().err().map(|e| format!("{e:#}")))
+            .await;
         sent?;
 
         // A recipient without an account (verification, invite) has no org
@@ -208,20 +209,19 @@ impl EmailService {
         Ok(())
     }
 
-    /// Keep the outcome of a send: its error, or `None` for one that went out.
-    fn record_send(&self, error: Option<String>) {
-        if let Ok(mut last) = self.last_send_error.write() {
-            *last = error;
+    /// Record the outcome of a send on a self-hosted server: its error, or `None` for one that
+    /// went out. A failure to record is logged and leaves the send's result alone.
+    async fn record_send(&self, error: Option<String>) {
+        if !self.deployment_type.is_self_hosted() {
+            return;
         }
-    }
-
-    /// The error the most recent send failed with. `None` before any send, and once a send
-    /// succeeds.
-    pub fn last_send_error(&self) -> Option<String> {
-        self.last_send_error
-            .read()
-            .ok()
-            .and_then(|last| last.clone())
+        if let Err(e) = self
+            .license_instance_service
+            .record_email_outcome(error, crate::server::shared::clock::now())
+            .await
+        {
+            tracing::warn!(error = %e, "Could not record the email send's outcome");
+        }
     }
 
     /// `user`'s unsubscribe link for `category`. Best-effort: if the token
@@ -933,54 +933,6 @@ impl EmailService {
             },
         )
         .await
-    }
-
-    // ========================================================================
-    // Onboarding emails
-    // ========================================================================
-
-    /// Send the discovery guide email.
-    pub async fn send_discovery_guide_email(
-        &self,
-        to: EmailAddress,
-        daemon_name: &str,
-        site_name: &str,
-    ) -> Result<()> {
-        self.dispatch(
-            to,
-            &DiscoveryGuide {
-                daemon_name,
-                site_name,
-            },
-        )
-        .await
-    }
-
-    /// Send discovery guide email for an organization after first daemon registration.
-    /// Looks up the owner email.
-    pub async fn send_discovery_guide_for_org(
-        &self,
-        org_id: Uuid,
-        daemon_name: &str,
-        site_name: &str,
-    ) -> Result<()> {
-        let organization = self
-            .organization_service
-            .get_by_id(&org_id)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("Organization not found"))?;
-
-        // A guide to discovery and topology in an app the org is locked out of
-        // leads nowhere. Reachable when a daemon key made on a cloud plan is
-        // first used after the switch to a self-hosted one.
-        if self.self_hosted_plan_locked(Some(organization.base.plan)) {
-            return Ok(());
-        }
-
-        let owner_email = self.get_owner_email(&org_id).await?;
-
-        self.send_discovery_guide_email(owner_email, daemon_name, site_name)
-            .await
     }
 
     // ========================================================================

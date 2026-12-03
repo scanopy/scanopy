@@ -29,10 +29,7 @@ use scanopy::server::{
     github::latest_release::run_latest_release_checks,
     license::middleware::license_guard_middleware,
     organizations::r#impl::base::Organization,
-    shared::handlers::{
-        cache::AppCache,
-        factory::{create_public_share_routes, create_router},
-    },
+    shared::handlers::factory::{create_public_share_routes, create_router},
     shared::web_assets::{self, WebUi},
     shared::{services::traits::CrudService, storage::filter::StorableFilter},
     shares::handlers::{ShareIndexHtml, share_html_handler},
@@ -369,7 +366,8 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(license_check_in.run_check_ins());
     }
 
-    let app_cache = Arc::new(AppCache::new());
+    // The Issues read the release check's answer from the same cache the handlers get.
+    let app_cache = state.services.app_cache.clone();
 
     // Self-hosted servers ask GitHub for the latest release at startup and
     // twice a day after, for the upgrade banner. `/config` reads the cache.

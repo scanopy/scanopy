@@ -2838,8 +2838,9 @@ export interface paths {
         /**
          * Record Setup item
          * @description Marks done a Setup item that is finished in the app with no other request to record it on: the
-         *     dependency tutorial, or a question dismissed unanswered. Recording an item already done changes
-         *     nothing.
+         *     dependency tutorial, or a dismissable step dismissed. A step other than a question then reads
+         *     as done for the whole organization, so a Viewer can dismiss only the questions. Recording an
+         *     item already done changes nothing.
          */
         post: operations["record_setup_item"];
         delete?: never;
@@ -4529,19 +4530,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T03:55:49.079200Z",
+             *       "created_at": "2026-12-03T16:23:07.498946Z",
              *       "first_discovery_id": null,
-             *       "id": "0996145e-46fb-46c6-bbff-11abeba31b9e",
+             *       "id": "681f3ca9-255f-444b-b859-ef62fe952f20",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T03:55:49.079200Z",
+             *       "last_seen_at": "2026-12-03T16:23:07.498946Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T03:55:49.079200Z",
-             *       "valid_from": "2026-12-03T03:55:49.079200Z",
+             *       "updated_at": "2026-12-03T16:23:07.498946Z",
+             *       "valid_from": "2026-12-03T16:23:07.498946Z",
              *       "valid_to": null
              *     }
              */
@@ -5445,19 +5446,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T03:55:49.041973Z",
+             *               "created_at": "2026-12-03T16:23:07.456792Z",
              *               "first_discovery_id": null,
-             *               "id": "c0716723-88c9-46c5-ab39-b43944704615",
+             *               "id": "4da0a828-41f1-4728-989a-6b0bf1944170",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T03:55:49.041973Z",
+             *               "last_seen_at": "2026-12-03T16:23:07.456792Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T03:55:49.041973Z",
-             *               "valid_from": "2026-12-03T03:55:49.041973Z",
+             *               "updated_at": "2026-12-03T16:23:07.456792Z",
+             *               "valid_from": "2026-12-03T16:23:07.456792Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5470,7 +5471,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Shelfmark",
+             *           "service_definition": "CouchDB",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6609,19 +6610,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T03:55:49.073295Z",
+             *           "created_at": "2026-12-03T16:23:07.492514Z",
              *           "first_discovery_id": null,
-             *           "id": "04441f0b-60a6-4018-b005-9244cddc2d79",
+             *           "id": "81cb0d32-5550-4d34-8f76-4ab3f9f0658e",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T03:55:49.073295Z",
+             *           "last_seen_at": "2026-12-03T16:23:07.492514Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T03:55:49.073295Z",
-             *           "valid_from": "2026-12-03T03:55:49.073295Z",
+             *           "updated_at": "2026-12-03T16:23:07.492514Z",
+             *           "valid_from": "2026-12-03T16:23:07.492514Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6634,7 +6635,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Shelfmark",
+             *       "service_definition": "CouchDB",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8686,19 +8687,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T03:55:49.042683Z",
+         *       "created_at": "2026-12-03T16:23:07.457574Z",
          *       "first_discovery_id": null,
-         *       "id": "4045efb6-fe88-4fb2-bf9d-b82688e6ac40",
+         *       "id": "6329d86e-d223-45f7-b32d-71fe6416f605",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T03:55:49.042683Z",
+         *       "last_seen_at": "2026-12-03T16:23:07.457574Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T03:55:49.042683Z",
-         *       "valid_from": "2026-12-03T03:55:49.042683Z",
+         *       "updated_at": "2026-12-03T16:23:07.457574Z",
+         *       "valid_from": "2026-12-03T16:23:07.457574Z",
          *       "valid_to": null
          *     }
          */
@@ -9169,7 +9170,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Shelfmark",
+         *           "service_definition": "CouchDB",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12652,19 +12653,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T03:55:49.041132Z",
+         *               "created_at": "2026-12-03T16:23:07.455839Z",
          *               "first_discovery_id": null,
-         *               "id": "262cc3d0-e97d-4311-84d8-5d00b61853ef",
+         *               "id": "f3957e2d-8e07-42f6-8292-404d40d57ed7",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T03:55:49.041132Z",
+         *               "last_seen_at": "2026-12-03T16:23:07.455839Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T03:55:49.041132Z",
-         *               "valid_from": "2026-12-03T03:55:49.041132Z",
+         *               "updated_at": "2026-12-03T16:23:07.455839Z",
+         *               "valid_from": "2026-12-03T16:23:07.455839Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12677,7 +12678,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Shelfmark",
+         *           "service_definition": "CouchDB",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -16577,8 +16578,8 @@ export interface components {
         /** @description The Setup item a client finished. */
         RecordSetupRequest: {
             /**
-             * @description The item, which must be one the app records itself: the dependency tutorial, or a question
-             *     dismissed unanswered.
+             * @description The item, which must be one the app records itself: the dependency tutorial, or a
+             *     dismissable step dismissed.
              */
             item: components["schemas"]["SetupItemDiscriminants"];
         };
@@ -17091,19 +17092,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T03:55:49.042410Z",
+         *           "created_at": "2026-12-03T16:23:07.457275Z",
          *           "first_discovery_id": null,
-         *           "id": "5f2d707c-b1f0-4ab3-b3a8-396489e2f839",
+         *           "id": "eb5ef0d5-d8b1-467c-9238-ff6ad57671ab",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T03:55:49.042410Z",
+         *           "last_seen_at": "2026-12-03T16:23:07.457275Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T03:55:49.042410Z",
-         *           "valid_from": "2026-12-03T03:55:49.042410Z",
+         *           "updated_at": "2026-12-03T16:23:07.457275Z",
+         *           "valid_from": "2026-12-03T16:23:07.457275Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17116,7 +17117,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Shelfmark",
+         *       "service_definition": "CouchDB",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18453,7 +18454,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "5396606c-3374-4d7f-81ad-29eea8ce7ab7",
+             *           "id": "040d021b-31e0-45ae-bf38-971e9d4d247c",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18463,23 +18464,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "ba98f8d2-d65e-44ac-9f18-424ce1ef6ad8",
+             *           "id": "8e538426-ef8b-484b-ae6d-fec01567cbcc",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "0500a1aa-1c73-46eb-9b10-604b1912c987",
+             *           "id": "4a3f3a57-0781-46f8-80f0-370c4144354d",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "1ab5fcec-8a2f-441d-8864-e4767a0673b7",
+             *           "id": "bff49f8e-f810-47ca-a41c-7108b4962c62",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "ba98f8d2-d65e-44ac-9f18-424ce1ef6ad8",
+             *           "id": "8e538426-ef8b-484b-ae6d-fec01567cbcc",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18493,19 +18494,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "a0b583a4-9729-401d-8f51-11794985f620",
+             *         "id": "5ac7ae05-b3cb-4c6f-8cee-4b2ca001938f",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "f85e2d14-5feb-4f09-a4f5-bfa48011b228",
+             *         "id": "dc87f587-9200-4690-a336-9888542b6968",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "6c5e516a-5c30-4082-b10f-b46be86d7bdc",
+             *         "id": "0a5813f5-1162-4014-a592-2f42ab724a07",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "d1ab87ed-f7d0-4642-8ee2-8939bd38db04",
+             *         "id": "538ed28c-0284-4217-9bea-82f1fd2cb8e5",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18526,7 +18527,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "d3ed063c-c590-451a-9953-6af1ed0f8803",
+             *         "id": "9712be72-5b8c-466e-887c-3334cf4dceb8",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18535,19 +18536,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "72fc1311-0370-4513-b6f6-f9f7d87a3082",
+             *         "id": "269e886f-e0e6-4253-948d-930af1bc7f98",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "e6af9cd8-28ba-48db-b67b-b6359febad83",
+             *         "id": "63852b95-bb8e-4892-9ac1-8a6b28eedd0c",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "b7b15ae3-6477-4775-9438-4f1d954e8d57",
+             *         "id": "2c7d3677-9ebd-483a-bdbf-6c4f6a7c49d4",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "79fd9ed1-8725-491e-8d3d-fe2ed0598656",
+             *         "id": "e78ef68a-d5d1-43cd-a801-3eaf6e91dd61",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -25914,6 +25915,15 @@ export interface operations {
             };
             /** @description The item is not recorded by the app */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description A Viewer dismissing a step other than a question */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

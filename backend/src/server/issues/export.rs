@@ -95,7 +95,8 @@ pub struct IssueCsvRow {
     credential_ids: Vec<Uuid>,
     host_ids: Vec<Uuid>,
     site_ids: Vec<Uuid>,
-    /// When the sweep first saw the Issue open. `None` until it has.
+    /// When the hourly sweep first saw the Issue open, for every Issue type and on self-hosted
+    /// servers too. `None` for an Issue that opened since the last sweep.
     opened_at: Option<DateTime<Utc>>,
     /// The date something stops working, for a Deadline Issue.
     deadline: Option<DateTime<Utc>>,

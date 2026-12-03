@@ -62,11 +62,7 @@ async fn only_pausable_email_to_a_known_user_carries_an_unsubscribe_link() {
         .await
         .unwrap();
     email_service
-        .send_discovery_guide_email(
-            EmailAddress::new_unchecked("nobody@example.test"),
-            "daemon",
-            "site",
-        )
+        .send_issue_digest_email(EmailAddress::new_unchecked("nobody@example.test"), &[])
         .await
         .unwrap();
     assert!(
@@ -76,7 +72,7 @@ async fn only_pausable_email_to_a_known_user_carries_an_unsubscribe_link() {
 
     for _ in 0..2 {
         email_service
-            .send_discovery_guide_email(owner_email(), "daemon", "site")
+            .send_issue_digest_email(owner_email(), &[])
             .await
             .unwrap();
     }
@@ -88,9 +84,8 @@ async fn only_pausable_email_to_a_known_user_carries_an_unsubscribe_link() {
     let urls = unsubscribe_urls(dir.path());
     assert_eq!(urls.len(), 2);
     assert!(
-        urls.iter().all(|url| url.ends_with(&format!(
-            "/api/email/unsubscribe/{token}/product_onboarding"
-        ))),
+        urls.iter()
+            .all(|url| url.ends_with(&format!("/api/email/unsubscribe/{token}/issue_digest"))),
         "both sends reuse the stored token: {urls:?}"
     );
 }

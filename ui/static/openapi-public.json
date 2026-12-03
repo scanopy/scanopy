@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T03:55:49.181117Z",
+              "created_at": "2026-12-03T16:23:07.618389Z",
               "first_discovery_id": null,
-              "id": "cbb88009-d690-44f1-a85d-dbd454f945be",
+              "id": "6b458664-5ae8-461c-8763-cf48d6234afb",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T03:55:49.181117Z",
+              "last_seen_at": "2026-12-03T16:23:07.618389Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T03:55:49.181117Z",
-              "valid_from": "2026-12-03T03:55:49.181117Z",
+              "updated_at": "2026-12-03T16:23:07.618389Z",
+              "valid_from": "2026-12-03T16:23:07.618389Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T03:55:49.148279Z",
+                      "created_at": "2026-12-03T16:23:07.575010Z",
                       "first_discovery_id": null,
-                      "id": "b32be6aa-80b1-4571-a430-65efcdace22b",
+                      "id": "c2c6f24e-3caa-422f-8fc4-12af0686ae17",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T03:55:49.148279Z",
+                      "last_seen_at": "2026-12-03T16:23:07.575010Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T03:55:49.148279Z",
-                      "valid_from": "2026-12-03T03:55:49.148279Z",
+                      "updated_at": "2026-12-03T16:23:07.575010Z",
+                      "valid_from": "2026-12-03T16:23:07.575010Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Shelfmark",
+                  "service_definition": "CouchDB",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T03:55:49.175974Z",
+                  "created_at": "2026-12-03T16:23:07.611548Z",
                   "first_discovery_id": null,
-                  "id": "cc69495c-8e2d-436e-a487-d9d69c877210",
+                  "id": "ceb4715b-8d61-4126-bb55-83aedc5539ce",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T03:55:49.175974Z",
+                  "last_seen_at": "2026-12-03T16:23:07.611548Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T03:55:49.175974Z",
-                  "valid_from": "2026-12-03T03:55:49.175974Z",
+                  "updated_at": "2026-12-03T16:23:07.611548Z",
+                  "valid_from": "2026-12-03T16:23:07.611548Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Shelfmark",
+              "service_definition": "CouchDB",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23225,19 +23225,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T03:55:49.145253Z",
+                        "created_at": "2026-12-03T16:23:07.571683Z",
                         "first_discovery_id": null,
-                        "id": "7ffc7c08-bb1d-4416-82d6-d5a8801aa56d",
+                        "id": "2dd924e5-2782-4373-95d6-c989e430305b",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T03:55:49.145253Z",
+                        "last_seen_at": "2026-12-03T16:23:07.571683Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T03:55:49.145253Z",
-                        "valid_from": "2026-12-03T03:55:49.145253Z",
+                        "updated_at": "2026-12-03T16:23:07.571683Z",
+                        "valid_from": "2026-12-03T16:23:07.571683Z",
                         "valid_to": null
                       }
                     ],
@@ -23250,7 +23250,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Shelfmark",
+                    "service_definition": "CouchDB",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24578,19 +24578,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T03:55:49.148989Z",
+          "created_at": "2026-12-03T16:23:07.575981Z",
           "first_discovery_id": null,
-          "id": "d6199df0-6372-4494-99ae-b7d96afac4ea",
+          "id": "4bb6a6f8-e33e-4e4a-80a5-4903e8101a08",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T03:55:49.148989Z",
+          "last_seen_at": "2026-12-03T16:23:07.575981Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T03:55:49.148989Z",
-          "valid_from": "2026-12-03T03:55:49.148989Z",
+          "updated_at": "2026-12-03T16:23:07.575981Z",
+          "valid_from": "2026-12-03T16:23:07.575981Z",
           "valid_to": null
         }
       },
@@ -25716,7 +25716,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Shelfmark",
+              "service_definition": "CouchDB",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34814,19 +34814,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T03:55:49.147448Z",
+                  "created_at": "2026-12-03T16:23:07.574120Z",
                   "first_discovery_id": null,
-                  "id": "5f2cf3a9-2bf1-4a66-b522-2a0a6077ffbf",
+                  "id": "95561cbe-558c-4c65-8ffb-2510c8307292",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T03:55:49.147448Z",
+                  "last_seen_at": "2026-12-03T16:23:07.574120Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T03:55:49.147448Z",
-                  "valid_from": "2026-12-03T03:55:49.147448Z",
+                  "updated_at": "2026-12-03T16:23:07.574120Z",
+                  "valid_from": "2026-12-03T16:23:07.574120Z",
                   "valid_to": null
                 }
               ],
@@ -34839,7 +34839,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Shelfmark",
+              "service_definition": "CouchDB",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -40946,19 +40946,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T03:55:49.126524Z",
+                        "created_at": "2026-12-03T16:23:07.550972Z",
                         "first_discovery_id": null,
-                        "id": "c60f4e61-47e0-4b8b-90cf-297a3d844d5b",
+                        "id": "d66d03c2-92a9-46d5-8161-63a7aef086df",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T03:55:49.126524Z",
+                        "last_seen_at": "2026-12-03T16:23:07.550972Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T03:55:49.126524Z",
-                        "valid_from": "2026-12-03T03:55:49.126524Z",
+                        "updated_at": "2026-12-03T16:23:07.550972Z",
+                        "valid_from": "2026-12-03T16:23:07.550972Z",
                         "valid_to": null
                       }
                     ],
@@ -40971,7 +40971,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Shelfmark",
+                    "service_definition": "CouchDB",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41282,19 +41282,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T03:55:49.175076Z",
+                    "created_at": "2026-12-03T16:23:07.610278Z",
                     "first_discovery_id": null,
-                    "id": "781ef39e-93cf-4d23-afa6-5dca31abe9da",
+                    "id": "91abd65f-88a1-4848-8955-a431449d1837",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T03:55:49.175076Z",
+                    "last_seen_at": "2026-12-03T16:23:07.610278Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T03:55:49.175076Z",
-                    "valid_from": "2026-12-03T03:55:49.175076Z",
+                    "updated_at": "2026-12-03T16:23:07.610278Z",
+                    "valid_from": "2026-12-03T16:23:07.610278Z",
                     "valid_to": null
                   }
                 ],
@@ -41307,7 +41307,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Shelfmark",
+                "service_definition": "CouchDB",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -43079,7 +43079,7 @@
         "properties": {
           "item": {
             "$ref": "#/components/schemas/SetupItemDiscriminants",
-            "description": "The item, which must be one the app records itself: the dependency tutorial, or a question\ndismissed unanswered."
+            "description": "The item, which must be one the app records itself: the dependency tutorial, or a\ndismissable step dismissed."
           }
         }
       },
@@ -44284,19 +44284,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T03:55:49.148718Z",
+              "created_at": "2026-12-03T16:23:07.575469Z",
               "first_discovery_id": null,
-              "id": "c22e4009-6568-4c31-99df-9fd4ea4b217c",
+              "id": "659906cf-d0d5-47fa-9784-d75a83461aa6",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T03:55:49.148718Z",
+              "last_seen_at": "2026-12-03T16:23:07.575469Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T03:55:49.148718Z",
-              "valid_from": "2026-12-03T03:55:49.148718Z",
+              "updated_at": "2026-12-03T16:23:07.575469Z",
+              "valid_from": "2026-12-03T16:23:07.575469Z",
               "valid_to": null
             }
           ],
@@ -44309,7 +44309,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Shelfmark",
+          "service_definition": "CouchDB",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47189,7 +47189,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "012fcaf0-938e-45db-96f6-1408e56c57a3",
+                  "id": "a7d26336-6c3d-4273-98b7-6ac4db94f113",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47199,23 +47199,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "4546bb7d-a456-4ac0-a44d-59acc408a251",
+                  "id": "5f103a10-da8c-4665-86fb-3592acf97e67",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "b72db5b9-6a67-466f-a00e-e6fd3d09ecb6",
+                  "id": "ba3ed37b-86ec-49c2-84a1-2db8f551f5fd",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "64e02583-a7bd-4d69-be5f-1242d0031b82",
+                  "id": "21eff49f-07b4-4281-998d-6c02e72f47b5",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "4546bb7d-a456-4ac0-a44d-59acc408a251",
+                  "id": "5f103a10-da8c-4665-86fb-3592acf97e67",
                   "rule": "ByHost"
                 }
               ]
@@ -47245,19 +47245,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8ca861df-09d1-4c97-9650-af5022277a4b",
+                "id": "56d308e7-85ab-46af-854f-9768d768e022",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "10298c75-3fb7-4be3-b33c-d22dd55ffec0",
+                "id": "3947d0c0-2075-423d-8f21-6ff555d99145",
                 "rule": "ByVLAN"
               },
               {
-                "id": "8e59cfd0-34e1-40a0-a3ac-35555a478926",
+                "id": "4b3c506a-8b02-47e5-84f9-6ebdb867a34a",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "65c088b5-6554-4f02-84fe-6bcd3582c09a",
+                "id": "7a9dae1a-c9bb-453a-9c45-90aec763c3a9",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47278,7 +47278,7 @@
                 }
               },
               {
-                "id": "2e36fc4e-fee0-46ac-a953-6b0d6f174f82",
+                "id": "b12733d7-2ae4-40c1-a204-27c6997b8e3b",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47287,19 +47287,19 @@
                 }
               },
               {
-                "id": "ab0ad434-3eab-4d3c-9a72-773a8fe0374e",
+                "id": "cabf67a6-602f-42be-adcd-7d9f01b02670",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "1aae728e-ca1d-48d4-96d9-75a9395a2f6b",
+                "id": "1fbc1d05-a461-4e32-8f8c-7e4f11131d8b",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "55d3036e-a9ea-4880-9bc3-9c78500fe8b9",
+                "id": "7bb23a1e-9dbc-4f93-a780-ad8909097a9d",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "afbf40ff-d977-4279-abc1-13b0baf934b1",
+                "id": "30980093-0566-4a12-8aba-693904a07285",
                 "rule": "ByStack"
               }
             ]

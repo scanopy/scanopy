@@ -10,6 +10,7 @@ use crate::server::{
     config::ServerConfig,
     issues::types::IssueCategory,
     license::{
+        instances::ServerInstanceFacts,
         online::InstanceUsage,
         types::{LicenseClaims, LicenseStatus},
     },
@@ -861,13 +862,17 @@ fn recommended_config() -> ServerConfig {
 }
 
 fn server_types(config: &ServerConfig, origin: &str, state: impl Fn(&mut ServerFacts)) -> Vec<T> {
+    let now = crate::server::shared::clock::now();
     let mut facts = ServerFacts::read(ServerState {
         config,
-        request_origin: Some(origin),
-        last_send_error: None,
+        recorded: &ServerInstanceFacts {
+            last_request_origin: Some((origin.to_string(), now)),
+            forwarded_header_seen_at: Some(now),
+            ..Default::default()
+        },
         email_on: true,
         oidc_on: false,
-        forwarded_header_seen: true,
+        now,
     });
     state(&mut facts);
     let mut ctx = ctx();
@@ -952,4 +957,42 @@ fn each_unrecommended_server_setting_raises_its_issue() {
         ..recommended_config()
     };
     assert_eq!(server_types(&config, origin, none), [T::PublicUrlNotSet]);
+}
+
+/// A browser origin or a forwarding header last recorded more than 30 days ago raises nothing:
+/// the operator may have fixed the proxy or moved the server since.
+#[test]
+fn request_facts_older_than_30_days_raise_nothing() {
+    let now = crate::server::shared::clock::now();
+    let config = ServerConfig {
+        public_url: ServerConfig::default().public_url,
+        public_url_configured: false,
+        client_ip_source: None,
+        ..recommended_config()
+    };
+    let types_recorded_at = |at| {
+        let facts = ServerFacts::read(ServerState {
+            config: &config,
+            recorded: &ServerInstanceFacts {
+                last_request_origin: Some(("https://scanopy.example.com".to_string(), at)),
+                forwarded_header_seen_at: Some(at),
+                ..Default::default()
+            },
+            email_on: true,
+            oidc_on: false,
+            now,
+        });
+        let mut ctx = ctx();
+        ctx.server = Some(facts);
+        T::iter()
+            .filter(|t| t.issue_category() == IssueCategory::Server)
+            .flat_map(|t| t.items(&ctx))
+            .map(|i| T::from(&i))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        types_recorded_at(now - chrono::Duration::days(29)),
+        [T::PublicUrlNotSet, T::ClientIpSourceNotSet]
+    );
+    assert!(types_recorded_at(now - chrono::Duration::days(31)).is_empty());
 }
