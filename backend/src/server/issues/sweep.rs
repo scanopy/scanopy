@@ -577,15 +577,17 @@ mod tests {
         assert_eq!(org.at(73, &[]), [Resolved]);
     }
 
-    /// The server limit, the one Account Issue that alerts, is reported stuck on the sweep that
-    /// first sees it, being Critical.
+    /// The server limit, the one Account Issue that alerts, is reported stuck after a day, being
+    /// Degraded.
     #[test]
-    fn the_server_limit_is_reported_stuck_at_once() {
+    fn the_server_limit_is_reported_stuck_after_a_day() {
         let mut org = Org::new();
         let limit = IssueKey::Org {
             issue_type: IssueDiscriminants::LicenseInstanceLimit,
         };
-        assert_eq!(org.at(0, std::slice::from_ref(&limit)), [Opened, Stuck]);
+        assert_eq!(org.at(0, std::slice::from_ref(&limit)), [Opened]);
+        assert!(org.at(23, std::slice::from_ref(&limit)).is_empty());
+        assert_eq!(org.at(24, std::slice::from_ref(&limit)), [Stuck]);
     }
 
     /// A sweep's key lands as single-level metadata fields, so PostHog breaks down on them.
