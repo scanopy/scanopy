@@ -51,7 +51,9 @@
 		// How many Critical Issues are open, then the first two types by name and how many more
 		// types there are.
 		if (issues.length === 1) {
-			return issues_criticalBannerOne({ issue: issueTitleOf(issues[0].issue_type, issues[0].health) });
+			return issues_criticalBannerOne({
+				issue: issueTitleOf(issues[0].issue_type, issues[0].health)
+			});
 		}
 		const names = [...new Set(issues.map((issue) => issueTitleOf(issue.issue_type, issue.health)))];
 		const listed = names.slice(0, CRITICAL_BANNER_NAMED);

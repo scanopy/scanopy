@@ -872,9 +872,7 @@ impl TypeMetadataProvider for DaemonHealth {
                 "The daemon has run no discovery in 30 days, so the server sends it no work."
             }
             Self::AwaitingConnection => "The daemon has not connected to the server yet.",
-            Self::Deprecated => {
-                "The server rejects this daemon version after its sunset date."
-            }
+            Self::Deprecated => "The server rejects this daemon version after its sunset date.",
             Self::Outdated => "A newer daemon version is available.",
             Self::Unknown => {
                 "The daemon hasn't reported its version. Upgrade it to the current release."

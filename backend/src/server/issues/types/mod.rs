@@ -757,7 +757,9 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::LicenseExpiring => "Renew the license before the server turns read-only",
             Self::LicenseInstanceLimit => "License in use on too many servers",
             Self::LicenseServerSilent => "Server stopped checking in",
-            Self::AirGappedKeyExpiring => "Set the renewed air-gapped key before its paid period ends",
+            Self::AirGappedKeyExpiring => {
+                "Set the renewed air-gapped key before its paid period ends"
+            }
             Self::LicensedServerOutdated => "Server upgrade available",
             Self::UpgradeAvailable => "Server upgrade available",
             Self::EmailDeliveryFailing => "Email isn't being sent",
@@ -794,14 +796,14 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::MissingPaymentMethod => {
                 "Without a payment method, the subscription ends at the next renewal."
             }
-            Self::TrialEndingWithoutPayment => "Without a payment method, the subscription ends with the trial.",
+            Self::TrialEndingWithoutPayment => {
+                "Without a payment method, the subscription ends with the trial."
+            }
             Self::BillingPastDue => "The last payment failed, and the subscription is past due.",
             Self::LicenseExpiring => {
                 "Once the license runs out, the server keeps running for 7 more days, then turns read-only."
             }
-            Self::LicenseInstanceLimit => {
-                "Servers past the plan's limit are read-only."
-            }
+            Self::LicenseInstanceLimit => "Servers past the plan's limit are read-only.",
             Self::LicenseServerSilent => {
                 "No server has checked in with the license key for 7 days. A server that can't check in turns read-only."
             }

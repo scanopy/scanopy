@@ -229,9 +229,7 @@ impl IssueDiscriminants {
                 IssueFix::new(A::AddPaymentMethod)
             }
             Self::BillingPastDue => IssueFix::new(A::OpenBilling),
-            Self::LicenseExpiring => {
-                IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE)
-            }
+            Self::LicenseExpiring => IssueFix::with_docs(A::RenewLicense, docs::RENEW_LICENSE),
             Self::LicenseInstanceLimit => IssueFix::new(A::ManageLicenseServers),
             Self::LicenseServerSilent => {
                 IssueFix::with_docs(A::TroubleshootLicenseCheckIn, docs::LICENSE_CHECK_IN)
