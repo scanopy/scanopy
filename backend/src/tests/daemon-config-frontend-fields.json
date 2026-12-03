@@ -27,7 +27,7 @@
     "id": "interfaces",
     "cliFlag": "--interfaces",
     "envVar": "SCANOPY_INTERFACES",
-    "helpText": "The daemon scans every network its host has an interface on. List interfaces to scan only those, for example eth0,eth1."
+    "helpText": "The daemon scans every subnet its host has an interface with. List interfaces to scan only those, for example eth0,eth1."
   },
   {
     "id": "bind_address",
