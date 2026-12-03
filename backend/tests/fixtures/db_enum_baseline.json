@@ -41,7 +41,8 @@
     "FtpBannerMatch",
     "TelnetBannerMatch",
     "RtspServerMatch",
-    "TcpStackMatch"
+    "TcpStackMatch",
+    "ClientPort"
   ],
   "AuthenticatedEntity": [
     "User",
@@ -285,7 +286,10 @@
     "InterfaceFilterMatchedNothing",
     "ArpSweepUnavailable",
     "IcmpSweepUnavailable",
-    "DaemonInDesktopVm"
+    "DaemonInDesktopVm",
+    "ConnectedDevicePortDown",
+    "ConnectedDeviceNotLearned",
+    "ConnectedDeviceDiscovered"
   ],
   "EdgeStyle": [
     "Straight",
