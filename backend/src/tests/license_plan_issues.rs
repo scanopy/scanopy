@@ -330,7 +330,15 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
             )
         })
         .collect();
-    assert_eq!(steps, [("InstallServer".to_string(), "Open".to_string())]);
+    let open = |item: &str| (item.to_string(), "Open".to_string());
+    assert_eq!(
+        steps,
+        [
+            open("InstallServer"),
+            open("AnswerReferralSource"),
+            open("AnswerProfile")
+        ]
+    );
 
     let start = Utc::now();
     services.setup_service.sweep_all(start).await.unwrap();
