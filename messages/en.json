@@ -3404,7 +3404,6 @@
 	"onboarding_hostingSelfHostedLabel": "Your own server",
 	"onboarding_howDidYouHear": "How did you hear about Scanopy?",
 	"onboarding_howWillYouUse": "Whose network are you documenting?",
-	"onboarding_intentsSubtitle": "Pick any that apply.",
 	"onboarding_intentsTitle": "What do you want Scanopy to do for you?",
 	"onboarding_internalItOrgPlaceholder": "Acme Inc",
 	"onboarding_internalItSiteHelp": "Each site represents a scannable environment, like an office or data center. Create additional sites to map multiple locations.",
