@@ -152,7 +152,7 @@ mod tests {
     /// and a date already past stays Imminent.
     #[test]
     fn deadline_windows_close_at_three_and_fourteen_days() {
-        let now = Utc::now();
+        let now = crate::server::shared::clock::now();
         let at = |offset: Duration| DeadlineWindow::of(now + offset, now);
         assert_eq!(at(-Duration::days(2)), DeadlineWindow::Imminent);
         assert_eq!(at(Duration::days(3)), DeadlineWindow::Imminent);

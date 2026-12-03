@@ -176,7 +176,7 @@ mod tests {
     /// listed.
     #[test]
     fn the_setup_digest_is_weekly_from_day_two() {
-        let created = Utc::now() - Duration::days(30);
+        let created = crate::server::shared::clock::now() - Duration::days(30);
         let day = |n: i64| created + Duration::days(n);
         assert!(!setup_digest_due(created, None, 1, day(1)));
         assert!(setup_digest_due(created, None, 1, day(2)));

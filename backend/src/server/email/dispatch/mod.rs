@@ -221,7 +221,9 @@ mod tests {
             ScheduledEmail::TermsUpdate => {
                 Covers::TermsVersion(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap())
             }
-            ScheduledEmail::AirGapKeyExpiring => Covers::PaidThrough(Utc::now()),
+            ScheduledEmail::AirGapKeyExpiring => {
+                Covers::PaidThrough(crate::server::shared::clock::now())
+            }
             ScheduledEmail::PlanLimitReached => {
                 Covers::PlanLimit(LimitResource::Hosts, LimitNotificationLevel::Reached)
             }
@@ -452,7 +454,7 @@ mod tests {
     /// (the weekly digest lists every open Issue), an alert at 14 days, and an urgent one at 3.
     #[test]
     fn a_deadline_alerts_at_fourteen_days_then_urgently_at_three() {
-        let start = Utc::now();
+        let start = crate::server::shared::clock::now();
         let mut org = DeadlineOrg::new(start + Duration::days(20));
         let day = |n: i64| start + Duration::days(n);
         assert_eq!(org.alert_at(day(0)), None);
@@ -468,7 +470,7 @@ mod tests {
     /// An Issue first seen inside 3 days of its date sends one urgent alert.
     #[test]
     fn a_deadline_first_seen_a_day_out_alerts_once_urgently() {
-        let start = Utc::now();
+        let start = crate::server::shared::clock::now();
         let mut org = DeadlineOrg::new(start + Duration::days(1));
         assert_eq!(org.alert_at(start), Some(ScheduledEmail::UrgentIssueAlert));
         assert_eq!(org.alert_at(start + Duration::hours(12)), None);
@@ -478,7 +480,7 @@ mod tests {
     /// it gets one urgent alert, and none before.
     #[test]
     fn a_row_reported_without_a_window_gets_one_urgent_alert() {
-        let start = Utc::now();
+        let start = crate::server::shared::clock::now();
         let mut org = DeadlineOrg::new(start + Duration::days(5));
         sweep(&mut org.notifications, &org.listed, start);
         let key = org.listed.keys().next().unwrap().clone();
