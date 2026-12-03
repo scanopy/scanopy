@@ -9,6 +9,7 @@
 	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
+	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import { canExtendTrial, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import { useExtendTrial } from '#lib/features/billing/extend-trial.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
@@ -42,6 +43,10 @@
 	const issuesQuery = useIssuesListQuery(() => page.params());
 	let issues = $derived(issuesQuery.data?.items ?? []);
 	let pagination = $derived(issuesQuery.data?.pagination ?? null);
+	// The payment dialog opens drawn, as it does from Settings, while a row offers it.
+	usePreloadStripe(() =>
+		issues.some((entry) => issueFixOf(entry.item).action.type === 'AddPaymentMethod')
+	);
 
 	const organizationQuery = useOrganizationQuery();
 	const configQuery = useConfigQuery();

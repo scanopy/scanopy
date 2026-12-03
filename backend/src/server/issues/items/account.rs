@@ -162,19 +162,8 @@ pub(super) fn past_due_items(ctx: &IssueContext) -> Vec<Issue> {
     }
 }
 
-/// The key's paid period and hard expiry, for a valid key.
-fn license_dates(status: &LicenseStatus) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
-    let LicenseStatus::Valid(claims) = status else {
-        return None;
-    };
-    Some((
-        status.valid_through()?,
-        DateTime::from_timestamp(claims.exp, 0)?,
-    ))
-}
-
-/// A valid key outside its grace period whose user-visible expiry date is at most
-/// [`LICENSE_EXPIRING_DAYS`] away. The date counts from its midnight UTC, as the UI shows it.
+/// A valid key whose expiry is at most [`LICENSE_EXPIRING_DAYS`] away, or already passed while its
+/// grace period runs. The expiry counts from its midnight UTC, as the UI shows it.
 pub(super) fn license_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
     let Some(license) = &ctx.license else {
         return Vec::new();
@@ -182,43 +171,27 @@ pub(super) fn license_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
     let LicenseStatus::Valid(claims) = &license.status else {
         return Vec::new();
     };
-    if license.status.in_grace_period_at(ctx.now.timestamp()) {
-        return Vec::new();
-    }
-    let Some(intended) = DateTime::from_timestamp(claims.intended_exp, 0) else {
+    let (Some(expires_at), Some(lockout_at)) = (
+        DateTime::from_timestamp(claims.intended_exp, 0),
+        DateTime::from_timestamp(claims.exp, 0),
+    ) else {
         return Vec::new();
     };
-    let intended_day = intended
+    let in_grace = license.status.in_grace_period_at(ctx.now.timestamp());
+    let approaching = expires_at
         .date_naive()
         .and_hms_opt(0, 0, 0)
-        .map(|midnight| midnight.and_utc());
-    let approaching = intended_day.is_some_and(|day| {
-        let until = day - ctx.now;
-        until >= Duration::zero() && until <= Duration::days(LICENSE_EXPIRING_DAYS)
-    });
-    match license_dates(&license.status) {
-        Some((valid_through, lockout_at)) if approaching => vec![Issue::LicenseExpiring {
-            valid_through,
+        .is_some_and(|midnight| {
+            let until = midnight.and_utc() - ctx.now;
+            until >= Duration::zero() && until <= Duration::days(LICENSE_EXPIRING_DAYS)
+        });
+    if in_grace || approaching {
+        vec![Issue::LicenseExpiring {
+            expires_at,
             lockout_at,
-        }],
-        _ => Vec::new(),
-    }
-}
-
-/// A valid key past its user-visible expiry and not yet past its hard one.
-pub(super) fn license_grace_items(ctx: &IssueContext) -> Vec<Issue> {
-    let Some(license) = &ctx.license else {
-        return Vec::new();
-    };
-    if !license.status.in_grace_period_at(ctx.now.timestamp()) {
-        return Vec::new();
-    }
-    match license_dates(&license.status) {
-        Some((valid_through, lockout_at)) => vec![Issue::LicenseGrace {
-            valid_through,
-            lockout_at,
-        }],
-        None => Vec::new(),
+        }]
+    } else {
+        Vec::new()
     }
 }
 

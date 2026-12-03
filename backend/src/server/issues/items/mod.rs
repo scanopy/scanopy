@@ -244,7 +244,6 @@ impl IssueDiscriminants {
             T::TrialEndingWithoutPayment => account::trial_ending_items(ctx),
             T::BillingPastDue => account::past_due_items(ctx),
             T::LicenseExpiring => account::license_expiring_items(ctx),
-            T::LicenseGrace => account::license_grace_items(ctx),
             T::LicenseInstanceLimit => account::instance_limit_items(ctx),
             T::LicenseServerSilent => account::server_silent_items(ctx),
             T::AirGappedKeyExpiring => account::airgap_expiring_items(ctx),

@@ -663,8 +663,9 @@ fn licensed(status: LicenseStatus, instances: Option<InstanceUsage>) -> Option<L
     Some(LicenseFacts { status, instances })
 }
 
-/// A valid key 3 days from its expiry is expiring, one past it is in its grace period, and one a
-/// month out raises nothing. A key over its server count raises the limit unless it is invalid.
+/// A valid key 3 days from its expiry raises the license Issue, and so does one past it in its
+/// grace period, both due at the lockout. One a month out raises nothing. A key over its server
+/// count raises the limit unless it is invalid.
 #[test]
 fn license_states_raise_their_issues() {
     let mut ctx = ctx();
@@ -674,7 +675,12 @@ fn license_states_raise_their_issues() {
     ctx.license = licensed(valid(3), None);
     assert_eq!(account_types(&ctx), [T::LicenseExpiring]);
     ctx.license = licensed(valid(-2), None);
-    assert_eq!(account_types(&ctx), [T::LicenseGrace]);
+    assert_eq!(account_types(&ctx), [T::LicenseExpiring]);
+    assert!(matches!(
+        items(T::LicenseExpiring, &ctx).as_slice(),
+        [Issue::LicenseExpiring { expires_at, lockout_at }]
+            if *expires_at < now && *lockout_at > now
+    ));
     ctx.license = licensed(valid(30), None);
     assert!(account_types(&ctx).is_empty());
 

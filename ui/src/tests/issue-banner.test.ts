@@ -14,7 +14,8 @@ function open(
 		issue_type,
 		priority,
 		fix_entity_ids: [],
-		deadline
+		deadline,
+		health: null
 	};
 }
 
@@ -66,7 +67,7 @@ describe('deadlineIssues', () => {
 	});
 
 	it('keeps a deadline already passed while its Issue is open', () => {
-		const grace = open('Deadline', 'LicenseGrace', '2026-11-30T00:00:00Z');
+		const grace = open('Deadline', 'LicenseExpiring', '2026-11-30T00:00:00Z');
 		expect(deadlineIssues(summary([grace]), NOW)).toEqual([grace]);
 	});
 });

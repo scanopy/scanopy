@@ -35,6 +35,8 @@ pub struct OpenIssueSummary {
     pub fix_entity_ids: Vec<Uuid>,
     /// The date something stops working, for a Deadline Issue ([`Issue::deadline`]).
     pub deadline: Option<DateTime<Utc>>,
+    /// The status of a DaemonHealth Issue, which names it ([`Issue::daemon_health`]).
+    pub health: Option<DaemonHealth>,
 }
 
 impl IssueSummary {
@@ -49,6 +51,7 @@ impl IssueSummary {
                 priority: entry.item.priority(),
                 fix_entity_ids: entry.item.fix_entity_ids(),
                 deadline: entry.deadline,
+                health: entry.item.daemon_health(),
             })
             .collect();
         let counts_by_priority: Vec<IssuePriorityCount> = IssuePriority::iter()

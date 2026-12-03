@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/schema';
 import warningCodes from '#lib/data/warning-codes.json';
+import { metaIssueName } from '#lib/i18n/metadata.ts';
 import {
 	daemonHealths,
 	discoveryTerminalReasons,
@@ -16,6 +17,7 @@ export type IssueFix = components['schemas']['IssueFix'];
 export type IssueEntry = components['schemas']['IssueEntry'];
 export type IssueSummary = components['schemas']['IssueSummary'];
 export type OpenIssueSummary = components['schemas']['OpenIssueSummary'];
+type DaemonHealth = components['schemas']['DaemonHealth'];
 
 /**
  * The category an Issue groups under, from type metadata: a run warning's code's
@@ -55,6 +57,18 @@ export function issueFixOf(item: Issue): IssueFix {
 		default:
 			return typeFix;
 	}
+}
+
+/**
+ * What an Issue is called, from type metadata: a daemon's status's `issue_name`, else its type's
+ * name. The Issue email and CSV name it the same way.
+ */
+export function issueTitleOf(issueType: IssueType, health?: DaemonHealth | null): string {
+	if (issueType === 'DaemonHealth' && health) {
+		const fallback = daemonHealths.getMetadata(health).issue_name;
+		if (fallback) return metaIssueName('daemon_healths', health, fallback);
+	}
+	return issueTypes.getName(issueType);
 }
 
 /** An Issue's key as a string, to key the list and remember which Issues were seen. */

@@ -36,7 +36,8 @@ export const MESSAGES_FILE = join(PROJECT_ROOT, 'messages/en.json');
  * deliberately excluded (proper nouns).
  *
  * kind:
- * - 'typeMetadata': entries are {id, name, description, ...}
+ * - 'typeMetadata': entries are {id, name, description, ...}, plus metadata.issue_name where a
+ *   status titles the Issue it raises (as meta_<fixtureKey>_<id>_issueName)
  * - 'fieldDefinitions': entries are flat field definitions {id, label, placeholder, help_text}
  * - 'credentialTypes': typeMetadata plus nested metadata.fields[] field definitions and
  *   metadata.transport_note (as meta_<fixtureKey>_<id>_transportNote)
@@ -216,6 +217,8 @@ export function buildMetaMessages(dataDir = DATA_DIR) {
 			}
 			if (item.name) messages[`${prefix}_name`] = item.name;
 			if (item.description) messages[`${prefix}_description`] = item.description;
+			// A status that raises an Issue titles it (daemon healths).
+			if (item.metadata?.issue_name) messages[`${prefix}_issueName`] = item.metadata.issue_name;
 			if (kind === 'credentialTypes') {
 				if (item.metadata?.transport_note) {
 					messages[`${prefix}_transportNote`] = item.metadata.transport_note;

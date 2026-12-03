@@ -161,7 +161,6 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
         | Issue::TrialEndingWithoutPayment { .. }
         | Issue::BillingPastDue { .. }
         | Issue::LicenseExpiring { .. }
-        | Issue::LicenseGrace { .. }
         | Issue::LicenseInstanceLimit { .. }
         | Issue::LicenseServerSilent { .. }
         | Issue::AirGappedKeyExpiring { .. }
@@ -234,7 +233,11 @@ fn sentence(issue: &Issue) -> String {
             server_version,
             version,
             ..
-        } => format!("The server runs v{server_version}, and v{version} is out."),
+        } => format!("Scanopy v{version} is out. This server runs v{server_version}."),
+        Issue::UpgradeAvailable { version, .. } => format!(
+            "Scanopy v{version} is out. This server runs v{}.",
+            crate::server::openapi::SERVER_VERSION
+        ),
         _ => IssueDiscriminants::from(issue).description().to_string(),
     }
 }
@@ -304,7 +307,6 @@ pub(crate) fn chips(issue: &Issue, sites: &[IssueSite]) -> Vec<IssueChip> {
         | Issue::TrialEndingWithoutPayment { .. }
         | Issue::BillingPastDue { .. }
         | Issue::LicenseExpiring { .. }
-        | Issue::LicenseGrace { .. }
         | Issue::LicenseInstanceLimit { .. }
         | Issue::LicenseServerSilent { .. }
         | Issue::AirGappedKeyExpiring { .. }
@@ -389,7 +391,7 @@ impl IssueService {
             .map(|entry| {
                 let issue = &entry.item;
                 IssueLine {
-                    name: IssueDiscriminants::from(issue).name(),
+                    name: issue.title(),
                     about: about(issue, sites),
                     sentence: sentence(issue),
                     deadline: issue.deadline(),

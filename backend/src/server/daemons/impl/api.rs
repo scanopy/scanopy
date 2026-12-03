@@ -771,6 +771,21 @@ impl DaemonHealth {
         })
     }
 
+    /// The title of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
+    pub fn issue_name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Unsupported => "Daemon version no longer supported",
+            Self::Unreachable => "Daemon unreachable",
+            Self::NotCheckingIn => "Daemon stopped checking in",
+            Self::Standby => "Daemon on standby",
+            Self::AwaitingConnection => "Daemon hasn't connected yet",
+            Self::Deprecated => "Upgrade the daemon before its sunset date",
+            Self::Outdated => "Daemon upgrade available",
+            Self::Unknown => "Daemon version unknown",
+            Self::Healthy => return None,
+        })
+    }
+
     /// What clears the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
     pub fn issue_fix(self) -> Option<IssueFix> {
         use IssueAction as A;
@@ -858,7 +873,7 @@ impl TypeMetadataProvider for DaemonHealth {
             }
             Self::AwaitingConnection => "The daemon has not connected to the server yet.",
             Self::Deprecated => {
-                "The daemon's version has a sunset date. Upgrade before then to keep it running."
+                "The server rejects this daemon version after its sunset date."
             }
             Self::Outdated => "A newer daemon version is available.",
             Self::Unknown => {
@@ -868,13 +883,16 @@ impl TypeMetadataProvider for DaemonHealth {
         }
     }
 
-    /// `issue_priority` and `issue_fix`: the priority and fix of the Issue this status raises,
-    /// overriding the DaemonHealth type's own in `issue-types.json`. Absent for Healthy.
+    /// `issue_name`, `issue_priority` and `issue_fix`: the title, priority and fix of the Issue
+    /// this status raises, overriding the DaemonHealth type's own in `issue-types.json`. Absent
+    /// for Healthy.
     fn metadata(&self) -> serde_json::Value {
-        match (self.issue_priority(), self.issue_fix()) {
-            (Some(priority), Some(fix)) => {
-                serde_json::json!({ "issue_priority": priority, "issue_fix": fix })
-            }
+        match (self.issue_name(), self.issue_priority(), self.issue_fix()) {
+            (Some(name), Some(priority), Some(fix)) => serde_json::json!({
+                "issue_name": name,
+                "issue_priority": priority,
+                "issue_fix": fix,
+            }),
             _ => serde_json::json!({}),
         }
     }
