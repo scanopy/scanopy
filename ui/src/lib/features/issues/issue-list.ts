@@ -62,7 +62,7 @@ export function issueKeyId(key: IssueKey): string {
 	return JSON.stringify(key);
 }
 
-/** The open Broken Issues in a summary, in the server's order. */
-export function brokenIssues(summary: IssueSummary | undefined): OpenIssueSummary[] {
-	return (summary?.open ?? []).filter((issue) => issue.priority === 'Broken');
+/** The open Failing Issues in a summary, in the server's order. */
+export function failingIssues(summary: IssueSummary | undefined): OpenIssueSummary[] {
+	return (summary?.open ?? []).filter((issue) => issue.priority === 'Failing');
 }

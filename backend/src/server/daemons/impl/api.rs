@@ -763,7 +763,7 @@ impl DaemonHealth {
     /// which raises none.
     pub fn issue_priority(self) -> Option<IssuePriority> {
         Some(match self {
-            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Broken,
+            Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Failing,
             Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
             Self::Deprecated => IssuePriority::Deadline,
             Self::Outdated | Self::Unknown => IssuePriority::Improvement,
@@ -1332,7 +1332,7 @@ mod health_tests {
     }
 
     /// A provisioned ServerPoll daemon that fails its first polls is still being installed: it
-    /// reads AwaitingConnection, a Degraded Issue, not a Broken Unreachable one. Once it has
+    /// reads AwaitingConnection, a Degraded Issue, not a Failing Unreachable one. Once it has
     /// connected, the same failure is Unreachable.
     #[test]
     fn a_never_connected_daemon_the_poller_gave_up_on_is_awaiting_connection() {
@@ -1351,7 +1351,7 @@ mod health_tests {
         base.last_seen = Some(crate::server::shared::clock::now());
         let health = DaemonHealth::of(&base, &status, false);
         assert_eq!(health, DaemonHealth::Unreachable);
-        assert_eq!(health.issue_priority(), Some(IssuePriority::Broken));
+        assert_eq!(health.issue_priority(), Some(IssuePriority::Failing));
     }
 
     /// Only a daemon that polls the server can stop checking in. The server polls a ServerPoll

@@ -50,7 +50,9 @@ import {
 	issues_unansweredOnDaemonHostWithHosts,
 	issues_unconfirmedHostsDescription,
 	issues_unconfirmedSubnetsDescription,
-	issues_upgradeAvailableVersions
+	issues_upgradeAvailableVersions,
+	issues_renewsOn,
+	issues_supportEndsOn
 } from '#lib/paraglide/messages.js';
 import { issueFixOf, type Issue, type IssueAction } from './issue-list';
 
@@ -209,7 +211,9 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 		case 'DaemonHealth':
 			return {
 				title,
-				sentence: daemonHealths.getDescription(item.health),
+				sentence: item.sunset
+					? `${daemonHealths.getDescription(item.health)} ${issues_supportEndsOn({ date: formatLongDate(item.sunset) })}`
+					: daemonHealths.getDescription(item.health),
 				subjects: [daemonSubject(item.daemon_id, item.name)]
 			};
 		case 'UncoveredIntegration':
@@ -312,6 +316,7 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 		case 'TrialEndingWithoutPayment':
 			return plain(issues_trialEndsOn({ date: formatLongDate(item.trial_end) }));
 		case 'MissingPaymentMethod':
+			return plain(issues_renewsOn({ date: formatLongDate(item.renews_at) }));
 		case 'BillingPastDue':
 		case 'DefaultDatabasePassword':
 		case 'InsecureSessionCookies':

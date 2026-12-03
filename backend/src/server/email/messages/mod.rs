@@ -609,9 +609,10 @@ mod tests {
         let issue_lines = [
             IssueLine {
                 name: "Scan didn't finish",
-                about: "Office LAN on daemon-1".to_string(),
+                about: Some("Office LAN on daemon-1".to_string()),
                 sentence: "The daemon reported an error and stopped the scan.".to_string(),
-                priority: crate::server::issues::types::IssuePriority::Broken,
+                deadline: None,
+                priority: crate::server::issues::types::IssuePriority::Failing,
                 chips: vec![
                     chip("Office LAN", EntityDiscriminants::Discovery),
                     chip("daemon-1", EntityDiscriminants::Daemon),
@@ -621,8 +622,9 @@ mod tests {
             },
             IssueLine {
                 name: "Daemon needs attention",
-                about: "daemon-2 on Home (Deprecated)".to_string(),
-                sentence: "The daemon's version has a sunset date.".to_string(),
+                about: Some("daemon-2 on Home (Deprecated)".to_string()),
+                sentence: "The daemon's release is deprecated and stops being supported on its sunset date.".to_string(),
+                deadline: Some(crate::server::shared::clock::now() + chrono::Duration::days(30)),
                 priority: crate::server::issues::types::IssuePriority::Deadline,
                 chips: vec![
                     chip("daemon-2", EntityDiscriminants::Daemon),

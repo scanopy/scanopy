@@ -6,7 +6,6 @@ import {
 import { openModal } from '#lib/shared/stores/modal-registry.ts';
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import { setupItems } from '#lib/shared/stores/metadata.ts';
-import { docsUrl } from '#lib/shared/utils/docs.ts';
 import {
 	common_answer,
 	common_getStarted,
@@ -58,16 +57,11 @@ export function setupRowView(item: SetupItem, ctx: SetupRowContext): SetupRowVie
 	const sentence = setupItems.getDescription(item.type);
 	const plain = (fix: SetupFix) => ({ title, sentence, fix });
 	switch (item.type) {
-		// The server runs on the org's own machine; the guide walks through installing it.
+		// The server runs on the org's own machine; the setup wizard builds its install command.
 		case 'InstallServer':
 			return plain({
 				label: home_setup_installServerAction(),
-				run: () =>
-					window.open(
-						docsUrl('/docs/self-hosted-server/installation/?edition=commercial'),
-						'_blank',
-						'noopener,noreferrer'
-					)
+				run: () => openModal('server-setup', { entityData: { source: 'setup_tab' } })
 			});
 		case 'InstallDaemon':
 			return plain({

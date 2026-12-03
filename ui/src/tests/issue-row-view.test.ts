@@ -121,7 +121,9 @@ describe('Failed scan rows', () => {
 		view.fix.run();
 		expect(ctx.onRetryScans).toHaveBeenCalledWith([SCAN]);
 		view.guide?.run();
-		expect(openModal).toHaveBeenCalledWith('discovery-history-detail', { id: RUN });
+		expect(openModalOnTab).toHaveBeenCalledWith('discovery-history', 'discovery-history-detail', {
+			id: RUN
+		});
 	});
 
 	it("sends a timed-out scan to its editor's Performance tab, with the layout guide beside it", () => {
@@ -162,7 +164,10 @@ describe('Failed scan rows', () => {
 
 describe('Account and Server rows', () => {
 	it('opens the payment dialog for a missing payment method', () => {
-		issueRowView({ type: 'MissingPaymentMethod' }, ctx).fix.run();
+		issueRowView(
+			{ type: 'MissingPaymentMethod', renews_at: '2026-12-20T00:00:00Z' },
+			ctx
+		).fix.run();
 		expect(ctx.onAddPaymentMethod).toHaveBeenCalled();
 	});
 
@@ -174,7 +179,10 @@ describe('Account and Server rows', () => {
 		view.alternative?.run();
 		expect(onExtendTrial).toHaveBeenCalled();
 		expect(
-			issueRowView({ type: 'MissingPaymentMethod' }, { ...ctx, onExtendTrial }).alternative
+			issueRowView(
+				{ type: 'MissingPaymentMethod', renews_at: '2026-12-20T00:00:00Z' },
+				{ ...ctx, onExtendTrial }
+			).alternative
 		).toBeUndefined();
 	});
 

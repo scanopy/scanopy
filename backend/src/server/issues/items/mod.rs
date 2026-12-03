@@ -31,8 +31,10 @@ use crate::{
         warnings::{DiscoveryWarning, DiscoveryWarningCode},
     },
     server::{
-        auth::access::Resource, credentials::r#impl::types::CredentialIntegration,
-        daemons::r#impl::api::DaemonHealth, github::latest_release::AvailableUpgrade,
+        auth::access::Resource,
+        credentials::r#impl::types::CredentialIntegration,
+        daemons::r#impl::{api::DaemonHealth, version::applicable_sunset},
+        github::latest_release::AvailableUpgrade,
     },
 };
 
@@ -187,6 +189,10 @@ impl IssueDiscriminants {
                     name: d.name.clone(),
                     site_id: d.site_id,
                     health: d.health,
+                    sunset: (d.health == DaemonHealth::Deprecated)
+                        .then(|| applicable_sunset(d.version.as_ref()))
+                        .flatten()
+                        .map(|(_, sunset)| sunset),
                 })
                 .collect(),
             T::UncoveredIntegration => ctx

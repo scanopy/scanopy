@@ -20,7 +20,7 @@
 	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
-	import { brokenIssues } from '#lib/features/issues/issue-list.ts';
+	import { failingIssues } from '#lib/features/issues/issue-list.ts';
 	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
 	import ReleaseNotesModal from '#lib/features/release-notes/ReleaseNotesModal.svelte';
 	import TermsAcceptanceModal from '#lib/features/auth/components/TermsAcceptanceModal.svelte';
@@ -157,7 +157,7 @@
 			!termsGated &&
 			!verificationGated
 	);
-	// The Issues and Setup tabs, their sidebar entries and badges, and the Broken banner.
+	// The Issues and Setup tabs, their sidebar entries and badges, and the Failing banner.
 	let homeTabsAvailable = $derived(mainAppAvailable || licenseHomeAvailable);
 
 	// TanStack Query for daemons - used to determine default tab
@@ -267,7 +267,7 @@
 		if (activeTab) setActiveTab(activeTab);
 	});
 
-	// The tab a load with no hash opens on: Issues while a Broken Issue is open, else Setup while
+	// The tab a load with no hash opens on: Issues while a Failing Issue is open, else Setup while
 	// steps remain, else Topology. The sidebar shows the Setup and Issues entries on the same data.
 	const setupQuery = useSetupQuery({ enabled: () => isAuthenticated && homeTabsAvailable });
 	const issueSummaryQuery = useIssueSummaryQuery({
@@ -277,7 +277,7 @@
 		const setup = setupQuery.data;
 		const issues = issueSummaryQuery.data;
 		if (!setup || !issues || !organization) return null;
-		if (brokenIssues(issues).length > 0) return 'issues';
+		if (failingIssues(issues).length > 0) return 'issues';
 		if (setupStepsLeft(setup, isPlanLapsed(organization)) > 0) return 'setup';
 		return entityUIConfig.Topology!.tabId;
 	});

@@ -66,6 +66,9 @@ pub struct IssueEntry {
     /// The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
     /// the whole org, which shows whatever sites are picked.
     pub site_ids: Vec<Uuid>,
+    /// The date something stops working unless the Issue is fixed. Set exactly for a Deadline
+    /// Issue ([`Issue::deadline`]).
+    pub deadline: Option<DateTime<Utc>>,
     pub item: Issue,
 }
 
@@ -74,6 +77,7 @@ impl IssueEntry {
         Self {
             key: item.key(),
             site_ids: item.site_ids(),
+            deadline: item.deadline(),
             item,
         }
     }

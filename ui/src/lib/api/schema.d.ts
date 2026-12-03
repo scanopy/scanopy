@@ -4529,19 +4529,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-02T19:01:54.581635Z",
+             *       "created_at": "2026-12-03T00:22:27.775627Z",
              *       "first_discovery_id": null,
-             *       "id": "85cd4e54-fce9-4db8-8075-9c3ae9fcfd90",
+             *       "id": "e5be4e44-4e5e-4fcb-b3cd-7fd148ff865b",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-02T19:01:54.581635Z",
+             *       "last_seen_at": "2026-12-03T00:22:27.775627Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-02T19:01:54.581635Z",
-             *       "valid_from": "2026-12-02T19:01:54.581635Z",
+             *       "updated_at": "2026-12-03T00:22:27.775627Z",
+             *       "valid_from": "2026-12-03T00:22:27.775627Z",
              *       "valid_to": null
              *     }
              */
@@ -5445,19 +5445,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-02T19:01:54.544287Z",
+             *               "created_at": "2026-12-03T00:22:27.738513Z",
              *               "first_discovery_id": null,
-             *               "id": "bc4dce49-7758-4ab0-b7d9-fe0db89b9d96",
+             *               "id": "668273dc-d52c-456a-babd-ba998ce22dec",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-02T19:01:54.544287Z",
+             *               "last_seen_at": "2026-12-03T00:22:27.738513Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-02T19:01:54.544287Z",
-             *               "valid_from": "2026-12-02T19:01:54.544287Z",
+             *               "updated_at": "2026-12-03T00:22:27.738513Z",
+             *               "valid_from": "2026-12-03T00:22:27.738513Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5470,7 +5470,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "CockroachDB",
+             *           "service_definition": "Redmine",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6609,19 +6609,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-02T19:01:54.575765Z",
+             *           "created_at": "2026-12-03T00:22:27.769934Z",
              *           "first_discovery_id": null,
-             *           "id": "c1a19198-0fe9-4016-9669-9b4e21a232d5",
+             *           "id": "66d742c5-cb3e-4895-91fd-dfd904793fa9",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-02T19:01:54.575765Z",
+             *           "last_seen_at": "2026-12-03T00:22:27.769934Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-02T19:01:54.575765Z",
-             *           "valid_from": "2026-12-02T19:01:54.575765Z",
+             *           "updated_at": "2026-12-03T00:22:27.769934Z",
+             *           "valid_from": "2026-12-03T00:22:27.769934Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6634,7 +6634,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "CockroachDB",
+             *       "service_definition": "Redmine",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8686,19 +8686,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-02T19:01:54.544995Z",
+         *       "created_at": "2026-12-03T00:22:27.739204Z",
          *       "first_discovery_id": null,
-         *       "id": "1226da6e-95ed-43bf-bdb1-087d1cbc10e1",
+         *       "id": "7eaf9edd-34a8-419b-bb7e-a4513a8ad588",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-02T19:01:54.544995Z",
+         *       "last_seen_at": "2026-12-03T00:22:27.739204Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-02T19:01:54.544995Z",
-         *       "valid_from": "2026-12-02T19:01:54.544995Z",
+         *       "updated_at": "2026-12-03T00:22:27.739204Z",
+         *       "valid_from": "2026-12-03T00:22:27.739204Z",
          *       "valid_to": null
          *     }
          */
@@ -9169,7 +9169,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "CockroachDB",
+         *           "service_definition": "Redmine",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -11385,8 +11385,14 @@ export interface components {
         /** @description The docker install method. */
         DockerInstall: {
             /**
-             * @description A ready-to-run `docker-compose.yml` for a first install. `None` for a reconfigure — the
-             *     operator keeps their own compose and swaps in `env`, rather than replacing the whole file.
+             * @description One command for a first install: writes `compose` into a `scanopy-daemon` folder and starts
+             *     it, loading the image from the server first when it comes from the bundle. `None` for a
+             *     reconfigure.
+             */
+            command?: string | null;
+            /**
+             * @description The `docker-compose.yml` for a first install. `None` for a reconfigure: the operator keeps
+             *     their own compose and swaps in `env`, rather than replacing the whole file.
              */
             compose?: string | null;
             /**
@@ -11394,8 +11400,6 @@ export interface components {
              *     reconfigure these are exactly the vars that changed, so the UI can show them as a swap-in.
              */
             env: string[];
-            /** @description Run before `compose`, when the image comes from the server: downloads and loads it. */
-            load?: string | null;
         };
         /** @description The docker upgrade method. */
         DockerUpgrade: {
@@ -12648,19 +12652,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-02T19:01:54.543432Z",
+         *               "created_at": "2026-12-03T00:22:27.737685Z",
          *               "first_discovery_id": null,
-         *               "id": "a42816b9-7a39-4f88-8da5-951f8cd05eaa",
+         *               "id": "d85d5af1-4380-450b-9ba3-3b665a4a88ca",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-02T19:01:54.543432Z",
+         *               "last_seen_at": "2026-12-03T00:22:27.737685Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-02T19:01:54.543432Z",
-         *               "valid_from": "2026-12-02T19:01:54.543432Z",
+         *               "updated_at": "2026-12-03T00:22:27.737685Z",
+         *               "valid_from": "2026-12-03T00:22:27.737685Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12673,7 +12677,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "CockroachDB",
+         *           "service_definition": "Redmine",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13881,6 +13885,11 @@ export interface components {
              * @description The site the daemon scans.
              */
             site_id: string;
+            /**
+             * Format: date-time
+             * @description The day its release stops being supported, for a Deprecated daemon.
+             */
+            sunset?: string | null;
             /** @enum {string} */
             type: "DaemonHealth";
         } | {
@@ -14023,6 +14032,11 @@ export interface components {
             /** @enum {string} */
             type: "UnconfirmedSubnets";
         } | {
+            /**
+             * Format: date-time
+             * @description The next renewal, whose invoice has nothing to pay it.
+             */
+            renews_at: string;
             /** @enum {string} */
             type: "MissingPaymentMethod";
         } | {
@@ -14229,6 +14243,12 @@ export interface components {
         IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseGrace" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "LicensedServerOutdated" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
         IssueEntry: {
+            /**
+             * Format: date-time
+             * @description The date something stops working unless the Issue is fixed. Set exactly for a Deadline
+             *     Issue ([`Issue::deadline`]).
+             */
+            deadline?: string | null;
             item: components["schemas"]["Issue"];
             /** @description The Issue's identity: the same Issue on the next load has the same key. */
             key: components["schemas"]["IssueKey"];
@@ -14287,7 +14307,7 @@ export interface components {
          * @description How urgent an Issue is, most urgent first.
          * @enum {string}
          */
-        IssuePriority: "Broken" | "Degraded" | "Deadline" | "Improvement";
+        IssuePriority: "Failing" | "Degraded" | "Deadline" | "Improvement";
         /** @description How many of the caller's Issues have one priority. */
         IssuePriorityCount: {
             /**
@@ -15534,6 +15554,12 @@ export interface components {
         PaginatedApiResponse_IssueEntry: {
             /** @description The page of results. Empty when nothing matched the query. */
             data: {
+                /**
+                 * Format: date-time
+                 * @description The date something stops working unless the Issue is fixed. Set exactly for a Deadline
+                 *     Issue ([`Issue::deadline`]).
+                 */
+                deadline?: string | null;
                 item: components["schemas"]["Issue"];
                 /** @description The Issue's identity: the same Issue on the next load has the same key. */
                 key: components["schemas"]["IssueKey"];
@@ -17062,19 +17088,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-02T19:01:54.544721Z",
+         *           "created_at": "2026-12-03T00:22:27.738939Z",
          *           "first_discovery_id": null,
-         *           "id": "7e27294c-b9af-4608-848f-c8d4e66eb438",
+         *           "id": "e196346e-149d-4fdb-96e9-798899ac4701",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-02T19:01:54.544721Z",
+         *           "last_seen_at": "2026-12-03T00:22:27.738939Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-02T19:01:54.544721Z",
-         *           "valid_from": "2026-12-02T19:01:54.544721Z",
+         *           "updated_at": "2026-12-03T00:22:27.738939Z",
+         *           "valid_from": "2026-12-03T00:22:27.738939Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17087,7 +17113,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "CockroachDB",
+         *       "service_definition": "Redmine",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18424,7 +18450,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "681d68c4-e4b8-41dc-8210-5d63e6de3198",
+             *           "id": "bc415b17-60ab-4c04-96bc-e7317937e13e",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18434,23 +18460,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "ffd264ad-cb80-4a43-ba04-44d4e90b6b77",
+             *           "id": "18270f3c-611d-4ef3-a9e1-72dc8fbf13e5",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "4f33a3f8-db71-48c7-8c11-e1f2218c2570",
+             *           "id": "cdf7bb15-bd63-4302-bd34-e257155d98e7",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "402896d3-abe5-456f-8b5e-dfb25eaf64e8",
+             *           "id": "133af20b-6ed6-4994-bf6d-35a0fad8239e",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "ffd264ad-cb80-4a43-ba04-44d4e90b6b77",
+             *           "id": "18270f3c-611d-4ef3-a9e1-72dc8fbf13e5",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18464,19 +18490,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "fa833cdd-2532-49b5-9a20-24138e34586f",
+             *         "id": "32d2ef9d-11f1-4a53-a79d-056d8ef78f55",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "e80324c2-5cc8-4fa6-8eda-6a943dd8dc11",
+             *         "id": "ae5e2851-89dc-4b39-bdc7-a3201f6c29d6",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "67fdb543-74cc-4164-889b-4e8012e32c12",
+             *         "id": "868c7438-a129-43a2-bf45-47eeb94f0c2b",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "8c7a9590-d0de-4f9c-96a6-54d06986929f",
+             *         "id": "fb32e556-843a-4df8-b48d-84473ad30d59",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18497,7 +18523,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "c14f6e8a-4aeb-4f14-aeba-b1526b9b8ec8",
+             *         "id": "fb88eaa5-e19b-4466-b95a-c745494638b3",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18506,19 +18532,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "3e78db13-cc59-4d94-953f-84efdbdc6815",
+             *         "id": "41779a17-8e77-4f95-a20b-0c1e6450dcdc",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "6057469b-a1af-41b4-9758-2a19894e0658",
+             *         "id": "32c3952e-d0c8-4512-8bc9-7f80030c0783",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "bec89ec4-a45d-450d-8901-4b857d4a2f46",
+             *         "id": "a563c213-7778-4a7a-af29-44792a93fc89",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "d36480c0-c63a-41d9-ad51-936e301d670e",
+             *         "id": "6ed142ad-f4c3-46b5-9ac9-5b0f3f99f445",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -19276,11 +19302,6 @@ export interface components {
              *     Hydrated by `VlanService` on read; not a column on `vlans`.
              */
             interface_ids?: string[];
-            /**
-             * Format: uuid
-             * @description The organization that owns this record.
-             */
-            organization_id: string;
             /**
              * Format: uuid
              * @description The site this entity belongs to.

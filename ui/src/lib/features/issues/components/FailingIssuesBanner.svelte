@@ -6,37 +6,37 @@
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		common_andNMore,
-		issues_brokenBanner,
+		issues_failingBanner,
 		issues_viewIssues
 	} from '#lib/paraglide/messages.js';
 	import { useIssueSummaryQuery } from '../queries';
-	import { brokenIssues } from '../issue-list';
+	import { failingIssues } from '../issue-list';
 	import {
-		BROKEN_BANNER_NAMED,
-		brokenBannerShows,
-		brokenKeys,
-		readDismissedBrokenKeys,
-		writeDismissedBrokenKeys
-	} from '../broken-banner';
+		FAILING_BANNER_NAMED,
+		failingBannerShows,
+		failingKeys,
+		readDismissedFailingKeys,
+		writeDismissedFailingKeys
+	} from '../failing-banner';
 
 	let { enabled }: { enabled: boolean } = $props();
 
 	const summaryQuery = useIssueSummaryQuery({ enabled: () => enabled });
 
-	let broken = $derived(brokenIssues(summaryQuery.data));
-	let openKeys = $derived(brokenKeys(broken));
+	let failing = $derived(failingIssues(summaryQuery.data));
+	let openKeys = $derived(failingKeys(failing));
 	let dismissedKeys = $state<string[] | null>(null);
 	onMount(() => {
-		dismissedKeys = readDismissedBrokenKeys();
+		dismissedKeys = readDismissedFailingKeys();
 	});
-	let shows = $derived(enabled && brokenBannerShows(openKeys, dismissedKeys));
+	let shows = $derived(enabled && failingBannerShows(openKeys, dismissedKeys));
 
-	// The first two Broken Issue types by name, then how many more types are open.
+	// The first two Failing Issue types by name, then how many more types are open.
 	let body = $derived.by(() => {
-		const names = [...new Set(broken.map((issue) => issueTypes.getName(issue.issue_type)))];
-		const listed = names.slice(0, BROKEN_BANNER_NAMED);
+		const names = [...new Set(failing.map((issue) => issueTypes.getName(issue.issue_type)))];
+		const listed = names.slice(0, FAILING_BANNER_NAMED);
 		const more = names.length - listed.length;
-		return issues_brokenBanner({
+		return issues_failingBanner({
 			issues: joinList(
 				more > 0 ? [...listed, common_andNMore({ count: more })] : listed,
 				'conjunction'
@@ -45,13 +45,13 @@
 	});
 
 	function dismiss() {
-		writeDismissedBrokenKeys(openKeys);
+		writeDismissedFailingKeys(openKeys);
 		dismissedKeys = openKeys;
 	}
 </script>
 
 {#if shows}
-	<!-- No `dismissableKey`: the dismissal covers the Broken Issues open now, so the banner
+	<!-- No `dismissableKey`: the dismissal covers the Failing Issues open now, so the banner
 	     returns when another opens. -->
 	<AppBanner variant="danger" icon={OctagonAlert} {body} onDismiss={dismiss}>
 		{#snippet actions()}

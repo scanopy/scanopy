@@ -27,7 +27,7 @@ use super::types::{
     Issue, IssueActionDiscriminants, IssueDiscriminants, IssueEntry, IssueOperation,
 };
 use crate::server::{
-    daemons::r#impl::{api::DaemonHealth, base::Daemon, version::applicable_sunset},
+    daemons::r#impl::base::Daemon,
     email::{
         messages::{IssueChip, IssueLine},
         service::EmailService,
@@ -95,7 +95,8 @@ fn count_of(count: u64, one: &str) -> String {
 }
 
 /// What `issue` is about, by name: its daemon and site, its credential, its scans, its site.
-pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> String {
+/// `None` for an Issue about the org or its server, which its name already says.
+pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
     let site_name = |site_id: &Uuid| {
         sites
             .iter()
@@ -106,7 +107,7 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> String {
         Some(site) => format!("{name} on {site}"),
         None => name.to_string(),
     };
-    match issue {
+    let about = match issue {
         Issue::DaemonHealth {
             name,
             site_id,
@@ -155,7 +156,7 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> String {
         Issue::UnconfirmedSubnets { site_id, count } => {
             on_site(&count_of(*count, "subnet"), site_id)
         }
-        // About the org or its server: the type's description says it.
+        // About the org or its server, with no entity to name.
         Issue::MissingPaymentMethod { .. }
         | Issue::TrialEndingWithoutPayment { .. }
         | Issue::BillingPastDue { .. }
@@ -170,10 +171,9 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> String {
         | Issue::PublicUrlNotSet { .. }
         | Issue::DefaultDatabasePassword { .. }
         | Issue::InsecureSessionCookies { .. }
-        | Issue::ClientIpSourceNotSet { .. } => {
-            IssueDiscriminants::from(issue).description().to_string()
-        }
-    }
+        | Issue::ClientIpSourceNotSet { .. } => return None,
+    };
+    Some(about)
 }
 
 /// The fix button's label for `issue`, with its integration filled into the slot a label names.
@@ -211,24 +211,10 @@ fn action_link(issue: &Issue) -> &'static str {
 }
 
 /// What is wrong, for `issue`: its daemon status's or its scans' terminal reason's description, or
-/// its type's, with the sunset date a Deprecated daemon faces.
-fn sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
+/// its type's. A Deadline Issue's date is the card's own line ([`IssueLine::deadline`]).
+fn sentence(issue: &Issue) -> String {
     match issue {
-        Issue::DaemonHealth {
-            daemon_id, health, ..
-        } => {
-            let mut sentence = health.description().to_string();
-            if *health == DaemonHealth::Deprecated
-                && let Some(daemon) = daemons.get(daemon_id)
-                && let Some((_, sunset)) = applicable_sunset(daemon.base.version.as_ref())
-            {
-                sentence.push_str(&format!(
-                    " Its sunset date is {}.",
-                    sunset.format("%B %-d, %Y")
-                ));
-            }
-            sentence
-        }
+        Issue::DaemonHealth { health, .. } => health.description().to_string(),
         Issue::FailedScans { reason, .. } => reason.description().to_string(),
         Issue::LicenseServerSilent {
             last_check_in_at,
@@ -244,11 +230,6 @@ fn sentence(issue: &Issue, daemons: &HashMap<Uuid, Daemon>) -> String {
                 last_check_in_at.format("%B %-d, %Y")
             )
         }
-        Issue::AirGappedKeyExpiring { valid_through } => format!(
-            "{} It ends {}.",
-            IssueDiscriminants::AirGappedKeyExpiring.description(),
-            valid_through.format("%B %-d, %Y")
-        ),
         Issue::LicensedServerOutdated {
             server_version,
             version,
@@ -410,7 +391,8 @@ impl IssueService {
                 IssueLine {
                     name: IssueDiscriminants::from(issue).name(),
                     about: about(issue, sites),
-                    sentence: sentence(issue, &daemons),
+                    sentence: sentence(issue),
+                    deadline: issue.deadline(),
                     priority: issue.priority(),
                     chips: chips(issue, sites),
                     action: action_label(issue),
@@ -438,6 +420,7 @@ fn sends_failed(failed: Vec<String>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::daemons::r#impl::api::DaemonHealth;
     use crate::{
         daemon::discovery::types::{base::DiscoveryTerminalReason, warnings::DiscoveryWarningCode},
         server::{
@@ -453,6 +436,7 @@ mod tests {
             name: "edge-01".to_string(),
             site_id: Uuid::new_v4(),
             health,
+            sunset: None,
         })
     }
 
@@ -535,7 +519,9 @@ mod tests {
             IssueEntry::new(Issue::TrialEndingWithoutPayment {
                 trial_end: crate::server::shared::clock::now(),
             }),
-            IssueEntry::new(Issue::MissingPaymentMethod {}),
+            IssueEntry::new(Issue::MissingPaymentMethod {
+                renews_at: crate::server::shared::clock::now(),
+            }),
             IssueEntry::new(Issue::LicenseInstanceLimit {
                 active: 3,
                 limit: 2,
@@ -630,9 +616,14 @@ mod tests {
             id: *site_id,
             name: "Head office".to_string(),
         }];
-        let daemon = about(&entry.item, &sites);
+        let daemon = about(&entry.item, &sites).unwrap();
         assert!(daemon.contains("edge-01") && daemon.contains("Head office"));
-        assert!(about(&failed_scans().item, &sites).contains("Office LAN"));
+        assert!(
+            about(&failed_scans().item, &sites)
+                .unwrap()
+                .contains("Office LAN")
+        );
+        assert_eq!(about(&Issue::BillingPastDue {}, &sites), None);
     }
 
     /// An emailed Issue's chips name its entities, each of a type the app opens: a failed scan's

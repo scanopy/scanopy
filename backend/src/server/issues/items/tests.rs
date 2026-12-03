@@ -563,6 +563,7 @@ fn billing(plan_status: Option<PlanStatus>, can_pay: bool) -> BillingFacts {
         plan_status,
         can_pay,
         trial_end: None,
+        renews_at: Some(crate::server::shared::clock::now() + chrono::Duration::days(20)),
         pending_quote: false,
     }
 }

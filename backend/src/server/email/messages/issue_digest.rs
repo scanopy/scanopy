@@ -67,7 +67,7 @@ mod tests {
     use super::super::issue_alert::tests::line;
     use super::*;
 
-    /// The digest groups its Issues by priority, Broken first, whatever order it was given, under
+    /// The digest groups its Issues by priority, Failing first, whatever order it was given, under
     /// a count of each priority, and leaves out a priority with none open.
     #[test]
     fn the_digest_groups_by_priority_most_urgent_first() {
@@ -85,7 +85,7 @@ mod tests {
             line(
                 "Daemon needs attention",
                 "edge-01 on Head office",
-                IssuePriority::Broken,
+                IssuePriority::Failing,
             ),
         ];
         let html = IssueDigest { issues: &issues }.body_html();
