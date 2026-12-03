@@ -553,6 +553,9 @@
 				const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
 				if (stored !== null) {
 					collapsed = JSON.parse(stored);
+				} else {
+					// Below `sm` the expanded sidebar takes most of the screen, so a phone starts collapsed.
+					collapsed = window.matchMedia('(width < 40rem)').matches;
 				}
 
 				// Load section states
