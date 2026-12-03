@@ -2819,6 +2819,8 @@
 	"meta_issue_priorities_Degraded_name": "Degraded",
 	"meta_issue_priorities_Improvement_description": "Nothing is missing now. Each one adds to what Scanopy maps.",
 	"meta_issue_priorities_Improvement_name": "Improvement",
+	"meta_issue_priorities_Security_description": "Something leaves your server open to attack, such as a default password or cookies sent without HTTPS. Everything still works.",
+	"meta_issue_priorities_Security_name": "Security",
 	"meta_issue_types_AirGappedKeyExpiring_description": "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY.",
 	"meta_issue_types_AirGappedKeyExpiring_name": "Set the renewed air-gapped key before its paid period ends",
 	"meta_issue_types_BillingPastDue_description": "The last payment failed, and the subscription is past due.",
