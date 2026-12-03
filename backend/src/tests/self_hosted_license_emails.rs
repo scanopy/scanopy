@@ -311,6 +311,7 @@ fn unreachable_issue(daemon_id: Uuid, site_id: Uuid) -> IssueEntry {
         name: "edge-01".to_string(),
         site_id,
         health: DaemonHealth::Unreachable,
+        sunset: None,
     })
 }
 

@@ -299,7 +299,7 @@ mod tests {
 
     use IssueOperationDiscriminants::{Opened, Resolved, Stuck};
 
-    /// A key of each priority's type-level cooldown: FailedScans (Broken), RunWarnings
+    /// A key of each priority's type-level cooldown: FailedScans (Failing), RunWarnings
     /// (Degraded), TargetlessCredential (Improvement).
     fn failed_scans() -> IssueKey {
         IssueKey::FailedScans {
@@ -385,7 +385,7 @@ mod tests {
         }
     }
 
-    /// A Broken or Deadline Issue is reported stuck on the sweep that first sees it, a Degraded one
+    /// A Failing or Deadline Issue is reported stuck on the sweep that first sees it, a Degraded one
     /// a day after it opened, and an Improvement never.
     #[test]
     fn each_priority_is_reported_stuck_at_its_threshold() {
@@ -422,7 +422,7 @@ mod tests {
         for trialing in [false, true] {
             let mut org = Org::new();
             org.trialing = trialing;
-            let operations = org.sweep_at(0, &[(failed_scans(), IssuePriority::Broken)]);
+            let operations = org.sweep_at(0, &[(failed_scans(), IssuePriority::Failing)]);
             assert!(matches!(
                 operations.as_slice(),
                 [IssueOperation::Opened { .. }, IssueOperation::Stuck { trial_end, .. }]
@@ -435,7 +435,7 @@ mod tests {
     /// open. A reopen after the cooldown is.
     #[test]
     fn a_reopen_inside_the_cooldown_is_not_reported_again() {
-        // Broken: 24 hours.
+        // Failing: 24 hours.
         let mut org = Org::new();
         org.at(0, &[failed_scans()]);
         assert_eq!(org.at(2, &[]), [Resolved]);
@@ -471,7 +471,7 @@ mod tests {
     fn an_issue_that_turns_more_urgent_is_reported_again() {
         let key = daemon(Uuid::new_v4());
         let standby = [(key.clone(), IssuePriority::Degraded)];
-        let unreachable = [(key.clone(), IssuePriority::Broken)];
+        let unreachable = [(key.clone(), IssuePriority::Failing)];
         let mut org = Org::new();
         assert_eq!(org.at_priority(0, &standby), [Opened]);
         assert_eq!(org.at_priority(24, &standby), [Stuck]);
@@ -479,16 +479,16 @@ mod tests {
         assert!(matches!(
             operations.as_slice(),
             [IssueOperation::Stuck {
-                priority: IssuePriority::Broken,
+                priority: IssuePriority::Failing,
                 ..
             }]
         ));
         assert!(org.at_priority(31, &unreachable).is_empty());
         assert_eq!(
             org.notifications.issues_reported[0].priority,
-            IssuePriority::Broken
+            IssuePriority::Failing
         );
-        // Broken's cooldown, not Degraded's: a reopen two days later is reported again.
+        // Failing's cooldown, not Degraded's: a reopen two days later is reported again.
         org.at_priority(32, &[]);
         assert_eq!(org.at_priority(32 + 48, &unreachable), [Opened, Stuck]);
 
@@ -507,7 +507,7 @@ mod tests {
         let key = daemon(Uuid::new_v4());
         let mut org = Org::new();
         assert_eq!(
-            org.at_priority(0, &[(key.clone(), IssuePriority::Broken)]),
+            org.at_priority(0, &[(key.clone(), IssuePriority::Failing)]),
             [Opened, Stuck]
         );
         assert!(
@@ -515,12 +515,12 @@ mod tests {
                 .is_empty()
         );
         assert!(
-            org.at_priority(31, &[(key.clone(), IssuePriority::Broken)])
+            org.at_priority(31, &[(key.clone(), IssuePriority::Failing)])
                 .is_empty()
         );
         assert_eq!(
             org.notifications.issues_reported[0].priority,
-            IssuePriority::Broken
+            IssuePriority::Failing
         );
     }
 
@@ -578,7 +578,7 @@ mod tests {
     }
 
     /// The server limit, the one Account Issue that alerts, is reported stuck on the sweep that
-    /// first sees it, being Broken.
+    /// first sees it, being Failing.
     #[test]
     fn the_server_limit_is_reported_stuck_at_once() {
         let mut org = Org::new();

@@ -470,10 +470,10 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
     assert!(active.setup_items_reported.is_empty());
 }
 
-/// The Issue sweep reports a Broken daemon stuck on the first sweep that sees it, on an org off a
+/// The Issue sweep reports a Failing daemon stuck on the first sweep that sees it, on an org off a
 /// trial, and once while it stays down.
 #[tokio::test]
-async fn the_issue_sweep_reports_a_broken_daemon_once_on_any_org() {
+async fn the_issue_sweep_reports_a_failing_daemon_once_on_any_org() {
     use crate::server::issues::types::IssueKey;
 
     let (storage, services, _container) = test_services().await;

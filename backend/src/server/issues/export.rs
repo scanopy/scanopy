@@ -77,6 +77,7 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
         )
         .many(),
     EntityField::new("opened_at", "Opened", FieldGroup::Status).format(FieldFormat::Timestamp),
+    EntityField::new("deadline", "Deadline", FieldGroup::Status).format(FieldFormat::Timestamp),
 ];
 
 /// One Issue as its CSV row reads it: labels from the same metadata the Issues table shows, the
@@ -96,6 +97,8 @@ pub struct IssueCsvRow {
     site_ids: Vec<Uuid>,
     /// When the sweep first saw the Issue open. `None` until it has.
     opened_at: Option<DateTime<Utc>>,
+    /// The date something stops working, for a Deadline Issue.
+    deadline: Option<DateTime<Utc>>,
 }
 
 impl IssueCsvRow {
@@ -198,6 +201,7 @@ impl IssueCsvRow {
                 .iter()
                 .find(|o| o.key == entry.key)
                 .map(|o| o.open_since),
+            deadline: entry.deadline,
         }
     }
 }
@@ -269,6 +273,7 @@ mod tests {
             name: "Edge daemon".into(),
             site_id: site,
             health: DaemonHealth::Unreachable,
+            sunset: None,
         });
         let uncovered = IssueEntry::new(Issue::UncoveredIntegration {
             integration: CredentialIntegration::Snmp,
@@ -317,7 +322,7 @@ mod tests {
         );
         assert_eq!(rows[0]["health"], wire(json!(DaemonHealth::Unreachable)));
         // Each row carries its Issue's priority.
-        assert_eq!(rows[0]["priority"], IssuePriority::Broken.name());
+        assert_eq!(rows[0]["priority"], IssuePriority::Failing.name());
         assert_eq!(rows[1]["priority"], IssuePriority::Improvement.name());
         assert_eq!(rows[0]["integration"], "");
         assert_eq!(rows[1]["hosts"], "printer");
@@ -365,6 +370,7 @@ mod tests {
                 name: "Edge daemon".into(),
                 site_id: site,
                 health: DaemonHealth::Unreachable,
+                sunset: None,
             }),
         ];
         let listed: BTreeMap<IssueKey, IssuePriority> = entries
@@ -401,5 +407,32 @@ mod tests {
             .collect();
         assert_eq!(opened.len(), entries.len());
         assert!(opened.iter().all(|o| !o.is_empty()), "{opened:?}");
+    }
+
+    /// A Deadline Issue's row carries its date, and any other row leaves the cell empty.
+    #[tokio::test]
+    async fn a_deadline_issue_row_carries_its_date() {
+        let entries = [
+            IssueEntry::new(Issue::TrialEndingWithoutPayment {
+                trial_end: crate::server::shared::clock::now(),
+            }),
+            IssueEntry::new(Issue::BillingPastDue {}),
+        ];
+        let bytes = issues_csv(&Readable(HashMap::new()), &entries, &[])
+            .await
+            .unwrap();
+        let mut reader = csv::Reader::from_reader(bytes.as_slice());
+        let column = reader
+            .headers()
+            .unwrap()
+            .iter()
+            .position(|h| h == "deadline")
+            .unwrap();
+        let cells: Vec<String> = reader
+            .records()
+            .map(|r| r.unwrap()[column].to_string())
+            .collect();
+        assert!(!cells[0].is_empty());
+        assert_eq!(cells[1], "");
     }
 }

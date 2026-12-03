@@ -41,6 +41,8 @@ pub struct BillingFacts {
     pub can_pay: bool,
     /// When the trial ends, if one is running.
     pub trial_end: Option<DateTime<Utc>>,
+    /// When the subscription next renews, as Stripe last reported it.
+    pub renews_at: Option<DateTime<Utc>>,
     /// A quote is out that the org hasn't accepted, so it is arranging payment by invoice. Only
     /// an org on a license plan can have one.
     pub pending_quote: bool,
@@ -75,6 +77,7 @@ impl BillingFacts {
             plan_status: org.base.plan_status,
             can_pay: org.can_pay(),
             trial_end: org.base.trial_end_date,
+            renews_at: org.base.next_renewal_at,
             pending_quote: false,
         }
     }
@@ -119,10 +122,11 @@ pub(super) fn missing_payment_items(ctx: &IssueContext) -> Vec<Issue> {
         && !billing.pending_quote
         && !billing.trialing_without_payment()
         && billing.plan_status != Some(PlanStatus::PastDue);
-    if shows {
-        vec![Issue::MissingPaymentMethod {}]
-    } else {
-        Vec::new()
+    // A live subscription always carries its renewal date; without one there is no deadline to
+    // report.
+    match billing.renews_at {
+        Some(renews_at) if shows => vec![Issue::MissingPaymentMethod { renews_at }],
+        _ => Vec::new(),
     }
 }
 

@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::{
@@ -20,10 +21,13 @@ use crate::server::{
 pub struct IssueLine {
     /// The Issue type's name.
     pub name: &'static str,
-    /// What the Issue is about, by name, for the subject line.
-    pub about: String,
+    /// What the Issue is about, by name, for the subject line. `None` for an Issue about the org
+    /// or its server, whose name says it.
+    pub about: Option<String>,
     /// What is wrong.
     pub sentence: String,
+    /// The date something stops working, for a Deadline Issue, shown on its own line.
+    pub deadline: Option<DateTime<Utc>>,
     pub priority: IssuePriority,
     /// The entities the Issue names, each a chip that opens it in the app.
     pub chips: Vec<IssueChip>,
@@ -78,19 +82,32 @@ pub(super) fn issue_card(line: &IssueLine) -> String {
         render_status_tag(line.priority.name(), line.priority.color()),
     );
     let chips: Vec<TagItem> = line.chips.iter().map(IssueChip::tag).collect();
-    let about = if chips.is_empty() {
-        format!(
-            r#"<div style="font-size: 13px; color: #4b5563; margin: 0 0 8px 0;">{}</div>"#,
-            html_escape(&line.about)
-        )
-    } else {
+    // The about line stands in for chips, and an org Issue has neither: its sentence says it.
+    let about = if !chips.is_empty() {
         format!(
             r#"<div style="margin: 0 0 8px 0;">{}</div>"#,
             render_tag_bag(&chips)
         )
+    } else if let Some(about) = &line.about {
+        format!(
+            r#"<div style="font-size: 13px; color: #4b5563; margin: 0 0 8px 0;">{}</div>"#,
+            html_escape(about)
+        )
+    } else {
+        String::new()
     };
+    let deadline = line
+        .deadline
+        .map(|date| {
+            format!(
+                r#"<div style="margin: 0 0 6px 0; font-size: 14px; font-weight: 600; color: {};">Deadline: {}</div>"#,
+                line.priority.color().email_accent_hex(),
+                date.format("%B %-d, %Y")
+            )
+        })
+        .unwrap_or_default();
     let body = format!(
-        r#"{about}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
+        r#"{about}{deadline}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
         html_escape(&line.sentence),
         line.link,
         html_escape(&line.action),
@@ -108,7 +125,10 @@ pub struct IssueAlert<'a> {
 impl Email for IssueAlert<'_> {
     fn subject(&self) -> String {
         match self.issues {
-            [one] => format!("{}: {}", one.name, one.about),
+            [one] => match &one.about {
+                Some(about) => format!("{}: {about}", one.name),
+                None => one.name.to_string(),
+            },
             many => format!("{} Scanopy Issues need attention", many.len()),
         }
     }
@@ -152,8 +172,9 @@ pub(super) mod tests {
     pub fn line(name: &'static str, about: &str, priority: IssuePriority) -> IssueLine {
         IssueLine {
             name,
-            about: about.to_string(),
+            about: Some(about.to_string()),
             sentence: "The daemon can't scan until its status is fixed.".to_string(),
+            deadline: None,
             priority,
             chips: vec![IssueChip {
                 label: about.to_string(),
@@ -173,24 +194,46 @@ pub(super) mod tests {
             line(
                 "Daemon needs attention",
                 "edge-01 on Head office",
-                IssuePriority::Broken,
+                IssuePriority::Failing,
             ),
             line(
                 "Scan didn't finish",
                 "Office LAN on plant-02",
-                IssuePriority::Broken,
+                IssuePriority::Failing,
             ),
             line("Site has no daemon", "Branch", IssuePriority::Degraded),
         ];
         let html = IssueAlert { issues: &issues }.body_html();
         for issue in &issues {
-            assert!(html.contains(&issue.about), "{} missing", issue.about);
+            let about = issue.about.as_deref().unwrap();
+            assert!(html.contains(about), "{about} missing");
         }
         assert!(html.matches(links::APP_ISSUES).count() > issues.len());
         assert!(html.contains("modal=daemon-editor"));
         assert!(html.contains(IssuePriority::Degraded.name()));
-        let (bg, _) = IssuePriority::Broken.color().email_tag_hex();
+        let (bg, _) = IssuePriority::Failing.color().email_tag_hex();
         assert!(html.contains(bg));
+    }
+
+    /// An Issue about the org names no entity, so its card states its sentence once with its
+    /// deadline on its own line, and a lone one's subject is its name.
+    #[test]
+    fn an_org_issue_states_its_sentence_once() {
+        let issues = [IssueLine {
+            about: None,
+            chips: Vec::new(),
+            sentence: "The trial ends with no payment method on file to continue it.".to_string(),
+            deadline: chrono::DateTime::from_timestamp(1_796_342_400, 0),
+            ..line(
+                "Trial ends with no payment method",
+                "",
+                IssuePriority::Deadline,
+            )
+        }];
+        let email = IssueAlert { issues: &issues };
+        assert_eq!(email.body_html().matches(&issues[0].sentence).count(), 1);
+        assert_eq!(email.subject(), "Trial ends with no payment method");
+        assert!(email.body_html().contains("Deadline: December 4, 2026"));
     }
 
     /// Names come from users, so they reach the HTML escaped.

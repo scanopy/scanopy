@@ -581,6 +581,7 @@ mod tests {
             name: "edge-01".to_string(),
             site_id,
             health,
+            sunset: None,
         }
     }
 
@@ -672,7 +673,7 @@ mod tests {
         assert!(review.meta.pagination.group_counts.is_none());
     }
 
-    /// Grouped by priority, Broken comes first and Improvement last whatever order the list gave,
+    /// Grouped by priority, Failing comes first and Improvement last whatever order the list gave,
     /// a daemon's row sits in its health's group, and category order holds inside each group.
     #[test]
     fn grouping_by_priority_puts_broken_first_with_category_order_inside() {
@@ -700,7 +701,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                (IssuePriority::Broken, IssueCategory::Daemons),
+                (IssuePriority::Failing, IssueCategory::Daemons),
                 (IssuePriority::Degraded, IssueCategory::Daemons),
                 (IssuePriority::Improvement, IssueCategory::Daemons),
                 (IssuePriority::Improvement, IssueCategory::Credentials),
@@ -718,7 +719,7 @@ mod tests {
         assert_eq!(
             groups,
             [
-                (Some(IssuePriority::Broken.id().to_string()), 1),
+                (Some(IssuePriority::Failing.id().to_string()), 1),
                 (Some(IssuePriority::Degraded.id().to_string()), 1),
                 (Some(IssuePriority::Improvement.id().to_string()), 3),
             ]
@@ -727,7 +728,7 @@ mod tests {
         let broken = page_for(
             &issues,
             IssueFilterQuery {
-                priorities: Some(vec![IssuePriority::Broken]),
+                priorities: Some(vec![IssuePriority::Failing]),
                 ..Default::default()
             },
         );
@@ -842,7 +843,7 @@ mod tests {
         assert_eq!(
             counts,
             [
-                (IssuePriority::Broken, 0),
+                (IssuePriority::Failing, 0),
                 (IssuePriority::Degraded, 1),
                 (IssuePriority::Deadline, 1),
                 (IssuePriority::Improvement, 1),
@@ -895,7 +896,7 @@ mod tests {
         let owner = IssueService::for_reader(entries, &user_on(UserOrgPermissions::Owner, &[site]));
         let summary = super::super::types::IssueSummary::of(&owner);
         assert_eq!(summary.count, 4);
-        assert_eq!(summary.top_priority, Some(IssuePriority::Broken));
+        assert_eq!(summary.top_priority, Some(IssuePriority::Failing));
         // Org-wide, so they add no site and mark no entity.
         assert_eq!(summary.site_ids, [site]);
         assert!(

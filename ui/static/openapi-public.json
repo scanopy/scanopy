@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-02T19:01:54.686157Z",
+              "created_at": "2026-12-03T00:22:27.876628Z",
               "first_discovery_id": null,
-              "id": "5c41d401-2122-4eab-84a5-15e9c7ef00df",
+              "id": "0b12ef73-f2d1-4e38-b820-f4bd7c732902",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-02T19:01:54.686157Z",
+              "last_seen_at": "2026-12-03T00:22:27.876628Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-02T19:01:54.686157Z",
-              "valid_from": "2026-12-02T19:01:54.686157Z",
+              "updated_at": "2026-12-03T00:22:27.876628Z",
+              "valid_from": "2026-12-03T00:22:27.876628Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-02T19:01:54.652531Z",
+                      "created_at": "2026-12-03T00:22:27.844119Z",
                       "first_discovery_id": null,
-                      "id": "bc4d4d5f-a5e2-43d9-b6f7-608f565c288b",
+                      "id": "0e1df895-be02-4b28-a6c5-8a8202bb8cc7",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-02T19:01:54.652531Z",
+                      "last_seen_at": "2026-12-03T00:22:27.844119Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-02T19:01:54.652531Z",
-                      "valid_from": "2026-12-02T19:01:54.652531Z",
+                      "updated_at": "2026-12-03T00:22:27.844119Z",
+                      "valid_from": "2026-12-03T00:22:27.844119Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "CockroachDB",
+                  "service_definition": "Redmine",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-02T19:01:54.680888Z",
+                  "created_at": "2026-12-03T00:22:27.871439Z",
                   "first_discovery_id": null,
-                  "id": "44c47dac-58d3-4b04-8426-dcc653a12f6a",
+                  "id": "3df76492-3f48-4c8c-8778-048e895f100d",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-02T19:01:54.680888Z",
+                  "last_seen_at": "2026-12-03T00:22:27.871439Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-02T19:01:54.680888Z",
-                  "valid_from": "2026-12-02T19:01:54.680888Z",
+                  "updated_at": "2026-12-03T00:22:27.871439Z",
+                  "valid_from": "2026-12-03T00:22:27.871439Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "CockroachDB",
+              "service_definition": "Redmine",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23224,19 +23224,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-02T19:01:54.649494Z",
+                        "created_at": "2026-12-03T00:22:27.841107Z",
                         "first_discovery_id": null,
-                        "id": "aa7b6443-2bd5-4394-97cf-5be5902e4364",
+                        "id": "83a031f5-e7fe-46e4-9ff0-d99472f34349",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-02T19:01:54.649494Z",
+                        "last_seen_at": "2026-12-03T00:22:27.841107Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-02T19:01:54.649494Z",
-                        "valid_from": "2026-12-02T19:01:54.649494Z",
+                        "updated_at": "2026-12-03T00:22:27.841107Z",
+                        "valid_from": "2026-12-03T00:22:27.841107Z",
                         "valid_to": null
                       }
                     ],
@@ -23249,7 +23249,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "CockroachDB",
+                    "service_definition": "Redmine",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24577,19 +24577,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-02T19:01:54.653248Z",
+          "created_at": "2026-12-03T00:22:27.844814Z",
           "first_discovery_id": null,
-          "id": "ae7b200a-f05f-4f9e-8316-b1f63bbbc10a",
+          "id": "46183d8f-e0d0-4631-90c6-d8db59b030e0",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-02T19:01:54.653248Z",
+          "last_seen_at": "2026-12-03T00:22:27.844814Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-02T19:01:54.653248Z",
-          "valid_from": "2026-12-02T19:01:54.653248Z",
+          "updated_at": "2026-12-03T00:22:27.844814Z",
+          "valid_from": "2026-12-03T00:22:27.844814Z",
           "valid_to": null
         }
       },
@@ -25715,7 +25715,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "CockroachDB",
+              "service_definition": "Redmine",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -31426,12 +31426,19 @@
           "env"
         ],
         "properties": {
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One command for a first install: writes `compose` into a `scanopy-daemon` folder and starts\nit, loading the image from the server first when it comes from the bundle. `None` for a\nreconfigure."
+          },
           "compose": {
             "type": [
               "string",
               "null"
             ],
-            "description": "A ready-to-run `docker-compose.yml` for a first install. `None` for a reconfigure — the\noperator keeps their own compose and swaps in `env`, rather than replacing the whole file."
+            "description": "The `docker-compose.yml` for a first install. `None` for a reconfigure: the operator keeps\ntheir own compose and swaps in `env`, rather than replacing the whole file."
           },
           "env": {
             "type": "array",
@@ -31439,13 +31446,6 @@
               "type": "string"
             },
             "description": "The `SCANOPY_*` environment variables (`KEY=value`) this daemon is configured with. For a\nreconfigure these are exactly the vars that changed, so the UI can show them as a swap-in."
-          },
-          "load": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Run before `compose`, when the image comes from the server: downloads and loads it."
           }
         }
       },
@@ -34813,19 +34813,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-02T19:01:54.651692Z",
+                  "created_at": "2026-12-03T00:22:27.843292Z",
                   "first_discovery_id": null,
-                  "id": "58f0fa0d-8931-4b0d-b49c-fa62fdc1a05a",
+                  "id": "7bc0621b-1017-4c1d-8a02-6bdc8d3c97e3",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-02T19:01:54.651692Z",
+                  "last_seen_at": "2026-12-03T00:22:27.843292Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-02T19:01:54.651692Z",
-                  "valid_from": "2026-12-02T19:01:54.651692Z",
+                  "updated_at": "2026-12-03T00:22:27.843292Z",
+                  "valid_from": "2026-12-03T00:22:27.843292Z",
                   "valid_to": null
                 }
               ],
@@ -34838,7 +34838,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "CockroachDB",
+              "service_definition": "Redmine",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -36789,6 +36789,14 @@
                 "format": "uuid",
                 "description": "The site the daemon scans."
               },
+              "sunset": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The day its release stops being supported, for a Deprecated daemon."
+              },
               "type": {
                 "type": "string",
                 "enum": [
@@ -37131,9 +37139,15 @@
             "title": "MissingPaymentMethod",
             "description": "A Stripe-managed plan with no way to pay its next invoice: no card on file, no invoice\nbilling and no quote out. Cloud only.",
             "required": [
+              "renews_at",
               "type"
             ],
             "properties": {
+              "renews_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The next renewal, whose invoice has nothing to pay it."
+              },
               "type": {
                 "type": "string",
                 "enum": [
@@ -37145,7 +37159,7 @@
           {
             "type": "object",
             "title": "TrialEndingWithoutPayment",
-            "description": "A trial in its last 3 days with no way to pay once it ends. Cloud only.",
+            "description": "A trial with no way to pay once it ends: in its last 3 days on a Cloud plan, for its whole\nlength on a license plan. Cloud only.",
             "required": [
               "trial_end",
               "type"
@@ -37167,7 +37181,7 @@
           {
             "type": "object",
             "title": "BillingPastDue",
-            "description": "A subscription whose last payment failed. Cloud only.",
+            "description": "A subscription whose last payment failed. Failing, not Deadline: Stripe retries the payment\non its own schedule, so no date says when the subscription stops. Cloud only.",
             "required": [
               "type"
             ],
@@ -37919,6 +37933,14 @@
           "item"
         ],
         "properties": {
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The date something stops working unless the Issue is fixed. Set exactly for a Deadline\nIssue ([`Issue::deadline`])."
+          },
           "item": {
             "$ref": "#/components/schemas/Issue"
           },
@@ -38071,7 +38093,7 @@
         "type": "string",
         "description": "How urgent an Issue is, most urgent first.",
         "enum": [
-          "Broken",
+          "Failing",
           "Degraded",
           "Deadline",
           "Improvement"
@@ -40937,19 +40959,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-02T19:01:54.630561Z",
+                        "created_at": "2026-12-03T00:22:27.822421Z",
                         "first_discovery_id": null,
-                        "id": "995fe9f5-86e0-4199-9991-529306ab2ea9",
+                        "id": "66bc2d35-e04a-44f6-b6d2-222a72c66fcc",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-02T19:01:54.630561Z",
+                        "last_seen_at": "2026-12-03T00:22:27.822421Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-02T19:01:54.630561Z",
-                        "valid_from": "2026-12-02T19:01:54.630561Z",
+                        "updated_at": "2026-12-03T00:22:27.822421Z",
+                        "valid_from": "2026-12-03T00:22:27.822421Z",
                         "valid_to": null
                       }
                     ],
@@ -40962,7 +40984,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "CockroachDB",
+                    "service_definition": "Redmine",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41035,6 +41057,14 @@
                 "item"
               ],
               "properties": {
+                "deadline": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "The date something stops working unless the Issue is fixed. Set exactly for a Deadline\nIssue ([`Issue::deadline`])."
+                },
                 "item": {
                   "$ref": "#/components/schemas/Issue"
                 },
@@ -41265,19 +41295,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-02T19:01:54.679962Z",
+                    "created_at": "2026-12-03T00:22:27.870554Z",
                     "first_discovery_id": null,
-                    "id": "556f6937-58f7-4436-9ead-58708f1ac84b",
+                    "id": "fdc4cad1-7c01-4513-ad67-40ca81c738cb",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-02T19:01:54.679962Z",
+                    "last_seen_at": "2026-12-03T00:22:27.870554Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-02T19:01:54.679962Z",
-                    "valid_from": "2026-12-02T19:01:54.679962Z",
+                    "updated_at": "2026-12-03T00:22:27.870554Z",
+                    "valid_from": "2026-12-03T00:22:27.870554Z",
                     "valid_to": null
                   }
                 ],
@@ -41290,7 +41320,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "CockroachDB",
+                "service_definition": "Redmine",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44267,19 +44297,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-02T19:01:54.652964Z",
+              "created_at": "2026-12-03T00:22:27.844544Z",
               "first_discovery_id": null,
-              "id": "a3bcb7a9-7303-41b5-9f4a-38f3bcc7724a",
+              "id": "3012d0b5-ed98-4ada-8fe2-02e3554f4a40",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-02T19:01:54.652964Z",
+              "last_seen_at": "2026-12-03T00:22:27.844544Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-02T19:01:54.652964Z",
-              "valid_from": "2026-12-02T19:01:54.652964Z",
+              "updated_at": "2026-12-03T00:22:27.844544Z",
+              "valid_from": "2026-12-03T00:22:27.844544Z",
               "valid_to": null
             }
           ],
@@ -44292,7 +44322,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "CockroachDB",
+          "service_definition": "Redmine",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47171,7 +47201,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "291e01aa-2e91-47f6-9d60-b6989eb70ac9",
+                  "id": "c510524a-1fb9-4677-967f-82c976a9dccc",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47181,23 +47211,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "82d87d90-55f4-4e3d-a419-a361523b820a",
+                  "id": "84269f6c-e56f-4072-b743-5d4d9b619ac4",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "8f17dbe9-a997-41a1-b8f6-905090b0e75e",
+                  "id": "8e179741-c3f4-41e2-ac1f-43db946c58df",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "222ed91c-63b4-4c75-8faf-8e543a571bf5",
+                  "id": "0559d364-cb18-4917-b269-231a8a510774",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "82d87d90-55f4-4e3d-a419-a361523b820a",
+                  "id": "84269f6c-e56f-4072-b743-5d4d9b619ac4",
                   "rule": "ByHost"
                 }
               ]
@@ -47227,19 +47257,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "5b2854e7-36f1-4011-a1da-f98a013929c9",
+                "id": "405d0a50-cc3e-4b02-af25-5b859b90fc5d",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "9b20126d-26ee-4e08-ae9d-92eaa5a1745f",
+                "id": "36a17e42-bfeb-4e49-b1bc-020462ebc113",
                 "rule": "ByVLAN"
               },
               {
-                "id": "01045f1b-7fcf-4116-b438-51de2d082f7b",
+                "id": "75d87e9b-d891-4536-93e5-5cf6a6fa7159",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "c18669e2-9a5c-4ca0-ade0-459f91d94312",
+                "id": "de956c87-623d-48e9-83da-c3c76e302358",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47260,7 +47290,7 @@
                 }
               },
               {
-                "id": "41cd3a14-f275-41fa-9f2f-72e18e29b591",
+                "id": "648be104-6a01-4a94-9520-ae7650111ea8",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47269,19 +47299,19 @@
                 }
               },
               {
-                "id": "5a23baa2-01a8-4eb8-b0d1-86d0337a87a6",
+                "id": "e03b1024-e381-4f22-bfdb-c493a53d6ffa",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "aaf52a4c-f128-449a-8ba7-c7f12872ce91",
+                "id": "85562da6-98d7-4572-9e96-990b8a7cd665",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "b1e4fdd2-0834-495f-afe3-b491ee14e21e",
+                "id": "77f4c0f4-8f5a-48e5-aab2-22f63bf1bf0f",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "42dc621b-a5f2-41dc-814f-5b14be1c7903",
+                "id": "e1289af5-4564-463c-b042-619ed9d42bcb",
                 "rule": "ByStack"
               }
             ]
@@ -48815,7 +48845,6 @@
             "required": [
               "vlan_number",
               "site_id",
-              "organization_id",
               "tags"
             ],
             "properties": {
@@ -48834,11 +48863,6 @@
                   "readOnly": true
                 },
                 "description": "Interfaces that serve this VLAN, as their native VLAN or one of their\nmember VLANs (`Interface::native_vlan_id` / `Interface::vlan_ids`).\nHydrated by `VlanService` on read; not a column on `vlans`."
-              },
-              "organization_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The organization that owns this record."
               },
               "site_id": {
                 "type": "string",

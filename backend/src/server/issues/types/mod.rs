@@ -76,6 +76,8 @@ pub enum Issue {
         site_id: Uuid,
         /// The daemon's status, the most severe that applies.
         health: DaemonHealth,
+        /// The day its release stops being supported, for a Deprecated daemon.
+        sunset: Option<DateTime<Utc>>,
     },
     /// An integration the latest scans found on hosts with no credential of it.
     #[schema(title = "UncoveredIntegration")]
@@ -184,14 +186,19 @@ pub enum Issue {
     /// A Stripe-managed plan with no way to pay its next invoice: no card on file, no invoice
     /// billing and no quote out. Cloud only.
     #[schema(title = "MissingPaymentMethod")]
-    MissingPaymentMethod {},
-    /// A trial in its last 3 days with no way to pay once it ends. Cloud only.
+    MissingPaymentMethod {
+        /// The next renewal, whose invoice has nothing to pay it.
+        renews_at: DateTime<Utc>,
+    },
+    /// A trial with no way to pay once it ends: in its last 3 days on a Cloud plan, for its whole
+    /// length on a license plan. Cloud only.
     #[schema(title = "TrialEndingWithoutPayment")]
     TrialEndingWithoutPayment {
         /// When the trial ends.
         trial_end: DateTime<Utc>,
     },
-    /// A subscription whose last payment failed. Cloud only.
+    /// A subscription whose last payment failed. Failing, not Deadline: Stripe retries the payment
+    /// on its own schedule, so no date says when the subscription stops. Cloud only.
     #[schema(title = "BillingPastDue")]
     BillingPastDue {},
     /// The server's license key reaches its user-visible expiry within 7 days.
@@ -355,6 +362,38 @@ impl Issue {
             | Self::DefaultDatabasePassword { .. }
             | Self::InsecureSessionCookies { .. }
             | Self::ClientIpSourceNotSet { .. } => IssueKey::Org { issue_type },
+        }
+    }
+
+    /// The date something stops working unless this Issue is fixed. Every Deadline Issue has one,
+    /// and no other Issue does.
+    pub fn deadline(&self) -> Option<DateTime<Utc>> {
+        match self {
+            Self::TrialEndingWithoutPayment { trial_end } => Some(*trial_end),
+            Self::MissingPaymentMethod { renews_at } => Some(*renews_at),
+            Self::LicenseExpiring { lockout_at, .. } | Self::LicenseGrace { lockout_at, .. } => {
+                Some(*lockout_at)
+            }
+            Self::AirGappedKeyExpiring { valid_through } => Some(*valid_through),
+            Self::DaemonHealth { sunset, .. } => *sunset,
+            Self::UncoveredIntegration { .. }
+            | Self::TargetlessCredential { .. }
+            | Self::CredentialUnansweredOnDaemonHost { .. }
+            | Self::SiteWithoutDaemon { .. }
+            | Self::RunWarnings { .. }
+            | Self::FailedScans { .. }
+            | Self::UnconfirmedHosts { .. }
+            | Self::UnconfirmedSubnets { .. }
+            | Self::BillingPastDue { .. }
+            | Self::LicenseInstanceLimit { .. }
+            | Self::LicenseServerSilent { .. }
+            | Self::LicensedServerOutdated { .. }
+            | Self::UpgradeAvailable { .. }
+            | Self::EmailDeliveryFailing { .. }
+            | Self::PublicUrlNotSet { .. }
+            | Self::DefaultDatabasePassword { .. }
+            | Self::InsecureSessionCookies { .. }
+            | Self::ClientIpSourceNotSet { .. } => None,
         }
     }
 
@@ -627,7 +666,7 @@ impl IssueDiscriminants {
     /// cooldown).
     pub fn priority(self) -> IssuePriority {
         match self {
-            Self::FailedScans | Self::DaemonHealth => IssuePriority::Broken,
+            Self::FailedScans | Self::DaemonHealth => IssuePriority::Failing,
             Self::RunWarnings
             | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon => IssuePriority::Degraded,
@@ -635,7 +674,7 @@ impl IssueDiscriminants {
             | Self::UncoveredIntegration
             | Self::UnconfirmedHosts
             | Self::UnconfirmedSubnets => IssuePriority::Improvement,
-            Self::LicenseInstanceLimit => IssuePriority::Broken,
+            Self::LicenseInstanceLimit | Self::BillingPastDue => IssuePriority::Failing,
             Self::LicenseServerSilent => IssuePriority::Degraded,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -644,7 +683,6 @@ impl IssueDiscriminants {
             | Self::ClientIpSourceNotSet => IssuePriority::Degraded,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
-            | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::LicenseGrace
             | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
@@ -757,7 +795,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "The subscription has no payment method on file, so it stops at the next renewal."
             }
             Self::TrialEndingWithoutPayment => {
-                "The trial ends within 3 days, and no payment method is on file to continue it."
+                "The trial ends with no payment method on file to continue it."
             }
             Self::BillingPastDue => "The last payment failed, and the subscription is past due.",
             Self::LicenseExpiring => {
@@ -810,5 +848,59 @@ impl TypeMetadataProvider for IssueDiscriminants {
             "priority": self.priority(),
             "fix": self.fix(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use strum::IntoEnumIterator;
+
+    use super::*;
+
+    /// One Issue of `issue_type` when it has a date to carry, else `None`.
+    fn dated(issue_type: IssueDiscriminants) -> Option<Issue> {
+        let at = crate::server::shared::clock::now();
+        match issue_type {
+            IssueDiscriminants::TrialEndingWithoutPayment => {
+                Some(Issue::TrialEndingWithoutPayment { trial_end: at })
+            }
+            IssueDiscriminants::MissingPaymentMethod => {
+                Some(Issue::MissingPaymentMethod { renews_at: at })
+            }
+            IssueDiscriminants::LicenseExpiring => Some(Issue::LicenseExpiring {
+                valid_through: at,
+                lockout_at: at,
+            }),
+            IssueDiscriminants::LicenseGrace => Some(Issue::LicenseGrace {
+                valid_through: at,
+                lockout_at: at,
+            }),
+            IssueDiscriminants::AirGappedKeyExpiring => {
+                Some(Issue::AirGappedKeyExpiring { valid_through: at })
+            }
+            _ => None,
+        }
+    }
+
+    /// A Deadline Issue names the date something stops working, and only a Deadline Issue does.
+    #[test]
+    fn every_deadline_issue_has_a_date_and_no_other_does() {
+        for issue_type in IssueDiscriminants::iter() {
+            let deadline = issue_type.priority() == IssuePriority::Deadline;
+            let date = dated(issue_type).and_then(|issue| issue.deadline());
+            assert_eq!(deadline, date.is_some(), "{issue_type:?}");
+        }
+        assert_eq!(Issue::BillingPastDue {}.deadline(), None);
+
+        // A daemon's Issue takes its status's priority, and a Deprecated one carries its sunset.
+        let deprecated = Issue::DaemonHealth {
+            daemon_id: Uuid::nil(),
+            name: "edge-01".to_string(),
+            site_id: Uuid::nil(),
+            health: DaemonHealth::Deprecated,
+            sunset: Some(crate::server::shared::clock::now()),
+        };
+        assert_eq!(deprecated.priority(), IssuePriority::Deadline);
+        assert!(deprecated.deadline().is_some());
     }
 }

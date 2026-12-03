@@ -20,7 +20,7 @@
 	import LicenseLockedBanner from './LicenseLockedBanner.svelte';
 	import LicensePendingBanner from './LicensePendingBanner.svelte';
 	import NonProductionBanner from './NonProductionBanner.svelte';
-	import BrokenIssuesBanner from '#lib/features/issues/components/BrokenIssuesBanner.svelte';
+	import FailingIssuesBanner from '#lib/features/issues/components/FailingIssuesBanner.svelte';
 	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -77,4 +77,4 @@
 {#if configQuery.data?.non_production}
 	<NonProductionBanner />
 {/if}
-<BrokenIssuesBanner enabled={issuesAvailable} />
+<FailingIssuesBanner enabled={issuesAvailable} />

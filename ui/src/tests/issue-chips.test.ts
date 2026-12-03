@@ -26,7 +26,7 @@ const open = (
 describe('Issue chips', () => {
 	it('shows one chip for several Issues, the most urgent one, naming how many more', () => {
 		const chips = issueChipsFor(
-			[open('RunWarnings', 'Degraded', [SCAN]), open('FailedScans', 'Broken', [SCAN])],
+			[open('RunWarnings', 'Degraded', [SCAN]), open('FailedScans', 'Failing', [SCAN])],
 			SCAN
 		);
 		expect(chips).toHaveLength(1);
@@ -35,11 +35,11 @@ describe('Issue chips', () => {
 	});
 
 	it('shows no chip on an entity no Issue is fixed on', () => {
-		expect(issueChipsFor([open('FailedScans', 'Broken', [SCAN])], 'other')).toEqual([]);
+		expect(issueChipsFor([open('FailedScans', 'Failing', [SCAN])], 'other')).toEqual([]);
 	});
 
 	it('opens the Issues tab unfiltered', () => {
-		const [chip] = issueChipsFor([open('FailedScans', 'Broken', [SCAN])], SCAN);
+		const [chip] = issueChipsFor([open('FailedScans', 'Failing', [SCAN])], SCAN);
 		chip.onclick?.({ stopPropagation: () => {} } as MouseEvent);
 		const [tab, params] = vi.mocked(openTab).mock.lastCall ?? [];
 		expect(tab).toBe('issues');
