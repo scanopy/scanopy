@@ -850,6 +850,7 @@ mod tests {
             counts,
             [
                 (IssuePriority::Critical, 0),
+                (IssuePriority::Security, 0),
                 (IssuePriority::Degraded, 1),
                 (IssuePriority::Deadline, 1),
                 (IssuePriority::Improvement, 1),
