@@ -11,6 +11,7 @@
 		total,
 		showNoCreditCard,
 		onBack,
+		// eslint-disable-next-line no-useless-assignment -- bound by the parent, which reads it
 		height = $bindable(0)
 	}: {
 		current: number;
