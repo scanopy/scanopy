@@ -2,8 +2,8 @@ use strum::IntoEnumIterator;
 
 use super::{
     Body, Content, Email, EmailCategory, IssueLine,
-    components::{BannerCount, render_count_banner},
-    issue_alert::issue_card,
+    components::{BannerCount, render_count_banner, render_section},
+    issue_alert::{alert_subject, issue_card},
     links,
 };
 use crate::server::{
@@ -11,22 +11,46 @@ use crate::server::{
     shared::types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
 };
 
-/// The weekly summary of an organization's open Issues, most urgent priority first.
+/// The weekly summary of an organization's open Issues, most urgent priority first. When an alert
+/// is due in the same pass, the digest carries it: its Issues lead under "Needs attention".
 pub struct IssueDigest<'a> {
-    /// Never empty: a week with no open Issue sends no digest.
+    /// The Issues an alert reports, listed first. Empty for a plain digest.
+    pub attention: &'a [IssueLine],
+    /// The org's other open Issues. Never empty when `attention` is: a week with no open Issue
+    /// sends no digest.
     pub issues: &'a [IssueLine],
 }
 
 impl Email for IssueDigest<'_> {
+    /// A digest carrying an alert goes at the alert's priority.
+    fn delivery(&self) -> super::Delivery {
+        if self.attention.is_empty() {
+            super::Delivery::Scheduled(super::ScheduledEmail::IssueDigest)
+        } else {
+            super::Delivery::Scheduled(super::ScheduledEmail::for_alert(
+                self.attention.iter().map(|line| line.priority),
+            ))
+        }
+    }
+
     fn subject(&self) -> String {
+        if !self.attention.is_empty() {
+            return alert_subject(self.attention);
+        }
         match self.issues.len() {
             1 => "1 open Scanopy Issue this week".to_string(),
             n => format!("{n} open Scanopy Issues this week"),
         }
     }
 
+    /// Under the alerts' category when it carries one, so turning off the digest doesn't drop an
+    /// alert. The dispatcher sends a recipient who turned alerts off the plain digest instead.
     fn category(&self) -> EmailCategory {
-        EmailCategory::IssueDigest
+        if self.attention.is_empty() {
+            EmailCategory::IssueDigest
+        } else {
+            EmailCategory::IssueAlerts
+        }
     }
 
     fn campaign(&self) -> &'static str {
@@ -34,27 +58,33 @@ impl Email for IssueDigest<'_> {
     }
 
     fn body_html(&self) -> String {
-        let of = |priority: IssuePriority| -> Vec<&IssueLine> {
-            self.issues
-                .iter()
-                .filter(|line| line.priority == priority)
-                .collect()
-        };
+        let all = || self.attention.iter().chain(self.issues);
         let counts: Vec<BannerCount> = IssuePriority::iter()
             .map(|priority| BannerCount {
-                count: of(priority).len(),
+                count: all().filter(|line| line.priority == priority).count(),
                 label: priority.name(),
                 color: Some(priority.color()),
             })
             .collect();
         // One run of cards, most urgent first. Each card's status tag names its priority.
-        let cards: String = IssuePriority::iter().flat_map(of).map(issue_card).collect();
-        let content = Content::new()
+        let cards: String = IssuePriority::iter()
+            .flat_map(|priority| self.issues.iter().filter(move |l| l.priority == priority))
+            .map(issue_card)
+            .collect();
+        let mut content = Content::new()
             .heading("Your Open Issues")
             .paragraph("Hi there,")
             .paragraph("Here are the Issues open in Scanopy this week, most urgent first.")
-            .raw(&render_count_banner(&counts))
-            .raw(&cards);
+            .raw(&render_count_banner(&counts));
+        if !self.attention.is_empty() {
+            let attention: String = self.attention.iter().map(issue_card).collect();
+            content = content.raw(&render_section("Needs attention", &attention));
+            if !cards.is_empty() {
+                content = content.raw(&render_section("Also open", &cards));
+            }
+        } else {
+            content = content.raw(&cards);
+        }
         Body::new()
             .content(content)
             .cta(links::APP_ISSUES, "View Issues")
@@ -88,10 +118,37 @@ mod tests {
                 IssuePriority::Critical,
             ),
         ];
-        let html = IssueDigest { issues: &issues }.body_html();
+        let html = IssueDigest {
+            attention: &[],
+            issues: &issues,
+        }
+        .body_html();
         let at = |about: &str| html.find(about).expect("listed");
         assert!(at("edge-01 on Head office") < at("edge-03 on Plant"));
         assert!(at("edge-03 on Plant") < at("12 hosts on Head office"));
         assert!(!html.contains(IssuePriority::Degraded.name()));
+    }
+
+    /// A digest carrying an alert lists the alert's Issues first, ahead of a more urgent Issue
+    /// that is only open, and is sent under the alerts' category.
+    #[test]
+    fn a_digest_carrying_an_alert_leads_with_it() {
+        let attention = [line(
+            "Site has no daemon",
+            "Branch",
+            IssuePriority::Degraded,
+        )];
+        let issues = [line(
+            "Daemon needs attention",
+            "edge-01 on Head office",
+            IssuePriority::Critical,
+        )];
+        let email = IssueDigest {
+            attention: &attention,
+            issues: &issues,
+        };
+        let html = email.body_html();
+        assert!(html.find("Branch").unwrap() < html.find("edge-01 on Head office").unwrap());
+        assert_eq!(email.category(), EmailCategory::IssueAlerts);
     }
 }

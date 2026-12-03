@@ -11,6 +11,10 @@ pub struct CancellationInitiated<'a> {
 }
 
 impl Email for CancellationInitiated<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Subscription Will End on {}", self.period_end)
     }

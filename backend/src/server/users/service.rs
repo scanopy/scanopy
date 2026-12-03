@@ -207,15 +207,17 @@ impl UserService {
             .await
     }
 
-    /// Record that the user `user_id` has been emailed notice of the terms
-    /// update effective on `version`. Reads the user afresh, so a long sweep
+    /// Record that the user `user_id` is being emailed notice of the terms
+    /// update effective on `version`. Reads the user afresh, so a long pass
     /// never writes back a copy it fetched before the user changed it.
-    pub async fn mark_terms_notified(&self, user_id: &Uuid, version: NaiveDate) -> Result<()> {
+    /// Returns `false` when the user is gone or already holds that version
+    /// or a later one. The email dispatcher calls it under its pass lock.
+    pub async fn mark_terms_notified(&self, user_id: &Uuid, version: NaiveDate) -> Result<bool> {
         let Some(mut user) = self.get_by_id(user_id).await? else {
-            return Ok(());
+            return Ok(false);
         };
         if user.base.terms_notice_version >= Some(version) {
-            return Ok(());
+            return Ok(false);
         }
         user.base.terms_notice_version = Some(version);
         self.update(
@@ -224,7 +226,7 @@ impl UserService {
             UpdateReason::UserTermsNotified,
         )
         .await?;
-        Ok(())
+        Ok(true)
     }
 
     pub async fn get_organization_owners(&self, organization_id: &Uuid) -> Result<Vec<User>> {

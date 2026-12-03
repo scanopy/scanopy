@@ -18,6 +18,10 @@ pub struct SelfHostedWelcome<'a> {
 }
 
 impl Email for SelfHostedWelcome<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Scanopy {} license", self.plan_name)
     }

@@ -6,18 +6,18 @@ use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
 use uuid::Uuid;
 
+use super::dispatch::{Delivery, DispatchPass};
 use super::messages::{
-    AirgapExpiring, AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest,
-    DiscoveryGuide, Email, EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite,
-    InvoiceCredited, InvoiceFinalizationFailed, InvoiceIssued, InvoiceOverdue, IssueAlert,
-    IssueDigest, IssueLine, LicensedServerUpgrade, OidcLinked, OidcUnlinked, OrganizationDeleted,
-    PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed, PaymentMethodAdded,
-    PaymentMethodRemoved, PaymentRecovered, PlanChanged, PlanLimitApproaching, PlanLimitReached,
+    AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest, Email,
+    EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite, InvoiceCredited,
+    InvoiceFinalizationFailed, InvoiceIssued, InvoiceOverdue, LicensedServerUpgrade, OidcLinked,
+    OidcUnlinked, OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired,
+    PaymentFailed, PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged,
     ReleaseNotes, SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
-    SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, ServerInstallNudge,
-    SubscriptionCancelled, SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed,
-    TrialConverted, TrialEnding, TrialExpired, TrialExtended, TrialStarted, UsageSummary,
-    Verification, install_command::InstallTarget, links,
+    SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, SubscriptionCancelled,
+    SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
+    TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
+    install_command::InstallTarget, links,
 };
 use super::transport::{EmailTransport, ses_message_tags};
 use crate::server::{
@@ -27,28 +27,20 @@ use crate::server::{
     daemons::service::DaemonService,
     digest::payload::DiscoveryDigestPayload,
     hosts::service::HostService,
-    license::types::LicenseKeyType,
-    organizations::{
-        r#impl::base::{LimitNotificationLevel, OrgNotifications, Organization},
-        service::OrganizationService,
-    },
+    license::{instances::service::LicenseInstanceService, types::LicenseKeyType},
+    organizations::service::OrganizationService,
     services::service::ServiceService,
     shared::{
         events::{
             traits::{Event, OrgScope},
-            types::{AnalyticsOperation, UpdateReason},
+            types::AnalyticsOperation,
         },
         services::traits::{CrudService, EventBusService},
         storage::filter::StorableFilter,
-        types::metadata::TypeMetadataProvider,
     },
     sites::{r#impl::Site, service::SiteService},
     users::{r#impl::base::User, service::UserService},
 };
-
-mod terms_notices;
-
-use crate::server::organizations::r#impl::base::AIRGAP_EXPIRY_WARNING_DAYS;
 
 /// Counts of entities discovered/created during the trial, plus elapsed days
 /// since org creation. Populates the trial-ending email and the in-app trial
@@ -59,44 +51,6 @@ pub struct TrialRecapMetrics {
     pub daemons_count: u64,
     pub services_count: u64,
     pub days_into_trial: i64,
-}
-
-/// Per-limit pending notification, collected during [`EmailService::check_plan_limits`]
-/// and dispatched once the org owner has been resolved.
-struct PendingLimitEmail {
-    reached: bool,
-    count: u64,
-    limit: u64,
-    has_overage: bool,
-}
-
-/// One limit whose stored notification level moves, plus the email that
-/// announces an upward crossing. `email` is `None` for a drop back below the
-/// threshold or when emails are suppressed.
-struct LimitLevelChange {
-    limit_type: &'static str,
-    level: LimitNotificationLevel,
-    email: Option<PendingLimitEmail>,
-}
-
-impl LimitLevelChange {
-    /// Stores the new level in `notifications` when `send` succeeded (a change
-    /// with no email passes `Ok`). A failed send leaves the old level, so the
-    /// next entity change that crosses the threshold retries the email.
-    /// Returns whether `notifications` changed.
-    fn record(&self, notifications: &mut OrgNotifications, send: &Result<()>) -> bool {
-        if send.is_err() {
-            return false;
-        }
-        let stored = match self.limit_type {
-            "hosts" => &mut notifications.hosts,
-            "sites" => &mut notifications.sites,
-            "seats" => &mut notifications.seats,
-            _ => return false,
-        };
-        *stored = self.level.clone();
-        true
-    }
 }
 
 /// Email service: builds the right [`Email`] for each event and hands it to
@@ -116,9 +70,8 @@ pub struct EmailService {
     /// HTTP client for fetching invoice PDFs from Stripe's public links before
     /// attaching them to billing emails.
     http: reqwest::Client,
-    /// The error the most recent send failed with, cleared by the next send that succeeds. In
-    /// memory only, for the `EmailDeliveryFailing` Issue.
-    last_send_error: std::sync::RwLock<Option<String>>,
+    /// Records each send's outcome on a self-hosted server, for the `EmailDeliveryFailing` Issue.
+    license_instance_service: Arc<LicenseInstanceService>,
 }
 
 impl EmailService {
@@ -131,6 +84,7 @@ impl EmailService {
         site_service: Arc<SiteService>,
         service_service: Arc<ServiceService>,
         daemon_service: Arc<DaemonService>,
+        license_instance_service: Arc<LicenseInstanceService>,
         public_url: String,
         deployment_type: DeploymentType,
     ) -> Self {
@@ -145,7 +99,7 @@ impl EmailService {
             public_url,
             deployment_type,
             http: reqwest::Client::new(),
-            last_send_error: std::sync::RwLock::new(None),
+            license_instance_service,
         }
     }
 
@@ -163,20 +117,44 @@ impl EmailService {
     ///
     /// On Scanopy Cloud every send carries SES message tags, which the SES
     /// event archive keeps as the record of who was sent what.
-    async fn dispatch(&self, to: EmailAddress, email: &dyn Email) -> Result<()> {
+    ///
+    /// Refuses a scheduled email ([`Delivery::Scheduled`]): those go through
+    /// the dispatcher, which sends them with [`Self::send_scheduled`] in
+    /// priority order.
+    async fn send(&self, to: EmailAddress, email: &dyn Email) -> Result<()> {
+        if let Delivery::Scheduled(scheduled) = email.delivery() {
+            anyhow::bail!("{scheduled:?} is a scheduled email: the dispatcher sends it");
+        }
+        self.deliver(to, email).await.map(|_| ())
+    }
+
+    /// Send a scheduled email within a dispatch pass. Returns whether it went
+    /// out: `false` when the recipient's preferences or org skipped it.
+    pub async fn send_scheduled(
+        &self,
+        to: EmailAddress,
+        email: &dyn Email,
+        _pass: &DispatchPass,
+    ) -> Result<bool> {
+        self.deliver(to, email).await
+    }
+
+    /// [`Self::send`] for either delivery. Returns whether the email went
+    /// out.
+    async fn deliver(&self, to: EmailAddress, email: &dyn Email) -> Result<bool> {
         let recipient = self.user_service.get_by_email(&to).await?;
         let category = email.category();
         let mut unsubscribe_url = None;
         if let Some(user) = &recipient {
             if !user.base.email_settings.allows(category) {
-                return Ok(());
+                return Ok(false);
             }
             if !category.sent_while_self_hosted_plan_locked()
                 && self
                     .organization_self_hosted_plan_locked(&user.base.organization_id)
                     .await?
             {
-                return Ok(());
+                return Ok(false);
             }
             if category.pausable() {
                 unsubscribe_url = self.unsubscribe_url(user, category).await;
@@ -197,7 +175,8 @@ impl EmailService {
                 ses_tags.as_deref(),
             )
             .await;
-        self.record_send(sent.as_ref().err().map(|e| format!("{e:#}")));
+        self.record_send(sent.as_ref().err().map(|e| format!("{e:#}")))
+            .await;
         sent?;
 
         // A recipient without an account (verification, invite) has no org
@@ -205,23 +184,22 @@ impl EmailService {
         if let Some(user) = recipient {
             self.publish_email_sent(&user, email).await;
         }
-        Ok(())
+        Ok(true)
     }
 
-    /// Keep the outcome of a send: its error, or `None` for one that went out.
-    fn record_send(&self, error: Option<String>) {
-        if let Ok(mut last) = self.last_send_error.write() {
-            *last = error;
+    /// Record the outcome of a send on a self-hosted server: its error, or `None` for one that
+    /// went out. A failure to record is logged and leaves the send's result alone.
+    async fn record_send(&self, error: Option<String>) {
+        if !self.deployment_type.is_self_hosted() {
+            return;
         }
-    }
-
-    /// The error the most recent send failed with. `None` before any send, and once a send
-    /// succeeds.
-    pub fn last_send_error(&self) -> Option<String> {
-        self.last_send_error
-            .read()
-            .ok()
-            .and_then(|last| last.clone())
+        if let Err(e) = self
+            .license_instance_service
+            .record_email_outcome(error, crate::server::shared::clock::now())
+            .await
+        {
+            tracing::warn!(error = %e, "Could not record the email send's outcome");
+        }
     }
 
     /// `user`'s unsubscribe link for `category`. Best-effort: if the token
@@ -259,16 +237,9 @@ impl EmailService {
             .await;
     }
 
-    /// True when an org on `plan` is locked out of this cloud app because it
-    /// bought a self-hosted license here and runs Scanopy on its own server.
-    /// The same two signals as the lock in `auth/middleware/billing.rs`.
-    ///
-    /// The deployment clause is what keeps this off the customer's own
-    /// server: there the org holds the very same plan (`plan_for_license`),
-    /// and its daemon, digest and limit emails are the ones that matter.
+    /// [`self_hosted_plan_locked`] on this deployment.
     fn self_hosted_plan_locked(&self, plan: Option<BillingPlan>) -> bool {
-        !self.deployment_type.is_self_hosted()
-            && plan.is_some_and(|plan| plan.license_plan().is_some())
+        plan.is_some_and(|plan| self_hosted_plan_locked(self.deployment_type, plan))
     }
 
     /// [`Self::self_hosted_plan_locked`] for callers that hold only the org id.
@@ -291,7 +262,7 @@ impl EmailService {
         url: String,
         token: String,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &PasswordReset {
                 url: &url,
@@ -307,7 +278,7 @@ impl EmailService {
         from: EmailAddress,
         url: String,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &Invite {
                 url: &url,
@@ -322,7 +293,7 @@ impl EmailService {
         to: EmailAddress,
         email: &ReleaseNotes<'_>,
     ) -> Result<()> {
-        self.dispatch(to, email).await
+        self.send(to, email).await
     }
 
     pub async fn send_licensed_server_upgrade(
@@ -330,7 +301,7 @@ impl EmailService {
         to: EmailAddress,
         email: &LicensedServerUpgrade<'_>,
     ) -> Result<()> {
-        self.dispatch(to, email).await
+        self.send(to, email).await
     }
 
     pub async fn send_verification_email(
@@ -339,7 +310,7 @@ impl EmailService {
         url: String,
         token: String,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &Verification {
                 url: &url,
@@ -354,7 +325,7 @@ impl EmailService {
         to: EmailAddress,
         timestamp: &str,
     ) -> Result<()> {
-        self.dispatch(to, &PasswordChanged { timestamp }).await
+        self.send(to, &PasswordChanged { timestamp }).await
     }
 
     pub async fn send_oidc_linked_email(
@@ -362,7 +333,7 @@ impl EmailService {
         to: EmailAddress,
         provider_name: &str,
     ) -> Result<()> {
-        self.dispatch(to, &OidcLinked { provider_name }).await
+        self.send(to, &OidcLinked { provider_name }).await
     }
 
     pub async fn send_oidc_unlinked_email(
@@ -370,7 +341,7 @@ impl EmailService {
         to: EmailAddress,
         provider_name: &str,
     ) -> Result<()> {
-        self.dispatch(to, &OidcUnlinked { provider_name }).await
+        self.send(to, &OidcUnlinked { provider_name }).await
     }
 
     pub async fn send_email_changed_old_email(
@@ -378,7 +349,7 @@ impl EmailService {
         to: EmailAddress,
         new_email: EmailAddress,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &EmailChangedOld {
                 new_email: new_email.as_str(),
@@ -398,7 +369,7 @@ impl EmailService {
         trial_days: u32,
         billing_period: &str,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &TrialStarted {
                 plan_name,
@@ -423,7 +394,7 @@ impl EmailService {
         let metrics = self
             .compute_trial_recap_metrics(org_id, trial_started_at)
             .await?;
-        self.dispatch(
+        self.send(
             to,
             &TrialEnding {
                 has_payment,
@@ -448,7 +419,7 @@ impl EmailService {
         to: EmailAddress,
         email: &SelfHostedTrialEnding<'_>,
     ) -> Result<()> {
-        self.dispatch(to, email).await
+        self.send(to, email).await
     }
 
     pub async fn send_self_hosted_license_ended_email(
@@ -456,16 +427,7 @@ impl EmailService {
         to: EmailAddress,
         email: &SelfHostedLicenseEnded<'_>,
     ) -> Result<()> {
-        self.dispatch(to, email).await
-    }
-
-    /// No server has checked in with the org's online key since it was issued.
-    pub async fn send_server_install_nudge_email(
-        &self,
-        to: EmailAddress,
-        plan_name: &str,
-    ) -> Result<()> {
-        self.dispatch(to, &ServerInstallNudge { plan_name }).await
+        self.send(to, email).await
     }
 
     /// A lapsed self-hosted org settled the invoice we wrote off, so its plan
@@ -477,7 +439,7 @@ impl EmailService {
         resumes_through: &str,
         air_gapped: bool,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &SelfHostedLicenseResumed {
                 plan_name,
@@ -494,7 +456,7 @@ impl EmailService {
         plan_name: &str,
         air_gapped: bool,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &SelfHostedPlanChanged {
                 plan_name,
@@ -509,7 +471,7 @@ impl EmailService {
         to: EmailAddress,
         email: &TrialExtended<'_>,
     ) -> Result<()> {
-        self.dispatch(to, email).await
+        self.send(to, email).await
     }
 
     pub async fn send_trial_expired_email(
@@ -518,7 +480,7 @@ impl EmailService {
         plan_name: &str,
         billing_period: &str,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &TrialExpired {
                 plan_name,
@@ -534,7 +496,7 @@ impl EmailService {
         plan_name: &str,
         billing_period: &str,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &TrialConverted {
                 plan_name,
@@ -550,7 +512,7 @@ impl EmailService {
         plan_name: &str,
         ended_license: Option<LicenseKeyType>,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &PlanChanged {
                 plan_name,
@@ -565,24 +527,24 @@ impl EmailService {
         to: EmailAddress,
         period_end_date: &str,
     ) -> Result<()> {
-        self.dispatch(to, &SubscriptionCancelled { period_end_date })
+        self.send(to, &SubscriptionCancelled { period_end_date })
             .await
     }
 
     pub async fn send_organization_deleted_email(&self, to: EmailAddress) -> Result<()> {
-        self.dispatch(to, &OrganizationDeleted).await
+        self.send(to, &OrganizationDeleted).await
     }
 
     pub async fn send_payment_method_added_email(&self, to: EmailAddress) -> Result<()> {
-        self.dispatch(to, &PaymentMethodAdded).await
+        self.send(to, &PaymentMethodAdded).await
     }
 
     pub async fn send_payment_method_removed_email(&self, to: EmailAddress) -> Result<()> {
-        self.dispatch(to, &PaymentMethodRemoved).await
+        self.send(to, &PaymentMethodRemoved).await
     }
 
     pub async fn send_payment_recovered_email(&self, to: EmailAddress, amount: &str) -> Result<()> {
-        self.dispatch(to, &PaymentRecovered { amount }).await
+        self.send(to, &PaymentRecovered { amount }).await
     }
 
     pub async fn send_cancellation_initiated_email(
@@ -591,7 +553,7 @@ impl EmailService {
         period_end: &str,
         licensed: bool,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &CancellationInitiated {
                 period_end,
@@ -602,7 +564,7 @@ impl EmailService {
     }
 
     pub async fn send_subscription_reactivated_email(&self, to: EmailAddress) -> Result<()> {
-        self.dispatch(to, &SubscriptionReactivated).await
+        self.send(to, &SubscriptionReactivated).await
     }
 
     pub async fn send_subscription_paused_email(
@@ -610,11 +572,11 @@ impl EmailService {
         to: EmailAddress,
         resumes_at: &str,
     ) -> Result<()> {
-        self.dispatch(to, &SubscriptionPaused { resumes_at }).await
+        self.send(to, &SubscriptionPaused { resumes_at }).await
     }
 
     pub async fn send_subscription_resumed_email(&self, to: EmailAddress) -> Result<()> {
-        self.dispatch(to, &SubscriptionResumed).await
+        self.send(to, &SubscriptionResumed).await
     }
 
     pub async fn send_checkout_completed_email(
@@ -622,7 +584,7 @@ impl EmailService {
         to: EmailAddress,
         plan_name: &str,
     ) -> Result<()> {
-        self.dispatch(to, &CheckoutCompleted { plan_name }).await
+        self.send(to, &CheckoutCompleted { plan_name }).await
     }
 
     pub async fn send_self_hosted_welcome_email(
@@ -632,7 +594,7 @@ impl EmailService {
         trial_days: Option<u32>,
         onboarding_call: bool,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &SelfHostedWelcome {
                 plan_name,
@@ -644,7 +606,7 @@ impl EmailService {
     }
 
     pub async fn send_payment_failed_email(&self, to: EmailAddress) -> Result<()> {
-        self.dispatch(to, &PaymentFailed).await
+        self.send(to, &PaymentFailed).await
     }
 
     pub async fn send_airgap_renewal_email(
@@ -654,35 +616,12 @@ impl EmailService {
         current_key_expires: &str,
         renewed_through: &str,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &AirgapRenewal {
                 plan_name,
                 current_key_expires,
                 renewed_through,
-            },
-        )
-        .await
-    }
-
-    /// Warn an air-gapped organization before its renewal: the key on their
-    /// server is about to stop, and this is also when their plan becomes
-    /// changeable, since leaving an air-gapped key is refused until then.
-    pub async fn send_airgap_expiring_email(
-        &self,
-        to: EmailAddress,
-        plan_name: &str,
-        key_expires: &str,
-        renews_at: &str,
-        amount: &str,
-    ) -> Result<()> {
-        self.dispatch(
-            to,
-            &AirgapExpiring {
-                plan_name,
-                key_expires,
-                renews_at,
-                amount,
             },
         )
         .await
@@ -694,7 +633,7 @@ impl EmailService {
         key_expires: &str,
         air_gapped: bool,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &SelfHostedPaymentFailed {
                 key_expires,
@@ -710,7 +649,7 @@ impl EmailService {
         hosted_invoice_url: Option<String>,
     ) -> Result<()> {
         let cta_href = hosted_invoice_url.unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
-        self.dispatch(
+        self.send(
             to,
             &PaymentActionRequired {
                 cta_href: &cta_href,
@@ -729,7 +668,7 @@ impl EmailService {
         invoice: &BillingInvoice,
     ) -> Result<()> {
         let credit = format_cents(invoice.total_cents.abs(), &invoice.currency);
-        self.dispatch(
+        self.send(
             to,
             &InvoiceCredited {
                 plan_name,
@@ -755,7 +694,7 @@ impl EmailService {
             .hosted_invoice_url
             .clone()
             .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
-        self.dispatch(
+        self.send(
             to,
             &InvoiceIssued {
                 plan_name,
@@ -775,7 +714,7 @@ impl EmailService {
         plan_name: &str,
         reason: &str,
     ) -> Result<()> {
-        self.dispatch(to, &InvoiceFinalizationFailed { plan_name, reason })
+        self.send(to, &InvoiceFinalizationFailed { plan_name, reason })
             .await
     }
 
@@ -798,7 +737,7 @@ impl EmailService {
             .hosted_invoice_url
             .clone()
             .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
-        self.dispatch(
+        self.send(
             to,
             &InvoiceOverdue {
                 plan_name,
@@ -835,7 +774,7 @@ impl EmailService {
         let total = format_cents(invoice.amount_paid_cents, &invoice.currency);
         let attachment = self.fetch_invoice_pdf(invoice).await;
 
-        self.dispatch(
+        self.send(
             to,
             &UsageSummary {
                 period: &period,
@@ -873,28 +812,6 @@ impl EmailService {
     }
 
     // ========================================================================
-    // Issue emails
-    // ========================================================================
-
-    /// The Issues that crossed their priority's email threshold in one sweep.
-    pub async fn send_issue_alert_email(
-        &self,
-        to: EmailAddress,
-        issues: &[IssueLine],
-    ) -> Result<()> {
-        self.dispatch(to, &IssueAlert { issues }).await
-    }
-
-    /// The weekly summary of the org's open Issues.
-    pub async fn send_issue_digest_email(
-        &self,
-        to: EmailAddress,
-        issues: &[IssueLine],
-    ) -> Result<()> {
-        self.dispatch(to, &IssueDigest { issues }).await
-    }
-
-    // ========================================================================
     // Daemon emails
     // ========================================================================
 
@@ -904,7 +821,7 @@ impl EmailService {
         install_command: &str,
         target: InstallTarget<'_>,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &InstallCommand {
                 install_command,
@@ -925,7 +842,7 @@ impl EmailService {
         to: EmailAddress,
         payload: &DiscoveryDigestPayload,
     ) -> Result<()> {
-        self.dispatch(
+        self.send(
             to,
             &DiscoveryDigest {
                 payload,
@@ -933,328 +850,6 @@ impl EmailService {
             },
         )
         .await
-    }
-
-    // ========================================================================
-    // Onboarding emails
-    // ========================================================================
-
-    /// Send the discovery guide email.
-    pub async fn send_discovery_guide_email(
-        &self,
-        to: EmailAddress,
-        daemon_name: &str,
-        site_name: &str,
-    ) -> Result<()> {
-        self.dispatch(
-            to,
-            &DiscoveryGuide {
-                daemon_name,
-                site_name,
-            },
-        )
-        .await
-    }
-
-    /// Send discovery guide email for an organization after first daemon registration.
-    /// Looks up the owner email.
-    pub async fn send_discovery_guide_for_org(
-        &self,
-        org_id: Uuid,
-        daemon_name: &str,
-        site_name: &str,
-    ) -> Result<()> {
-        let organization = self
-            .organization_service
-            .get_by_id(&org_id)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("Organization not found"))?;
-
-        // A guide to discovery and topology in an app the org is locked out of
-        // leads nowhere. Reachable when a daemon key made on a cloud plan is
-        // first used after the switch to a self-hosted one.
-        if self.self_hosted_plan_locked(Some(organization.base.plan)) {
-            return Ok(());
-        }
-
-        let owner_email = self.get_owner_email(&org_id).await?;
-
-        self.send_discovery_guide_email(owner_email, daemon_name, site_name)
-            .await
-    }
-
-    // ========================================================================
-    // Plan-limit checks
-    // ========================================================================
-
-    /// Check plan limits for an organization and send notification emails on threshold crossings
-    pub async fn check_plan_limits(&self, org_id: Uuid, suppress_emails: bool) -> Result<()> {
-        let org = match self.organization_service.get_by_id(&org_id).await? {
-            Some(org) => org,
-            None => return Ok(()),
-        };
-
-        let plan = org.base.plan;
-        // On the cloud app a self-hosted plan's seat and site limits govern
-        // the customer's own server. The cloud org's rows are left over from
-        // before the switch (or an invite accepted after it), and an upgrade
-        // nudge about them is noise. Returns before the ratchet write, so an
-        // org that moves back to a cloud plan is still warned.
-        if self.self_hosted_plan_locked(Some(org.base.plan)) {
-            return Ok(());
-        }
-        let plan_name = plan.to_string();
-        let notifications = org.base.notifications.clone();
-        let mut changes: Vec<LimitLevelChange> = Vec::new();
-
-        // Check each limit type
-        struct LimitCheck {
-            limit: Option<u64>,
-            count: u64,
-            limit_type: &'static str,
-            level: LimitNotificationLevel,
-            has_overage: bool,
-        }
-
-        let site_filter = StorableFilter::<Site>::new_from_org_id(&org_id);
-        let site_count = self.site_service.get_all(site_filter).await?.len() as u64;
-
-        let sites = self
-            .site_service
-            .get_all(StorableFilter::<Site>::new_from_org_id(&org_id))
-            .await?;
-        let site_ids: Vec<Uuid> = sites.iter().map(|n| n.id).collect();
-
-        // count_for_* narrow SCD2 entities to live rows so snapshot closed-copies
-        // don't trip plan-limit warnings.
-        let host_count = self.host_service.count_for_sites(&site_ids).await?;
-        let seat_count = self.user_service.count_for_org(&org_id).await?;
-
-        let config = plan.config();
-        let checks = vec![
-            LimitCheck {
-                limit: plan.host_limit(),
-                count: host_count,
-                limit_type: "hosts",
-                level: notifications.hosts.clone(),
-                has_overage: config.host_cents.is_some(),
-            },
-            LimitCheck {
-                limit: plan.site_limit(),
-                count: site_count,
-                limit_type: "sites",
-                level: notifications.sites.clone(),
-                has_overage: config.site_cents.is_some(),
-            },
-            LimitCheck {
-                limit: plan.seat_limit(),
-                count: seat_count,
-                limit_type: "seats",
-                level: notifications.seats.clone(),
-                has_overage: config.seat_cents.is_some(),
-            },
-        ];
-
-        for check in checks {
-            let limit = match check.limit {
-                Some(l) if l > 1 => l,
-                _ => continue, // Skip unlimited or limits <= 1 (always at capacity)
-            };
-
-            let threshold_80 = (limit as f64 * 0.8) as u64;
-            let new_level = if check.count >= limit {
-                LimitNotificationLevel::Reached
-            } else if check.count >= threshold_80 {
-                LimitNotificationLevel::Approaching
-            } else {
-                LimitNotificationLevel::None
-            };
-
-            if new_level != check.level {
-                // Any move into Approaching or Reached announces itself.
-                let email =
-                    (!suppress_emails && new_level != LimitNotificationLevel::None).then(|| {
-                        PendingLimitEmail {
-                            reached: new_level == LimitNotificationLevel::Reached,
-                            count: check.count,
-                            limit,
-                            has_overage: check.has_overage,
-                        }
-                    });
-                changes.push(LimitLevelChange {
-                    limit_type: check.limit_type,
-                    level: new_level,
-                    email,
-                });
-            }
-        }
-
-        if changes.is_empty() {
-            return Ok(());
-        }
-
-        // The owner is resolved on the first pending send. A failed lookup
-        // fails every pending send, so those limits keep their old level.
-        let owner_email = tokio::sync::OnceCell::new();
-        let mut recorded: Vec<&LimitLevelChange> = Vec::new();
-        let mut failed = 0usize;
-        for change in &changes {
-            let send = match &change.email {
-                None => Ok(()),
-                Some(pending) => match owner_email
-                    .get_or_init(|| async {
-                        self.get_owner_email(&org_id)
-                            .await
-                            .map_err(|e| format!("{e:#}"))
-                    })
-                    .await
-                {
-                    Err(e) => Err(anyhow::anyhow!("Owner email lookup failed: {e}")),
-                    Ok(owner) => {
-                        if pending.reached {
-                            self.dispatch(
-                                owner.clone(),
-                                &PlanLimitReached {
-                                    first_name: None,
-                                    limit_type: change.limit_type,
-                                    current_count: pending.count,
-                                    limit: pending.limit,
-                                    plan_name: &plan_name,
-                                    has_overage: pending.has_overage,
-                                },
-                            )
-                            .await
-                        } else {
-                            self.dispatch(
-                                owner.clone(),
-                                &PlanLimitApproaching {
-                                    first_name: None,
-                                    limit_type: change.limit_type,
-                                    current_count: pending.count,
-                                    limit: pending.limit,
-                                    plan_name: &plan_name,
-                                    has_overage: pending.has_overage,
-                                },
-                            )
-                            .await
-                        }
-                    }
-                },
-            };
-            if let Err(e) = &send {
-                failed += 1;
-                tracing::warn!(
-                    organization_id = %org_id,
-                    limit_type = change.limit_type,
-                    error = %e,
-                    "Failed to send plan limit email; level left unchanged for retry"
-                );
-            }
-            if send.is_ok() {
-                recorded.push(change);
-            }
-        }
-
-        // Sends happen outside the org lock; the levels land on a fresh read under it, so a
-        // concurrent write to another column isn't reverted.
-        if !recorded.is_empty() {
-            self.organization_service
-                .modify(
-                    org_id,
-                    AuthenticatedEntity::System,
-                    UpdateReason::OrganizationNotificationRecorded,
-                    |org| {
-                        for change in &recorded {
-                            change.record(&mut org.base.notifications, &Ok(()));
-                        }
-                    },
-                )
-                .await?;
-        }
-
-        if failed > 0 {
-            anyhow::bail!(
-                "{failed} of {} plan limit emails failed to send",
-                changes.iter().filter(|c| c.email.is_some()).count()
-            );
-        }
-        Ok(())
-    }
-
-    // ========================================================================
-    // Air-gapped licence expiry sweep (daily)
-    // ========================================================================
-
-    /// Warn every organization holding an air-gapped key whose licence period
-    /// ends soon.
-    ///
-    /// Stripe's `invoice.upcoming` cannot do this job: it fires only for
-    /// subscriptions that are *automatically charged*, so invoice-billed
-    /// customers — the ones most likely to hold an air-gapped key — never
-    /// produce one. Their servers never call home either, so without this
-    /// sweep the first they hear of a renewal is the charge, and the one
-    /// moment their plan becomes changeable passes unannounced.
-    ///
-    /// Each organization is warned once per licence period, tracked by the
-    /// paid-through date on its notifications ratchet, so running daily is
-    /// safe and a renewal re-arms it.
-    pub async fn warn_expiring_airgap_keys(&self) -> Result<()> {
-        let now = crate::server::shared::clock::now();
-        let filter = StorableFilter::<Organization>::new_with_airgap_key_expiring_between(
-            now,
-            now + chrono::Duration::days(AIRGAP_EXPIRY_WARNING_DAYS),
-        );
-        let expiring = self.organization_service.get_all(filter).await?;
-
-        for organization in expiring {
-            if let Err(e) = self.warn_expiring_airgap_key(organization).await {
-                tracing::warn!(error = %e, "Failed to warn an org about its expiring air-gapped key");
-            }
-        }
-        Ok(())
-    }
-
-    /// One organization's warning, plus the ratchet write that stops it
-    /// repeating for the same licence period.
-    async fn warn_expiring_airgap_key(&self, organization: Organization) -> Result<()> {
-        let plan = organization.base.plan;
-        let Some(paid_through) = organization.base.license_paid_through else {
-            return Ok(());
-        };
-        if plan.license_plan().is_none() {
-            return Ok(());
-        }
-        if organization
-            .base
-            .notifications
-            .airgap_expiry_notified_through
-            == Some(paid_through)
-        {
-            return Ok(());
-        }
-
-        let owner = self.get_owner_email(&organization.id).await?;
-        self.send_airgap_expiring_email(
-            owner,
-            plan.name(),
-            &format_timestamp(paid_through),
-            &format_timestamp(paid_through),
-            &format_cents(plan.config().base_cents, "usd"),
-        )
-        .await?;
-
-        self.organization_service
-            .modify(
-                organization.id,
-                AuthenticatedEntity::System,
-                UpdateReason::OrganizationNotificationRecorded,
-                |org| {
-                    org.base.notifications.airgap_expiry_notified_through = Some(paid_through);
-                },
-            )
-            .await?;
-
-        Ok(())
     }
 
     /// Counts of entities discovered/created during the trial, plus how many
@@ -1309,6 +904,17 @@ impl EmailService {
     }
 }
 
+/// True when an org on `plan` is locked out of this cloud app because it
+/// bought a self-hosted license here and runs Scanopy on its own server.
+/// The same two signals as the lock in `auth/middleware/billing.rs`.
+///
+/// The deployment clause is what keeps this off the customer's own
+/// server: there the org holds the very same plan (`plan_for_license`),
+/// and its daemon, digest and limit emails are the ones that matter.
+pub fn self_hosted_plan_locked(deployment_type: DeploymentType, plan: BillingPlan) -> bool {
+    !deployment_type.is_self_hosted() && plan.license_plan().is_some()
+}
+
 /// Format a plan's base price for display in emails (e.g. "$14.99/mo")
 pub fn format_plan_price(plan: &BillingPlan) -> String {
     let config = plan.config();
@@ -1329,7 +935,7 @@ pub fn format_cents(amount: i64, currency: &str) -> String {
 }
 
 /// Format a chrono timestamp into "February 22, 2026"
-fn format_timestamp(dt: chrono::DateTime<chrono::Utc>) -> String {
+pub(crate) fn format_timestamp(dt: chrono::DateTime<chrono::Utc>) -> String {
     dt.format("%B %-d, %Y").to_string()
 }
 
@@ -1343,32 +949,4 @@ fn format_invoice_period(
         start.format("%b %-d, %Y"),
         end.format("%b %-d, %Y")
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn change(limit_type: &'static str, level: LimitNotificationLevel) -> LimitLevelChange {
-        LimitLevelChange {
-            limit_type,
-            level,
-            email: None,
-        }
-    }
-
-    #[test]
-    fn limit_level_advances_only_when_its_send_succeeded() {
-        let mut notifications = OrgNotifications::default();
-        let sent = change("hosts", LimitNotificationLevel::Reached);
-        let failed = change("sites", LimitNotificationLevel::Approaching);
-
-        assert!(sent.record(&mut notifications, &Ok(())));
-        assert!(!failed.record(&mut notifications, &Err(anyhow::anyhow!("smtp down"))));
-
-        assert_eq!(notifications.hosts, LimitNotificationLevel::Reached);
-        // The failed limit keeps its old level, so the next crossing retries.
-        assert_eq!(notifications.sites, LimitNotificationLevel::None);
-        assert_eq!(notifications.seats, LimitNotificationLevel::None);
-    }
 }

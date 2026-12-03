@@ -5,6 +5,10 @@ use super::{Body, Content, Email, EmailCategory, links};
 pub struct PaymentFailed;
 
 impl Email for PaymentFailed {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Payment Failed - Action Required".to_string()
     }

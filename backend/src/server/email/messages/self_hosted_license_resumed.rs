@@ -13,6 +13,10 @@ pub struct SelfHostedLicenseResumed<'a> {
 }
 
 impl Email for SelfHostedLicenseResumed<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Scanopy License is Active Again".to_string()
     }

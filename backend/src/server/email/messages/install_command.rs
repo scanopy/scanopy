@@ -24,6 +24,10 @@ pub struct InstallCommand<'a> {
 }
 
 impl Email for InstallCommand<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         match self.target {
             InstallTarget::Daemon { .. } => "Your Daemon Install Command".to_string(),

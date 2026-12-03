@@ -18,6 +18,10 @@ pub struct TrialEnding<'a> {
 }
 
 impl Email for TrialEnding<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Trial Ends in 3 Days".to_string()
     }

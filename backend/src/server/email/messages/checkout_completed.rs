@@ -7,6 +7,10 @@ pub struct CheckoutCompleted<'a> {
 }
 
 impl Email for CheckoutCompleted<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Welcome to Scanopy {}", self.plan_name)
     }

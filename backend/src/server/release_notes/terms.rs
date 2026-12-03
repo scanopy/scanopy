@@ -4,7 +4,7 @@
 //! `backend/release-notes/`, named for the date it takes effect, which is also
 //! its version. The release that ships the file announces it: the cloud server
 //! emails every user who signed up before that date, once per update
-//! (`EmailService::send_terms_notices`).
+//! (`ScheduledEmail::TermsUpdate`, sent by the email dispatcher).
 
 use std::sync::OnceLock;
 
@@ -185,6 +185,14 @@ impl TermsCatalog {
             .iter()
             .map(|(_, update)| update.effective)
             .collect()
+    }
+
+    /// The update whose version is `effective`.
+    pub fn get(&self, effective: NaiveDate) -> Option<&TermsUpdate> {
+        self.updates
+            .iter()
+            .map(|(_, update)| update)
+            .find(|update| update.effective == effective)
     }
 
     /// The updates whose notice may go out on `today`, oldest first.

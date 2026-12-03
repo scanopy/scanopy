@@ -115,22 +115,33 @@ pub(super) fn issue_card(line: &IssueLine) -> String {
     render_card(&header, &body)
 }
 
-/// The Issues that crossed their priority's email threshold in one hourly sweep, in one email per
-/// organization.
+/// The Issues that crossed their priority's email threshold, in one email per organization.
 pub struct IssueAlert<'a> {
-    /// Never empty: the sweep sends no email when nothing crossed.
+    /// Never empty: the dispatcher sends no alert when nothing crossed.
     pub issues: &'a [IssueLine],
 }
 
+/// The subject an alert about `issues` takes: a lone Issue's name and what it is about, or a count.
+pub(super) fn alert_subject(issues: &[IssueLine]) -> String {
+    match issues {
+        [one] => match &one.about {
+            Some(about) => format!("{}: {about}", one.name),
+            None => one.name.to_string(),
+        },
+        many => format!("{} Scanopy Issues need attention", many.len()),
+    }
+}
+
 impl Email for IssueAlert<'_> {
+    /// At the most urgent priority among its Issues.
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Scheduled(super::ScheduledEmail::for_alert(
+            self.issues.iter().map(|line| line.priority),
+        ))
+    }
+
     fn subject(&self) -> String {
-        match self.issues {
-            [one] => match &one.about {
-                Some(about) => format!("{}: {about}", one.name),
-                None => one.name.to_string(),
-            },
-            many => format!("{} Scanopy Issues need attention", many.len()),
-        }
+        alert_subject(self.issues)
     }
 
     fn category(&self) -> EmailCategory {

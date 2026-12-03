@@ -25,14 +25,10 @@ use scanopy::server::{
     },
     billing::plans::get_purchasable_plans,
     config::{AppState, DeploymentType, ServerCli, ServerConfig, get_deployment_type},
-    email,
     github::latest_release::run_latest_release_checks,
     license::middleware::license_guard_middleware,
     organizations::r#impl::base::Organization,
-    shared::handlers::{
-        cache::AppCache,
-        factory::{create_public_share_routes, create_router},
-    },
+    shared::handlers::factory::{create_public_share_routes, create_router},
     shared::web_assets::{self, WebUi},
     shared::{services::traits::CrudService, storage::filter::StorableFilter},
     shares::handlers::{ShareIndexHtml, share_html_handler},
@@ -237,26 +233,6 @@ async fn main() -> anyhow::Result<()> {
         release_notes.announce_running_version().await;
     });
 
-    // Terms-update notices (at startup, then daily). Scanopy Cloud emails each
-    // user notice of a terms update before it takes effect, once per update;
-    // a deploy shipping a new update sends it, and a sweep the relay cut short
-    // finishes the next day. A no-op on self-hosted servers.
-    if let Some(terms_email) = state.services.email_service.clone() {
-        // Half the relay's rate, so other email keeps the rest while it goes out.
-        let bulk = governor::RateLimiter::direct(email::rate_limit::per_second(
-            state.config.smtp_max_per_second / 2,
-        ));
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
-            loop {
-                interval.tick().await;
-                if let Err(e) = terms_email.send_terms_notices(&bulk).await {
-                    tracing::error!(error = %e, "Terms notice sweep failed");
-                }
-            }
-        });
-    }
-
     // Snapshot retention sweep (daily). Deletes snapshots past the per-plan
     // retention window; the FK cascade reaps closed entity rows + topology
     // rows tied to each deleted snapshot.
@@ -276,23 +252,6 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    // Air-gapped licence expiry warnings (daily). An air-gapped customer's
-    // server never calls home and Stripe's upcoming-invoice event does not
-    // fire for invoice-billed subscriptions, so this sweep is the only thing
-    // that reaches them before a renewal bills. Ratcheted per licence period,
-    // so a daily tick sends at most one email per organization per period.
-    if let Some(airgap_email) = state.services.email_service.clone() {
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
-            loop {
-                interval.tick().await;
-                if let Err(e) = airgap_email.warn_expiring_airgap_keys().await {
-                    tracing::error!(error = %e, "Air-gapped licence expiry sweep failed");
-                }
-            }
-        });
-    }
-
     // Online license keys that stopped checking in (daily). Check-ins only
     // reach Scanopy Cloud, so the sweep runs there. Ratcheted per silence, so
     // each stop is reported once.
@@ -310,40 +269,37 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         });
-
-        // Online license keys no server has checked in with since they were
-        // issued (hourly). Ratcheted per key, so each is reported once.
-        let missing_organizations = state.services.organization_service.clone();
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
-            loop {
-                interval.tick().await;
-                if let Err(e) = missing_organizations
-                    .report_license_keys_without_server(scanopy::server::shared::clock::now())
-                    .await
-                {
-                    tracing::error!(error = %e, "License server-missing sweep failed");
-                }
-            }
-        });
     }
 
-    // Setup steps and Issues opening and clearing, on every org (hourly). A trialing org's first
-    // step left open 24 hours is reported, once, and so is an Issue past its priority's threshold,
-    // in one Issue email per org. Each org with an open Issue gets the weekly Issue digest.
+    // Setup steps and Issues opening and clearing, on every org, at boot and then hourly. A
+    // trialing org's first step left open 24 hours is reported, once. After each hourly sweep the
+    // email dispatch pass sends the scheduled emails that are due, each user at most one per pass.
+    // Boot runs no pass, so a crash loop can't send a user's deferred emails seconds apart.
     {
         let setup = state.services.setup_service.clone();
         let issues = state.services.issue_service.clone();
+        let dispatch = state.services.email_dispatch_service.clone();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+            let sweep = |now| {
+                let (setup, issues) = (setup.clone(), issues.clone());
+                async move {
+                    if let Err(e) = setup.sweep_all(now).await {
+                        tracing::error!(error = %e, "Setup sweep failed");
+                    }
+                    if let Err(e) = issues.sweep_all(now).await {
+                        tracing::error!(error = %e, "Issue sweep failed");
+                    }
+                }
+            };
+            sweep(scanopy::server::shared::clock::now()).await;
+            let hour = Duration::from_secs(60 * 60);
+            let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
             loop {
                 interval.tick().await;
                 let now = scanopy::server::shared::clock::now();
-                if let Err(e) = setup.sweep_all(now).await {
-                    tracing::error!(error = %e, "Setup sweep failed");
-                }
-                if let Err(e) = issues.sweep_all(now).await {
-                    tracing::error!(error = %e, "Issue sweep failed");
+                sweep(now).await;
+                if let Err(e) = dispatch.run_pass(now).await {
+                    tracing::error!(error = %e, "Email dispatch pass failed");
                 }
             }
         });
@@ -369,7 +325,8 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(license_check_in.run_check_ins());
     }
 
-    let app_cache = Arc::new(AppCache::new());
+    // The Issues read the release check's answer from the same cache the handlers get.
+    let app_cache = state.services.app_cache.clone();
 
     // Self-hosted servers ask GitHub for the latest release at startup and
     // twice a day after, for the upgrade banner. `/config` reads the cache.

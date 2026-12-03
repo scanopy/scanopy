@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ChevronRight, CircleCheck, Lock, X } from '@lucide/svelte';
+	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 	import { useRecordSetupItemMutation } from '#lib/features/organizations/queries.ts';
 	import type { components } from '#lib/api/schema';
 	import DiscoveryEstimation from '#lib/features/discovery/components/DiscoveryEstimation.svelte';
@@ -8,7 +9,8 @@
 	import { setupItems } from '#lib/shared/stores/metadata.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { common_dismiss, gettingStarted_emailNotification } from '#lib/paraglide/messages.js';
-	import type { SetupItemType, SetupListEntry } from '../setup-list';
+	import { followAppPath } from '#lib/shared/stores/url-state.ts';
+	import type { SetupListEntry } from '../setup-list';
 	import { setupRowView } from '../setup-row-view';
 	import SetupItemSummary from './SetupItemSummary.svelte';
 
@@ -16,38 +18,39 @@
 
 	let {
 		entry,
-		setup,
 		session = null,
-		hasEmail = false,
-		onAnswer
+		hasEmail = false
 	}: {
 		entry: SetupListEntry;
-		/** The org's done Setup item types. */
-		setup: SetupItemType[];
 		/** The running first scan, for a RunFirstScan row. */
 		session?: DiscoveryUpdatePayload | null;
 		hasEmail?: boolean;
-		/** Opens the question a question step asks. */
-		onAnswer: (itemType: 'AnswerReferralSource' | 'AnswerProfile') => void;
 	} = $props();
 
 	let item = $derived(entry.item);
 	let done = $derived(entry.state === 'Done');
 	/** A step waiting on an earlier one: shown disabled, with nothing to click. */
 	let locked = $derived(entry.state === 'Locked');
-	/** A question the user can dismiss unanswered. */
-	let dismissable = $derived(item.type === 'AnswerReferralSource' || item.type === 'AnswerProfile');
+	const currentUserQuery = useCurrentUserQuery();
+	/** A step the user can dismiss. Any other step than a question then reads as done for the
+	 *  whole org, so a Viewer dismisses only the questions, as the server allows. */
+	let dismissable = $derived.by(() => {
+		const metadata = setupItems.getMetadata(item.type);
+		return (
+			metadata.dismissable && (metadata.question || currentUserQuery.data?.permissions !== 'Viewer')
+		);
+	});
 	const recordSetupItem = useRecordSetupItemMutation();
 	/** A first-scan row whose scan is running shows its progress, with nothing to click. */
 	let running = $derived(!done && !locked && item.type === 'RunFirstScan' && session !== null);
 	let Icon = $derived(setupItems.getIconComponent(item.type));
 	let iconColors = $derived(setupItems.getColorHelper(item.type));
 
-	let view = $derived(setupRowView(item, { setup, onAnswer }));
+	let view = $derived(setupRowView(item));
 
 	function runFix() {
 		trackEvent('setup_item_action_clicked', { item_type: item.type });
-		view.fix.run();
+		followAppPath(entry.fix_path, { source: 'setup_tab' });
 	}
 </script>
 
@@ -94,7 +97,7 @@
      content sits over it with pointer events off, except the entity chips, which keep their own
      tooltip and click. The label on the right says what the card click does. A done row, a locked
      row, and a first-scan row whose scan is running, is a static card that only reports. A question
-     row also has an X that dismisses it unanswered. -->
+     row the user can dismiss also has an X that records it done. -->
 <li>
 	{#if done || locked || running}
 		<div
@@ -113,13 +116,13 @@
 			<button
 				type="button"
 				class="absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-none"
-				aria-label="{view.title}: {view.fix.label}"
+				aria-label="{view.title}: {view.action}"
 				onclick={runFix}
 			></button>
 			<div class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3">
 				{@render body()}
 				<span class="flex shrink-0 items-center gap-1 text-sm text-secondary">
-					{view.fix.label}
+					{view.action}
 					<ChevronRight size={16} />
 				</span>
 				{#if dismissable}

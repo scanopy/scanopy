@@ -93,7 +93,7 @@ async fn fixture(
 async fn list(services: &ServiceFactory, f: &Fixture) -> Vec<Issue> {
     let ctx = services
         .issue_service
-        .gather(&f.org, Some(&owner_on(&f.org, &[f.site_id])), None)
+        .gather(&f.org, Some(&owner_on(&f.org, &[f.site_id])))
         .await
         .unwrap();
     IssueService::list(&ctx)
@@ -388,7 +388,7 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
 
     let issues: Vec<Issue> = services
         .issue_service
-        .for_user(&org, &owner_on(&org, &site_ids), &Default::default())
+        .for_user(&org, &owner_on(&org, &site_ids))
         .await
         .unwrap()
         .into_iter()
@@ -470,10 +470,10 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
     assert!(active.setup_items_reported.is_empty());
 }
 
-/// The Issue sweep reports a Failing daemon stuck on the first sweep that sees it, on an org off a
-/// trial, and once while it stays down.
+/// A Failing daemon is reported stuck on the first dispatch pass after the sweep sees it, on an org
+/// off a trial, and once while it stays down.
 #[tokio::test]
-async fn the_issue_sweep_reports_a_failing_daemon_once_on_any_org() {
+async fn a_failing_daemon_is_reported_once_on_any_org() {
     use crate::server::issues::types::IssueKey;
 
     let (storage, services, _container) = test_services().await;
@@ -488,8 +488,10 @@ async fn the_issue_sweep_reports_a_failing_daemon_once_on_any_org() {
 
     let start = crate::server::shared::clock::now();
     let issues = &services.issue_service;
-    issues.sweep_all(start).await.unwrap();
-    issues.sweep_all(start + Duration::hours(2)).await.unwrap();
+    for at in [start, start + Duration::hours(2)] {
+        issues.sweep_all(at).await.unwrap();
+        services.email_dispatch_service.run_pass(at).await.unwrap();
+    }
 
     let notifications = |id: Uuid| {
         let organizations = services.organization_service.clone();

@@ -8,6 +8,10 @@ pub struct PasswordReset<'a> {
 }
 
 impl Email for PasswordReset<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Password Reset".to_string()
     }

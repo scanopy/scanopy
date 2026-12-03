@@ -1,20 +1,20 @@
-//! The terms-notice sweep against a real database: who is sent a terms
+//! Terms-update notices from the dispatch pass against a real database: who is sent a terms
 //! update, and that each user is sent it once.
 
 use std::path::Path;
 
 use chrono::Days;
 use email_address::EmailAddress;
-use governor::{DefaultDirectRateLimiter, RateLimiter};
 use uuid::Uuid;
 
-use super::self_hosted_license_emails::{campaign, email_service_for};
+use super::email_dispatch::dispatch_for;
+use super::self_hosted_license_emails::campaign;
 use super::self_hosted_licensing::{create_org, test_state_with_email_dir};
 use super::user;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{get_enterprise_plan, get_self_hosted_standard_plan};
 use crate::server::config::{AppState, DeploymentType};
-use crate::server::email::rate_limit;
+use crate::server::email::dispatch::EmailDispatchService;
 use crate::server::email::transport::SES_MESSAGE_TAGS;
 use crate::server::release_notes::terms::TermsCatalog;
 use crate::server::release_notes::terms::tests::terms_file;
@@ -22,14 +22,22 @@ use crate::server::shared::services::traits::CrudService;
 use crate::server::users::r#impl::base::User;
 
 /// One update, written today and taking effect in 40 days.
-fn catalog() -> TermsCatalog {
+fn catalog() -> &'static TermsCatalog {
     let today = crate::server::shared::clock::now().date_naive();
     let effective = today + Days::new(40);
-    TermsCatalog::from_files([terms_file(&effective.to_string(), &today.to_string())])
+    Box::leak(Box::new(TermsCatalog::from_files([terms_file(
+        &effective.to_string(),
+        &today.to_string(),
+    )])))
 }
 
-fn bulk() -> DefaultDirectRateLimiter {
-    RateLimiter::direct(rate_limit::per_second(1000))
+/// A dispatcher for `deployment_type` that reads its terms updates from [`catalog`].
+fn dispatcher(
+    state: &AppState,
+    dir: &Path,
+    deployment_type: DeploymentType,
+) -> EmailDispatchService {
+    dispatch_for(state, dir, deployment_type).with_terms_catalog(catalog())
 }
 
 async fn create_user(state: &AppState, organization_id: Uuid, email: &str, verified: bool) -> User {
@@ -56,7 +64,7 @@ fn notices(dir: &Path) -> Vec<String> {
 }
 
 /// A verified user is sent the update once, with the SES tags that record
-/// who got which version; an unverified one is sent nothing; a second sweep
+/// who got which version; an unverified one is sent nothing; a second pass
 /// sends nothing more.
 #[tokio::test]
 async fn each_verified_user_is_sent_an_update_once() {
@@ -66,14 +74,11 @@ async fn each_verified_user_is_sent_an_update_once() {
     let verified = create_user(&state, org.id, "verified@example.test", true).await;
     create_user(&state, org.id, "unverified@example.test", false).await;
 
-    let email = email_service_for(&state, dir.path(), DeploymentType::Cloud);
-    let catalog = catalog();
-    let today = crate::server::shared::clock::now().date_naive();
+    let dispatch = dispatcher(&state, dir.path(), DeploymentType::Cloud);
+    let now = crate::server::shared::clock::now();
+    let today = now.date_naive();
     for _ in 0..2 {
-        email
-            .send_terms_notices_from(&catalog, today, &bulk())
-            .await
-            .unwrap();
+        dispatch.run_pass(now).await.unwrap();
     }
 
     let sent = notices(dir.path());
@@ -99,26 +104,20 @@ async fn each_verified_user_is_sent_an_update_once() {
     );
 }
 
-/// Containers sweeping at the same moment send each user one notice.
+/// Containers running a pass at the same moment send each user one notice.
 #[tokio::test]
-async fn concurrent_sweeps_send_once() {
+async fn concurrent_passes_send_once() {
     let dir = tempfile::tempdir().unwrap();
     let (state, _container) = test_state_with_email_dir(None).await;
     let org = create_org(&state, get_enterprise_plan(), None).await;
     create_user(&state, org.id, "owner@example.test", true).await;
 
-    let services: Vec<_> = (0..4)
-        .map(|_| email_service_for(&state, dir.path(), DeploymentType::Cloud))
+    let dispatchers: Vec<_> = (0..4)
+        .map(|_| dispatcher(&state, dir.path(), DeploymentType::Cloud))
         .collect();
-    let catalog = catalog();
-    let today = crate::server::shared::clock::now().date_naive();
-    let bulk = bulk();
-    let results = futures::future::join_all(
-        services
-            .iter()
-            .map(|service| service.send_terms_notices_from(&catalog, today, &bulk)),
-    )
-    .await;
+    let now = crate::server::shared::clock::now();
+    let results =
+        futures::future::join_all(dispatchers.iter().map(|dispatch| dispatch.run_pass(now))).await;
     for result in results {
         result.unwrap();
     }
@@ -135,12 +134,8 @@ async fn a_licensee_locked_out_of_the_cloud_app_is_sent_the_notice() {
     let org = create_org(&state, get_self_hosted_standard_plan(), None).await;
     create_user(&state, org.id, "licensee@example.test", true).await;
 
-    email_service_for(&state, dir.path(), DeploymentType::Cloud)
-        .send_terms_notices_from(
-            &catalog(),
-            crate::server::shared::clock::now().date_naive(),
-            &bulk(),
-        )
+    dispatcher(&state, dir.path(), DeploymentType::Cloud)
+        .run_pass(crate::server::shared::clock::now())
         .await
         .unwrap();
 
@@ -156,12 +151,8 @@ async fn a_self_hosted_server_sends_no_notice() {
     create_user(&state, org.id, "admin@example.test", true).await;
 
     for deployment in [DeploymentType::Commercial, DeploymentType::Community] {
-        email_service_for(&state, dir.path(), deployment)
-            .send_terms_notices_from(
-                &catalog(),
-                crate::server::shared::clock::now().date_naive(),
-                &bulk(),
-            )
+        dispatcher(&state, dir.path(), deployment)
+            .run_pass(crate::server::shared::clock::now())
             .await
             .unwrap();
     }

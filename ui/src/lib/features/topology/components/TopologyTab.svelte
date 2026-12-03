@@ -43,6 +43,7 @@
 		hydrateStoresFromTopology,
 		updateHiddenEdgeTypes,
 		topologyParamsFrom,
+		showLinkedTopologyGuides,
 		pushTopologyParams,
 		showViewSwitcherHint,
 		showDependencyTutorial,
@@ -497,6 +498,7 @@
 	// it once the first response had arrived fetched the default view's whole bundle first and
 	// then the linked view's: two site-sized requests in a row for every link to another view.
 	if (urlParams.view) activeView.set(urlParams.view);
+	showLinkedTopologyGuides(urlParams);
 
 	// Initialize/validate the selected site against the accessible list.
 	// Runs whenever sitesData changes so a stale persisted id (deleted site,

@@ -706,8 +706,16 @@ export const guestStates = createTypeMetadataHelpers<'guest_states', object>('gu
 export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
 	'daemon_healths'
 );
+export interface SetupItemMetadata {
+	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */
+	dismissable: boolean;
+	/** The step asks about the user rather than the network, so a Viewer can dismiss it too. */
+	question: boolean;
+}
 /** The Setup list's step types (copy, icon), keyed by `SetupItemDiscriminants`. */
-export const setupItems = createTypeMetadataHelpers<'setup_items', object>('setup_items');
+export const setupItems = createTypeMetadataHelpers<'setup_items', SetupItemMetadata>(
+	'setup_items'
+);
 /** The Issue types (copy, icon, category, priority, fix), keyed by `IssueDiscriminants`. */
 export const issueTypes = createTypeMetadataHelpers<'issue_types', IssueTypeMetadata>(
 	'issue_types'

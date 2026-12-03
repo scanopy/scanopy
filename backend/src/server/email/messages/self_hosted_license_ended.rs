@@ -28,6 +28,10 @@ pub struct SelfHostedLicenseEnded<'a> {
 }
 
 impl Email for SelfHostedLicenseEnded<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         if self.was_trial {
             "Your Scanopy license trial has ended".to_string()

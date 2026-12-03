@@ -1,3 +1,4 @@
+pub mod dispatch;
 pub mod feedback;
 pub mod handlers;
 pub mod logging;

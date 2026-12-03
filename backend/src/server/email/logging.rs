@@ -203,6 +203,10 @@ mod tests {
     struct TestEmail;
 
     impl Email for TestEmail {
+        fn delivery(&self) -> crate::server::email::messages::Delivery {
+            crate::server::email::messages::Delivery::Immediate
+        }
+
         fn subject(&self) -> String {
             "Reset your password".to_string()
         }

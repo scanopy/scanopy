@@ -621,8 +621,8 @@ impl IssueDiscriminants {
     /// crosses its priority's threshold. The billing, license-date and release Issues aren't:
     /// Stripe, trial, license and release emails already send the live warning. The server limit
     /// and a silent server are: no other email covers them, and the server they name is, or
-    /// soon turns, read-only. Scanopy Cloud's sweep reads both for a license-plan org; on a
-    /// self-hosted server the limit is read on a request only, so it is never reported there.
+    /// soon turns, read-only. Scanopy Cloud's sweep reads both for a license-plan org, and a
+    /// self-hosted server's sweep reads the limit from its own license.
     /// Server Issues aren't: with email failing the email can't arrive, and the rest are settings
     /// the operator changes at the server.
     pub fn alerts(self) -> bool {

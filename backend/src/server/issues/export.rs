@@ -95,7 +95,8 @@ pub struct IssueCsvRow {
     credential_ids: Vec<Uuid>,
     host_ids: Vec<Uuid>,
     site_ids: Vec<Uuid>,
-    /// When the sweep first saw the Issue open. `None` until it has.
+    /// When the hourly sweep first saw the Issue open, for every Issue type and on self-hosted
+    /// servers too. `None` for an Issue that opened since the last sweep.
     opened_at: Option<DateTime<Utc>>,
     /// The date something stops working, for a Deadline Issue.
     deadline: Option<DateTime<Utc>>,
@@ -339,11 +340,7 @@ mod tests {
     #[tokio::test]
     async fn every_issue_the_sweep_saw_has_its_opened_time() {
         use crate::server::{
-            billing::plans::get_enterprise_plan,
-            issues::{
-                sweep::{Account, sweep},
-                types::IssueKey,
-            },
+            issues::{sweep::sweep, types::IssueKey},
             organizations::r#impl::base::OrgNotifications,
         };
         use std::collections::BTreeMap;
@@ -376,15 +373,10 @@ mod tests {
             .map(|e| (e.key.clone(), e.item.priority()))
             .collect();
         let mut notifications = OrgNotifications::default();
-        let account = Account {
-            plan: get_enterprise_plan(),
-            trial_end: None,
-        };
         sweep(
             &mut notifications,
             &listed,
             crate::server::shared::clock::now(),
-            &account,
         );
         let stored: OrgNotifications =
             serde_json::from_value(serde_json::to_value(&notifications).unwrap()).unwrap();

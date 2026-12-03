@@ -2,6 +2,7 @@ use crate::server::auth::email_validation::SesEmailValidator;
 use crate::server::license::instances::service::LicenseInstanceService;
 use crate::server::license::service::LicenseService;
 use crate::server::release_notes::service::ReleaseNotesService;
+use crate::server::shared::handlers::cache::AppCache;
 use crate::server::{
     auth::{access_service::AccessService, oidc::OidcService, service::AuthService},
     billing::service::{BillingService, BillingServiceParams},
@@ -15,6 +16,7 @@ use crate::server::{
     discovery::service::DiscoveryService,
     discovery_warnings::service::DiscoveryWarningService,
     email::{
+        dispatch::EmailDispatchService,
         feedback::EmailFeedbackService,
         logging::LoggingEmailProvider,
         rate_limit::{self, RateLimitedTransport},
@@ -106,6 +108,8 @@ pub struct ServiceFactory {
     pub release_notes_service: Arc<ReleaseNotesService>,
     pub setup_service: Arc<SetupService>,
     pub issue_service: Arc<IssueService>,
+    /// Sends the scheduled emails, one pass an hour.
+    pub email_dispatch_service: Arc<EmailDispatchService>,
     /// Present only when a license key applies (self-hosted commercial). A
     /// keyless deployment (community or cloud) has no license service —
     /// licensing is "not required".
@@ -116,6 +120,9 @@ pub struct ServiceFactory {
     /// Extra CA certificates from `SCANOPY_TRUSTED_CA_BUNDLE`, loaded once here and shared by
     /// every outbound client that reaches an operator-controlled host.
     pub trusted_ca: Option<Arc<TrustedCaBundle>>,
+    /// The cache the router hands its handlers, which holds the latest release check's answer.
+    /// The Issues read it too, so the sweep sees an available upgrade.
+    pub app_cache: Arc<AppCache>,
 }
 
 impl ServiceFactory {
@@ -530,6 +537,7 @@ impl ServiceFactory {
                 site_service.clone(),
                 service_service.clone(),
                 daemon_service.clone(),
+                license_instance_service.clone(),
                 public_url,
                 deployment_type,
             ))
@@ -642,6 +650,7 @@ impl ServiceFactory {
             })
             .transpose()?;
 
+        let app_cache = Arc::new(AppCache::new());
         let issue_service = Arc::new(IssueService {
             site_service: site_service.clone(),
             daemon_service: daemon_service.clone(),
@@ -661,8 +670,21 @@ impl ServiceFactory {
             oidc_on: oidc_service
                 .as_ref()
                 .is_some_and(|oidc| !oidc.list_providers().is_empty()),
-            forwarded_header_seen: Default::default(),
+            app_cache: app_cache.clone(),
         });
+
+        let email_dispatch_service = Arc::new(EmailDispatchService::new(
+            email_service.clone(),
+            organization_service.clone(),
+            user_service.clone(),
+            daemon_service.clone(),
+            site_service.clone(),
+            host_service.clone(),
+            issue_service.clone(),
+            setup_service.clone(),
+            deployment_type,
+            bulk_email_quota,
+        ));
 
         let factory = Self {
             user_service,
@@ -707,9 +729,11 @@ impl ServiceFactory {
             release_notes_service,
             setup_service,
             issue_service,
+            email_dispatch_service,
             license_service,
             license_instance_service,
             trusted_ca,
+            app_cache,
         };
 
         // Register every `Subscriber<Op>` impl in the codebase. Entries are
@@ -773,9 +797,11 @@ impl ServiceFactory {
             release_notes_service: _, // not a Subscriber: run at boot and by its handlers
             setup_service: _,         // not a Subscriber: read by the Setup handler and the sweep
             issue_service: _,         // not a Subscriber: read by the Issues handlers and the sweep
+            email_dispatch_service: _, // not a Subscriber: run by the hourly dispatch pass
             license_service: _,       // not a Subscriber: bespoke service, no EventBusService impl
             license_instance_service: _, // not a Subscriber: called by the license handlers
             trusted_ca: _,            // not a service; shared TLS roots
+            app_cache: _,             // not a service; the router's cache
         } = self;
 
         ServiceCollector::new()

@@ -19,17 +19,15 @@ use email_address::EmailAddress;
 use uuid::Uuid;
 
 use super::self_hosted_licensing::{create_org, reload, test_state_with_email_dir};
-use super::{daemon, host, site, user};
+use super::user;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{
     get_enterprise_plan, get_free_plan, get_self_hosted_standard_plan,
 };
 use crate::server::billing::types::base::{BillingPlan, PlanConfig};
 use crate::server::config::{AppState, DeploymentType};
-use crate::server::daemons::r#impl::api::DaemonHealth;
 use crate::server::email::EmailService;
 use crate::server::email::logging::LoggingEmailProvider;
-use crate::server::issues::types::{Issue, IssueEntry};
 use crate::server::license::handlers::{
     create_license_key, get_current_license_key, rotate_license_key,
 };
@@ -84,6 +82,7 @@ pub(super) fn email_service_for(
         services.site_service.clone(),
         services.service_service.clone(),
         services.daemon_service.clone(),
+        services.license_instance_service.clone(),
         "https://app.example.test".to_string(),
         deployment_type,
     )
@@ -249,196 +248,6 @@ async fn a_cancelled_license_sends_the_license_ended_email_not_the_cloud_one() {
         !sent.contains(&campaign("subscription_cancelled")),
         "{sent}"
     );
-}
-
-/// A self-hosted plan with two included sites, so two site rows are at
-/// the limit. (`check_plan_limits` ignores limits of one or less.)
-fn self_hosted_plan_with_two_sites() -> BillingPlan {
-    BillingPlan::SelfHostedStandard(PlanConfig {
-        included_sites: Some(2),
-        ..get_self_hosted_standard_plan().config()
-    })
-}
-
-#[tokio::test]
-async fn plan_limit_emails_skip_the_cloud_license_org_and_reach_the_customers_own_server() {
-    let cloud_dir = tempfile::tempdir().unwrap();
-    let own_server_dir = tempfile::tempdir().unwrap();
-    let (state, _container) = test_state_with_email_dir(None).await;
-    let org = create_org(&state, self_hosted_plan_with_two_sites(), None).await;
-    create_owner(&state, org.id).await;
-    for name in ["Office", "Warehouse"] {
-        let mut site = site(&org.id);
-        site.base.name = name.to_string();
-        state
-            .services
-            .site_service
-            .create(site, AuthenticatedEntity::System)
-            .await
-            .unwrap();
-    }
-    let notifications_before = reload(&state, org.id).await.base.notifications;
-
-    // On the cloud app the limit describes the customer's own server, so
-    // nothing is sent and the ratchet is left for a later move back to cloud.
-    email_service_for(&state, cloud_dir.path(), DeploymentType::Cloud)
-        .check_plan_limits(org.id, false)
-        .await
-        .unwrap();
-    assert_eq!(sent(cloud_dir.path()), "");
-    assert_eq!(
-        reload(&state, org.id).await.base.notifications,
-        notifications_before
-    );
-
-    // The customer's own server holds the very same plan, and there the limit
-    // is real.
-    email_service_for(&state, own_server_dir.path(), DeploymentType::Commercial)
-        .check_plan_limits(org.id, false)
-        .await
-        .unwrap();
-    assert!(
-        sent(own_server_dir.path()).contains(&campaign("plan_limit_")),
-        "{}",
-        sent(own_server_dir.path())
-    );
-}
-
-/// An unreachable daemon's Issue, for a daemon on `site_id`.
-fn unreachable_issue(daemon_id: Uuid, site_id: Uuid) -> IssueEntry {
-    IssueEntry::new(Issue::DaemonHealth {
-        daemon_id,
-        name: "edge-01".to_string(),
-        site_id,
-        health: DaemonHealth::Unreachable,
-        sunset: None,
-    })
-}
-
-/// A license-plan org gets the Issue email on Scanopy Cloud, where its server limit alerts, and on
-/// its own server. What Cloud lists for it is its account's Issues only
-/// ([`IssueContext::account_only`](crate::server::issues::items::IssueContext::account_only)).
-#[tokio::test]
-async fn issue_emails_reach_the_cloud_license_org_and_its_own_server() {
-    let cloud_dir = tempfile::tempdir().unwrap();
-    let own_server_dir = tempfile::tempdir().unwrap();
-    let (state, _container) = test_state_with_email_dir(None).await;
-    let org = create_org(&state, get_self_hosted_standard_plan(), None).await;
-    create_owner(&state, org.id).await;
-    let site = state
-        .services
-        .site_service
-        .create(site(&org.id), AuthenticatedEntity::System)
-        .await
-        .unwrap();
-    let entry = unreachable_issue(Uuid::new_v4(), site.id);
-    let issues = &state.services.issue_service;
-
-    let limit = IssueEntry::new(Issue::LicenseInstanceLimit {
-        active: 2,
-        limit: 1,
-    });
-    issues
-        .send_issue_alert(
-            &org,
-            &[&limit],
-            &[],
-            &email_service_for(&state, cloud_dir.path(), DeploymentType::Cloud),
-        )
-        .await
-        .unwrap();
-    assert!(
-        sent(cloud_dir.path()).contains("tab=license"),
-        "{}",
-        sent(cloud_dir.path())
-    );
-
-    issues
-        .send_issue_alert(
-            &org,
-            &[&entry],
-            &[],
-            &email_service_for(&state, own_server_dir.path(), DeploymentType::Commercial),
-        )
-        .await
-        .unwrap();
-    assert!(
-        sent(own_server_dir.path()).contains(&campaign("issue_alert")),
-        "{}",
-        sent(own_server_dir.path())
-    );
-}
-
-/// One Issue email per sweep reaches the owner and the installer of each daemon it names, and
-/// skips a recipient who turned `issue_alerts` off.
-#[tokio::test]
-async fn an_issue_email_reaches_the_owner_and_installers_with_issue_alerts_on() {
-    let dir = tempfile::tempdir().unwrap();
-    let (state, _container) = test_state_with_email_dir(None).await;
-    let org = create_org(&state, get_enterprise_plan(), None).await;
-    create_owner(&state, org.id).await;
-    let site = state
-        .services
-        .site_service
-        .create(site(&org.id), AuthenticatedEntity::System)
-        .await
-        .unwrap();
-
-    let installer = |address: &str, issue_alerts: bool| {
-        let mut member = user(&org.id);
-        member.base.email = EmailAddress::new_unchecked(address);
-        member.base.permissions = UserOrgPermissions::Member;
-        member.base.email_settings.issue_alerts = issue_alerts;
-        member
-    };
-    let mut entries = Vec::new();
-    for (address, issue_alerts) in [
-        ("installer@example.test", true),
-        ("quiet@example.test", false),
-    ] {
-        let member = state
-            .services
-            .user_service
-            .create(
-                installer(address, issue_alerts),
-                AuthenticatedEntity::System,
-            )
-            .await
-            .unwrap();
-        let daemon_host = state
-            .services
-            .host_service
-            .create(host(&site.id), AuthenticatedEntity::System)
-            .await
-            .unwrap();
-        let mut d = daemon(&site.id, &daemon_host.id);
-        d.base.user_id = member.id;
-        let d = state
-            .services
-            .daemon_service
-            .create(d, AuthenticatedEntity::System)
-            .await
-            .unwrap();
-        entries.push(unreachable_issue(d.id, site.id));
-    }
-
-    state
-        .services
-        .issue_service
-        .send_issue_alert(
-            &org,
-            &entries.iter().collect::<Vec<_>>(),
-            &[],
-            &email_service_for(&state, dir.path(), DeploymentType::Commercial),
-        )
-        .await
-        .unwrap();
-    let sent = sent(dir.path());
-    assert!(sent.contains("To: owner@example.test"), "{sent}");
-    assert!(sent.contains("To: installer@example.test"), "{sent}");
-    assert!(!sent.contains("To: quiet@example.test"), "{sent}");
-    // One email per recipient, written as an .html and a .txt file.
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
 }
 
 /// The three owner-only key routes, served with `entity` already

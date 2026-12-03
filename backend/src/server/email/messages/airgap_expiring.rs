@@ -16,6 +16,10 @@ pub struct AirgapExpiring<'a> {
 }
 
 impl Email for AirgapExpiring<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Scheduled(super::ScheduledEmail::AirGapKeyExpiring)
+    }
+
     fn subject(&self) -> String {
         format!("Your Scanopy license key expires {}", self.key_expires)
     }

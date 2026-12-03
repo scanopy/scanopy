@@ -1,8 +1,8 @@
 //! The hourly Issue sweep, over every org: reports each Issue when it opens and when it clears,
-//! with how long it stayed open, and once it stays open past its priority's
-//! [`IssuePriority::stuck_after`], reports it stuck, once per stay plus its priority's
-//! [`IssuePriority::reemail_after`] cooldown. Each org gets one Issue email listing what that sweep
-//! reported stuck, and the weekly digest when it is due ([`super::email`]).
+//! with how long it stayed open. An Issue open past its priority's [`IssuePriority::stuck_after`]
+//! is due an alert ([`stuck`]), once per stay plus its priority's [`IssuePriority::reemail_after`]
+//! cooldown. The email dispatcher (`email::dispatch`) claims the alert, which records it reported
+//! and publishes Stuck, and sends it with the weekly digest when that is due too.
 
 use std::collections::BTreeMap;
 
@@ -10,9 +10,8 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
 
-use super::email::{due_digest, stuck_issues};
 use super::service::IssueService;
-use super::types::{IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedIssue};
+use super::types::{IssueEntry, IssueKey, IssueOperation, IssuePriority, OpenIssue, ReportedIssue};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingPlan, PlanStatus},
@@ -54,38 +53,13 @@ impl IssueService {
     /// Issues only ([`IssueService::gather`]), so its Cloud sweep records those, and its digest
     /// lists them; its own server sweeps the rest.
     async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
-        let ctx = self.gather(&org, None, None).await?;
-        let entries = Self::list(&ctx);
-        let listed: BTreeMap<IssueKey, IssuePriority> = entries
-            .iter()
-            .map(|entry| (entry.key.clone(), entry.item.priority()))
-            .collect();
+        let ctx = self.gather(&org, None).await?;
+        let listed = listed(&Self::list(&ctx));
         let Some(mut locked) = self.organization_service.lock_for_update(org.id).await? else {
             return Ok(0);
         };
         let before = locked.org.base.notifications.clone();
-        let base = &locked.org.base;
-        let account = Account {
-            plan: base.plan,
-            trial_end: match (base.plan_status, base.trial_end_date) {
-                (Some(PlanStatus::Trialing), Some(trial_end)) => Some(trial_end),
-                _ => None,
-            },
-        };
-        let mut operations = sweep(&mut locked.org.base.notifications, &listed, now, &account);
-        // Recorded under the lock, before the send, so a sweep running alongside this one sends
-        // no second digest. A failed send waits for next week's.
-        let digest = match self.email_service {
-            Some(_) => due_digest(
-                &entries,
-                locked.org.base.notifications.issue_digest_sent_at,
-                now,
-            ),
-            None => Vec::new(),
-        };
-        if !digest.is_empty() {
-            locked.org.base.notifications.issue_digest_sent_at = Some(now);
-        }
+        let operations = sweep(&mut locked.org.base.notifications, &listed, now);
         if locked.org.base.notifications == before {
             locked.release().await?;
         } else {
@@ -97,19 +71,6 @@ impl IssueService {
                 .await?;
         }
 
-        if operations
-            .iter()
-            .any(|op| matches!(op, IssueOperation::Stuck { .. }))
-        {
-            let owner = self.owner_email(&org).await?;
-            for operation in &mut operations {
-                if let IssueOperation::Stuck { owner_email, .. } = operation {
-                    *owner_email = owner.clone();
-                }
-            }
-        }
-
-        let stuck = stuck_issues(&entries, &operations);
         let count = operations.len();
         for operation in operations {
             self.organization_service
@@ -123,40 +84,16 @@ impl IssueService {
                 ))
                 .await;
         }
-
-        // The keys are saved as reported, so a failed send isn't retried: the Issue stays on the
-        // Issues tab and in the next digest.
-        if let Some(email) = &self.email_service {
-            if !stuck.is_empty()
-                && let Err(e) = self.send_issue_alert(&org, &stuck, &ctx.sites, email).await
-            {
-                tracing::warn!(
-                    organization_id = %org.id,
-                    error = %e,
-                    "Issue email failed"
-                );
-            }
-            if !digest.is_empty()
-                && let Err(e) = self
-                    .send_issue_digest(&org, &digest, &ctx.sites, email)
-                    .await
-            {
-                tracing::warn!(
-                    organization_id = %org.id,
-                    error = %e,
-                    "Weekly Issue digest failed"
-                );
-            }
-        }
         Ok(count)
     }
+}
 
-    /// The address of the org's first owner, which the staff alert on a Stuck report shows.
-    async fn owner_email(&self, org: &Organization) -> Result<Option<EmailAddress>> {
-        let mut owners = self.user_service.get_organization_owners(&org.id).await?;
-        owners.sort_by_key(|u| u.created_at);
-        Ok(owners.into_iter().next().map(|u| u.base.email))
-    }
+/// Each listed Issue's key, at its priority now.
+pub(crate) fn listed(entries: &[IssueEntry]) -> BTreeMap<IssueKey, IssuePriority> {
+    entries
+        .iter()
+        .map(|entry| (entry.key.clone(), entry.item.priority()))
+        .collect()
 }
 
 /// The org's plan and trial, which Stuck reports carry.
@@ -166,26 +103,115 @@ pub(crate) struct Account {
     pub trial_end: Option<DateTime<Utc>>,
 }
 
+impl Account {
+    pub(crate) fn of(org: &Organization) -> Self {
+        Self {
+            plan: org.base.plan,
+            trial_end: match (org.base.plan_status, org.base.trial_end_date) {
+                (Some(PlanStatus::Trialing), Some(trial_end)) => Some(trial_end),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// An open Issue due an alert, at the priority it is reported at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StuckIssue {
+    pub key: IssueKey,
+    pub priority: IssuePriority,
+    pub hours_open: u32,
+}
+
+impl StuckIssue {
+    /// The Stuck report the alert's claim publishes.
+    pub(crate) fn operation(
+        &self,
+        account: &Account,
+        owner_email: Option<EmailAddress>,
+    ) -> IssueOperation {
+        IssueOperation::Stuck {
+            key: self.key.clone(),
+            priority: self.priority,
+            hours_open: self.hours_open,
+            plan: account.plan,
+            trial_end: account.trial_end,
+            owner_email,
+        }
+    }
+}
+
+/// The open keys due an alert at `now`: each open key past its priority's `stuck_after` and not
+/// reported. A reported key whose priority is now more urgent than the one it was reported at is
+/// due again once its new priority's `stuck_after` has passed since it opened; at the same or a
+/// lower priority it isn't. A type that doesn't alert ([`IssueDiscriminants::alerts`]) is never
+/// due. [`record_stuck`] records what an alert reported.
+///
+/// [`IssueDiscriminants::alerts`]: super::types::IssueDiscriminants::alerts
+pub(crate) fn stuck(
+    notifications: &OrgNotifications,
+    listed: &BTreeMap<IssueKey, IssuePriority>,
+    now: DateTime<Utc>,
+) -> Vec<StuckIssue> {
+    let mut due = Vec::new();
+    for open in &notifications.issues_open {
+        let Some(&priority) = listed.get(&open.key) else {
+            continue;
+        };
+        if !open.key.issue_type().alerts() {
+            continue;
+        }
+        let Some(stuck_after) = priority.stuck_after() else {
+            continue;
+        };
+        if now - open.open_since < stuck_after {
+            continue;
+        }
+        let reported = notifications
+            .issues_reported
+            .iter()
+            .find(|r| r.key == open.key);
+        // More urgent than when it was reported: a daemon on standby that went unreachable.
+        if reported.is_none_or(|reported| priority < reported.priority) {
+            due.push(StuckIssue {
+                key: open.key.clone(),
+                priority,
+                hours_open: (now - open.open_since).num_hours().max(0) as u32,
+            });
+        }
+    }
+    due
+}
+
+/// Record `stuck` as reported, each at its priority.
+pub(crate) fn record_stuck(notifications: &mut OrgNotifications, stuck: &[StuckIssue]) {
+    for issue in stuck {
+        match notifications
+            .issues_reported
+            .iter_mut()
+            .find(|r| r.key == issue.key)
+        {
+            Some(reported) => reported.priority = issue.priority,
+            None => notifications.issues_reported.push(ReportedIssue {
+                key: issue.key.clone(),
+                priority: issue.priority,
+                resolved_at: None,
+            }),
+        }
+    }
+}
+
 /// Advance `notifications` to the keys `listed` now, and return what to report:
 /// - Resolved for each open key no longer listed, at its type's priority, since the Issue is no
 ///   longer listed to read it from. A reported key gets its `resolved_at`.
 /// - Opened for each listed key not yet open. A reported key reopening is open again.
-/// - Stuck for each open key past its priority's `stuck_after` and not reported, which is then
-///   recorded as reported at that priority. A reported key whose priority is now more urgent than
-///   the one it was reported at is reported again once its new priority's `stuck_after` has
-///   passed since it opened, and its recorded priority rises; at the same or a lower priority it
-///   isn't reported again. A type that doesn't alert ([`IssueDiscriminants::alerts`]) is never
-///   reported stuck.
 ///
 /// A reported key is dropped once it has been resolved for its reported priority's
-/// `reemail_after`, so its next stay is reported again.
-///
-/// [`IssueDiscriminants::alerts`]: super::types::IssueDiscriminants::alerts
+/// `reemail_after`, so its next stay is due an alert again.
 pub(crate) fn sweep(
     notifications: &mut OrgNotifications,
     listed: &BTreeMap<IssueKey, IssuePriority>,
     now: DateTime<Utc>,
-    account: &Account,
 ) -> Vec<IssueOperation> {
     let hours_open = |open_since: DateTime<Utc>| (now - open_since).num_hours().max(0) as u32;
     let mut operations = Vec::new();
@@ -232,51 +258,6 @@ pub(crate) fn sweep(
             operations.push(IssueOperation::Opened {
                 key: key.clone(),
                 priority: *priority,
-            });
-        }
-    }
-
-    for open in &notifications.issues_open {
-        let Some(&priority) = listed.get(&open.key) else {
-            continue;
-        };
-        if !open.key.issue_type().alerts() {
-            continue;
-        }
-        let Some(stuck_after) = priority.stuck_after() else {
-            continue;
-        };
-        if now - open.open_since < stuck_after {
-            continue;
-        }
-        let reported = notifications
-            .issues_reported
-            .iter_mut()
-            .find(|r| r.key == open.key);
-        let report = match reported {
-            None => {
-                notifications.issues_reported.push(ReportedIssue {
-                    key: open.key.clone(),
-                    priority,
-                    resolved_at: None,
-                });
-                true
-            }
-            // More urgent than when it was reported: a daemon on standby that went unreachable.
-            Some(reported) if priority < reported.priority => {
-                reported.priority = priority;
-                true
-            }
-            Some(_) => false,
-        };
-        if report {
-            operations.push(IssueOperation::Stuck {
-                key: open.key.clone(),
-                priority,
-                hours_open: hours_open(open.open_since),
-                plan: account.plan,
-                trial_end: account.trial_end,
-                owner_email: None,
             });
         }
     }
@@ -366,6 +347,8 @@ mod tests {
                 .collect()
         }
 
+        /// The sweep's operations, then a Stuck for each key due an alert, which the alert's claim
+        /// records and publishes.
         fn sweep_at(
             &mut self,
             hours: i64,
@@ -376,12 +359,12 @@ mod tests {
                 plan: get_enterprise_plan(),
                 trial_end: self.trialing.then(|| now + Duration::days(10)),
             };
-            sweep(
-                &mut self.notifications,
-                &listed.iter().cloned().collect(),
-                now,
-                &account,
-            )
+            let listed = listed.iter().cloned().collect();
+            let mut operations = sweep(&mut self.notifications, &listed, now);
+            let due = stuck(&self.notifications, &listed, now);
+            record_stuck(&mut self.notifications, &due);
+            operations.extend(due.iter().map(|issue| issue.operation(&account, None)));
+            operations
         }
     }
 
@@ -405,6 +388,21 @@ mod tests {
         assert_eq!(org.at(0, &[targetless()]), [Opened]);
         assert!(org.at(24 * 30, &[targetless()]).is_empty());
         assert!(org.notifications.issues_reported.is_empty());
+    }
+
+    /// An Issue stays due an alert until a claim records it: a pass that deferred the alert finds
+    /// it due on the next one.
+    #[test]
+    fn an_unclaimed_alert_stays_due() {
+        let mut org = Org::new();
+        let listed: BTreeMap<IssueKey, IssuePriority> =
+            [(failed_scans(), IssuePriority::Critical)].into();
+        sweep(&mut org.notifications, &listed, org.start);
+        let first = stuck(&org.notifications, &listed, org.start);
+        let later = org.start + Duration::hours(1);
+        assert_eq!(stuck(&org.notifications, &listed, later).len(), 1);
+        record_stuck(&mut org.notifications, &first);
+        assert!(stuck(&org.notifications, &listed, later).is_empty());
     }
 
     /// An Issue that stays open is reported once however long it stays.

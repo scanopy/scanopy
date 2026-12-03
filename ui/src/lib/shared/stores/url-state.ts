@@ -30,13 +30,14 @@ interface ScopeRule {
 
 export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
 	// `integration`, `hosts`, `sites`, `unassignHosts` and `cidr` are the modal's prefill params
-	// (`PREFILL_PARAMS`).
+	// (`PREFILL_PARAMS`). `source` names where in the app the modal was opened from.
 	modal: {
 		keys: [
 			'modal',
 			'id',
 			'tab',
 			'subEntityId',
+			'source',
 			'integration',
 			'hosts',
 			'sites',
@@ -44,7 +45,11 @@ export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
 			'cidr'
 		]
 	},
-	topology: { keys: ['topologyId', 'view'], tab: 'topology' },
+	// `view_switcher_hint` and `dependency_tutorial` are read once from a link and never written.
+	topology: {
+		keys: ['topologyId', 'view', 'view_switcher_hint', 'dependency_tutorial'],
+		tab: 'topology'
+	},
 	// The palette's params are the search endpoint's, and a list may use the same names
 	// (`tag_ids`), so the list steps out while the palette is open and comes back on close. `q` is
 	// always written while it's open, even empty, so a loaded URL says which of the two it carries.
@@ -70,6 +75,8 @@ export interface UrlOwner {
 	keys?: () => readonly string[];
 	/** Apply the params of a history entry the user stepped back or forward to. */
 	restore?: (params: URLSearchParams) => void;
+	/** Apply the scope's params of an app path followed in the app (`followAppPath`). */
+	follow?: (params: URLSearchParams) => void;
 }
 
 function tabOf(url: URL): string {
@@ -245,6 +252,42 @@ export function openTab(tab: string, params: URLSearchParams): void {
 	}
 	// Moving the hash adds the history entry; the flush that follows writes the params into it.
 	window.location.hash = tab;
+}
+
+/** The params in `source` whose keys `keys` names, repeats kept. */
+function pick(source: URLSearchParams, keys: readonly string[]): URLSearchParams {
+	const picked = new URLSearchParams();
+	for (const key of keys) {
+		for (const value of source.getAll(key)) picked.append(key, value);
+	}
+	return picked;
+}
+
+/**
+ * Follow an app-relative path the server built, such as a Setup step's `fix_path`
+ * (`?modal=create-daemon#daemons`), as loading it would: its fragment opens the tab, its list
+ * params go to that tab's list through `openTab`, and each other scope's params go to that scope's
+ * owner. A path without a fragment stays on the tab on screen.
+ *
+ * `source` names where in the app the path was followed from, for a modal it opens.
+ */
+export function followAppPath(path: string, opts?: { source?: string }): void {
+	const url = new URL(path, 'http://app.invalid/');
+	const params = url.searchParams;
+	if (opts?.source && params.has('modal')) params.set('source', opts.source);
+
+	const tab = tabOf(url);
+	if (tab) {
+		const listParams = pick(params, scopeKeysIn('list', params));
+		// A path with no list params leaves the tab's list as the user left it.
+		if (listParams.size > 0) openTab(tab, listParams);
+		else window.location.hash = tab;
+	}
+	for (const owner of owners) {
+		if (owner.scope === 'list' || !owner.follow) continue;
+		const scoped = pick(params, scopeKeysIn(owner.scope, params));
+		if (scoped.size > 0) owner.follow(scoped);
+	}
 }
 
 /** Hand a pending link's view to the list now on its tab. */

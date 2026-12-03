@@ -13,6 +13,10 @@ pub struct SelfHostedPlanChanged<'a> {
 }
 
 impl Email for SelfHostedPlanChanged<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Scanopy license is now {}", self.plan_name)
     }
