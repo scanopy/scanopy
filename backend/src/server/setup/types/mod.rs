@@ -124,26 +124,39 @@ impl SetupItemDiscriminants {
         }
     }
 
-    /// Whether the app records this step through `POST /organizations/setup`: a step finished in
-    /// the browser, with no request of its own the server could record it on, or a question
-    /// dismissed unanswered. Every other step is recorded where it happens, or from its live
-    /// condition.
-    pub fn recorded_by_client(self) -> bool {
+    /// Whether a user can dismiss an Open step of this type from the Setup list. Dismissing
+    /// records it in `organizations.setup`, so it reads as done for the whole org from then on.
+    /// The first steps can't be dismissed: a working install needs every one of them.
+    pub fn dismissable(self) -> bool {
         match self {
-            Self::DependencyTutorial | Self::AnswerReferralSource | Self::AnswerProfile => true,
-            Self::InstallServer
-            | Self::InstallDaemon
-            | Self::RunFirstScan
-            | Self::OpenTopology
+            Self::InstallServer | Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => {
+                false
+            }
+            Self::AnswerReferralSource
+            | Self::AnswerProfile
             | Self::ExploreViews
             | Self::ApplicationTags
+            | Self::DependencyTutorial
             | Self::Dependencies
             | Self::Tags
             | Self::InviteTeam
             | Self::MultiSite
             | Self::ApiKeys
-            | Self::Share => false,
+            | Self::Share => true,
         }
+    }
+
+    /// Whether this step asks about the user rather than the network.
+    pub fn is_question(self) -> bool {
+        matches!(self, Self::AnswerReferralSource | Self::AnswerProfile)
+    }
+
+    /// Whether the app records this step through `POST /organizations/setup`: the dependency
+    /// tutorial, finished in the browser with no request of its own the server could record it
+    /// on, or a [`Self::dismissable`] step dismissed. Every other step is recorded where it
+    /// happens, or from its live condition.
+    pub fn recorded_by_client(self) -> bool {
+        self == Self::DependencyTutorial || self.dismissable()
     }
 
     /// The types `values` names, read from stored JSON. A value no type or alias matches (an
@@ -252,6 +265,13 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
             Self::ApiKeys => "Read and update your inventory from scripts and other tools.",
             Self::Share => "Share a read-only link to a network map, or embed it in a wiki.",
         }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({
+            "dismissable": self.dismissable(),
+            "question": self.is_question(),
+        })
     }
 }
 

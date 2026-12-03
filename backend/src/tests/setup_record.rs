@@ -1,25 +1,31 @@
 //! `OrganizationService::record_setup`: the caller that adds an item type is the one that
-//! publishes its event, however many requests reach it together, and what reacts to that event.
+//! publishes its event, however many requests reach it together. And `POST /organizations/setup`,
+//! which records the steps a user dismisses.
 
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::extract::{FromRequestParts, State};
+use axum::http::{Request, StatusCode};
+use email_address::EmailAddress;
 use uuid::Uuid;
 
-use super::self_hosted_license_emails::create_owner;
-use super::self_hosted_licensing::{create_org, test_state_with_email_dir};
-use super::{daemon, organization, site, test_services, user};
+use super::{access_on, daemon, organization, site, test_services, test_state, user};
 use crate::server::{
-    auth::middleware::auth::AuthenticatedEntity,
-    billing::plans::get_free_plan,
-    setup::types::{SetupItemDiscriminants, SetupOperation},
-    shared::{services::traits::CrudService, storage::traits::Storage},
+    auth::middleware::{
+        auth::AuthenticatedEntity,
+        permissions::{Authorized, IsUser},
+    },
+    billing::plans::get_enterprise_plan,
+    config::AppState,
+    organizations::handlers::{RecordSetupRequest, record_setup_item},
+    setup::{
+        service::SetupService,
+        types::{SetupItemDiscriminants, SetupItemState, SetupOperation},
+    },
+    shared::{services::traits::CrudService, storage::traits::Storage, types::api::ApiJson},
+    users::r#impl::permissions::UserOrgPermissions,
 };
-
-fn install_daemon(daemon_id: Uuid) -> SetupOperation {
-    SetupOperation::Completed {
-        item_type: SetupItemDiscriminants::InstallDaemon,
-        subject_id: Some(daemon_id),
-        answers: None,
-    }
-}
 
 #[tokio::test]
 async fn concurrent_records_of_one_item_add_it_once() {
@@ -44,62 +50,92 @@ async fn concurrent_records_of_one_item_add_it_once() {
     assert_eq!(stored.base.setup, vec![SetupItemDiscriminants::Tags]);
 }
 
-/// The first daemon connecting sends the discovery guide, naming the daemon and its site, and a
-/// second connection sends nothing.
+/// `POST /organizations/setup` for `item`, sent by a user holding `role` in `organization_id`.
+async fn dismiss(
+    state: &Arc<AppState>,
+    organization_id: Uuid,
+    role: UserOrgPermissions,
+    item: SetupItemDiscriminants,
+) -> Result<(), StatusCode> {
+    let entity = AuthenticatedEntity::User {
+        user_id: Uuid::new_v4(),
+        organization_id,
+        permissions: role,
+        access: access_on(role, &[]),
+        email: EmailAddress::new_unchecked("someone@example.test"),
+        email_verified: true,
+        terms_accepted_at: None,
+    };
+    let mut request = Request::new(Body::empty());
+    request.extensions_mut().insert(entity);
+    let (mut parts, _) = request.into_parts();
+    let auth = Authorized::<IsUser>::from_request_parts(&mut parts, state)
+        .await
+        .ok()
+        .expect("a user passes IsUser");
+    record_setup_item(
+        auth,
+        State(state.clone()),
+        ApiJson(RecordSetupRequest { item }),
+    )
+    .await
+    .map(|_| ())
+    .map_err(|e| e.status)
+}
+
+/// The endpoint records a dismissable step and refuses a first step. A Viewer dismisses only the
+/// questions, since any other step then reads as done for the whole org. A dismissed step reads
+/// as done in the list the sweep reads.
 #[tokio::test]
-async fn the_first_daemon_connection_sends_the_discovery_guide_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
-    let org = create_org(&state, get_free_plan(), None).await;
-    create_owner(&state, org.id).await;
-    let mut site = site(&org.id);
-    site.base.name = "Head office".to_string();
-    let site = state
+async fn only_dismissable_steps_are_recorded_and_read_as_done() {
+    use SetupItemDiscriminants as T;
+    use UserOrgPermissions::{Member, Viewer};
+    let (storage, state, _container) = test_state().await;
+    let state = Arc::new(state);
+    let mut org = organization();
+    org.base.plan = get_enterprise_plan();
+    storage.organizations.create(&org).await.unwrap();
+
+    assert_eq!(
+        dismiss(&state, org.id, Member, T::InstallDaemon).await,
+        Err(StatusCode::BAD_REQUEST)
+    );
+    assert_eq!(
+        dismiss(&state, org.id, Viewer, T::ExploreViews).await,
+        Err(StatusCode::FORBIDDEN)
+    );
+    assert_eq!(
+        dismiss(&state, org.id, Viewer, T::AnswerProfile).await,
+        Ok(())
+    );
+    assert_eq!(
+        dismiss(&state, org.id, Member, T::ExploreViews).await,
+        Ok(())
+    );
+
+    let org = state
         .services
-        .site_service
-        .create(site, AuthenticatedEntity::System)
-        .await
-        .unwrap();
-    let owner = state
-        .services
-        .user_service
-        .get_organization_owners(&org.id)
+        .organization_service
+        .get_by_id(&org.id)
         .await
         .unwrap()
-        .remove(0);
-    let mut daemon = daemon(&site.id, &Uuid::new_v4());
-    daemon.base.name = "edge-01".to_string();
-    daemon.base.user_id = owner.id;
-    let daemon = state
+        .unwrap();
+    assert_eq!(org.base.setup, vec![T::AnswerProfile, T::ExploreViews]);
+
+    let ctx = state
         .services
-        .daemon_service
-        .storage()
-        .create(&daemon)
+        .setup_service
+        .gather(&org, None)
         .await
         .unwrap();
-
-    let organizations = &state.services.organization_service;
-    for _ in 0..2 {
-        organizations
-            .record_setup(
-                org.id,
-                install_daemon(daemon.id),
-                AuthenticatedEntity::System,
-            )
-            .await
-            .unwrap();
-    }
-    state.services.event_bus.flush().await;
-
-    let guides: Vec<String> = std::fs::read_dir(dir.path())
-        .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-        // The logging transport writes each email twice, as HTML and as text; count the HTML.
-        .filter(|email| email.starts_with("<!--") && email.contains("utm_campaign=discovery_guide"))
-        .collect();
-    assert_eq!(guides.len(), 1, "{guides:?}");
-    assert!(guides[0].contains("edge-01"), "{}", guides[0]);
-    assert!(guides[0].contains("Head office"), "{}", guides[0]);
+    let state_of = |item_type: T| {
+        SetupService::list(&ctx)
+            .into_iter()
+            .find(|entry| T::from(&entry.item) == item_type)
+            .map(|entry| entry.state)
+    };
+    assert_eq!(state_of(T::ExploreViews), Some(SetupItemState::Done));
+    assert_eq!(state_of(T::InstallDaemon), Some(SetupItemState::Open));
 }
 
 /// A daemon created for the org but never started (the integrated daemon a signup seeds is

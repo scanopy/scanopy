@@ -268,16 +268,17 @@ async fn submit_referral_source(
 /// The Setup item a client finished.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct RecordSetupRequest {
-    /// The item, which must be one the app records itself: the dependency tutorial, or a question
-    /// dismissed unanswered.
+    /// The item, which must be one the app records itself: the dependency tutorial, or a
+    /// dismissable step dismissed.
     pub item: SetupItemDiscriminants,
 }
 
 /// Record Setup item
 ///
 /// Marks done a Setup item that is finished in the app with no other request to record it on: the
-/// dependency tutorial, or a question dismissed unanswered. Recording an item already done changes
-/// nothing.
+/// dependency tutorial, or a dismissable step dismissed. A step other than a question then reads
+/// as done for the whole organization, so a Viewer can dismiss only the questions. Recording an
+/// item already done changes nothing.
 #[utoipa::path(
     post,
     path = "/setup",
@@ -286,9 +287,10 @@ pub struct RecordSetupRequest {
     responses(
         (status = 200, description = "Setup item recorded", body = EmptyApiResponse),
         (status = 400, description = "The item is not recorded by the app", body = ApiErrorResponse),
+        (status = 403, description = "A Viewer dismissing a step other than a question", body = ApiErrorResponse),
     )
 )]
-async fn record_setup_item(
+pub(crate) async fn record_setup_item(
     auth: Authorized<IsUser>,
     State(state): State<Arc<AppState>>,
     ApiJson(request): ApiJson<RecordSetupRequest>,
@@ -297,6 +299,10 @@ async fn record_setup_item(
         return Err(ApiError::bad_request(
             "This Setup item is recorded by the server, not the app",
         ));
+    }
+    if !request.item.is_question() && auth.entity.permissions() == Some(UserOrgPermissions::Viewer)
+    {
+        return Err(ApiError::permission_denied());
     }
     let org_id = auth.organization_id().unwrap();
     let authentication: AuthenticatedEntity = auth.into();
