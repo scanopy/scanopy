@@ -398,6 +398,18 @@ impl ServiceCategory {
             _ => UseCase::iter().collect(),
         }
     }
+
+    /// The order a list grouped by category shows the categories in: those application-relevant
+    /// for the most use cases first, so a network's applications lead and the per-device plumbing
+    /// (SNMP on every switch, DHCP, SSH) follows. Declared order within each tier.
+    pub fn list_order() -> Vec<ServiceCategory> {
+        let mut order: Vec<ServiceCategory> = ServiceCategory::iter().collect();
+        // Stable, so categories relevant to as many use cases keep their declared order.
+        order.sort_by_key(|category| {
+            std::cmp::Reverse(category.application_relevant_use_cases().len())
+        });
+        order
+    }
 }
 
 impl HasFilterValues for Service {

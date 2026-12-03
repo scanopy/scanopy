@@ -32,7 +32,6 @@ use axum::Json;
 use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use strum::IntoEnumIterator;
 use utoipa::IntoParams;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -78,8 +77,9 @@ pub enum ServiceOrderField {
     MatchConfidence,
     /// Sort by how the service came to exist (`source.type`).
     Source,
-    /// The category of the service's definition (`Database`, `NetworkCore`, ...), in the order
-    /// [`ServiceCategory`] declares. The Services tab groups by it by default.
+    /// The category of the service's definition (`Database`, `NetworkCore`, ...), in
+    /// [`ServiceCategory::list_order`]: applications before network plumbing. The Services tab
+    /// groups by it by default.
     Category,
 }
 
@@ -97,14 +97,16 @@ static SERVICE_CATEGORY_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::
     )
 });
 
-/// The position of each definition's category in [`ServiceCategory`]'s declared order, padded so
-/// it sorts as text.
+/// The position of each definition's category in [`ServiceCategory::list_order`], padded so it
+/// sorts as text.
 static SERVICE_CATEGORY_RANK_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let order = ServiceCategory::list_order();
     let ranks: Vec<(&'static str, String)> = ServiceDefinitionRegistry::all_service_definitions()
         .iter()
         .map(|definition| {
-            let rank = ServiceCategory::iter()
-                .position(|category| category == definition.category())
+            let rank = order
+                .iter()
+                .position(|category| *category == definition.category())
                 .unwrap_or_default();
             (definition.id(), format!("{rank:03}"))
         })
