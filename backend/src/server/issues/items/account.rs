@@ -256,9 +256,25 @@ pub(super) fn airgap_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
         .collect()
 }
 
-/// A license-plan org's server that reported an older release than the one Scanopy Cloud runs,
-/// compared the way a self-hosted server compares its release check's answer.
-pub(super) fn server_outdated_items(ctx: &IssueContext) -> Vec<Issue> {
+/// A newer release than the server runs. A self-hosted server learns it from its release check.
+/// On Scanopy Cloud, a license-plan org's server that reported an older release than the one
+/// Cloud runs, compared the way a self-hosted server compares its release check's answer.
+pub(super) fn upgrade_items(ctx: &IssueContext) -> Vec<Issue> {
+    if let Some(AvailableUpgrade {
+        version,
+        release_notes_url,
+    }) = &ctx.available_upgrade
+    {
+        let Ok(server_version) = semver::Version::parse(crate::server::openapi::SERVER_VERSION)
+        else {
+            return Vec::new();
+        };
+        return vec![Issue::UpgradeAvailable {
+            server_version,
+            version: version.clone(),
+            release_notes_url: release_notes_url.clone(),
+        }];
+    }
     let Some(facts) = &ctx.cloud_license else {
         return Vec::new();
     };
@@ -268,25 +284,9 @@ pub(super) fn server_outdated_items(ctx: &IssueContext) -> Vec<Issue> {
     if !upgrade_available(running, latest) {
         return Vec::new();
     }
-    vec![Issue::LicensedServerOutdated {
+    vec![Issue::UpgradeAvailable {
         server_version: running.clone(),
         version: latest.clone(),
         release_notes_url: format!("{CHANGELOG_URL}/v{latest}"),
     }]
-}
-
-/// A newer release than this server's, which a self-hosted server learns from its release check.
-pub(super) fn upgrade_items(ctx: &IssueContext) -> Vec<Issue> {
-    ctx.available_upgrade
-        .iter()
-        .map(
-            |AvailableUpgrade {
-                 version,
-                 release_notes_url,
-             }| Issue::UpgradeAvailable {
-                version: version.clone(),
-                release_notes_url: release_notes_url.clone(),
-            },
-        )
-        .collect()
 }

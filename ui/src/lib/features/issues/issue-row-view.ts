@@ -27,7 +27,6 @@ import {
 import { LICENSE_PORTAL_URL } from '#lib/shared/utils/site-links.ts';
 import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 import { metaNameWith } from '#lib/i18n/metadata.ts';
-import { VERSION } from '#lib/version.ts';
 import {
 	common_openScanThatFoundIt,
 	common_releaseNotes,
@@ -354,19 +353,13 @@ function contentOf(item: Issue, lookups: IssueLookups): IssueContent {
 		case 'AirGappedKeyExpiring':
 			return plain(issues_airGappedKeyEnds({ date: formatLongDate(item.valid_through, 'UTC') }));
 		// The versions say all the description does, so they replace it.
-		case 'LicensedServerOutdated':
+		case 'UpgradeAvailable':
 			return {
 				title,
 				sentence: issues_upgradeAvailableVersions({
 					latest: item.version,
 					current: item.server_version
 				}),
-				subjects: []
-			};
-		case 'UpgradeAvailable':
-			return {
-				title,
-				sentence: issues_upgradeAvailableVersions({ latest: item.version, current: VERSION }),
 				subjects: []
 			};
 		case 'EmailDeliveryFailing':
@@ -569,7 +562,7 @@ export function issueRowView(item: Issue, ctx: IssueRowContext): IssueRowView {
 	// A scan run again clears only once it finishes, so the failed run's error sits beside the
 	// button for a cause that is still there.
 	const guide: IssueRowButton | undefined =
-		item.type === 'UpgradeAvailable' || item.type === 'LicensedServerOutdated'
+		item.type === 'UpgradeAvailable'
 			? { label: common_releaseNotes(), run: () => openExternal(item.release_notes_url) }
 			: item.type === 'FailedScans' && action.type === 'RetryScan'
 				? { label: issues_seeTheError(), run: openRun(item.scans[0]?.run_id), opensRun: true }

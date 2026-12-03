@@ -25,7 +25,7 @@ pub enum IssuePriority {
     #[serde(alias = "Broken", alias = "Failing")]
     Critical,
     /// Something leaves the server open to attack: a default password, cookies sent in the clear,
-    /// or login throttling that every user shares.
+    /// login throttling that every user shares, or a release older than the newest.
     Security,
     /// Something works only in part: a scan leaves part of the network unread, or a server
     /// runs past what the license covers while the first one keeps working.
@@ -103,7 +103,7 @@ impl TypeMetadataProvider for IssuePriority {
                 "Something is failing now: scanning has stopped or can't finish, or a payment failed. Fix these first."
             }
             Self::Security => {
-                "Something leaves your server open to attack, such as a default password or cookies sent without HTTPS. Everything still works."
+                "Something leaves your server open to attack, such as a default password or an outdated release. Everything still works."
             }
             Self::Degraded => {
                 "Something works only in part, such as scans that leave part of your network unread, or a server your license doesn't cover."

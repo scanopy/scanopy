@@ -807,18 +807,19 @@ fn an_expiring_air_gapped_key_raises_its_issue_until_renewed() {
     assert!(account_types(&ctx).is_empty());
 }
 
-/// A server that reported an older release than Cloud's raises the outdated Issue with both
-/// releases. One on Cloud's release, or one that never reported its release, raises nothing.
+/// A license-plan server that reported an older release than Cloud's raises the upgrade Issue
+/// with both releases. One on Cloud's release, or one that never reported its release, raises
+/// nothing.
 #[test]
-fn an_older_licensed_server_raises_the_outdated_issue_until_upgraded() {
+fn an_older_licensed_server_raises_the_upgrade_issue_until_upgraded() {
     let mut ctx = ctx();
     ctx.cloud_license = Some(CloudLicenseFacts {
         server_version: Some(Version::new(0, 18, 2)),
         ..cloud_license()
     });
     assert!(matches!(
-        items(T::LicensedServerOutdated, &ctx).as_slice(),
-        [Issue::LicensedServerOutdated { server_version, version, release_notes_url }]
+        items(T::UpgradeAvailable, &ctx).as_slice(),
+        [Issue::UpgradeAvailable { server_version, version, release_notes_url }]
             if *server_version == Version::new(0, 18, 2)
                 && *version == Version::new(0, 19, 0)
                 && release_notes_url.ends_with("/v0.19.0")

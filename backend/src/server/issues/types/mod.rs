@@ -240,22 +240,14 @@ pub enum Issue {
         /// The end of the paid period.
         valid_through: DateTime<Utc>,
     },
-    /// The org's server runs an older release than Scanopy Cloud. Scanopy Cloud only, for a
-    /// license-plan org.
-    #[schema(title = "LicensedServerOutdated")]
-    LicensedServerOutdated {
-        /// The release the server reported at its last check-in.
-        #[schema(value_type = String, example = "0.18.0")]
-        server_version: semver::Version,
-        /// The newest release.
-        #[schema(value_type = String, example = "0.19.0")]
-        version: semver::Version,
-        /// That release's page on the public changelog.
-        release_notes_url: String,
-    },
-    /// A newer Scanopy release than the one this server runs.
+    /// A newer Scanopy release than the server runs. A self-hosted server reads it from its own
+    /// release check; Scanopy Cloud reads it for a license-plan org from the release its server
+    /// reported at its last check-in.
     #[schema(title = "UpgradeAvailable")]
     UpgradeAvailable {
+        /// The release the server runs.
+        #[schema(value_type = String, example = "0.18.0")]
+        server_version: semver::Version,
         /// The newest release.
         #[schema(value_type = String, example = "0.19.0")]
         version: semver::Version,
@@ -352,7 +344,6 @@ impl Issue {
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
-            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -382,7 +373,6 @@ impl Issue {
             | Self::UnconfirmedSubnets { .. }
             | Self::BillingPastDue { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -463,7 +453,6 @@ impl Issue {
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
-            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -515,7 +504,6 @@ impl Issue {
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
-            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -546,7 +534,6 @@ impl Issue {
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
-            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
             | Self::PublicUrlNotSet { .. }
@@ -590,7 +577,6 @@ impl Issue {
             | Self::LicenseInstanceLimit { .. }
             | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
-            | Self::LicensedServerOutdated { .. }
             | Self::UpgradeAvailable { .. } => entity.can(Resource::License, Action::Read),
             // No role runs the server, and on a self-hosted server the org's owner does.
             Self::EmailDeliveryFailing { .. }
@@ -622,7 +608,6 @@ impl IssueDiscriminants {
             | Self::LicenseInstanceLimit
             | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring
-            | Self::LicensedServerOutdated
             | Self::UpgradeAvailable => IssueCategory::Account,
             Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -658,7 +643,6 @@ impl IssueDiscriminants {
             | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::AirGappedKeyExpiring
-            | Self::LicensedServerOutdated
             | Self::UpgradeAvailable
             | Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -687,17 +671,18 @@ impl IssueDiscriminants {
             Self::LicenseInstanceLimit => IssuePriority::Degraded,
             Self::EmailDeliveryFailing | Self::PublicUrlNotSet => IssuePriority::Degraded,
             // Everything works; the server is open to attack. A shared login rate limit lets one
-            // client lock every user out, and auth logs can't name who signed in.
+            // client lock every user out, and auth logs can't name who signed in. An older release
+            // lacks the security fixes in the newer ones.
             Self::DefaultDatabasePassword
             | Self::InsecureSessionCookies
-            | Self::ClientIpSourceNotSet => IssuePriority::Security,
+            | Self::ClientIpSourceNotSet
+            | Self::UpgradeAvailable => IssuePriority::Security,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::LicenseExpiring
             // A silent server runs on its last entitlement until that runs out.
             | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
-            Self::UpgradeAvailable | Self::LicensedServerOutdated => IssuePriority::Improvement,
         }
     }
 
@@ -719,7 +704,6 @@ impl IssueDiscriminants {
             | Self::LicenseInstanceLimit
             | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring
-            | Self::LicensedServerOutdated
             | Self::UpgradeAvailable
             | Self::EmailDeliveryFailing
             | Self::PublicUrlNotSet
@@ -769,7 +753,6 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::AirGappedKeyExpiring => {
                 "Set the renewed air-gapped key before its paid period ends"
             }
-            Self::LicensedServerOutdated => "Server upgrade available",
             Self::UpgradeAvailable => "Server upgrade available",
             Self::EmailDeliveryFailing => "Email isn't being sent",
             Self::PublicUrlNotSet => "Server address isn't set",
@@ -819,16 +802,15 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::AirGappedKeyExpiring => {
                 "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
             }
-            Self::LicensedServerOutdated => "A newer Scanopy release is out.",
             Self::UpgradeAvailable => "A newer Scanopy release is out.",
             Self::EmailDeliveryFailing => {
-                "Password reset, verification and Issue emails don't arrive. The SMTP password is still the setup wizard's placeholder, or the last send failed."
+                "The server can't send email, so password resets, account verification and Issue alerts fail."
             }
             Self::PublicUrlNotSet => {
                 "SCANOPY_PUBLIC_URL isn't set, so invites and Daemon Poll are blocked, and email links and OIDC sign-in point at its localhost default."
             }
             Self::DefaultDatabasePassword => {
-                "PostgreSQL still has the default password from the install files, so anyone who can reach the database can read it."
+                "PostgreSQL uses the password from Scanopy's install files, which anyone can look up."
             }
             Self::InsecureSessionCookies => {
                 "The server is served over HTTPS, and its session cookies are also sent over plain HTTP."

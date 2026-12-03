@@ -6,6 +6,7 @@ import type { Site } from '#lib/features/sites/types.ts';
 import { issueCategories, issuePriorities, issueTypes } from '#lib/shared/stores/metadata.ts';
 import {
 	common_category,
+	common_deadline,
 	common_health,
 	common_integration,
 	common_issue,
@@ -111,6 +112,15 @@ export function issueColumns(ctx: IssueColumnsContext) {
 					hiddenByDefault: true,
 					getItems: (entry) => siteItems(entry.site_ids, ctx.sites())
 				}
+			},
+			// The date something stops working, on a Deadline Issue. A Date, so the cell renders it
+			// as a compact date.
+			{
+				key: 'deadline',
+				label: common_deadline(),
+				type: 'date',
+				getValue: (entry) => (entry.deadline ? new Date(entry.deadline) : null),
+				display: { group: 'status', hiddenByDefault: true }
 			},
 			// The wire values of the Issue's enums, as the CSV export writes them.
 			{
