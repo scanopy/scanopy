@@ -131,6 +131,33 @@ impl Lab {
         created
     }
 
+    async fn assert_no_orphan_addresses(&self) {
+        let hosts: std::collections::HashSet<Uuid> = self
+            .storage
+            .hosts
+            .get_all(StorableFilter::<Host>::new_from_site_ids(&[self.site_id]))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|h| h.id)
+            .collect();
+        for address in self
+            .storage
+            .ip_addresses
+            .get_all(StorableFilter::<IPAddress>::new_from_site_ids(&[
+                self.site_id
+            ]))
+            .await
+            .unwrap()
+        {
+            assert!(
+                hosts.contains(&address.base.host_id),
+                "{} names a missing host",
+                address.base.ip_address
+            );
+        }
+    }
+
     async fn live_hosts(&self) -> Vec<Host> {
         self.storage
             .hosts
@@ -301,66 +328,58 @@ async fn a_discovery_write_waits_for_a_mint_batch_and_matches_it() {
     assert_eq!(lab.live_hosts().await.len(), 1);
 }
 
-/// A create cut off part-way, as when the daemon gives up on a request and the server drops it,
-/// leaves nothing that fails the next create on the site, and no address naming a missing host.
+/// Poll `fut` until it finishes or has returned `Pending` `budget` times, then drop it there,
+/// mid-await with its I/O in flight. `true` if it finished.
+async fn run_for_polls<F: std::future::Future>(fut: F, budget: usize) -> bool {
+    let mut fut = std::pin::pin!(fut);
+    let mut pending = 0;
+    std::future::poll_fn(|cx| match fut.as_mut().poll(cx) {
+        std::task::Poll::Ready(_) => std::task::Poll::Ready(true),
+        std::task::Poll::Pending => {
+            pending += 1;
+            if pending >= budget {
+                std::task::Poll::Ready(false)
+            } else {
+                std::task::Poll::Pending
+            }
+        }
+    })
+    .await
+}
+
+/// A create dropped at any await, as when the daemon gives up on a request and the server drops
+/// it, leaves nothing that fails the next create on the site, and no address naming a missing
+/// host. Every await is tried in turn, so the result does not depend on how fast the machine is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_create_dropped_part_way_leaves_the_next_one_working() {
-    let lab = Lab::new().await;
+    let mut lab = Lab::new().await;
     let mut last: u8 = 0;
-    let mut next_address = || {
-        last += 1;
-        lab.address(last)
-    };
-    // 20 budgets x 6 rounds x 2 addresses fits the /24.
-    for budget_ms in [
-        1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 27, 33, 40, 48, 57, 68, 80, 95,
-    ] {
-        for _ in 0..6 {
-            let dropped = next_address();
-            let _ = tokio::time::timeout(
-                std::time::Duration::from_millis(budget_ms),
-                lab.create(
-                    discovered(lab.site_id),
-                    vec![dropped],
-                    ConflictBehavior::Upsert,
-                ),
-            )
-            .await;
-            let after = next_address();
+    for budget in 1.. {
+        if last >= 250 {
+            lab.assert_no_orphan_addresses().await;
+            lab = Lab::new().await;
+            last = 0;
+        }
+        let finished = run_for_polls(
             lab.create(
                 discovered(lab.site_id),
-                vec![after],
+                vec![lab.address(last + 1)],
                 ConflictBehavior::Upsert,
-            )
-            .await
-            .unwrap_or_else(|e| {
-                panic!("the create after one dropped at {budget_ms} ms failed: {e:#}")
-            });
+            ),
+            budget,
+        )
+        .await;
+        lab.create(
+            discovered(lab.site_id),
+            vec![lab.address(last + 2)],
+            ConflictBehavior::Upsert,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("the create after one dropped at poll {budget} failed: {e:#}"));
+        last += 2;
+        if finished {
+            break;
         }
     }
-
-    let hosts: std::collections::HashSet<Uuid> = lab
-        .storage
-        .hosts
-        .get_all(StorableFilter::<Host>::new_from_site_ids(&[lab.site_id]))
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|h| h.id)
-        .collect();
-    for address in lab
-        .storage
-        .ip_addresses
-        .get_all(StorableFilter::<IPAddress>::new_from_site_ids(&[
-            lab.site_id
-        ]))
-        .await
-        .unwrap()
-    {
-        assert!(
-            hosts.contains(&address.base.host_id),
-            "{} names a missing host",
-            address.base.ip_address
-        );
-    }
+    lab.assert_no_orphan_addresses().await;
 }
