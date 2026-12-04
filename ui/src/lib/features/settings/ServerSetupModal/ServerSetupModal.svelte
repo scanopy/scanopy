@@ -328,6 +328,9 @@
 	const keyQuery = useCurrentLicenseKeyQuery(
 		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
 	);
+	let keyRefused = $derived(
+		keyQuery.error instanceof ApiError && keyQuery.error.code === 'billing_subscription_required'
+	);
 	// The trial's length, and the date it would end if it started now.
 	let trialDays = $derived(
 		billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).trial_days ?? 0
@@ -336,7 +339,10 @@
 		formatLongDate(new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000))
 	);
 	// The type of the key the org holds, if any.
-	let heldKeyType = $derived(keyQuery.data?.key_type ?? null);
+	// A failed refetch keeps the last key in the query, so a key the server has since refused (the
+	// trial used, no plan chosen) is dropped here rather than shown.
+	let heldKey = $derived(keyRefused ? undefined : keyQuery.data);
+	let heldKeyType = $derived(heldKey?.key_type ?? null);
 	const access = useKeyTypeAccess(
 		() => organizationQuery.data,
 		() => heldKeyType ?? 'Online'
@@ -350,11 +356,7 @@
 	// The org has used its trial, so it chooses a plan before it gets a key: said by the key
 	// request on opening, or by the button's.
 	let trialUsedOnRequest = $state(false);
-	let trialUsed = $derived(
-		trialUsedOnRequest ||
-			(keyQuery.error instanceof ApiError &&
-				keyQuery.error.code === 'billing_subscription_required')
-	);
+	let trialUsed = $derived(trialUsedOnRequest || keyRefused);
 	// The key type chosen for this server. The install step issues a key of this type.
 	let deployment = $state<LicenseKeyType>('Online');
 	let airGapped = $derived(deployment === 'Offline');
@@ -440,7 +442,7 @@
 
 	// The key and the passwords are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
-		const key = keyQuery.data?.key;
+		const key = heldKey?.key;
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
 		if (databasePassword)
@@ -453,7 +455,7 @@
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
-		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
+		if (!artifacts || !keyMatches || !heldKey?.key || !choicesComplete || method == null)
 			return null;
 		const { prepare, install } = artifacts[method];
 		return { prepare: prepare ?? null, install: withSecrets(install) };
@@ -810,9 +812,9 @@
 			deploymentApplied = true;
 			return;
 		}
-		if (keyQuery.data == null) return;
+		if (heldKey == null) return;
 		deploymentApplied = true;
-		deployment = keyQuery.data.key_type;
+		deployment = heldKey.key_type;
 	});
 
 	function chooseDeployment(type: LicenseKeyType) {
@@ -1007,7 +1009,7 @@
 		hasCopied = true;
 		pushSuccess(common_copied());
 		trackEvent('license_key_copied', {
-			key_type: keyQuery.data?.key_type ?? null,
+			key_type: heldKey?.key_type ?? null,
 			license_paid_through: organizationQuery.data?.license_paid_through ?? null,
 			source: 'server_setup',
 			method,
