@@ -2701,8 +2701,6 @@
 	"meta_inspector_sections_PortBindings_name": "Port bindings",
 	"meta_inspector_sections_Services_description": "Services on this host, and on the hosts it presents or runs",
 	"meta_inspector_sections_Services_name": "Services",
-	"meta_inspector_sections_Tier_description": "The row this host is drawn in, and what placed it there",
-	"meta_inspector_sections_Tier_name": "Tier",
 	"meta_interface_types_Bridge_description": "A software bridge joining other interfaces",
 	"meta_interface_types_Bridge_name": "Bridge",
 	"meta_interface_types_Ethernet_description": "A wired port",

@@ -293,7 +293,6 @@
       "inspector_config": {
         "container_sections": [
           "Identity",
-          "Tier",
           "ElementSummary"
         ],
         "dependency_creation": null,

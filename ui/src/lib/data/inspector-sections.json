@@ -86,16 +86,5 @@
     "metadata": {
       "shown_entity": "Tag"
     }
-  },
-  {
-    "id": "Tier",
-    "name": "Tier",
-    "description": "The row this host is drawn in, and what placed it there",
-    "category": null,
-    "icon": "layers",
-    "color": "Gray",
-    "metadata": {
-      "shown_entity": null
-    }
   }
 ]
