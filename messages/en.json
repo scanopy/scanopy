@@ -1517,7 +1517,7 @@
 	"issues_deadlineBannerMore": "{date}: {issue}, and {count} more due this week.",
 	"issues_extendTrial": "Extend by 7 days",
 	"issues_readGuide": "Read the guide",
-	"issues_retryScansConfirm": "Run these scans again now? The Issue clears once a run finishes.",
+	"issues_retryScansNoneFailing": "These scans have run again since. Nothing to retry.",
 	"issues_securitySoftwareGuide": "Allow the daemon through security software",
 	"issues_seeTheError": "See the error",
 	"issues_splitScansGuide": "How to split scans across daemons",

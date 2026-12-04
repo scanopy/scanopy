@@ -145,4 +145,13 @@ describe('Issue fix paths', () => {
 			}
 		}
 	});
+
+	it('carries only modal and Issues params on the Issues tab, each one the app reads', () => {
+		const known = new Set([...URL_SCOPES.modal.keys, ...URL_SCOPES.issues.keys]);
+		for (const { path, url } of paths.filter((p) => p.url.hash === '#issues')) {
+			for (const key of url.searchParams.keys()) {
+				expect(known.has(key), `${path} carries ${key}`).toBe(true);
+			}
+		}
+	});
 });

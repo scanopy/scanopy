@@ -76,6 +76,13 @@ describe('buildUrl', () => {
 		expect(url.searchParams.has('removed_field')).toBe(false);
 	});
 
+	it("drops a FailedScans fix path's retry_scans on the next sync, so a reload starts nothing", () => {
+		const issues = owner('issues', '');
+		const url = built('http://x/?retry_scans=s1,s2#issues', [issues, modal]);
+		expect(url.searchParams.has('retry_scans')).toBe(false);
+		expect(url.hash).toBe('#issues');
+	});
+
 	it('sets the hash only when given a tab', () => {
 		expect(built('http://x/#hosts', []).hash).toBe('#hosts');
 		expect(built('http://x/#hosts', [], 'services').hash).toBe('#services');
