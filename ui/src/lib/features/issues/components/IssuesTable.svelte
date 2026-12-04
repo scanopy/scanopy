@@ -20,12 +20,20 @@
 	import { isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { closeModal, modalState } from '#lib/shared/stores/modal-registry.ts';
-	import { useIssuesListQuery } from '../queries';
+	import { onDestroy } from 'svelte';
+	import { pushInfo } from '#lib/shared/stores/feedback.ts';
+	import { registerUrlOwner, takeInitialParams } from '#lib/shared/stores/url-state.ts';
+	import {
+		useActiveSessionsQuery,
+		useInitiateDiscoveryMutation
+	} from '#lib/features/discovery/queries.ts';
+	import { issues_retryScansNoneFailing } from '#lib/paraglide/messages.js';
+	import { useIssueSummaryQuery, useIssuesListQuery } from '../queries';
+	import { linkedScans, scansToRetry } from '../retry-scans';
 	import { issueFixOf, issueKeyId, type IssueEntry } from '../issue-list';
 	import { issueRowView } from '../issue-row-view';
 	import { issueLookups } from '../issue-lookups.svelte';
 	import IssueSummary from './IssueSummary.svelte';
-	import RetryScansModal from './RetryScansModal.svelte';
 	import { issueColumns } from './IssuesTable.columns';
 
 	type IssueOrderField = components['schemas']['IssueOrderField'];
@@ -81,6 +89,32 @@
 			? (daemonsQuery.data ?? []).find((d) => d.id === $modalState.id)
 			: undefined
 	);
+
+	// The scans a FailedScans Issue's fix path asks to run again: from the Issue email's link the
+	// page loaded with, or from the row's button. Held until the open Issues and running sessions
+	// are in, which say which of them to start. The link's param is never written back, so a reload
+	// or a step back starts nothing.
+	const summaryQuery = useIssueSummaryQuery();
+	const sessionsQuery = useActiveSessionsQuery();
+	const startScan = useInitiateDiscoveryMutation();
+	let pendingRetry = $state<string[]>(linkedScans(takeInitialParams('issues')));
+	onDestroy(
+		registerUrlOwner({
+			scope: 'issues',
+			isActive: () => true,
+			params: () => new URLSearchParams(),
+			follow: (params) => {
+				pendingRetry = linkedScans(params);
+			}
+		})
+	);
+	$effect(() => {
+		if (pendingRetry.length === 0 || !summaryQuery.data || !sessionsQuery.data) return;
+		const retry = scansToRetry(pendingRetry, summaryQuery.data, sessionsQuery.data);
+		pendingRetry = [];
+		if (retry.length === 0) pushInfo(issues_retryScansNoneFailing());
+		retry.forEach((id) => startScan.mutate(id));
+	});
 
 	/** What a row says and does. */
 	function viewOf(entry: IssueEntry) {
@@ -191,5 +225,3 @@
 	isOpen={$modalState.name === 'server-troubleshoot'}
 	onClose={closeModal}
 />
-
-<RetryScansModal {lookups} />

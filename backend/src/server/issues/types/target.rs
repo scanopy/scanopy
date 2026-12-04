@@ -114,7 +114,8 @@ impl Issue {
             A::RetryScan => match self {
                 Self::FailedScans { scans, .. } => {
                     let ids: Vec<Uuid> = scans.iter().map(|s| s.scan_id).collect();
-                    App(format!("?modal=retry-scans&scans={}#issues", join(&ids)))
+                    // The Issues tab starts the scans still failing as it reads the link.
+                    App(format!("?retry_scans={}#issues", join(&ids)))
                 }
                 _ => App("#discovery-scans".to_string()),
             },
