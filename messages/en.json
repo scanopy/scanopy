@@ -3737,7 +3737,6 @@
 	"settings_serverSetup_title": "Set up your Scanopy server",
 	"settings_serverSetup_trialEndsNote": "No card needed. Your trial ends {date}.",
 	"settings_serverSetup_trialStarted": "Your {days}-day trial has started. It ends {date}.",
-	"settings_serverSetup_trialUsed": "Your trial has ended. Choose a plan to get a license key.",
 	"settings_serverSetup_troubleTitle": "Your server hasn't connected yet",
 	"settings_serverSetup_troubleshootingHint": "The %link% guide covers each case.",
 	"settings_serverSetup_troubleshootingTitle": "Server Troubleshooting",

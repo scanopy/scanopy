@@ -46,7 +46,6 @@
 		isLicenseTrialPending,
 		licenseHomeTabs,
 		lockedOrgKeepsModal,
-		isPlanUnchosen,
 		isSelfHostedPlanLocked as isSelfHostedPlanLockedFor
 	} from '#lib/features/organizations/types.ts';
 	import {
@@ -133,14 +132,7 @@
 			licensedPlanJustPicked = false;
 		}
 	});
-	// A cloud sign-up that hasn't chosen a plan is locked to Settings the same
-	// way: the backend opens only the Settings routes to it.
-	let planUnchosen = $derived(isPlanUnchosen(organization, isCloudDeployment));
-	// Set when the plan picker closes on a cloud plan. The plan only lands on the
-	// org after the Stripe webhook, so this keeps Settings from being forced open
-	// over the pending checkout. The main app still waits for the plan.
-	let cloudPlanJustPicked = $state(false);
-	let isMainAppLocked = $derived(isSelfHostedPlanLocked || planUnchosen);
+	let isMainAppLocked = $derived(isSelfHostedPlanLocked);
 	// Main-app data (SSE streams, daemons) waits until the lock state is known.
 	let mainAppAvailable = $derived(
 		configQuery.data != null &&
@@ -156,7 +148,6 @@
 		configQuery.data != null &&
 			organization != null &&
 			isSelfHostedPlanLockedFor(organization, isCloudDeployment) &&
-			!planUnchosen &&
 			!termsGated &&
 			!verificationGated
 	);
@@ -201,13 +192,11 @@
 	let showSettings = $state(false);
 	// Billing-blocking states force the Settings modal open and make it
 	// non-dismissible. Past-due users have to update payment; paused users have to
-	// click Resume Now before they can navigate elsewhere; an org with no plan can
-	// change its account and choose a plan from the Billing tab.
+	// click Resume Now before they can navigate elsewhere.
 	// The inline alerts in BillingTab carry the matching urgent copy.
 	let isBillingBlocking = $derived(
-		(isCloudDeployment &&
-			(organization?.plan_status === 'past_due' || organization?.plan_status === 'paused')) ||
-			(planUnchosen && !cloudPlanJustPicked)
+		isCloudDeployment &&
+			(organization?.plan_status === 'past_due' || organization?.plan_status === 'paused')
 	);
 	// Only owners can see the Billing tab; everyone else is held on Account,
 	// where SettingsModal explains that an owner has to resolve billing.
@@ -321,8 +310,7 @@
 	});
 	$effect(() => {
 		if (organization == null) return;
-		// A license org that has used its trial and has no subscription is the billing gate's, above.
-		const locked = isSelfHostedPlanLocked && !planUnchosen;
+		const locked = isSelfHostedPlanLocked;
 		if (!locked) {
 			licenseSettingsOpenedFor = null;
 			markLicenseSettingsOpened(organization.id, null);
@@ -631,7 +619,7 @@
 	<BillingPlanModal
 		isOpen={showBillingModal || billingPlanOverModal}
 		name={billingPlanOverModal ? undefined : 'billing-plan'}
-		dismissible={!needsPlanSelection || planUnchosen}
+		dismissible={!needsPlanSelection}
 		onClose={(selectedPlan) => {
 			const overModal = billingPlanOverModal;
 			if (overModal) billingOverModal.set(null);
@@ -640,7 +628,6 @@
 			// still holds the previous plan at this point.
 			const licensed =
 				selectedPlan != null && billingPlans.getMetadata(selectedPlan.type).license_plan != null;
-			if (selectedPlan != null && !licensed) cloudPlanJustPicked = true;
 			// Over a form, the registry still names the form, which stays open.
 			if (!overModal) closeModal();
 			if (licensed) {
