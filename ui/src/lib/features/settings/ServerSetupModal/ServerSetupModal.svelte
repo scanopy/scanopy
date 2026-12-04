@@ -115,8 +115,6 @@
 		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_trialEndsNote,
 		settings_serverSetup_trialStarted,
-		settings_serverSetup_trialUsed,
-		billing_lapsedBannerCta,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedBinaryExistingDbDescription,
@@ -328,9 +326,6 @@
 	const keyQuery = useCurrentLicenseKeyQuery(
 		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
 	);
-	let keyRefused = $derived(
-		keyQuery.error instanceof ApiError && keyQuery.error.code === 'billing_subscription_required'
-	);
 	// The trial's length, and the date it would end if it started now.
 	let trialDays = $derived(
 		billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).trial_days ?? 0
@@ -339,10 +334,7 @@
 		formatLongDate(new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000))
 	);
 	// The type of the key the org holds, if any.
-	// A failed refetch keeps the last key in the query, so a key the server has since refused (the
-	// trial used, no plan chosen) is dropped here rather than shown.
-	let heldKey = $derived(keyRefused ? undefined : keyQuery.data);
-	let heldKeyType = $derived(heldKey?.key_type ?? null);
+	let heldKeyType = $derived(keyQuery.data?.key_type ?? null);
 	const access = useKeyTypeAccess(
 		() => organizationQuery.data,
 		() => heldKeyType ?? 'Online'
@@ -353,10 +345,6 @@
 	// Why the last key request failed, said beside the button: the trial couldn't start (the
 	// button retries), or the plan change didn't come through.
 	let generateError = $state<string | null>(null);
-	// The org has used its trial, so it chooses a plan before it gets a key: said by the key
-	// request on opening, or by the button's.
-	let trialUsedOnRequest = $state(false);
-	let trialUsed = $derived(trialUsedOnRequest || keyRefused);
 	// The key type chosen for this server. The install step issues a key of this type.
 	let deployment = $state<LicenseKeyType>('Online');
 	let airGapped = $derived(deployment === 'Offline');
@@ -442,7 +430,7 @@
 
 	// The key and the passwords are filled in here, so Cloud builds the command without them.
 	function withSecrets(text: string): string {
-		const key = heldKey?.key;
+		const key = keyQuery.data?.key;
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
 		if (databasePassword)
@@ -455,7 +443,7 @@
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
-		if (!artifacts || !keyMatches || !heldKey?.key || !choicesComplete || method == null)
+		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
 			return null;
 		const { prepare, install } = artifacts[method];
 		return { prepare: prepare ?? null, install: withSecrets(install) };
@@ -812,9 +800,9 @@
 			deploymentApplied = true;
 			return;
 		}
-		if (heldKey == null) return;
+		if (keyQuery.data == null) return;
 		deploymentApplied = true;
-		deployment = heldKey.key_type;
+		deployment = keyQuery.data.key_type;
 	});
 
 	function chooseDeployment(type: LicenseKeyType) {
@@ -902,7 +890,7 @@
 	// key on a plan without it first moves the org to the plan with it, as the card said. A failure
 	// stays on the install step, where the error shows and the button retries.
 	async function generateKey() {
-		if (generating || !choicesComplete || trialUsed) return;
+		if (generating || !choicesComplete) return;
 		const startsTrial = trialPending;
 		const switchesPlan = airGapped && access.switchesPlan ? access.airGappedPlan : null;
 		generating = true;
@@ -916,9 +904,7 @@
 				await createKeyMutation.mutateAsync(deployment);
 			} catch (error) {
 				// The API client toasts every other failure.
-				if (error instanceof ApiError && error.code === 'billing_subscription_required')
-					trialUsedOnRequest = true;
-				else if (error instanceof ApiError && error.code === 'billing_trial_start_failed')
+				if (error instanceof ApiError && error.code === 'billing_trial_start_failed')
 					generateError = error.message;
 				return;
 			}
@@ -1009,7 +995,7 @@
 		hasCopied = true;
 		pushSuccess(common_copied());
 		trackEvent('license_key_copied', {
-			key_type: heldKey?.key_type ?? null,
+			key_type: keyQuery.data?.key_type ?? null,
 			license_paid_through: organizationQuery.data?.license_paid_through ?? null,
 			source: 'server_setup',
 			method,
@@ -1062,7 +1048,6 @@
 
 	function handleOpen() {
 		activeTab = 'deployment';
-		trialUsedOnRequest = false;
 		generateError = null;
 		method = null;
 		arch = null;
@@ -1165,7 +1150,7 @@
 						: settings_serverSetup_generateKey(),
 					onClick: generateKey,
 					busy: generating,
-					disabled: generating || !choicesComplete || trialUsed
+					disabled: generating || !choicesComplete
 				}
 			];
 		}
@@ -1890,15 +1875,10 @@
 					<!-- The key is issued here, by the footer's button, so what it starts and why it
 					     failed show beside it. -->
 					{#if !keyMatches}
-						{#if trialUsed}
-							<InlineDanger title={settings_serverSetup_trialUsed()} />
-							<button type="button" class="btn-secondary" onclick={changePlan}>
-								{billing_lapsedBannerCta()}
-							</button>
-						{:else if generateError}
+						{#if generateError}
 							<InlineDanger title={generateError} />
 						{/if}
-						{#if trialPending && !trialUsed}
+						{#if trialPending}
 							<p class="text-sm text-secondary">
 								{settings_serverSetup_trialEndsNote({ date: trialEndsIfStarted })}
 							</p>

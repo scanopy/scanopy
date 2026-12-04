@@ -92,24 +92,6 @@ export function isLicenseTrialPending(
 }
 
 /**
- * The org holds a self-hosted license plan on Scanopy Cloud, has used its trial, and has no
- * subscription. It stays on the plan picker over Settings until it chooses. A cloud org always
- * has a plan: Free, if nothing else.
- */
-export function isPlanUnchosen(
-	organization: OrganizationEntity | null | undefined,
-	isCloudDeployment: boolean
-): boolean {
-	return (
-		isCloudDeployment &&
-		organization != null &&
-		hasLicensedPlan(organization) &&
-		organization.plan_status == null &&
-		organization.trial_end_date != null
-	);
-}
-
-/**
  * A genuine paid subscription is live. Stricter than {@link isBillingPlanActive}
  * (which is the permissive hard-gate predicate): this gates the
  * "Subscription activated successfully!" toast so it doesn't fire for

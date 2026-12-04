@@ -16,8 +16,6 @@
 		isLicenseTrialPending,
 		isPlanLapsed
 	} from '#lib/features/organizations/types.ts';
-	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
-	import { ApiError } from '#lib/api/client.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { canPay, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
@@ -47,7 +45,6 @@
 		settings_billing_license_setUpOnlineServer,
 		settings_billing_license_setUpServer,
 		settings_billing_license_useCloudInstead,
-		settings_serverSetup_trialUsed,
 		settings_billing_payInvoice
 	} from '#lib/paraglide/messages.js';
 
@@ -79,16 +76,9 @@
 	const keyQuery = useCurrentLicenseKeyQuery(
 		() => org != null && hasLicensedPlan(org) && !trialPending
 	);
-	// The key was refused because the trial has been used and no plan chosen since.
-	let trialUsed = $derived(
-		keyQuery.error instanceof ApiError && keyQuery.error.code === 'billing_subscription_required'
-	);
 	// A disabled query keeps its last data, and AppShell drops it only after this
-	// renders, so a key left over from a license plan is never read off a cloud plan. A failed
-	// refetch keeps it too, so a key refused since (the trial used, no plan chosen) isn't shown.
-	let keyData = $derived(
-		org != null && hasLicensedPlan(org) && !trialUsed ? keyQuery.data : undefined
-	);
+	// renders, so a key left over from a license plan is never read off a cloud plan.
+	let keyData = $derived(org != null && hasLicensedPlan(org) ? keyQuery.data : undefined);
 	let currentKey = $derived(keyData?.key ?? null);
 	let keyType = $derived<LicenseKeyType>(keyData?.key_type ?? 'Online');
 	// An org on a cloud plan sees the tab as a preview of what a self-hosted plan
@@ -303,8 +293,6 @@
 									</button>
 									{@render useCloudButton()}
 								</div>
-							{:else if trialUsed}
-								<InlineDanger title={settings_serverSetup_trialUsed()} />
 							{/if}
 						</div>
 					</div>

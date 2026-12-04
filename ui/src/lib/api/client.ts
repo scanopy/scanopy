@@ -423,13 +423,12 @@ const cachingMiddleware: Middleware = {
  */
 // Expected while the org is locked to Settings (a self-hosted plan, or no plan
 // chosen yet): the UI already holds the app behind the Settings billing gate.
-// A license key refused because the trial couldn't start, or was used: server setup and the
-// License tab show these inline, with the retry or the plan choice beside them.
+// A license key refused because the trial couldn't start: server setup shows it inline, with
+// the retry beside it.
 const SETTINGS_LOCK_CODES = new Set<string>([
 	'billing_self_hosted_plan_locked',
 	'billing_plan_required',
-	'billing_trial_start_failed',
-	'billing_subscription_required'
+	'billing_trial_start_failed'
 ] satisfies ErrorCode[]);
 const AUTH_TERMS_ACCEPTANCE_REQUIRED: ErrorCode = 'auth_terms_acceptance_required';
 export const AUTH_EMAIL_VERIFICATION_REQUIRED: ErrorCode = 'auth_email_verification_required';
