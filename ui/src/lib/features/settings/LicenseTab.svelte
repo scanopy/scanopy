@@ -6,10 +6,12 @@
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
 		useCurrentLicenseKeyQuery,
-		useRotateLicenseKeyMutation
+		useRotateLicenseKeyMutation,
+		useWrittenOffInvoice
 	} from '#lib/features/billing/queries.ts';
 	import { useKeyTypeAccess } from './license-key-type.svelte.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import {
 		hasLicensedPlan,
@@ -28,6 +30,10 @@
 	import type { components } from '#lib/api/schema';
 	import {
 		apiKeys_rotateKey,
+		billing_lapsedBannerAskOwner,
+		billing_lapsedBannerCta,
+		settings_billing_license_lapsedChoosePlan,
+		settings_billing_license_lapsedPayToRestore,
 		billing_addPaymentMethod,
 		common_license,
 		common_never,
@@ -102,6 +108,12 @@
 	// the card: after a write-off it is in the past, and after an ordinary lapse
 	// it is a deadline the org can no longer act on.
 	let isLapsed = $derived(!preview && org != null && isPlanLapsed(org));
+	// What brings a lapsed key back: paying the written-off invoice, or choosing a plan. Only an
+	// owner can do either.
+	const can = useCan();
+	let isOwner = $derived(can('Billing', 'Write'));
+	const writtenOffInvoice = useWrittenOffInvoice();
+	let writtenOffInvoiceUrl = $derived(writtenOffInvoice.current?.hosted_invoice_url ?? null);
 	// The card prompt is a billing Issue whose fix is a card. On a license plan the trial Issue
 	// opens for the whole trial. A card just added marks the cached org before the webhook reaches
 	// the server, so `canPay` hides the prompt until the Issue closes.
@@ -153,6 +165,15 @@
 			source: 'settings_license_preview',
 			surface: 'billing_tab',
 			hosting: 'self_hosted',
+			reopenSettings: true,
+			beforeModal: () => onClose()
+		});
+	}
+
+	function openPlansAfterLapse() {
+		triggerUpgrade({
+			source: 'license_tab_lapsed',
+			surface: 'billing_tab',
 			reopenSettings: true,
 			beforeModal: () => onClose()
 		});
@@ -283,6 +304,32 @@
 										{@render useCloudButton()}
 									{/if}
 								</div>
+							{:else if isLapsed}
+								<!-- The banner says why the key stopped; this is what starts it again. -->
+								{#if !isOwner}
+									<p class="text-sm text-secondary">{billing_lapsedBannerAskOwner()}</p>
+								{:else if writtenOffInvoiceUrl}
+									<p class="text-sm text-secondary">
+										{settings_billing_license_lapsedPayToRestore()}
+									</p>
+									<!-- eslint-disable svelte/no-navigation-without-resolve -->
+									<a
+										href={writtenOffInvoiceUrl}
+										target="_blank"
+										rel="external noopener noreferrer"
+										class="btn-primary inline-flex"
+									>
+										{settings_billing_payInvoice()}
+									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{:else}
+									<p class="text-sm text-secondary">
+										{settings_billing_license_lapsedChoosePlan()}
+									</p>
+									<button type="button" class="btn-primary" onclick={openPlansAfterLapse}>
+										{billing_lapsedBannerCta()}
+									</button>
+								{/if}
 							{:else if trialPending}
 								<!-- The server setup starts the trial, and says so before it does. -->
 								<div class="flex flex-wrap items-center gap-2">
