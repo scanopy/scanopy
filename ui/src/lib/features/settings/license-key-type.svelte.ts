@@ -1,7 +1,6 @@
 import type { components } from '#lib/api/schema';
 import {
 	useCheckoutMutation,
-	useCreateLicenseKeyMutation,
 	useInvoiceBillingStatusQuery
 } from '#lib/features/billing/queries.ts';
 import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
@@ -9,12 +8,9 @@ import type { BillingPlan } from '#lib/features/billing/types.ts';
 import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 import { hasLicensedPlan, type Organization } from '#lib/features/organizations/types.ts';
 import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 import { billingPlans } from '#lib/shared/stores/metadata.ts';
-import { trackEvent } from '#lib/shared/utils/analytics.ts';
 import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 import { canPay } from '#lib/shared/utils/trial.ts';
-import { settings_billing_license_keyTypeChanged } from '#lib/paraglide/messages.js';
 
 export type LicenseKeyType = components['schemas']['LicenseKeyType'];
 
@@ -137,38 +133,6 @@ export function useKeyTypeAccess(
 		get switchBackDate() {
 			return switchBackDate;
 		}
-	};
-}
-
-/** Switches the org's key type. A trial covers an air-gapped key until it ends, so nothing is charged. */
-export function useKeyTypeSwitch() {
-	const createKeyMutation = useCreateLicenseKeyMutation();
-	let switching = $state(false);
-
-	/** Resolves true once the org holds a key of `target`'s type. */
-	async function switchKeyType(
-		target: LicenseKeyType,
-		options: { source: 'license_tab' | 'server_setup' }
-	): Promise<boolean> {
-		switching = true;
-		try {
-			await createKeyMutation.mutateAsync(target);
-			pushSuccess(settings_billing_license_keyTypeChanged());
-			trackEvent('license_key_type_changed', { key_type: target, source: options.source });
-			return true;
-		} catch {
-			// The API client toasts the failure.
-			return false;
-		} finally {
-			switching = false;
-		}
-	}
-
-	return {
-		get switching() {
-			return switching || createKeyMutation.isPending;
-		},
-		switchKeyType
 	};
 }
 
