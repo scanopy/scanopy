@@ -9,23 +9,23 @@
 	import type { components } from '#lib/api/schema';
 	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import { canExtendTrial, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import { useExtendTrial } from '#lib/features/billing/extend-trial.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { downloadCsvFrom } from '#lib/shared/utils/csvExport.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
-	import { useInitiateDiscoveryMutation } from '#lib/features/discovery/queries.ts';
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { closeModal, modalState } from '#lib/shared/stores/modal-registry.ts';
 	import { useIssuesListQuery } from '../queries';
 	import { issueFixOf, issueKeyId, type IssueEntry } from '../issue-list';
 	import { issueRowView } from '../issue-row-view';
 	import { issueLookups } from '../issue-lookups.svelte';
 	import IssueSummary from './IssueSummary.svelte';
+	import RetryScansModal from './RetryScansModal.svelte';
 	import { issueColumns } from './IssuesTable.columns';
 
 	type IssueOrderField = components['schemas']['IssueOrderField'];
@@ -74,29 +74,19 @@
 			canExtendTrial(organizationQuery.data, getTrialDaysLeft(organizationQuery.data))
 	);
 
-	const startScan = useInitiateDiscoveryMutation();
 	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
-	/** The daemon whose connection help is open, if any. */
-	let troubleshootDaemonId = $state<string | null>(null);
-	/** Whether the server's check-in help is open. */
-	let troubleshootingServer = $state(false);
+	// The connection help an Issue's fix opens, from the row or the Issue email's link.
 	let troubleshootDaemon = $derived(
-		(daemonsQuery.data ?? []).find((d) => d.id === troubleshootDaemonId)
+		$modalState.name === 'daemon-troubleshoot'
+			? (daemonsQuery.data ?? []).find((d) => d.id === $modalState.id)
+			: undefined
 	);
 
 	/** What a row says and does. */
 	function viewOf(entry: IssueEntry) {
-		return issueRowView(entry.item, {
+		return issueRowView(entry, {
 			lookups,
-			onTroubleshoot: (daemonId) => (troubleshootDaemonId = daemonId),
-			onTroubleshootServer: () => (troubleshootingServer = true),
-			onRetryScans: (scanIds) => scanIds.forEach((id) => startScan.mutate(id)),
-			onAddPaymentMethod: () => {
-				const org = organizationQuery.data;
-				startSetupPayment({ org, source: 'issues', trialDaysLeft: getTrialDaysLeft(org) });
-			},
-			onExtendTrial: mayExtendTrial ? extendTrial.extend : undefined,
-			cloud: configQuery.data ? isCloud(configQuery.data) : false
+			onExtendTrial: mayExtendTrial ? extendTrial.extend : undefined
 		});
 	}
 
@@ -193,11 +183,13 @@
 
 <DaemonTroubleshootingModal
 	daemon={troubleshootDaemon}
-	isOpen={troubleshootDaemonId !== null}
-	onClose={() => (troubleshootDaemonId = null)}
+	isOpen={$modalState.name === 'daemon-troubleshoot'}
+	onClose={closeModal}
 />
 
 <ServerTroubleshootingModal
-	isOpen={troubleshootingServer}
-	onClose={() => (troubleshootingServer = false)}
+	isOpen={$modalState.name === 'server-troubleshoot'}
+	onClose={closeModal}
 />
+
+<RetryScansModal {lookups} />

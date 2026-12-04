@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.1)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.2\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.2\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.2)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -16008,12 +16008,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.1"
+            "example": "0.20.2"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.1"
+          "server_version": "0.20.2"
         }
       },
       "ApiResponse": {
@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T19:01:33.527101Z",
+              "created_at": "2026-12-04T15:59:38.201571Z",
               "first_discovery_id": null,
-              "id": "6811fd68-4b70-4344-b7d8-bd1af71db004",
+              "id": "58f65ea6-7cfb-4405-8bc3-780e5a6d7397",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T19:01:33.527101Z",
+              "last_seen_at": "2026-12-04T15:59:38.201571Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T19:01:33.527101Z",
-              "valid_from": "2026-12-03T19:01:33.527101Z",
+              "updated_at": "2026-12-04T15:59:38.201571Z",
+              "valid_from": "2026-12-04T15:59:38.201571Z",
               "valid_to": null
             }
           },
@@ -17866,7 +17866,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Camera",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T19:01:33.494137Z",
+                      "created_at": "2026-12-04T15:59:38.165408Z",
                       "first_discovery_id": null,
-                      "id": "8afcf16f-fee6-4b36-95f0-10c273628bbd",
+                      "id": "b74cf921-fb2e-45d7-b8ec-590ba7d3983b",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T19:01:33.494137Z",
+                      "last_seen_at": "2026-12-04T15:59:38.165408Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T19:01:33.494137Z",
-                      "valid_from": "2026-12-03T19:01:33.494137Z",
+                      "updated_at": "2026-12-04T15:59:38.165408Z",
+                      "valid_from": "2026-12-04T15:59:38.165408Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "RTSP Camera",
+                  "service_definition": "Roundcube",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T19:01:33.521935Z",
+                  "created_at": "2026-12-04T15:59:38.195931Z",
                   "first_discovery_id": null,
-                  "id": "ac8716b4-0631-47ca-85fd-1037395c6dc8",
+                  "id": "469aba42-284d-4c5b-820f-5609bd5aa3c1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T19:01:33.521935Z",
+                  "last_seen_at": "2026-12-04T15:59:38.195931Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T19:01:33.521935Z",
-                  "valid_from": "2026-12-03T19:01:33.521935Z",
+                  "updated_at": "2026-12-04T15:59:38.195931Z",
+                  "valid_from": "2026-12-04T15:59:38.195931Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "RTSP Camera",
+              "service_definition": "Roundcube",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23092,7 +23092,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Camera",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -23225,19 +23225,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T19:01:33.490993Z",
+                        "created_at": "2026-12-04T15:59:38.162071Z",
                         "first_discovery_id": null,
-                        "id": "d78867ab-00a0-4af7-8aef-9f24954831d0",
+                        "id": "c563bf15-5c06-4b66-8e0e-637657eb86b0",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T19:01:33.490993Z",
+                        "last_seen_at": "2026-12-04T15:59:38.162071Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T19:01:33.490993Z",
-                        "valid_from": "2026-12-03T19:01:33.490993Z",
+                        "updated_at": "2026-12-04T15:59:38.162071Z",
+                        "valid_from": "2026-12-04T15:59:38.162071Z",
                         "valid_to": null
                       }
                     ],
@@ -23250,7 +23250,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "RTSP Camera",
+                    "service_definition": "Roundcube",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24583,19 +24583,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T19:01:33.494838Z",
+          "created_at": "2026-12-04T15:59:38.166178Z",
           "first_discovery_id": null,
-          "id": "e2ff3abb-f628-4cf5-8799-462fff55fb7b",
+          "id": "f64293cf-c644-49a5-ba7d-37a781012ef8",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T19:01:33.494838Z",
+          "last_seen_at": "2026-12-04T15:59:38.166178Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T19:01:33.494838Z",
-          "valid_from": "2026-12-03T19:01:33.494838Z",
+          "updated_at": "2026-12-04T15:59:38.166178Z",
+          "valid_from": "2026-12-04T15:59:38.166178Z",
           "valid_to": null
         }
       },
@@ -25721,7 +25721,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "RTSP Camera",
+              "service_definition": "Roundcube",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34686,7 +34686,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Camera",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -34819,19 +34819,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T19:01:33.493258Z",
+                  "created_at": "2026-12-04T15:59:38.164493Z",
                   "first_discovery_id": null,
-                  "id": "205b082d-f5a6-479f-b83f-14fa8a37f665",
+                  "id": "feca4620-3d5e-4d2c-a481-a24870b29672",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T19:01:33.493258Z",
+                  "last_seen_at": "2026-12-04T15:59:38.164493Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T19:01:33.493258Z",
-                  "valid_from": "2026-12-03T19:01:33.493258Z",
+                  "updated_at": "2026-12-04T15:59:38.164493Z",
+                  "valid_from": "2026-12-04T15:59:38.164493Z",
                   "valid_to": null
                 }
               ],
@@ -34844,7 +34844,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "RTSP Camera",
+              "service_definition": "Roundcube",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -37615,8 +37615,8 @@
           },
           {
             "type": "object",
-            "title": "FixWarning",
-            "description": "The fix the warning code names in the UI's per-code table.",
+            "title": "TroubleshootDevice",
+            "description": "Open the scan run that raised the warning, whose report says what to check on the device.",
             "required": [
               "type"
             ],
@@ -37624,7 +37624,423 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "FixWarning"
+                  "TroubleshootDevice"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenScanRun",
+            "description": "Open the scan run that raised the warning.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenScanRun"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ResolveAssumedRange",
+            "description": "Resolve the address range a scan assumed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ResolveAssumedRange"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ResolveUnconfirmedHost",
+            "description": "Confirm or dismiss the host only another device reported.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ResolveUnconfirmedHost"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "MergeDuplicateHosts",
+            "description": "Merge the host records a neighbour's identifier matched.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "MergeDuplicateHosts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InstallDaemonOnHypervisor",
+            "description": "Install a daemon on the hypervisor its guests sit behind.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallDaemonOnHypervisor"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InstallDaemonOnBridge",
+            "description": "Install a daemon on a guest attached to the isolated bridge.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallDaemonOnBridge"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InstallDaemonOnHost",
+            "description": "Install the daemon on the machine itself, outside the desktop VM.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallDaemonOnHost"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "InstallDaemonOnSubnet",
+            "description": "Install a daemon with an interface on the subnet.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "InstallDaemonOnSubnet"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LowerArpCutoff",
+            "description": "Lower ARP Scan Cutoff on the scan's Performance tab.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LowerArpCutoff"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "AddSubnetToScan",
+            "description": "Add the guests' subnet to the scan's targets.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "AddSubnetToScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "NarrowScan",
+            "description": "Narrow the scan's target to the part that holds hosts.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "NarrowScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RemoveSubnetFromScan",
+            "description": "Remove the subnet from the scan's targets.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RemoveSubnetFromScan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReportBug",
+            "description": "A fault in Scanopy with no setting to change: report it.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReportBug"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "RaiseFdLimit",
+            "description": "Raise the daemon's file-descriptor limit, with the guide.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RaiseFdLimit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenDaemonConfigGuide",
+            "description": "Change the daemon's own configuration, with the reference.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenDaemonConfigGuide"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ChangeCredentialTarget",
+            "description": "Point the credential at a host the scan reaches.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ChangeCredentialTarget"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CheckCredentialTarget",
+            "description": "Check the address the credential targets.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CheckCredentialTarget"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CheckCredentialAddress",
+            "description": "Check the address and port on the credential.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CheckCredentialAddress"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CheckCredentialPort",
+            "description": "Check the port configured on the credential.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CheckCredentialPort"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "UpdateCredentialSecret",
+            "description": "Update the credential's username, password or community string.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UpdateCredentialSecret"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ReenterCredential",
+            "description": "Enter the credential again.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ReenterCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SetCredentialDaemonOs",
+            "description": "Set the daemon OS the credential reads files on.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SetCredentialDaemonOs"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ChooseSshLogin",
+            "description": "Choose the SSH login the credential runs over.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ChooseSshLogin"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "CheckSnmpCredential",
+            "description": "Check the SNMP credential the device answered.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "CheckSnmpCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenCredential",
+            "description": "Open the credential, whose fix only the warning's detail names.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenCredential"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenConnectedPort",
+            "description": "Open the switch port a person set a connected device on.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenConnectedPort"
                 ]
               }
             }
@@ -37861,6 +38277,30 @@
           "Server"
         ]
       },
+      "IssueDetail": {
+        "type": "string",
+        "description": "A sentence that names one Issue's dates, counts or versions, after or in place of the\nsentence its type or driver says. The name is the template; `{named}` slots take the Issue's\nown values ([`IssueSentencePart::Detail`]).",
+        "enum": [
+          "SupportEndsOn",
+          "NextRunFull",
+          "OtherHostsRunIntegration",
+          "UnconfirmedHostCount",
+          "UnconfirmedSubnetCount",
+          "TrialEndsOn",
+          "RenewsOn",
+          "LicenseRanOut",
+          "LicenseRunsOut",
+          "LicenseInstanceCounts",
+          "ServerLastCheckIn",
+          "ServerLastCheckInIp",
+          "ServerLastCheckInVersion",
+          "ServerLastCheckInVersionIp",
+          "AirGappedKeyEnds",
+          "UpgradeAvailableVersions",
+          "EmailError",
+          "PublicUrlPointsAt"
+        ]
+      },
       "IssueDiscriminants": {
         "type": "string",
         "enum": [
@@ -37894,6 +38334,9 @@
         "required": [
           "key",
           "site_ids",
+          "fix_target",
+          "title_params",
+          "sentence_parts",
           "item"
         ],
         "properties": {
@@ -37905,12 +38348,23 @@
             "format": "date-time",
             "description": "The date something stops working unless the Issue is fixed. Set exactly for a Deadline\nIssue ([`Issue::deadline`])."
           },
+          "fix_target": {
+            "$ref": "#/components/schemas/IssueFixTarget",
+            "description": "Where the Issue's fix button leads, which the Issue emails link to as well\n([`Issue::fix_target`])."
+          },
           "item": {
             "$ref": "#/components/schemas/Issue"
           },
           "key": {
             "$ref": "#/components/schemas/IssueKey",
             "description": "The Issue's identity: the same Issue on the next load has the same key."
+          },
+          "sentence_parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueSentencePart"
+            },
+            "description": "What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part\nthrough its translated metadata; the email joins their English."
           },
           "site_ids": {
             "type": "array",
@@ -37919,6 +38373,10 @@
               "format": "uuid"
             },
             "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+          },
+          "title_params": {
+            "$ref": "#/components/schemas/IssueParams",
+            "description": "The values of the `{named}` slots the Issue's name carries ([`Issue::title`])."
           }
         }
       },
@@ -37940,6 +38398,51 @@
             "description": "A docs section for a fix the action can't make on its own."
           }
         }
+      },
+      "IssueFixTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An app-relative path: the fragment names the tab, `modal` the dialog to open over it, and\nthe rest its list or prefill params (`?modal=credential-editor&id=…#credentials`). The row\nfollows it with `followAppPath`, and the email prefixes the server's address.",
+            "required": [
+              "url",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "App"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "description": "An app-relative path: the fragment names the tab, `modal` the dialog to open over it, and\nthe rest its list or prefill params (`?modal=credential-editor&id=…#credentials`). The row\nfollows it with `followAppPath`, and the email prefixes the server's address."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A page outside the app: a docs section, the license portal or the bug tracker.",
+            "required": [
+              "url",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "External"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "description": "A page outside the app: a docs section, the license portal or the bug tracker."
+              }
+            }
+          }
+        ],
+        "description": "Where an Issue's fix button leads."
       },
       "IssueKey": {
         "oneOf": [
@@ -38053,6 +38556,80 @@
           "type"
         ]
       },
+      "IssueParam": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Text"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Count"
+                ]
+              },
+              "value": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Read as a long date: \"December 4, 2026\", in UTC.",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Date"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Read as a long date: \"December 4, 2026\", in UTC."
+              }
+            }
+          }
+        ],
+        "description": "A value a detail's slot takes."
+      },
+      "IssueParams": {
+        "type": "object",
+        "description": "The values of a name's or a detail's `{named}` slots.",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/IssueParam"
+        },
+        "propertyNames": {
+          "type": "string"
+        }
+      },
       "IssuePriority": {
         "type": "string",
         "description": "How urgent an Issue is, most urgent first.",
@@ -38082,6 +38659,83 @@
             "$ref": "#/components/schemas/IssuePriority"
           }
         }
+      },
+      "IssueSentencePart": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The driver's `issue_sentence` ([`IssueOverrides`]), else the type's description.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Main"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The type's own description, beside a driver's sentence.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TypeDescription"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A detail with its slots' values.",
+            "required": [
+              "detail",
+              "params",
+              "type"
+            ],
+            "properties": {
+              "detail": {
+                "$ref": "#/components/schemas/IssueDetail"
+              },
+              "params": {
+                "$ref": "#/components/schemas/IssueParams"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Detail"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text a daemon or the server reported, as a sentence.",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Reported"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One part of what an Issue says, in order. The list serves them on each entry, and the row\nrenders each through its translated metadata."
       },
       "IssueSummary": {
         "type": "object",
@@ -39988,7 +40642,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.1"
+            "example": "0.20.2"
           }
         },
         "example": {
@@ -39999,7 +40653,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.1"
+          "server_version": "0.20.2"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -40818,7 +41472,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Camera",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -40951,19 +41605,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T19:01:33.472162Z",
+                        "created_at": "2026-12-04T15:59:38.141106Z",
                         "first_discovery_id": null,
-                        "id": "317c7723-0791-4e37-8838-f7378d7addc6",
+                        "id": "e83e1019-2434-4a09-8c8f-6995ec365830",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T19:01:33.472162Z",
+                        "last_seen_at": "2026-12-04T15:59:38.141106Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T19:01:33.472162Z",
-                        "valid_from": "2026-12-03T19:01:33.472162Z",
+                        "updated_at": "2026-12-04T15:59:38.141106Z",
+                        "valid_from": "2026-12-04T15:59:38.141106Z",
                         "valid_to": null
                       }
                     ],
@@ -40976,7 +41630,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "RTSP Camera",
+                    "service_definition": "Roundcube",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41046,6 +41700,9 @@
               "required": [
                 "key",
                 "site_ids",
+                "fix_target",
+                "title_params",
+                "sentence_parts",
                 "item"
               ],
               "properties": {
@@ -41057,12 +41714,23 @@
                   "format": "date-time",
                   "description": "The date something stops working unless the Issue is fixed. Set exactly for a Deadline\nIssue ([`Issue::deadline`])."
                 },
+                "fix_target": {
+                  "$ref": "#/components/schemas/IssueFixTarget",
+                  "description": "Where the Issue's fix button leads, which the Issue emails link to as well\n([`Issue::fix_target`])."
+                },
                 "item": {
                   "$ref": "#/components/schemas/Issue"
                 },
                 "key": {
                   "$ref": "#/components/schemas/IssueKey",
                   "description": "The Issue's identity: the same Issue on the next load has the same key."
+                },
+                "sentence_parts": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssueSentencePart"
+                  },
+                  "description": "What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part\nthrough its translated metadata; the email joins their English."
                 },
                 "site_ids": {
                   "type": "array",
@@ -41071,6 +41739,10 @@
                     "format": "uuid"
                   },
                   "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+                },
+                "title_params": {
+                  "$ref": "#/components/schemas/IssueParams",
+                  "description": "The values of the `{named}` slots the Issue's name carries ([`Issue::title`])."
                 }
               }
             },
@@ -41287,19 +41959,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T19:01:33.521026Z",
+                    "created_at": "2026-12-04T15:59:38.194951Z",
                     "first_discovery_id": null,
-                    "id": "57c4e9ff-838c-4e7e-8e57-c8a96bbcdf72",
+                    "id": "55547d84-3382-4ca4-bd2f-e231f35179e2",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T19:01:33.521026Z",
+                    "last_seen_at": "2026-12-04T15:59:38.194951Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T19:01:33.521026Z",
-                    "valid_from": "2026-12-03T19:01:33.521026Z",
+                    "updated_at": "2026-12-04T15:59:38.194951Z",
+                    "valid_from": "2026-12-04T15:59:38.194951Z",
                     "valid_to": null
                   }
                 ],
@@ -41312,7 +41984,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "RTSP Camera",
+                "service_definition": "Roundcube",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44290,19 +44962,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T19:01:33.494567Z",
+              "created_at": "2026-12-04T15:59:38.165881Z",
               "first_discovery_id": null,
-              "id": "7a3b838e-2768-4f34-9037-03e965d90f93",
+              "id": "039f5865-71d6-45c5-84dd-cce05663ace3",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T19:01:33.494567Z",
+              "last_seen_at": "2026-12-04T15:59:38.165881Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T19:01:33.494567Z",
-              "valid_from": "2026-12-03T19:01:33.494567Z",
+              "updated_at": "2026-12-04T15:59:38.165881Z",
+              "valid_from": "2026-12-04T15:59:38.165881Z",
               "valid_to": null
             }
           ],
@@ -44315,7 +44987,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "RTSP Camera",
+          "service_definition": "Roundcube",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47200,7 +47872,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "315d6843-0e53-4dd2-979a-c058b39e07a0",
+                  "id": "6518aca9-f705-4b70-a3c9-c4d65454d730",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47210,23 +47882,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "44ba2d09-66a6-4d52-8add-90c3c4aabfd3",
+                  "id": "546cca2b-bb9e-4caf-9fa0-ac66a812a59e",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "fd2c4f75-e7ee-4b14-b4be-1f49730f6ab7",
+                  "id": "68511917-00c2-40b5-a869-bfc718b32a7b",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "1c13807f-c971-4fcb-8233-4f2ba5d69071",
+                  "id": "19ab509b-0caa-4dec-b352-6ebb95294f67",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "44ba2d09-66a6-4d52-8add-90c3c4aabfd3",
+                  "id": "546cca2b-bb9e-4caf-9fa0-ac66a812a59e",
                   "rule": "ByHost"
                 }
               ]
@@ -47256,19 +47928,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "74cc741f-f176-48f3-aac5-b5e1f29c3c2e",
+                "id": "17199726-8ed8-442e-9f99-3230434e9470",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "17e736d4-0da5-48ef-8429-fc84aa09d250",
+                "id": "dd5a4144-e1aa-4b69-95cf-c8fdde5b276c",
                 "rule": "ByVLAN"
               },
               {
-                "id": "2218a6fd-41c8-4c82-8f9d-e7433dc3a262",
+                "id": "1e4aaf87-fb9e-4ad2-a34f-34734f0bed7d",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "f4a73e93-4a3e-495b-b4b6-ef05320d0a99",
+                "id": "bfdb3f92-f428-4751-9ad1-79b409499f7d",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47289,7 +47961,7 @@
                 }
               },
               {
-                "id": "2dd6da89-850d-4619-96ab-0dad1f68a1eb",
+                "id": "f11e8ce0-567c-47fc-9bb0-14febd600860",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47298,19 +47970,19 @@
                 }
               },
               {
-                "id": "874688b4-74f0-4f34-b0b5-dac48fded8b1",
+                "id": "f083755a-b230-4d8d-8c6e-74d0a365e979",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "bd401a4c-7691-433a-a6b9-5d674a51c98c",
+                "id": "df512edd-0c9c-4442-9533-b940b9e77ac2",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "959ed591-0b1c-4ab2-aa89-5c87707898c0",
+                "id": "a82ae7a6-c940-43f2-ac35-9392bff3ce32",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "0e2cca43-33b2-469e-b70a-b6d7880b3436",
+                "id": "f94bcbaf-ff1b-42e1-a098-bd7bf83fcb6b",
                 "rule": "ByStack"
               }
             ]

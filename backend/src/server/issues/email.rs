@@ -23,7 +23,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::items::IssueSite;
-use super::types::{Issue, IssueActionDiscriminants, IssueDiscriminants, IssueEntry};
+use super::types::{Issue, IssueDiscriminants, IssueEntry, IssueFixTarget};
 use crate::server::{
     email::messages::{InlineImage, IssueChip, IssueLine},
     shared::{
@@ -55,22 +55,32 @@ pub(crate) fn recipients(
     to
 }
 
-/// `entry` as the Issue emails list it.
+/// `entry` as the Issue emails list it: the name, sentence, category, priority, fix label and fix
+/// target its row in the Issues tab shows, from the same resolvers.
 pub(crate) fn issue_line(entry: &IssueEntry, sites: &[IssueSite]) -> IssueLine {
     let issue = &entry.item;
     IssueLine {
         name: issue.title(),
         about: about(issue, sites),
-        sentence: sentence(issue),
+        sentence: issue.sentence(),
         deadline: issue.deadline(),
         priority: issue.priority(),
+        category: issue.issue_category(),
         chips: chips(issue, sites),
-        action: action_label(issue),
-        link: action_link(issue),
+        action: issue.fix_label(),
+        link: fix_link(&entry.fix_target),
         tile: {
             let issue_type = IssueDiscriminants::from(issue);
             InlineImage::tile(issue_type.icon(), issue_type.color())
         },
+    }
+}
+
+/// The email link to `target`: an app path on this server, or the page outside it as it is.
+pub(crate) fn fix_link(target: &IssueFixTarget) -> String {
+    match target {
+        IssueFixTarget::App(path) => crate::server::email::messages::links::app_path(path),
+        IssueFixTarget::External(url) => url.clone(),
     }
 }
 
@@ -163,73 +173,6 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
     Some(about)
 }
 
-/// The fix button's label for `issue`, with its integration filled into the slot a label names.
-fn action_label(issue: &Issue) -> String {
-    let label = IssueActionDiscriminants::from(&issue.fix().action).name();
-    match issue {
-        Issue::UncoveredIntegration { integration, .. }
-        | Issue::TargetlessCredential { integration, .. }
-        | Issue::CredentialUnansweredOnDaemonHost { integration, .. } => {
-            label.replace("{integration}", integration.name())
-        }
-        _ => label.to_string(),
-    }
-}
-
-/// Where `issue`'s fix button leads in an email: the payment dialog, or the Billing or License
-/// settings, for the fixes the Issues tab makes there on Scanopy Cloud, the only server that sends
-/// them; the upgrade guide, for a server the email can't reach; the Issues tab, whose row opens
-/// the fix, for the rest.
-fn action_link(issue: &Issue) -> &'static str {
-    use crate::server::email::messages::links;
-    match IssueActionDiscriminants::from(&issue.fix().action) {
-        IssueActionDiscriminants::AddPaymentMethod => links::ADD_PAYMENT_METHOD,
-        IssueActionDiscriminants::OpenBilling => links::SETTINGS_BILLING,
-        IssueActionDiscriminants::RenewLicense
-        | IssueActionDiscriminants::ManageLicenseServers
-        | IssueActionDiscriminants::DownloadLicenseKey => links::SETTINGS_LICENSE,
-        // A guide is the fix, for a server the email can't reach.
-        IssueActionDiscriminants::UpgradeServer => {
-            issue.fix().docs_url.unwrap_or(links::APP_ISSUES)
-        }
-        _ => links::APP_ISSUES,
-    }
-}
-
-/// What is wrong, for `issue`: its daemon status's or its scans' terminal reason's description, or
-/// its type's. A Deadline Issue's date is the card's own line ([`IssueLine::deadline`]).
-fn sentence(issue: &Issue) -> String {
-    match issue {
-        Issue::DaemonHealth { health, .. } => health.description().to_string(),
-        Issue::FailedScans { reason, .. } => reason.description().to_string(),
-        // The read-only date is the card's Deadline line.
-        Issue::LicenseServerSilent {
-            last_check_in_at,
-            server_version,
-            last_seen_ip,
-            ..
-        } => {
-            let from = match (server_version, last_seen_ip) {
-                (Some(version), Some(ip)) => format!(" from a server running v{version} at {ip}"),
-                (Some(version), None) => format!(" from a server running v{version}"),
-                (None, Some(ip)) => format!(" from a server at {ip}"),
-                (None, None) => String::new(),
-            };
-            format!(
-                "{} The last check-in was on {}{from}.",
-                IssueDiscriminants::LicenseServerSilent.description(),
-                last_check_in_at.format("%B %-d, %Y")
-            )
-        }
-        Issue::UpgradeAvailable {
-            server_version,
-            version,
-            ..
-        } => format!("Scanopy v{version} is out. This server runs v{server_version}."),
-        _ => IssueDiscriminants::from(issue).description().to_string(),
-    }
-}
-
 /// The entities `issue` names, by name, each a chip in the email: its daemon, its scans, its
 /// credential, its site.
 pub(crate) fn chips(issue: &Issue, sites: &[IssueSite]) -> Vec<IssueChip> {
@@ -317,41 +260,35 @@ mod tests {
     };
 
     fn daemon_issue(health: DaemonHealth) -> IssueEntry {
-        IssueEntry::new(Issue::DaemonHealth {
-            daemon_id: Uuid::new_v4(),
-            name: "edge-01".to_string(),
-            site_id: Uuid::new_v4(),
-            health,
-            sunset: None,
-        })
+        IssueEntry::new(
+            Issue::DaemonHealth {
+                daemon_id: Uuid::new_v4(),
+                name: "edge-01".to_string(),
+                site_id: Uuid::new_v4(),
+                health,
+                sunset: None,
+            },
+            true,
+        )
     }
 
     fn failed_scans() -> IssueEntry {
-        IssueEntry::new(Issue::FailedScans {
-            daemon_id: Uuid::new_v4(),
-            daemon_name: "edge-02".to_string(),
-            site_id: Uuid::new_v4(),
-            reason: DiscoveryTerminalReason::SessionSilent,
-            scans: vec![FailedScan {
-                scan_id: Uuid::new_v4(),
-                name: "Office LAN".to_string(),
-                run_id: Uuid::new_v4(),
-                error: None,
-                next_run_full: false,
-            }],
-        })
-    }
-
-    fn run_warnings() -> IssueEntry {
-        IssueEntry::new(Issue::RunWarnings {
-            daemon_id: Uuid::new_v4(),
-            daemon_name: "edge-03".to_string(),
-            site_id: Uuid::new_v4(),
-            discovery_id: Uuid::new_v4(),
-            scan_id: None,
-            code: DiscoveryWarningCode::ScanTimeLimit,
-            warnings: Vec::new(),
-        })
+        IssueEntry::new(
+            Issue::FailedScans {
+                daemon_id: Uuid::new_v4(),
+                daemon_name: "edge-02".to_string(),
+                site_id: Uuid::new_v4(),
+                reason: DiscoveryTerminalReason::SessionSilent,
+                scans: vec![FailedScan {
+                    scan_id: Uuid::new_v4(),
+                    name: "Office LAN".to_string(),
+                    run_id: Uuid::new_v4(),
+                    error: None,
+                    next_run_full: false,
+                }],
+            },
+            true,
+        )
     }
 
     /// The digest is due with none sent yet and once 7 days have passed since the last one.
@@ -376,8 +313,7 @@ mod tests {
         assert_eq!(recipients(None, [installer]), [installer]);
     }
 
-    /// A fix label with an integration slot names the Issue's integration, and no Issue's label
-    /// keeps a slot unfilled.
+    /// A fix label with an integration slot names the Issue's integration.
     #[test]
     fn a_create_credential_label_names_the_integration() {
         let integration = CredentialIntegration::Snmp;
@@ -386,16 +322,8 @@ mod tests {
             host_ids: vec![Uuid::new_v4()],
             site_ids: vec![Uuid::new_v4()],
         };
-        let label = action_label(&uncovered);
+        let label = uncovered.fix_label();
         assert!(label.contains(integration.name()), "{label}");
-        for issue in [
-            uncovered,
-            daemon_issue(DaemonHealth::Unreachable).item,
-            failed_scans().item,
-            run_warnings().item,
-        ] {
-            assert!(!action_label(&issue).contains('{'), "{issue:?}");
-        }
     }
 
     /// Each emailed Issue names what it is about from the gathered names, with its site.
@@ -442,5 +370,98 @@ mod tests {
             types(&failed_scans().item),
             [EntityDiscriminants::Discovery, EntityDiscriminants::Daemon]
         );
+    }
+
+    /// What the Issues row reads to show `issue` beside its type's metadata: the served metadata
+    /// of the value that drives it, picked by the same field the UI picks it by.
+    fn served_overrides(issue: &Issue) -> serde_json::Map<String, serde_json::Value> {
+        let served = match issue {
+            Issue::DaemonHealth { health, .. } => health.metadata(),
+            Issue::FailedScans { reason, .. } => reason.metadata(),
+            Issue::RunWarnings { code, .. } => code.metadata(),
+            Issue::UncoveredIntegration { .. } => {
+                DiscoveryWarningCode::IntegrationWithoutCredential.metadata()
+            }
+            _ => serde_json::Value::Null,
+        };
+        served.as_object().cloned().unwrap_or_default()
+    }
+
+    /// Every sample of every Issue type (each daemon status, scan ending and warning code that
+    /// raises one) renders in the email with the name, sentence, category, priority and fix label
+    /// the served metadata gives its row, and links where the row's button leads. The demo digest's
+    /// "Scan left data missing" was the email reading the type where the row read the code.
+    #[test]
+    fn every_issue_email_card_matches_the_metadata_its_row_reads() {
+        use crate::server::issues::types::{IssueActionDiscriminants, IssueSentencePart, fill};
+        use crate::server::shared::types::metadata::HasId;
+        use strum::IntoEnumIterator;
+
+        for issue_type in IssueDiscriminants::iter() {
+            let samples = issue_type.sample_issues();
+            assert!(!samples.is_empty(), "{issue_type:?} has no sample");
+            let served_type = issue_type.metadata();
+            for issue in samples {
+                let entry = IssueEntry::new(issue, false);
+                let issue = &entry.item;
+                let line = issue_line(&entry, &[]);
+                let served = served_overrides(issue);
+                let text = |key: &str| served.get(key).and_then(|v| v.as_str());
+
+                let name = text("issue_name").unwrap_or(issue_type.name());
+                assert_eq!(line.name, fill(name, &issue.title_params()), "{issue:?}");
+
+                if issue.sentence_parts().first() == Some(&IssueSentencePart::Main) {
+                    let main = text("issue_sentence").unwrap_or(issue_type.description());
+                    assert!(
+                        line.sentence.starts_with(main),
+                        "{issue:?}: {}",
+                        line.sentence
+                    );
+                }
+
+                let category = text("issue_category").unwrap_or(issue_type.category());
+                assert_eq!(line.category.id(), category, "{issue:?}");
+
+                let priority = served
+                    .get("issue_priority")
+                    .unwrap_or(&served_type["priority"]);
+                assert_eq!(&serde_json::json!(line.priority), priority, "{issue:?}");
+
+                let fix = served.get("issue_fix").unwrap_or(&served_type["fix"]);
+                let action = IssueActionDiscriminants::iter()
+                    .find(|a| serde_json::json!(a) == fix["action"]["type"])
+                    .expect("a served fix names an action");
+                let label = fill(action.name(), &issue.title_params());
+                assert_eq!(line.action, label, "{issue:?}");
+
+                assert_eq!(line.link, fix_link(&entry.fix_target), "{issue:?}");
+                for shown in [&line.name, &line.sentence, &line.action] {
+                    assert!(!shown.contains('{'), "{issue:?}: {shown}");
+                }
+            }
+        }
+    }
+
+    /// Every warning code that raises an Issue has a sample warning that reads back as itself, and
+    /// a sentence of its own for the Issue row.
+    #[test]
+    fn every_issue_code_has_a_sample_and_a_sentence() {
+        use crate::server::issues::types::{IssueOverrides, sample_warning};
+        use strum::IntoEnumIterator;
+
+        let codes: Vec<DiscoveryWarningCode> = DiscoveryWarningCode::iter()
+            .filter(|c| c.is_setup_issue())
+            .collect();
+        let unread: Vec<_> = codes
+            .iter()
+            .filter(|code| sample_warning(**code).code() != **code)
+            .collect();
+        assert!(unread.is_empty(), "no sample reads back as {unread:?}");
+        let silent: Vec<_> = codes
+            .iter()
+            .filter(|code| code.issue_sentence().is_none())
+            .collect();
+        assert!(silent.is_empty(), "no Issue sentence for {silent:?}");
     }
 }

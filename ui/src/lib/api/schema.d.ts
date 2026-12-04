@@ -4491,7 +4491,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.1"
+         *       "server_version": "0.20.2"
          *     }
          */
         ApiMeta: {
@@ -4502,7 +4502,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.1
+             * @example 0.20.2
              */
             server_version: string;
         };
@@ -4531,19 +4531,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T19:01:33.421894Z",
+             *       "created_at": "2026-12-04T15:59:38.088976Z",
              *       "first_discovery_id": null,
-             *       "id": "5514c206-8373-4348-b81a-77340732c7b2",
+             *       "id": "0be6b3b1-8763-4cb7-b59a-e21d236a4bee",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T19:01:33.421894Z",
+             *       "last_seen_at": "2026-12-04T15:59:38.088976Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T19:01:33.421894Z",
-             *       "valid_from": "2026-12-03T19:01:33.421894Z",
+             *       "updated_at": "2026-12-04T15:59:38.088976Z",
+             *       "valid_from": "2026-12-04T15:59:38.088976Z",
              *       "valid_to": null
              *     }
              */
@@ -5314,7 +5314,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Camera",
+             *       "device_type": "Server",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5447,19 +5447,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T19:01:33.382582Z",
+             *               "created_at": "2026-12-04T15:59:38.047769Z",
              *               "first_discovery_id": null,
-             *               "id": "f75ff38e-56dc-4e40-9baa-79f9e2ad3d11",
+             *               "id": "e50f5e7f-ae71-4d80-b412-3ffb2f548c50",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T19:01:33.382582Z",
+             *               "last_seen_at": "2026-12-04T15:59:38.047769Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T19:01:33.382582Z",
-             *               "valid_from": "2026-12-03T19:01:33.382582Z",
+             *               "updated_at": "2026-12-04T15:59:38.047769Z",
+             *               "valid_from": "2026-12-04T15:59:38.047769Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5472,7 +5472,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "RTSP Camera",
+             *           "service_definition": "Roundcube",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6611,19 +6611,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T19:01:33.416068Z",
+             *           "created_at": "2026-12-04T15:59:38.082727Z",
              *           "first_discovery_id": null,
-             *           "id": "1734e3fd-29f0-4ae0-af80-01ffe9b74c32",
+             *           "id": "65b6e4d5-d14e-450c-94ac-4c9bef3cf13f",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T19:01:33.416068Z",
+             *           "last_seen_at": "2026-12-04T15:59:38.082727Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T19:01:33.416068Z",
-             *           "valid_from": "2026-12-03T19:01:33.416068Z",
+             *           "updated_at": "2026-12-04T15:59:38.082727Z",
+             *           "valid_from": "2026-12-04T15:59:38.082727Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6636,7 +6636,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "RTSP Camera",
+             *       "service_definition": "Roundcube",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8693,19 +8693,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T19:01:33.383510Z",
+         *       "created_at": "2026-12-04T15:59:38.048566Z",
          *       "first_discovery_id": null,
-         *       "id": "243b1a98-6535-4ab6-a7f5-6f93e6ff8904",
+         *       "id": "36a766b9-aadb-498b-9cb9-a4c4cc97e0c6",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T19:01:33.383510Z",
+         *       "last_seen_at": "2026-12-04T15:59:38.048566Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T19:01:33.383510Z",
-         *       "valid_from": "2026-12-03T19:01:33.383510Z",
+         *       "updated_at": "2026-12-04T15:59:38.048566Z",
+         *       "valid_from": "2026-12-04T15:59:38.048566Z",
          *       "valid_to": null
          *     }
          */
@@ -9176,7 +9176,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "RTSP Camera",
+         *           "service_definition": "Roundcube",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12526,7 +12526,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Camera",
+         *       "device_type": "Server",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -12659,19 +12659,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T19:01:33.381579Z",
+         *               "created_at": "2026-12-04T15:59:38.046818Z",
          *               "first_discovery_id": null,
-         *               "id": "3fa017bd-21f8-4551-9bf2-6989bdf00aa3",
+         *               "id": "85c402a2-a06a-45bd-883e-72800b7d9b2d",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T19:01:33.381579Z",
+         *               "last_seen_at": "2026-12-04T15:59:38.046818Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T19:01:33.381579Z",
-         *               "valid_from": "2026-12-03T19:01:33.381579Z",
+         *               "updated_at": "2026-12-04T15:59:38.046818Z",
+         *               "valid_from": "2026-12-04T15:59:38.046818Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12684,7 +12684,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "RTSP Camera",
+         *           "service_definition": "Roundcube",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14188,7 +14188,85 @@ export interface components {
             type: "ReassignCredential";
         } | {
             /** @enum {string} */
-            type: "FixWarning";
+            type: "TroubleshootDevice";
+        } | {
+            /** @enum {string} */
+            type: "OpenScanRun";
+        } | {
+            /** @enum {string} */
+            type: "ResolveAssumedRange";
+        } | {
+            /** @enum {string} */
+            type: "ResolveUnconfirmedHost";
+        } | {
+            /** @enum {string} */
+            type: "MergeDuplicateHosts";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnHypervisor";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnBridge";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnHost";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnSubnet";
+        } | {
+            /** @enum {string} */
+            type: "LowerArpCutoff";
+        } | {
+            /** @enum {string} */
+            type: "AddSubnetToScan";
+        } | {
+            /** @enum {string} */
+            type: "NarrowScan";
+        } | {
+            /** @enum {string} */
+            type: "RemoveSubnetFromScan";
+        } | {
+            /** @enum {string} */
+            type: "ReportBug";
+        } | {
+            /** @enum {string} */
+            type: "RaiseFdLimit";
+        } | {
+            /** @enum {string} */
+            type: "OpenDaemonConfigGuide";
+        } | {
+            /** @enum {string} */
+            type: "ChangeCredentialTarget";
+        } | {
+            /** @enum {string} */
+            type: "CheckCredentialTarget";
+        } | {
+            /** @enum {string} */
+            type: "CheckCredentialAddress";
+        } | {
+            /** @enum {string} */
+            type: "CheckCredentialPort";
+        } | {
+            /** @enum {string} */
+            type: "UpdateCredentialSecret";
+        } | {
+            /** @enum {string} */
+            type: "ReenterCredential";
+        } | {
+            /** @enum {string} */
+            type: "SetCredentialDaemonOs";
+        } | {
+            /** @enum {string} */
+            type: "ChooseSshLogin";
+        } | {
+            /** @enum {string} */
+            type: "CheckSnmpCredential";
+        } | {
+            /** @enum {string} */
+            type: "OpenCredential";
+        } | {
+            /** @enum {string} */
+            type: "OpenConnectedPort";
         } | {
             /** @enum {string} */
             type: "RetryScan";
@@ -14236,6 +14314,13 @@ export interface components {
          * @enum {string}
          */
         IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
+        /**
+         * @description A sentence that names one Issue's dates, counts or versions, after or in place of the
+         *     sentence its type or driver says. The name is the template; `{named}` slots take the Issue's
+         *     own values ([`IssueSentencePart::Detail`]).
+         * @enum {string}
+         */
+        IssueDetail: "SupportEndsOn" | "NextRunFull" | "OtherHostsRunIntegration" | "UnconfirmedHostCount" | "UnconfirmedSubnetCount" | "TrialEndsOn" | "RenewsOn" | "LicenseRanOut" | "LicenseRunsOut" | "LicenseInstanceCounts" | "ServerLastCheckIn" | "ServerLastCheckInIp" | "ServerLastCheckInVersion" | "ServerLastCheckInVersionIp" | "AirGappedKeyEnds" | "UpgradeAvailableVersions" | "EmailError" | "PublicUrlPointsAt";
         /** @enum {string} */
         IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
@@ -14246,20 +14331,48 @@ export interface components {
              *     Issue ([`Issue::deadline`]).
              */
             deadline?: string | null;
+            /**
+             * @description Where the Issue's fix button leads, which the Issue emails link to as well
+             *     ([`Issue::fix_target`]).
+             */
+            fix_target: components["schemas"]["IssueFixTarget"];
             item: components["schemas"]["Issue"];
             /** @description The Issue's identity: the same Issue on the next load has the same key. */
             key: components["schemas"]["IssueKey"];
+            /**
+             * @description What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
+             *     through its translated metadata; the email joins their English.
+             */
+            sentence_parts: components["schemas"]["IssueSentencePart"][];
             /**
              * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
              *     the whole org, which shows whatever sites are picked.
              */
             site_ids: string[];
+            /** @description The values of the `{named}` slots the Issue's name carries ([`Issue::title`]). */
+            title_params: components["schemas"]["IssueParams"];
         };
         /** @description The action that clears an Issue, and the docs section that explains it. */
         IssueFix: {
             action: components["schemas"]["IssueAction"];
             /** @description A docs section for a fix the action can't make on its own. */
             docs_url?: string | null;
+        };
+        /** @description Where an Issue's fix button leads. */
+        IssueFixTarget: {
+            /** @enum {string} */
+            type: "App";
+            /**
+             * @description An app-relative path: the fragment names the tab, `modal` the dialog to open over it, and
+             *     the rest its list or prefill params (`?modal=credential-editor&id=…#credentials`). The row
+             *     follows it with `followAppPath`, and the email prefixes the server's address.
+             */
+            url: string;
+        } | {
+            /** @enum {string} */
+            type: "External";
+            /** @description A page outside the app: a docs section, the license portal or the bug tracker. */
+            url: string;
         };
         /** @description One Issue's identity across sweeps and page loads. */
         IssueKey: {
@@ -14300,6 +14413,29 @@ export interface components {
          * @enum {string}
          */
         IssueOrderField: "priority" | "category" | "type";
+        /** @description A value a detail's slot takes. */
+        IssueParam: {
+            /** @enum {string} */
+            type: "Text";
+            value: string;
+        } | {
+            /** @enum {string} */
+            type: "Count";
+            /** Format: int64 */
+            value: number;
+        } | {
+            /** @enum {string} */
+            type: "Date";
+            /**
+             * Format: date-time
+             * @description Read as a long date: "December 4, 2026", in UTC.
+             */
+            value: string;
+        };
+        /** @description The values of a name's or a detail's `{named}` slots. */
+        IssueParams: {
+            [key: string]: components["schemas"]["IssueParam"];
+        };
         /**
          * @description How urgent an Issue is, most urgent first.
          * @enum {string}
@@ -14313,6 +14449,26 @@ export interface components {
              */
             count: number;
             priority: components["schemas"]["IssuePriority"];
+        };
+        /**
+         * @description One part of what an Issue says, in order. The list serves them on each entry, and the row
+         *     renders each through its translated metadata.
+         */
+        IssueSentencePart: {
+            /** @enum {string} */
+            type: "Main";
+        } | {
+            /** @enum {string} */
+            type: "TypeDescription";
+        } | {
+            detail: components["schemas"]["IssueDetail"];
+            params: components["schemas"]["IssueParams"];
+            /** @enum {string} */
+            type: "Detail";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "Reported";
         };
         /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
         IssueSummary: {
@@ -15161,7 +15317,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.1"
+         *       "server_version": "0.20.2"
          *     }
          */
         PaginatedApiMeta: {
@@ -15174,7 +15330,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.1
+             * @example 0.20.2
              */
             server_version: string;
         };
@@ -15570,14 +15726,26 @@ export interface components {
                  *     Issue ([`Issue::deadline`]).
                  */
                 deadline?: string | null;
+                /**
+                 * @description Where the Issue's fix button leads, which the Issue emails link to as well
+                 *     ([`Issue::fix_target`]).
+                 */
+                fix_target: components["schemas"]["IssueFixTarget"];
                 item: components["schemas"]["Issue"];
                 /** @description The Issue's identity: the same Issue on the next load has the same key. */
                 key: components["schemas"]["IssueKey"];
+                /**
+                 * @description What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
+                 *     through its translated metadata; the email joins their English.
+                 */
+                sentence_parts: components["schemas"]["IssueSentencePart"][];
                 /**
                  * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
                  *     the whole org, which shows whatever sites are picked.
                  */
                 site_ids: string[];
+                /** @description The values of the `{named}` slots the Issue's name carries ([`Issue::title`]). */
+                title_params: components["schemas"]["IssueParams"];
             }[];
             /** @description Human-readable failure message. Omitted on success. */
             error?: string | null;
@@ -17098,19 +17266,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T19:01:33.383148Z",
+         *           "created_at": "2026-12-04T15:59:38.048259Z",
          *           "first_discovery_id": null,
-         *           "id": "a2b37d51-b9ec-4793-a2aa-e6f34e3f1c47",
+         *           "id": "f357c0f2-b17a-48fa-8ac8-456204046e69",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T19:01:33.383148Z",
+         *           "last_seen_at": "2026-12-04T15:59:38.048259Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T19:01:33.383148Z",
-         *           "valid_from": "2026-12-03T19:01:33.383148Z",
+         *           "updated_at": "2026-12-04T15:59:38.048259Z",
+         *           "valid_from": "2026-12-04T15:59:38.048259Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17123,7 +17291,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "RTSP Camera",
+         *       "service_definition": "Roundcube",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18465,7 +18633,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "c2f40775-ff10-44bb-a509-4919a820b006",
+             *           "id": "69c08c9c-bad7-4e7b-9f60-1701c1c4e59d",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18475,23 +18643,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+             *           "id": "cbbefb0f-fd07-444d-bbd4-7a402c22e0aa",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "ef7f46cc-07d0-4d7c-9ff9-9b5d0ad8cded",
+             *           "id": "2273e3f4-2df1-4e9c-ac4f-4aed098dc4a3",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "44fa5fdf-496f-4160-8c61-cbc40b836dad",
+             *           "id": "647062af-1cbc-4ac3-b71d-c868f2a17ab9",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+             *           "id": "cbbefb0f-fd07-444d-bbd4-7a402c22e0aa",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18505,19 +18673,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "def05fde-6c7c-4c18-a05e-b232e78fe7fd",
+             *         "id": "6abcead8-1006-4f47-8a60-779cd14eabba",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "4fd18520-0439-452c-bb17-77005ab4da4f",
+             *         "id": "6cd3cae6-e18a-406c-b0d0-38772c14a383",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8d422b17-7adf-41dd-8ae9-35175f724c7a",
+             *         "id": "9447a66e-1d50-44dd-89df-4821f0f79684",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "9d99495c-4fcf-4dd4-8f29-39620725a399",
+             *         "id": "bc542bfb-a46c-4365-b71f-b775eaebbd0b",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18538,7 +18706,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "647cb1a4-e5a8-4ed0-a128-293997d3e602",
+             *         "id": "decb142f-c3d2-455b-bf0c-bc7d892176e8",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18547,19 +18715,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2bfca0bb-5e74-4f3d-8efc-f40ba463af76",
+             *         "id": "47e4bb14-97da-433d-8bf5-8edf8af7bd89",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "a79e9a30-3b53-442d-90fd-04cc41c9dfa0",
+             *         "id": "c4a8e584-0335-4156-8e83-25586db3c5ad",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "afb9ddc9-920d-47b0-b99b-e79954977bdb",
+             *         "id": "f40b2cbc-6932-403f-b6f4-7f585202ef60",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "51829c86-714f-4e60-859b-6816700ff2a7",
+             *         "id": "33aee7c4-2701-4334-a5aa-76b355512fcf",
              *         "rule": "ByStack"
              *       }
              *     ]

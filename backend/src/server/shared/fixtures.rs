@@ -377,6 +377,18 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .map(|a| a.to_metadata())
             .collect();
     write_fixture(&issue_actions, output_dir, "issue-actions.json");
+    // The sentences that name one Issue's dates, counts and versions, by `IssueDetail` id.
+    let issue_details: Vec<TypeMetadata> = crate::server::issues::types::IssueDetail::iter()
+        .map(|d| d.to_metadata())
+        .collect();
+    write_fixture(&issue_details, output_dir, "issue-details.json");
+    // One Issue of every shape each type lists, with the English its email card shows. The UI
+    // renders each in English and checks its row shows the same, and that its fix path opens.
+    write_fixture(
+        &crate::server::issues::types::IssueSample::all(),
+        output_dir,
+        "issue-samples.json",
+    );
 
     // A port's ifOperStatus, keyed by `IfOperStatus`: the inspector's status tag colour.
     let if_oper_statuses: Vec<TypeMetadata> =

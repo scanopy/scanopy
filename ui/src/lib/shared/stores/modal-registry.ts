@@ -28,7 +28,14 @@ export interface ModalState {
 }
 
 /** The URL params a modal can be pre-filled from. */
-export const PREFILL_PARAMS = ['integration', 'hosts', 'sites', 'unassignHosts', 'cidr'] as const;
+export const PREFILL_PARAMS = [
+	'integration',
+	'hosts',
+	'sites',
+	'unassignHosts',
+	'cidr',
+	'scans'
+] as const;
 export type PrefillParam = (typeof PREFILL_PARAMS)[number];
 
 const EMPTY_STATE: ModalState = {

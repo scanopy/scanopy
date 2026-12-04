@@ -8,7 +8,7 @@ use super::{
     links, tiled_header,
 };
 use crate::server::{
-    issues::types::{DeadlineWindow, IssuePriority},
+    issues::types::{DeadlineWindow, IssueCategory, IssuePriority},
     shared::{
         entities::EntityDiscriminants,
         types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
@@ -19,23 +19,25 @@ use crate::server::{
 /// about, and the button that leads to its fix. What the fix takes is shown where it happens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueLine {
-    /// The Issue type's name.
-    pub name: &'static str,
+    /// What the Issue is called, as its row in the Issues tab names it ([`crate::server::issues::types::Issue::title`]).
+    pub name: String,
     /// What the Issue is about, by name, for the subject line. `None` for an Issue about the org
     /// or its server, whose name says it.
     pub about: Option<String>,
-    /// What is wrong.
+    /// What is wrong, as the row says it ([`crate::server::issues::types::Issue::sentence`]).
     pub sentence: String,
-    /// The date something stops working, for a Deadline Issue, shown on its own line.
+    /// The date something stops working, for a Deadline Issue. The sentence names it; the
+    /// dispatcher reads it for the alert's urgency.
     pub deadline: Option<DateTime<Utc>>,
     pub priority: IssuePriority,
+    /// The category the Issues tab groups the Issue under.
+    pub category: IssueCategory,
     /// The entities the Issue names, each a chip that opens it in the app.
     pub chips: Vec<IssueChip>,
     /// The label of the fix button on the Issue's row in the app.
     pub action: String,
-    /// Where the fix button leads: the place the fix happens when the email can link it (the
-    /// payment dialog, Billing or License settings), and the Issues tab otherwise.
-    pub link: &'static str,
+    /// Where the fix button leads: the place the row's button opens ([`crate::server::issues::types::Issue::fix_target`]).
+    pub link: String,
     /// The Issue type's row icon tile, as the Issues tab draws it. `None` for a pair with no
     /// rendered tile.
     pub tile: Option<InlineImage>,
@@ -88,13 +90,14 @@ impl IssueChip {
     }
 }
 
-/// `line` as a card: its name with its priority's status tag beside it, the entities it names,
-/// what is wrong, and the button that leads to the fix on the Issues tab.
+/// `line` as a card: its name with its priority's and its category's tags beside it, the entities
+/// it names, what is wrong, and the button that leads to the fix.
 pub(super) fn issue_card(line: &IssueLine) -> String {
     let title = format!(
-        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;"><span style="vertical-align: middle; margin-right: 8px;">{}</span>{}</div>"#,
-        html_escape(line.name),
+        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;"><span style="vertical-align: middle; margin-right: 8px;">{}</span>{} {}</div>"#,
+        html_escape(&line.name),
         render_status_tag(line.priority.name(), line.priority.color()),
+        render_status_tag(line.category.name(), line.category.color()),
     );
     let header = tiled_header(line.tile.as_ref(), &title);
     let chips: Vec<TagItem> = line.chips.iter().map(IssueChip::tag).collect();
@@ -112,18 +115,8 @@ pub(super) fn issue_card(line: &IssueLine) -> String {
     } else {
         String::new()
     };
-    let deadline = line
-        .deadline
-        .map(|date| {
-            format!(
-                r#"<div style="margin: 0 0 6px 0; font-size: 14px; font-weight: 600; color: {};">Deadline: {}</div>"#,
-                line.priority.color().email_accent_hex(),
-                date.format("%B %-d, %Y")
-            )
-        })
-        .unwrap_or_default();
     let body = format!(
-        r#"{about}{deadline}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
+        r#"{about}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
         html_escape(&line.sentence),
         line.link,
         html_escape(&line.action),
@@ -142,7 +135,7 @@ pub(super) fn alert_subject(issues: &[IssueLine]) -> String {
     match issues {
         [one] => match &one.about {
             Some(about) => format!("{}: {about}", one.name),
-            None => one.name.to_string(),
+            None => one.name.clone(),
         },
         many => format!("{} Scanopy Issues need attention", many.len()),
     }
@@ -200,20 +193,21 @@ impl Email for IssueAlert<'_> {
 pub(super) mod tests {
     use super::*;
 
-    pub fn line(name: &'static str, about: &str, priority: IssuePriority) -> IssueLine {
+    pub fn line(name: &str, about: &str, priority: IssuePriority) -> IssueLine {
         IssueLine {
-            name,
+            name: name.to_string(),
             about: Some(about.to_string()),
             sentence: "The daemon can't scan until its status is fixed.".to_string(),
             deadline: None,
             priority,
+            category: IssueCategory::Daemons,
             chips: vec![IssueChip {
                 label: about.to_string(),
                 entity: EntityDiscriminants::Daemon,
                 id: Uuid::nil(),
             }],
             action: "Upgrade daemon".to_string(),
-            link: links::APP_ISSUES,
+            link: links::APP_ISSUES.to_string(),
             tile: None,
         }
     }
@@ -247,8 +241,8 @@ pub(super) mod tests {
         assert!(html.contains(bg));
     }
 
-    /// An Issue about the org names no entity, so its card states its sentence once with its
-    /// deadline on its own line, and a lone one's subject is its name.
+    /// An Issue about the org names no entity, so its card states its sentence once, and a lone
+    /// one's subject is its name.
     #[test]
     fn an_org_issue_states_its_sentence_once() {
         let issues = [IssueLine {
@@ -265,7 +259,6 @@ pub(super) mod tests {
         let email = IssueAlert { issues: &issues };
         assert_eq!(email.body_html().matches(&issues[0].sentence).count(), 1);
         assert_eq!(email.subject(), "Trial ends with no payment method");
-        assert!(email.body_html().contains("Deadline: December 4, 2026"));
     }
 
     /// Names come from users, so they reach the HTML escaped.

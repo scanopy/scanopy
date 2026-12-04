@@ -508,7 +508,7 @@ mod tests {
             name: "Install a daemon",
             description: "Scans your network.",
             action: "Install a daemon",
-            link: links::setup_item("#daemons"),
+            link: links::app_path("#daemons"),
             tile,
         };
         let daemon = InlineImage::tile(Icon::SatelliteDish, Color::Green);

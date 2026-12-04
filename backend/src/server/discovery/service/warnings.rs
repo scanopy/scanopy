@@ -5,6 +5,7 @@ use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::credentials::r#impl::base::Credential;
 use crate::server::credentials::service::{FoundIntegration, SiteTriedAt};
 use crate::server::issues::items::{DaemonRunWarnings, FailedScanRun, is_issue_warning};
+use crate::server::issues::types::IssueOverrides;
 use crate::server::sites::r#impl::Site;
 
 impl DiscoveryService {
@@ -134,24 +135,10 @@ impl DiscoveryService {
             let (mut read, reading): (Vec<Discovery>, Vec<RunReading>) =
                 runs_for_setup(runs).into_iter().unzip();
             self.attach_warnings(&mut read).await?;
-            latest.extend(read.into_iter().zip(reading).filter_map(|(run, reading)| {
-                let rescan = run.base.discovery_type.rescan_target_host_ids().is_some();
-                let RunType::Historical { results } = run.base.run_type else {
-                    return None;
-                };
-                let warnings: Vec<DiscoveryWarning> = results
-                    .warnings
-                    .into_iter()
-                    .filter(|w| reading.includes(w) && is_issue_warning(w))
-                    .collect();
-                (!warnings.is_empty()).then_some(DaemonRunWarnings {
-                    daemon_id: *daemon_id,
-                    discovery_id: run.id,
-                    // A rescan's discovery is deleted once it ends, so it has no settings to open.
-                    scan_id: results.discovery_id.filter(|_| !rescan),
-                    warnings,
-                })
-            }));
+            latest.extend(daemon_run_warnings(
+                *daemon_id,
+                read.into_iter().zip(reading),
+            ));
         }
         Ok(latest)
     }
@@ -264,7 +251,7 @@ impl DiscoveryService {
 
 /// Which of a run's warnings the Setup list reads.
 #[derive(Debug, Clone, PartialEq)]
-struct RunReading {
+pub(crate) struct RunReading {
     scope: ReadScope,
     /// Hosts a newer rescan settled: this run's warnings about them are out of date.
     settled_since: HashSet<Uuid>,
@@ -297,6 +284,34 @@ impl RunReading {
     }
 }
 
+/// The Issue warnings of each run [`runs_for_setup`] picked for `daemon_id`, with its warnings
+/// attached: what the run's reading includes and raises an Issue. A run with none is left out.
+pub(crate) fn daemon_run_warnings(
+    daemon_id: Uuid,
+    runs: impl IntoIterator<Item = (Discovery, RunReading)>,
+) -> Vec<DaemonRunWarnings> {
+    runs.into_iter()
+        .filter_map(|(run, reading)| {
+            let rescan = run.base.discovery_type.rescan_target_host_ids().is_some();
+            let RunType::Historical { results } = run.base.run_type else {
+                return None;
+            };
+            let warnings: Vec<DiscoveryWarning> = results
+                .warnings
+                .into_iter()
+                .filter(|w| reading.includes(w) && is_issue_warning(w))
+                .collect();
+            (!warnings.is_empty()).then_some(DaemonRunWarnings {
+                daemon_id,
+                discovery_id: run.id,
+                // A rescan's discovery is deleted once it ends, so it has no settings to open.
+                scan_id: results.discovery_id.filter(|_| !rescan),
+                warnings,
+            })
+        })
+        .collect()
+}
+
 /// From a daemon's runs, newest first: each discovery type's latest completed run, and the failed
 /// runs of that type since it. A failed run adds what it found and can't clear a warning, since a
 /// credential it never reached reports nothing either. A cancelled run counts for neither.
@@ -305,7 +320,7 @@ impl RunReading {
 /// host their subnets reach) settles the hosts it rescanned: its warnings about them count, and
 /// every older run's warnings about them don't. A full scan newer than the rescan settles them
 /// again, so older rescans are not read.
-fn runs_for_setup(runs: Vec<Discovery>) -> Vec<(Discovery, RunReading)> {
+pub(crate) fn runs_for_setup(runs: Vec<Discovery>) -> Vec<(Discovery, RunReading)> {
     let mut completed_types: HashSet<&'static str> = HashSet::new();
     let mut settled: HashSet<Uuid> = HashSet::new();
     let mut full_scan_read = false;

@@ -298,7 +298,7 @@ impl IssueService {
     pub fn list(ctx: &IssueContext) -> Vec<IssueEntry> {
         IssueDiscriminants::iter()
             .flat_map(|t| t.items(ctx))
-            .map(IssueEntry::new)
+            .map(|item| IssueEntry::new(item, ctx.billing.cloud))
             .collect()
     }
 
@@ -562,7 +562,7 @@ mod tests {
     }
 
     fn entry(item: Issue) -> IssueEntry {
-        IssueEntry::new(item)
+        IssueEntry::new(item, true)
     }
 
     fn daemon_issue(site_id: Uuid, health: DaemonHealth) -> Issue {

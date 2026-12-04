@@ -41,9 +41,10 @@ pub const APP_ISSUES: &str = "{base_url}/?{utm}#issues";
 /// The Setup tab.
 pub const APP_SETUP: &str = "{base_url}/?{utm}#setup";
 
-/// The app link that follows a Setup step's `fix_path` (`?modal=create-daemon#daemons`): the
-/// step's params and `{utm}` in the query, and its tab in the fragment, which a URL keeps last.
-pub fn setup_item(fix_path: &str) -> String {
+/// The app link that follows an app-relative path, a Setup step's `fix_path` or an Issue's fix
+/// (`?modal=create-daemon#daemons`): the path's params and `{utm}` in the query, and its tab in the
+/// fragment, which a URL keeps last.
+pub fn app_path(fix_path: &str) -> String {
     let (query, fragment) = match fix_path.split_once('#') {
         Some((query, fragment)) => (query, Some(fragment)),
         None => (fix_path, None),
@@ -91,7 +92,7 @@ mod tests {
     fn a_setup_item_link_keeps_its_tab_last_and_utm_in_the_query() {
         for item_type in SetupItemDiscriminants::iter() {
             for fix_path in item_type.sample_fix_paths() {
-                let expanded = setup_item(&fix_path)
+                let expanded = app_path(&fix_path)
                     .replace("{base_url}", "https://scanopy.example")
                     .replace("{utm}", "utm_source=email&utm_campaign=setup_digest");
                 let link = url::Url::parse(&expanded).unwrap();

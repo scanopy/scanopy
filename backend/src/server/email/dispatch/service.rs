@@ -300,7 +300,7 @@ impl EmailDispatchService {
                     name: item_type.name(),
                     description: item_type.description(),
                     action: item_type.action_label(),
-                    link: links::setup_item(&entry.fix_path),
+                    link: links::app_path(&entry.fix_path),
                     tile: InlineImage::tile(item_type.icon(), item_type.color()),
                 }
             })
