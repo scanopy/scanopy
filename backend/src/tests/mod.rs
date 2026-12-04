@@ -81,6 +81,7 @@ pub mod global_search;
 pub mod guest_stray_addresses;
 pub mod host_create_with_children;
 pub mod host_dedup_batching;
+pub mod host_dedup_contention;
 pub mod host_interface_sync;
 pub mod host_mac_ordering;
 pub mod host_merge_on_discovery;

@@ -115,12 +115,37 @@ pub(crate) fn connect_options(database_url: &str) -> Result<PgConnectOptions> {
 
 impl StorageFactory {
     pub async fn new(database_url: &str, use_secure_session_cookies: bool) -> Result<Self> {
+        Self::with_pool_options(
+            database_url,
+            use_secure_session_cookies,
+            PgPoolOptions::new(),
+        )
+        .await
+    }
+
+    /// A factory whose pool holds at most `max_connections`, for tests that measure how pool
+    /// size changes contention.
+    #[cfg(test)]
+    pub async fn with_max_connections(database_url: &str, max_connections: u32) -> Result<Self> {
+        Self::with_pool_options(
+            database_url,
+            false,
+            PgPoolOptions::new().max_connections(max_connections),
+        )
+        .await
+    }
+
+    async fn with_pool_options(
+        database_url: &str,
+        use_secure_session_cookies: bool,
+        pool_options: PgPoolOptions,
+    ) -> Result<Self> {
         let connect_options = connect_options(database_url)?;
         // `acquire_time_level` only makes sqlx emit an event per acquire, which
         // `metrics::db::DbTimingLayer` turns into the acquire-time metrics. Pool size and
         // timeouts stay at sqlx's defaults. It takes sqlx's `log::LevelFilter`, which the
         // parse names without adding `log` as a dependency.
-        let pool = PgPoolOptions::new()
+        let pool = pool_options
             .acquire_time_level("trace".parse().expect("trace is a log level"))
             .connect_with(connect_options)
             .await?;
