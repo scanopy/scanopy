@@ -372,27 +372,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/billing/end-trial": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End trial and charge card on file
-         * @description Offered to customers who want an air-gapped license key, which needs a paid
-         *     subscription because it validates offline and cannot be revoked.
-         */
-        post: operations["end_trial"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/billing/extend-trial": {
         parameters: {
             query?: never;
@@ -4533,19 +4512,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-04T15:56:39.750782Z",
+             *       "created_at": "2026-12-04T16:57:33.792398Z",
              *       "first_discovery_id": null,
-             *       "id": "b954aa4b-776b-48d4-9ae6-5abb459f9681",
+             *       "id": "2e2ba110-237a-4ee3-9605-cbffefb46ec3",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-04T15:56:39.750782Z",
+             *       "last_seen_at": "2026-12-04T16:57:33.792398Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-04T15:56:39.750782Z",
-             *       "valid_from": "2026-12-04T15:56:39.750782Z",
+             *       "updated_at": "2026-12-04T16:57:33.792398Z",
+             *       "valid_from": "2026-12-04T16:57:33.792398Z",
              *       "valid_to": null
              *     }
              */
@@ -5449,19 +5428,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-04T15:56:39.711481Z",
+             *               "created_at": "2026-12-04T16:57:33.750525Z",
              *               "first_discovery_id": null,
-             *               "id": "e814d7ce-5808-4c6c-9031-b5f15efa32fd",
+             *               "id": "6df26529-4a73-4b6f-ac47-cac801c37371",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-04T15:56:39.711481Z",
+             *               "last_seen_at": "2026-12-04T16:57:33.750525Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-04T15:56:39.711481Z",
-             *               "valid_from": "2026-12-04T15:56:39.711481Z",
+             *               "updated_at": "2026-12-04T16:57:33.750525Z",
+             *               "valid_from": "2026-12-04T16:57:33.750525Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5474,7 +5453,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Supervisor",
+             *           "service_definition": "Nexus Repository",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6613,19 +6592,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-04T15:56:39.744827Z",
+             *           "created_at": "2026-12-04T16:57:33.786075Z",
              *           "first_discovery_id": null,
-             *           "id": "32db7381-12ac-4b27-a8a5-0c96ccd1ea42",
+             *           "id": "2515e44f-f5c3-47ad-85e5-0831bece547a",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-04T15:56:39.744827Z",
+             *           "last_seen_at": "2026-12-04T16:57:33.786075Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-04T15:56:39.744827Z",
-             *           "valid_from": "2026-12-04T15:56:39.744827Z",
+             *           "updated_at": "2026-12-04T16:57:33.786075Z",
+             *           "valid_from": "2026-12-04T16:57:33.786075Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6638,7 +6617,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Supervisor",
+             *       "service_definition": "Nexus Repository",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8695,19 +8674,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-04T15:56:39.712255Z",
+         *       "created_at": "2026-12-04T16:57:33.751570Z",
          *       "first_discovery_id": null,
-         *       "id": "7db73bdb-f4ed-4afb-a7bf-59d24254c9cf",
+         *       "id": "f2176fb3-3c10-4436-bf20-9a3e74bfde6d",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-04T15:56:39.712255Z",
+         *       "last_seen_at": "2026-12-04T16:57:33.751570Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-04T15:56:39.712255Z",
-         *       "valid_from": "2026-12-04T15:56:39.712255Z",
+         *       "updated_at": "2026-12-04T16:57:33.751570Z",
+         *       "valid_from": "2026-12-04T16:57:33.751570Z",
          *       "valid_to": null
          *     }
          */
@@ -9178,7 +9157,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Supervisor",
+         *           "service_definition": "Nexus Repository",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12661,19 +12640,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-04T15:56:39.710570Z",
+         *               "created_at": "2026-12-04T16:57:33.749532Z",
          *               "first_discovery_id": null,
-         *               "id": "04198b7e-66b5-452b-93b8-b0dc4af1916a",
+         *               "id": "5577a056-7e2d-44da-baaa-cb101681ce11",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-04T15:56:39.710570Z",
+         *               "last_seen_at": "2026-12-04T16:57:33.749532Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-04T15:56:39.710570Z",
-         *               "valid_from": "2026-12-04T15:56:39.710570Z",
+         *               "updated_at": "2026-12-04T16:57:33.749532Z",
+         *               "valid_from": "2026-12-04T16:57:33.749532Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12686,7 +12665,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Supervisor",
+         *           "service_definition": "Nexus Repository",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17108,19 +17087,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-04T15:56:39.711961Z",
+         *           "created_at": "2026-12-04T16:57:33.751257Z",
          *           "first_discovery_id": null,
-         *           "id": "9a441494-4422-4fd5-a4c6-8426a5260d7c",
+         *           "id": "3468bb32-1caa-4c48-bbe4-0831223d9cac",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-04T15:56:39.711961Z",
+         *           "last_seen_at": "2026-12-04T16:57:33.751257Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-04T15:56:39.711961Z",
-         *           "valid_from": "2026-12-04T15:56:39.711961Z",
+         *           "updated_at": "2026-12-04T16:57:33.751257Z",
+         *           "valid_from": "2026-12-04T16:57:33.751257Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17133,7 +17112,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Supervisor",
+         *       "service_definition": "Nexus Repository",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18475,7 +18454,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "ed82832f-5e38-448a-893a-545114f56127",
+             *           "id": "65ca5a87-7226-4356-b6ea-cd9a123ee467",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18485,23 +18464,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "4e2ae774-e61f-431b-9728-e59daa2e26b9",
+             *           "id": "1cb81932-3463-4bce-a6d2-99f1b9063719",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "c476ba38-f448-43b7-b78e-d9e3906236e2",
+             *           "id": "89fc525d-2382-4e68-8333-c008a2c81848",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "1cf3d7b3-4e16-42ea-9639-99b35a54e92e",
+             *           "id": "c8f89869-3be7-49b8-b9bd-c2ce5ab5f28f",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "4e2ae774-e61f-431b-9728-e59daa2e26b9",
+             *           "id": "1cb81932-3463-4bce-a6d2-99f1b9063719",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18515,19 +18494,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "36e4061c-3632-4bcb-b348-224a45b97b9e",
+             *         "id": "08a663d6-9015-4e94-949d-5836c0b8e01c",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "bc163176-2986-45d4-b866-4309371e7bce",
+             *         "id": "e8aaf3b4-45de-43a0-99cd-8b09fbc88daa",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "092c936c-5479-4092-9280-ac7c29883b1d",
+             *         "id": "d4b761b3-d88a-44f8-b50c-d379ae550fc7",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "4c8fe8a1-639f-4b98-8a6f-55b6c3f983ca",
+             *         "id": "9043f682-0f86-4cdd-ae91-1da7fa0db54d",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18548,7 +18527,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "83d2ee0f-3705-4128-9255-f956ce17d214",
+             *         "id": "c2c78cb1-a30d-4120-8d08-379e9975b199",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18557,19 +18536,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "491a3670-6170-4bc6-b288-f3f43e3098f1",
+             *         "id": "120523ba-ced3-4442-89b6-030900af7395",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "e033de96-9eca-4737-acb2-1b3abc8d8088",
+             *         "id": "cfafbece-719c-48ca-a079-aa87b6779f4a",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "24a1c381-0bef-4623-8167-227af640faec",
+             *         "id": "2a893621-443b-48ff-bc41-82fbd6ccd126",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "61fd2892-0c7a-46fa-8fd6-50b8c117178c",
+             *         "id": "41ec45c8-2d90-4dd2-adb1-84d270b42064",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20106,35 +20085,6 @@ export interface operations {
                 };
             };
             /** @description Invalid plan or billing not enabled */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    end_trial: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Trial ended and subscription charged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_String"];
-                };
-            };
-            /** @description Not trialing, no payment method, or billing not enabled */
             400: {
                 headers: {
                     [name: string]: unknown;
