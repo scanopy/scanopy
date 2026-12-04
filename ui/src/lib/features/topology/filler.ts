@@ -1,6 +1,6 @@
 /**
  * The map a plan without the topology view draws behind its plan prompt: the real graph, with
- * every name, address and label swapped for random text of the same shape.
+ * every name, address and label swapped for random letters.
  */
 
 import type { components } from '#lib/api/schema';
@@ -29,29 +29,9 @@ const TEXT_KEYS = new Set([
 	'project'
 ]);
 
-/** cyrb53-style seed for one string, so the same value gets the same filler on every load. */
-function seedOf(text: string): number {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < text.length; i++) {
-		h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-	}
-	return h >>> 0;
-}
-
-/** `text` with each letter and digit swapped for a random one of its class. */
+/** A random string of letters, as long as `text`. */
 export function fillerText(text: string): string {
-	let state = seedOf(text) || 1;
-	const next = () => {
-		state ^= state << 13;
-		state ^= state >>> 17;
-		state ^= state << 5;
-		return (state >>> 0) / 4294967296;
-	};
-	return text.replace(/[A-Za-z0-9]/g, (c) => {
-		if (c >= '0' && c <= '9') return String(Math.floor(next() * 10));
-		const letter = String.fromCharCode(97 + Math.floor(next() * 26));
-		return c === c.toUpperCase() ? letter.toUpperCase() : letter;
-	});
+	return Array.from(text, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
 }
 
 function fill(value: unknown, textKey: boolean): unknown {
