@@ -116,6 +116,7 @@ impl HostService {
                 software_revision: existing.base.software_revision.clone(),
                 os: existing.base.os.clone(),
                 matched_device_type: existing.base.matched_device_type.clone(),
+                spanning_tree: existing.base.spanning_tree.clone(),
                 credential_assignments: credential_assignments
                     .unwrap_or_else(|| existing.base.credential_assignments.clone()),
             },

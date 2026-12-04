@@ -15,7 +15,9 @@ use super::bundle_closure::OrphanRows;
 use super::metadata_filter;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::events::traits::{EntityEventFlags, EntityScope, Event};
-use crate::server::topology::types::views::{FilterValueContext, MetadataFilterType};
+use crate::server::topology::types::views::{
+    FilterValueContext, MetadataFilterType, ViewLayoutAlgorithm,
+};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     bindings::{r#impl::base::Binding, service::BindingService},
@@ -477,6 +479,10 @@ impl TopologyService {
             .await?;
         let tags = self.get_entity_tags(&hosts, &services, &subnets).await?;
         let application_group_id = self.application_group_id(site_id).await?;
+        let (network_tier_group_id, tier_tags) = self.network_tier_tags(site_id).await?;
+        let mut tags = tags;
+        let present: HashSet<Uuid> = tags.iter().map(|t| t.id).collect();
+        tags.extend(tier_tags.into_iter().filter(|t| !present.contains(&t.id)));
 
         // Which views have data in THIS entity set (snapshot-aware). Reuses the
         // same `TopologyViewSupport` / `is_supported` logic that governs shares,
@@ -533,12 +539,15 @@ impl TopologyService {
             vlans,
             tags,
             application_group_id,
+            network_tier_group_id,
             available_views,
             // Built on request by `get_topology_render_data`; the bare entity
             // loader leaves them empty.
             nodes: HashMap::new(),
             edges: HashMap::new(),
             node_entities: HashMap::new(),
+            // Built with the L2 Physical view by `render_loaded`.
+            host_tiers: HashMap::new(),
             // Counted per view by `get_topology_render_data`, from `TagHidden`.
             hidden_by_tag: HashMap::new(),
             // Filled by `apply_server_metadata_filters`, which runs on the way to the render
@@ -604,6 +613,18 @@ impl TopologyService {
                     .await
             }
             None => Ok(None),
+        }
+    }
+
+    /// The Network Tier tag group of the organization that owns `site_id`, and its tags.
+    async fn network_tier_tags(&self, site_id: Uuid) -> Result<(Option<Uuid>, Vec<Tag>), Error> {
+        match self.site_service.get_by_id(&site_id).await? {
+            Some(site) => {
+                self.tag_service
+                    .network_tier_tags(&site.base.organization_id)
+                    .await
+            }
+            None => Ok((None, vec![])),
         }
     }
 
@@ -732,6 +753,20 @@ impl TopologyService {
             .collect();
         data.nodes = nodes;
         data.edges = edges;
+        // Rows for the views laid out by tier. Read from the filtered bundle, so a host the
+        // filters removed is not anyone's parent.
+        if views
+            .iter()
+            .any(|v| v.layout_config().algorithm == ViewLayoutAlgorithm::Tiered)
+        {
+            data.host_tiers = super::tiers::host_tiers(&super::tiers::TierInputs {
+                hosts: &data.hosts,
+                interfaces: &data.interfaces,
+                neighbours: &data.neighbours,
+                tags: &data.tags,
+                network_tier_group_id: data.network_tier_group_id,
+            });
+        }
         tracing::debug!(
             ?views,
             filter_ms = filtered.as_millis(),

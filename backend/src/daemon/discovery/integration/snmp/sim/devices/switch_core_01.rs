@@ -5,7 +5,7 @@ use crate::daemon::discovery::integration::snmp::sim::lldp::{
     Advertised, LldpTable, RemoteNeighbour,
 };
 use crate::daemon::discovery::integration::snmp::sim::mibs::{
-    BridgeTable, CdpTable, EntityTable, FdbEntry, FdbStatus,
+    BridgeTable, CdpTable, EntityTable, FdbEntry, FdbStatus, StpTable,
 };
 use crate::daemon::discovery::integration::snmp::sim::tables::{IfRow, IfTable};
 use crate::daemon::discovery::integration::snmp::sim::transport::Handler;
@@ -135,6 +135,12 @@ pub fn lldp_table() -> LldpTable {
 
 pub fn bridge_table() -> BridgeTable {
     BridgeTable::derived()
+        // The root bridge, at the priority `spanning-tree vlan 1 root primary` sets.
+        .stp(StpTable::root(
+            "00:1a:2b:00:10:00".parse().unwrap(),
+            4096,
+            &[1, 2, 3],
+        ))
         .fdb(vec![
             FdbEntry::learned("00:1a:2b:00:10:00".parse().unwrap(), 0).status(FdbStatus::Self_),
             FdbEntry::learned("00:1a:2b:00:10:01".parse().unwrap(), 1).status(FdbStatus::Mgmt),

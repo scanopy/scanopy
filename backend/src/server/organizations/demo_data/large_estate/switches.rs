@@ -10,6 +10,78 @@ const GIGABIT: i64 = 1_000_000_000;
 /// Ports a switch uses toward the tier above. Access switches have four and use one or two.
 const ACCESS_UPLINK_PORTS: i32 = 4;
 
+/// Spanning tree path costs (IEEE 802.1t) for the fabric's link speeds.
+const COST_100G: u32 = 200;
+const COST_10G: u32 = 2_000;
+
+/// Where a switch sits in the fabric's spanning tree: core-sw-01 is root at 4096 and core-sw-02
+/// the secondary at 8192, as `spanning-tree root primary` and `root secondary` set them, and every
+/// other switch keeps the default 32768. `root_port` faces the root; `alternates` are its other
+/// uplinks, blocked.
+struct TreePosition<'a> {
+    mac: [u8; 6],
+    priority: u16,
+    root_cost: u32,
+    root_port: Option<i32>,
+    alternates: &'a [i32],
+}
+
+impl TreePosition<'_> {
+    fn apply(&self, host: &mut HostWithServices) {
+        use crate::server::hosts::r#impl::{
+            attributes::HostSpanningTreeValue,
+            spanning_tree::{
+                BridgeId, SpanningTree, SpanningTreeInstance, SpanningTreePort,
+                SpanningTreePortRole, SpanningTreePortState,
+            },
+        };
+        let address = |mac: [u8; 6]| MacAddress::new(mac).to_string().to_lowercase();
+        let port = |if_index: i32, role, state, path_cost| SpanningTreePort {
+            if_index,
+            state,
+            role,
+            path_cost,
+        };
+        let ports = self
+            .root_port
+            .map(|p| {
+                port(
+                    p,
+                    SpanningTreePortRole::Root,
+                    SpanningTreePortState::Forwarding,
+                    COST_100G,
+                )
+            })
+            .into_iter()
+            .chain(self.alternates.iter().map(|p| {
+                port(
+                    *p,
+                    SpanningTreePortRole::Alternate,
+                    SpanningTreePortState::Blocking,
+                    COST_100G,
+                )
+            }))
+            .collect();
+        let tree = SpanningTree {
+            bridge_address: address(self.mac),
+            instances: vec![SpanningTreeInstance {
+                vlan: None,
+                priority: self.priority,
+                designated_root: BridgeId {
+                    priority: ROOT_PRIORITY,
+                    address: address(device_mac(1, 0, 0)),
+                },
+                root_cost: self.root_cost,
+                root_port_if_index: self.root_port,
+                ports,
+            }],
+        };
+        host.host.base.spanning_tree = Some(Attributed::new(HostSpanningTreeValue(tree), SNMP));
+    }
+}
+
+const ROOT_PRIORITY: u16 = 4096;
+
 /// What a switch tier is built from.
 pub(super) struct Model {
     manufacturer: &'static str,
@@ -166,7 +238,7 @@ pub(super) fn build_fabric(
     let core_ports = round_up(core_fw_port(params.firewalls, 0) - 1, 8).max(32);
 
     for (i, name) in core_names.iter().enumerate() {
-        let host = switch_host(
+        let mut host = switch_host(
             name,
             &CORE_MODEL,
             "Core",
@@ -188,6 +260,20 @@ pub(super) fn build_fabric(
             &all_vlans,
             now,
         );
+        // Each core reaches the root through the core before it.
+        let toward_root = [core_prev_port(0), core_prev_port(1)];
+        TreePosition {
+            mac: device_mac(1, i, 0),
+            priority: match i {
+                0 => ROOT_PRIORITY,
+                1 => 8192,
+                _ => 32768,
+            },
+            root_cost: COST_100G * i as u32,
+            root_port: (i > 0).then_some(toward_root[0]),
+            alternates: if i > 0 { &toward_root[1..] } else { &[] },
+        }
+        .apply(&mut host);
         fabric.hosts_with_services.push(host);
     }
     for i in 1..cores {
@@ -199,12 +285,23 @@ pub(super) fn build_fabric(
         }
     }
 
+    // A distribution switch's cost to the root: one 100G hop to the nearer of its two cores,
+    // plus that core's own.
+    let dist_root_cost = |d: usize| {
+        let nearest = if cores > 1 {
+            (d % cores).min((d + 1) % cores)
+        } else {
+            0
+        };
+        COST_100G * (nearest as u32 + 1)
+    };
+
     // Distribution: uplinks to up to two cores on ports 1 and 2, downlinks from port 3.
     let mut next_downlink: Vec<i32> = vec![3; distribution];
     // Ports cabled to something no link row records from their own side.
     let mut cabled: Vec<(String, i32)> = Vec::new();
     for (d, name) in dist_names.iter().enumerate() {
-        let host = switch_host(
+        let mut host = switch_host(
             name,
             &DISTRIBUTION_MODEL,
             "Distribution",
@@ -230,6 +327,27 @@ pub(super) fn build_fabric(
             &all_vlans,
             now,
         );
+        // Ports 1 and 2 face cores d and d + 1; the one facing the lower-numbered core, which is
+        // nearer the root, is the root port. The last switch runs no spanning tree SNMP can
+        // read, and the demo places it with a tag instead.
+        let lanes = [d % cores, (d + 1) % cores];
+        if d + 1 < distribution {
+            let (root_lane, alternate) = if cores > 1 && lanes[1] < lanes[0] {
+                (1, vec![1])
+            } else if cores > 1 {
+                (0, vec![2])
+            } else {
+                (0, vec![])
+            };
+            TreePosition {
+                mac: device_mac(2, d, 0),
+                priority: 32768,
+                root_cost: dist_root_cost(d),
+                root_port: Some(root_lane + 1),
+                alternates: &alternate,
+            }
+            .apply(&mut host);
+        }
         fabric.hosts_with_services.push(host);
         for (lane, core) in [d % cores, (d + 1) % cores].into_iter().enumerate() {
             if lane == 1 && cores == 1 {
@@ -251,7 +369,7 @@ pub(super) fn build_fabric(
         } else {
             &OFFICE_ACCESS_MODEL
         };
-        let host = switch_host(
+        let mut host = switch_host(
             &name,
             model,
             "Access",
@@ -278,6 +396,16 @@ pub(super) fn build_fabric(
             &all_vlans,
             now,
         );
+        // The first uplink, to the primary distribution switch, is the root port; a dual-homed
+        // switch's second uplink is blocked.
+        TreePosition {
+            mac: device_mac(3, a, 0),
+            priority: 32768,
+            root_cost: dist_root_cost(uplinks[0]) + COST_10G,
+            root_port: Some(edge + 1),
+            alternates: &uplink_ports[1..uplinks.len()],
+        }
+        .apply(&mut host);
         fabric.access.push(AccessSwitch {
             host_id: host.host.id,
         });

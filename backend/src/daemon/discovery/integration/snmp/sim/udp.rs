@@ -113,6 +113,18 @@ impl UdpAgent {
             front,
             clock,
             agent: device.agent(),
+            vlan_agents: match &device.credential {
+                CredentialType::SnmpCommunity { community } => device
+                    .tables
+                    .vlan_bridges
+                    .iter()
+                    .filter_map(|(vlan, _)| {
+                        let agent = device.vlan_agent(*vlan)?;
+                        Some((format!("{}@{vlan}", exposed(community)).into_bytes(), agent))
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
             device: device.clone(),
             slow_rows_served: slow_rows_served.clone(),
         };
@@ -154,13 +166,22 @@ impl UdpAgent {
 
     /// A session to this agent holding `credential`, opened the way a collection opens one.
     pub async fn session(&self, credential: &CredentialType) -> SnmpSession {
+        self.session_in(credential, SnmpContext::Default).await
+    }
+
+    /// [`Self::session`], addressing `context`.
+    pub async fn session_in(
+        &self,
+        credential: &CredentialType,
+        context: SnmpContext,
+    ) -> SnmpSession {
         let CredentialQueryPayload::Snmp(snmp) = credential
             .to_query_payload(None)
             .expect("an SNMP credential has a query payload")
         else {
             panic!("not an SNMP credential");
         };
-        create_session(self.ip(), &snmp, self.port(), SnmpContext::Default, None)
+        create_session(self.ip(), &snmp, self.port(), context, None)
             .await
             .expect("the agent answers its own credential")
     }
@@ -260,6 +281,8 @@ struct Responder {
     front: Front,
     clock: EngineClock,
     agent: SimAgent,
+    /// `community@<vlan>` and the agent answering it, on a device with per-VLAN bridge views.
+    vlan_agents: Vec<(Vec<u8>, SimAgent)>,
     device: SimDevice,
     slow_rows_served: Arc<AtomicUsize>,
 }
@@ -290,15 +313,26 @@ impl Responder {
             Version::V2C => versions != CommunityVersions::V1Only,
             _ => false,
         };
-        if !answers || pdu.community != community {
+        if !answers {
             return None;
         }
+        // The community picks the view: the device's own, or one VLAN's bridge view on a
+        // switch that serves `community@<vlan>`.
+        let agent = if pdu.community == community {
+            &self.agent
+        } else {
+            &self
+                .vlan_agents
+                .iter()
+                .find(|(name, _)| pdu.community == name.as_slice())?
+                .1
+        };
         let request = Request {
             message_type: pdu.message_type,
             oids: pdu.varbinds.clone().map(|(oid, _)| oid_vec(&oid)).collect(),
             max_repetitions: pdu.error_index,
         };
-        let varbinds = encode_varbinds(&self.answer(&request));
+        let varbinds = encode_varbinds(&self.answer(agent, &request));
 
         // The reply reuses the request's own PDU, which carries its version, community and id.
         let mut reply = pdu;
@@ -345,7 +379,7 @@ impl Responder {
         let (message_type, varbinds) = if in_window {
             (
                 MessageType::Response,
-                encode_varbinds(&self.answer(&request)),
+                encode_varbinds(&self.answer(&self.agent, &request)),
             )
         } else {
             (
@@ -397,40 +431,45 @@ impl Responder {
     }
 
     /// Each varbind's answer, as an encoded value.
-    fn answer(&self, request: &Request) -> Vec<(Vec<u64>, Vec<u8>)> {
+    fn answer(&self, agent: &SimAgent, request: &Request) -> Vec<(Vec<u64>, Vec<u8>)> {
         match request.message_type {
             MessageType::GetRequest => request
                 .oids
                 .iter()
-                .map(|oid| (oid.clone(), self.scalar(oid)))
+                .map(|oid| (oid.clone(), self.scalar(agent, oid)))
                 .collect(),
             MessageType::GetNextRequest => request
                 .oids
                 .iter()
-                .flat_map(|oid| self.page(oid, 1))
+                .flat_map(|oid| self.page(agent, oid, 1))
                 .collect(),
             // The daemon walks one column per request, so every varbind repeats; the rows come
             // column by column rather than interleaved, which no caller here can tell apart.
             MessageType::GetBulkRequest => request
                 .oids
                 .iter()
-                .flat_map(|oid| self.page(oid, request.max_repetitions))
+                .flat_map(|oid| self.page(agent, oid, request.max_repetitions))
                 .collect(),
             _ => Vec::new(),
         }
     }
 
-    fn page(&self, from: &[u64], max_repetitions: u32) -> Vec<(Vec<u64>, Vec<u8>)> {
-        let page = self.agent.page(from, max_repetitions);
+    fn page(
+        &self,
+        agent: &SimAgent,
+        from: &[u64],
+        max_repetitions: u32,
+    ) -> Vec<(Vec<u64>, Vec<u8>)> {
+        let page = agent.page(from, max_repetitions);
         self.slow_rows_served
-            .fetch_add(self.agent.slow_rows_on(&page) as usize, Ordering::Relaxed);
+            .fetch_add(agent.slow_rows_on(&page) as usize, Ordering::Relaxed);
         page.into_iter()
             .map(|(oid, value)| (oid, value_tlv(&value)))
             .collect()
     }
 
     /// The system group, which snmpd serves from its own configuration rather than a `pass` file.
-    fn scalar(&self, oid: &[u64]) -> Vec<u8> {
+    fn scalar(&self, agent: &SimAgent, oid: &[u64]) -> Vec<u8> {
         let system = &self.device.system;
         let text = |value: &Option<String>| value.as_deref().map(|v| tlv(0x04, v.as_bytes()));
         let found = if oid == oid_parts(system::SYS_NAME) {
@@ -455,7 +494,7 @@ impl Responder {
             // row at exactly this OID, which is the first one after the object it is an
             // instance of.
             oid.split_last().and_then(|(_, object)| {
-                self.agent
+                agent
                     .page(object, 1)
                     .into_iter()
                     .find(|(row, _)| row.as_slice() == oid)

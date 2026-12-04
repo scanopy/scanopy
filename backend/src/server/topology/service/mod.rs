@@ -14,5 +14,6 @@ pub mod node_entities;
 pub mod search;
 pub mod subnet_graph_builder;
 pub mod subscriber;
+pub mod tiers;
 pub mod view;
 pub mod workloads_builder;

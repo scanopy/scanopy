@@ -490,6 +490,7 @@ impl DaemonService {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         });
         dummy_host

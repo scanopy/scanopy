@@ -5,6 +5,12 @@
 
 import { connectedGroups } from './child-order';
 
+/**
+ * Width over height of the screen a layout is drawn on, when the pane's own is not known: a
+ * 16:10 monitor.
+ */
+export const DEFAULT_ASPECT = 1.6;
+
 export interface Box {
 	x: number;
 	y: number;

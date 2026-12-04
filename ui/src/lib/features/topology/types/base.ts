@@ -80,6 +80,10 @@ export interface RenderableTopology extends Topology {
 	entity_tags: Tag[];
 	/** The organization's Application tag group: its tags place entities in applications. */
 	application_group_id: string | null;
+	/** The organization's Network Tier tag group: its tags put hosts in rows of the L2 map. */
+	network_tier_group_id: string | null;
+	/** Each linked host's row in the tiered L2 layout, by host id — see `TopologyData.host_tiers`. */
+	host_tiers: Record<string, components['schemas']['HostTier']>;
 	name: string;
 }
 

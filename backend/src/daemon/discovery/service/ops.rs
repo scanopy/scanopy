@@ -51,12 +51,13 @@ use crate::{
                 HostHostnameAttributed, HostHostnameValue, HostManagementUrlValue,
                 HostManufacturerValue, HostMatchedDeviceTypeValue, HostModelValue,
                 HostOsAttributed, HostOsValue, HostSerialNumberValue, HostSoftwareRevisionValue,
-                HostSysContactValue, HostSysDescrValue, HostSysLocationValue, HostSysNameValue,
-                HostSysObjectIdValue,
+                HostSpanningTreeValue, HostSysContactValue, HostSysDescrValue,
+                HostSysLocationValue, HostSysNameValue, HostSysObjectIdValue,
             },
             base::{Host, HostBase},
             name::{HostName, HostNameSources},
             os::{HostOs, recog::RecogMatch},
+            spanning_tree::SpanningTree,
             virtualization::{HostVirtualization, undeclared_virtualization},
         },
         interfaces::{
@@ -440,6 +441,14 @@ impl HostData {
         Attributed::apply(
             &mut self.host.base.chassis_id,
             Attributed::new(HostChassisIdValue(v), source),
+        );
+        self
+    }
+
+    pub fn with_spanning_tree(&mut self, tree: SpanningTree, source: AttributeSource) -> &mut Self {
+        Attributed::apply(
+            &mut self.host.base.spanning_tree,
+            Attributed::new(HostSpanningTreeValue(tree), source),
         );
         self
     }
@@ -2149,6 +2158,7 @@ impl DiscoveryOps {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         });
 

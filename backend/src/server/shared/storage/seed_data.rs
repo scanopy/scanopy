@@ -62,9 +62,9 @@ be found by scanning. Create ip_addresses on this subnet to include them in your
 type StarterTag = (&'static str, &'static str, Color, Icon);
 
 /// The tag groups every organization starts with, by name, each with its tags in order. "Status"
-/// is the system Status group; the others are custom groups, a starting point the organization can
-/// rename, extend, empty or delete.
-const STARTER_TAG_GROUPS: [(&str, &[StarterTag]); 4] = [
+/// and "Network Tier" are system groups; the others are custom groups, a starting point the
+/// organization can rename, extend, empty or delete.
+const STARTER_TAG_GROUPS: [(&str, &[StarterTag]); 5] = [
     (
         "Status",
         &[
@@ -167,6 +167,29 @@ const STARTER_TAG_GROUPS: [(&str, &[StarterTag]); 4] = [
                 "Administered by a vendor or another organization",
                 Color::Blue,
                 Icon::Handshake,
+            ),
+        ],
+    ),
+    (
+        "Network Tier",
+        &[
+            (
+                "Core",
+                "Top row of the L2 map: the switches the network converges on",
+                Color::Purple,
+                Icon::Network,
+            ),
+            (
+                "Distribution",
+                "Second row: switches that aggregate access switches",
+                Color::Indigo,
+                Icon::Split,
+            ),
+            (
+                "Access",
+                "Third row: switches that endpoints plug into",
+                Color::Sky,
+                Icon::Cable,
             ),
         ],
     ),

@@ -322,6 +322,12 @@ impl SqlValue {
                     .map(|os| serde_json::to_value(os).map(PgJson::new))
                     .transpose()?,
             ),
+            // jsonb, `NULL` when the host reports no spanning tree.
+            Self::OptionalSpanningTree(v) => Bound::OptJson(
+                v.as_ref()
+                    .map(|tree| serde_json::to_value(tree).map(PgJson::new))
+                    .transpose()?,
+            ),
             Self::OptionalLldpChassisId(v) => Bound::OptJson(
                 v.as_ref()
                     .map(|c| serde_json::to_value(c).map(PgJson::new))

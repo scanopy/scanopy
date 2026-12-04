@@ -147,6 +147,7 @@
 		containerSizesFor,
 		deleteStoredLayout,
 		layoutStoreKey,
+		paneAspect,
 		readStoredLayout,
 		writeStoredLayout
 	} from '../../pipeline/layout-store';
@@ -1119,6 +1120,11 @@
 		// sizes disagreed with what rendered, so the re-layout that follows runs for real.
 		let layoutKey: string | null = null;
 		let layoutToStore: { sizes: Map<string, XY>; result: LayoutResult } | null = null;
+		// Read once per run: a resize mid-run must not lay out to one shape and store under another.
+		const aspect = paneAspect(
+			containerElement?.clientWidth ?? 0,
+			containerElement?.clientHeight ?? 0
+		);
 
 		if (needsElk) {
 			const storeLookupDone = perf.stage('layout-store.lookup');
@@ -1127,7 +1133,8 @@
 				deferCollapse: prep.deferCollapse,
 				hiddenEdgeTypes: prep.hiddenEdgeTypes,
 				edges: prep.elevatedEdges,
-				nodes: prep.layoutNodes
+				nodes: prep.layoutNodes,
+				aspect
 			});
 			const storedLayout = distrustedLayoutKeys.has(layoutKey)
 				? undefined
@@ -1274,7 +1281,8 @@
 				elementNodeSizes,
 				isStale,
 				storedLayout?.result,
-				runsEngine ? () => paintBeforeLongStage(enterLoadStage('layoutRefine')) : undefined
+				runsEngine ? () => paintBeforeLongStage(enterLoadStage('layoutRefine')) : undefined,
+				aspect
 			);
 			layoutDone();
 			if (!layoutResult) {

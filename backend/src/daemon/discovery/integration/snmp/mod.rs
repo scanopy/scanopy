@@ -15,6 +15,7 @@ pub mod values;
 
 mod convert;
 mod local_ports;
+mod pvst;
 
 /// The simulated devices behind `tools/snmp/`. Test and generator only — see `sim::wire`.
 #[cfg(any(test, feature = "snmp-sim"))]
@@ -25,8 +26,8 @@ pub use queries::{IfTableWalk, SnmpCollection};
 pub use queries::{
     query_arp_table, query_bridge_fdb, query_bridge_port_mapping, query_cdp_neighbors,
     query_entity_physical, query_ip_addr_table, query_lldp_local, query_lldp_local_ports,
-    query_lldp_neighbors, query_port_vlan_membership, query_system_info, query_vlan_table,
-    walk_if_table,
+    query_lldp_neighbors, query_port_vlan_membership, query_spanning_tree, query_system_info,
+    query_vlan_table, walk_if_table,
 };
 pub use session::SNMP_WALK_TIMEOUT;
 use session::{SNMP_PROBE_TIMEOUT, SnmpContext, bridge_context, create_session};
@@ -63,6 +64,7 @@ use crate::{
             types::{CredentialAssignment, SnmpVersion},
         },
         hosts::r#impl::base::{Host, HostBase},
+        hosts::r#impl::spanning_tree::{SpanningTree, SpanningTreeInstance},
         interface_neighbors::r#impl::base::InterfaceNeighborEvidence,
         interfaces::r#impl::base::{
             FdbMacs, FdbMacsValue, IfAdminStatus, IfOperStatus, Interface, InterfaceBase,
@@ -870,6 +872,55 @@ impl DiscoveryIntegration for SnmpIntegration {
             "Port VLAN memberships collected"
         );
 
+        // Spanning tree, from the same bridge view as the tables above.
+        let spanning_tree = query_or_failed(
+            ctx.ops,
+            ip,
+            "spanning_tree",
+            query_spanning_tree(bridge_session, ip, &bridge_ports, None),
+        )
+        .await;
+        let mut spanning_tree_outcome = spanning_tree.group_outcome(
+            spanning_tree
+                .records
+                .instance
+                .as_ref()
+                .map_or(0, |i| i.ports.len()),
+        );
+        let bridge_address = spanning_tree.records.bridge_address.clone();
+        let mut stp_instances: Vec<SpanningTreeInstance> =
+            spanning_tree.records.instance.into_iter().collect();
+
+        // A Cisco PVST+ switch runs one tree per VLAN, and its default context serves only
+        // VLAN 1's. Root priority is often set only on the VLANs in use, so VLAN 1's root can be
+        // an access switch elected by lowest MAC. Read each VLAN's tree in its own bridge view.
+        if !stp_instances.is_empty() && pvst::runs_per_vlan_trees(sys_object_id) {
+            let vlans: Vec<u16> = vlan_table
+                .iter()
+                .map(|v| v.vlan_id)
+                .filter(|vlan| pvst::carries_spanning_tree(*vlan))
+                .collect();
+            let per_vlan = pvst::read_vlan_trees(
+                ctx,
+                ip,
+                credential,
+                port,
+                key_extension,
+                &vlans,
+                &mut spanning_tree_outcome,
+            )
+            .await;
+            if !per_vlan.is_empty() {
+                stp_instances = per_vlan;
+            }
+        }
+        tracing::info!(
+            ip = %ip,
+            trees = stp_instances.len(),
+            complete = spanning_tree_outcome.complete,
+            "Spanning tree collected"
+        );
+
         // Query local LLDP identity
         let lldp_local = query_or_default(
             ctx.ops,
@@ -936,6 +987,19 @@ impl DiscoveryIntegration for SnmpIntegration {
             // device whose chassis MAC appears on none of its ports is still identifiable.
             host_data.with_chassis_id(
                 chassis.identifier(),
+                AttributeSource::Probe(ClientProbe::Snmp),
+            );
+        }
+
+        // --- Spanning tree ---
+        if let Some(bridge_address) = bridge_address
+            && !stp_instances.is_empty()
+        {
+            host_data.with_spanning_tree(
+                SpanningTree {
+                    bridge_address,
+                    instances: stp_instances,
+                },
                 AttributeSource::Probe(ClientProbe::Snmp),
             );
         }
@@ -1068,6 +1132,7 @@ impl DiscoveryIntegration for SnmpIntegration {
             ip_addresses: ip_addresses_outcome,
             lldp_local_ports: lldp_local_ports_outcome,
             vlan_names: vlan_names_outcome,
+            spanning_tree: spanning_tree_outcome,
         };
 
         // A device that answered the probe and then produced nothing gets one line naming every

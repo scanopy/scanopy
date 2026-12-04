@@ -21,7 +21,8 @@ use super::transport::SimAgent;
 use crate::daemon::discovery::integration::snmp::catalog::SnmpRequest;
 use crate::daemon::discovery::integration::snmp::oids::oid_parts;
 use crate::daemon::discovery::integration::snmp::queries::{
-    IfTableWalk, SnmpCollection, SnmpWalkTransport, Varbinds, WalkPage, query_lldp_local,
+    IfTableWalk, SnmpCollection, SnmpWalkTransport, SpanningTreeReading, Varbinds, WalkPage,
+    query_lldp_local,
 };
 use crate::daemon::discovery::integration::snmp::types::{
     ArpEntry, BridgeFdbEntry, CdpNeighbor, DeviceInventory, IfTableEntry, IpAddrEntry,
@@ -30,8 +31,8 @@ use crate::daemon::discovery::integration::snmp::types::{
 use crate::daemon::discovery::integration::snmp::{
     LocalPortOutcome, count_dropped_neighbours, query_arp_table, query_bridge_fdb,
     query_bridge_port_mapping, query_cdp_neighbors, query_entity_physical, query_ip_addr_table,
-    query_lldp_local_ports, query_lldp_neighbors, query_port_vlan_membership, query_system_info,
-    query_vlan_table, remap_lldp_local_ports, walk_if_table,
+    query_lldp_local_ports, query_lldp_neighbors, query_port_vlan_membership, query_spanning_tree,
+    query_system_info, query_vlan_table, remap_lldp_local_ports, walk_if_table,
 };
 use crate::daemon::discovery::service::warnings::{
     ClaimSource, DeviceClaim, SnmpCollectionOutcome, SnmpGroupOutcome, snmp_device_findings,
@@ -80,6 +81,8 @@ pub struct Collected {
     /// VLAN member ports the device named that matched no interface, which `execute` reports as
     /// a warning.
     pub vlan_ports_unresolved: usize,
+    /// The default bridge view's spanning tree.
+    pub spanning_tree: SnmpCollection<SpanningTreeReading>,
     /// Every group's outcome, built from the reads above as `SnmpIntegration::execute` builds it,
     /// so a device test can run the same warning derivation the daemon runs.
     pub outcome: SnmpCollectionOutcome,
@@ -270,6 +273,9 @@ pub async fn collect_over<T: SnmpWalkTransport>(agent: &mut T, device: &SimDevic
     let vlan_membership = query_port_vlan_membership(agent, ip, &bridge_mapping, sys_object_id)
         .await
         .unwrap_or_default();
+    let spanning_tree = query_spanning_tree(agent, ip, &bridge_mapping, None)
+        .await
+        .unwrap_or_default();
     let vlan_ports_unresolved = vlan_membership.discarded;
     let lldp_local = query_lldp_local(agent, ip).await.unwrap_or_default();
 
@@ -319,6 +325,13 @@ pub async fn collect_over<T: SnmpWalkTransport>(agent: &mut T, device: &SimDevic
         ip_addresses: ip_addr_walk.group_outcome(ip_addr_walk.records.len()),
         lldp_local_ports,
         vlan_names: vlan_names.group_outcome(vlan_names.records.len()),
+        spanning_tree: spanning_tree.group_outcome(
+            spanning_tree
+                .records
+                .instance
+                .as_ref()
+                .map_or(0, |i| i.ports.len()),
+        ),
     };
 
     let bridge_ports = bridge_mapping.records;
@@ -344,6 +357,7 @@ pub async fn collect_over<T: SnmpWalkTransport>(agent: &mut T, device: &SimDevic
         vlan_membership: vlan_membership.records,
         lldp_local,
         vlan_ports_unresolved,
+        spanning_tree,
         outcome,
     }
 }

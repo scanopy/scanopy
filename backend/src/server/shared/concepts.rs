@@ -37,6 +37,8 @@ pub enum Concept {
     Status,
     /// Hosts left out of topology: the Visibility tag group.
     Visibility,
+    /// The row of the L2 map a host is drawn in: the Network Tier tag group.
+    NetworkTier,
 }
 
 impl HasId for Concept {
@@ -66,6 +68,7 @@ impl EntityMetadataProvider for Concept {
             Concept::Application => Color::Purple,
             Concept::Status => Color::Blue,
             Concept::Visibility => Color::Gray,
+            Concept::NetworkTier => Color::Indigo,
         }
     }
 
@@ -89,6 +92,7 @@ impl EntityMetadataProvider for Concept {
             Concept::Application => Icon::Component,
             Concept::Status => Icon::ListChecks,
             Concept::Visibility => Icon::EyeOff,
+            Concept::NetworkTier => Icon::Layers,
         }
     }
 }
