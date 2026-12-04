@@ -32,6 +32,7 @@
 //! across processes and releases — required for rolling deploys where old
 //! and new instances contend on the same entities).
 
+use crate::server::metrics::db as db_metrics;
 use crate::server::shared::entities::EntityDiscriminants;
 use sqlx::postgres::{PgAdvisoryLock, PgAdvisoryLockKey};
 use sqlx::{PgPool, Postgres};
@@ -212,6 +213,14 @@ pub struct SessionLockGuard {
     key: LockKey,
     tx: Option<sqlx::Transaction<'static, Postgres>>,
     turn: Option<OwnedMutexGuard<()>>,
+    held_since: tokio::time::Instant,
+}
+
+impl Drop for SessionLockGuard {
+    /// Released or dropped, the hold ends here.
+    fn drop(&mut self) {
+        db_metrics::record_lock_hold(self.key.into(), self.held_since.elapsed().as_secs_f64());
+    }
 }
 
 impl SessionLockGuard {
@@ -241,8 +250,33 @@ pub async fn session_lock(
     key: LockKey,
     timeout: Duration,
 ) -> Result<SessionLockGuard, LockError> {
-    let pg_key = key.pg_key();
     let started = tokio::time::Instant::now();
+    let acquire_before = db_metrics::request_acquire_secs();
+    let mut tries = 0;
+    let result = wait_for_lock(pool, queues, key, timeout, started, &mut tries).await;
+    // The tries' own pool acquires already count as `acquire` in the request's breakdown.
+    let acquire_during = match (acquire_before, db_metrics::request_acquire_secs()) {
+        (Some(before), Some(after)) => after - before,
+        _ => 0.0,
+    };
+    record_lock_wait(key, started.elapsed(), acquire_during);
+    if tries > 0 {
+        db_metrics::record_lock_polls(key.into(), tries);
+    }
+    result
+}
+
+/// Wait for `key`'s turn in `queues`, then poll Postgres for it until the deadline, counting
+/// the polls in `tries`.
+async fn wait_for_lock(
+    pool: &PgPool,
+    queues: &LockQueues,
+    key: LockKey,
+    timeout: Duration,
+    started: tokio::time::Instant,
+    tries: &mut u64,
+) -> Result<SessionLockGuard, LockError> {
+    let pg_key = key.pg_key();
     let deadline = started + timeout;
     let queue = queues.queue(pg_key);
     let turn = if timeout.is_zero() {
@@ -253,36 +287,35 @@ pub async fn session_lock(
             .ok()
     };
     let Some(turn) = turn else {
-        record_lock_wait(key, started.elapsed());
         return Err(LockError::Timeout(timeout, key));
     };
     loop {
+        *tries += 1;
         let mut tx = pool.begin().await?;
         let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
             .bind(pg_key)
             .fetch_one(&mut *tx)
             .await?;
         if acquired {
-            record_lock_wait(key, started.elapsed());
             return Ok(SessionLockGuard {
                 key,
                 tx: Some(tx),
                 turn: Some(turn),
+                held_since: tokio::time::Instant::now(),
             });
         }
         // Not acquired, so another instance holds it, or a holder here dropped its guard and
         // the rollback hasn't landed yet. The connection goes straight back to the pool.
         tx.rollback().await?;
         if tokio::time::Instant::now() + RETRY_INTERVAL > deadline {
-            record_lock_wait(key, started.elapsed());
             return Err(LockError::Timeout(timeout, key));
         }
         tokio::time::sleep(RETRY_INTERVAL).await;
     }
 }
 
-fn record_lock_wait(key: LockKey, waited: Duration) {
-    crate::server::metrics::db::record_lock_wait(key.into(), waited.as_secs_f64());
+fn record_lock_wait(key: LockKey, waited: Duration, acquire_secs: f64) {
+    db_metrics::record_lock_wait(key.into(), waited.as_secs_f64(), acquire_secs);
 }
 
 /// Acquire several session locks in the process-wide canonical order
@@ -334,7 +367,8 @@ pub async fn xact_lock(
         .bind(key.pg_key())
         .execute(&mut **tx)
         .await;
-    record_lock_wait(key, started.elapsed());
+    // No pool acquire inside: the wait runs on the transaction's own connection.
+    record_lock_wait(key, started.elapsed(), 0.0);
     match result {
         Ok(_) => {
             sqlx::query("SET LOCAL lock_timeout = DEFAULT")
@@ -736,5 +770,63 @@ mod tests {
             assert!(started.elapsed() < Duration::from_millis(100));
         }
         free.release().await.unwrap();
+    }
+
+    /// A wait whose tries queue for pool connections counts that queueing once, as `acquire`, so
+    /// a request's phases add up to no more than its time. Before, `lock_wait` held the whole
+    /// wait, acquires included, and `acquire` held them again.
+    #[tokio::test]
+    async fn a_lock_wait_does_not_count_its_pool_acquires_twice() {
+        use crate::server::metrics::db::{DbTimingLayer, measure};
+        use tracing_subscriber::{Layer, layer::SubscriberExt, registry};
+
+        let subscriber = registry().with(DbTimingLayer.with_filter(DbTimingLayer::filter()));
+        let _tracing = tracing::subscriber::set_default(subscriber);
+        let (_pool, url, _container) = setup_test_db().await;
+        tracing::callsite::rebuild_interest_cache();
+        // Two connections: the holder's, and one the waiter has to queue for.
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .acquire_time_level("trace".parse().unwrap())
+            .connect(&url)
+            .await
+            .unwrap();
+        let key = LockKey::HostDedup {
+            site_id: Uuid::new_v4(),
+        };
+        // Another instance holds the lock, so the waiter polls.
+        let holder = session_lock(&pool, &LockQueues::default(), key, DEFAULT_LOCK_TIMEOUT)
+            .await
+            .unwrap();
+        let busy = pool.begin().await.unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(busy);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            holder.release().await.unwrap();
+        });
+
+        let started = std::time::Instant::now();
+        let (guard, totals) = measure(session_lock(
+            &pool,
+            &LockQueues::default(),
+            key,
+            DEFAULT_LOCK_TIMEOUT,
+        ))
+        .await;
+        let wall = started.elapsed().as_secs_f64();
+        guard.unwrap().release().await.unwrap();
+
+        assert!(
+            totals.acquire_secs > 0.2,
+            "the first try waited {:.3} s for a connection",
+            totals.acquire_secs
+        );
+        assert!(
+            totals.lock_wait_secs + totals.acquire_secs <= wall + 0.01,
+            "lock_wait {:.3} s + acquire {:.3} s exceed the {wall:.3} s waited",
+            totals.lock_wait_secs,
+            totals.acquire_secs
+        );
     }
 }
