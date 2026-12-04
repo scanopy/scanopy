@@ -79,6 +79,7 @@
 	import { useTagGroupsQuery, useTagsQuery } from '#lib/features/tags/queries.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { entityBundleFrom, toRenderableTopology } from '#lib/features/topology/enriched.ts';
+	import { withFillerText } from '#lib/features/topology/filler.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
 	import { formatDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import ApplicationSetupWizard from './application-wizard/ApplicationSetupWizard.svelte';
@@ -281,13 +282,15 @@
 
 	// Live view → live entities; snapshot view → entities as-of the snapshot's
 	// `taken_at` (single backend endpoint serves both).
+	let topologyAccess = $derived(hasTopologyAccess(organizationQuery.data));
 	let currentTopology = $derived.by(() => {
 		if (!currentTopologyRow) return null;
 		const bundle = topologyDataQuery.data;
 		if (!bundle) return null;
 		return toRenderableTopology(
 			currentTopologyRow,
-			entityBundleFrom(bundle),
+			// Without the topology view, the map behind the plan prompt shows filler text.
+			entityBundleFrom(topologyAccess ? bundle : withFillerText(bundle)),
 			currentTopologyName,
 			$activeView
 		);
@@ -432,7 +435,6 @@
 
 	let setup = $derived(organizationQuery.data?.setup ?? []);
 	let daemonConnected = $derived(organizationQuery.data?.daemon_connected ?? false);
-	let topologyAccess = $derived(hasTopologyAccess(organizationQuery.data));
 	let hasCompletedFirstDiscovery = $derived(setup.includes('RunFirstScan'));
 
 	// Record OpenTopology the first time the user is focused on the topology tab with hosts to
