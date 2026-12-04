@@ -56,6 +56,8 @@
 		settings_billing_pastDue,
 		settings_billing_cancelSubscription,
 		settings_billing_per,
+		settings_billing_thenPrice,
+		common_free,
 		settings_billing_unableToLoad,
 		settings_billing_updatePaymentMethod,
 		settings_billing_upgradePlan,
@@ -449,6 +451,9 @@
 	// charges a trial out, so the math lives in one place.
 	let activeDiscount = $derived(saveOfferDiscount(org));
 	let discountedPriceLabel = $derived(discountedPrice(org));
+	let planPriceLabel = $derived(((org?.plan?.base_cents ?? 0) / 100).toLocaleString());
+	// A trial still to start, or running, has charged nothing yet.
+	let trialDefersPrice = $derived(isTrialing || licenseTrialPending);
 
 	// Show the Usage card only when the plan defines at least one metered
 	// resource (Free plans may define none).
@@ -724,21 +729,33 @@
 										{/if}
 									</div>
 									<div class="text-right">
-										{#if activeDiscount && discountedPriceLabel}
+										{#if trialDefersPrice}
+											<!-- Nothing is charged before or during the trial: the price is
+											     what follows it. -->
+											<p class="text-2xl font-bold text-primary">{common_free()}</p>
+											<p class="text-xs text-secondary">
+												{settings_billing_thenPrice({
+													price: discountedPriceLabel ?? planPriceLabel,
+													rate: org.plan.rate
+												})}
+											</p>
+										{:else if activeDiscount && discountedPriceLabel}
 											<p class="text-sm text-tertiary line-through">
-												${org.plan.base_cents / 100}
+												${planPriceLabel}
 											</p>
 											<p class="text-2xl font-bold text-primary">
 												${discountedPriceLabel}
 											</p>
 										{:else}
 											<p class="text-2xl font-bold text-primary">
-												${org.plan.base_cents / 100}
+												${planPriceLabel}
 											</p>
 										{/if}
-										<p class="text-xs text-secondary">
-											{settings_billing_per({ rate: org.plan.rate })}
-										</p>
+										{#if !trialDefersPrice}
+											<p class="text-xs text-secondary">
+												{settings_billing_per({ rate: org.plan.rate })}
+											</p>
+										{/if}
 									</div>
 								</div>
 							{/if}
