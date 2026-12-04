@@ -16,6 +16,17 @@ use crate::server::credentials::r#impl::types::{
 // Discoveries
 // ============================================================================
 
+/// A demo site's live scan: on the weekly schedule a new daemon's scan gets, last run at
+/// `last_run`. The scheduler skips demo orgs, so the schedule never starts a run.
+pub(super) fn weekly_schedule(last_run: DateTime<Utc>) -> RunType {
+    RunType::Scheduled {
+        cron_schedule: crate::server::daemons::service::WEEKLY_SUNDAY_MIDNIGHT_CRON.to_string(),
+        last_run: Some(last_run),
+        enabled: true,
+        timezone: None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn generate_discoveries(
     sites: &[Site],
@@ -92,7 +103,7 @@ pub(super) fn generate_discoveries(
             },
         ]
     };
-    // Ad-hoc discoveries additionally reach the daemon-local Docker socket.
+    // The live scans additionally reach the daemon-local Docker socket.
     let snmp_and_docker_targets = || {
         let mut targets = snmp_network_targets();
         targets.push(IntegrationTarget::DaemonHost {
@@ -120,9 +131,7 @@ pub(super) fn generate_discoveries(
             updated_at: now,
             base: DiscoveryBase {
                 discovery_type: unified(daemon, routed_subnets(daemon, hq.id)),
-                run_type: RunType::AdHoc {
-                    last_run: Some(now - Duration::days(2)),
-                },
+                run_type: weekly_schedule(now - Duration::days(2)),
                 name: "Discovery".to_string(),
                 daemon_id: daemon.id,
                 site_id: hq.id,
@@ -359,9 +368,7 @@ pub(super) fn generate_discoveries(
             updated_at: now,
             base: DiscoveryBase {
                 discovery_type: unified(daemon, routed_subnets(daemon, dc.id)),
-                run_type: RunType::AdHoc {
-                    last_run: Some(now - Duration::days(3)),
-                },
+                run_type: weekly_schedule(now - Duration::days(3)),
                 name: "Discovery".to_string(),
                 daemon_id: daemon.id,
                 site_id: dc.id,

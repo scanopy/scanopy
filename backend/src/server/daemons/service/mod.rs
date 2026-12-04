@@ -75,7 +75,7 @@ use crate::server::users::service::UserService;
 use crate::server::vlans::service::VlanService;
 
 /// Weekly Sunday midnight cron schedule for default discovery jobs
-const WEEKLY_SUNDAY_MIDNIGHT_CRON: &str = "0 0 0 * * 0";
+pub(crate) const WEEKLY_SUNDAY_MIDNIGHT_CRON: &str = "0 0 0 * * 0";
 
 /// Default polling interval in seconds
 const DEFAULT_POLL_INTERVAL_SECS: u64 = 30;
