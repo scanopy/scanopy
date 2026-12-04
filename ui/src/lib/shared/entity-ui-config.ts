@@ -28,6 +28,8 @@ import { UserApiKeyDisplay } from '#lib/shared/components/forms/selection/displa
 export interface EntityUIConfig {
 	tabId: string;
 	modalName?: string;
+	/** The modal the tab's create button opens, when it differs from the editor. */
+	createModalName?: string;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	displayComponent?: EntityDisplayComponent<any, any>;
 	/** For sub-entities: the parent entity type that owns the edit modal */
@@ -141,7 +143,12 @@ export const entityUIConfig: Record<EntityDiscriminants, EntityUIConfig | null> 
 	// No modal opens a topology by URL; it shows in its tab.
 	Topology: { tabId: 'topology', displayComponent: TopologyDisplay },
 	Snapshot: { tabId: 'topology' },
-	User: { tabId: 'users', modalName: 'user-editor', displayComponent: UserDisplay },
+	User: {
+		tabId: 'users',
+		modalName: 'user-editor',
+		createModalName: 'invite-user',
+		displayComponent: UserDisplay
+	},
 	UserApiKey: {
 		tabId: 'api-keys',
 		modalName: 'user-api-key',
@@ -157,3 +164,11 @@ export const entityModalNames: ReadonlySet<string> = new Set(
 		.flatMap((config) => (config ? [config, ...(config.variants ?? [])] : []))
 		.flatMap((config) => (config.modalName ? [config.modalName] : []))
 );
+
+/** The tab whose page opens this modal: an entity's editor, or the modal its create button opens. */
+export function modalTabId(modalName: string): string | undefined {
+	return Object.values(entityUIConfig)
+		.flatMap((config) => (config ? [config, ...(config.variants ?? [])] : []))
+		.find((config) => config.modalName === modalName || config.createModalName === modalName)
+		?.tabId;
+}

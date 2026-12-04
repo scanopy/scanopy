@@ -17,7 +17,7 @@
 	import CloudPlanRequired from '#lib/features/billing/CloudPlanRequired.svelte';
 	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
-	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
+	import { entityUIConfig, modalTabId, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 	import { criticalIssues } from '#lib/features/issues/issue-list.ts';
@@ -45,6 +45,7 @@
 		isPlanLapsed,
 		isLicenseTrialPending,
 		licenseHomeTabs,
+		lockedOrgKeepsModal,
 		isPlanUnchosen,
 		isSelfHostedPlanLocked as isSelfHostedPlanLockedFor
 	} from '#lib/features/organizations/types.ts';
@@ -357,13 +358,12 @@
 	}
 
 	// A URL deep link (initModalFromUrl) can name a main-app modal, and the org may
-	// load after it opened. While locked, only the settings, billing and server setup modals stay.
-	const LOCKED_ORG_MODALS = ['settings', 'billing-plan', 'payment-method', 'server-setup'];
+	// load after it opened. While locked, a modal stays only if the org can reach it.
 	$effect(() => {
 		const name = $modalState.name;
-		if (isMainAppLocked && name && !LOCKED_ORG_MODALS.includes(name)) {
+		if (!isMainAppLocked || !name) return;
+		if (!lockedOrgKeepsModal(name, modalTabId(name), licenseHomeAvailable ? homeTabs : null))
 			closeModal();
-		}
 	});
 
 	// The live-update stream is a main-app route: connect only once the org is known

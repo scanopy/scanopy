@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
 	licenseHomeTabs,
+	lockedOrgKeepsModal,
 	sidebarEntryOpens,
 	type Organization
 } from '#lib/features/organizations/types.ts';
+import { modalTabId } from '#lib/shared/entity-ui-config.ts';
 
 type Plan = NonNullable<Organization['plan']>;
 
@@ -73,5 +75,30 @@ describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
 
 	it('shows every entry on a self-hosted server, whatever the plan', () => {
 		expect(visibleEntries(lifecycle.trialing, false)).toHaveLength(7);
+	});
+});
+
+describe('the modals a locked license-plan org keeps open on Scanopy Cloud', () => {
+	const trialing = org({
+		plan: plan('SelfHostedStandard'),
+		plan_status: 'trialing',
+		trial_end_date: '2027-01-03T00:00:00Z'
+	});
+	const tabs = licenseHomeTabs(trialing, true);
+	const keeps = (name: string) => lockedOrgKeepsModal(name, modalTabId(name), tabs);
+
+	it('keeps the Users tab invite and editor modals', () => {
+		expect(keeps('invite-user')).toBe(true);
+		expect(keeps('user-editor')).toBe(true);
+	});
+
+	it('keeps Settings and server setup', () => {
+		expect(keeps('settings')).toBe(true);
+		expect(keeps('server-setup')).toBe(true);
+	});
+
+	it('closes the modals of tabs the plan keeps locked', () => {
+		expect(keeps('host-editor')).toBe(false);
+		expect(keeps('site-editor')).toBe(false);
 	});
 });

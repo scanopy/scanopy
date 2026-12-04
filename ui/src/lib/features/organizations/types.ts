@@ -143,6 +143,29 @@ export function sidebarEntryOpens(id: string, homeTabs: readonly string[] | null
 	return homeTabs == null || id === 'settings' || homeTabs.includes(id);
 }
 
+/** The modals a locked org keeps wherever it is: Settings, the plan picker, payment, server setup. */
+export const LOCKED_ORG_MODALS: readonly string[] = [
+	'settings',
+	'billing-plan',
+	'payment-method',
+	'server-setup'
+];
+
+/**
+ * Whether a locked org keeps a modal open: one of {@link LOCKED_ORG_MODALS}, or one whose page
+ * (`modalTabId`) is a tab the plan opens to it ({@link licenseHomeTabs}).
+ */
+export function lockedOrgKeepsModal(
+	name: string,
+	modalTabId: string | undefined,
+	homeTabs: readonly string[] | null
+): boolean {
+	return (
+		LOCKED_ORG_MODALS.includes(name) ||
+		(modalTabId != null && homeTabs != null && homeTabs.includes(modalTabId))
+	);
+}
+
 /**
  * The roles a person in the org can hold, most privileged first. A plan without sites (a license
  * plan on Scanopy Cloud, `BillingPlan::has_sites`) takes only the roles that reach every site, and
