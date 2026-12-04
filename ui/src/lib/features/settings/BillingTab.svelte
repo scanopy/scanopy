@@ -60,6 +60,7 @@
 		settings_billing_updatePaymentMethod,
 		settings_billing_upgradePlan,
 		settings_billing_license_setUpServer,
+		settings_billing_license_useCloudInstead,
 		settings_billing_license_trialStartsAtSetup,
 		settings_billing_usageAddOn,
 		settings_billing_usageUpgradeToAddMore,
@@ -370,6 +371,9 @@
 		// Changing plan is always on offer, here unless the primary already opens the picker.
 		if (primaryAction?.onclick !== openPlanPicker)
 			items.push({ label: settings_billing_changePlan(), onclick: openPlanPicker });
+		// A license org runs Scanopy on its own server; this moves it to a cloud plan.
+		if (isLicensedPlan)
+			items.push({ label: settings_billing_license_useCloudInstead(), onclick: openCloudPlans });
 		if (showPortalItem)
 			items.push({
 				label: settings_billing_paymentAndInvoices(),
@@ -479,6 +483,16 @@
 		triggerUpgrade({
 			source: 'settings_billing',
 			surface: 'billing_tab',
+			reopenSettings: true,
+			beforeModal: () => onClose()
+		});
+	}
+
+	function openCloudPlans() {
+		triggerUpgrade({
+			source: 'switch_to_cloud_billing',
+			surface: 'billing_tab',
+			hosting: 'cloud',
 			reopenSettings: true,
 			beforeModal: () => onClose()
 		});

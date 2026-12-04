@@ -7,6 +7,7 @@
 	import planLimitsJson from '#lib/data/plan-limits.json';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
+	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import {
 		createStaticHelpers,
 		type BillingPlanMetadata,
@@ -57,39 +58,7 @@
 	);
 	const limitHelpers = createStaticHelpers<object>('plan_limits', planLimitsJson);
 
-	// Transform fixture data to BillingPlan[] format (exclude plans that can't be obtained
-	// in-app, deduplicate). purchase_flow 'none' is Community (GitHub) and Free; Free
-	// stays because it activates in-app. Enterprise is sold through the website, not here.
-	const plansData = (() => {
-		const seen = new Set<string>(); // eslint-disable-line svelte/prefer-svelte-reactivity
-		return billingPlansJson
-			.filter((p) => p.metadata.purchase_flow !== 'none' || p.metadata.is_free)
-			.filter((p) => !(p.metadata.is_free && p.metadata.rate === 'Year'))
-			.filter((p) => !p.metadata.is_enterprise)
-			.map(
-				(p) =>
-					({
-						type: p.id,
-						base_cents: p.metadata.base_cents,
-						rate: p.metadata.rate,
-						trial_days: p.metadata.trial_days,
-						seat_cents: p.metadata.seat_cents,
-						site_cents: p.metadata.site_cents,
-						included_seats: p.metadata.included_seats,
-						included_sites: p.metadata.included_sites,
-						// Checkout validates the full plan config; self-hosted plans carry an org cap.
-						included_orgs: p.metadata.included_orgs ?? null,
-						host_cents: p.metadata.host_cents ?? null,
-						included_hosts: p.metadata.included_hosts ?? null
-					}) as BillingPlan
-			)
-			.filter((p) => {
-				const key = `${p.type}-${p.rate}`;
-				if (seen.has(key)) return false;
-				seen.add(key);
-				return true;
-			});
-	})();
+	const plansData = purchasablePlans;
 
 	// TanStack Query for organization
 	const organizationQuery = useOrganizationQuery();

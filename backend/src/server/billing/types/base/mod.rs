@@ -266,3 +266,30 @@ mod description_feature_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod admits_role_tests {
+    use crate::server::billing::plans::*;
+    use crate::server::users::r#impl::permissions::UserOrgPermissions;
+    use strum::IntoEnumIterator;
+
+    // A plan without sites admits exactly the roles that reach every site; a plan with sites
+    // admits every role.
+    #[test]
+    fn a_plan_without_sites_admits_only_roles_that_reach_every_site() {
+        let license = get_self_hosted_standard_plan();
+        assert!(!license.has_sites());
+        for role in UserOrgPermissions::iter() {
+            assert_eq!(
+                license.admits_role(role),
+                role.reaches_all_sites(),
+                "{role:?}"
+            );
+        }
+        assert!(UserOrgPermissions::iter().any(|role| license.admits_role(role)));
+        assert!(UserOrgPermissions::iter().any(|role| !license.admits_role(role)));
+
+        let cloud = get_enterprise_plan();
+        assert!(UserOrgPermissions::iter().all(|role| cloud.admits_role(role)));
+    }
+}

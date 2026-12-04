@@ -560,6 +560,11 @@ impl ApiError {
         )
     }
 
+    /// Bad Request (400) - the plan has no sites, so the role must reach every site.
+    pub fn role_needs_all_sites() -> Self {
+        Self::coded(StatusCode::BAD_REQUEST, ErrorCode::BillingRoleNeedsAllSites)
+    }
+
     /// Payment Required (402) - the org has used its trial and has no
     /// subscription, so it chooses a plan before it gets a key.
     pub fn subscription_required() -> Self {

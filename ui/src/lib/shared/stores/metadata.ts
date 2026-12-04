@@ -212,6 +212,8 @@ export interface BillingPlanMetadata {
 	license_plan: string | null;
 	/** The app tabs a license-plan org opens on Scanopy Cloud; null opens the whole app. */
 	license_home_tabs: components['schemas']['LicenseHomeTab'][] | null;
+	/** The org scopes people to sites. False on a license plan on Scanopy Cloud, which has none. */
+	has_sites: boolean;
 	/** Production servers one online key covers; null is no cap. */
 	included_instances: number | null;
 	/** Servers started with SCANOPY_NON_PRODUCTION one online key covers; null is no cap. */

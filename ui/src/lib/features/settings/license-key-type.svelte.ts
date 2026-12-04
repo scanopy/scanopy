@@ -1,8 +1,12 @@
 import type { components } from '#lib/api/schema';
 import {
+	useCheckoutMutation,
 	useCreateLicenseKeyMutation,
 	useInvoiceBillingStatusQuery
 } from '#lib/features/billing/queries.ts';
+import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
+import type { BillingPlan } from '#lib/features/billing/types.ts';
+import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 import { hasLicensedPlan, type Organization } from '#lib/features/organizations/types.ts';
 import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 import { pushSuccess } from '#lib/shared/stores/feedback.ts';
@@ -60,8 +64,26 @@ export function useKeyTypeAccess(
 	const openInvoiceUrl = $derived(
 		invoiceBillingQuery.data?.open_invoice?.hosted_invoice_url ?? null
 	);
+	// The lowest self-hosted plan with air-gapped keys, at the org's billing rate.
+	const airGappedPlan = $derived(
+		purchasablePlans.find((plan) => {
+			const planMetadata = billingPlans.getMetadata(plan.type);
+			return (
+				planMetadata.license_plan != null &&
+				planMetadata.features?.air_gapped_deployment === true &&
+				plan.rate === org?.plan?.rate
+			);
+		}) ?? null
+	);
+	// A trial on a plan without air-gapped keys moves to the plan with them when the key is issued:
+	// the trial carries over, so nothing is charged.
+	const switchesPlan = $derived(
+		!airGappedIncluded && trialCovers && airGappedPlan != null && !isPastDue && !hasOpenInvoice
+	);
 	const available = $derived(
-		airGappedIncluded && (hasCard || trialCovers) && !isPastDue && !hasOpenInvoice
+		((airGappedIncluded && (hasCard || trialCovers)) || switchesPlan) &&
+			!isPastDue &&
+			!hasOpenInvoice
 	);
 	// The date an air-gapped key stays current until, which is also the date both locks lift: the
 	// plan change and the switch back to an online key. Read from the org rather than recomputed,
@@ -79,6 +101,7 @@ export function useKeyTypeAccess(
 	// Nothing when the org already holds an air-gapped key: what that key locks is said instead.
 	const blocker = $derived.by((): AirGappedBlocker | null => {
 		if (getPreview() || currentUntil) return null;
+		if (switchesPlan) return null;
 		if (!airGappedIncluded) return 'plan';
 		if (!hasCard && !trialCovers) return 'payment';
 		if (isPastDue) return 'pastDue';
@@ -91,6 +114,13 @@ export function useKeyTypeAccess(
 		},
 		get available() {
 			return available;
+		},
+		/** Issuing an air-gapped key first moves the org to {@link airGappedPlan}. */
+		get switchesPlan() {
+			return switchesPlan;
+		},
+		get airGappedPlan() {
+			return airGappedPlan;
 		},
 		get blocker() {
 			return blocker;
@@ -139,5 +169,32 @@ export function useKeyTypeSwitch() {
 			return switching || createKeyMutation.isPending;
 		},
 		switchKeyType
+	};
+}
+
+/**
+ * Moves the org to `plan` and waits until the org shows it, so the key issued next is checked
+ * against the new plan. During a trial the trial carries over. Resolves false when the change
+ * hasn't shown up after the wait; the API client toasts a refused change.
+ */
+export function usePlanSwitch() {
+	const checkoutMutation = useCheckoutMutation();
+
+	async function switchPlan(plan: BillingPlan): Promise<boolean> {
+		try {
+			await checkoutMutation.mutateAsync(plan);
+		} catch {
+			return false;
+		}
+		return waitForOrgUpdate((org) => org.plan?.type === plan.type && org.plan_status != null, {
+			intervalMs: 500
+		});
+	}
+
+	return {
+		get switching() {
+			return checkoutMutation.isPending;
+		},
+		switchPlan
 	};
 }

@@ -81,6 +81,9 @@ async fn create_invite(
         ));
     }
 
+    if !plan.admits_role(request.permissions) {
+        return Err(ApiError::role_needs_all_sites());
+    }
     validate_site_ids_access(&request.site_ids, &site_ids)?;
     let granted = state
         .services
