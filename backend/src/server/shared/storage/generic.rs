@@ -415,14 +415,14 @@ where
     pub async fn begin_multi_table_transaction(
         &self,
     ) -> Result<sqlx::Transaction<'static, Postgres>, anyhow::Error> {
-        Ok(self.pool.begin().await?)
+        Ok(super::transaction::begin(&self.pool).await?)
     }
 
     /// Begin a new transaction. Use the returned `StorageTransaction` for
     /// transactional operations, then call `commit()` to persist changes.
     /// If dropped without committing, the transaction is automatically rolled back.
     pub async fn begin_transaction(&self) -> Result<StorageTransaction<'_, T>, anyhow::Error> {
-        let tx = self.pool.begin().await?;
+        let tx = super::transaction::begin(&self.pool).await?;
         Ok(StorageTransaction {
             tx,
             _phantom: PhantomData,
@@ -558,7 +558,7 @@ where
         if entities.is_empty() {
             return Ok(());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = super::transaction::begin(&self.pool).await?;
         Self::rewrite_many_in_tx(entities, &mut tx).await?;
         tx.commit().await?;
         Ok(())
@@ -721,7 +721,7 @@ where
         if entities.is_empty() {
             return Ok(vec![]);
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = super::transaction::begin(&self.pool).await?;
         let updated = Self::update_many_in_tx(entities, &mut tx).await?;
         tx.commit().await?;
         tracing::trace!("Bulk updated {} {}s", entities.len(), T::table_name());

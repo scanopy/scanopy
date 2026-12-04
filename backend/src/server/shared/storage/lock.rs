@@ -291,7 +291,7 @@ async fn wait_for_lock(
     };
     loop {
         *tries += 1;
-        let mut tx = pool.begin().await?;
+        let mut tx = super::transaction::begin(pool).await?;
         let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
             .bind(pg_key)
             .fetch_one(&mut *tx)
