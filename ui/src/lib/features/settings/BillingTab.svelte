@@ -436,11 +436,10 @@
 			return settings_billing_pausedSince({ date: formatLongDate(org.last_paused_at) });
 		if (isLapsed) {
 			if (!isLicensedPlan) return settings_billing_lapsedReadOnly();
-			// The same test as PlanLapsedBanner: a write-off takes the paid-through
-			// date back into the past.
-			const unpaid =
-				org.license_paid_through != null && Date.parse(org.license_paid_through) <= Date.now();
-			return unpaid ? settings_billing_lapsedLicenseUnpaid() : settings_billing_lapsedLicense();
+			// The same test as PlanLapsedBanner: only a written-off invoice means it went unpaid.
+			return invoiceBilling?.written_off_invoice != null
+				? settings_billing_lapsedLicenseUnpaid()
+				: settings_billing_lapsedLicense();
 		}
 		return null;
 	});
