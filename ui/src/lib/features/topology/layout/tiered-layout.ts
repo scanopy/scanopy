@@ -6,6 +6,8 @@
  * A block lays its children out left to right and wraps them onto a new line when a line reaches
  * the target width. The target width is the one, of a few tried, whose whole layout comes closest
  * to the screen's aspect. Switches with children of their own come before the hosts with none.
+ * Tops of one tree (a core pair, or a switch tagged up beside them) share a line, so a row tag
+ * keeps its switch in that row instead of wrapping it under the tree.
  * Roots with no tier (no link to anything) follow the tiered blocks as blocks of their own.
  */
 
@@ -109,6 +111,51 @@ export function placeTiers(
 	const rankOf = (id: string) => tiers.get(id)?.rank ?? Number.MAX_SAFE_INTEGER;
 	tops.sort((a, b) => rankOf(a) - rankOf(b) || byRole(a, b));
 
+	// A top whose parent is drawn (in its own row or a lower one) shares a line with the top of
+	// its parent's tree: a switch tagged Core sits beside the cores, not under their blocks.
+	const topOf = new Map<string, string>();
+	const subtreeArea = new Map<string, number>();
+	const subtreeWidest = new Map<string, number>();
+	for (const top of tops) {
+		let total = 0;
+		let wide = 0;
+		const stack = [top];
+		while (stack.length > 0) {
+			const id = stack.pop()!;
+			topOf.set(id, top);
+			total += size(id).width * size(id).height;
+			wide = Math.max(wide, size(id).width);
+			stack.push(...(children.get(id) ?? []));
+		}
+		subtreeArea.set(top, total);
+		subtreeWidest.set(top, wide);
+	}
+	const joined = new Map<string, string>(tops.map((top) => [top, top]));
+	const find = (top: string): string => {
+		let root = top;
+		while (joined.get(root) !== root) root = joined.get(root)!;
+		joined.set(top, root);
+		return root;
+	};
+	for (const top of tops) {
+		const parent = tiers.get(top)?.parent;
+		const parentTop = parent ? topOf.get(parent) : undefined;
+		if (parentTop) {
+			const [a, b] = [find(top), find(parentTop)];
+			if (a !== b) joined.set(a, b);
+		}
+	}
+	const lines = new Map<string, string[]>();
+	for (const top of tops) {
+		const root = find(top);
+		if (!lines.has(root)) lines.set(root, []);
+		lines.get(root)!.push(top);
+	}
+	const groups = [...lines.values()].map((members) => ({
+		members,
+		area: members.reduce((sum, id) => sum + subtreeArea.get(id)!, 0)
+	}));
+
 	const area = present.reduce((sum, id) => sum + size(id).width * size(id).height, 0);
 	const widest = Math.max(...present.map((id) => size(id).width));
 	const square = Math.sqrt(area * aspect);
@@ -116,7 +163,7 @@ export function placeTiers(
 	let best: { block: Block; score: number } | undefined;
 	for (const factor of WIDTH_FACTORS) {
 		const lineWidth = Math.max(widest, square * factor);
-		const block = layoutForest(tops, children, size, lineWidth);
+		const block = layoutForest(groups, children, size, subtreeArea, subtreeWidest, lineWidth);
 		const score = Math.abs(Math.log(block.width / Math.max(block.height, 1) / aspect));
 		if (!best || score < best.score - 1e-9) best = { block, score };
 	}
@@ -131,13 +178,19 @@ export function placeTiers(
 	return placed;
 }
 
+/**
+ * Each group's tops in one line, every top's block wrapping its children to the top's share of
+ * the line by area; the groups then wrap like any other blocks.
+ */
 function layoutForest(
-	tops: string[],
+	groups: { members: string[]; area: number }[],
 	children: ReadonlyMap<string, string[]>,
 	size: (id: string) => Size,
+	subtreeArea: ReadonlyMap<string, number>,
+	subtreeWidest: ReadonlyMap<string, number>,
 	lineWidth: number
 ): Block {
-	const blockOf = (id: string): Block => {
+	const blockOf = (id: string, lineWidth: number): Block => {
 		const card = size(id);
 		const kids = children.get(id) ?? [];
 		if (kids.length === 0) {
@@ -147,7 +200,10 @@ function layoutForest(
 				positions: new Map([[id, { x: 0, y: 0 }]])
 			};
 		}
-		const region = wrap(kids.map(blockOf), lineWidth);
+		const region = wrap(
+			kids.map((kid) => blockOf(kid, lineWidth)),
+			lineWidth
+		);
 		const width = Math.max(card.width, region.width);
 		const positions = new Map<string, Point>([[id, { x: (width - card.width) / 2, y: 0 }]]);
 		const top = card.height + GAP_Y;
@@ -157,7 +213,14 @@ function layoutForest(
 		}
 		return { width, height: top + region.height, positions };
 	};
-	return wrap(tops.map(blockOf), lineWidth);
+	const groupBlock = ({ members, area }: { members: string[]; area: number }): Block => {
+		if (members.length === 1) return blockOf(members[0], lineWidth);
+		const blocks = members.map((top) =>
+			blockOf(top, Math.max(subtreeWidest.get(top)!, (lineWidth * subtreeArea.get(top)!) / area))
+		);
+		return wrap(blocks, Number.POSITIVE_INFINITY);
+	};
+	return wrap(groups.map(groupBlock), lineWidth);
 }
 
 /** `blocks` left to right in lines no wider than `lineWidth`, each line top-aligned. */

@@ -44174,8 +44174,7 @@
           "PortBindings",
           "ElementSummary",
           "DependencySummary",
-          "Application",
-          "Tier"
+          "Application"
         ]
       },
       "InstallArtifacts": {

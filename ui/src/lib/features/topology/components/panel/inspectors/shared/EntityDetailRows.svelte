@@ -44,6 +44,8 @@
 		topology,
 		sections = [],
 		allFields = false,
+		leading,
+		leadingLabels = [],
 		children
 	}: {
 		/** The selected shape, whose entity the rows describe. */
@@ -55,6 +57,10 @@
 		sections?: InspectorSection[];
 		/** Every single-valued field as well as the registry's summary and detail fields. */
 		allFields?: boolean;
+		/** Rows the registry cannot express, drawn ahead of the field rows. */
+		leading?: Snippet;
+		/** The values `leading` shows, so the selection's row leaves out a tag repeating one. */
+		leadingLabels?: string[];
 		/** Rows the registry cannot express, drawn after the field rows. */
 		children?: Snippet;
 	} = $props();
@@ -179,13 +185,14 @@
 							: []
 		);
 		fieldLabels.clear();
-		for (const label of labels) fieldLabels.add(label);
+		for (const label of [...leadingLabels, ...labels]) fieldLabels.add(label);
 		return () => fieldLabels.clear();
 	});
 </script>
 
-{#if rows.length > 0 || children}
+{#if rows.length > 0 || children || leading}
 	<FieldRows>
+		{@render leading?.()}
 		{#each rows as row (row.field.id)}
 			<InfoRow label={row.label}>
 				<span class="inline-flex flex-wrap items-center justify-end gap-1">
