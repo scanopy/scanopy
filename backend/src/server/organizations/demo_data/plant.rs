@@ -5,6 +5,7 @@ use super::large_estate::{EstateParams, generate_large_estate, plant_site};
 use super::*;
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::credentials::r#impl::mapping::CredentialQueryPayloadDiscriminants;
+use crate::server::tags::groups::base::TagGroupType;
 
 /// Adds the Plant site and everything on it to `data`.
 pub(super) fn add_plant_site(
@@ -16,7 +17,29 @@ pub(super) fn add_plant_site(
 ) {
     let site = plant_site(organization_id, now);
     let params = EstateParams::default();
-    let estate = generate_large_estate(&params, &site, now);
+    let mut estate = generate_large_estate(&params, &site, now);
+
+    // The one distribution switch whose spanning tree SNMP can't read sits in its row by the
+    // Network Tier group's Distribution tag, which a person put on it.
+    let tier_group = data
+        .tag_groups
+        .iter()
+        .find(|g| g.base.group_type == TagGroupType::NetworkTier)
+        .map(|g| g.id);
+    let distribution_tag = data
+        .tags
+        .iter()
+        .find(|t| t.in_group(tier_group) && t.base.name == "Distribution")
+        .map(|t| t.id);
+    if let (Some(tag), Some(host)) = (
+        distribution_tag,
+        estate.hosts_with_services.iter_mut().find(|h| {
+            h.host.base.name.value().as_str().starts_with("dist-sw-")
+                && h.host.base.spanning_tree.is_none()
+        }),
+    ) {
+        host.host.base.tags.push(tag);
+    }
 
     // Plant's one Issue: the first access switch didn't answer SNMP on the last scan, so Home
     // lists it on this site too. The run collected from every other switch and firewall.

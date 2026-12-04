@@ -4,6 +4,7 @@ import { concepts } from '#lib/shared/stores/metadata.ts';
 import { createIconComponent } from '#lib/shared/utils/styling.ts';
 import {
 	common_application,
+	common_networkTier,
 	common_status,
 	common_visibility,
 	tags_tagGroup,
@@ -27,7 +28,8 @@ export type SystemTagGroupType = Exclude<TagGroupType, 'Custom'>;
 const SYSTEM_GROUPS: Record<SystemTagGroupType, { label: () => string }> = {
 	Application: { label: () => common_application() },
 	Status: { label: () => common_status() },
-	Visibility: { label: () => common_visibility() }
+	Visibility: { label: () => common_visibility() },
+	NetworkTier: { label: () => common_networkTier() }
 };
 
 /** Whether Scanopy defines this group: it can't be renamed or deleted. */

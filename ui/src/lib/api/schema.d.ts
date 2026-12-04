@@ -7341,6 +7341,13 @@ export interface components {
                         [key: string]: number;
                     };
                 };
+                /**
+                 * @description The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
+                 *     Physical view, and empty when that view isn't built.
+                 */
+                host_tiers?: {
+                    [key: string]: components["schemas"]["HostTier"];
+                };
                 /** @description Hosts included in this topology, each carrying the title the map and the host list share. */
                 hosts: components["schemas"]["TopologyHost"][];
                 /** @description Interfaces included in this topology, each carrying its metadata filter values. */
@@ -7353,6 +7360,12 @@ export interface components {
                  *     `Interface.neighbor` scalar now that a port can anchor several links.
                  */
                 neighbours?: components["schemas"]["InterfaceNeighborRow"][];
+                /**
+                 * Format: uuid
+                 * @description The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and
+                 *     are in `tags` whether or not any host holds one, so the map can name every row.
+                 */
+                network_tier_group_id: string | null;
                 /**
                  * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
                  *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -8841,6 +8854,17 @@ export interface components {
             port_id: string;
             /** @enum {string} */
             type: "Port";
+        };
+        /** @description A bridge identifier: priority, then MAC. The 8-octet `BridgeId` of RFC 4188. */
+        BridgeId: {
+            /** @description The last six octets, as a colon-separated lowercase MAC. */
+            address: string;
+            /**
+             * Format: int32
+             * @description The first two octets: the bridge priority, including the VLAN number a PVST+ or MSTP
+             *     bridge adds to it.
+             */
+            priority: number;
         };
         BulkDeleteResponse: {
             /** @description How many records were actually deleted. */
@@ -12322,7 +12346,7 @@ export interface components {
          *     Child entities (ip_addresses, ports, services) are stored in their own tables
          *     and queried by `host_id`. They are NOT stored on the host.
          */
-        HostBase: components["schemas"]["HostName"] & components["schemas"]["HostHostname"] & components["schemas"]["HostSysDescr"] & components["schemas"]["HostSysObjectId"] & components["schemas"]["HostSysLocation"] & components["schemas"]["HostSysContact"] & components["schemas"]["HostManagementUrl"] & components["schemas"]["HostChassisId"] & components["schemas"]["HostSysName"] & components["schemas"]["HostManufacturer"] & components["schemas"]["HostModel"] & components["schemas"]["HostSerialNumber"] & components["schemas"]["HostAssetTag"] & components["schemas"]["HostFirmwareRevision"] & components["schemas"]["HostSoftwareRevision"] & components["schemas"]["HostOperatingSystem"] & components["schemas"]["HostMatchedDeviceType"] & {
+        HostBase: components["schemas"]["HostName"] & components["schemas"]["HostHostname"] & components["schemas"]["HostSysDescr"] & components["schemas"]["HostSysObjectId"] & components["schemas"]["HostSysLocation"] & components["schemas"]["HostSysContact"] & components["schemas"]["HostManagementUrl"] & components["schemas"]["HostChassisId"] & components["schemas"]["HostSysName"] & components["schemas"]["HostManufacturer"] & components["schemas"]["HostModel"] & components["schemas"]["HostSerialNumber"] & components["schemas"]["HostAssetTag"] & components["schemas"]["HostFirmwareRevision"] & components["schemas"]["HostSoftwareRevision"] & components["schemas"]["HostOperatingSystem"] & components["schemas"]["HostMatchedDeviceType"] & components["schemas"]["HostSpanningTree"] & {
             /** @description Credential assignments for this host (hydrated from junction table). */
             credential_assignments: components["schemas"]["CredentialAssignment"][];
             /** @description Free-text notes about the host. */
@@ -12936,6 +12960,22 @@ export interface components {
             software_revision?: string;
             software_revision_source?: components["schemas"]["AttributeSource"];
         };
+        HostSpanningTree: {
+            /** @description A bridge's spanning tree state: its own address and one entry per tree it takes part in. */
+            spanning_tree?: {
+                /**
+                 * @description `dot1dBaseBridgeAddress`: the MAC the bridge identifies itself by in spanning tree. Other
+                 *     bridges name the root by it.
+                 */
+                bridge_address: string;
+                /**
+                 * @description One per spanning tree instance read. A switch running one tree (802.1D, RSTP, or the CIST
+                 *     of MSTP) has one, with no VLAN. A Cisco switch running PVST+ has one per VLAN it carries.
+                 */
+                instances: components["schemas"]["SpanningTreeInstance"][];
+            };
+            spanning_tree_source?: components["schemas"]["AttributeSource"];
+        };
         HostSysContact: {
             /** @description SNMP sysContact.0 - admin contact info */
             sys_contact?: string;
@@ -12960,6 +13000,28 @@ export interface components {
             /** @description SNMP sysObjectID.0 - vendor OID for device identification */
             sys_object_id?: string;
             sys_object_id_source?: components["schemas"]["AttributeSource"];
+        };
+        /** @description Where a host sits in the L2 map's top-down hierarchy. See `topology::service::tiers`. */
+        HostTier: {
+            /**
+             * Format: uuid
+             * @description The host this one hangs under: the far end of its spanning tree root port, or the
+             *     neighbor link distance reached it from. `None` on a top row.
+             */
+            parent_host_id?: string | null;
+            /**
+             * Format: int32
+             * @description The row the host is drawn in, 0 at the top.
+             */
+            rank: number;
+            /** @description Which rule set the row. */
+            source: components["schemas"]["TierSource"];
+            /**
+             * Format: uuid
+             * @description The Network Tier tag that names the row: the host's own tag when a tag placed it, otherwise
+             *     the group's tag at this rank. `None` when the group has fewer tags than rows.
+             */
+            tag_id?: string | null;
         };
         /** HostVirtualization */
         HostVirtualization: {
@@ -13243,7 +13305,7 @@ export interface components {
          * @description A section that can appear in the inspector panel
          * @enum {string}
          */
-        InspectorSection: "Identity" | "Services" | "Dependencies" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application";
+        InspectorSection: "Identity" | "Services" | "Dependencies" | "OtherInterfaces" | "PortBindings" | "ElementSummary" | "DependencySummary" | "Application" | "Tier";
         /**
          * @description Everything the UI needs to install (or reconfigure) a daemon, one field per install method so
          *     each is a first-class peer with its own content — no method is a special case bolted onto a
@@ -17772,7 +17834,67 @@ export interface components {
          *     choosing.
          * @enum {string}
          */
-        SnmpWalkGroup: "Lldp" | "Cdp" | "Interfaces" | "BridgePortNumbering" | "BridgeForwarding" | "VlanMembership" | "ArpTable" | "DeviceInventory" | "IpAddresses" | "LldpLocalPorts" | "VlanNames";
+        SnmpWalkGroup: "Lldp" | "Cdp" | "Interfaces" | "BridgePortNumbering" | "BridgeForwarding" | "VlanMembership" | "ArpTable" | "DeviceInventory" | "IpAddresses" | "LldpLocalPorts" | "VlanNames" | "SpanningTree";
+        /** @description One spanning tree as one bridge sees it. */
+        SpanningTreeInstance: {
+            /** @description `dot1dStpDesignatedRoot`: the bridge this one believes is the root. */
+            designated_root: components["schemas"]["BridgeId"];
+            /** @description The bridge's ports in this tree, by ifIndex. */
+            ports?: components["schemas"]["SpanningTreePort"][];
+            /**
+             * Format: int32
+             * @description `dot1dStpPriority`: this bridge's priority in this tree. Lower wins the root election.
+             */
+            priority: number;
+            /**
+             * Format: int32
+             * @description `dot1dStpRootCost`: path cost from this bridge to the root.
+             */
+            root_cost: number;
+            /**
+             * Format: int32
+             * @description The ifIndex of `dot1dStpRootPort`, the port that leads toward the root. `None` on the root
+             *     itself, and when the root port maps to no interface.
+             */
+            root_port_if_index?: number | null;
+            /**
+             * Format: int32
+             * @description The VLAN this tree serves, for a per-VLAN tree (PVST+). `None` for the bridge's single
+             *     tree, or the CIST on an MSTP bridge.
+             */
+            vlan?: number | null;
+        };
+        /** @description One port of a bridge in one spanning tree. */
+        SpanningTreePort: {
+            /**
+             * Format: int32
+             * @description The port's ifIndex, mapped from its bridge port number.
+             */
+            if_index: number;
+            /**
+             * Format: int32
+             * @description `dot1dStpPortPathCost32`, or `dot1dStpPortPathCost` where the 32-bit column is absent.
+             */
+            path_cost: number;
+            /** @description What the port does in the tree, worked out from the root port and the designated bridge. */
+            role: components["schemas"]["SpanningTreePortRole"];
+            /** @description `dot1dStpPortState`. */
+            state: components["schemas"]["SpanningTreePortState"];
+        };
+        /**
+         * @description What a port does in a spanning tree.
+         *
+         *     BRIDGE-MIB has no role column, but these three follow from what it does report: the root port
+         *     is named by `dot1dStpRootPort`, a designated port is one whose designated bridge is this
+         *     bridge, and any other enabled port is an alternate path held in reserve.
+         * @enum {string}
+         */
+        SpanningTreePortRole: "Root" | "Designated" | "Alternate" | "Disabled";
+        /**
+         * @description `dot1dStpPortState` (RFC 4188).
+         * @enum {string}
+         */
+        SpanningTreePortState: "Disabled" | "Blocking" | "Listening" | "Learning" | "Forwarding" | "Broken";
         /**
          * @description How one script run ended.
          * @enum {string}
@@ -18152,14 +18274,15 @@ export interface components {
         /**
          * @description What kind of tag group this is.
          *
-         *     `Application`, `Status` and `Visibility` are system groups: every organization has exactly one
-         *     of each, and they can't be renamed, deleted or recreated. Application tags drive the
-         *     application view. Status tags track where an asset is on its way from planned to
+         *     `Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization
+         *     has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
+         *     drive the application view. Status tags track where an asset is on its way from planned to
          *     decommissioned, on entities that have no status of their own. A host holding a Visibility tag
-         *     is left out of topology. `Custom` groups are named by the organization.
+         *     is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
+         *     row spanning tree or link distance gives it. `Custom` groups are named by the organization.
          * @enum {string}
          */
-        TagGroupType: "Application" | "Status" | "Visibility" | "Custom";
+        TagGroupType: "Application" | "Status" | "Visibility" | "NetworkTier" | "Custom";
         /**
          * @description A lucide icon a person chose for a tag.
          *
@@ -18194,6 +18317,32 @@ export interface components {
             health?: boolean | null;
             /** @description Whether the TCP connection succeeded */
             reachable: boolean;
+        };
+        /** @description Which rule placed a host, first match wins. */
+        TierSource: {
+            /**
+             * Format: int32
+             * @description The row spanning tree would have given the host, when it differs from the tag's.
+             */
+            spanning_tree_rank?: number | null;
+            /** @enum {string} */
+            type: "Tag";
+        } | {
+            /**
+             * Format: uuid
+             * @description The root bridge's host, when it was discovered.
+             */
+            root_host_id?: string | null;
+            /** @enum {string} */
+            type: "SpanningTree";
+            /**
+             * Format: int32
+             * @description The VLAN whose tree set the rows, on per-VLAN spanning tree. `None` for a single tree.
+             */
+            vlan?: number | null;
+        } | {
+            /** @enum {string} */
+            type: "LinkDistance";
         };
         /** @enum {string} */
         TimestampStyle: "relative" | "absolute";
@@ -18296,6 +18445,13 @@ export interface components {
                     [key: string]: number;
                 };
             };
+            /**
+             * @description The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
+             *     Physical view, and empty when that view isn't built.
+             */
+            host_tiers?: {
+                [key: string]: components["schemas"]["HostTier"];
+            };
             /** @description Hosts included in this topology, each carrying the title the map and the host list share. */
             hosts: components["schemas"]["TopologyHost"][];
             /** @description Interfaces included in this topology, each carrying its metadata filter values. */
@@ -18308,6 +18464,12 @@ export interface components {
              *     `Interface.neighbor` scalar now that a port can anchor several links.
              */
             neighbours?: components["schemas"]["InterfaceNeighborRow"][];
+            /**
+             * Format: uuid
+             * @description The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and
+             *     are in `tags` whether or not any host holds one, so the map can name every row.
+             */
+            network_tier_group_id: string | null;
             /**
              * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
              *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -19220,15 +19382,13 @@ export interface components {
          * @description Root-level layout algorithm for a view.
          * @enum {string}
          */
-        ViewLayoutAlgorithm: "layered_right" | "workloads" | "rect_packing" | "default";
+        ViewLayoutAlgorithm: "tiered" | "workloads" | "rect_packing" | "default";
         /**
          * @description How the UI lays out a view. Read by the topology layout pipeline in place of branching on
          *     the view id.
          */
         ViewLayoutConfig: {
             algorithm: components["schemas"]["ViewLayoutAlgorithm"];
-            /** @description Whether each column of root containers is aligned to the same top edge after layout. */
-            align_layers_top: boolean;
             element_order: components["schemas"]["ViewElementOrder"];
             /**
              * @description Whether the view switches to a force-directed overview when every root container is

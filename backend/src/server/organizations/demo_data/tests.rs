@@ -743,3 +743,127 @@ fn the_water_utility_share_opens_its_l2_view() {
         Some(&EdgeColoring::Speed)
     );
 }
+
+/// Plant's switches fall into core, distribution and access rows from spanning tree, and the one
+/// distribution switch spanning tree can't place sits in its row by its Network Tier tag.
+#[test]
+fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
+    use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor};
+    use crate::server::tags::groups::base::TagGroupType;
+    use crate::server::topology::service::tiers::{TierInputs, host_tiers};
+    use crate::server::topology::types::api::{TopologyHost, TopologyInterface};
+    use crate::server::topology::types::tiers::TierSource;
+    use large_estate::PLANT_SITE_NAME;
+
+    let demo = DemoData::generate(Uuid::new_v4(), Uuid::new_v4(), UseCase::default());
+    let site = demo
+        .sites
+        .iter()
+        .find(|s| s.base.name == PLANT_SITE_NAME)
+        .unwrap();
+    let hosts: Vec<Host> = demo
+        .hosts_with_services
+        .iter()
+        .map(|h| h.host.clone())
+        .filter(|h| h.base.site_id == site.id)
+        .collect();
+    let by_name: HashMap<String, Uuid> = hosts
+        .iter()
+        .map(|h| (h.base.name.value().as_str().to_string(), h.id))
+        .collect();
+    let interfaces: Vec<Interface> = demo
+        .interfaces
+        .iter()
+        .filter(|i| i.base.site_id == site.id)
+        .cloned()
+        .collect();
+    let port: HashMap<(Uuid, i32), Uuid> = interfaces
+        .iter()
+        .filter_map(|i| Some(((i.base.host_id, i.base.if_index?), i.id)))
+        .collect();
+    let row = |interface_id, neighbor| InterfaceNeighborRow {
+        id: Uuid::new_v4(),
+        interface_id,
+        neighbor,
+        neighbor_seen_at: None,
+        source: AttributeSource::Unspecified,
+    };
+    let mut neighbours = Vec::new();
+    for update in &demo.neighbor_updates {
+        let (Some(source), Some(target)) = (
+            by_name.get(&update.source_host_name),
+            by_name.get(&update.target_host_name),
+        ) else {
+            continue;
+        };
+        let Some(local) = port.get(&(*source, update.source_if_index)) else {
+            continue;
+        };
+        let far = update
+            .target_if_index
+            .and_then(|i| port.get(&(*target, i)))
+            .map_or(Neighbor::Host(*target), |id| Neighbor::Interface(*id));
+        neighbours.push(row(*local, far));
+    }
+    for update in &demo.host_neighbor_updates {
+        if let (Some(source), Some(target)) = (
+            by_name.get(&update.source_host_name),
+            by_name.get(&update.target_host_name),
+        ) && let Some(local) = port.get(&(*source, update.source_if_index))
+        {
+            neighbours.push(row(*local, Neighbor::Host(*target)));
+        }
+    }
+    let tier_group = demo
+        .tag_groups
+        .iter()
+        .find(|g| g.base.group_type == TagGroupType::NetworkTier)
+        .map(|g| g.id);
+
+    let topology_hosts = TopologyHost::wrap_all(hosts.clone(), &[], &[]);
+    let topology_interfaces: Vec<TopologyInterface> =
+        interfaces.into_iter().map(Into::into).collect();
+    let tiers = host_tiers(&TierInputs {
+        hosts: &topology_hosts,
+        interfaces: &topology_interfaces,
+        neighbours: &neighbours,
+        tags: &demo.tags,
+        network_tier_group_id: tier_group,
+    });
+
+    let untiered: Vec<String> = hosts
+        .iter()
+        .filter(|h| !tiers.contains_key(&h.id))
+        .map(|h| h.base.name.value().as_str().into_owned())
+        .filter(|name| {
+            ["core-sw-", "dist-sw-", "acc-sw-"]
+                .iter()
+                .any(|p| name.starts_with(p))
+        })
+        .collect();
+    assert!(untiered.is_empty(), "switches with no tier: {untiered:?}");
+
+    let rank_of = |prefix: &str| -> HashSet<u32> {
+        hosts
+            .iter()
+            .filter(|h| h.base.name.value().as_str().starts_with(prefix))
+            .map(|h| tiers[&h.id].rank)
+            .collect()
+    };
+    assert_eq!(rank_of("core-sw-"), HashSet::from([0]));
+    assert_eq!(rank_of("dist-sw-"), HashSet::from([1]));
+    assert_eq!(rank_of("acc-sw-"), HashSet::from([2]));
+
+    let tagged: Vec<&Host> = hosts
+        .iter()
+        .filter(|h| {
+            matches!(
+                tiers.get(&h.id).map(|t| &t.source),
+                Some(TierSource::Tag { .. })
+            )
+        })
+        .collect();
+    assert_eq!(tagged.len(), 1);
+    assert!(tagged[0].base.name.value().as_str().starts_with("dist-sw-"));
+    assert!(tagged[0].base.spanning_tree.is_none());
+}

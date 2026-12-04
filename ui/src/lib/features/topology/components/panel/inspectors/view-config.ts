@@ -20,6 +20,7 @@ import SectionPortBindings from './sections/SectionPortBindings.svelte';
 import SectionElementSummary from './sections/SectionElementSummary.svelte';
 import SectionDependencySummary from './sections/SectionDependencySummary.svelte';
 import SectionApplication from './sections/SectionApplication.svelte';
+import SectionTier from './sections/SectionTier.svelte';
 
 export type InspectorSection = components['schemas']['InspectorSection'];
 export type ViewInspectorConfig = components['schemas']['ViewInspectorConfig'];
@@ -35,7 +36,8 @@ const SECTION_COMPONENTS: Record<InspectorSection, Component<any>> = {
 	PortBindings: SectionPortBindings,
 	ElementSummary: SectionElementSummary,
 	DependencySummary: SectionDependencySummary,
-	Application: SectionApplication
+	Application: SectionApplication,
+	Tier: SectionTier
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

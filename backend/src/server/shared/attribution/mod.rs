@@ -41,6 +41,7 @@ macro_rules! attributed_value {
             blank: $blank:expr,
             $(refines: $refines:expr,)?
             schema: $schema:expr,
+            $(value_schemas: $value_schemas:expr,)?
         }
     ) => {
         $(#[$meta])*
@@ -82,6 +83,18 @@ macro_rules! attributed_value {
                 fn refines(&self, other: &Self) -> bool {
                     #[allow(clippy::redundant_closure_call)]
                     ($refines)(&self.0, &other.0)
+                }
+            )?
+
+            $(
+                fn value_schemas(
+                    schemas: &mut Vec<(
+                        String,
+                        ::utoipa::openapi::RefOr<::utoipa::openapi::Schema>,
+                    )>,
+                ) {
+                    #[allow(clippy::redundant_closure_call)]
+                    ($value_schemas)(schemas)
                 }
             )?
         }

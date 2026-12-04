@@ -206,6 +206,7 @@ const HOST: &[F] = &[
         .metadata(Fx::GuestStates)
         .detail(),
     F::internal("matched_device_type").source("matched_device_type_source"),
+    F::internal("spanning_tree").source("spanning_tree_source"),
     F::internal("credential_assignments").entity(&[
         Hop::embedded("credential_assignments"),
         Hop::parent(R::CREDENTIAL_ID),

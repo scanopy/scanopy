@@ -7,5 +7,6 @@ pub mod legacy;
 pub mod name;
 pub mod name_ladder;
 pub mod os;
+pub mod spanning_tree;
 pub mod storage;
 pub mod virtualization;

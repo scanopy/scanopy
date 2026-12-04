@@ -598,7 +598,7 @@ mod tests {
         use crate::server::tags::groups::base::{TagGroupBase, TagGroupType};
 
         TagGroupType::system()
-            .map(|t| TagGroupBase::new(org, t.to_string(), t))
+            .map(|t| TagGroupBase::new(org, t.default_name(), t))
             .chain(
                 starter_custom_group_names()
                     .into_iter()

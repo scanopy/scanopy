@@ -219,7 +219,11 @@ impl ViewBuilder for L2Builder {
         // container that wasn't (GH #852).
         qualifying_host_ids.retain(|host_id| host_lookup.contains_key(host_id));
 
-        for &host_id in &qualifying_host_ids {
+        // In host id order, so a rebuild sends the roots in the same order and the layout that
+        // keys off it stays put.
+        let mut ordered_host_ids: Vec<Uuid> = qualifying_host_ids.iter().copied().collect();
+        ordered_host_ids.sort();
+        for &host_id in &ordered_host_ids {
             let host = host_lookup[&host_id];
 
             let container_id = Self::container_id_for_host(host_id);

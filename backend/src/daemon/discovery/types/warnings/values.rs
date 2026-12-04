@@ -67,6 +67,9 @@ pub enum SnmpWalkGroup {
     LldpLocalPorts,
     /// `dot1qVlanStaticName` — VLAN names, as opposed to which ports are in them.
     VlanNames,
+    /// `dot1dStpPortTable` — spanning tree port states, which place each switch under the
+    /// switch on the far end of its root port in the L2 map. Read once per VLAN on a PVST+ switch.
+    SpanningTree,
 }
 
 impl SnmpWalkGroup {
@@ -122,6 +125,7 @@ impl SnmpWalkGroup {
             Self::IpAddresses => oids::ip_mib::ip_addr_entry::IP_AD_ENT_IF_INDEX,
             Self::LldpLocalPorts => oids::lldp::local::LLDP_LOC_PORT_ID_SUBTYPE,
             Self::VlanNames => oids::vlan::q_bridge::DOT1Q_VLAN_STATIC_NAME,
+            Self::SpanningTree => oids::bridge::stp::port_entry::DOT1D_STP_PORT_STATE,
         }
     }
 
@@ -140,6 +144,7 @@ impl SnmpWalkGroup {
             Self::IpAddresses => oids::ip_mib::IP_ADDR_TABLE,
             Self::LldpLocalPorts => oids::lldp::local::LLDP_LOC_PORT_TABLE,
             Self::VlanNames => oids::vlan::q_bridge::DOT1Q_VLAN_STATIC_TABLE,
+            Self::SpanningTree => oids::bridge::stp::DOT1D_STP_PORT_TABLE,
         }
     }
 }
@@ -199,6 +204,7 @@ impl TypeMetadataProvider for SnmpWalkGroup {
             Self::IpAddresses => "device IP addresses",
             Self::LldpLocalPorts => "LLDP local port numbering",
             Self::VlanNames => "VLAN names",
+            Self::SpanningTree => "spanning tree port states",
         }
     }
 

@@ -248,6 +248,7 @@ const VIRTUALIZATION: &str = "set by the hypervisor and container integrations";
 const NEIGHBOURS: &str = "neighbour data comes from LLDP, CDP and forwarding tables";
 const PROVENANCE: &str = "recorded by Scanopy from what read the value";
 const FINGERPRINTED: &str = "matched by Scanopy from what the host emits on its ports";
+const SPANNING_TREE: &str = "read over SNMP from BRIDGE-MIB dot1dStp";
 const ASSET_TAG: &str = "read from ENTITY-MIB entPhysicalAssetID or set by a person in Scanopy";
 
 pub fn host_coverage() -> Vec<(&'static str, ScriptCoverage)> {
@@ -278,6 +279,7 @@ pub fn host_coverage() -> Vec<(&'static str, ScriptCoverage)> {
         software_revision => Writable(F::SoftwareRevision),
         os => Writable(F::Os),
         matched_device_type => NotWritable(FINGERPRINTED),
+        spanning_tree => NotWritable(SPANNING_TREE),
         credential_assignments => NotWritable(USER_SET),
     })
 }

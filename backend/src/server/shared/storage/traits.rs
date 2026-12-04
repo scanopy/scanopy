@@ -32,6 +32,7 @@ use crate::server::{
     hosts::r#impl::{
         base::Host,
         os::{HostOs, HostOsFamily},
+        spanning_tree::{SpanningTree, SpanningTreePortRole, SpanningTreePortState},
         virtualization::{ContainerNetworkType, HostVirtualization, ProxmoxGuestType},
     },
     interfaces::r#impl::base::Interface,
@@ -429,6 +430,7 @@ pub enum SqlValue {
     OptionalOsFamily(Option<OsFamily>),
     OptionalDaemonOs(Option<DaemonOs>),
     OptionalHostOs(Option<HostOs>),
+    OptionalSpanningTree(Option<SpanningTree>),
     Nodes(std::collections::HashMap<TopologyView, Vec<Node>>),
     Edges(std::collections::HashMap<TopologyView, Vec<Edge>>),
     TopologyOptions(TopologyOptions),
@@ -701,6 +703,8 @@ impl_db_enum_contributor_via_variant_names!(
     OsFamily,
     DaemonOs,
     HostOsFamily,
+    SpanningTreePortState,
+    SpanningTreePortRole,
     CredentialType,
     LldpChassisId,
     LldpPortId,
@@ -891,6 +895,10 @@ impl SqlValue {
             SqlValueDiscriminants::OptionalOsFamily => OsFamily::contribute(out),
             SqlValueDiscriminants::OptionalDaemonOs => DaemonOs::contribute(out),
             SqlValueDiscriminants::OptionalHostOs => HostOsFamily::contribute(out),
+            SqlValueDiscriminants::OptionalSpanningTree => {
+                SpanningTreePortState::contribute(out);
+                SpanningTreePortRole::contribute(out);
+            }
             SqlValueDiscriminants::Nodes => Node::contribute(out),
             SqlValueDiscriminants::Edges => Edge::contribute(out),
             SqlValueDiscriminants::TopologyOptions => TopologyOptions::contribute(out),

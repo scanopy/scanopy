@@ -29230,6 +29230,7 @@
               "vlans",
               "tags",
               "application_group_id",
+              "network_tier_group_id",
               "has_interface_credential"
             ],
             "properties": {
@@ -29387,6 +29388,17 @@
                   ]
                 }
               },
+              "host_tiers": {
+                "type": "object",
+                "description": "The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2\nPhysical view, and empty when that view isn't built.",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HostTier"
+                },
+                "propertyNames": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
               "hosts": {
                 "type": "array",
                 "items": {
@@ -29414,6 +29426,14 @@
                   "$ref": "#/components/schemas/InterfaceNeighborRow"
                 },
                 "description": "Resolved LLDP/CDP neighbour adjacencies (GH #701): the merged read-model of\n`interface_neighbor_interfaces` + `interface_neighbor_hosts`, replacing the old\n`Interface.neighbor` scalar now that a port can anchor several links."
+              },
+              "network_tier_group_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and\nare in `tags` whether or not any host holds one, so the map can name every row."
               },
               "node_entities": {
                 "type": "object",
@@ -33201,6 +33221,26 @@
           }
         ],
         "description": "The type of binding - either to an interface or to a port.\n\nBindings associate a service with network resources (ip_addresses/ports) on a host.\n\n## Validation Rules\n\n- All bindings must reference ports/interfaces that belong to the same host as the service.\n- Interface bindings conflict with port bindings on the same interface.\n- A port binding on all ip_addresses (`ip_address_id: null`) conflicts with any interface binding.\n- When a port binding with `ip_address_id: null` is created, it supersedes (removes) any\n  existing specific-interface bindings for the same port."
+      },
+      "BridgeId": {
+        "type": "object",
+        "description": "A bridge identifier: priority, then MAC. The 8-octet `BridgeId` of RFC 4188.",
+        "required": [
+          "priority",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The last six octets, as a colon-separated lowercase MAC."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The first two octets: the bridge priority, including the VLAN number a PVST+ or MSTP\nbridge adds to it.",
+            "minimum": 0
+          }
+        }
       },
       "BulkDeleteResponse": {
         "type": "object",
@@ -42036,6 +42076,10 @@
             "description": "The device class a fingerprint of something the host emitted names. One rung of the\ndevice type the host shows; see\n[`HostMatchedDeviceTypeValue`](super::attributes::HostMatchedDeviceTypeValue)."
           },
           {
+            "$ref": "#/components/schemas/HostSpanningTree",
+            "description": "The bridge's spanning tree state, read over SNMP. See\n[`HostSpanningTreeValue`](super::attributes::HostSpanningTreeValue)."
+          },
+          {
             "type": "object",
             "required": [
               "site_id",
@@ -43350,6 +43394,35 @@
           }
         }
       },
+      "HostSpanningTree": {
+        "type": "object",
+        "properties": {
+          "spanning_tree": {
+            "type": "object",
+            "description": "A bridge's spanning tree state: its own address and one entry per tree it takes part in.",
+            "required": [
+              "bridge_address",
+              "instances"
+            ],
+            "properties": {
+              "bridge_address": {
+                "type": "string",
+                "description": "`dot1dBaseBridgeAddress`: the MAC the bridge identifies itself by in spanning tree. Other\nbridges name the root by it."
+              },
+              "instances": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SpanningTreeInstance"
+                },
+                "description": "One per spanning tree instance read. A switch running one tree (802.1D, RSTP, or the CIST\nof MSTP) has one, with no VLAN. A Cisco switch running PVST+ has one per VLAN it carries."
+              }
+            }
+          },
+          "spanning_tree_source": {
+            "$ref": "#/components/schemas/AttributeSource"
+          }
+        }
+      },
       "HostSysContact": {
         "type": "object",
         "properties": {
@@ -43407,6 +43480,42 @@
           },
           "sys_object_id_source": {
             "$ref": "#/components/schemas/AttributeSource"
+          }
+        }
+      },
+      "HostTier": {
+        "type": "object",
+        "description": "Where a host sits in the L2 map's top-down hierarchy. See `topology::service::tiers`.",
+        "required": [
+          "rank",
+          "source"
+        ],
+        "properties": {
+          "parent_host_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The host this one hangs under: the far end of its spanning tree root port, or the\nneighbor link distance reached it from. `None` on a top row."
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The row the host is drawn in, 0 at the top.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/TierSource",
+            "description": "Which rule set the row."
+          },
+          "tag_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The Network Tier tag that names the row: the host's own tag when a tag placed it, otherwise\nthe group's tag at this rank. `None` when the group has fewer tags than rows."
           }
         }
       },
@@ -44065,7 +44174,8 @@
           "PortBindings",
           "ElementSummary",
           "DependencySummary",
-          "Application"
+          "Application",
+          "Tier"
         ]
       },
       "InstallArtifacts": {
@@ -54233,7 +54343,112 @@
           "DeviceInventory",
           "IpAddresses",
           "LldpLocalPorts",
-          "VlanNames"
+          "VlanNames",
+          "SpanningTree"
+        ]
+      },
+      "SpanningTreeInstance": {
+        "type": "object",
+        "description": "One spanning tree as one bridge sees it.",
+        "required": [
+          "priority",
+          "designated_root",
+          "root_cost"
+        ],
+        "properties": {
+          "designated_root": {
+            "$ref": "#/components/schemas/BridgeId",
+            "description": "`dot1dStpDesignatedRoot`: the bridge this one believes is the root."
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpanningTreePort"
+            },
+            "description": "The bridge's ports in this tree, by ifIndex."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`dot1dStpPriority`: this bridge's priority in this tree. Lower wins the root election.",
+            "minimum": 0
+          },
+          "root_cost": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`dot1dStpRootCost`: path cost from this bridge to the root.",
+            "minimum": 0
+          },
+          "root_port_if_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The ifIndex of `dot1dStpRootPort`, the port that leads toward the root. `None` on the root\nitself, and when the root port maps to no interface."
+          },
+          "vlan": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The VLAN this tree serves, for a per-VLAN tree (PVST+). `None` for the bridge's single\ntree, or the CIST on an MSTP bridge.",
+            "minimum": 0
+          }
+        }
+      },
+      "SpanningTreePort": {
+        "type": "object",
+        "description": "One port of a bridge in one spanning tree.",
+        "required": [
+          "if_index",
+          "state",
+          "role",
+          "path_cost"
+        ],
+        "properties": {
+          "if_index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The port's ifIndex, mapped from its bridge port number."
+          },
+          "path_cost": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`dot1dStpPortPathCost32`, or `dot1dStpPortPathCost` where the 32-bit column is absent.",
+            "minimum": 0
+          },
+          "role": {
+            "$ref": "#/components/schemas/SpanningTreePortRole",
+            "description": "What the port does in the tree, worked out from the root port and the designated bridge."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SpanningTreePortState",
+            "description": "`dot1dStpPortState`."
+          }
+        }
+      },
+      "SpanningTreePortRole": {
+        "type": "string",
+        "description": "What a port does in a spanning tree.\n\nBRIDGE-MIB has no role column, but these three follow from what it does report: the root port\nis named by `dot1dStpRootPort`, a designated port is one whose designated bridge is this\nbridge, and any other enabled port is an alternate path held in reserve.",
+        "enum": [
+          "Root",
+          "Designated",
+          "Alternate",
+          "Disabled"
+        ]
+      },
+      "SpanningTreePortState": {
+        "type": "string",
+        "description": "`dot1dStpPortState` (RFC 4188).",
+        "enum": [
+          "Disabled",
+          "Blocking",
+          "Listening",
+          "Learning",
+          "Forwarding",
+          "Broken"
         ]
       },
       "SshScriptOutcome": {
@@ -54982,11 +55197,12 @@
       },
       "TagGroupType": {
         "type": "string",
-        "description": "What kind of tag group this is.\n\n`Application`, `Status` and `Visibility` are system groups: every organization has exactly one\nof each, and they can't be renamed, deleted or recreated. Application tags drive the\napplication view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. `Custom` groups are named by the organization.",
+        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization\nhas exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. `Custom` groups are named by the organization.",
         "enum": [
           "Application",
           "Status",
           "Visibility",
+          "NetworkTier",
           "Custom"
         ]
       },
@@ -55075,6 +55291,85 @@
           }
         }
       },
+      "TierSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Tag",
+            "description": "A person tagged the host with a Network Tier tag.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "spanning_tree_rank": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The row spanning tree would have given the host, when it differs from the tag's.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Tag"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SpanningTree",
+            "description": "The host's spanning tree root port, followed up to the root bridge.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "root_host_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The root bridge's host, when it was discovered."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SpanningTree"
+                ]
+              },
+              "vlan": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The VLAN whose tree set the rows, on per-VLAN spanning tree. `None` for a single tree.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "LinkDistance",
+            "description": "Neighbor links counted from the nearest host placed by a tag or spanning tree, or from the\nmiddle of the host's linked group when none is.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LinkDistance"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Which rule placed a host, first match wins."
+      },
       "TimestampStyle": {
         "type": "string",
         "enum": [
@@ -55155,6 +55450,7 @@
           "vlans",
           "tags",
           "application_group_id",
+          "network_tier_group_id",
           "has_interface_credential"
         ],
         "properties": {
@@ -55312,6 +55608,17 @@
               ]
             }
           },
+          "host_tiers": {
+            "type": "object",
+            "description": "The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2\nPhysical view, and empty when that view isn't built.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HostTier"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "hosts": {
             "type": "array",
             "items": {
@@ -55339,6 +55646,14 @@
               "$ref": "#/components/schemas/InterfaceNeighborRow"
             },
             "description": "Resolved LLDP/CDP neighbour adjacencies (GH #701): the merged read-model of\n`interface_neighbor_interfaces` + `interface_neighbor_hosts`, replacing the old\n`Interface.neighbor` scalar now that a port can anchor several links."
+          },
+          "network_tier_group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and\nare in `tags` whether or not any host holds one, so the map can name every row."
           },
           "node_entities": {
             "type": "object",
@@ -57130,7 +57445,7 @@
         "type": "string",
         "description": "Root-level layout algorithm for a view.",
         "enum": [
-          "layered_right",
+          "tiered",
           "workloads",
           "rect_packing",
           "default"
@@ -57146,7 +57461,6 @@
           "root_order",
           "root_edges",
           "repack_disconnected",
-          "align_layers_top",
           "force_overview",
           "ring_detection",
           "pack_components"
@@ -57154,10 +57468,6 @@
         "properties": {
           "algorithm": {
             "$ref": "#/components/schemas/ViewLayoutAlgorithm"
-          },
-          "align_layers_top": {
-            "type": "boolean",
-            "description": "Whether each column of root containers is aligned to the same top edge after layout."
           },
           "element_order": {
             "$ref": "#/components/schemas/ViewElementOrder"

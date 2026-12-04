@@ -1,3 +1,4 @@
+use crate::server::topology::types::tiers::HostTier;
 use crate::server::topology::types::views::{
     FilterValueContext, HasFilterValues, MetadataFilterType,
 };
@@ -254,6 +255,15 @@ pub struct TopologyData {
     #[serde(default)]
     #[schema(required)]
     pub application_group_id: Option<Uuid>,
+    /// The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and
+    /// are in `tags` whether or not any host holds one, so the map can name every row.
+    #[serde(default)]
+    #[schema(required)]
+    pub network_tier_group_id: Option<Uuid>,
+    /// The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
+    /// Physical view, and empty when that view isn't built.
+    #[serde(default)]
+    pub host_tiers: HashMap<Uuid, HostTier>,
     /// Per-view graph built on request from the entities above + grouping
     /// options. Keyed by view so switching the active perspective is a
     /// client-side slice selection.

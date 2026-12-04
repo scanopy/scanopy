@@ -3,9 +3,9 @@ use crate::server::hosts::r#impl::attributes::{
     HostAssetTagAttributed, HostChassisIdAttributed, HostFirmwareRevisionAttributed,
     HostHostnameAttributed, HostManagementUrlAttributed, HostManufacturerAttributed,
     HostMatchedDeviceTypeAttributed, HostModelAttributed, HostOsAttributed, HostOsValue,
-    HostSerialNumberAttributed, HostSoftwareRevisionAttributed, HostSysContactAttributed,
-    HostSysDescrAttributed, HostSysLocationAttributed, HostSysNameAttributed,
-    HostSysObjectIdAttributed,
+    HostSerialNumberAttributed, HostSoftwareRevisionAttributed, HostSpanningTreeAttributed,
+    HostSysContactAttributed, HostSysDescrAttributed, HostSysLocationAttributed,
+    HostSysNameAttributed, HostSysObjectIdAttributed,
 };
 use crate::server::hosts::r#impl::name::{HostName, HostNameSources};
 use crate::server::hosts::r#impl::os::recog::RecogDatabase;
@@ -172,6 +172,11 @@ pub struct HostBase {
     #[serde(flatten, deserialize_with = "attribution::optional")]
     #[schema(value_type = HostMatchedDeviceTypeAttributed)]
     pub matched_device_type: Option<HostMatchedDeviceTypeAttributed>,
+    /// The bridge's spanning tree state, read over SNMP. See
+    /// [`HostSpanningTreeValue`](super::attributes::HostSpanningTreeValue).
+    #[serde(flatten, deserialize_with = "attribution::optional")]
+    #[schema(value_type = HostSpanningTreeAttributed)]
+    pub spanning_tree: Option<HostSpanningTreeAttributed>,
     /// Credential assignments for this host (hydrated from junction table).
     #[serde(default)]
     #[schema(required)]
@@ -205,6 +210,7 @@ impl Default for HostBase {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: Vec::new(),
         }
     }
@@ -336,6 +342,7 @@ impl HostBase {
             software_revision,
             os,
             matched_device_type,
+            spanning_tree,
         } = incoming;
 
         // A macro rather than a closure: each field is a different carrier type, so every call is
@@ -369,6 +376,7 @@ impl HostBase {
             software_revision,
             os,
             matched_device_type,
+            spanning_tree,
         );
         changed
     }
@@ -507,6 +515,7 @@ impl HostBase {
         rejected |= clamp(&mut self.software_revision);
         rejected |= clamp(&mut self.os);
         rejected |= clamp(&mut self.matched_device_type);
+        rejected |= clamp(&mut self.spanning_tree);
         rejected
     }
 

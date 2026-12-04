@@ -191,6 +191,7 @@ mod tests {
             ip_addresses: whole,
             lldp_local_ports: whole,
             vlan_names: whole,
+            spanning_tree: whole,
         };
 
         let address: IpAddr = "192.0.2.1".parse().unwrap();
