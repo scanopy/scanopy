@@ -33,10 +33,8 @@ export interface IssueRowButton {
 
 /** The loaded entities a row names or opens. */
 export interface IssueLookups {
-	daemon: (id: string) => Daemon |	host: (id: string) => Record<string, unknown> | undefined;
-	host: (
-		id: string
-	) => (Record<string, unknown> & Parameters<typeof hostDisplayName>[0]) | undefined;
+	daemon: (id: string) => Daemon | undefined;
+	host: (id: string) => Record<string, unknown> | undefined;
 	site: (id: string) => Record<string, unknown> | undefined;
 	credential: CredentialLookup;
 	scan: (id: string) => object | undefined;
@@ -114,7 +112,6 @@ function subjectsOf(entry: IssueEntry, lookups: IssueLookups): IssueSubject[] {
 		data: dataOf(s.entity, s.id, lookups)
 	}));
 }
-
 
 /**
  * The fix button's label: the action's name, with the Issue's integration filled into the slot a
