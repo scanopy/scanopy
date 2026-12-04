@@ -300,3 +300,67 @@ async fn a_discovery_write_waits_for_a_mint_batch_and_matches_it() {
     assert_eq!(write.await.unwrap().unwrap(), minted);
     assert_eq!(lab.live_hosts().await.len(), 1);
 }
+
+/// A create cut off part-way, as when the daemon gives up on a request and the server drops it,
+/// leaves nothing that fails the next create on the site, and no address naming a missing host.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_create_dropped_part_way_leaves_the_next_one_working() {
+    let lab = Lab::new().await;
+    let mut last: u8 = 0;
+    let mut next_address = || {
+        last += 1;
+        lab.address(last)
+    };
+    // 20 budgets x 6 rounds x 2 addresses fits the /24.
+    for budget_ms in [
+        1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 27, 33, 40, 48, 57, 68, 80, 95,
+    ] {
+        for _ in 0..6 {
+            let dropped = next_address();
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_millis(budget_ms),
+                lab.create(
+                    discovered(lab.site_id),
+                    vec![dropped],
+                    ConflictBehavior::Upsert,
+                ),
+            )
+            .await;
+            let after = next_address();
+            lab.create(
+                discovered(lab.site_id),
+                vec![after],
+                ConflictBehavior::Upsert,
+            )
+            .await
+            .unwrap_or_else(|e| {
+                panic!("the create after one dropped at {budget_ms} ms failed: {e:#}")
+            });
+        }
+    }
+
+    let hosts: std::collections::HashSet<Uuid> = lab
+        .storage
+        .hosts
+        .get_all(StorableFilter::<Host>::new_from_site_ids(&[lab.site_id]))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|h| h.id)
+        .collect();
+    for address in lab
+        .storage
+        .ip_addresses
+        .get_all(StorableFilter::<IPAddress>::new_from_site_ids(&[
+            lab.site_id
+        ]))
+        .await
+        .unwrap()
+    {
+        assert!(
+            hosts.contains(&address.base.host_id),
+            "{} names a missing host",
+            address.base.ip_address
+        );
+    }
+}
