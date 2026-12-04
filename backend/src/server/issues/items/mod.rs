@@ -117,6 +117,8 @@ pub struct IssueContext {
     pub unconfirmed_hosts: Vec<(Uuid, u64)>,
     /// Unconfirmed subnets per site, on the sites the user reads subnets on.
     pub unconfirmed_subnets: Vec<(Uuid, u64)>,
+    /// The names of the hosts and credentials the Issues name, which their chips show.
+    pub subject_names: crate::server::issues::types::SubjectNames,
     /// Whether the org has recorded the InstallDaemon Setup step: its first daemon connected.
     /// Before then the step already asks for a daemon, so no site is reported without one.
     pub install_daemon_recorded: bool,
@@ -157,6 +159,7 @@ impl IssueContext {
             failed_scans: Vec::new(),
             unconfirmed_hosts: Vec::new(),
             unconfirmed_subnets: Vec::new(),
+            subject_names: Default::default(),
             install_daemon_recorded: false,
             can_write: None,
             billing,

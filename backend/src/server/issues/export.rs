@@ -219,6 +219,7 @@ pub async fn issues_csv<S: RelatedSource>(
 mod tests {
     use super::*;
     use crate::server::issues::types::IssuePriority;
+    use crate::server::issues::types::SubjectNames;
     use async_trait::async_trait;
     use serde_json::{Value, json};
     use std::collections::HashMap;
@@ -273,6 +274,7 @@ mod tests {
                 sunset: None,
             },
             true,
+            &SubjectNames::new(),
         );
         let uncovered = IssueEntry::new(
             Issue::UncoveredIntegration {
@@ -281,6 +283,7 @@ mod tests {
                 site_ids: vec![site],
             },
             true,
+            &SubjectNames::new(),
         );
         let opened = crate::server::shared::clock::now();
         let open = [OpenIssue {
@@ -357,6 +360,7 @@ mod tests {
                     site_ids: vec![site],
                 },
                 true,
+                &SubjectNames::new(),
             ),
             IssueEntry::new(
                 Issue::SiteWithoutDaemon {
@@ -364,6 +368,7 @@ mod tests {
                     name: "Branch".into(),
                 },
                 true,
+                &SubjectNames::new(),
             ),
             IssueEntry::new(
                 Issue::UnconfirmedHosts {
@@ -371,6 +376,7 @@ mod tests {
                     count: 2,
                 },
                 true,
+                &SubjectNames::new(),
             ),
             IssueEntry::new(
                 Issue::DaemonHealth {
@@ -381,6 +387,7 @@ mod tests {
                     sunset: None,
                 },
                 true,
+                &SubjectNames::new(),
             ),
         ];
         let listed: BTreeMap<IssueKey, IssuePriority> = entries
@@ -423,8 +430,9 @@ mod tests {
                     trial_end: crate::server::shared::clock::now(),
                 },
                 true,
+                &SubjectNames::new(),
             ),
-            IssueEntry::new(Issue::BillingPastDue {}, true),
+            IssueEntry::new(Issue::BillingPastDue {}, true, &SubjectNames::new()),
         ];
         let bytes = issues_csv(&Readable(HashMap::new()), &entries, &[])
             .await

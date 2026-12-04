@@ -63,9 +63,13 @@ describe('Issue rows match their email', () => {
 	});
 
 	it.each(samples.map((s) => [label(s), s] as const))(
-		'%s: name, sentence, category, priority and fix label',
+		'%s: name, sentence, chips, category, priority and fix label',
 		(_, sample) => {
 			const view = issueRowView(sample.entry, ctx);
+			// The entities the email card names as chips (`IssueEntry.subjects`), in its order.
+			expect(view.subjects.map(({ type, id, label }) => ({ entity: type, id, label }))).toEqual(
+				sample.entry.subjects
+			);
 			expect(view.title).toBe(sample.name);
 			expect(view.sentence).toBe(sample.sentence);
 			expect(view.fix.label).toBe(sample.action);

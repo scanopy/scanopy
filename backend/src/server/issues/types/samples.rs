@@ -282,15 +282,20 @@ pub struct IssueSample {
 }
 
 impl IssueSample {
-    /// `item` as a self-hosted server lists it.
+    /// `item` as a self-hosted server lists it, with the sample hosts and credential named.
     pub fn of(item: Issue) -> Self {
+        let names = SubjectNames::from([
+            (HOST, "core-switch".to_string()),
+            (OTHER_HOST, "core-switch-2".to_string()),
+            (CREDENTIAL, "SNMP core".to_string()),
+        ]);
         Self {
             name: item.title(),
             sentence: item.sentence(),
             category: item.issue_category(),
             priority: item.priority(),
             action: item.fix_label(),
-            entry: IssueEntry::new(item, false),
+            entry: IssueEntry::new(item, false, &names),
         }
     }
 
