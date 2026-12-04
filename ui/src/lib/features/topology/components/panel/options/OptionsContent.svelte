@@ -10,6 +10,7 @@
 	} from '../../../queries';
 	import { hoveredEdgeType, presentFilterValues } from '../../../interactions';
 	import { isDisabledEdge } from '../../../layout/edge-classification';
+	import { getViewLayout } from '../../../layout/view-layout';
 	import { useTopology } from '../../../context';
 	import { getTopologyEditState, getOptionDisabledTooltip } from '../../../state';
 	import { edgeTypes, views } from '#lib/shared/stores/metadata.ts';
@@ -126,8 +127,19 @@
 		[...(tagsQuery.data ?? [])].sort(compareTagsByGroup(tagGroupsQuery.data ?? []))
 	);
 
-	// Derive tags that are actually used per entity type
-	let hostTagIds = $derived(new Set(hostsData.flatMap((h) => h.tags)));
+	// Derive tags that are actually used per entity type. In a view laid out by tier, a host also
+	// matches the Network Tier tag naming its row (see `updateTagFilter`), so those tags are offered
+	// even when no host holds one itself.
+	let hostTagIds = $derived(
+		new Set([
+			...hostsData.flatMap((h) => h.tags),
+			...(getViewLayout($activeView).algorithm === 'tiered'
+				? Object.values(renderableTopology?.host_tiers ?? {}).flatMap((t) =>
+						t.tag_id ? [t.tag_id] : []
+					)
+				: [])
+		])
+	);
 	let serviceTagIds = $derived(new Set(servicesData.flatMap((s) => s.tags)));
 	let subnetTagIds = $derived(new Set(subnetsData.flatMap((s) => s.tags)));
 
