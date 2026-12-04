@@ -10,8 +10,10 @@ pub enum IssueFixTarget {
     /// An app-relative path: the fragment names the tab, `modal` the dialog to open over it, and
     /// the rest its list or prefill params (`?modal=credential-editor&id=…#credentials`). The row
     /// follows it with `followAppPath`, and the email prefixes the server's address.
+    #[schema(title = "App")]
     App(String),
     /// A page outside the app: a docs section, the license portal or the bug tracker.
+    #[schema(title = "External")]
     External(String),
 }
 

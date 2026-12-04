@@ -433,7 +433,7 @@ async fn burst(max_connections: u32, n: u32, payload: Payload) -> Burst {
 
     Burst {
         mean_statements: mean(|t| t.queries as f64),
-        errors: errors.into_iter().map(|(e, _)| e).collect(),
+        errors: errors.into_keys().collect(),
     }
 }
 

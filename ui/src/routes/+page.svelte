@@ -16,7 +16,6 @@
 	import BillingPlanModal from '#lib/features/billing/BillingPlanModal.svelte';
 	import CloudPlanRequired from '#lib/features/billing/CloudPlanRequired.svelte';
 	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
-	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import { entityUIConfig, modalTabId, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';

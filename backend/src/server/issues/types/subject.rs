@@ -10,7 +10,9 @@ use crate::server::shared::entities::EntityDiscriminants;
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq, Eq)]
 pub struct IssueSubject {
     pub entity: EntityDiscriminants,
+    /// The entity's id.
     pub id: Uuid,
+    /// The name the chip shows for the entity.
     pub label: String,
 }
 

@@ -9,6 +9,7 @@
 --    BRIDGE-MIB dot1dStp. Nothing is dropped or moved, so nothing needs a backfill.
 
 SET lock_timeout = '5s';
+SET statement_timeout = '5s';
 
 INSERT INTO tag_groups (id, organization_id, name, description, group_type, entity_types, ordered)
 SELECT gen_random_uuid(), o.id, 'Network Tier',

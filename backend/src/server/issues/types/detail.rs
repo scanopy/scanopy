@@ -97,9 +97,14 @@ impl TypeMetadataProvider for IssueDetail {
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type", content = "value")]
 pub enum IssueParam {
+    /// Text, read as written.
+    #[schema(title = "Text")]
     Text(String),
+    /// A count, read as a number.
+    #[schema(title = "Count")]
     Count(u64),
     /// Read as a long date: "December 4, 2026", in UTC.
+    #[schema(title = "Date")]
     Date(DateTime<Utc>),
 }
 
@@ -147,16 +152,23 @@ pub fn params<const N: usize>(pairs: [(&str, IssueParam); N]) -> IssueParams {
 #[serde(tag = "type")]
 pub enum IssueSentencePart {
     /// The driver's `issue_sentence` ([`IssueOverrides`]), else the type's description.
+    #[schema(title = "Main")]
     Main,
     /// The type's own description, beside a driver's sentence.
+    #[schema(title = "TypeDescription")]
     TypeDescription,
     /// A detail with its slots' values.
+    #[schema(title = "Detail")]
     Detail {
         detail: IssueDetail,
         params: IssueParams,
     },
     /// Text a daemon or the server reported, as a sentence.
-    Reported { text: String },
+    #[schema(title = "Reported")]
+    Reported {
+        /// The reported text, as the daemon or server sent it.
+        text: String,
+    },
 }
 
 /// `template` with each `{slot}` that `params` names filled.
