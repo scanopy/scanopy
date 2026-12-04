@@ -286,12 +286,12 @@ pub async fn create_client_hosts(
         .await
 }
 
-/// How many hosts a controller integration submits at once.
+/// How many hosts a controller integration submits at once, and how many host posts a DaemonPoll
+/// daemon has in flight at once across all its sessions (`HostSubmitter`).
 ///
 /// Under ServerPoll each submission waits for the server's next poll (about 30 s) to be confirmed,
 /// so submitting one at a time cost a poll round per device or client: three UniFi devices behind
-/// five networks ran the integration past its 180 s timeout. DaemonPoll submissions are spaced by
-/// `MIN_HOST_SUBMIT_INTERVAL` whatever the concurrency, so the bound only caps in-flight requests.
+/// five networks ran the integration past its 180 s timeout.
 pub const CONCURRENT_HOST_SUBMISSIONS: usize = 15;
 
 #[cfg(test)]
