@@ -5,8 +5,9 @@
 //! /24 with ~230 live hosts has ~230 submissions in flight at once. Each takes the site's
 //! `HostDedup` lock, and `session_lock` polls for it with a pool connection per try.
 //!
-//! Measurement only. It prints where each submission's time went and how a bystander read fared,
-//! and asserts only what any fix must keep: no address lands on two hosts. Run with
+//! Each burst prints where each submission's time went and how a bystander read fared, and checks
+//! that no address lands on two hosts. One test asserts how 230 stubs drain. The full matrix of
+//! sizes and pool limits takes about a minute and a half, so it runs only on request:
 //! `cargo test --lib tests::host_dedup_contention -- --ignored --nocapture`.
 
 use std::collections::HashMap;
@@ -267,9 +268,20 @@ fn ms(d: Duration) -> u128 {
     d.as_millis()
 }
 
+/// What one burst came to.
+struct Burst {
+    /// Submissions still waiting when the daemon would have given up.
+    abandoned: usize,
+    p99: Duration,
+    mean_statements: f64,
+    /// How long a submission arriving 1 s into the burst waited for the lock.
+    probe_lock_wait: Duration,
+    errors: Vec<String>,
+}
+
 /// `n` submissions to one site at once, with a bystander reading the site's hosts and a probe
 /// timing one lock hold mid-burst.
-async fn burst(max_connections: u32, n: u32, payload: Payload) {
+async fn burst(max_connections: u32, n: u32, payload: Payload) -> Burst {
     let lab = Lab::new(max_connections).await;
     let hosts = lab.hosts();
 
@@ -423,6 +435,14 @@ async fn burst(max_connections: u32, n: u32, payload: Payload) {
     for (address, owners) in hosts_per_address {
         assert_eq!(owners.len(), 1, "{address} is on {} hosts", owners.len());
     }
+
+    Burst {
+        abandoned,
+        p99: percentile(&walls, 0.99),
+        mean_statements: mean(|t| t.queries as f64),
+        probe_lock_wait: loaded.lock_wait,
+        errors: errors.into_iter().map(|(e, _)| e).collect(),
+    }
 }
 
 /// A multi-thread runtime whose every thread records sqlx's statement and acquire events, so
@@ -446,28 +466,62 @@ fn measured_runtime() -> tokio::runtime::Runtime {
     runtime
 }
 
+/// Run `body` on [`measured_runtime`], on a thread with room for debug-build futures this deep
+/// (they overflow the test thread's default stack).
+fn run_measured<F, T>(body: F) -> T
+where
+    F: FnOnce() -> std::pin::Pin<Box<dyn std::future::Future<Output = T>>> + Send + 'static,
+    T: Send + 'static,
+{
+    std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || measured_runtime().block_on(body()))
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+/// A sweep's early posts, about 230 at once on one site, against prod's pool size. Every
+/// submission finishes well inside the daemon's 30 s timeout, waiting for the lock costs a
+/// waiter almost no statements, and a submission arriving 1 s in is not starved (arrival order
+/// itself is `lock::tests::waiters_acquire_in_arrival_order`).
+///
+/// Before waiters queued in process: p99 30 s, 2 to 192 abandoned, 662 statements per
+/// submission, and the 1 s arrival waited 25 to 29 s.
+#[test]
+fn a_sweeps_early_posts_drain_without_polling_the_pool() {
+    let burst = run_measured(|| Box::pin(burst(10, 230, Payload::Stub)));
+    assert!(burst.errors.is_empty(), "failures: {:?}", burst.errors);
+    assert_eq!(burst.abandoned, 0, "submissions abandoned at 30 s");
+    assert!(burst.p99 < Duration::from_secs(10), "p99 {:?}", burst.p99);
+    assert!(
+        burst.mean_statements < 60.0,
+        "{:.0} statements per submission",
+        burst.mean_statements
+    );
+    assert!(
+        burst.probe_lock_wait < Duration::from_secs(10),
+        "an early arrival waited {:?} for the lock",
+        burst.probe_lock_wait
+    );
+}
+
 #[test]
 #[ignore = "measurement; run with --ignored --nocapture"]
 fn host_submissions_to_one_site() {
-    // Debug-build futures this deep overflow the test thread's default stack.
-    std::thread::Builder::new()
-        .stack_size(64 * 1024 * 1024)
-        .spawn(|| {
-            measured_runtime().block_on(async {
-                for (pool, n, payload) in [
-                    (10, 15, Payload::Stub),
-                    (10, 60, Payload::Stub),
-                    (10, 230, Payload::Stub),
-                    (10, 15, Payload::Full),
-                    (10, 60, Payload::Full),
-                    (40, 230, Payload::Stub),
-                    (40, 60, Payload::Full),
-                ] {
-                    burst(pool, n, payload).await;
-                }
-            })
+    run_measured(|| {
+        Box::pin(async {
+            for (pool, n, payload) in [
+                (10, 15, Payload::Stub),
+                (10, 60, Payload::Stub),
+                (10, 230, Payload::Stub),
+                (10, 15, Payload::Full),
+                (10, 60, Payload::Full),
+                (40, 230, Payload::Stub),
+                (40, 60, Payload::Full),
+            ] {
+                burst(pool, n, payload).await;
+            }
         })
-        .unwrap()
-        .join()
-        .unwrap();
+    });
 }

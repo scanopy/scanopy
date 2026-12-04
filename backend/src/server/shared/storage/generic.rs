@@ -17,6 +17,8 @@ pub use sqlx::postgres::PgConnection;
 
 pub struct GenericPostgresStorage<T: Storable> {
     pool: PgPool,
+    /// Where this storage's `session_lock` waiters queue, so only one per key polls Postgres.
+    lock_queues: super::lock::LockQueues,
     _phantom: PhantomData<T>,
 }
 
@@ -38,6 +40,7 @@ where
     pub fn new(pool: PgPool) -> Self {
         Self {
             pool,
+            lock_queues: Default::default(),
             _phantom: PhantomData,
         }
     }
@@ -395,7 +398,7 @@ where
         key: LockKey,
         timeout: std::time::Duration,
     ) -> Result<SessionLockGuard, LockError> {
-        super::lock::session_lock(&self.pool, key, timeout).await
+        super::lock::session_lock(&self.pool, &self.lock_queues, key, timeout).await
     }
 
     /// Acquire several guard-held DB advisory locks in canonical order.
@@ -404,7 +407,7 @@ where
         keys: &[LockKey],
         timeout: std::time::Duration,
     ) -> Result<Vec<SessionLockGuard>, LockError> {
-        super::lock::session_lock_many(&self.pool, keys, timeout).await
+        super::lock::session_lock_many(&self.pool, &self.lock_queues, keys, timeout).await
     }
 
     /// Begin a bare transaction for work spanning several tables through the static `*_in_tx`
