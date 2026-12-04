@@ -28,6 +28,7 @@ import { entityFreshness, type FreshnessSubject } from '#lib/shared/utils/freshn
 import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confirmation.ts';
 import { buildFullParentMap, resolveCollapsedAncestor } from './collapse';
 import { formatEntityLabelTitle } from './labels';
+import { createColorHelper } from '#lib/shared/utils/styling.ts';
 import { getViewLayout } from './layout/view-layout';
 import { declaredMetadataFilters, hiddenValuesFor } from './view-filters';
 import { sameGroup } from './pipeline/reload-guard';
@@ -358,6 +359,33 @@ export function matchesHoveredMetadata(
 ): boolean {
 	if (!entity || !(hovered.entityTypes as string[]).includes(entityType)) return false;
 	return filterValueOf(entity, hovered.filterType, site) === hovered.valueId;
+}
+
+/** The color a type-wide hover (no tag) marks every node of the hovered type with. */
+export const TYPE_HOVER_COLOR = 'rgb(156, 163, 175)';
+
+/**
+ * The color a node of `entityType` holding `tagIds` is marked with while a tag chip is hovered,
+ * or null when the hover doesn't concern it: the tag's color when the node holds the tag (or holds
+ * none, for Untagged), gray for a type-wide hover. `rowTagId` is the Network Tier tag naming a
+ * host's row in a tiered view: it matches the way the tag filter matches it, and doesn't count as
+ * one of the host's own tags for Untagged.
+ */
+export function hoveredTagColor(
+	hovered: HoveredTag | null,
+	entityType: string | null | undefined,
+	tagIds: readonly string[],
+	rowTagId?: string | null
+): string | null {
+	if (!hovered || !entityType || hovered.entityType !== entityType) return null;
+	const { tagId, color } = hovered;
+	if (tagId === null) return TYPE_HOVER_COLOR;
+	const holds =
+		tagId === UNTAGGED_SENTINEL
+			? tagIds.length === 0
+			: tagIds.includes(tagId) || (!!rowTagId && rowTagId === tagId);
+	if (!holds || !color) return null;
+	return createColorHelper(color as Parameters<typeof createColorHelper>[0]).rgb;
 }
 
 /**

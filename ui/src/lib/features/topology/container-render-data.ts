@@ -30,6 +30,7 @@ import { getTopologyIndex } from './entity-index';
 import { formatElementSummary, tallyContainerElements, tallyDirectElements } from './labels';
 import { findInfraRuleId, getInfrastructureRuleIdForTopology } from './queries';
 import { containerEntity, resolveContainerNode, type NodeEntity } from './resolvers';
+import { getViewLayout } from './layout/view-layout';
 import type { RenderableTopology, TopologyNode, TopologyOptions } from './types/base';
 
 /** Flow units a grouping container's external title pill sits above its top edge. */
@@ -70,6 +71,11 @@ export interface ContainerRender {
 	isSubcontainer: boolean;
 	/** Tags of the entity the container stands for. */
 	tags: string[];
+	/**
+	 * In a view laid out by tier, the Network Tier tag naming a host box's row. Hovering that tag
+	 * marks the box, as hiding it hides the box. Not in `tags`, which draw as chips.
+	 */
+	rowTagId: string | null;
 	/**
 	 * The entity the container stands for (a host box, a subnet box, a VLAN box, a hypervisor's
 	 * service). Grouping containers (categories, tags, stacks) have none.
@@ -198,6 +204,10 @@ export function buildContainerRender(inputs: ContainerRenderInputs): ContainerRe
 		containerType,
 		isSubcontainer,
 		tags: resolveContainerNode(nodeId, node, topology).tags ?? [],
+		rowTagId:
+			entityType === 'Host' && entity && getViewLayout(activeView).algorithm === 'tiered'
+				? (topology.host_tiers?.[entity.id]?.tag_id ?? null)
+				: null,
 		entity,
 		entityType,
 		entitySite,

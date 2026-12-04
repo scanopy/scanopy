@@ -236,7 +236,7 @@
 	inset: 0;
 	border-radius: 0.5rem;
 	border-top: 2px solid var(--lod-veil-edge, var(--color-topology-lod-stroke));
-	background: var(--color-topology-lod-container);
+	background: var(--lod-hover-fill, var(--color-topology-lod-container));
 	outline: 1px solid var(--color-topology-lod-stroke);
 	outline-offset: -1px;
 }
