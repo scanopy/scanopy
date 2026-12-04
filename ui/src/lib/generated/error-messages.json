@@ -30,6 +30,7 @@
 	"errors_billing_plan_lapsed": "Your plan has lapsed. Choose a paid plan in Settings to make changes again.",
 	"errors_billing_plan_limit_reached": "You've reached the limit of {limit} {resource} on your current plan",
 	"errors_billing_plan_required": "Choose a plan in Settings to use Scanopy.",
+	"errors_billing_role_needs_all_sites": "Your plan has no sites, so people you add are Owners or Admins.",
 	"errors_billing_self_hosted_plan_locked": "This organization is on a self-hosted plan. Manage its license in Settings, or switch to a cloud plan to use the app.",
 	"errors_billing_setup_incomplete": "Billing setup is incomplete",
 	"errors_billing_subscription_required": "Active subscription required",

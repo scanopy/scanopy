@@ -10,7 +10,7 @@
 		useCurrentLicenseKeyQuery,
 		useRotateLicenseKeyMutation
 	} from '#lib/features/billing/queries.ts';
-	import { useKeyTypeAccess, useKeyTypeSwitch } from './license-key-type.svelte.ts';
+	import { useKeyTypeAccess, useKeyTypeSwitch, usePlanSwitch } from './license-key-type.svelte.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import {
@@ -53,8 +53,10 @@
 		settings_billing_license_setUpAirGappedServer,
 		settings_billing_license_setUpOnlineServer,
 		settings_billing_license_setUpServer,
+		settings_billing_license_useCloudInstead,
 		settings_billing_license_switchAirGappedConfirm,
 		settings_billing_license_switchAirGappedTrialConfirm,
+		settings_serverSetup_airGappedSwitchesPlan,
 		settings_billing_license_trialStartsAtSetup,
 		settings_serverSetup_trialUsed,
 		settings_billing_license_switchOnlineConfirm,
@@ -114,6 +116,7 @@
 		() => preview
 	);
 	const keySwitch = useKeyTypeSwitch();
+	const planSwitch = usePlanSwitch();
 	let isTrialing = $derived(access.isTrialing);
 	let openInvoiceUrl = $derived(access.openInvoiceUrl);
 	let airGappedBlocker = $derived(access.blocker);
@@ -175,6 +178,8 @@
 
 	let switchConfirmMessage = $derived.by(() => {
 		if (pendingType === 'Online') return settings_billing_license_switchOnlineConfirm();
+		if (isTrialing && access.switchesPlan && access.airGappedPlan)
+			return `${settings_serverSetup_airGappedSwitchesPlan({ plan: billingPlans.getName(access.airGappedPlan.type) })} ${settings_billing_license_switchAirGappedTrialConfirm()}`;
 		if (isTrialing) return settings_billing_license_switchAirGappedTrialConfirm();
 		return settings_billing_license_switchAirGappedConfirm();
 	});
@@ -200,6 +205,12 @@
 	async function handleConfirmSwitch() {
 		const target = pendingType;
 		if (!target) return;
+		// An air-gapped key on a plan without it moves the trial to the plan with it first.
+		const plan = target === 'Offline' && access.switchesPlan ? access.airGappedPlan : null;
+		if (plan && !(await planSwitch.switchPlan(plan))) {
+			pendingType = null;
+			return;
+		}
 		await keySwitch.switchKeyType(target, { source: 'license_tab' });
 		pendingType = null;
 	}
@@ -222,6 +233,16 @@
 			source: 'settings_license_preview',
 			surface: 'billing_tab',
 			hosting: 'self_hosted',
+			reopenSettings: true,
+			beforeModal: () => onClose()
+		});
+	}
+
+	function openCloudPlans() {
+		triggerUpgrade({
+			source: 'switch_to_cloud_license',
+			surface: 'billing_tab',
+			hosting: 'cloud',
 			reopenSettings: true,
 			beforeModal: () => onClose()
 		});
@@ -324,7 +345,10 @@
 										selected={keyType}
 										onchange={handleTypeChange}
 										size="md"
-										disabled={preview || trialPending || keySwitch.switching}
+										disabled={preview ||
+											trialPending ||
+											keySwitch.switching ||
+											planSwitch.switching}
 									/>
 								</div>
 							</div>
@@ -391,6 +415,11 @@
 					<LicenseInstancesCard enabled={hasLicensedPlan(org)} />
 				{/if}
 			</fieldset>
+			{#if !preview}
+				<button type="button" class="text-sm text-link hover:underline" onclick={openCloudPlans}>
+					{settings_billing_license_useCloudInstead()}
+				</button>
+			{/if}
 		{/if}
 	</div>
 </div>
@@ -412,7 +441,7 @@
 	message={switchConfirmMessage}
 	confirmLabel={common_continue()}
 	variant="info"
-	busy={keySwitch.switching}
+	busy={keySwitch.switching || planSwitch.switching}
 	onConfirm={handleConfirmSwitch}
 	onCancel={() => (pendingType = null)}
 	onClose={() => (pendingType = null)}

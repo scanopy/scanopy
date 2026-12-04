@@ -6,6 +6,7 @@ use crate::server::billing::plans::{
 };
 use crate::server::license::instances::InstanceLimits;
 use crate::server::license::types::LicensePlan;
+use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 #[derive(
     Debug,
@@ -382,6 +383,17 @@ impl BillingPlan {
         use strum::IntoEnumIterator;
         self.license_plan()
             .map(|_| LicenseHomeTab::iter().collect())
+    }
+
+    /// Whether the org works with sites. A license plan on Scanopy Cloud has none (its sites live
+    /// on its own server), so a person on it takes a role that reaches every site, with no site list.
+    pub fn has_sites(&self) -> bool {
+        self.license_home_tabs().is_none()
+    }
+
+    /// Whether a person on this plan may hold `role`.
+    pub fn admits_role(&self, role: UserOrgPermissions) -> bool {
+        self.has_sites() || role.reaches_all_sites()
     }
 
     /// How many production and non-production server instances one online
@@ -1523,7 +1535,7 @@ impl TypeMetadataProvider for BillingPlan {
             // Pricing information
             "base_cents": config.base_cents,
             "rate": config.rate,
-            "trial_days": config.trial_days,
+            "trial_days": self.current_trial_days(),
             "seat_cents": config.seat_cents,
             "site_cents": config.site_cents,
             "host_cents": config.host_cents,
@@ -1546,6 +1558,7 @@ impl TypeMetadataProvider for BillingPlan {
             "purchase_flow": self.purchase_flow(),
             "license_plan": self.license_plan(),
             "license_home_tabs": self.license_home_tabs(),
+            "has_sites": self.has_sites(),
             // Tier relationship
             "incremental_features": self.incremental_features(),
             // Discovery integrations, itemized on the plan cards and in the comparison table.

@@ -8,8 +8,16 @@
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
-	import type { OrganizationInvite } from '#lib/features/organizations/types.ts';
-	import { formatInviteUrl, useCreateInviteMutation } from '#lib/features/organizations/queries.ts';
+	import {
+		admittedRoles,
+		orgHasSites,
+		type OrganizationInvite
+	} from '#lib/features/organizations/types.ts';
+	import {
+		formatInviteUrl,
+		useCreateInviteMutation,
+		useOrganizationQuery
+	} from '#lib/features/organizations/queries.ts';
 	import type { UserOrgPermissions } from '../types';
 	import { email } from '#lib/shared/components/forms/validators.ts';
 	import { metadata, entities } from '#lib/shared/stores/metadata.ts';
@@ -64,6 +72,13 @@
 
 	// Mutation for creating invite
 	const createInviteMutation = useCreateInviteMutation();
+
+	const organizationQuery = useOrganizationQuery();
+	// A plan without sites takes only the roles that reach every site, so it has no site list.
+	let hasSites = $derived(orgHasSites(organizationQuery.data));
+	let roles = $derived(admittedRoles(organizationQuery.data));
+	// The least privileged role the org admits.
+	let defaultRole = $derived((roles.at(-1) ?? 'Viewer') as UserOrgPermissions);
 
 	const configQuery = useConfigQuery();
 	let configData = $derived(configQuery.data);
@@ -121,7 +136,7 @@
 
 	// Reset form when modal opens
 	function handleOpen() {
-		form.reset({ permissions: 'Viewer', email: '' });
+		form.reset({ permissions: defaultRole, email: '' });
 		selectedSiteIds = [];
 		invite = null;
 	}
@@ -139,7 +154,7 @@
 
 			const result = await createInviteMutation.mutateAsync({
 				permissions: currentPermissions,
-				site_ids: selectedSiteIds,
+				site_ids: hasSites ? selectedSiteIds : [],
 				email: currentEmail
 			});
 			invite = result;
@@ -238,16 +253,19 @@
 								label={users_permissionsLevel()}
 								helpText={users_permissionsLevelHelp()}
 								disabled={!!invite}
+								permissionFilter={(role) => roles.includes(role)}
 							/>
 						{/snippet}
 					</form.Field>
 
-					<SiteAccessSelect
-						{selectedSiteIds}
-						onChange={handleSiteChange}
-						permissionLevel={permissionsValue}
-						helpText={users_siteAccessHelp()}
-					/>
+					{#if hasSites}
+						<SiteAccessSelect
+							{selectedSiteIds}
+							onChange={handleSiteChange}
+							permissionLevel={permissionsValue}
+							helpText={users_siteAccessHelp()}
+						/>
+					{/if}
 
 					<RoleAccessSummary role={permissionsValue} />
 

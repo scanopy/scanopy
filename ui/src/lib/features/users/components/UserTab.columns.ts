@@ -35,6 +35,8 @@ export interface UserColumnsContext {
 	/** Every user and invite the caller may see: the filter options come from these. */
 	members: () => UserOrInvite[];
 	sites: () => Site[];
+	/** The org scopes people to sites. A plan without sites shows no site column. */
+	hasSites: () => boolean;
 	/** The invite's accept link. */
 	inviteUrl: (invite: OrganizationInvite) => string;
 }
@@ -226,20 +228,24 @@ export function userColumns(ctx: UserColumnsContext) {
 			}
 		},
 		[
-			{
-				key: 'site_ids',
-				type: 'array',
-				// Users share sites, so this filters; as an array it neither sorts nor groups.
-				filterable: true,
-				serverFiltered: true,
-				filterOptions: [NO_VALUE, ...ctx.sites().map((site) => site.id)],
-				filterCodec: valuesOrNoneCodec<MemberListParam>('site_ids', 'all_sites'),
-				getValue: (item) => userSiteItems(ctx, item).map((n) => n.label),
-				getFilterValue: (item) => userSiteItems(ctx, item).map((n) => n.id),
-				filterLabel: (id) =>
-					id === NO_VALUE ? common_all() : (ctx.sites().find((n) => n.id === id)?.name ?? id),
-				display: { getItems: (item) => userSiteItems(ctx, item) }
-			},
+			...(ctx.hasSites()
+				? [
+						{
+							key: 'site_ids',
+							type: 'array',
+							// Users share sites, so this filters; as an array it neither sorts nor groups.
+							filterable: true,
+							serverFiltered: true,
+							filterOptions: [NO_VALUE, ...ctx.sites().map((site) => site.id)],
+							filterCodec: valuesOrNoneCodec<MemberListParam>('site_ids', 'all_sites'),
+							getValue: (item) => userSiteItems(ctx, item).map((n) => n.label),
+							getFilterValue: (item) => userSiteItems(ctx, item).map((n) => n.id),
+							filterLabel: (id) =>
+								id === NO_VALUE ? common_all() : (ctx.sites().find((n) => n.id === id)?.name ?? id),
+							display: { getItems: (item) => userSiteItems(ctx, item) }
+						}
+					]
+				: []),
 			{
 				key: 'invite_url',
 				type: 'string',

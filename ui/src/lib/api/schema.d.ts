@@ -4512,19 +4512,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-04T16:57:33.792398Z",
+             *       "created_at": "2026-12-04T19:10:59.156231Z",
              *       "first_discovery_id": null,
-             *       "id": "2e2ba110-237a-4ee3-9605-cbffefb46ec3",
+             *       "id": "5ff65b5d-a24e-4c18-aa1b-b11f68f4ec83",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-04T16:57:33.792398Z",
+             *       "last_seen_at": "2026-12-04T19:10:59.156231Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-04T16:57:33.792398Z",
-             *       "valid_from": "2026-12-04T16:57:33.792398Z",
+             *       "updated_at": "2026-12-04T19:10:59.156231Z",
+             *       "valid_from": "2026-12-04T19:10:59.156231Z",
              *       "valid_to": null
              *     }
              */
@@ -5295,11 +5295,9 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Server",
+             *       "device_type": "Unidentified",
              *       "device_type_source": {
-             *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
-             *         "service_name": "nginx",
-             *         "type": "Service"
+             *         "type": "NoEvidence"
              *       },
              *       "dismissed_at": null,
              *       "display_name": "web-server-01",
@@ -5428,19 +5426,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-04T16:57:33.750525Z",
+             *               "created_at": "2026-12-04T19:10:59.110404Z",
              *               "first_discovery_id": null,
-             *               "id": "6df26529-4a73-4b6f-ac47-cac801c37371",
+             *               "id": "dd4a350f-c076-4f37-bd0e-0f1882a2f1b4",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-04T16:57:33.750525Z",
+             *               "last_seen_at": "2026-12-04T19:10:59.110404Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-04T16:57:33.750525Z",
-             *               "valid_from": "2026-12-04T16:57:33.750525Z",
+             *               "updated_at": "2026-12-04T19:10:59.110404Z",
+             *               "valid_from": "2026-12-04T19:10:59.110404Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5453,7 +5451,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Nexus Repository",
+             *           "service_definition": "Netflix (NRDP)",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6592,19 +6590,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-04T16:57:33.786075Z",
+             *           "created_at": "2026-12-04T19:10:59.148500Z",
              *           "first_discovery_id": null,
-             *           "id": "2515e44f-f5c3-47ad-85e5-0831bece547a",
+             *           "id": "0f599c3a-3bc7-45be-9eb1-9ffc0d0d6d47",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-04T16:57:33.786075Z",
+             *           "last_seen_at": "2026-12-04T19:10:59.148500Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-04T16:57:33.786075Z",
-             *           "valid_from": "2026-12-04T16:57:33.786075Z",
+             *           "updated_at": "2026-12-04T19:10:59.148500Z",
+             *           "valid_from": "2026-12-04T19:10:59.148500Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6617,7 +6615,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Nexus Repository",
+             *       "service_definition": "Netflix (NRDP)",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8674,19 +8672,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-04T16:57:33.751570Z",
+         *       "created_at": "2026-12-04T19:10:59.111165Z",
          *       "first_discovery_id": null,
-         *       "id": "f2176fb3-3c10-4436-bf20-9a3e74bfde6d",
+         *       "id": "a11a5d92-fead-4aaf-aa46-4c8cab1628f6",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-04T16:57:33.751570Z",
+         *       "last_seen_at": "2026-12-04T19:10:59.111165Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-04T16:57:33.751570Z",
-         *       "valid_from": "2026-12-04T16:57:33.751570Z",
+         *       "updated_at": "2026-12-04T19:10:59.111165Z",
+         *       "valid_from": "2026-12-04T19:10:59.111165Z",
          *       "valid_to": null
          *     }
          */
@@ -9157,7 +9155,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Nexus Repository",
+         *           "service_definition": "Netflix (NRDP)",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12507,11 +12505,9 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Server",
+         *       "device_type": "Unidentified",
          *       "device_type_source": {
-         *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
-         *         "service_name": "nginx",
-         *         "type": "Service"
+         *         "type": "NoEvidence"
          *       },
          *       "dismissed_at": null,
          *       "display_name": "web-server-01",
@@ -12640,19 +12636,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-04T16:57:33.749532Z",
+         *               "created_at": "2026-12-04T19:10:59.109461Z",
          *               "first_discovery_id": null,
-         *               "id": "5577a056-7e2d-44da-baaa-cb101681ce11",
+         *               "id": "90dfea54-ce31-47bc-ba1f-694b92d53680",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-04T16:57:33.749532Z",
+         *               "last_seen_at": "2026-12-04T19:10:59.109461Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-04T16:57:33.749532Z",
-         *               "valid_from": "2026-12-04T16:57:33.749532Z",
+         *               "updated_at": "2026-12-04T19:10:59.109461Z",
+         *               "valid_from": "2026-12-04T19:10:59.109461Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12665,7 +12661,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Nexus Repository",
+         *           "service_definition": "Netflix (NRDP)",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14346,7 +14342,7 @@ export interface components {
          *     come from this one declaration.
          * @enum {string}
          */
-        LicenseHomeTab: "setup" | "issues";
+        LicenseHomeTab: "setup" | "issues" | "users";
         /**
          * @description A server instance that has checked in with an organization's online key,
          *     as the cloud records it.
@@ -17087,19 +17083,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-04T16:57:33.751257Z",
+         *           "created_at": "2026-12-04T19:10:59.110881Z",
          *           "first_discovery_id": null,
-         *           "id": "3468bb32-1caa-4c48-bbe4-0831223d9cac",
+         *           "id": "faa1cee3-c607-440a-986a-49e1c32706a6",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-04T16:57:33.751257Z",
+         *           "last_seen_at": "2026-12-04T19:10:59.110881Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-04T16:57:33.751257Z",
-         *           "valid_from": "2026-12-04T16:57:33.751257Z",
+         *           "updated_at": "2026-12-04T19:10:59.110881Z",
+         *           "valid_from": "2026-12-04T19:10:59.110881Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17112,7 +17108,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Nexus Repository",
+         *       "service_definition": "Netflix (NRDP)",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18454,7 +18450,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "65ca5a87-7226-4356-b6ea-cd9a123ee467",
+             *           "id": "cb49acaa-ad01-4636-badb-5bb244db8a18",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18464,23 +18460,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "1cb81932-3463-4bce-a6d2-99f1b9063719",
+             *           "id": "3fe005ea-7e20-473d-ab15-6b451d52df4d",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "89fc525d-2382-4e68-8333-c008a2c81848",
+             *           "id": "d3d23c96-94d2-47e3-beaa-71c31f2840ec",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "c8f89869-3be7-49b8-b9bd-c2ce5ab5f28f",
+             *           "id": "388e4bcc-8cec-4582-a1b4-bdf0014e0e7a",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "1cb81932-3463-4bce-a6d2-99f1b9063719",
+             *           "id": "3fe005ea-7e20-473d-ab15-6b451d52df4d",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18494,19 +18490,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "08a663d6-9015-4e94-949d-5836c0b8e01c",
+             *         "id": "0cea9414-11e9-45e2-b27f-b6541acc1f7d",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "e8aaf3b4-45de-43a0-99cd-8b09fbc88daa",
+             *         "id": "e2c6c17a-5923-4f70-96cb-f91e2da3497b",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "d4b761b3-d88a-44f8-b50c-d379ae550fc7",
+             *         "id": "aa982053-f28f-4161-a35b-c64751a83ab4",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "9043f682-0f86-4cdd-ae91-1da7fa0db54d",
+             *         "id": "4f448187-613f-4185-8331-892f408e450d",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18527,7 +18523,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "c2c78cb1-a30d-4120-8d08-379e9975b199",
+             *         "id": "4594cc4b-6531-4756-99ff-07463943c752",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18536,19 +18532,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "120523ba-ced3-4442-89b6-030900af7395",
+             *         "id": "4d5f75ac-81e2-4e67-818d-80a4420f14f9",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "cfafbece-719c-48ca-a079-aa87b6779f4a",
+             *         "id": "3f54d1d9-6cee-4a93-ad89-4cfae2750cb0",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "2a893621-443b-48ff-bc41-82fbd6ccd126",
+             *         "id": "939b2270-a5fd-4b22-965b-15d021822536",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "41ec45c8-2d90-4dd2-adb1-84d270b42064",
+             *         "id": "180ed220-df8a-43f3-b5ee-2b63802d044d",
              *         "rule": "ByStack"
              *       }
              *     ]

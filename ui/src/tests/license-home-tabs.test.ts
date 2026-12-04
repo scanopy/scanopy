@@ -29,8 +29,8 @@ function plan(type: string): Plan {
 /** The sidebar entries an org sees, out of a nav with the main tabs, Issues and Settings. */
 function visibleEntries(o: Organization, isCloud: boolean): string[] {
 	const tabs = licenseHomeTabs(o, isCloud);
-	return ['setup', 'topology', 'hosts', 'daemons-group', 'issues', 'settings'].filter((id) =>
-		sidebarEntryOpens(id, tabs)
+	return ['setup', 'topology', 'hosts', 'daemons-group', 'issues', 'users', 'settings'].filter(
+		(id) => sidebarEntryOpens(id, tabs)
 	);
 }
 
@@ -51,9 +51,12 @@ describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
 		})
 	};
 
-	it.each(Object.entries(lifecycle))('shows only Setup, Issues and Settings (%s)', (_, o) => {
-		expect(visibleEntries(o, true)).toEqual(['setup', 'issues', 'settings']);
-	});
+	it.each(Object.entries(lifecycle))(
+		'shows only Setup, Issues, Users and Settings (%s)',
+		(_, o) => {
+			expect(visibleEntries(o, true)).toEqual(['setup', 'issues', 'users', 'settings']);
+		}
+	);
 
 	it('shows every entry to a cloud plan', () => {
 		const cloud = org({ plan: plan('Pro'), plan_status: 'active' });
@@ -63,11 +66,12 @@ describe('the sidebar of a license-plan org on Scanopy Cloud', () => {
 			'hosts',
 			'daemons-group',
 			'issues',
+			'users',
 			'settings'
 		]);
 	});
 
 	it('shows every entry on a self-hosted server, whatever the plan', () => {
-		expect(visibleEntries(lifecycle.trialing, false)).toHaveLength(6);
+		expect(visibleEntries(lifecycle.trialing, false)).toHaveLength(7);
 	});
 });

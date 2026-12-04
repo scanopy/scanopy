@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema';
-import { billingPlans } from '#lib/shared/stores/metadata.ts';
+import { billingPlans, permissions } from '#lib/shared/stores/metadata.ts';
 
 // Re-export generated types
 // The signed-in user's organization, as `/api/v1/organizations/current` serves it.
@@ -141,4 +141,22 @@ export function licenseHomeTabs(
  */
 export function sidebarEntryOpens(id: string, homeTabs: readonly string[] | null): boolean {
 	return homeTabs == null || id === 'settings' || homeTabs.includes(id);
+}
+
+/**
+ * The roles a person in the org can hold, most privileged first. A plan without sites (a license
+ * plan on Scanopy Cloud, `BillingPlan::has_sites`) takes only the roles that reach every site, and
+ * the server refuses the rest.
+ */
+export function admittedRoles(organization: OrganizationEntity | null | undefined): string[] {
+	const hasSites = orgHasSites(organization);
+	return permissions
+		.getItems()
+		.map((role) => role.id)
+		.filter((role) => hasSites || permissions.getMetadata(role)?.reaches_all_sites === true);
+}
+
+/** Whether the org scopes people to sites: false for a plan without sites. */
+export function orgHasSites(organization: OrganizationEntity | null | undefined): boolean {
+	return billingPlans.getMetadata(organization?.plan?.type ?? null).has_sites ?? true;
 }

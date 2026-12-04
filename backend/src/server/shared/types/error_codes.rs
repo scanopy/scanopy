@@ -287,6 +287,9 @@ pub enum ErrorCode {
     /// A license buyer's trial could not start when their key was requested,
     /// so no key was issued. Retrying is safe: the trial start is idempotent.
     BillingTrialStartFailed,
+    /// The plan has no sites (a license plan on Scanopy Cloud), so a person on it takes a role
+    /// that reaches every site.
+    BillingRoleNeedsAllSites,
 
     // === Rate Limiting ===
     /// Too many requests
@@ -529,6 +532,9 @@ impl ErrorCode {
                 "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date."
             }
             Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
+            Self::BillingRoleNeedsAllSites => {
+                "Your plan has no sites, so people you add are Owners or Admins."
+            }
 
             // Rate Limiting
             Self::RateLimitExceeded => "Too many requests, please try again later",
@@ -600,6 +606,7 @@ impl ErrorCode {
             | Self::BillingPlanRequired
             | Self::BillingAirGappedKeyStillCurrent
             | Self::BillingTrialStartFailed
+            | Self::BillingRoleNeedsAllSites
             | Self::RateLimitExceeded
             | Self::CredentialLoginRequired
             | Self::CredentialLoginInvalid

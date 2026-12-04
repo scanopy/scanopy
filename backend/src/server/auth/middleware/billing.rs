@@ -201,6 +201,9 @@ pub enum LicenseHomeTab {
     Setup,
     /// The account's Issues: the list, the summary and the CSV export.
     Issues,
+    /// The org's members and invites, so a team can share the license key. Sites stay closed: a
+    /// license org on Scanopy Cloud has none, so it invites only roles that reach every site.
+    Users,
 }
 
 impl LicenseHomeTab {
@@ -222,6 +225,35 @@ impl LicenseHomeTab {
                         path,
                         "/api/v1/issues" | "/api/v1/issues/summary" | "/api/v1/issues/export/csv"
                     )
+            }
+            LicenseHomeTab::Users => {
+                let member = |prefix: &str| {
+                    path.strip_prefix(prefix)
+                        .and_then(|rest| rest.strip_prefix('/'))
+                        .filter(|id| !id.is_empty())
+                };
+                match *method {
+                    Method::GET => {
+                        matches!(path, "/api/v1/users" | "/api/v1/invites")
+                            || member("/api/v1/users").is_some_and(|id| !id.contains('/'))
+                            || member("/api/v1/invites")
+                                .and_then(|rest| rest.strip_suffix("/accept"))
+                                .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+                    }
+                    Method::POST => matches!(
+                        path,
+                        "/api/v1/invites"
+                            | "/api/v1/invites/bulk-delete"
+                            | "/api/v1/users/bulk-delete"
+                    ),
+                    Method::PUT => member("/api/v1/users")
+                        .and_then(|rest| rest.strip_suffix("/admin"))
+                        .is_some_and(|id| !id.is_empty() && !id.contains('/')),
+                    Method::DELETE => member("/api/v1/users")
+                        .or_else(|| member("/api/v1/invites"))
+                        .is_some_and(|id| !id.contains('/')),
+                    _ => false,
+                }
             }
         }
     }
