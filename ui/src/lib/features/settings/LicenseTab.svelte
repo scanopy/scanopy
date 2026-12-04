@@ -254,8 +254,10 @@
 							{/if}
 
 							<!-- The key reaches a server only through the setup's install command, which
-							     carries it. The preview shows the same button, disabled. -->
-							{#if currentKey || preview}
+							     carries it. The preview shows the same button, disabled. A lapsed
+							     plan's key has stopped, so there is nothing to install or rotate:
+							     the lapse banner says why and opens the plans. -->
+							{#if (currentKey || preview) && !isLapsed}
 								<div class="flex flex-wrap items-center gap-2">
 									<button
 										type="button"
