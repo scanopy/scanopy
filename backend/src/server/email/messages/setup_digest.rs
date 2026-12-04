@@ -92,6 +92,13 @@ impl Email for SetupDigest<'_> {
             .paragraph("Hi there,")
             .paragraph(intro)
             .raw(&cards);
+        // The subject counts every Open step, as the app's Setup badge does; the cards list only
+        // the next ones. Name the rest, so the email accounts for the subject's count.
+        match self.steps_left.saturating_sub(self.steps.len()) {
+            0 => {}
+            1 => content = content.paragraph("1 more step is open in Setup."),
+            more => content = content.paragraph(&format!("{more} more steps are open in Setup.")),
+        }
         if self.license_server {
             content = content.paragraph(&format!(
                 r#"If you already installed a server, check that <strong>SCANOPY_LICENSE_KEY</strong> is set on it. A server started without the key runs as the free Community Edition and never connects. The <a href="{}">commercial edition guide</a> covers what to check."#,
@@ -107,5 +114,45 @@ impl Email for SetupDigest<'_> {
             .content(content)
             .cta(cta_href, cta_label)
             .render()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(name: &'static str) -> SetupLine {
+        SetupLine {
+            name,
+            description: "What the step does.",
+            action: name,
+            link: links::setup_item("#setup"),
+            tile: None,
+        }
+    }
+
+    /// The subject counts every Open step and the cards list only the next ones, so the body names
+    /// how many more are open: an email titled "3 Setup steps left" with one card says 2 more.
+    #[test]
+    fn the_body_accounts_for_the_steps_the_subject_counts() {
+        let steps = [step("Install a daemon")];
+        let digest = |steps_left| SetupDigest {
+            steps: &steps,
+            steps_left,
+            license_server: false,
+        };
+
+        assert_eq!(digest(3).subject(), "3 Setup steps left in Scanopy");
+        assert!(
+            digest(3)
+                .body_html()
+                .contains("2 more steps are open in Setup.")
+        );
+        assert!(
+            digest(2)
+                .body_html()
+                .contains("1 more step is open in Setup.")
+        );
+        assert!(!digest(1).body_html().contains("more step"));
     }
 }
