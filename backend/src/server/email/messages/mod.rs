@@ -1015,6 +1015,7 @@ mod tests {
                 key_expires: "October 8, 2026",
                 can_extend: true,
                 server_connected: true,
+                air_gapped: false,
             },
         );
         f(
@@ -1026,6 +1027,7 @@ mod tests {
                 key_expires: "October 8, 2026",
                 can_extend: true,
                 server_connected: true,
+                air_gapped: false,
             },
         );
         f(
@@ -1037,6 +1039,7 @@ mod tests {
                 key_expires: "October 8, 2026",
                 can_extend: true,
                 server_connected: false,
+                air_gapped: false,
             },
         );
         f(
@@ -1274,6 +1277,7 @@ mod tests {
                 key_expires: "October 8, 2026",
                 can_extend,
                 server_connected: true,
+                air_gapped: false,
             };
             for email in [&cloud as &dyn Email, &self_hosted] {
                 assert_eq!(email.body_html().contains(&offer), can_extend);
@@ -1293,6 +1297,7 @@ mod tests {
                 key_expires: "October 8, 2026",
                 can_extend: false,
                 server_connected,
+                air_gapped: false,
             }
             .body_html();
             assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);

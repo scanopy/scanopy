@@ -210,10 +210,14 @@ export interface BillingPlanMetadata {
 	purchase_flow: string;
 	/** License tier minted for this plan; non-null only for licensed self-hosted plans. */
 	license_plan: string | null;
+	/** The app tabs a license-plan org opens on Scanopy Cloud; null opens the whole app. */
+	license_home_tabs: components['schemas']['LicenseHomeTab'][] | null;
 	/** Production servers one online key covers; null is no cap. */
 	included_instances: number | null;
 	/** Servers started with SCANOPY_NON_PRODUCTION one online key covers; null is no cap. */
 	included_non_production_instances: number | null;
+	/** Days of free trial a new subscription to this plan starts with. */
+	trial_days: number;
 }
 
 export interface HostVirtualizationMetadata {

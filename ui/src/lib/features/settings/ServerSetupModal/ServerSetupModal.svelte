@@ -61,11 +61,15 @@
 	} from '#lib/shared/components/forms/validators.ts';
 	import { closeModal, modalState, openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, entities } from '#lib/shared/stores/metadata.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
-	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
+	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { isLicenseTrialPending } from '#lib/features/organizations/types.ts';
+	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import { ApiError } from '#lib/api/client.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 	import {
@@ -103,7 +107,12 @@
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_serverTypeStep,
 		settings_serverSetup_airGappedCommitment,
-		settings_serverSetup_airGappedTrialCharge,
+		settings_serverSetup_airGappedTrialCommitment,
+		settings_serverSetup_startTrial,
+		settings_serverSetup_trialEndsNote,
+		settings_serverSetup_trialStarted,
+		settings_serverSetup_trialUsed,
+		billing_lapsedBannerCta,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedBinaryExistingDbDescription,
@@ -307,7 +316,30 @@
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	const organizationQuery = useOrganizationQuery();
 	let checkedIn = $derived(organizationQuery.data?.license_checkin_at != null);
-	const keyQuery = useCurrentLicenseKeyQuery(() => isOpen);
+	// The first key an org is issued starts its trial, so while the trial is pending the key is
+	// asked for only when the user clicks "Start trial" on the first step, which says so.
+	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
+	let trialRequested = $state(false);
+	let startingTrial = $state(false);
+	const keyQuery = useCurrentLicenseKeyQuery(
+		() =>
+			isOpen &&
+			configQuery.data != null &&
+			organizationQuery.data != null &&
+			(!trialPending || trialRequested)
+	);
+	// The trial's length, and the date it would end if it started now.
+	let trialDays = $derived(
+		billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).trial_days ?? 0
+	);
+	let trialEndsIfStarted = $derived(
+		formatLongDate(new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000))
+	);
+	// Why the key was refused: the trial couldn't start (retry), or it was used (choose a plan).
+	let keyErrorCode = $derived(keyQuery.error instanceof ApiError ? keyQuery.error.code : null);
+	let trialStartFailed = $derived(keyErrorCode === 'billing_trial_start_failed');
+	let trialUsed = $derived(keyErrorCode === 'billing_subscription_required');
 	let airGapped = $derived(keyQuery.data?.key_type === 'Offline');
 	const access = useKeyTypeAccess(
 		() => organizationQuery.data,
@@ -760,7 +792,14 @@
 			airGappedRequested = false;
 			return;
 		}
-		if (deploymentApplied || keyQuery.data == null) return;
+		if (deploymentApplied) return;
+		// No key until the trial starts: the choice stays at its default, and the key the trial
+		// starts with is the one the user picks.
+		if (trialPending) {
+			deploymentApplied = true;
+			return;
+		}
+		if (keyQuery.data == null) return;
 		deploymentApplied = true;
 		deployment = keyQuery.data.key_type;
 	});
@@ -850,18 +889,36 @@
 		}
 	});
 
+	// Asks for the org's first key, which starts its trial. A failure stays on this step, where the
+	// error and the retry show.
+	async function startTrial(): Promise<boolean> {
+		startingTrial = true;
+		trialRequested = true;
+		try {
+			const result = await keyQuery.refetch();
+			if (result.isError) return false;
+			const org = (await organizationQuery.refetch()).data;
+			if (org?.trial_end_date) {
+				pushSuccess(
+					settings_serverSetup_trialStarted({
+						days: trialDays,
+						date: formatLongDate(org.trial_end_date)
+					})
+				);
+			}
+			return true;
+		} finally {
+			startingTrial = false;
+		}
+	}
+
 	// Leaving the server type step switches the key when the type chosen isn't the one held, so
 	// the features and the command that follow are for that key.
 	async function handleDeploymentNext() {
-		if (deploymentBlocked || keySwitch.switching) return;
+		if (deploymentBlocked || keySwitch.switching || startingTrial) return;
+		if (trialPending && !(await startTrial())) return;
 		const keySwitched = !keyMatchesDeployment;
-		if (
-			keySwitched &&
-			!(await keySwitch.switchKeyType(deployment, {
-				isTrialing: access.isTrialing,
-				source: 'server_setup'
-			}))
-		) {
+		if (keySwitched && !(await keySwitch.switchKeyType(deployment, { source: 'server_setup' }))) {
 			return;
 		}
 		trackEvent('server_setup_step_completed', {
@@ -983,6 +1040,7 @@
 
 	function handleOpen() {
 		activeTab = 'deployment';
+		trialRequested = false;
 		method = null;
 		arch = null;
 		distro = null;
@@ -1006,10 +1064,12 @@
 			return [
 				{
 					role: 'primary',
-					label: common_next(),
+					label: trialPending
+						? settings_serverSetup_startTrial({ days: trialDays })
+						: common_next(),
 					onClick: handleDeploymentNext,
-					busy: keySwitch.switching,
-					disabled: keySwitch.switching || deploymentBlocked
+					busy: keySwitch.switching || startingTrial,
+					disabled: keySwitch.switching || startingTrial || deploymentBlocked || trialUsed
 				}
 			];
 		}
@@ -1258,11 +1318,11 @@
 	{/if}
 {/snippet}
 
-<!-- On a trial, what choosing air-gapped charges, said before Next makes the charge. -->
+<!-- What an air-gapped key commits the org to. On a trial, the key runs until the trial ends. -->
 {#snippet airGappedDetails()}
 	<p class="text-sm text-tertiary">
-		{access.isTrialing && access.chargeAmount != null
-			? settings_serverSetup_airGappedTrialCharge({ amount: access.chargeAmount })
+		{access.isTrialing || trialPending
+			? settings_serverSetup_airGappedTrialCommitment()
 			: settings_serverSetup_airGappedCommitment()}
 	</p>
 	<!-- Before committing, the user can still pick another plan, such as back to Standard. -->
@@ -1350,6 +1410,19 @@
 		>
 			{#if activeTab === 'deployment'}
 				{@render deploymentCards()}
+				{#if trialUsed}
+					<InlineDanger title={settings_serverSetup_trialUsed()} />
+					<button type="button" class="btn-secondary" onclick={changePlan}>
+						{billing_lapsedBannerCta()}
+					</button>
+				{:else if trialStartFailed && keyQuery.error}
+					<InlineDanger title={keyQuery.error.message} />
+				{/if}
+				{#if trialPending}
+					<p class="text-sm text-secondary">
+						{settings_serverSetup_trialEndsNote({ date: trialEndsIfStarted })}
+					</p>
+				{/if}
 			{:else if activeTab === 'features'}
 				<section class="space-y-2">
 					<h3 class="text-sm font-semibold text-primary">

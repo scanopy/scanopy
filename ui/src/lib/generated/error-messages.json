@@ -33,6 +33,7 @@
 	"errors_billing_self_hosted_plan_locked": "This organization is on a self-hosted plan. Manage its license in Settings, or switch to a cloud plan to use the app.",
 	"errors_billing_setup_incomplete": "Billing setup is incomplete",
 	"errors_billing_subscription_required": "Active subscription required",
+	"errors_billing_trial_start_failed": "Couldn't start your trial. Try again.",
 	"errors_billing_webhook_signature_invalid": "The Stripe webhook signature is invalid",
 	"errors_credential_default_delete_forbidden": "'{name}' is a default credential and can't be deleted. Unassign it from sites and hosts instead.",
 	"errors_credential_default_exists": "This credential is identical to the default credential '{name}'. Use that one instead.",

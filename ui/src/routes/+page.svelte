@@ -43,6 +43,8 @@
 		hasTopologyAccess,
 		isBillingPlanActive,
 		isPlanLapsed,
+		isLicenseTrialPending,
+		licenseHomeTabs,
 		isPlanUnchosen,
 		isSelfHostedPlanLocked as isSelfHostedPlanLockedFor
 	} from '#lib/features/organizations/types.ts';
@@ -166,8 +168,14 @@
 	const daemonsQuery = useDaemonsQuery({
 		enabled: () => isAuthenticated && mainAppAvailable
 	});
+	// A license org whose trial hasn't started has no subscription yet, but has nothing to choose:
+	// its trial starts at server setup.
+	let licenseTrialPending = $derived(isLicenseTrialPending(organization, isCloudDeployment));
 	let needsPlanSelection = $derived(
-		isCloudDeployment && organization != null && !isBillingPlanActive(organization)
+		isCloudDeployment &&
+			organization != null &&
+			!isBillingPlanActive(organization) &&
+			!licenseTrialPending
 	);
 	// Set whenever the picker closes, so it opens on its own at most once per load. It
 	// also covers a plan selection before the org query reactively updates: without
@@ -176,31 +184,10 @@
 
 	let isOwner = $derived(can('Billing', 'Write'));
 
-	// A license signup's trial starts off the signup itself, a second or two
-	// after the org exists. A fresh org with no subscription yet waits for it
-	// rather than flashing the plan picker; an older one is the fallback case and
-	// gets the picker at once.
-	const FRESH_SIGNUP_MS = 60_000;
-	let licenseTrialWaitDone = $state(false);
-	let licenseTrialPending = $derived(
-		planUnchosen &&
-			!licenseTrialWaitDone &&
-			organization != null &&
-			Date.now() - new Date(organization.created_at).getTime() < FRESH_SIGNUP_MS
-	);
-	let licenseTrialWaitStarted = $state(false);
-	$effect(() => {
-		if (!appInitialized || !licenseTrialPending || licenseTrialWaitStarted) return;
-		licenseTrialWaitStarted = true;
-		void waitForOrgUpdate((org) => org.plan_status != null, { intervalMs: 500 }).then(() => {
-			licenseTrialWaitDone = true;
-		});
-	});
 	let billingPlanOverModal = $derived($billingOverModal?.modal === 'billing-plan');
 	let showBillingModal = $derived(
 		isCloudDeployment &&
-			((needsPlanSelection && !planJustActivated && !licenseTrialPending) ||
-				$modalState.name === 'billing-plan')
+			((needsPlanSelection && !planJustActivated) || $modalState.name === 'billing-plan')
 	);
 
 	// Empty until the landing tab is known, unless the URL named one.
@@ -219,7 +206,7 @@
 	let isBillingBlocking = $derived(
 		(isCloudDeployment &&
 			(organization?.plan_status === 'past_due' || organization?.plan_status === 'paused')) ||
-			(planUnchosen && !cloudPlanJustPicked && !licenseTrialPending)
+			(planUnchosen && !cloudPlanJustPicked)
 	);
 	// Only owners can see the Billing tab; everyone else is held on Account,
 	// where SettingsModal explains that an owner has to resolve billing.
@@ -252,10 +239,11 @@
 			subTabDefs?: SubTab[];
 		}>
 	>([]);
+	// The tabs a license-plan org opens on Cloud, from its plan. Null for every other org.
+	let homeTabs = $derived(licenseHomeTabs(organization, isCloudDeployment));
 	// The tab a license-plan org on Cloud has open, when it is one it can read here.
-	const LICENSE_HOME_TABS = ['issues', 'setup'];
 	let licenseHomeTab = $derived(
-		licenseHomeAvailable && LICENSE_HOME_TABS.includes(activeTab)
+		licenseHomeAvailable && homeTabs?.includes(activeTab)
 			? allTabs.find((tab) => tab.id === activeTab)
 			: undefined
 	);
@@ -281,7 +269,7 @@
 		if (isDemoOrg) return entityUIConfig.Topology!.tabId;
 		if (criticalIssues(issues).length > 0) return 'issues';
 		if (setupStepsLeft(setup, isPlanLapsed(organization)) > 0) return 'setup';
-		return entityUIConfig.Topology!.tabId;
+		return homeTabs?.[0] ?? entityUIConfig.Topology!.tabId;
 	});
 
 	// Set the initial tab (only if no hash was specified in URL). Suppress while the plan picker
@@ -332,7 +320,7 @@
 	});
 	$effect(() => {
 		if (organization == null) return;
-		// A license org whose trial never started is the billing gate's, above.
+		// A license org that has used its trial and has no subscription is the billing gate's, above.
 		const locked = isSelfHostedPlanLocked && !planUnchosen;
 		if (!locked) {
 			licenseSettingsOpenedFor = null;
@@ -550,7 +538,7 @@
 							: 'account'}
 					settingsDismissible={!isBillingBlocking}
 					mainAppLocked={isMainAppLocked}
-					showLockedMainNav={isSelfHostedPlanLocked}
+					{homeTabs}
 					{mainAppAvailable}
 					{homeTabsAvailable}
 					licensedPlanPending={licensedPlanJustPicked}

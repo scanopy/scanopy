@@ -13,7 +13,13 @@
 	import { useKeyTypeAccess, useKeyTypeSwitch } from './license-key-type.svelte.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
+	import {
+		hasLicensedPlan,
+		isLicenseTrialPending,
+		isPlanLapsed
+	} from '#lib/features/organizations/types.ts';
+	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import { ApiError } from '#lib/api/client.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { canPay, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
@@ -46,8 +52,11 @@
 		settings_billing_license_selfHostedPlanRequired,
 		settings_billing_license_setUpAirGappedServer,
 		settings_billing_license_setUpOnlineServer,
+		settings_billing_license_setUpServer,
 		settings_billing_license_switchAirGappedConfirm,
-		settings_billing_license_switchConfirm,
+		settings_billing_license_switchAirGappedTrialConfirm,
+		settings_billing_license_trialStartsAtSetup,
+		settings_serverSetup_trialUsed,
 		settings_billing_license_switchOnlineConfirm,
 		settings_billing_license_switchTitle,
 		settings_billing_payInvoice
@@ -74,7 +83,18 @@
 	// Wait for the real org to carry the plan: minting before the checkout webhook
 	// lands returns 403 NotLicensed. The tab opens on a provisional signal from the
 	// plan picker, so this can be false for the first second or two.
-	const keyQuery = useCurrentLicenseKeyQuery(() => org != null && hasLicensedPlan(org));
+	//
+	// The first key issued starts the trial, so a pending trial waits for server setup, which
+	// says so before it asks for the key. Opening this tab never starts one.
+	let trialPending = $derived(isLicenseTrialPending(org, isCloudDeployment));
+	let trialDays = $derived(billingPlans.getMetadata(org?.plan?.type ?? null).trial_days ?? 0);
+	const keyQuery = useCurrentLicenseKeyQuery(
+		() => org != null && hasLicensedPlan(org) && !trialPending
+	);
+	// The key was refused because the trial has been used and no plan chosen since.
+	let trialUsed = $derived(
+		keyQuery.error instanceof ApiError && keyQuery.error.code === 'billing_subscription_required'
+	);
 	// A disabled query keeps its last data, and AppShell drops it only after this
 	// renders, so a key left over from a license plan is never read off a cloud plan.
 	let keyData = $derived(org != null && hasLicensedPlan(org) ? keyQuery.data : undefined);
@@ -155,9 +175,7 @@
 
 	let switchConfirmMessage = $derived.by(() => {
 		if (pendingType === 'Online') return settings_billing_license_switchOnlineConfirm();
-		if (isTrialing && access.chargeAmount != null) {
-			return settings_billing_license_switchConfirm({ amount: access.chargeAmount });
-		}
+		if (isTrialing) return settings_billing_license_switchAirGappedTrialConfirm();
 		return settings_billing_license_switchAirGappedConfirm();
 	});
 
@@ -178,12 +196,11 @@
 		pendingType = next;
 	}
 
-	// The dialog stays open, its Continue spinning, until the key lands or the switch fails:
-	// going air-gapped on a trial charges the card and waits for the payment first.
+	// The dialog stays open, its Continue spinning, until the key lands or the switch fails.
 	async function handleConfirmSwitch() {
 		const target = pendingType;
 		if (!target) return;
-		await keySwitch.switchKeyType(target, { isTrialing, source: 'license_tab' });
+		await keySwitch.switchKeyType(target, { source: 'license_tab' });
 		pendingType = null;
 	}
 
@@ -307,7 +324,7 @@
 										selected={keyType}
 										onchange={handleTypeChange}
 										size="md"
-										disabled={preview || keySwitch.switching}
+										disabled={preview || trialPending || keySwitch.switching}
 									/>
 								</div>
 							</div>
@@ -349,6 +366,20 @@
 										</button>
 									{/if}
 								</div>
+							{:else if trialPending}
+								<!-- The server setup starts the trial, and says so before it does. -->
+								<p class="text-sm text-secondary">
+									{settings_billing_license_trialStartsAtSetup({ days: trialDays })}
+								</p>
+								<button
+									type="button"
+									class="btn-primary"
+									onclick={() => openModal('server-setup', { source: 'license_tab' })}
+								>
+									{settings_billing_license_setUpServer()}
+								</button>
+							{:else if trialUsed}
+								<InlineDanger title={settings_serverSetup_trialUsed()} />
 							{/if}
 						</div>
 					</div>

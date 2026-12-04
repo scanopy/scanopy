@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.1\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.1)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.2\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.2\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.2)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -13146,8 +13146,28 @@
               }
             }
           },
+          "402": {
+            "description": "The organization has used its trial and has no subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Not an owner, the plan has no license key, or the plan does not include this key type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The license trial could not start; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -13173,7 +13193,7 @@
           "internal"
         ],
         "summary": "Read this organization's current license key",
-        "description": "Returns whichever key type the organization has issued, minted from its\ncurrent state. Online keys are deterministic, so this returns the same\nstring every time until the key is regenerated or the type is switched.",
+        "description": "Returns whichever key type the organization has issued, minted from its\ncurrent state. Online keys are deterministic, so this returns the same\nstring every time until the key is regenerated or the type is switched.\nAn org on a license plan with no subscription yet starts its trial here, before the key is\nminted.",
         "operationId": "get_current_license_key",
         "responses": {
           "200": {
@@ -13186,8 +13206,28 @@
               }
             }
           },
+          "402": {
+            "description": "The organization has used its trial and has no subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The license trial could not start; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -24456,12 +24496,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.1"
+            "example": "0.20.2"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.1"
+          "server_version": "0.20.2"
         }
       },
       "ApiResponse": {
@@ -24593,19 +24633,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-03T19:01:33.421894Z",
+              "created_at": "2026-12-04T15:56:39.750782Z",
               "first_discovery_id": null,
-              "id": "5514c206-8373-4348-b81a-77340732c7b2",
+              "id": "b954aa4b-776b-48d4-9ae6-5abb459f9681",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T19:01:33.421894Z",
+              "last_seen_at": "2026-12-04T15:56:39.750782Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T19:01:33.421894Z",
-              "valid_from": "2026-12-03T19:01:33.421894Z",
+              "updated_at": "2026-12-04T15:56:39.750782Z",
+              "valid_from": "2026-12-04T15:56:39.750782Z",
               "valid_to": null
             }
           },
@@ -26314,7 +26354,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Camera",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -26447,19 +26487,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-03T19:01:33.382582Z",
+                      "created_at": "2026-12-04T15:56:39.711481Z",
                       "first_discovery_id": null,
-                      "id": "f75ff38e-56dc-4e40-9baa-79f9e2ad3d11",
+                      "id": "e814d7ce-5808-4c6c-9031-b5f15efa32fd",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-03T19:01:33.382582Z",
+                      "last_seen_at": "2026-12-04T15:56:39.711481Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-03T19:01:33.382582Z",
-                      "valid_from": "2026-12-03T19:01:33.382582Z",
+                      "updated_at": "2026-12-04T15:56:39.711481Z",
+                      "valid_from": "2026-12-04T15:56:39.711481Z",
                       "valid_to": null
                     }
                   ],
@@ -26472,7 +26512,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "RTSP Camera",
+                  "service_definition": "Supervisor",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -28207,19 +28247,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T19:01:33.416068Z",
+                  "created_at": "2026-12-04T15:56:39.744827Z",
                   "first_discovery_id": null,
-                  "id": "1734e3fd-29f0-4ae0-af80-01ffe9b74c32",
+                  "id": "32db7381-12ac-4b27-a8a5-0c96ccd1ea42",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T19:01:33.416068Z",
+                  "last_seen_at": "2026-12-04T15:56:39.744827Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T19:01:33.416068Z",
-                  "valid_from": "2026-12-03T19:01:33.416068Z",
+                  "updated_at": "2026-12-04T15:56:39.744827Z",
+                  "valid_from": "2026-12-04T15:56:39.744827Z",
                   "valid_to": null
                 }
               ],
@@ -28232,7 +28272,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "RTSP Camera",
+              "service_definition": "Supervisor",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -31540,7 +31580,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Camera",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -31673,19 +31713,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T19:01:33.378765Z",
+                        "created_at": "2026-12-04T15:56:39.707989Z",
                         "first_discovery_id": null,
-                        "id": "0dcae6c2-ee70-4b9a-9c35-f72b7d5aeca9",
+                        "id": "cefe6c53-2ebf-4096-81b2-862fd5b57dfb",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T19:01:33.378765Z",
+                        "last_seen_at": "2026-12-04T15:56:39.707989Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T19:01:33.378765Z",
-                        "valid_from": "2026-12-03T19:01:33.378765Z",
+                        "updated_at": "2026-12-04T15:56:39.707989Z",
+                        "valid_from": "2026-12-04T15:56:39.707989Z",
                         "valid_to": null
                       }
                     ],
@@ -31698,7 +31738,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "RTSP Camera",
+                    "service_definition": "Supervisor",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -33031,19 +33071,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-03T19:01:33.383510Z",
+          "created_at": "2026-12-04T15:56:39.712255Z",
           "first_discovery_id": null,
-          "id": "243b1a98-6535-4ab6-a7f5-6f93e6ff8904",
+          "id": "7db73bdb-f4ed-4afb-a7bf-59d24254c9cf",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-03T19:01:33.383510Z",
+          "last_seen_at": "2026-12-04T15:56:39.712255Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-03T19:01:33.383510Z",
-          "valid_from": "2026-12-03T19:01:33.383510Z",
+          "updated_at": "2026-12-04T15:56:39.712255Z",
+          "valid_from": "2026-12-04T15:56:39.712255Z",
           "valid_to": null
         }
       },
@@ -34169,7 +34209,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "RTSP Camera",
+              "service_definition": "Supervisor",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -43134,7 +43174,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Camera",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -43267,19 +43307,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-03T19:01:33.381579Z",
+                  "created_at": "2026-12-04T15:56:39.710570Z",
                   "first_discovery_id": null,
-                  "id": "3fa017bd-21f8-4551-9bf2-6989bdf00aa3",
+                  "id": "04198b7e-66b5-452b-93b8-b0dc4af1916a",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-03T19:01:33.381579Z",
+                  "last_seen_at": "2026-12-04T15:56:39.710570Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-03T19:01:33.381579Z",
-                  "valid_from": "2026-12-03T19:01:33.381579Z",
+                  "updated_at": "2026-12-04T15:56:39.710570Z",
+                  "valid_from": "2026-12-04T15:56:39.710570Z",
                   "valid_to": null
                 }
               ],
@@ -43292,7 +43332,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "RTSP Camera",
+              "service_definition": "Supervisor",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -46639,6 +46679,14 @@
           }
         }
       },
+      "LicenseHomeTab": {
+        "type": "string",
+        "description": "The app tabs an org on a self-hosted license plan opens on Scanopy Cloud, besides the Settings\nmodal. Each tab names the routes it reads and writes, so the routes the billing middleware\nopens and the tabs the app shows (`BillingPlan::license_home_tabs`, sent in the plan metadata)\ncome from this one declaration.",
+        "enum": [
+          "setup",
+          "issues"
+        ]
+      },
       "LicenseInstance": {
         "allOf": [
           {
@@ -48436,7 +48484,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.1"
+            "example": "0.20.2"
           }
         },
         "example": {
@@ -48447,7 +48495,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.1"
+          "server_version": "0.20.2"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -49266,7 +49314,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Camera",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -49399,19 +49447,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-03T19:01:33.348017Z",
+                        "created_at": "2026-12-04T15:56:39.684465Z",
                         "first_discovery_id": null,
-                        "id": "12a33229-8c0f-49dc-9484-40bac82ef77d",
+                        "id": "b0234339-74dc-4441-820c-8afde7e9ed2f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-03T19:01:33.348017Z",
+                        "last_seen_at": "2026-12-04T15:56:39.684465Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-03T19:01:33.348017Z",
-                        "valid_from": "2026-12-03T19:01:33.348017Z",
+                        "updated_at": "2026-12-04T15:56:39.684465Z",
+                        "valid_from": "2026-12-04T15:56:39.684465Z",
                         "valid_to": null
                       }
                     ],
@@ -49424,7 +49472,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "RTSP Camera",
+                    "service_definition": "Supervisor",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -49735,19 +49783,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-03T19:01:33.415108Z",
+                    "created_at": "2026-12-04T15:56:39.743851Z",
                     "first_discovery_id": null,
-                    "id": "ef6d7dc6-ad51-41fb-ace9-8b33b3d2fdb4",
+                    "id": "0a48c385-01bb-436f-9165-678e467c90e7",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-03T19:01:33.415108Z",
+                    "last_seen_at": "2026-12-04T15:56:39.743851Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-03T19:01:33.415108Z",
-                    "valid_from": "2026-12-03T19:01:33.415108Z",
+                    "updated_at": "2026-12-04T15:56:39.743851Z",
+                    "valid_from": "2026-12-04T15:56:39.743851Z",
                     "valid_to": null
                   }
                 ],
@@ -49760,7 +49808,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "RTSP Camera",
+                "service_definition": "Supervisor",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -52738,19 +52786,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-03T19:01:33.383148Z",
+              "created_at": "2026-12-04T15:56:39.711961Z",
               "first_discovery_id": null,
-              "id": "a2b37d51-b9ec-4793-a2aa-e6f34e3f1c47",
+              "id": "9a441494-4422-4fd5-a4c6-8426a5260d7c",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-03T19:01:33.383148Z",
+              "last_seen_at": "2026-12-04T15:56:39.711961Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-03T19:01:33.383148Z",
-              "valid_from": "2026-12-03T19:01:33.383148Z",
+              "updated_at": "2026-12-04T15:56:39.711961Z",
+              "valid_from": "2026-12-04T15:56:39.711961Z",
               "valid_to": null
             }
           ],
@@ -52763,7 +52811,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "RTSP Camera",
+          "service_definition": "Supervisor",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -55648,7 +55696,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "c2f40775-ff10-44bb-a509-4919a820b006",
+                  "id": "ed82832f-5e38-448a-893a-545114f56127",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -55658,23 +55706,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+                  "id": "4e2ae774-e61f-431b-9728-e59daa2e26b9",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "ef7f46cc-07d0-4d7c-9ff9-9b5d0ad8cded",
+                  "id": "c476ba38-f448-43b7-b78e-d9e3906236e2",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "44fa5fdf-496f-4160-8c61-cbc40b836dad",
+                  "id": "1cf3d7b3-4e16-42ea-9639-99b35a54e92e",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+                  "id": "4e2ae774-e61f-431b-9728-e59daa2e26b9",
                   "rule": "ByHost"
                 }
               ]
@@ -55704,19 +55752,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "def05fde-6c7c-4c18-a05e-b232e78fe7fd",
+                "id": "36e4061c-3632-4bcb-b348-224a45b97b9e",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "4fd18520-0439-452c-bb17-77005ab4da4f",
+                "id": "bc163176-2986-45d4-b866-4309371e7bce",
                 "rule": "ByVLAN"
               },
               {
-                "id": "8d422b17-7adf-41dd-8ae9-35175f724c7a",
+                "id": "092c936c-5479-4092-9280-ac7c29883b1d",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "9d99495c-4fcf-4dd4-8f29-39620725a399",
+                "id": "4c8fe8a1-639f-4b98-8a6f-55b6c3f983ca",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -55737,7 +55785,7 @@
                 }
               },
               {
-                "id": "647cb1a4-e5a8-4ed0-a128-293997d3e602",
+                "id": "83d2ee0f-3705-4128-9255-f956ce17d214",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -55746,19 +55794,19 @@
                 }
               },
               {
-                "id": "2bfca0bb-5e74-4f3d-8efc-f40ba463af76",
+                "id": "491a3670-6170-4bc6-b288-f3f43e3098f1",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "a79e9a30-3b53-442d-90fd-04cc41c9dfa0",
+                "id": "e033de96-9eca-4737-acb2-1b3abc8d8088",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "afb9ddc9-920d-47b0-b99b-e79954977bdb",
+                "id": "24a1c381-0bef-4623-8167-227af640faec",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "51829c86-714f-4e60-859b-6816700ff2a7",
+                "id": "61fd2892-0c7a-46fa-8fd6-50b8c117178c",
                 "rule": "ByStack"
               }
             ]

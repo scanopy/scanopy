@@ -42,10 +42,6 @@ export function isPlanLapsed(organization: OrganizationEntity): boolean {
 }
 
 /**
- * The org is on a licensed self-hosted plan (SelfHostedStandard / SelfHostedPlus).
- * On Scanopy Cloud these orgs get license keys, not the main app.
- */
-/**
  * The org's plan includes the topology view. Free doesn't: the topology tab
  * shows a plan-required overlay and nothing fetches topology data, which the
  * backend refuses for it.
@@ -56,6 +52,10 @@ export function hasTopologyAccess(organization: OrganizationEntity | null | unde
 	return billingPlans.getMetadata(type).includes_topology === true;
 }
 
+/**
+ * The org is on a licensed self-hosted plan (SelfHostedStandard / SelfHostedPlus).
+ * On Scanopy Cloud these orgs get license keys, not the main app.
+ */
 export function hasLicensedPlan(organization: OrganizationEntity): boolean {
 	const type = organization.plan?.type;
 	if (type == null) return false;
@@ -75,10 +75,26 @@ export function isSelfHostedPlanLocked(
 }
 
 /**
- * The org signed up for a self-hosted license, but its trial never started (it
- * signed up before signup started it, or the start failed), so it has a
- * license plan and no subscription. It stays on the plan picker over Settings
- * until it chooses. A cloud org always has a plan: Free, if nothing else.
+ * The org holds a self-hosted license plan on Scanopy Cloud and its trial has not started. The
+ * trial starts when it sets up its server: the first license key it is issued starts it.
+ */
+export function isLicenseTrialPending(
+	organization: OrganizationEntity | null | undefined,
+	isCloudDeployment: boolean
+): boolean {
+	return (
+		isCloudDeployment &&
+		organization != null &&
+		hasLicensedPlan(organization) &&
+		organization.plan_status == null &&
+		organization.trial_end_date == null
+	);
+}
+
+/**
+ * The org holds a self-hosted license plan on Scanopy Cloud, has used its trial, and has no
+ * subscription. It stays on the plan picker over Settings until it chooses. A cloud org always
+ * has a plan: Free, if nothing else.
  */
 export function isPlanUnchosen(
 	organization: OrganizationEntity | null | undefined,
@@ -88,7 +104,8 @@ export function isPlanUnchosen(
 		isCloudDeployment &&
 		organization != null &&
 		hasLicensedPlan(organization) &&
-		organization.plan_status == null
+		organization.plan_status == null &&
+		organization.trial_end_date != null
 	);
 }
 
@@ -103,4 +120,25 @@ export function isPaidSubscriptionActive(organization: OrganizationEntity): bool
 	if (type == null) return false;
 	if (billingPlans.getMetadata(type).is_stripe_managed !== true) return false;
 	return organization.plan_status == 'active' || organization.plan_status == 'trialing';
+}
+
+/**
+ * The app tabs the org opens on Scanopy Cloud, from its plan: the tabs whose routes the server
+ * opens to a license-plan org (`BillingPlan::license_home_tabs`), whatever its trial or
+ * subscription status. Null opens the whole app: every other plan, and any plan off Cloud.
+ */
+export function licenseHomeTabs(
+	organization: OrganizationEntity | null | undefined,
+	isCloudDeployment: boolean
+): string[] | null {
+	if (!isCloudDeployment) return null;
+	return billingPlans.getMetadata(organization?.plan?.type ?? null).license_home_tabs ?? null;
+}
+
+/**
+ * Whether a sidebar entry shows, given {@link licenseHomeTabs}: every entry when the app is open,
+ * else the listed tabs and Settings, which is a modal and stays open to every org.
+ */
+export function sidebarEntryOpens(id: string, homeTabs: readonly string[] | null): boolean {
+	return homeTabs == null || id === 'settings' || homeTabs.includes(id);
 }

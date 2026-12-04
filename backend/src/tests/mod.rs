@@ -91,6 +91,7 @@ pub mod invite_registration;
 pub mod issues_export;
 pub mod junction_writes;
 pub mod license_plan_issues;
+pub mod license_trial;
 pub mod link_resolution_contention;
 pub mod list_pages;
 pub mod lldp_resolution;

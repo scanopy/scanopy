@@ -296,8 +296,8 @@ impl AuthService {
                 }
 
                 // Self-hosted: the license-resolved plan. Cloud: Free for a signup that names a
-                // site, and Self-Hosted Standard for a license buyer (no site), whose trial the
-                // billing subscriber starts off `OrgCreated` below. `plan_status` stays empty
+                // site, and Self-Hosted Standard for a license buyer (no site), whose trial starts
+                // when server setup first issues them a license key. `plan_status` stays empty
                 // until a subscription exists.
                 let plan = if deployment_type.is_self_hosted() {
                     license_plan

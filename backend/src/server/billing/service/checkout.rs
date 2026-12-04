@@ -139,24 +139,40 @@ impl BillingService {
             .await
     }
 
-    /// Start the trial of the license plan a self-hosted license buyer signed up on, so they
-    /// get their key without picking a plan. Returns `Ok(None)` when the org is not on a
-    /// license plan, or its subscription has already started. A repeat before the
-    /// subscription lands reaches Stripe with the same per-org idempotency key and gets the
-    /// first subscription back.
-    pub async fn start_default_trial(
+    /// Start a license buyer's trial before they are handed a license key, so the key passes
+    /// its first check-in: the entitlement needs the paid-through date the trial sets. Called
+    /// by every route that issues a key, so server setup, the License tab and the API follow
+    /// one rule.
+    ///
+    /// Does nothing when the org is not on a license plan or already has a subscription
+    /// status. An org with no status that has already trialed must choose a plan
+    /// ([`ApiError::subscription_required`]). A Stripe or mirror failure is
+    /// [`ApiError::trial_start_failed`], and no key is issued. A repeat is safe: a landed
+    /// trial sets the status, and a concurrent first call reaches Stripe with the same per-org
+    /// idempotency key and gets the first subscription back.
+    pub async fn ensure_license_trial(
         &self,
-        organization_id: Uuid,
+        organization: &Organization,
         authentication: AuthenticatedEntity,
-    ) -> Result<Option<String>, Error> {
-        let organization = self.get_organization(organization_id).await?;
+    ) -> Result<(), ApiError> {
         let plan = organization.base.plan;
         if plan.license_plan().is_none() || organization.base.plan_status.is_some() {
-            return Ok(None);
+            return Ok(());
         }
-        self.start_trial(organization_id, plan, authentication, true)
+        if organization.base.trial_end_date.is_some() {
+            return Err(ApiError::subscription_required());
+        }
+        self.start_trial(organization.id, plan, authentication, true)
             .await
-            .map(Some)
+            .map(|_| ())
+            .map_err(|e| {
+                tracing::warn!(
+                    organization_id = %organization.id,
+                    error = %e,
+                    "Could not start the license trial; no key issued"
+                );
+                ApiError::trial_start_failed()
+            })
     }
 
     async fn start_trial(
@@ -234,24 +250,18 @@ impl BillingService {
             .await;
 
         // Write the trial onto the org now, through the handler the
-        // subscription webhook runs, so the app unlocks when this returns
-        // rather than when the webhook arrives. The webhook then finds the org
-        // already trialing and announces nothing twice. If this fails, the
-        // webhook still lands the plan.
-        if let Err(e) = self
-            .handle_subscription_update(
-                subscription,
-                false,
-                crate::server::shared::clock::now().timestamp(),
-            )
-            .await
-        {
-            tracing::warn!(
-                organization_id = %organization_id,
-                error = %e,
-                "Could not record the new trial ahead of its webhook"
-            );
-        }
+        // subscription webhook runs, so the app unlocks and a license key
+        // passes check-in when this returns rather than when the webhook
+        // arrives. The webhook then finds the org already trialing and
+        // announces nothing twice. A failure is returned: the caller retries,
+        // and the idempotency key above hands back the same subscription.
+        self.handle_subscription_update(
+            subscription,
+            false,
+            crate::server::shared::clock::now().timestamp(),
+        )
+        .await
+        .map_err(|e| anyhow!("Could not record the new trial: {e}"))?;
 
         Ok(format!("Your {} trial has started!", plan.name()))
     }

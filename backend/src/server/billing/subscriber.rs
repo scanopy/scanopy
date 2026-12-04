@@ -1,7 +1,9 @@
-//! Billing subscribers: Site/User Created/Deleted entity events, and `OrgCreated`.
+//! Billing subscriber: Site/User Created/Deleted entity events.
 //!
 //! Drives billing-side bookkeeping when tenant resources change: seat counts,
-//! Stripe metered usage, plan-limit enforcement. Starts a new cloud org's trial.
+//! Stripe metered usage, plan-limit enforcement. A license buyer's trial starts
+//! when they are first issued a license key (`BillingService::ensure_license_trial`), not at
+//! signup.
 
 use anyhow::Error;
 use async_trait::async_trait;
@@ -13,13 +15,8 @@ use crate::server::{
         entities::EntityDiscriminants,
         events::{
             registry::SubscriberRegistration,
-            traits::{
-                EntityEventFilter, Event, EventFilter, EventScope, ScopeOrganization, Subscriber,
-            },
-            types::{
-                AuthOperation, AuthOperationDiscriminants, EntityOperation,
-                EntityOperationDiscriminants,
-            },
+            traits::{EntityEventFilter, Event, EventScope, ScopeOrganization, Subscriber},
+            types::{EntityOperation, EntityOperationDiscriminants},
         },
         services::traits::CrudService,
         storage::filter::StorableFilter,
@@ -89,38 +86,3 @@ impl Subscriber<EntityOperation> for BillingService {
     }
 }
 inventory::submit!(SubscriberRegistration::new::<BillingService, EntityOperation>());
-
-/// Starts a self-hosted license buyer's trial at signup, on the license plan the org was created
-/// with, so the key is ready without a plan pick. A cloud signup starts on Free and starts its own
-/// trial from the plan picker. Only cloud runs a `BillingService`. A failure leaves the org on its
-/// license plan with no subscription, which the app shows with the plan picker.
-#[async_trait]
-impl Subscriber<AuthOperation> for BillingService {
-    fn filter(&self) -> EventFilter<AuthOperation> {
-        EventFilter::ops(vec![AuthOperationDiscriminants::OrgCreated])
-    }
-
-    async fn handle(&self, events: Vec<Event<AuthOperation>>) -> Result<(), Error> {
-        for event in events {
-            // Signup names no site only for a license buyer.
-            let AuthOperation::OrgCreated { site: None, .. } = &event.operation else {
-                continue;
-            };
-            let Some(organization_id) = event.scope.organization_id else {
-                continue;
-            };
-            if let Err(e) = self
-                .start_default_trial(organization_id, event.authentication.clone())
-                .await
-            {
-                tracing::warn!(
-                    %organization_id,
-                    error = %e,
-                    "Could not start the license trial at signup; the org stays on the plan picker"
-                );
-            }
-        }
-        Ok(())
-    }
-}
-inventory::submit!(SubscriberRegistration::new::<BillingService, AuthOperation>());

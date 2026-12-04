@@ -42,9 +42,3 @@ export function discountedPrice(org: Organization | null | undefined): string | 
 	if (!org?.plan || !discount) return null;
 	return ((org.plan.base_cents * (100 - discount.percentOff)) / 100 / 100).toFixed(2);
 }
-
-/** The amount the card is charged on the next invoice. */
-export function priceToCharge(org: Organization | null | undefined): string | null {
-	if (!org?.plan) return null;
-	return discountedPrice(org) ?? (org.plan.base_cents / 100).toFixed(2);
-}

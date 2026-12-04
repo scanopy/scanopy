@@ -1,5 +1,6 @@
 //! Billing plans: tiers, config, rate, the feature matrix, and plan metadata.
 use super::*;
+use crate::server::auth::middleware::billing::LicenseHomeTab;
 use crate::server::billing::plans::{
     SELF_HOSTED_NON_PRODUCTION_INSTANCES, SELF_HOSTED_PRODUCTION_INSTANCES,
 };
@@ -371,6 +372,16 @@ impl BillingPlan {
             BillingPlan::SelfHostedPlus(_) => Some(LicensePlan::Plus),
             _ => None,
         }
+    }
+
+    /// The app tabs the org opens on Scanopy Cloud, when it is locked to a few of them: `Some` for
+    /// a license plan, whose app runs on its own server, whatever its subscription status. `None`
+    /// opens the whole app (subject to the plan's other gates). The billing middleware opens
+    /// these tabs' routes and the app's sidebar shows these tabs, both from this list.
+    pub fn license_home_tabs(&self) -> Option<Vec<LicenseHomeTab>> {
+        use strum::IntoEnumIterator;
+        self.license_plan()
+            .map(|_| LicenseHomeTab::iter().collect())
     }
 
     /// How many production and non-production server instances one online
@@ -1534,6 +1545,7 @@ impl TypeMetadataProvider for BillingPlan {
             "custom_price": self.custom_price(),
             "purchase_flow": self.purchase_flow(),
             "license_plan": self.license_plan(),
+            "license_home_tabs": self.license_home_tabs(),
             // Tier relationship
             "incremental_features": self.incremental_features(),
             // Discovery integrations, itemized on the plan cards and in the comparison table.
