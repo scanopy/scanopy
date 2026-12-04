@@ -1,11 +1,5 @@
 import type { EntityDiscriminants } from '#lib/api/entities.ts';
-import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 import type { Daemon } from '#lib/features/daemons/types/base.ts';
-import {
-	buildWarningReport,
-	credentialIdsOf,
-	hostIdsOf
-} from '#lib/features/discovery/utils/warnings.ts';
 import type { CredentialLookup } from '#lib/features/discovery/utils/snmpCheck.ts';
 import { followAppPath } from '#lib/shared/stores/url-state.ts';
 import { issueActions } from '#lib/shared/stores/metadata.ts';
@@ -39,7 +33,7 @@ export interface IssueRowButton {
 
 /** The loaded entities a row names or opens. */
 export interface IssueLookups {
-	daemon: (id: string) => Daemon | undefined;
+	daemon: (id: string) => Daemon |	host: (id: string) => Record<string, unknown> | undefined;
 	host: (
 		id: string
 	) => (Record<string, unknown> & Parameters<typeof hostDisplayName>[0]) | undefined;
@@ -93,98 +87,34 @@ export function followFixTarget(target: IssueFixTarget): void {
 	else openExternal(target.url);
 }
 
-/** A chip for each of `ids` that resolves. The row truncates them for display. */
-function allOf(
-	type: EntityDiscriminants,
-	ids: string[],
-	resolve: (id: string) => { label: string; data: object | undefined } | undefined
-): IssueSubject[] {
-	return ids.flatMap((id) => {
-		const resolved = resolve(id);
-		return resolved ? [{ type, id, ...resolved }] : [];
-	});
-}
-
-/** The entities the row names beside its title, each a chip. */
-function subjectsOf(item: Issue, lookups: IssueLookups): IssueSubject[] {
-	const hostSubjects = (ids: string[]) =>
-		allOf('Host', ids, (id) => {
-			const host = lookups.host(id);
-			return host ? { label: hostDisplayName(host), data: host } : undefined;
-		});
-	const credentialSubjects = (ids: string[]) =>
-		allOf('Credential', ids, (id) => {
-			const credential = lookups.credential(id);
-			return credential ? { label: credential.name, data: credential } : undefined;
-		});
-	const daemonSubject = (id: string, name: string): IssueSubject => ({
-		type: 'Daemon',
-		id,
-		label: name,
-		data: lookups.daemon(id)
-	});
-
-	switch (item.type) {
-		case 'DaemonHealth':
-			return [daemonSubject(item.daemon_id, item.name)];
-		case 'UncoveredIntegration':
-			return hostSubjects(item.host_ids);
-		case 'TargetlessCredential':
-			return [
-				{
-					type: 'Credential',
-					id: item.credential_id,
-					label: item.name,
-					data: lookups.credential(item.credential_id)
-				}
-			];
-		case 'CredentialUnansweredOnDaemonHost':
-			return [
-				{
-					type: 'Credential',
-					id: item.credential_id,
-					label: item.name,
-					data: lookups.credential(item.credential_id)
-				},
-				...hostSubjects(item.daemon_host_ids)
-			];
-		case 'SiteWithoutDaemon':
-			return [
-				{ type: 'Site', id: item.site_id, label: item.name, data: lookups.site(item.site_id) }
-			];
-		case 'RunWarnings': {
-			const report = warningReportOf(item, lookups);
-			// The credentials and hosts the warning is about. A scan-level warning names
-			// neither, and then the chip is the daemon whose scan it was.
-			const named = report
-				? [...credentialSubjects(credentialIdsOf(report)), ...hostSubjects(hostIdsOf(report))]
-				: [];
-			return named.length > 0 ? named : [daemonSubject(item.daemon_id, item.daemon_name)];
-		}
-		case 'FailedScans':
-			return [
-				...item.scans.map((s) => ({
-					type: 'Discovery' as const,
-					id: s.scan_id,
-					label: s.name,
-					data: lookups.scan(s.scan_id)
-				})),
-				daemonSubject(item.daemon_id, item.daemon_name)
-			];
+/** The loaded entity a chip's tooltip shows. */
+function dataOf(type: EntityDiscriminants, id: string, lookups: IssueLookups): object | undefined {
+	switch (type) {
+		case 'Daemon':
+			return lookups.daemon(id);
+		case 'Host':
+			return lookups.host(id);
+		case 'Site':
+			return lookups.site(id);
+		case 'Credential':
+			return lookups.credential(id);
+		case 'Discovery':
+			return lookups.scan(id);
 		default:
-			return [];
+			return undefined;
 	}
 }
 
-/** The first entry of a RunWarnings Issue's warning report, whose entities its chips name. */
-function warningReportOf(item: Extract<Issue, { type: 'RunWarnings' }>, lookups: IssueLookups) {
-	return buildWarningReport(
-		item.warnings,
-		(type, id) => (type === 'Credential' ? lookups.credential(id)?.name : undefined),
-		{ name: item.daemon_name, os: lookups.daemon(item.daemon_id)?.os },
-		lookups.credential
-	)[0]?.entries[0];
+/** The entities the row names beside its title, each a chip: the ones the Issue emails name. */
+function subjectsOf(entry: IssueEntry, lookups: IssueLookups): IssueSubject[] {
+	return entry.subjects.map((s) => ({
+		type: s.entity,
+		id: s.id,
+		label: s.label,
+		data: dataOf(s.entity, s.id, lookups)
+	}));
 }
+
 
 /**
  * The fix button's label: the action's name, with the Issue's integration filled into the slot a
@@ -235,7 +165,7 @@ export function issueRowView(entry: IssueEntry, ctx: IssueRowContext): IssueRowV
 	return {
 		title: issueNameOf(entry),
 		sentence: issueSentenceOf(entry),
-		subjects: subjectsOf(item, ctx.lookups),
+		subjects: subjectsOf(entry, ctx.lookups),
 		fix: { label: issueActionLabel(action, entry), run: () => followFixTarget(target) },
 		alternative:
 			item.type === 'TrialEndingWithoutPayment' && ctx.onExtendTrial

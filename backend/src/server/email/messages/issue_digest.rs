@@ -3,11 +3,11 @@ use strum::IntoEnumIterator;
 use super::{
     Body, Content, Email, EmailCategory, InlineImage, IssueLine,
     components::{BannerCount, render_count_banner, render_section},
-    issue_alert::{alert_subject, issue_card},
+    issue_alert::{alert_subject, priority_sections},
     links,
 };
 use crate::server::{
-    issues::types::{IssueCategory, IssuePriority},
+    issues::types::IssuePriority,
     shared::types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
 };
 
@@ -75,16 +75,15 @@ impl Email for IssueDigest<'_> {
                 color: Some(priority.color()),
             })
             .collect();
-        // One run of cards in the Issues tab's default order: most urgent first, and inside each
-        // priority, the categories in their order. Each card's tags name both.
-        let cards: String = in_tab_order(self.issues).map(issue_card).collect();
+        // A heading per priority, most urgent first, over its cards in the Issues tab's order.
+        let cards = priority_sections(self.issues);
         let mut content = Content::new()
             .heading("Your Open Issues")
             .paragraph("Hi there,")
             .paragraph("Here are the Issues open in Scanopy this week, most urgent first.")
             .raw(&render_count_banner(&counts));
         if !self.attention.is_empty() {
-            let attention: String = in_tab_order(self.attention).map(issue_card).collect();
+            let attention = priority_sections(self.attention);
             content = content.raw(&render_section("Needs attention", &attention));
             if !cards.is_empty() {
                 content = content.raw(&render_section("Also open", &cards));
@@ -99,25 +98,15 @@ impl Email for IssueDigest<'_> {
     }
 }
 
-/// `lines` in the Issues tab's default order: grouped by priority, most urgent first, then by
-/// category in its display order, each keeping the order it was given.
-fn in_tab_order(lines: &[IssueLine]) -> impl Iterator<Item = &IssueLine> {
-    IssuePriority::iter().flat_map(move |priority| {
-        IssueCategory::iter().flat_map(move |category| {
-            lines
-                .iter()
-                .filter(move |l| l.priority == priority && l.category == category)
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::issue_alert::tests::line;
     use super::*;
+    use crate::server::issues::types::IssueCategory;
 
-    /// The digest groups its Issues by priority, Critical first, whatever order it was given, under
-    /// a count of each priority, and leaves out a priority with none open.
+    /// The digest lists its Issues under a heading per priority, Critical first, whatever order it
+    /// was given, each heading over its own cards, and leaves out a priority with none open. Cards
+    /// carry no category tag.
     #[test]
     fn the_digest_groups_by_priority_most_urgent_first() {
         let issues = [
@@ -142,10 +131,19 @@ mod tests {
             issues: &issues,
         }
         .body_html();
-        let at = |about: &str| html.find(about).expect("listed");
-        assert!(at("edge-01 on Head office") < at("edge-03 on Plant"));
-        assert!(at("edge-03 on Plant") < at("12 hosts on Head office"));
+        let at = |text: &str| html.find(text).unwrap_or_else(|| panic!("{text} missing"));
+        let heading = |priority: IssuePriority| format!("{} &middot; 1", priority.name());
+        let order = [
+            at(&heading(IssuePriority::Critical)),
+            at("edge-01 on Head office"),
+            at(&heading(IssuePriority::Deadline)),
+            at("edge-03 on Plant"),
+            at(&heading(IssuePriority::Improvement)),
+            at("12 hosts on Head office"),
+        ];
+        assert!(order.is_sorted(), "{order:?}");
         assert!(!html.contains(IssuePriority::Degraded.name()));
+        assert!(!html.contains(IssueCategory::Daemons.name()));
     }
 
     /// A digest carrying an alert lists the alert's Issues first, ahead of a more urgent Issue

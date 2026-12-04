@@ -47,6 +47,7 @@ fn ctx() -> IssueContext {
         failed_scans: Vec::new(),
         unconfirmed_hosts: Vec::new(),
         unconfirmed_subnets: Vec::new(),
+        subject_names: Default::default(),
         install_daemon_recorded: true,
         can_write: Some(Resource::iter().collect()),
         billing: BillingFacts::default(),
@@ -997,8 +998,8 @@ fn request_facts_older_than_30_days_raise_nothing() {
     assert!(types_recorded_at(now - chrono::Duration::days(31)).is_empty());
 }
 
-/// The demo org's Issue digest lists the Issues its Issues tab does, each under the name and
-/// category its row shows, in the tab's order: most urgent first, then by category. Its digest
+/// The demo org's Issue digest lists the Issues its Issues tab does, each under the name its row
+/// shows and its priority's heading, in the tab's order: most urgent first, then by category. Its digest
 /// once named a credential warning "Scan left data missing", the generic type's name, where the
 /// tab named it "Credential target did not respond".
 #[test]
@@ -1085,12 +1086,15 @@ fn the_demo_digest_lists_what_the_demo_issues_tab_does() {
         let found = html[cursor..]
             .find(&name)
             .unwrap_or_else(|| panic!("{name} missing or out of the tab's order"));
-        cursor += found + name.len();
-        let category = escaped(entry.item.issue_category().name());
+        let heading = format!("{} &middot;", entry.item.priority().name());
+        let under = html
+            .find(&heading)
+            .expect("a heading for each listed priority");
         assert!(
-            html[cursor..].contains(&category),
-            "{name} has no {category} tag"
+            under < cursor + found,
+            "{name} isn't under its {heading} heading"
         );
+        cursor += found + name.len();
     }
     assert!(
         !html.contains(&escaped(T::RunWarnings.name())),

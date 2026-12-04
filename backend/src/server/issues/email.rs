@@ -26,10 +26,7 @@ use super::items::IssueSite;
 use super::types::{Issue, IssueDiscriminants, IssueEntry, IssueFixTarget};
 use crate::server::{
     email::messages::{InlineImage, IssueChip, IssueLine},
-    shared::{
-        entities::EntityDiscriminants,
-        types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
-    },
+    shared::types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
 };
 
 /// How long after one weekly digest the next is due.
@@ -66,7 +63,15 @@ pub(crate) fn issue_line(entry: &IssueEntry, sites: &[IssueSite]) -> IssueLine {
         deadline: issue.deadline(),
         priority: issue.priority(),
         category: issue.issue_category(),
-        chips: chips(issue, sites),
+        chips: entry
+            .subjects
+            .iter()
+            .map(|s| IssueChip {
+                label: s.label.clone(),
+                entity: s.entity,
+                id: s.id,
+            })
+            .collect(),
         action: issue.fix_label(),
         link: fix_link(&entry.fix_target),
         tile: {
@@ -175,85 +180,12 @@ pub(crate) fn about(issue: &Issue, sites: &[IssueSite]) -> Option<String> {
 
 /// The entities `issue` names, by name, each a chip in the email: its daemon, its scans, its
 /// credential, its site.
-pub(crate) fn chips(issue: &Issue, sites: &[IssueSite]) -> Vec<IssueChip> {
-    let chip = |label: &str, entity, id| IssueChip {
-        label: label.to_string(),
-        entity,
-        id,
-    };
-    let site = |site_id: &Uuid| {
-        sites
-            .iter()
-            .find(|s| s.id == *site_id)
-            .map(|s| chip(&s.name, EntityDiscriminants::Site, s.id))
-    };
-    match issue {
-        Issue::DaemonHealth {
-            daemon_id,
-            name,
-            site_id,
-            ..
-        } => std::iter::once(chip(name, EntityDiscriminants::Daemon, *daemon_id))
-            .chain(site(site_id))
-            .collect(),
-        Issue::RunWarnings {
-            daemon_id,
-            daemon_name,
-            site_id,
-            ..
-        } => std::iter::once(chip(daemon_name, EntityDiscriminants::Daemon, *daemon_id))
-            .chain(site(site_id))
-            .collect(),
-        Issue::FailedScans {
-            daemon_id,
-            daemon_name,
-            scans,
-            ..
-        } => scans
-            .iter()
-            .map(|s| chip(&s.name, EntityDiscriminants::Discovery, s.scan_id))
-            .chain(std::iter::once(chip(
-                daemon_name,
-                EntityDiscriminants::Daemon,
-                *daemon_id,
-            )))
-            .collect(),
-        Issue::TargetlessCredential {
-            credential_id,
-            name,
-            ..
-        }
-        | Issue::CredentialUnansweredOnDaemonHost {
-            credential_id,
-            name,
-            ..
-        } => vec![chip(name, EntityDiscriminants::Credential, *credential_id)],
-        Issue::SiteWithoutDaemon { site_id, .. }
-        | Issue::UnconfirmedHosts { site_id, .. }
-        | Issue::UnconfirmedSubnets { site_id, .. } => site(site_id).into_iter().collect(),
-        // The hosts it names carry no names here; the subject line says how many.
-        Issue::UncoveredIntegration { .. }
-        // About the org or its server, which no chip opens.
-        | Issue::MissingPaymentMethod { .. }
-        | Issue::TrialEndingWithoutPayment { .. }
-        | Issue::BillingPastDue { .. }
-        | Issue::LicenseExpiring { .. }
-        | Issue::LicenseInstanceLimit { .. }
-        | Issue::LicenseServerSilent { .. }
-        | Issue::AirGappedKeyExpiring { .. }
-        | Issue::UpgradeAvailable { .. }
-        | Issue::EmailDeliveryFailing { .. }
-        | Issue::PublicUrlNotSet { .. }
-        | Issue::DefaultDatabasePassword { .. }
-        | Issue::InsecureSessionCookies { .. }
-        | Issue::ClientIpSourceNotSet { .. } => Vec::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::server::daemons::r#impl::api::DaemonHealth;
+    use crate::server::issues::types::SubjectNames;
+    use crate::server::shared::entities::EntityDiscriminants;
     use crate::{
         daemon::discovery::types::{base::DiscoveryTerminalReason, warnings::DiscoveryWarningCode},
         server::{credentials::r#impl::types::CredentialIntegration, issues::types::FailedScan},
@@ -269,6 +201,7 @@ mod tests {
                 sunset: None,
             },
             true,
+            &SubjectNames::new(),
         )
     }
 
@@ -288,6 +221,7 @@ mod tests {
                 }],
             },
             true,
+            &SubjectNames::new(),
         )
     }
 
@@ -347,31 +281,6 @@ mod tests {
         assert_eq!(about(&Issue::BillingPastDue {}, &sites), None);
     }
 
-    /// An emailed Issue's chips name its entities, each of a type the app opens: a failed scan's
-    /// scans and daemon, a daemon's daemon and site.
-    #[test]
-    fn an_issue_names_its_entities_as_chips() {
-        let entry = daemon_issue(DaemonHealth::Unreachable);
-        let Issue::DaemonHealth { site_id, .. } = &entry.item else {
-            unreachable!()
-        };
-        let sites = [IssueSite {
-            id: *site_id,
-            name: "Head office".to_string(),
-        }];
-        let types = |issue: &Issue| -> Vec<EntityDiscriminants> {
-            chips(issue, &sites).iter().map(|c| c.entity).collect()
-        };
-        assert_eq!(
-            types(&entry.item),
-            [EntityDiscriminants::Daemon, EntityDiscriminants::Site]
-        );
-        assert_eq!(
-            types(&failed_scans().item),
-            [EntityDiscriminants::Discovery, EntityDiscriminants::Daemon]
-        );
-    }
-
     /// What the Issues row reads to show `issue` beside its type's metadata: the served metadata
     /// of the value that drives it, picked by the same field the UI picks it by.
     fn served_overrides(issue: &Issue) -> serde_json::Map<String, serde_json::Value> {
@@ -389,7 +298,8 @@ mod tests {
 
     /// Every sample of every Issue type (each daemon status, scan ending and warning code that
     /// raises one) renders in the email with the name, sentence, category, priority and fix label
-    /// the served metadata gives its row, and links where the row's button leads. The demo digest's
+    /// the served metadata gives its row, the chips its row shows, and links where the row's
+    /// button leads. The demo digest's
     /// "Scan left data missing" was the email reading the type where the row read the code.
     #[test]
     fn every_issue_email_card_matches_the_metadata_its_row_reads() {
@@ -402,7 +312,7 @@ mod tests {
             assert!(!samples.is_empty(), "{issue_type:?} has no sample");
             let served_type = issue_type.metadata();
             for issue in samples {
-                let entry = IssueEntry::new(issue, false);
+                let entry = crate::server::issues::types::IssueSample::of(issue).entry;
                 let issue = &entry.item;
                 let line = issue_line(&entry, &[]);
                 let served = served_overrides(issue);
@@ -436,6 +346,19 @@ mod tests {
                 assert_eq!(line.action, label, "{issue:?}");
 
                 assert_eq!(line.link, fix_link(&entry.fix_target), "{issue:?}");
+                // The chips the row shows, which a sample names: the RunWarnings samples name a
+                // credential or host, not the daemon.
+                let chips: Vec<(EntityDiscriminants, Uuid, &str)> = line
+                    .chips
+                    .iter()
+                    .map(|c| (c.entity, c.id, c.label.as_str()))
+                    .collect();
+                let subjects: Vec<(EntityDiscriminants, Uuid, &str)> = entry
+                    .subjects
+                    .iter()
+                    .map(|s| (s.entity, s.id, s.label.as_str()))
+                    .collect();
+                assert_eq!(chips, subjects, "{issue:?}");
                 for shown in [&line.name, &line.sentence, &line.action] {
                     assert!(!shown.contains('{'), "{issue:?}: {shown}");
                 }

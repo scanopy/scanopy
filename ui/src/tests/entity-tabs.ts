@@ -506,7 +506,8 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				deadline: 'deadline',
 				fix_target: excluded("Where the Issue column's fix button leads"),
 				title_params: excluded("Fills the Issue column's title"),
-				sentence_parts: excluded("The Issue column's sentence")
+				sentence_parts: excluded("The Issue column's sentence"),
+				subjects: excluded("The Issue column's chips")
 			})
 		]
 	}

@@ -77,12 +77,16 @@ pub struct IssueEntry {
     /// What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
     /// through its translated metadata; the email joins their English.
     pub sentence_parts: Vec<IssueSentencePart>,
+    /// The entities the Issue names, which the row and the email show as chips
+    /// ([`Issue::subjects`]).
+    pub subjects: Vec<IssueSubject>,
     pub item: Issue,
 }
 
 impl IssueEntry {
     /// `item` as the list serves it. `cloud`: this server is Scanopy Cloud ([`Issue::fix_target`]).
-    pub fn new(item: Issue, cloud: bool) -> Self {
+    /// `names`: the hosts and credentials the Issue may name ([`Issue::subjects`]).
+    pub fn new(item: Issue, cloud: bool, names: &SubjectNames) -> Self {
         Self {
             key: item.key(),
             site_ids: item.site_ids(),
@@ -90,6 +94,7 @@ impl IssueEntry {
             fix_target: item.fix_target(cloud),
             title_params: item.title_params(),
             sentence_parts: item.sentence_parts(),
+            subjects: item.subjects(names),
             item,
         }
     }

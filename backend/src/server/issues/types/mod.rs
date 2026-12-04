@@ -10,6 +10,7 @@ mod operation;
 mod overrides;
 mod priority;
 mod samples;
+mod subject;
 mod summary;
 mod target;
 
@@ -21,6 +22,7 @@ pub use operation::*;
 pub use overrides::*;
 pub use priority::*;
 pub use samples::*;
+pub use subject::*;
 pub use summary::*;
 pub use target::*;
 

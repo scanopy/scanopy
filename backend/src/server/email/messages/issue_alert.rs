@@ -1,9 +1,10 @@
 use chrono::{DateTime, Utc};
+use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use super::{
     Body, Content, Email, EmailCategory, InlineImage,
-    components::{TagItem, render_card, render_status_tag, render_tag_bag},
+    components::{TagItem, render_card, render_group_heading, render_tag_bag},
     compose::html_escape,
     links, tiled_header,
 };
@@ -71,6 +72,7 @@ impl IssueChip {
             EntityDiscriminants::Site => ("sites", "site-editor"),
             EntityDiscriminants::Credential => ("credentials", "credential-editor"),
             EntityDiscriminants::Discovery => ("discovery-scans", "discovery-editor"),
+            EntityDiscriminants::Host => ("hosts", "host-editor"),
             _ => return None,
         };
         Some(format!(
@@ -90,30 +92,24 @@ impl IssueChip {
     }
 }
 
-/// `line` as a card: its name with its priority's and its category's tags beside it, the entities
-/// it names, what is wrong, and the button that leads to the fix.
+/// `line` as a card: its name, the entities it names, what is wrong, and the button that leads
+/// to the fix. The priority heading above it ([`priority_sections`]) says how urgent it is.
 pub(super) fn issue_card(line: &IssueLine) -> String {
     let title = format!(
-        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;"><span style="vertical-align: middle; margin-right: 8px;">{}</span>{} {}</div>"#,
+        r#"<div style="font-size: 16px; font-weight: 600; color: #1a1a1a;">{}</div>"#,
         html_escape(&line.name),
-        render_status_tag(line.priority.name(), line.priority.color()),
-        render_status_tag(line.category.name(), line.category.color()),
     );
     let header = tiled_header(line.tile.as_ref(), &title);
     let chips: Vec<TagItem> = line.chips.iter().map(IssueChip::tag).collect();
-    // The about line stands in for chips, and an org Issue has neither: its sentence says it.
-    let about = if !chips.is_empty() {
+    // The entities the row shows as chips. An Issue about the org or a count names none: its
+    // sentence says what it is about.
+    let about = if chips.is_empty() {
+        String::new()
+    } else {
         format!(
             r#"<div style="margin: 0 0 8px 0;">{}</div>"#,
             render_tag_bag(&chips)
         )
-    } else if let Some(about) = &line.about {
-        format!(
-            r#"<div style="font-size: 13px; color: #4b5563; margin: 0 0 8px 0;">{}</div>"#,
-            html_escape(about)
-        )
-    } else {
-        String::new()
     };
     let body = format!(
         r#"{about}<p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #4a4a4a;">{}</p><a href="{}" style="color: #2563eb; font-size: 14px; font-weight: 600; text-decoration: none;">{} &rarr;</a>"#,
@@ -122,6 +118,35 @@ pub(super) fn issue_card(line: &IssueLine) -> String {
         html_escape(&line.action),
     );
     render_card(&header, &body)
+}
+
+/// `lines` under a heading per priority, most urgent first, leaving out a priority with none.
+/// Under each, the cards run in the Issues tab's order ([`in_tab_order`]).
+pub(super) fn priority_sections(lines: &[IssueLine]) -> String {
+    IssuePriority::iter()
+        .filter_map(|priority| {
+            let cards: Vec<&IssueLine> = in_tab_order(lines)
+                .filter(|l| l.priority == priority)
+                .collect();
+            (!cards.is_empty()).then(|| {
+                let heading = render_group_heading(priority.name(), cards.len(), priority.color());
+                let cards: String = cards.into_iter().map(issue_card).collect();
+                format!("{heading}{cards}")
+            })
+        })
+        .collect()
+}
+
+/// `lines` in the Issues tab's default order: grouped by priority, most urgent first, then by
+/// category in its display order, each keeping the order it was given.
+pub(super) fn in_tab_order(lines: &[IssueLine]) -> impl Iterator<Item = &IssueLine> {
+    IssuePriority::iter().flat_map(move |priority| {
+        IssueCategory::iter().flat_map(move |category| {
+            lines
+                .iter()
+                .filter(move |l| l.priority == priority && l.category == category)
+        })
+    })
 }
 
 /// The Issues that crossed their priority's email threshold, in one email per organization.
@@ -176,12 +201,11 @@ impl Email for IssueAlert<'_> {
                 "These Issues in Scanopy need attention:",
             ),
         };
-        let cards: String = self.issues.iter().map(issue_card).collect();
         let content = Content::new()
             .heading(heading)
             .paragraph("Hi there,")
             .paragraph(intro)
-            .raw(&cards);
+            .raw(&priority_sections(self.issues));
         Body::new()
             .content(content)
             .cta(links::APP_ISSUES, "View Issues")
@@ -212,8 +236,8 @@ pub(super) mod tests {
         }
     }
 
-    /// One email lists every Issue it was given as a card, each with its priority, a chip that
-    /// opens its entity, and a link to the Issues tab.
+    /// One email lists every Issue it was given as a card under its priority's heading, each with
+    /// a chip that opens its entity and a link to the Issues tab.
     #[test]
     fn the_email_lists_every_issue() {
         let issues = [
@@ -237,8 +261,7 @@ pub(super) mod tests {
         assert!(html.matches(links::APP_ISSUES).count() > issues.len());
         assert!(html.contains("modal=daemon-editor"));
         assert!(html.contains(IssuePriority::Degraded.name()));
-        let (bg, _) = IssuePriority::Critical.color().email_tag_hex();
-        assert!(html.contains(bg));
+        assert!(html.contains(IssuePriority::Critical.color().email_accent_hex()));
     }
 
     /// An Issue about the org names no entity, so its card states its sentence once, and a lone

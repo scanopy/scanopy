@@ -100,13 +100,12 @@ pub(super) fn render_section(heading: &str, body_html: &str) -> String {
     )
 }
 
-/// A status tag: a priority, a freshness. Square-cornered like the app's status `Tag`, so it
-/// reads apart from an entity chip ([`render_tag`]), which is rounded like the app's `EntityTag`
-/// and opens the entity.
-pub(super) fn render_status_tag(label: &str, color: Color) -> String {
-    let (bg, fg) = color.email_tag_hex();
+/// A group's heading, in its color over a rule of that color, with how many it holds: the
+/// cards under it, up to the next heading, belong to it.
+pub(super) fn render_group_heading(label: &str, count: usize, color: Color) -> String {
+    let accent = color.email_accent_hex();
     format!(
-        r#"<span style="display: inline-block; padding: 2px 8px; border-radius: 3px; background-color: {bg}; color: {fg}; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; vertical-align: middle;">{}</span>"#,
+        r#"<div style="margin: 24px 0 12px 0; padding: 0 0 6px 0; border-bottom: 2px solid {accent}; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: {accent};">{} &middot; {count}</div>"#,
         html_escape(label),
     )
 }
