@@ -491,8 +491,15 @@ impl AuthService {
         }
     }
 
-    /// Publish `LoginSuccess` for a password login whose session is saved.
-    pub async fn publish_login_success(&self, user: &User, ip: IpAddr, user_agent: Option<String>) {
+    /// Publish `LoginSuccess` for a password login whose session is saved: a sign-in, or a
+    /// sign-up (`via_register_flow`), which leaves the new user signed in.
+    pub async fn publish_login_success(
+        &self,
+        user: &User,
+        via_register_flow: bool,
+        ip: IpAddr,
+        user_agent: Option<String>,
+    ) {
         self.event_bus
             .publish(Event::new(
                 AuthScope {
@@ -503,7 +510,7 @@ impl AuthService {
                 },
                 AuthOperation::LoginSuccess {
                     method: AuthMethod::Password,
-                    via_register_flow: false,
+                    via_register_flow,
                 },
                 user.clone().into(),
             ))

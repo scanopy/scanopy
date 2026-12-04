@@ -80,7 +80,7 @@ pub(crate) async fn login(
     state
         .services
         .auth_service
-        .publish_login_success(&user, ip, user_agent)
+        .publish_login_success(&user, false, ip, user_agent)
         .await;
 
     Ok(Json(ApiResponse::success(user)))
