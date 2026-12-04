@@ -4531,19 +4531,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-04T15:59:38.088976Z",
+             *       "created_at": "2026-12-04T20:06:40.478450Z",
              *       "first_discovery_id": null,
-             *       "id": "0be6b3b1-8763-4cb7-b59a-e21d236a4bee",
+             *       "id": "93359e97-6fd6-40f4-a4f1-047069807944",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-04T15:59:38.088976Z",
+             *       "last_seen_at": "2026-12-04T20:06:40.478450Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-04T15:59:38.088976Z",
-             *       "valid_from": "2026-12-04T15:59:38.088976Z",
+             *       "updated_at": "2026-12-04T20:06:40.478450Z",
+             *       "valid_from": "2026-12-04T20:06:40.478450Z",
              *       "valid_to": null
              *     }
              */
@@ -5447,19 +5447,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-04T15:59:38.047769Z",
+             *               "created_at": "2026-12-04T20:06:40.441547Z",
              *               "first_discovery_id": null,
-             *               "id": "e50f5e7f-ae71-4d80-b412-3ffb2f548c50",
+             *               "id": "407d2424-5e2d-4d0a-93cc-9e6cd69d910b",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-04T15:59:38.047769Z",
+             *               "last_seen_at": "2026-12-04T20:06:40.441547Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-04T15:59:38.047769Z",
-             *               "valid_from": "2026-12-04T15:59:38.047769Z",
+             *               "updated_at": "2026-12-04T20:06:40.441547Z",
+             *               "valid_from": "2026-12-04T20:06:40.441547Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5472,7 +5472,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Roundcube",
+             *           "service_definition": "mongo-express",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6611,19 +6611,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-04T15:59:38.082727Z",
+             *           "created_at": "2026-12-04T20:06:40.472713Z",
              *           "first_discovery_id": null,
-             *           "id": "65b6e4d5-d14e-450c-94ac-4c9bef3cf13f",
+             *           "id": "742f02cf-dc44-455a-99f0-d3af4a857af3",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-04T15:59:38.082727Z",
+             *           "last_seen_at": "2026-12-04T20:06:40.472713Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-04T15:59:38.082727Z",
-             *           "valid_from": "2026-12-04T15:59:38.082727Z",
+             *           "updated_at": "2026-12-04T20:06:40.472713Z",
+             *           "valid_from": "2026-12-04T20:06:40.472713Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6636,7 +6636,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Roundcube",
+             *       "service_definition": "mongo-express",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8693,19 +8693,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-04T15:59:38.048566Z",
+         *       "created_at": "2026-12-04T20:06:40.442244Z",
          *       "first_discovery_id": null,
-         *       "id": "36a766b9-aadb-498b-9cb9-a4c4cc97e0c6",
+         *       "id": "f40f74b6-2c2c-42f6-89d4-06a72a305d2e",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-04T15:59:38.048566Z",
+         *       "last_seen_at": "2026-12-04T20:06:40.442244Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-04T15:59:38.048566Z",
-         *       "valid_from": "2026-12-04T15:59:38.048566Z",
+         *       "updated_at": "2026-12-04T20:06:40.442244Z",
+         *       "valid_from": "2026-12-04T20:06:40.442244Z",
          *       "valid_to": null
          *     }
          */
@@ -9176,7 +9176,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Roundcube",
+         *           "service_definition": "mongo-express",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12659,19 +12659,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-04T15:59:38.046818Z",
+         *               "created_at": "2026-12-04T20:06:40.440711Z",
          *               "first_discovery_id": null,
-         *               "id": "85c402a2-a06a-45bd-883e-72800b7d9b2d",
+         *               "id": "555fd848-e6ef-42d5-8f93-05b4249a8fa3",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-04T15:59:38.046818Z",
+         *               "last_seen_at": "2026-12-04T20:06:40.440711Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-04T15:59:38.046818Z",
-         *               "valid_from": "2026-12-04T15:59:38.046818Z",
+         *               "updated_at": "2026-12-04T20:06:40.440711Z",
+         *               "valid_from": "2026-12-04T20:06:40.440711Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12684,7 +12684,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Roundcube",
+         *           "service_definition": "mongo-express",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14349,6 +14349,11 @@ export interface components {
              *     the whole org, which shows whatever sites are picked.
              */
             site_ids: string[];
+            /**
+             * @description The entities the Issue names, which the row and the email show as chips
+             *     ([`Issue::subjects`]).
+             */
+            subjects: components["schemas"]["IssueSubject"][];
             /** @description The values of the `{named}` slots the Issue's name carries ([`Issue::title`]). */
             title_params: components["schemas"]["IssueParams"];
         };
@@ -14469,6 +14474,13 @@ export interface components {
             text: string;
             /** @enum {string} */
             type: "Reported";
+        };
+        /** @description An entity an Issue names, with what to call it. */
+        IssueSubject: {
+            entity: components["schemas"]["EntityDiscriminants"];
+            /** Format: uuid */
+            id: string;
+            label: string;
         };
         /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
         IssueSummary: {
@@ -15744,6 +15756,11 @@ export interface components {
                  *     the whole org, which shows whatever sites are picked.
                  */
                 site_ids: string[];
+                /**
+                 * @description The entities the Issue names, which the row and the email show as chips
+                 *     ([`Issue::subjects`]).
+                 */
+                subjects: components["schemas"]["IssueSubject"][];
                 /** @description The values of the `{named}` slots the Issue's name carries ([`Issue::title`]). */
                 title_params: components["schemas"]["IssueParams"];
             }[];
@@ -17266,19 +17283,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-04T15:59:38.048259Z",
+         *           "created_at": "2026-12-04T20:06:40.441973Z",
          *           "first_discovery_id": null,
-         *           "id": "f357c0f2-b17a-48fa-8ac8-456204046e69",
+         *           "id": "fe5423ab-f068-4d2e-8b9c-4ccd77e96713",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-04T15:59:38.048259Z",
+         *           "last_seen_at": "2026-12-04T20:06:40.441973Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-04T15:59:38.048259Z",
-         *           "valid_from": "2026-12-04T15:59:38.048259Z",
+         *           "updated_at": "2026-12-04T20:06:40.441973Z",
+         *           "valid_from": "2026-12-04T20:06:40.441973Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17291,7 +17308,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Roundcube",
+         *       "service_definition": "mongo-express",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18633,7 +18650,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "69c08c9c-bad7-4e7b-9f60-1701c1c4e59d",
+             *           "id": "b3356ace-044d-49f4-adf0-fa8b1cc476bb",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18643,23 +18660,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "cbbefb0f-fd07-444d-bbd4-7a402c22e0aa",
+             *           "id": "86627d01-4900-4d17-b060-13837d6d789e",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "2273e3f4-2df1-4e9c-ac4f-4aed098dc4a3",
+             *           "id": "963ce9fa-8a0b-4acd-97d0-579b30059786",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "647062af-1cbc-4ac3-b71d-c868f2a17ab9",
+             *           "id": "72493e3d-e92f-4966-b3a8-d7de9b820e7f",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "cbbefb0f-fd07-444d-bbd4-7a402c22e0aa",
+             *           "id": "86627d01-4900-4d17-b060-13837d6d789e",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18673,19 +18690,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "6abcead8-1006-4f47-8a60-779cd14eabba",
+             *         "id": "6a39a8d5-4f55-4274-a385-bd91934b3c96",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "6cd3cae6-e18a-406c-b0d0-38772c14a383",
+             *         "id": "d94fddc2-d178-431d-807a-2a13224f1eae",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "9447a66e-1d50-44dd-89df-4821f0f79684",
+             *         "id": "9e7b8e74-9787-4730-8bac-1911620e2e01",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "bc542bfb-a46c-4365-b71f-b775eaebbd0b",
+             *         "id": "fe4f4ab1-56c4-45e3-b415-f02780e64b3e",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18706,7 +18723,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "decb142f-c3d2-455b-bf0c-bc7d892176e8",
+             *         "id": "1141a288-a7c9-40e5-ba3e-16f2161115e0",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18715,19 +18732,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "47e4bb14-97da-433d-8bf5-8edf8af7bd89",
+             *         "id": "9ee4da3d-8e18-4ff9-b096-11721e3f5593",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "c4a8e584-0335-4156-8e83-25586db3c5ad",
+             *         "id": "6fe6856e-636c-4481-acfc-f251d2b247af",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "f40b2cbc-6932-403f-b6f4-7f585202ef60",
+             *         "id": "ea8a9f96-c52a-4f21-a627-2ddfe2263413",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "33aee7c4-2701-4334-a5aa-76b355512fcf",
+             *         "id": "4ff871b2-46f5-4f18-bd6c-fcc83b35327e",
              *         "rule": "ByStack"
              *       }
              *     ]

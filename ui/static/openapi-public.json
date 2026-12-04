@@ -16145,19 +16145,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-04T15:59:38.201571Z",
+              "created_at": "2026-12-04T20:06:40.590815Z",
               "first_discovery_id": null,
-              "id": "58f65ea6-7cfb-4405-8bc3-780e5a6d7397",
+              "id": "094b49cf-3e57-44c3-b863-ae3230b6ab38",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-04T15:59:38.201571Z",
+              "last_seen_at": "2026-12-04T20:06:40.590815Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-04T15:59:38.201571Z",
-              "valid_from": "2026-12-04T15:59:38.201571Z",
+              "updated_at": "2026-12-04T20:06:40.590815Z",
+              "valid_from": "2026-12-04T20:06:40.590815Z",
               "valid_to": null
             }
           },
@@ -17999,19 +17999,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-04T15:59:38.165408Z",
+                      "created_at": "2026-12-04T20:06:40.551336Z",
                       "first_discovery_id": null,
-                      "id": "b74cf921-fb2e-45d7-b8ec-590ba7d3983b",
+                      "id": "dd239c32-f207-46bd-838b-1f9089f4f561",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-04T15:59:38.165408Z",
+                      "last_seen_at": "2026-12-04T20:06:40.551336Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-04T15:59:38.165408Z",
-                      "valid_from": "2026-12-04T15:59:38.165408Z",
+                      "updated_at": "2026-12-04T20:06:40.551336Z",
+                      "valid_from": "2026-12-04T20:06:40.551336Z",
                       "valid_to": null
                     }
                   ],
@@ -18024,7 +18024,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Roundcube",
+                  "service_definition": "mongo-express",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19759,19 +19759,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-04T15:59:38.195931Z",
+                  "created_at": "2026-12-04T20:06:40.585239Z",
                   "first_discovery_id": null,
-                  "id": "469aba42-284d-4c5b-820f-5609bd5aa3c1",
+                  "id": "67ddd254-b0ee-4b91-bcee-a83f828a95b2",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-04T15:59:38.195931Z",
+                  "last_seen_at": "2026-12-04T20:06:40.585239Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-04T15:59:38.195931Z",
-                  "valid_from": "2026-12-04T15:59:38.195931Z",
+                  "updated_at": "2026-12-04T20:06:40.585239Z",
+                  "valid_from": "2026-12-04T20:06:40.585239Z",
                   "valid_to": null
                 }
               ],
@@ -19784,7 +19784,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Roundcube",
+              "service_definition": "mongo-express",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23225,19 +23225,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-04T15:59:38.162071Z",
+                        "created_at": "2026-12-04T20:06:40.547769Z",
                         "first_discovery_id": null,
-                        "id": "c563bf15-5c06-4b66-8e0e-637657eb86b0",
+                        "id": "c2a3aed1-6254-4c0c-8f0b-c64e67b86d85",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-04T15:59:38.162071Z",
+                        "last_seen_at": "2026-12-04T20:06:40.547769Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-04T15:59:38.162071Z",
-                        "valid_from": "2026-12-04T15:59:38.162071Z",
+                        "updated_at": "2026-12-04T20:06:40.547769Z",
+                        "valid_from": "2026-12-04T20:06:40.547769Z",
                         "valid_to": null
                       }
                     ],
@@ -23250,7 +23250,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Roundcube",
+                    "service_definition": "mongo-express",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24583,19 +24583,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-04T15:59:38.166178Z",
+          "created_at": "2026-12-04T20:06:40.552558Z",
           "first_discovery_id": null,
-          "id": "f64293cf-c644-49a5-ba7d-37a781012ef8",
+          "id": "74b6ee00-6044-4f18-9f36-18d7fa91068c",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-04T15:59:38.166178Z",
+          "last_seen_at": "2026-12-04T20:06:40.552558Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-04T15:59:38.166178Z",
-          "valid_from": "2026-12-04T15:59:38.166178Z",
+          "updated_at": "2026-12-04T20:06:40.552558Z",
+          "valid_from": "2026-12-04T20:06:40.552558Z",
           "valid_to": null
         }
       },
@@ -25721,7 +25721,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Roundcube",
+              "service_definition": "mongo-express",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -34819,19 +34819,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-04T15:59:38.164493Z",
+                  "created_at": "2026-12-04T20:06:40.550128Z",
                   "first_discovery_id": null,
-                  "id": "feca4620-3d5e-4d2c-a481-a24870b29672",
+                  "id": "9bf8f80c-177c-41fa-86b9-a6bfc8c38fa0",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-04T15:59:38.164493Z",
+                  "last_seen_at": "2026-12-04T20:06:40.550128Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-04T15:59:38.164493Z",
-                  "valid_from": "2026-12-04T15:59:38.164493Z",
+                  "updated_at": "2026-12-04T20:06:40.550128Z",
+                  "valid_from": "2026-12-04T20:06:40.550128Z",
                   "valid_to": null
                 }
               ],
@@ -34844,7 +34844,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Roundcube",
+              "service_definition": "mongo-express",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -38337,6 +38337,7 @@
           "fix_target",
           "title_params",
           "sentence_parts",
+          "subjects",
           "item"
         ],
         "properties": {
@@ -38373,6 +38374,13 @@
               "format": "uuid"
             },
             "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueSubject"
+            },
+            "description": "The entities the Issue names, which the row and the email show as chips\n([`Issue::subjects`])."
           },
           "title_params": {
             "$ref": "#/components/schemas/IssueParams",
@@ -38736,6 +38744,27 @@
           }
         ],
         "description": "One part of what an Issue says, in order. The list serves them on each entry, and the row\nrenders each through its translated metadata."
+      },
+      "IssueSubject": {
+        "type": "object",
+        "description": "An entity an Issue names, with what to call it.",
+        "required": [
+          "entity",
+          "id",
+          "label"
+        ],
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/EntityDiscriminants"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
       },
       "IssueSummary": {
         "type": "object",
@@ -41605,19 +41634,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-04T15:59:38.141106Z",
+                        "created_at": "2026-12-04T20:06:40.526652Z",
                         "first_discovery_id": null,
-                        "id": "e83e1019-2434-4a09-8c8f-6995ec365830",
+                        "id": "1dbc5a49-ce59-4214-97c5-9acac35b916b",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-04T15:59:38.141106Z",
+                        "last_seen_at": "2026-12-04T20:06:40.526652Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-04T15:59:38.141106Z",
-                        "valid_from": "2026-12-04T15:59:38.141106Z",
+                        "updated_at": "2026-12-04T20:06:40.526652Z",
+                        "valid_from": "2026-12-04T20:06:40.526652Z",
                         "valid_to": null
                       }
                     ],
@@ -41630,7 +41659,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Roundcube",
+                    "service_definition": "mongo-express",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -41703,6 +41732,7 @@
                 "fix_target",
                 "title_params",
                 "sentence_parts",
+                "subjects",
                 "item"
               ],
               "properties": {
@@ -41739,6 +41769,13 @@
                     "format": "uuid"
                   },
                   "description": "The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about\nthe whole org, which shows whatever sites are picked."
+                },
+                "subjects": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssueSubject"
+                  },
+                  "description": "The entities the Issue names, which the row and the email show as chips\n([`Issue::subjects`])."
                 },
                 "title_params": {
                   "$ref": "#/components/schemas/IssueParams",
@@ -41959,19 +41996,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-04T15:59:38.194951Z",
+                    "created_at": "2026-12-04T20:06:40.584113Z",
                     "first_discovery_id": null,
-                    "id": "55547d84-3382-4ca4-bd2f-e231f35179e2",
+                    "id": "9b077e78-f501-4890-88af-5360c3d6c029",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-04T15:59:38.194951Z",
+                    "last_seen_at": "2026-12-04T20:06:40.584113Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-04T15:59:38.194951Z",
-                    "valid_from": "2026-12-04T15:59:38.194951Z",
+                    "updated_at": "2026-12-04T20:06:40.584113Z",
+                    "valid_from": "2026-12-04T20:06:40.584113Z",
                     "valid_to": null
                   }
                 ],
@@ -41984,7 +42021,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Roundcube",
+                "service_definition": "mongo-express",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44962,19 +44999,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-04T15:59:38.165881Z",
+              "created_at": "2026-12-04T20:06:40.552210Z",
               "first_discovery_id": null,
-              "id": "039f5865-71d6-45c5-84dd-cce05663ace3",
+              "id": "16ea4fae-f3c8-4986-8f9d-d8126ea45f66",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-04T15:59:38.165881Z",
+              "last_seen_at": "2026-12-04T20:06:40.552210Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-04T15:59:38.165881Z",
-              "valid_from": "2026-12-04T15:59:38.165881Z",
+              "updated_at": "2026-12-04T20:06:40.552210Z",
+              "valid_from": "2026-12-04T20:06:40.552210Z",
               "valid_to": null
             }
           ],
@@ -44987,7 +45024,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Roundcube",
+          "service_definition": "mongo-express",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -47872,7 +47909,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "6518aca9-f705-4b70-a3c9-c4d65454d730",
+                  "id": "25015a73-8bd1-4d06-bc5b-9783e3cc1859",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -47882,23 +47919,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "546cca2b-bb9e-4caf-9fa0-ac66a812a59e",
+                  "id": "5eeab644-016a-4a8c-92b5-376cde620271",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "68511917-00c2-40b5-a869-bfc718b32a7b",
+                  "id": "b50587c4-4d97-42f5-980b-5d095aadd240",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "19ab509b-0caa-4dec-b352-6ebb95294f67",
+                  "id": "8516ef37-3e88-4793-a281-97a1ccd420f6",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "546cca2b-bb9e-4caf-9fa0-ac66a812a59e",
+                  "id": "5eeab644-016a-4a8c-92b5-376cde620271",
                   "rule": "ByHost"
                 }
               ]
@@ -47928,19 +47965,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "17199726-8ed8-442e-9f99-3230434e9470",
+                "id": "70bad2ba-2330-4d3a-8618-c347667f19da",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "dd5a4144-e1aa-4b69-95cf-c8fdde5b276c",
+                "id": "329977b7-de02-4144-9501-dc6bdc08e31a",
                 "rule": "ByVLAN"
               },
               {
-                "id": "1e4aaf87-fb9e-4ad2-a34f-34734f0bed7d",
+                "id": "ca648260-74be-4389-ae7e-4efa37778920",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "bfdb3f92-f428-4751-9ad1-79b409499f7d",
+                "id": "b710bc3a-7cec-4ca8-b632-c8320200f505",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -47961,7 +47998,7 @@
                 }
               },
               {
-                "id": "f11e8ce0-567c-47fc-9bb0-14febd600860",
+                "id": "4b65e189-3830-429a-92c3-736116f06b71",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -47970,19 +48007,19 @@
                 }
               },
               {
-                "id": "f083755a-b230-4d8d-8c6e-74d0a365e979",
+                "id": "c23ad8f4-e716-4ebc-b044-c943dc37dfbe",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "df512edd-0c9c-4442-9533-b940b9e77ac2",
+                "id": "fdfd9489-7b5e-4e2f-9b23-8b6a7e46e4d2",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "a82ae7a6-c940-43f2-ac35-9392bff3ce32",
+                "id": "c027cf8e-14d7-4999-93b9-26987c66fa6c",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "f94bcbaf-ff1b-42e1-a098-bd7bf83fcb6b",
+                "id": "aa3227c1-a86e-40b4-9ad2-40c7ce32dc51",
                 "rule": "ByStack"
               }
             ]
