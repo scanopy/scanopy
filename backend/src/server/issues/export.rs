@@ -84,7 +84,7 @@ pub const ISSUE_CSV_FIELDS: &[EntityField] = &[
 /// wire values of the Issue's enums, and the ids of the entities it names.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct IssueCsvRow {
-    issue: &'static str,
+    issue: String,
     issue_type: IssueDiscriminants,
     priority: &'static str,
     category: &'static str,
@@ -105,10 +105,7 @@ pub struct IssueCsvRow {
 impl IssueCsvRow {
     pub fn new(entry: &IssueEntry, open: &[OpenIssue]) -> Self {
         let item = &entry.item;
-        let issue = match item {
-            Issue::RunWarnings { code, .. } => code.name(),
-            _ => item.title(),
-        };
+        let issue = item.title();
         let mut daemon_ids = Vec::new();
         let mut credential_ids = BTreeSet::new();
         let mut host_ids = BTreeSet::new();
@@ -267,18 +264,24 @@ mod tests {
             Uuid::new_v4(),
             Uuid::new_v4(),
         );
-        let unhealthy = IssueEntry::new(Issue::DaemonHealth {
-            daemon_id: daemon,
-            name: "Edge daemon".into(),
-            site_id: site,
-            health: DaemonHealth::Unreachable,
-            sunset: None,
-        });
-        let uncovered = IssueEntry::new(Issue::UncoveredIntegration {
-            integration: CredentialIntegration::Snmp,
-            host_ids: vec![seen_host, hidden_host],
-            site_ids: vec![site],
-        });
+        let unhealthy = IssueEntry::new(
+            Issue::DaemonHealth {
+                daemon_id: daemon,
+                name: "Edge daemon".into(),
+                site_id: site,
+                health: DaemonHealth::Unreachable,
+                sunset: None,
+            },
+            true,
+        );
+        let uncovered = IssueEntry::new(
+            Issue::UncoveredIntegration {
+                integration: CredentialIntegration::Snmp,
+                host_ids: vec![seen_host, hidden_host],
+                site_ids: vec![site],
+            },
+            true,
+        );
         let opened = crate::server::shared::clock::now();
         let open = [OpenIssue {
             key: unhealthy.key.clone(),
@@ -347,26 +350,38 @@ mod tests {
 
         let site = Uuid::new_v4();
         let entries = vec![
-            IssueEntry::new(Issue::UncoveredIntegration {
-                integration: CredentialIntegration::Snmp,
-                host_ids: vec![Uuid::new_v4(), Uuid::new_v4()],
-                site_ids: vec![site],
-            }),
-            IssueEntry::new(Issue::SiteWithoutDaemon {
-                site_id: site,
-                name: "Branch".into(),
-            }),
-            IssueEntry::new(Issue::UnconfirmedHosts {
-                site_id: site,
-                count: 2,
-            }),
-            IssueEntry::new(Issue::DaemonHealth {
-                daemon_id: Uuid::new_v4(),
-                name: "Edge daemon".into(),
-                site_id: site,
-                health: DaemonHealth::Unreachable,
-                sunset: None,
-            }),
+            IssueEntry::new(
+                Issue::UncoveredIntegration {
+                    integration: CredentialIntegration::Snmp,
+                    host_ids: vec![Uuid::new_v4(), Uuid::new_v4()],
+                    site_ids: vec![site],
+                },
+                true,
+            ),
+            IssueEntry::new(
+                Issue::SiteWithoutDaemon {
+                    site_id: site,
+                    name: "Branch".into(),
+                },
+                true,
+            ),
+            IssueEntry::new(
+                Issue::UnconfirmedHosts {
+                    site_id: site,
+                    count: 2,
+                },
+                true,
+            ),
+            IssueEntry::new(
+                Issue::DaemonHealth {
+                    daemon_id: Uuid::new_v4(),
+                    name: "Edge daemon".into(),
+                    site_id: site,
+                    health: DaemonHealth::Unreachable,
+                    sunset: None,
+                },
+                true,
+            ),
         ];
         let listed: BTreeMap<IssueKey, IssuePriority> = entries
             .iter()
@@ -403,10 +418,13 @@ mod tests {
     #[tokio::test]
     async fn a_deadline_issue_row_carries_its_date() {
         let entries = [
-            IssueEntry::new(Issue::TrialEndingWithoutPayment {
-                trial_end: crate::server::shared::clock::now(),
-            }),
-            IssueEntry::new(Issue::BillingPastDue {}),
+            IssueEntry::new(
+                Issue::TrialEndingWithoutPayment {
+                    trial_end: crate::server::shared::clock::now(),
+                },
+                true,
+            ),
+            IssueEntry::new(Issue::BillingPastDue {}, true),
         ];
         let bytes = issues_csv(&Readable(HashMap::new()), &entries, &[])
             .await

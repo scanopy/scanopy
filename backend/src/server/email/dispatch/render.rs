@@ -191,9 +191,10 @@ mod tests {
                         sentence: String::new(),
                         deadline: None,
                         priority: IssuePriority::Degraded,
+                        category: issue.issue_category(),
                         chips: Vec::new(),
                         action: String::new(),
-                        link: links::APP_ISSUES,
+                        link: links::APP_ISSUES.to_string(),
                         tile: None,
                     },
                     issue,
@@ -221,8 +222,8 @@ mod tests {
         }
     }
 
-    fn titles(lists: &IssueLists) -> Vec<&'static str> {
-        lists.all.iter().map(|line| line.name).collect()
+    fn titles(lists: &IssueLists) -> Vec<String> {
+        lists.all.iter().map(|line| line.name.clone()).collect()
     }
 
     /// An installer scoped to one site is sent that site's Issues and no Billing Issue; the owner

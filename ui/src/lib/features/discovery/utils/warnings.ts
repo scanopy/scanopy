@@ -669,28 +669,6 @@ export function integrationWithoutCredentialParams(
 	};
 }
 
-/** `IntegrationWithoutCredential`'s title for one integration, which heads its run report row. */
-export function integrationWithoutCredentialTitle(id: CredentialIntegration): string {
-	const code: DiscoveryWarningCode = 'IntegrationWithoutCredential';
-	const fallback = warningCodes.find((c) => c.id === code)?.name ?? code;
-	return metaNameWith('warning_codes', code, integrationWithoutCredentialParams(id, 0), fallback);
-}
-
-/** `IntegrationWithoutCredential`'s sentence for one integration found on `hosts` hosts. */
-export function integrationWithoutCredentialSentence(
-	id: CredentialIntegration,
-	hosts: number
-): string {
-	const code: DiscoveryWarningCode = 'IntegrationWithoutCredential';
-	const fallback = warningCodes.find((c) => c.id === code)?.description ?? '';
-	return metaDescriptionWith(
-		'warning_codes',
-		code,
-		integrationWithoutCredentialParams(id, hosts),
-		fallback
-	);
-}
-
 function credentialParams(
 	w: WarningOf<'CredentialTargetNotScanned' | 'CredentialTargetNotResponding'>[]
 ): Params {

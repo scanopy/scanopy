@@ -1,4 +1,6 @@
-use crate::server::issues::types::{IssueAction, IssueFix, IssuePriority, docs as fix_docs};
+use crate::server::issues::types::{
+    IssueAction, IssueFix, IssueOverrides, IssuePriority, docs as fix_docs,
+};
 use crate::{
     daemon::discovery::types::{
         base::{
@@ -758,10 +760,16 @@ impl DaemonHealth {
             Self::Unreachable | Self::NotCheckingIn | Self::AwaitingConnection
         )
     }
+}
 
-    /// The priority of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy,
-    /// which raises none.
-    pub fn issue_priority(self) -> Option<IssuePriority> {
+/// A daemon's status names, ranks and fixes the DaemonHealth Issue it raises. Healthy raises none.
+impl IssueOverrides for DaemonHealth {
+    /// The status's description, for every status that raises an Issue.
+    fn issue_sentence(&self) -> Option<&'static str> {
+        self.issue_name().map(|_| self.description())
+    }
+
+    fn issue_priority(&self) -> Option<IssuePriority> {
         Some(match self {
             Self::Unsupported | Self::Unreachable | Self::NotCheckingIn => IssuePriority::Critical,
             Self::AwaitingConnection | Self::Standby => IssuePriority::Degraded,
@@ -771,8 +779,7 @@ impl DaemonHealth {
         })
     }
 
-    /// The title of the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
-    pub fn issue_name(self) -> Option<&'static str> {
+    fn issue_name(&self) -> Option<&'static str> {
         Some(match self {
             Self::Unsupported => "Daemon version no longer supported",
             Self::Unreachable => "Daemon unreachable",
@@ -786,8 +793,7 @@ impl DaemonHealth {
         })
     }
 
-    /// What clears the DaemonHealth Issue a daemon in this status raises. `None` for Healthy.
-    pub fn issue_fix(self) -> Option<IssueFix> {
+    fn issue_fix(&self) -> Option<IssueFix> {
         use IssueAction as A;
         Some(match self {
             Self::AwaitingConnection => {
@@ -881,18 +887,9 @@ impl TypeMetadataProvider for DaemonHealth {
         }
     }
 
-    /// `issue_name`, `issue_priority` and `issue_fix`: the title, priority and fix of the Issue
-    /// this status raises, overriding the DaemonHealth type's own in `issue-types.json`. Absent
-    /// for Healthy.
+    /// The [`IssueOverrides`] of the Issue this status raises. Empty for Healthy.
     fn metadata(&self) -> serde_json::Value {
-        match (self.issue_name(), self.issue_priority(), self.issue_fix()) {
-            (Some(name), Some(priority), Some(fix)) => serde_json::json!({
-                "issue_name": name,
-                "issue_priority": priority,
-                "issue_fix": fix,
-            }),
-            _ => serde_json::json!({}),
-        }
+        serde_json::Value::Object(self.issue_metadata())
     }
 }
 

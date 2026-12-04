@@ -69,15 +69,27 @@ pub struct IssueEntry {
     /// The date something stops working unless the Issue is fixed. Set exactly for a Deadline
     /// Issue ([`Issue::deadline`]).
     pub deadline: Option<DateTime<Utc>>,
+    /// Where the Issue's fix button leads, which the Issue emails link to as well
+    /// ([`Issue::fix_target`]).
+    pub fix_target: IssueFixTarget,
+    /// The values of the `{named}` slots the Issue's name carries ([`Issue::title`]).
+    pub title_params: IssueParams,
+    /// What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
+    /// through its translated metadata; the email joins their English.
+    pub sentence_parts: Vec<IssueSentencePart>,
     pub item: Issue,
 }
 
 impl IssueEntry {
-    pub fn new(item: Issue) -> Self {
+    /// `item` as the list serves it. `cloud`: this server is Scanopy Cloud ([`Issue::fix_target`]).
+    pub fn new(item: Issue, cloud: bool) -> Self {
         Self {
             key: item.key(),
             site_ids: item.site_ids(),
             deadline: item.deadline(),
+            fix_target: item.fix_target(cloud),
+            title_params: item.title_params(),
+            sentence_parts: item.sentence_parts(),
             item,
         }
     }

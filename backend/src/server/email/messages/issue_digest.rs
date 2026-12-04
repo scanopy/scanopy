@@ -7,7 +7,7 @@ use super::{
     links,
 };
 use crate::server::{
-    issues::types::IssuePriority,
+    issues::types::{IssueCategory, IssuePriority},
     shared::types::metadata::{EntityMetadataProvider, TypeMetadataProvider},
 };
 
@@ -75,18 +75,16 @@ impl Email for IssueDigest<'_> {
                 color: Some(priority.color()),
             })
             .collect();
-        // One run of cards, most urgent first. Each card's status tag names its priority.
-        let cards: String = IssuePriority::iter()
-            .flat_map(|priority| self.issues.iter().filter(move |l| l.priority == priority))
-            .map(issue_card)
-            .collect();
+        // One run of cards in the Issues tab's default order: most urgent first, and inside each
+        // priority, the categories in their order. Each card's tags name both.
+        let cards: String = in_tab_order(self.issues).map(issue_card).collect();
         let mut content = Content::new()
             .heading("Your Open Issues")
             .paragraph("Hi there,")
             .paragraph("Here are the Issues open in Scanopy this week, most urgent first.")
             .raw(&render_count_banner(&counts));
         if !self.attention.is_empty() {
-            let attention: String = self.attention.iter().map(issue_card).collect();
+            let attention: String = in_tab_order(self.attention).map(issue_card).collect();
             content = content.raw(&render_section("Needs attention", &attention));
             if !cards.is_empty() {
                 content = content.raw(&render_section("Also open", &cards));
@@ -99,6 +97,18 @@ impl Email for IssueDigest<'_> {
             .cta(links::APP_ISSUES, "View Issues")
             .render()
     }
+}
+
+/// `lines` in the Issues tab's default order: grouped by priority, most urgent first, then by
+/// category in its display order, each keeping the order it was given.
+fn in_tab_order(lines: &[IssueLine]) -> impl Iterator<Item = &IssueLine> {
+    IssuePriority::iter().flat_map(move |priority| {
+        IssueCategory::iter().flat_map(move |category| {
+            lines
+                .iter()
+                .filter(move |l| l.priority == priority && l.category == category)
+        })
+    })
 }
 
 #[cfg(test)]

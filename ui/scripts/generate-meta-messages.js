@@ -36,8 +36,10 @@ export const MESSAGES_FILE = join(PROJECT_ROOT, 'messages/en.json');
  * deliberately excluded (proper nouns).
  *
  * kind:
- * - 'typeMetadata': entries are {id, name, description, ...}, plus metadata.issue_name where a
- *   status titles the Issue it raises (as meta_<fixtureKey>_<id>_issueName)
+ * - 'typeMetadata': entries are {id, name, description, ...}, plus metadata.issue_name and
+ *   metadata.issue_sentence where a value names the Issue it drives (as
+ *   meta_<fixtureKey>_<id>_issueName and _issueSentence, when they differ from its name and
+ *   description)
  * - 'fieldDefinitions': entries are flat field definitions {id, label, placeholder, help_text}
  * - 'credentialTypes': typeMetadata plus nested metadata.fields[] field definitions and
  *   metadata.transport_note (as meta_<fixtureKey>_<id>_transportNote)
@@ -123,6 +125,8 @@ export const COVERED_FIXTURES = [
 	{ file: 'issue-categories.json', key: 'issue_categories', kind: 'typeMetadata' },
 	{ file: 'issue-priorities.json', key: 'issue_priorities', kind: 'typeMetadata' },
 	{ file: 'issue-actions.json', key: 'issue_actions', kind: 'typeMetadata' },
+	// The sentences that name one Issue's dates, counts and versions.
+	{ file: 'issue-details.json', key: 'issue_details', kind: 'typeMetadata' },
 	{ file: 'device-types.json', key: 'device_types', kind: 'typeMetadata' },
 	// Scan warnings. Descriptions here are templates with `{named}` slots, unlike every other
 	// entry above: the values are copied through verbatim, paraglide compiles them into functions
@@ -217,8 +221,15 @@ export function buildMetaMessages(dataDir = DATA_DIR) {
 			}
 			if (item.name) messages[`${prefix}_name`] = item.name;
 			if (item.description) messages[`${prefix}_description`] = item.description;
-			// A status that raises an Issue titles it (daemon healths).
-			if (item.metadata?.issue_name) messages[`${prefix}_issueName`] = item.metadata.issue_name;
+			// The name and sentence of the Issue a value drives (a daemon's health, a scan's ending, a
+			// warning's code), when they differ from its own name and description, which the UI
+			// falls back to.
+			const issueName = item.metadata?.issue_name;
+			if (issueName && issueName !== item.name) messages[`${prefix}_issueName`] = issueName;
+			const issueSentence = item.metadata?.issue_sentence;
+			if (issueSentence && issueSentence !== item.description) {
+				messages[`${prefix}_issueSentence`] = issueSentence;
+			}
 			if (kind === 'credentialTypes') {
 				if (item.metadata?.transport_note) {
 					messages[`${prefix}_transportNote`] = item.metadata.transport_note;

@@ -3,18 +3,26 @@
 //! the Issues list's grouping and query in [`category`], and the Bell's summary in [`summary`].
 
 mod category;
+mod detail;
 mod fix;
 mod key;
 mod operation;
+mod overrides;
 mod priority;
+mod samples;
 mod summary;
+mod target;
 
 pub use category::*;
+pub use detail::*;
 pub use fix::*;
 pub use key::*;
 pub use operation::*;
+pub use overrides::*;
 pub use priority::*;
+pub use samples::*;
 pub use summary::*;
+pub use target::*;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -379,49 +387,6 @@ impl Issue {
             | Self::DefaultDatabasePassword { .. }
             | Self::InsecureSessionCookies { .. }
             | Self::ClientIpSourceNotSet { .. } => None,
-        }
-    }
-
-    /// What clears this Issue: its type's fix, except a daemon's, which follows its health, and a
-    /// failed scan's, which follows why the run ended.
-    pub fn fix(&self) -> IssueFix {
-        let type_fix = || IssueDiscriminants::from(self).fix();
-        match self {
-            Self::DaemonHealth { health, .. } => health.issue_fix().unwrap_or_else(type_fix),
-            Self::FailedScans { reason, .. } => reason.issue_fix().unwrap_or_else(type_fix),
-            _ => type_fix(),
-        }
-    }
-
-    /// What this Issue's fix is about, which the Issues list groups by: a run warning's code's
-    /// category, else its type's.
-    pub fn issue_category(&self) -> IssueCategory {
-        match self {
-            Self::RunWarnings { code, .. } => code
-                .issue_category()
-                .unwrap_or(IssueDiscriminants::RunWarnings.issue_category()),
-            _ => IssueDiscriminants::from(self).issue_category(),
-        }
-    }
-
-    /// How urgent this Issue is: its type's priority, except a daemon's, which follows its health.
-    pub fn priority(&self) -> IssuePriority {
-        match self {
-            Self::DaemonHealth { health, .. } => health
-                .issue_priority()
-                .unwrap_or(IssueDiscriminants::DaemonHealth.priority()),
-            _ => IssueDiscriminants::from(self).priority(),
-        }
-    }
-
-    /// What the Issue is called: a DaemonHealth row takes its status's title
-    /// ([`DaemonHealth::issue_name`]), every other Issue its type's name.
-    pub fn title(&self) -> &'static str {
-        match self {
-            Self::DaemonHealth { health, .. } => health
-                .issue_name()
-                .unwrap_or(IssueDiscriminants::DaemonHealth.name()),
-            _ => IssueDiscriminants::from(self).name(),
         }
     }
 

@@ -503,7 +503,10 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				item: 'type',
 				site_ids: 'site_ids',
 				key: excluded("The Issue's identity across loads; the row itself is the Issue"),
-				deadline: excluded("A Deadline row's sentence names its date")
+				deadline: 'deadline',
+				fix_target: excluded("Where the Issue column's fix button leads"),
+				title_params: excluded("Fills the Issue column's title"),
+				sentence_parts: excluded("The Issue column's sentence")
 			})
 		]
 	}

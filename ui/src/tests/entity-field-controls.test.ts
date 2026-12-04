@@ -352,7 +352,8 @@ const DECISIONS: Record<string, TabDecisions> = {
 			issue_type: CSV_ONLY,
 			health: CSV_ONLY,
 			integration: CSV_ONLY,
-			warning_code: CSV_ONLY
+			warning_code: CSV_ONLY,
+			deadline: none('Set on Deadline Issues only, which their priority already orders')
 		}
 	},
 	'user_api_keys/components/UserApiKeyTab.svelte': {

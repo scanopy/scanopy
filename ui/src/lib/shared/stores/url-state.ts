@@ -29,7 +29,7 @@ interface ScopeRule {
 }
 
 export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
-	// `integration`, `hosts`, `sites`, `unassignHosts` and `cidr` are the modal's prefill params
+	// `integration`, `hosts`, `sites`, `unassignHosts`, `cidr` and `scans` are the modal's prefill params
 	// (`PREFILL_PARAMS`). `source` names where in the app the modal was opened from.
 	modal: {
 		keys: [
@@ -42,7 +42,8 @@ export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
 			'hosts',
 			'sites',
 			'unassignHosts',
-			'cidr'
+			'cidr',
+			'scans'
 		]
 	},
 	// `view_switcher_hint` and `dependency_tutorial` are read once from a link and never written.

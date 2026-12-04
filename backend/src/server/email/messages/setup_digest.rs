@@ -126,7 +126,7 @@ mod tests {
             name,
             description: "What the step does.",
             action: name,
-            link: links::setup_item("#setup"),
+            link: links::app_path("#setup"),
             tile: None,
         }
     }
