@@ -5,7 +5,12 @@
 	import ProgressTrack from '#lib/shared/components/data/ProgressTrack.svelte';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
+	import {
+		hasLicensedPlan,
+		isLicenseTrialPending,
+		isPlanLapsed
+	} from '#lib/features/organizations/types.ts';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { billingPlans, features, planStatuses } from '#lib/shared/stores/metadata.ts';
 	import { canExtendTrial, canPay, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
 	import { useExtendTrial } from '#lib/features/billing/extend-trial.ts';
@@ -54,6 +59,8 @@
 		settings_billing_unableToLoad,
 		settings_billing_updatePaymentMethod,
 		settings_billing_upgradePlan,
+		settings_billing_license_setUpServer,
+		settings_billing_license_trialStartsAtSetup,
 		settings_billing_usageAddOn,
 		settings_billing_usageUpgradeToAddMore,
 		settings_billing_changePlan,
@@ -117,6 +124,8 @@
 
 	const configQuery = useConfigQuery();
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	// A license buyer whose trial hasn't started yet: the server setup starts it.
+	let licenseTrialPending = $derived(isLicenseTrialPending(org, isCloudDeployment));
 
 	// PO number, an open quote, and the link to an unpaid invoice. Self-hosted
 	// only: the endpoint refuses other plans, and a cloud org would pay for a
@@ -323,6 +332,12 @@
 		// they expect: a pending cancellation is told to click Reactivate
 		// Subscription, and it has to be there.
 		if (openInvoiceUrl) return { label: settings_billing_payInvoice(), onclick: handlePayInvoice };
+		// A license buyer's trial starts at server setup, so that is where the CTA sends them.
+		if (licenseTrialPending)
+			return {
+				label: settings_billing_license_setUpServer(),
+				onclick: () => openModal('server-setup', { source: 'billing_tab' })
+			};
 		return {
 			label: hasManageableSubscription
 				? settings_billing_changePlan()
@@ -670,6 +685,12 @@
 											<p class={`mt-1 text-sm font-medium ${planStatusColor}`}>{statusLine}</p>
 										{:else if currentPlanRenewalLine}
 											<p class="mt-1 text-xs text-secondary">{currentPlanRenewalLine}</p>
+										{:else if licenseTrialPending}
+											<p class="mt-1 text-xs text-secondary">
+												{settings_billing_license_trialStartsAtSetup({
+													days: billingPlans.getMetadata(org.plan.type).trial_days ?? 0
+												})}
+											</p>
 										{/if}
 										{#if activeDiscount}
 											<p

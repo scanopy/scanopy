@@ -284,6 +284,9 @@ pub enum ErrorCode {
     /// carries the plan it was issued for and validates offline, so the org is
     /// committed until the period it paid for ends. Cancelling stays open.
     BillingAirGappedPlanChangeBlocked { date: String },
+    /// A license buyer's trial could not start when their key was requested,
+    /// so no key was issued. Retrying is safe: the trial start is idempotent.
+    BillingTrialStartFailed,
 
     // === Rate Limiting ===
     /// Too many requests
@@ -525,6 +528,7 @@ impl ErrorCode {
             Self::BillingAirGappedPlanChangeBlocked { .. } => {
                 "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date."
             }
+            Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
 
             // Rate Limiting
             Self::RateLimitExceeded => "Too many requests, please try again later",
@@ -595,6 +599,7 @@ impl ErrorCode {
             | Self::BillingPlanLapsed
             | Self::BillingPlanRequired
             | Self::BillingAirGappedKeyStillCurrent
+            | Self::BillingTrialStartFailed
             | Self::RateLimitExceeded
             | Self::CredentialLoginRequired
             | Self::CredentialLoginInvalid

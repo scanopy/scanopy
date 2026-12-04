@@ -309,18 +309,6 @@ export function useCreateLicenseKeyMutation() {
 }
 
 /**
- * Mutation hook that ends a trial immediately and charges the card on file.
- * No onError: the API client already toasts, and a handler here double-toasts.
- */
-export function useEndTrialMutation() {
-	return createMutation(() => ({
-		mutationFn: async () => {
-			return unwrapData(await apiClient.POST('/api/billing/end-trial', {}));
-		}
-	}));
-}
-
-/**
  * Mutation hook that retires every online key issued so far. Servers still on an
  * old key stop receiving entitlements until they're given a newly copied one.
  */

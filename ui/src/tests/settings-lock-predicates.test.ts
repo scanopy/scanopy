@@ -30,6 +30,11 @@ function plan(type: string): Plan {
 const states: Record<string, Organization> = {
 	free: org({ plan: plan('Free') }),
 	licenseTrialNotStarted: org({ plan: plan('SelfHostedStandard'), plan_status: null }),
+	licenseTrialUsed: org({
+		plan: plan('SelfHostedStandard'),
+		plan_status: null,
+		trial_end_date: '2026-11-01T00:00:00Z'
+	}),
 	trialing: org({ plan: plan('Pro'), plan_status: 'trialing' }),
 	active: org({ plan: plan('Business'), plan_status: 'active' }),
 	pastDue: org({ plan: plan('Pro'), plan_status: 'past_due' }),
@@ -52,10 +57,12 @@ function lockedStates(isCloud: boolean): Record<string, string | null> {
 }
 
 describe('the Settings lock', () => {
-	it('holds a license org whose trial never started, and a licensed one, and nothing else', () => {
+	it('holds a license org that used its trial on the picker, and other license orgs on their home', () => {
 		expect(lockedStates(true)).toEqual({
 			free: null,
-			licenseTrialNotStarted: 'no-plan',
+			// Its trial starts at server setup, so it has no plan to choose.
+			licenseTrialNotStarted: 'licensed',
+			licenseTrialUsed: 'no-plan',
 			trialing: null,
 			active: null,
 			pastDue: null,

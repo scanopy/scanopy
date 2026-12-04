@@ -372,27 +372,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/billing/end-trial": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End trial and charge card on file
-         * @description Offered to customers who want an air-gapped license key, which needs a paid
-         *     subscription because it validates offline and cannot be revoked.
-         */
-        post: operations["end_trial"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/billing/extend-trial": {
         parameters: {
             query?: never;
@@ -2741,6 +2720,8 @@ export interface paths {
          * @description Returns whichever key type the organization has issued, minted from its
          *     current state. Online keys are deterministic, so this returns the same
          *     string every time until the key is regenerated or the type is switched.
+         *     An org on a license plan with no subscription yet starts its trial here, before the key is
+         *     minted.
          */
         get: operations["get_current_license_key"];
         put?: never;
@@ -4491,7 +4472,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.1"
+         *       "server_version": "0.20.2"
          *     }
          */
         ApiMeta: {
@@ -4502,7 +4483,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.1
+             * @example 0.20.2
              */
             server_version: string;
         };
@@ -4531,19 +4512,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T19:01:33.421894Z",
+             *       "created_at": "2026-12-04T16:57:33.792398Z",
              *       "first_discovery_id": null,
-             *       "id": "5514c206-8373-4348-b81a-77340732c7b2",
+             *       "id": "2e2ba110-237a-4ee3-9605-cbffefb46ec3",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T19:01:33.421894Z",
+             *       "last_seen_at": "2026-12-04T16:57:33.792398Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T19:01:33.421894Z",
-             *       "valid_from": "2026-12-03T19:01:33.421894Z",
+             *       "updated_at": "2026-12-04T16:57:33.792398Z",
+             *       "valid_from": "2026-12-04T16:57:33.792398Z",
              *       "valid_to": null
              *     }
              */
@@ -5314,7 +5295,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Camera",
+             *       "device_type": "Server",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5447,19 +5428,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T19:01:33.382582Z",
+             *               "created_at": "2026-12-04T16:57:33.750525Z",
              *               "first_discovery_id": null,
-             *               "id": "f75ff38e-56dc-4e40-9baa-79f9e2ad3d11",
+             *               "id": "6df26529-4a73-4b6f-ac47-cac801c37371",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T19:01:33.382582Z",
+             *               "last_seen_at": "2026-12-04T16:57:33.750525Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T19:01:33.382582Z",
-             *               "valid_from": "2026-12-03T19:01:33.382582Z",
+             *               "updated_at": "2026-12-04T16:57:33.750525Z",
+             *               "valid_from": "2026-12-04T16:57:33.750525Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5472,7 +5453,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "RTSP Camera",
+             *           "service_definition": "Nexus Repository",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6611,19 +6592,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T19:01:33.416068Z",
+             *           "created_at": "2026-12-04T16:57:33.786075Z",
              *           "first_discovery_id": null,
-             *           "id": "1734e3fd-29f0-4ae0-af80-01ffe9b74c32",
+             *           "id": "2515e44f-f5c3-47ad-85e5-0831bece547a",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T19:01:33.416068Z",
+             *           "last_seen_at": "2026-12-04T16:57:33.786075Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T19:01:33.416068Z",
-             *           "valid_from": "2026-12-03T19:01:33.416068Z",
+             *           "updated_at": "2026-12-04T16:57:33.786075Z",
+             *           "valid_from": "2026-12-04T16:57:33.786075Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6636,7 +6617,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "RTSP Camera",
+             *       "service_definition": "Nexus Repository",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8693,19 +8674,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T19:01:33.383510Z",
+         *       "created_at": "2026-12-04T16:57:33.751570Z",
          *       "first_discovery_id": null,
-         *       "id": "243b1a98-6535-4ab6-a7f5-6f93e6ff8904",
+         *       "id": "f2176fb3-3c10-4436-bf20-9a3e74bfde6d",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T19:01:33.383510Z",
+         *       "last_seen_at": "2026-12-04T16:57:33.751570Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T19:01:33.383510Z",
-         *       "valid_from": "2026-12-03T19:01:33.383510Z",
+         *       "updated_at": "2026-12-04T16:57:33.751570Z",
+         *       "valid_from": "2026-12-04T16:57:33.751570Z",
          *       "valid_to": null
          *     }
          */
@@ -9176,7 +9157,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "RTSP Camera",
+         *           "service_definition": "Nexus Repository",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12526,7 +12507,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Camera",
+         *       "device_type": "Server",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -12659,19 +12640,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T19:01:33.381579Z",
+         *               "created_at": "2026-12-04T16:57:33.749532Z",
          *               "first_discovery_id": null,
-         *               "id": "3fa017bd-21f8-4551-9bf2-6989bdf00aa3",
+         *               "id": "5577a056-7e2d-44da-baaa-cb101681ce11",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T19:01:33.381579Z",
+         *               "last_seen_at": "2026-12-04T16:57:33.749532Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T19:01:33.381579Z",
-         *               "valid_from": "2026-12-03T19:01:33.381579Z",
+         *               "updated_at": "2026-12-04T16:57:33.749532Z",
+         *               "valid_from": "2026-12-04T16:57:33.749532Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12684,7 +12665,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "RTSP Camera",
+         *           "service_definition": "Nexus Repository",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -14359,6 +14340,14 @@ export interface components {
             vm_name?: string | null;
         };
         /**
+         * @description The app tabs an org on a self-hosted license plan opens on Scanopy Cloud, besides the Settings
+         *     modal. Each tab names the routes it reads and writes, so the routes the billing middleware
+         *     opens and the tabs the app shows (`BillingPlan::license_home_tabs`, sent in the plan metadata)
+         *     come from this one declaration.
+         * @enum {string}
+         */
+        LicenseHomeTab: "setup" | "issues";
+        /**
          * @description A server instance that has checked in with an organization's online key,
          *     as the cloud records it.
          */
@@ -15161,7 +15150,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.1"
+         *       "server_version": "0.20.2"
          *     }
          */
         PaginatedApiMeta: {
@@ -15174,7 +15163,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.1
+             * @example 0.20.2
              */
             server_version: string;
         };
@@ -17098,19 +17087,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T19:01:33.383148Z",
+         *           "created_at": "2026-12-04T16:57:33.751257Z",
          *           "first_discovery_id": null,
-         *           "id": "a2b37d51-b9ec-4793-a2aa-e6f34e3f1c47",
+         *           "id": "3468bb32-1caa-4c48-bbe4-0831223d9cac",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T19:01:33.383148Z",
+         *           "last_seen_at": "2026-12-04T16:57:33.751257Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T19:01:33.383148Z",
-         *           "valid_from": "2026-12-03T19:01:33.383148Z",
+         *           "updated_at": "2026-12-04T16:57:33.751257Z",
+         *           "valid_from": "2026-12-04T16:57:33.751257Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17123,7 +17112,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "RTSP Camera",
+         *       "service_definition": "Nexus Repository",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18465,7 +18454,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "c2f40775-ff10-44bb-a509-4919a820b006",
+             *           "id": "65ca5a87-7226-4356-b6ea-cd9a123ee467",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18475,23 +18464,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+             *           "id": "1cb81932-3463-4bce-a6d2-99f1b9063719",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "ef7f46cc-07d0-4d7c-9ff9-9b5d0ad8cded",
+             *           "id": "89fc525d-2382-4e68-8333-c008a2c81848",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "44fa5fdf-496f-4160-8c61-cbc40b836dad",
+             *           "id": "c8f89869-3be7-49b8-b9bd-c2ce5ab5f28f",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+             *           "id": "1cb81932-3463-4bce-a6d2-99f1b9063719",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18505,19 +18494,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "def05fde-6c7c-4c18-a05e-b232e78fe7fd",
+             *         "id": "08a663d6-9015-4e94-949d-5836c0b8e01c",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "4fd18520-0439-452c-bb17-77005ab4da4f",
+             *         "id": "e8aaf3b4-45de-43a0-99cd-8b09fbc88daa",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8d422b17-7adf-41dd-8ae9-35175f724c7a",
+             *         "id": "d4b761b3-d88a-44f8-b50c-d379ae550fc7",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "9d99495c-4fcf-4dd4-8f29-39620725a399",
+             *         "id": "9043f682-0f86-4cdd-ae91-1da7fa0db54d",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18538,7 +18527,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "647cb1a4-e5a8-4ed0-a128-293997d3e602",
+             *         "id": "c2c78cb1-a30d-4120-8d08-379e9975b199",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18547,19 +18536,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2bfca0bb-5e74-4f3d-8efc-f40ba463af76",
+             *         "id": "120523ba-ced3-4442-89b6-030900af7395",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "a79e9a30-3b53-442d-90fd-04cc41c9dfa0",
+             *         "id": "cfafbece-719c-48ca-a079-aa87b6779f4a",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "afb9ddc9-920d-47b0-b99b-e79954977bdb",
+             *         "id": "2a893621-443b-48ff-bc41-82fbd6ccd126",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "51829c86-714f-4e60-859b-6816700ff2a7",
+             *         "id": "41ec45c8-2d90-4dd2-adb1-84d270b42064",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20096,35 +20085,6 @@ export interface operations {
                 };
             };
             /** @description Invalid plan or billing not enabled */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    end_trial: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Trial ended and subscription charged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_String"];
-                };
-            };
-            /** @description Not trialing, no payment method, or billing not enabled */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25756,8 +25716,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_LicenseKeyResponse"];
                 };
             };
+            /** @description The organization has used its trial and has no subscription */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Not an owner, the plan has no license key, or the plan does not include this key type */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The license trial could not start; retry */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25785,8 +25763,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_LicenseKeyResponse"];
                 };
             };
+            /** @description The organization has used its trial and has no subscription */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Not an owner, or the plan has no license key */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The license trial could not start; retry */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

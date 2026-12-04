@@ -106,7 +106,7 @@ pub enum MintError {
     NotLicensed,
     #[error("offline license keys require a plan with air-gapped deployment")]
     OfflineNotIncluded,
-    #[error("air-gapped keys need a paid subscription: add a payment method and end your trial")]
+    #[error("air-gapped keys need a trial or a paid subscription")]
     OfflineRequiresPayment,
     #[error("air-gapped keys are available once your open invoice is paid")]
     OfflineAwaitingPayment,
@@ -195,7 +195,7 @@ impl LicenseIssuer {
             (Some(paid_through), Some(unpaid_from)) => Some(paid_through.min(unpaid_from)),
             (paid_through, _) => paid_through,
         };
-        if !has_paid_subscription(org, paid_through) {
+        if !covers_offline_key(org, paid_through) {
             return Err(if unpaid_from.is_some() {
                 MintError::OfflineAwaitingPayment
             } else {
@@ -244,8 +244,8 @@ impl LicenseIssuer {
     }
 }
 
-/// Whether the org has actually paid through `paid_through`, as opposed to
-/// merely holding a plan.
+/// Whether an air-gapped key may cover the org through `paid_through`: the
+/// org has paid for that period, or it is the trial it is running.
 ///
 /// An air-gapped key validates without ever contacting Scanopy, so once it is
 /// minted nothing can take it back. That is why it needs a way to pay (a card
@@ -255,8 +255,19 @@ impl LicenseIssuer {
 /// still entitled to the period it paid for. Paid-through moving past the
 /// trial end is what proves an invoice was paid; the caller passes it with
 /// any unpaid invoice's period already taken off.
-fn has_paid_subscription(org: &Organization, paid_through: Option<DateTime<Utc>>) -> bool {
-    if !org.can_pay() || org.base.plan_status == Some(PlanStatus::Trialing) {
+///
+/// A running trial is the exception: its key covers the trial and no more
+/// (`paid_through` is the trial end), the same period an online trial's
+/// entitlement covers, so it needs no card. Each org trials once, which caps
+/// what an unpaid air-gapped key can run.
+fn covers_offline_key(org: &Organization, paid_through: Option<DateTime<Utc>>) -> bool {
+    if org.base.plan_status == Some(PlanStatus::Trialing) {
+        return matches!(
+            (paid_through, org.base.trial_end_date),
+            (Some(paid_through), Some(trial_end)) if paid_through <= trial_end
+        );
+    }
+    if !org.can_pay() {
         return false;
     }
     match (paid_through, org.base.trial_end_date) {
@@ -375,15 +386,36 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn offline_key_requires_a_paid_subscription() {
+    fn offline_key_requires_a_trial_or_a_paid_subscription() {
         let issuer = test_issuer();
         let plan = get_self_hosted_plus_plan();
+        let now = crate::server::shared::clock::now();
 
-        // Trialing, with a card: still not paid.
-        let mut trialing = paid_org(plan);
+        // Trialing with no card: the key covers the trial and stops at its end.
+        let trial_end = now + Duration::days(20);
+        let mut trialing = org(plan, Some(trial_end));
         trialing.base.plan_status = Some(PlanStatus::Trialing);
+        trialing.base.trial_end_date = Some(trial_end);
+        let key = issuer.mint_offline_key(&trialing, now, None).unwrap();
+        let LicenseStatus::Valid(claims) = LicenseKey::new(key).validate_with(&test_decoding_key())
+        else {
+            panic!("trial key should validate");
+        };
+        assert_eq!(claims.paid_through, Some(trial_end.timestamp()));
+
+        // A trial with no trial end recorded has nothing to bound the key.
+        let mut unbounded = trialing.clone();
+        unbounded.base.trial_end_date = None;
         assert!(matches!(
-            issuer.mint_offline_key(&trialing, crate::server::shared::clock::now(), None),
+            issuer.mint_offline_key(&unbounded, now, None),
+            Err(MintError::OfflineRequiresPayment)
+        ));
+
+        // The trial lapsed: its key ran out with it.
+        let mut lapsed = trialing.clone();
+        lapsed.base.plan_status = Some(PlanStatus::Cancelled);
+        assert!(matches!(
+            issuer.mint_offline_key(&lapsed, now, None),
             Err(MintError::OfflineRequiresPayment)
         ));
 

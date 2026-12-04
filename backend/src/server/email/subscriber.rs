@@ -62,6 +62,9 @@ impl EmailService {
                 .and_then(|org| org.base.license_paid_through)
                 .map(|at| at.format("%B %-d, %Y").to_string())
                 .unwrap_or_else(|| "the end of the period you paid for".to_string()),
+            air_gapped: org
+                .as_ref()
+                .is_some_and(|org| org.base.license_key_type == Some(LicenseKeyType::Offline)),
             // An online key shows a server by its check-in. An offline key never checks in, so
             // its org counts as running one.
             server_connected: org.is_some_and(|org| {
@@ -74,6 +77,7 @@ impl EmailService {
 
 struct LicenseState {
     key_expires: String,
+    air_gapped: bool,
     server_connected: bool,
 }
 
@@ -229,6 +233,7 @@ impl Subscriber<BillingOperation> for EmailService {
                                 key_expires: &license.key_expires,
                                 can_extend,
                                 server_connected: license.server_connected,
+                                air_gapped: license.air_gapped,
                             },
                         )
                         .await?;
