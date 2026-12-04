@@ -303,7 +303,7 @@ pub async fn get_entitlement(
         (status = 200, description = "Signed license key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, the plan has no license key, or the plan does not include this key type", body = ApiErrorResponse),
         (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
-        (status = 503, description = "The license trial could not start; retry", body = ApiErrorResponse),
+        (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -389,7 +389,7 @@ pub async fn create_license_key(
     responses(
         (status = 200, description = "The organization's current license key", body = ApiResponse<LicenseKeyResponse>),
         (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
-        (status = 503, description = "The license trial could not start; retry", body = ApiErrorResponse),
+        (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))

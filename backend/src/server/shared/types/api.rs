@@ -551,11 +551,12 @@ impl ApiError {
         Self::coded(StatusCode::FORBIDDEN, ErrorCode::LicenseOrganizationMissing)
     }
 
-    /// Service Unavailable (503) - the license trial could not start, so no
+    /// Internal Server Error (500) - the license trial could not start, so no
     /// key was issued. The trial start is idempotent, so the caller retries.
+    /// Not 503: the UI reads a 502-504 as the server being unreachable.
     pub fn trial_start_failed() -> Self {
         Self::coded(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             ErrorCode::BillingTrialStartFailed,
         )
     }

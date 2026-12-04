@@ -321,16 +321,12 @@
 	const organizationQuery = useOrganizationQuery();
 	let checkedIn = $derived(organizationQuery.data?.license_checkin_at != null);
 	// The first key an org is issued starts its trial, so while the trial is pending the key is
-	// asked for only on the install step, when the user clicks the button that says so.
+	// never read: the install step's button mints it, and the mint fills this query's cache. Reading
+	// it alongside the mint would start the trial from two requests at once.
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
-	let trialRequested = $state(false);
 	const keyQuery = useCurrentLicenseKeyQuery(
-		() =>
-			isOpen &&
-			configQuery.data != null &&
-			organizationQuery.data != null &&
-			(!trialPending || trialRequested)
+		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
 	);
 	// The trial's length, and the date it would end if it started now.
 	let trialDays = $derived(
@@ -914,7 +910,6 @@
 				generateError = settings_serverSetup_planSwitchPending();
 				return;
 			}
-			trialRequested = true;
 			try {
 				await createKeyMutation.mutateAsync(deployment);
 			} catch (error) {
@@ -1065,7 +1060,6 @@
 
 	function handleOpen() {
 		activeTab = 'deployment';
-		trialRequested = false;
 		trialUsedOnRequest = false;
 		generateError = null;
 		method = null;

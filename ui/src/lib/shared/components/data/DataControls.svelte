@@ -217,10 +217,12 @@
 		subtitle?: string | null;
 	} = $props();
 
-	// Tags query for filter display
-	const tagsQuery = useTagsQuery();
+	// Tags for the tag column, its filter and the tag-group columns, so only a taggable table
+	// asks. A license org's Users tab is refused the tag routes.
+	const taggable = () => getItemTags != null;
+	const tagsQuery = useTagsQuery(undefined, { enabled: taggable });
 	let allTags = $derived(tagsQuery.data ?? []);
-	const tagGroupsQuery = useTagGroupsQuery();
+	const tagGroupsQuery = useTagGroupsQuery({ enabled: taggable });
 	let tagGroups = $derived(tagGroupsQuery.data ?? []);
 
 	/**
