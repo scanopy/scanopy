@@ -3547,6 +3547,8 @@
 	"settings_billing_license_airGappedPastDue": "Your last payment failed, and an Air-Gapped key needs one that has gone through. Update your payment method in Billing and try again.",
 	"settings_billing_license_installLinkText": "commercial edition guide",
 	"settings_billing_license_lapsed": "Your {plan} subscription has ended, so your license key has stopped. Choose a paid plan to start it again.",
+	"settings_billing_license_lapsedChoosePlan": "Choose a plan to get a working license key.",
+	"settings_billing_license_lapsedPayToRestore": "Pay the invoice to get your license key working again.",
 	"settings_billing_license_lapsedUnpaid": "Your invoice went unpaid and was written off, so your {plan} license has stopped. Pay it to start your plan and license again.",
 	"settings_billing_license_lastCheckIn": "Last check-in",
 	"settings_billing_license_noServers": "No server has checked in with this key yet. The check-in runs when the server starts with the key set. %link%",
