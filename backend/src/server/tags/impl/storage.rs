@@ -487,7 +487,10 @@ mod tests {
         .into_iter()
         .map(|row| row.get("group_type"))
         .collect();
-        assert_eq!(system_groups, vec!["Application", "Status", "Visibility"]);
+        assert_eq!(
+            system_groups,
+            vec!["Application", "NetworkTier", "Status", "Visibility"]
+        );
 
         // Every hidden host row holds the Hidden tag over the same span, in the same snapshot.
         let hidden: Vec<(Uuid, Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>)> =

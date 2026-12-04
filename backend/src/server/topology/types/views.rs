@@ -626,7 +626,6 @@ pub enum InspectorSection {
     ElementSummary,
     DependencySummary,
     Application,
-    Tier,
 }
 
 impl HasId for InspectorSection {
@@ -640,9 +639,7 @@ impl HasId for InspectorSection {
 impl EntityMetadataProvider for InspectorSection {
     fn color(&self) -> Color {
         match self {
-            InspectorSection::Identity
-            | InspectorSection::ElementSummary
-            | InspectorSection::Tier => Color::Gray,
+            InspectorSection::Identity | InspectorSection::ElementSummary => Color::Gray,
             InspectorSection::Services => EntityDiscriminants::Service.color(),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.color()
@@ -657,7 +654,6 @@ impl EntityMetadataProvider for InspectorSection {
         match self {
             InspectorSection::Identity => Icon::Crosshair,
             InspectorSection::ElementSummary => Icon::PackageOpen,
-            InspectorSection::Tier => Icon::Layers,
             InspectorSection::Services => EntityDiscriminants::Service.icon(),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.icon()
@@ -680,7 +676,6 @@ impl TypeMetadataProvider for InspectorSection {
             InspectorSection::ElementSummary => "Contents",
             InspectorSection::DependencySummary => "Crossing dependencies",
             InspectorSection::Application => "Application",
-            InspectorSection::Tier => "Tier",
         }
     }
 
@@ -699,7 +694,6 @@ impl TypeMetadataProvider for InspectorSection {
                 "Dependencies with members both inside and outside this box"
             }
             InspectorSection::Application => "The application this service belongs to",
-            InspectorSection::Tier => "The row this host is drawn in, and what placed it there",
         }
     }
 
@@ -716,8 +710,7 @@ impl InspectorSection {
         match self {
             InspectorSection::Identity
             | InspectorSection::ElementSummary
-            | InspectorSection::PortBindings
-            | InspectorSection::Tier => None,
+            | InspectorSection::PortBindings => None,
             InspectorSection::Services => Some(EntityDiscriminants::Service),
             InspectorSection::OtherInterfaces => Some(EntityDiscriminants::IPAddress),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
@@ -1284,7 +1277,6 @@ impl TopologyView {
                 element_sections: vec![InspectorSection::Identity],
                 container_sections: vec![
                     InspectorSection::Identity,
-                    InspectorSection::Tier,
                     InspectorSection::ElementSummary,
                 ],
                 dependency_creation: None,

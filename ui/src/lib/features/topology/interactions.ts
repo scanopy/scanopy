@@ -28,6 +28,7 @@ import { entityFreshness, type FreshnessSubject } from '#lib/shared/utils/freshn
 import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confirmation.ts';
 import { buildFullParentMap, resolveCollapsedAncestor } from './collapse';
 import { formatEntityLabelTitle } from './labels';
+import { getViewLayout } from './layout/view-layout';
 import { declaredMetadataFilters, hiddenValuesFor } from './view-filters';
 import { sameGroup } from './pipeline/reload-guard';
 import * as perf from './perf';
@@ -561,6 +562,7 @@ export function updateTagFilter(
 
 	// Tag filter: an entity is hidden when it carries a hidden tag of its type, or carries no tags
 	// and its type's list holds UNTAGGED_SENTINEL.
+	const tiered = !!view && getViewLayout(view).algorithm === 'tiered';
 	for (const [entityType, hiddenTagIds] of Object.entries(tagFilter?.hidden_tag_ids ?? {})) {
 		const applyHide = tagHideEffects[entityType];
 		if (!applyHide || !hiddenTagIds?.length) continue;
@@ -571,7 +573,16 @@ export function updateTagFilter(
 			tags: string[];
 		}>) {
 			const isUntagged = entity.tags.length === 0;
-			if (entity.tags.some((t) => hiddenTagIds.includes(t)) || (isUntagged && hideUntagged)) {
+			// In a view laid out by tier, a host matches the Network Tier tag naming its row too,
+			// whatever placed it there, so hiding Access hides every host the inspector calls Access.
+			// Untagged still means holding no tag of its own.
+			const tierTag =
+				entityType === 'Host' && tiered ? topology.host_tiers?.[entity.id]?.tag_id : undefined;
+			if (
+				entity.tags.some((t) => hiddenTagIds.includes(t)) ||
+				(!!tierTag && hiddenTagIds.includes(tierTag)) ||
+				(isUntagged && hideUntagged)
+			) {
 				matched.add(entity.id);
 			}
 		}

@@ -96,6 +96,39 @@ describe('placeTiers', () => {
 		expect(overlaps(placed)).toBe(false);
 	});
 
+	it('keeps a switch tagged into the top row beside the cores, with each core tree under its core', () => {
+		// Two cores, each over eight distribution switches with hosts. One access switch under
+		// dist0 is tagged Core: rank 0, with its spanning tree parent still dist0.
+		const roots: string[] = ['core1', 'core2'];
+		const tiers = new Map<string, TierPlacement>([
+			['core1', { rank: 0 }],
+			['core2', { rank: 0, parent: 'core1' }]
+		]);
+		for (let d = 0; d < 16; d++) {
+			const core = d % 2 ? 'core2' : 'core1';
+			roots.push(`dist${d}`);
+			tiers.set(`dist${d}`, { rank: 1, parent: core });
+			for (let h = 0; h < 6; h++) {
+				roots.push(`dist${d}-h${h}`);
+				tiers.set(`dist${d}-h${h}`, { rank: 2, parent: `dist${d}` });
+			}
+		}
+		roots.push('promoted', 'promoted-h');
+		tiers.set('promoted', { rank: 0, parent: 'dist0' });
+		tiers.set('promoted-h', { rank: 1, parent: 'promoted' });
+		const sizes = new Map(roots.map((id) => [id, card]));
+
+		for (const aspect of [16 / 9, 1, 0.75]) {
+			const placed = placeTiers(roots, tiers, sizes, aspect);
+			const top = placed.get('core1')!.y;
+			expect(placed.get('core2')!.y).toBe(top);
+			expect(placed.get('promoted')!.y).toBe(top);
+			expect(placed.get('promoted-h')!.y).toBeGreaterThan(top);
+			for (let d = 0; d < 16; d++) expect(placed.get(`dist${d}`)!.y).toBeGreaterThan(top);
+			expect(overlaps(placed)).toBe(false);
+		}
+	});
+
 	it('gives no position to a root with no size', () => {
 		const placed = placeTiers(['a', 'b'], new Map(), new Map([['a', card]]), 1.6);
 		expect([...placed.keys()]).toEqual(['a']);

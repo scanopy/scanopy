@@ -280,3 +280,31 @@ describe('hiding a hypervisor service', () => {
 		expect(hidden.has('n-svc-vm')).toBe(false);
 	});
 });
+
+describe('hiding a Network Tier tag', () => {
+	/** `pve` holds no tag; spanning tree put it in the row the Access tag names. */
+	function tiered(): RenderableTopology {
+		return {
+			...buildTopology(),
+			host_tiers: {
+				pve: {
+					rank: 2,
+					parent_host_id: null,
+					source: { type: 'LinkDistance' },
+					tag_id: 'tag-access'
+				}
+			}
+		} as unknown as RenderableTopology;
+	}
+	const hideAccess = { hidden_tag_ids: { Host: ['tag-access'] } };
+
+	it('hides a host in that row in a tiered view, whatever placed it there', () => {
+		updateTagFilter(tiered(), hideAccess, 'L2Physical', undefined, [], site);
+		expect(get(tagHiddenNodeIds).has('c-pve')).toBe(true);
+	});
+
+	it('matches only tags a host holds in a view not laid out by tier', () => {
+		updateTagFilter(tiered(), hideAccess, 'Workloads', undefined, [], site);
+		expect(get(tagHiddenNodeIds).has('c-pve')).toBe(false);
+	});
+});

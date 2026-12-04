@@ -32,7 +32,7 @@ SELECT gen_random_uuid(), g.organization_id,
        '{"type": "System"}'::jsonb
   FROM tag_groups g
  CROSS JOIN (VALUES
-     ('Core', 'Top row of the L2 map: the switches the network converges on', 'Purple', 'network', 1),
+     ('Core', 'Top row of the L2 map: the switches the network converges on', 'Purple', 'merge', 1),
      ('Distribution', 'Second row: switches that aggregate access switches', 'Indigo', 'split', 2),
      ('Access', 'Third row: switches that endpoints plug into', 'Sky', 'cable', 3)
  ) AS s(name, description, color, icon, position)

@@ -177,7 +177,7 @@ const STARTER_TAG_GROUPS: [(&str, &[StarterTag]); 5] = [
                 "Core",
                 "Top row of the L2 map: the switches the network converges on",
                 Color::Purple,
-                Icon::Network,
+                Icon::Merge,
             ),
             (
                 "Distribution",
