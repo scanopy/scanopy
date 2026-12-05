@@ -1470,7 +1470,7 @@
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
 						<form.Field
 							name="public_url"
-							validators={rules(() => needsPublicUrl, required, serverUrl)}
+							validators={rules(() => needsPublicUrl, serverUrl)}
 						>
 							{#snippet children(field)}
 								<TextInput
@@ -1478,7 +1478,6 @@
 									id="server-setup-public-url"
 									placeholder="http://your-server:60072"
 									helpText={settings_serverSetup_publicUrlHelp({ features: publicUrlUses })}
-									required
 									{field}
 								/>
 							{/snippet}
