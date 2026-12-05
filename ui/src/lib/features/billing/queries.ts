@@ -314,13 +314,13 @@ export function useCreateLicenseKeyMutation() {
  */
 export function useRotateLicenseKeyMutation() {
 	return createMutation(() => ({
-		mutationFn: async () => {
-			requireSuccess(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
-			return true;
+		mutationFn: async (): Promise<LicenseKeyResponse> => {
+			return unwrapData(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
 		},
-		onSuccess: () => {
+		// The response is the new key, so the tab shows it without a second round trip.
+		onSuccess: (data: LicenseKeyResponse) => {
+			queryClient.setQueryData(queryKeys.licenses.currentKey(), data);
 			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
-			queryClient.invalidateQueries({ queryKey: queryKeys.licenses.currentKey() });
 		}
 	}));
 }

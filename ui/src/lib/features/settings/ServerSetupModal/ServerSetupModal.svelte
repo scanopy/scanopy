@@ -113,7 +113,6 @@
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
 		settings_serverSetup_airGappedSwitchesPlan,
-		settings_serverSetup_trialEndsNote,
 		settings_serverSetup_trialStarted,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -327,12 +326,9 @@
 	const keyQuery = useCurrentLicenseKeyQuery(
 		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
 	);
-	// The trial's length, and the date it would end if it started now.
+	// The trial's length, which the button that starts it names.
 	let trialDays = $derived(
 		billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).trial_days ?? 0
-	);
-	let trialEndsIfStarted = $derived(
-		formatLongDate(new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000))
 	);
 	// The type of the key the org holds, if any.
 	let heldKeyType = $derived(keyQuery.data?.key_type ?? null);
@@ -1148,7 +1144,7 @@
 				{
 					role: 'primary',
 					label: trialPending
-						? settings_serverSetup_generateKeyStartTrial()
+						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
 						: settings_serverSetup_generateKey(),
 					onClick: generateKey,
 					busy: generating,
@@ -1875,17 +1871,9 @@
 					{#if pickHint}
 						<p class="text-sm text-secondary">{pickHint}</p>
 					{/if}
-					<!-- The key is issued here, by the footer's button, so what it starts and why it
-					     failed show beside it. -->
-					{#if !keyMatches}
-						{#if generateError}
-							<InlineDanger title={generateError} />
-						{/if}
-						{#if trialPending}
-							<p class="text-sm text-secondary">
-								{settings_serverSetup_trialEndsNote({ date: trialEndsIfStarted })}
-							</p>
-						{/if}
+					<!-- The key is issued here, by the footer's button, so why it failed shows beside it. -->
+					{#if !keyMatches && generateError}
+						<InlineDanger title={generateError} />
 					{/if}
 				{/if}
 			{/if}

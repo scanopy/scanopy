@@ -606,13 +606,13 @@ async fn mint_key(
 /// Rotate this organization's license key
 ///
 /// Retires every key issued so far: a server still using an online key gets
-/// 403 from the entitlement endpoint and needs the new key.
+/// 403 from the entitlement endpoint and needs the new key, which this returns.
 #[utoipa::path(
     post,
     path = "/keys/rotate",
     tags = [api_tags::INTERNAL],
     responses(
-        (status = 200, description = "Key rotated", body = EmptyApiResponse),
+        (status = 200, description = "Key rotated, returns the new key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -620,7 +620,7 @@ async fn mint_key(
 pub async fn rotate_license_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<License, Write>>>,
-) -> ApiResult<Json<EmptyApiResponse>> {
+) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
     load_licensed_organization(&state, organization_id).await?;
     state
@@ -629,7 +629,8 @@ pub async fn rotate_license_key(
         .rotate_license_key(organization_id, auth.entity.clone())
         .await?;
 
-    Ok(Json(ApiResponse::success(())))
+    let key = current_license_key(&state, &auth.entity, organization_id).await?;
+    Ok(Json(ApiResponse::success(key)))
 }
 
 /// The server instances an organization's online key is running on.

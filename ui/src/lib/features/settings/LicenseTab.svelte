@@ -2,6 +2,7 @@
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import { RefreshCw } from '@lucide/svelte';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
+	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
@@ -46,6 +47,7 @@
 		settings_billing_license_rotateConfirm,
 		settings_billing_license_rotateTitle,
 		settings_billing_license_rotated,
+		settings_billing_license_rotatedKeyHelp,
 		settings_billing_license_selfHostedPlanRequired,
 		settings_billing_license_setUpAirGappedServer,
 		settings_billing_license_setUpOnlineServer,
@@ -145,10 +147,14 @@
 	);
 
 	let showRotateConfirm = $state(false);
+	// Set once a rotation lands, so the new key, which the rotation puts in the key query, shows
+	// below the button to copy.
+	let showRotatedKey = $state(false);
 	async function handleRotate() {
 		showRotateConfirm = false;
 		try {
 			await rotateMutation.mutateAsync();
+			showRotatedKey = true;
 			pushSuccess(settings_billing_license_rotated());
 			trackEvent('license_key_rotated');
 		} catch {
@@ -304,6 +310,14 @@
 										{@render useCloudButton()}
 									{/if}
 								</div>
+								{#if showRotatedKey && currentKey}
+									<div class="space-y-1">
+										<CopyableValue value={currentKey} />
+										<p class="text-xs text-tertiary">
+											{settings_billing_license_rotatedKeyHelp()}
+										</p>
+									</div>
+								{/if}
 							{:else if isLapsed}
 								<!-- The banner says why the key stopped; this is what starts it again. -->
 								{#if !isOwner}
