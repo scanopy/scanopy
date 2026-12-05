@@ -206,6 +206,7 @@
 		settings_serverSetup_openServer,
 		settings_serverSetup_serverAddressUnknown,
 		settings_serverSetup_publicUrlHelp,
+		settings_serverSetup_publicUrlBlank,
 		daemons_config_serverUrl,
 		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_publicUrlUseDaemonPoll,
@@ -539,9 +540,14 @@
 
 	// The form's values aren't tracked by `$derived`, so the chosen features are mirrored here.
 	let values = $state({ ...form.state.values });
+	// Whether the user has left the address field or tried to continue, so a blank address's
+	// warning waits until they have passed it by.
+	let publicUrlVisited = $state(false);
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
 			values = { ...form.state.values };
+			publicUrlVisited =
+				(form.state.fieldMeta.public_url?.isBlurred ?? false) || form.state.submissionAttempts > 0;
 		});
 		return unsubscribe;
 	});
@@ -562,7 +568,8 @@
 	);
 
 	let needsPublicUrl = $derived(values.invites || values.daemon_poll || values.send_email);
-	// The address field is shared, so its help names the chosen features that need it.
+	let publicUrlBlank = $derived(needsPublicUrl && publicUrlVisited && !values.public_url.trim());
+	// The address field is shared, so a blank address's warning names the chosen features that need it.
 	let publicUrlUses = $derived(
 		joinList(
 			[
@@ -1468,20 +1475,22 @@
 				{#if needsPublicUrl}
 					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
-						<form.Field
-							name="public_url"
-							validators={rules(() => needsPublicUrl, serverUrl)}
-						>
+						<form.Field name="public_url" validators={rules(() => needsPublicUrl, serverUrl)}>
 							{#snippet children(field)}
 								<TextInput
 									label={daemons_config_serverUrl()}
 									id="server-setup-public-url"
 									placeholder="http://your-server:60072"
-									helpText={settings_serverSetup_publicUrlHelp({ features: publicUrlUses })}
+									helpText={settings_serverSetup_publicUrlHelp()}
 									{field}
 								/>
 							{/snippet}
 						</form.Field>
+						{#if publicUrlBlank}
+							<InlineWarning
+								title={settings_serverSetup_publicUrlBlank({ features: publicUrlUses })}
+							/>
+						{/if}
 					</section>
 				{/if}
 
