@@ -77,7 +77,6 @@ erDiagram
 "public.vlans" }o--|| "public.sites" : "FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE"
 "public.vlans" }o--o| "public.discovery" : "FOREIGN KEY (first_discovery_id) REFERENCES discovery(id) ON DELETE SET NULL"
 "public.vlans" }o--o| "public.discovery" : "FOREIGN KEY (last_discovery_id) REFERENCES discovery(id) ON DELETE SET NULL"
-"public.vlans" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.vlans" }o--o| "public.snapshots" : "FOREIGN KEY (snapshot_id) REFERENCES snapshots(id) ON DELETE CASCADE"
 "public.subnet_vlans" }o--|| "public.subnets" : "FOREIGN KEY (subnet_id) REFERENCES subnets(id) ON DELETE CASCADE"
 "public.subnet_vlans" }o--|| "public.vlans" : "FOREIGN KEY (vlan_id) REFERENCES vlans(id) ON DELETE CASCADE"
@@ -545,7 +544,6 @@ erDiagram
   text name
   text description
   uuid site_id FK
-  uuid organization_id FK
   jsonb source
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
@@ -613,6 +611,7 @@ erDiagram
   uuid last_discovery_id
   uuid first_discovery_id
   uuid snapshot_id FK
+  jsonb source
 }
 "public.interface_neighbor_hosts" {
   uuid id
@@ -629,6 +628,7 @@ erDiagram
   uuid last_discovery_id
   uuid first_discovery_id
   uuid snapshot_id FK
+  jsonb source
 }
 "public.tag_groups" {
   uuid id
@@ -664,6 +664,11 @@ erDiagram
   uuid id
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
+  text last_request_origin
+  timestamp_with_time_zone last_request_origin_at
+  timestamp_with_time_zone forwarded_header_seen_at
+  text email_last_error
+  timestamp_with_time_zone email_last_error_at
 }
 "public.license_instances" {
   uuid id
@@ -677,6 +682,7 @@ erDiagram
   timestamp_with_time_zone active_since
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
+  timestamp_with_time_zone entitlement_expires_at
 }
 "public.site_assignments" {
   uuid id

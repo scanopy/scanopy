@@ -2,21 +2,21 @@
   "document_type": "supporting evidence (the attestation is a separate signed letter)",
   "standard": "NDAA FY2019 Section 889",
   "result": "PASS",
-  "generated_at": "2026-12-02T05:16:01Z",
+  "generated_at": "2026-12-04T02:20:43Z",
   "repository": "scanopy/scanopy",
-  "assessed_commit": "06cf2bc6df9bb3f64ae90dbda8fa148c0c5d2a49",
-  "assessed_describe": "06cf2bc-dirty",
+  "assessed_commit": "e6cfb88da5567f943d601dd2095af919c259319a",
+  "assessed_describe": "e6cfb88-dirty",
   "image_tag": "latest",
-  "components_assessed": 9999,
+  "components_assessed": 10001,
   "allowed_exceptions": 1,
   "prohibited_hits": 0,
   "tooling": {
     "sbom_generator": "syft 1.45.1",
-    "matcher_commit": "06cf2bc"
+    "matcher_commit": "e6cfb88"
   },
   "policy": {
-    "vendor_list_commit": "06cf2bc",
-    "vendor_list_sha256": "7f018a32dda6755f02f07a70cd76bc3e0a07c180a4dcf1bf7b23a118a663d611",
+    "vendor_list_commit": "e6cfb88",
+    "vendor_list_sha256": "b83a1d5c7a298f522c600973a9d6ff574b9ba991f967d0092852a70db79b5a16",
     "allowlist_sha256": "1365c4ad7c63823971f82520cd63f8e765af3f8620fc5911ddf9b3851a448df7"
   },
   "images": [
@@ -34,17 +34,17 @@
   "sboms": [
     {
       "file": "sbom-source.cdx.json",
-      "sha256": "32d4890081c69adfb8145fbecf1c7e9350d50082ac3e68e1d5045d95fd627eb5",
-      "components": 1244
+      "sha256": "4fd5cde7462d68857853e73d47f5e6405364729c6dc41d3d97f28cf140d48447",
+      "components": 1246
     },
     {
       "file": "sbom-server.cdx.json",
-      "sha256": "8807dd2ca5b68fa9ff1d8b7ab3f12c059f4f573727cf990878b23661d36d0021",
+      "sha256": "390cb639f8c3a51115f3e37a6478220b9d8f3da0b935bfc39a8cd329b4dce979",
       "components": 3346
     },
     {
       "file": "sbom-daemon.cdx.json",
-      "sha256": "27485f9f1b4d1cae40276c51e3a03043b684e43b27dd4c2acdc6456dfaf667e8",
+      "sha256": "98091379965b60a8cd010fa1d75217346e14ccc6cf6cb8d1308f625bdbbed422",
       "components": 5409
     }
   ]
