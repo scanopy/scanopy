@@ -39,7 +39,7 @@
 		<ChevronDown class="h-4 w-4" aria-hidden="true" />
 	{/if}
 	{#if tag}
-		<Tag icon={tag.icon} color={tag.color} label={tag.label} />
+		<Tag icon={tag.icon} color={tag.color} label={tag.label} title={tag.title} />
 	{:else}
 		<span>{name}</span>
 	{/if}
