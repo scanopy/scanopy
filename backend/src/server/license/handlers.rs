@@ -622,6 +622,8 @@ pub async fn rotate_license_key(
     auth: Authorized<RequireVerified<Can<License, Write>>>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
+    // Checked before rotating, so a server that can't mint refuses without retiring the key.
+    let issuer = license_issuer(&state)?;
     load_licensed_organization(&state, organization_id).await?;
     state
         .services
@@ -629,8 +631,15 @@ pub async fn rotate_license_key(
         .rotate_license_key(organization_id, auth.entity.clone())
         .await?;
 
-    let key = current_license_key(&state, &auth.entity, organization_id).await?;
-    Ok(Json(ApiResponse::success(key)))
+    // Minted from the rotated org directly. `current_license_key` would start a trial for an org
+    // with no plan status, which rotating a key never should.
+    let organization = load_licensed_organization(&state, organization_id).await?;
+    let key_type = organization.base.license_key_type.unwrap_or_default();
+    let key = mint_key(&state, &auth.entity, issuer, &organization, key_type).await?;
+    Ok(Json(ApiResponse::success(LicenseKeyResponse {
+        key,
+        key_type,
+    })))
 }
 
 /// The server instances an organization's online key is running on.
