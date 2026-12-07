@@ -110,18 +110,11 @@ mod tests {
     use super::*;
 
     /// `make generate-fixtures` rendered every logo an email can draw, so none goes out missing
-    /// for a stale folder. The renderer can't decode WebP, so a logo whose file is WebP (whatever
-    /// its extension) has no PNG and its tag shows without it.
+    /// for a stale folder.
     #[test]
     fn every_email_logo_is_rendered() {
-        let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/static");
-        let is_webp = |logo: Logo| {
-            std::fs::read(static_dir.join(logo.path().trim_start_matches('/')))
-                .is_ok_and(|bytes| bytes.starts_with(b"RIFF"))
-        };
         let missing: Vec<String> = email_logos()
             .into_iter()
-            .filter(|(logo, _)| !is_webp(*logo))
             .filter(|(logo, size)| logo_png(*logo, *size).is_none())
             .map(|(logo, size)| file_name(logo, size))
             .collect();

@@ -773,11 +773,8 @@ mod tests {
             // A Simple Icons render is addressed by slug: no file path to get wrong.
             .filter(|(_, url)| !url.starts_with("https://cdn.simpleicons.org/"))
             .filter(|(_, url)| {
-                !reqwest::Url::parse(url).is_ok_and(|u| {
-                    [".svg", ".png", ".webp"]
-                        .iter()
-                        .any(|ext| u.path().ends_with(ext))
-                })
+                !reqwest::Url::parse(url)
+                    .is_ok_and(|u| [".svg", ".png"].iter().any(|ext| u.path().ends_with(ext)))
             })
             .collect();
         assert!(bad.is_empty(), "logos without an image URL: {bad:?}");

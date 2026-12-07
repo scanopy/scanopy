@@ -145,7 +145,8 @@ function renderTiles() {
 }
 
 /** The source's MIME type, by extension. */
-const MIME = { svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp' };
+/** The catalog holds only SVG and PNG; generate-fixtures refuses WebP, which resvg can't decode. */
+const MIME = { svg: 'image/svg+xml', png: 'image/png' };
 
 /** What a `currentColor` logo draws in: the email body's text color, since email bodies are light. */
 const TEXT_COLOR = '#1a1a1a';
@@ -160,7 +161,7 @@ function aspect(bytes, type) {
 
 /**
  * The logo at `height` pixels: centered in a square, or at its own width. The source goes in as an
- * `<image>`, so SVG, PNG and WebP all scale the same way. A `currentColor` SVG takes TEXT_COLOR.
+ * `<image>`, so SVG and PNG scale the same way. A `currentColor` SVG takes TEXT_COLOR.
  */
 function logoPng({ source, height, square }) {
 	const ext = source.split('.').pop().toLowerCase();
@@ -182,7 +183,7 @@ function logoPng({ source, height, square }) {
 <image width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" xlink:href="data:${type};base64,${bytes.toString('base64')}"/>
 </svg>`;
 	const image = new Resvg(wrapper).render();
-	// resvg draws a source it can't decode (WebP, in resvg-js 2.6) as nothing rather than failing.
+	// resvg draws a source it can't decode as nothing rather than failing.
 	if (!image.pixels.some((value, i) => i % 4 === 3 && value > 0)) {
 		throw new Error('rendered blank');
 	}
