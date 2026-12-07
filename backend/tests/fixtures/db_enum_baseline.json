@@ -41,7 +41,8 @@
     "FtpBannerMatch",
     "TelnetBannerMatch",
     "RtspServerMatch",
-    "TcpStackMatch"
+    "TcpStackMatch",
+    "ClientPort"
   ],
   "AuthenticatedEntity": [
     "User",
@@ -285,7 +286,10 @@
     "InterfaceFilterMatchedNothing",
     "ArpSweepUnavailable",
     "IcmpSweepUnavailable",
-    "DaemonInDesktopVm"
+    "DaemonInDesktopVm",
+    "ConnectedDevicePortDown",
+    "ConnectedDeviceNotLearned",
+    "ConnectedDeviceDiscovered"
   ],
   "EdgeStyle": [
     "Straight",
@@ -491,7 +495,22 @@
     "DeviceInventory",
     "IpAddresses",
     "LldpLocalPorts",
-    "VlanNames"
+    "VlanNames",
+    "SpanningTree"
+  ],
+  "SpanningTreePortRole": [
+    "Root",
+    "Designated",
+    "Alternate",
+    "Disabled"
+  ],
+  "SpanningTreePortState": [
+    "Disabled",
+    "Blocking",
+    "Listening",
+    "Learning",
+    "Forwarding",
+    "Broken"
   ],
   "TopologyView": [
     "L2Physical",
