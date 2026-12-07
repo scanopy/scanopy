@@ -11,14 +11,16 @@ use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::definitions::ServiceDefinition;
 use crate::server::shared::fixtures::logo_ext;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use strum_macros::{EnumIter, IntoStaticStr};
 
 mod spec;
 
 /// Every logo Scanopy draws. Serializes as its variant name, the id `logos.json` is keyed by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter, IntoStaticStr, Serialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter, IntoStaticStr, Serialize, Deserialize,
+)]
 pub enum Logo {
     ActiveMq,
     ActualBudget,
@@ -432,7 +434,7 @@ pub struct Credit {
 }
 
 impl Logo {
-    /// Where the file is downloaded from, and what an email links.
+    /// Where the file is downloaded from.
     pub fn url(&self) -> String {
         match self.spec().0 {
             LogoSource::DashboardIcons(path) => {

@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::{
-    Email, EmailCategory,
+    Email, EmailCategory, InlineImage,
     components::{
         BannerCount, TagItem, render_card, render_count_banner, render_section, render_tag_bag,
     },
@@ -13,6 +13,7 @@ use crate::server::{
         AffectedHostCard, DiscoveryDigestPayload, EntityFreshness, InterfaceSummary,
         IpAddressSummary, PortSummary, ServiceSummary, SubnetSummary, VlanSummary,
     },
+    email::logos::LogoSize,
     shared::{
         concepts::Concept, entities::EntityDiscriminants, types::metadata::EntityMetadataProvider,
     },
@@ -73,27 +74,13 @@ impl Email for DiscoveryDigest<'_> {
             String::new()
         };
         let subnets_section = render_subnets_section(&payload.subnets_scanned, base, self);
-        let hosts_added_section = render_host_cards_section(
-            "New hosts discovered",
-            &payload.hosts_added,
-            CardChildren::All,
-            base,
-            self,
-        );
-        let hosts_stale_section = render_host_cards_section(
-            "Stale hosts",
-            &payload.hosts_stale,
-            CardChildren::All,
-            base,
-            self,
-        );
-        let hosts_changed_section = render_host_cards_section(
-            "Hosts with changes",
-            &payload.hosts_changed,
-            CardChildren::ChangedOnly,
-            base,
-            self,
-        );
+        let [
+            hosts_added_section,
+            hosts_stale_section,
+            hosts_changed_section,
+        ] = self.host_sections().map(|(heading, cards, children)| {
+            render_host_cards_section(heading, cards, children, base, self)
+        });
         let vlans_added_section = render_vlan_list_section("VLANs detected", &payload.vlans_added);
         let vlans_stale_section = render_vlan_list_section("Stale VLANs", &payload.vlans_stale);
         let open_scan_link = run.href().map_or_else(String::new, |href| {
@@ -115,6 +102,39 @@ impl Email for DiscoveryDigest<'_> {
             .replace("{vlans_stale_section}", &vlans_stale_section)
             .replace("{subnets_section}", &subnets_section)
             .replace("{open_scan_link}", &open_scan_link)
+    }
+
+    /// The logo of each service the host cards show, once each.
+    fn body_inline_images(&self) -> Vec<InlineImage> {
+        let logos: Vec<InlineImage> = self
+            .host_sections()
+            .into_iter()
+            .flat_map(|(_, cards, children)| cards.iter().map(move |c| children.apply(c)))
+            .flat_map(|card| card.services)
+            .filter_map(|s| s.logo)
+            .filter_map(|logo| InlineImage::logo(logo, LogoSize::Tag))
+            .collect();
+        InlineImage::distinct(&logos)
+    }
+}
+
+impl DiscoveryDigest<'_> {
+    /// The host card sections, in the order the body draws them: heading, cards, and which of
+    /// each host's children its card shows.
+    fn host_sections(&self) -> [(&'static str, &[AffectedHostCard], CardChildren); 3] {
+        [
+            (
+                "New hosts discovered",
+                &self.payload.hosts_added,
+                CardChildren::All,
+            ),
+            ("Stale hosts", &self.payload.hosts_stale, CardChildren::All),
+            (
+                "Hosts with changes",
+                &self.payload.hosts_changed,
+                CardChildren::ChangedOnly,
+            ),
+        ]
     }
 }
 
@@ -244,7 +264,7 @@ fn render_subnets_section(subnets: &[SubnetSummary], base: &str, email: &dyn Ema
             color,
             status: Default::default(),
             href: Some(email.with_utm(&format!("{base}/?modal=subnet-editor&id={}", s.id))),
-            logo_url: None,
+            logo: None,
         })
         .collect();
     let header = format!("Subnets scanned ({})", subnets.len());
@@ -269,7 +289,7 @@ fn render_vlan_list_section(heading: &str, vlans: &[VlanSummary]) -> String {
                 color,
                 status: Default::default(),
                 href: None, // VLANs aren't deep-linkable in the UI
-                logo_url: None,
+                logo: None,
             }
         })
         .collect();
@@ -429,22 +449,6 @@ fn render_host_card(card: &AffectedHostCard, base: &str, email: &dyn Email) -> S
     )
 }
 
-/// Rewrite a relative `/logos/...` path to an absolute URL using the
-/// installed app's `public_url`. Absolute URLs pass through.
-fn absolute_logo(raw: &Option<String>, base: &str) -> Option<String> {
-    let raw = raw.as_deref()?;
-    if raw.is_empty() {
-        return None;
-    }
-    if raw.starts_with("http://") || raw.starts_with("https://") {
-        Some(raw.to_string())
-    } else if let Some(path) = raw.strip_prefix('/') {
-        Some(format!("{base}/{path}"))
-    } else {
-        Some(raw.to_string())
-    }
-}
-
 fn tags_ports(items: &[PortSummary], host_id: Uuid, base: &str, email: &dyn Email) -> Vec<TagItem> {
     let color = EntityDiscriminants::Port.color();
     items
@@ -457,7 +461,7 @@ fn tags_ports(items: &[PortSummary], host_id: Uuid, base: &str, email: &dyn Emai
                 "{base}/?modal=host-editor&id={host_id}&tab=ports&subEntityId={}",
                 p.id
             ))),
-            logo_url: None,
+            logo: None,
         })
         .collect()
 }
@@ -476,7 +480,9 @@ fn tags_services(
             color,
             status: s.status,
             href: Some(email.with_utm(&format!("{base}/?modal=service-editor&id={}", s.id))),
-            logo_url: absolute_logo(&s.logo_url, base),
+            logo: s
+                .logo
+                .and_then(|logo| InlineImage::logo(logo, LogoSize::Tag)),
         })
         .collect()
 }
@@ -498,7 +504,9 @@ fn tags_containerized_services(
             color,
             status: s.status,
             href: Some(email.with_utm(&format!("{base}/?modal=service-editor&id={}", s.id))),
-            logo_url: absolute_logo(&s.logo_url, base),
+            logo: s
+                .logo
+                .and_then(|logo| InlineImage::logo(logo, LogoSize::Tag)),
         })
         .collect()
 }
@@ -520,7 +528,7 @@ fn tags_ips(
                 "{base}/?modal=host-editor&id={host_id}&tab=ip-addresses&subEntityId={}",
                 ip.id
             ))),
-            logo_url: None,
+            logo: None,
         })
         .collect()
 }
@@ -542,7 +550,7 @@ fn tags_interfaces(
                 "{base}/?modal=host-editor&id={host_id}&tab=interfaces&subEntityId={}",
                 i.id
             ))),
-            logo_url: None,
+            logo: None,
         })
         .collect()
 }
@@ -551,6 +559,7 @@ fn tags_interfaces(
 mod tests {
     use super::*;
     use crate::server::digest::payload::HostSummary;
+    use crate::server::shared::logos::Logo;
     use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
 
     const BASE: &str = "https://app.example.test";
@@ -666,7 +675,7 @@ mod tests {
             host_id,
             name: name.to_string(),
             is_container: false,
-            logo_url: None,
+            logo: None,
             status: if is_fresh {
                 EntityFreshness::New
             } else {
@@ -689,5 +698,88 @@ mod tests {
         let html = render(&p);
         assert!(html.contains("Plex"));
         assert!(!html.contains("Samba"));
+    }
+
+    fn service_with_logo(host_id: Uuid, name: &str, logo: Option<Logo>) -> ServiceSummary {
+        ServiceSummary {
+            id: Uuid::new_v4(),
+            host_id,
+            name: name.to_string(),
+            is_container: false,
+            logo,
+            status: EntityFreshness::New,
+            is_fresh: true,
+        }
+    }
+
+    /// Two logos with a rendered tag PNG.
+    fn tag_logos() -> (Logo, Logo) {
+        let mut logos = crate::server::email::logos::email_logos()
+            .into_iter()
+            .filter(|(_, size)| *size == LogoSize::Tag)
+            .map(|(logo, _)| logo);
+        (logos.next().unwrap(), logos.next().unwrap())
+    }
+
+    /// Each service's logo travels in the message, once per distinct logo however many tags show
+    /// it, and the tags reference it by `cid:`.
+    #[test]
+    fn service_tag_logos_are_attached_once_each() {
+        let (a, b) = tag_logos();
+        let mut p = payload();
+        let mut first = new_host();
+        first.services = vec![
+            service_with_logo(first.host.id, "One", Some(a)),
+            service_with_logo(first.host.id, "Two", Some(b)),
+        ];
+        let mut second = new_host();
+        second.services = vec![service_with_logo(second.host.id, "Three", Some(a))];
+        p.hosts_added = vec![first, second];
+        let email = DiscoveryDigest {
+            payload: &p,
+            base_url: BASE,
+        };
+
+        let body: Vec<String> = email
+            .body_inline_images()
+            .into_iter()
+            .map(|i| i.content_id)
+            .collect();
+        let expected: Vec<String> = [a, b]
+            .into_iter()
+            .map(|logo| InlineImage::logo(logo, LogoSize::Tag).unwrap().content_id)
+            .collect();
+        assert_eq!(body, expected);
+
+        let html = email.render_html(BASE, false);
+        for cid in &expected {
+            assert!(html.contains(&format!("cid:{cid}")), "no tag shows {cid}");
+        }
+        let all = email.inline_images();
+        for cid in &expected {
+            assert_eq!(all.iter().filter(|i| &i.content_id == cid).count(), 1);
+        }
+    }
+
+    /// A service whose logo has no rendered PNG shows its tag without a logo, and nothing is
+    /// attached for it.
+    #[test]
+    fn a_logo_without_a_png_leaves_the_tag_without_one() {
+        use strum::IntoEnumIterator;
+        let unrendered = Logo::iter()
+            .find(|logo| InlineImage::logo(*logo, LogoSize::Tag).is_none())
+            .expect("some logo has no tag-size PNG");
+        let mut p = payload();
+        let mut host = new_host();
+        host.services = vec![service_with_logo(host.host.id, "Lonely", Some(unrendered))];
+        p.hosts_added = vec![host];
+        let email = DiscoveryDigest {
+            payload: &p,
+            base_url: BASE,
+        };
+        let html = email.body_html();
+        assert!(html.contains("Lonely"));
+        assert!(!html.contains("<img"));
+        assert!(email.body_inline_images().is_empty());
     }
 }

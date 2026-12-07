@@ -11,6 +11,7 @@ use crate::server::shared::events::traits::{
     EventFilter, EventFlags, EventScope, Operation, ScopeOrganization,
 };
 use crate::server::shared::events::types::EventLogLevel;
+use crate::server::shared::logos::Logo;
 
 /// Compact summary of a host for digest rendering. Keeps the payload small
 /// enough to round-trip through the event bus without serializing entire
@@ -58,11 +59,10 @@ pub struct ServiceSummary {
     /// The renderer splits these into a separate "Containers" row.
     #[serde(default)]
     pub is_container: bool,
-    /// URL of the definition's logo (`ServiceDefinition::logo`). The renderer
-    /// rewrites relative `/logos/...` paths to absolute using the email
-    /// service's `public_url`. `None` when the service has no logo.
+    /// The definition's logo (`ServiceDefinition::logo`), which the digest embeds. `None` when
+    /// the service has no logo.
     #[serde(default)]
-    pub logo_url: Option<String>,
+    pub logo: Option<Logo>,
     #[serde(default)]
     pub status: EntityFreshness,
     #[serde(default)]

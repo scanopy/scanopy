@@ -57,7 +57,7 @@ impl Email for IssueDigest<'_> {
         "issue_digest"
     }
 
-    fn inline_images(&self) -> Vec<InlineImage> {
+    fn body_inline_images(&self) -> Vec<InlineImage> {
         InlineImage::distinct(
             self.attention
                 .iter()

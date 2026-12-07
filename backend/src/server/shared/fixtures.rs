@@ -155,6 +155,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     }
     write_fixture(&entries, output_dir, "logos.json");
 
+    // The logos the emails embed, which `ui/scripts/generate-email-icons.js` renders to PNGs.
+    write_fixture(
+        &crate::server::email::logos::email_logo_entries(),
+        output_dir,
+        "email-logos.json",
+    );
+
     // The website's OIDC guide lists these from identity-provider-logos.json, as paths oidc.toml
     // can name for a provider's logo.
     let identity_provider_logo_paths: Vec<serde_json::Value> = IdentityProviderLogo::iter()

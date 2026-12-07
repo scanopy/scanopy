@@ -60,7 +60,7 @@ impl Email for SetupDigest<'_> {
         "setup_digest"
     }
 
-    fn inline_images(&self) -> Vec<InlineImage> {
+    fn body_inline_images(&self) -> Vec<InlineImage> {
         InlineImage::distinct(self.steps.iter().filter_map(|step| step.tile.as_ref()))
     }
 

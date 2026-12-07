@@ -257,13 +257,26 @@ mod tests {
             .unwrap();
 
         let paths = files_in(dir.path());
-        assert_eq!(paths.len(), 2, "expected an .html and a .txt: {paths:?}");
-
         let html_path = paths
             .iter()
             .find(|p| p.extension().unwrap() == "html")
             .unwrap();
         let html = std::fs::read_to_string(html_path).unwrap();
+        // Each inline image (the header and footer logos) sits beside the `.html`, which shows
+        // it from that file.
+        let images: Vec<&PathBuf> = paths
+            .iter()
+            .filter(|p| p.extension().unwrap() == "png")
+            .collect();
+        assert_eq!(images.len(), TestEmail.inline_images().len());
+        for image in images {
+            let name = image.file_name().unwrap().to_str().unwrap();
+            assert!(
+                html.contains(&format!("src=\"{name}\"")),
+                "{name} not shown"
+            );
+        }
+        assert!(!html.contains("cid:"));
         assert!(html.contains("To: user@example.test"));
         assert!(html.contains("Subject: Reset your password"));
         assert!(html.contains("Category: auth"));
@@ -341,7 +354,11 @@ mod tests {
                 .unwrap();
         }
 
-        assert_eq!(files_in(dir.path()).len(), 4);
+        let html = files_in(dir.path())
+            .into_iter()
+            .filter(|p| p.extension().unwrap() == "html")
+            .count();
+        assert_eq!(html, 2);
     }
 
     #[test]

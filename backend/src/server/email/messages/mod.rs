@@ -58,6 +58,7 @@ mod trial_started;
 mod usage_summary;
 mod verification;
 
+use super::logos::{CHROME_LOGOS, LogoSize};
 use crate::server::shared::logos::Logo;
 use strum::{EnumIter, IntoStaticStr};
 
@@ -311,6 +312,36 @@ impl InlineImage {
         })
     }
 
+    /// The logo for `logo` at `size`, rendered at build time ([`super::logos::logo_png`]). `None`
+    /// when no PNG was rendered for it, and the email shows its line without the logo.
+    pub fn logo(logo: Logo, size: LogoSize) -> Option<Self> {
+        let bytes = super::logos::logo_png(logo, size)?;
+        let id: &'static str = logo.into();
+        Some(Self {
+            content_id: format!("logo-{}-{}", id.to_lowercase(), size.png_height()),
+            bytes,
+        })
+    }
+
+    /// The `<img>` that shows a logo at `size`: square, or at its own width for a footer link.
+    pub fn logo_html(&self, size: LogoSize, alt: &str, style: &str) -> String {
+        let height = size.display_height();
+        let width = if size.is_square() {
+            format!("{height}px")
+        } else {
+            "auto".to_string()
+        };
+        let width_attr = if size.is_square() {
+            format!(r#" width="{height}""#)
+        } else {
+            String::new()
+        };
+        format!(
+            r#"<img src="cid:{}"{width_attr} height="{height}" alt="{alt}" style="width: {width}; height: {height}px; border: 0; {style}">"#,
+            self.content_id
+        )
+    }
+
     /// The `<img>` that shows the tile at 40px, ahead of a card's title.
     pub fn tile_html(&self) -> String {
         format!(
@@ -420,10 +451,9 @@ pub trait Email: Send + Sync {
             FOOTER_LEGAL_CLOUD
         };
         format!("{}{}{}", EMAIL_HEADER, self.body_html(), EMAIL_FOOTER)
-            // The logos come from the list the credits read (`shared/logos.rs`).
-            .replace("{scanopy_logo}", &Logo::Scanopy.url())
-            .replace("{discord_logo}", &Logo::Discord.url())
-            .replace("{github_logo}", &Logo::GitHub.url())
+            .replace("{scanopy_logo}", &chrome_logo_html(Logo::Scanopy))
+            .replace("{discord_logo}", &chrome_logo_html(Logo::Discord))
+            .replace("{github_logo}", &chrome_logo_html(Logo::GitHub))
             .replace("{footer_legal}", footer_legal)
             // Before the two tokens below, which the link itself contains.
             .replace("{preferences_url}", links::SETTINGS_EMAIL)
@@ -445,10 +475,17 @@ pub trait Email: Send + Sync {
         Vec::new()
     }
 
-    /// Images the HTML shows as `cid:` references, one per distinct image. Default-empty; the
-    /// transports send them in a `multipart/related` part with the HTML.
-    fn inline_images(&self) -> Vec<InlineImage> {
+    /// Images the body shows as `cid:` references, one per distinct image. Default-empty.
+    fn body_inline_images(&self) -> Vec<InlineImage> {
         Vec::new()
+    }
+
+    /// Every image the HTML shows as a `cid:` reference, once each: the header and footer logos
+    /// and the body's images. The transports send them in a `multipart/related` part with the
+    /// HTML.
+    fn inline_images(&self) -> Vec<InlineImage> {
+        let chrome = chrome_images();
+        InlineImage::distinct(chrome.iter().chain(self.body_inline_images().iter()))
     }
 
     /// Tags this email adds to the SES message tags every cloud send carries
@@ -457,6 +494,26 @@ pub trait Email: Send + Sync {
     fn ses_message_tags(&self) -> Vec<(&'static str, String)> {
         Vec::new()
     }
+}
+
+/// The rendered images of the header and footer logos every email shows. A logo with no
+/// rendered PNG is left out, and the layout draws nothing in its place.
+fn chrome_images() -> Vec<InlineImage> {
+    CHROME_LOGOS
+        .into_iter()
+        .filter_map(|(logo, size)| InlineImage::logo(logo, size))
+        .collect()
+}
+
+/// The `<img>` the layout draws for a header or footer logo, or nothing when it has no PNG.
+fn chrome_logo_html(logo: Logo) -> String {
+    let Some((_, size)) = CHROME_LOGOS.into_iter().find(|(l, _)| *l == logo) else {
+        return String::new();
+    };
+    let id: &'static str = logo.into();
+    InlineImage::logo(logo, size)
+        .map(|image| image.logo_html(size, id, "display: block;"))
+        .unwrap_or_default()
 }
 
 /// Strip HTML tags for the plain-text multipart alternative.
@@ -479,7 +536,7 @@ pub const EMAIL_HEADER: &str = r#"<!DOCTYPE html>
                     <!-- Header with Logo -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 30px 40px;">
-                            <img src="{scanopy_logo}" alt="Scanopy" style="width: 80px; height: 80px; display: block;">
+                            {scanopy_logo}
                         </td>
                     </tr>
 "#;
@@ -492,12 +549,12 @@ pub const EMAIL_FOOTER: &str = r#"                    <!-- Footer -->
                                 <tr>
                                     <td style="padding: 0 10px;">
                                         <a href="https://discord.com/invite/b7ffQr8AcZ" style="display: inline-block;">
-                                            <img src="{discord_logo}" alt="Discord" style="height: 24px; width: auto; display: block;">
+                                            {discord_logo}
                                         </a>
                                     </td>
                                     <td style="padding: 0 10px;">
                                         <a href="https://github.com/scanopy/scanopy" style="display: inline-block;">
-                                            <img src="{github_logo}" alt="GitHub" style="height: 24px; width: auto; display: block;">
+                                            {github_logo}
                                         </a>
                                     </td>
                                 </tr>
@@ -597,6 +654,59 @@ mod tests {
     #[test]
     fn every_email_fully_renders() {
         for_each_email(assert_fully_rendered);
+    }
+
+    /// Every logo an email shows, header and footer included, is a `cid:` reference to an image
+    /// the message carries, and the message carries no image the HTML doesn't show. Release-notes
+    /// screenshots are the one remote image, and they aren't logos.
+    #[test]
+    fn every_email_embeds_its_logos() {
+        for_each_email(|name, email| {
+            let html = email.render_html("https://app.example.test", false);
+            let srcs: Vec<&str> = html
+                .split("<img ")
+                .skip(1)
+                .filter_map(|rest| rest.split('>').next())
+                .map(|tag| {
+                    tag.split("src=\"")
+                        .nth(1)
+                        .and_then(|rest| rest.split('"').next())
+                        .unwrap_or("")
+                })
+                .collect();
+            let cids: Vec<&str> = srcs
+                .iter()
+                .filter_map(|src| src.strip_prefix("cid:"))
+                .collect();
+            let remote: Vec<&&str> = srcs
+                .iter()
+                .filter(|src| !src.starts_with("cid:"))
+                .filter(|src| !src.starts_with("https://scanopy.net/changelog/"))
+                .collect();
+            assert!(remote.is_empty(), "{name}: remote images {remote:?}");
+
+            let carried: Vec<String> = email
+                .inline_images()
+                .into_iter()
+                .map(|i| i.content_id)
+                .collect();
+            for cid in &cids {
+                assert!(
+                    carried.iter().any(|c| c == cid),
+                    "{name}: no part for {cid}"
+                );
+            }
+            for c in &carried {
+                assert!(
+                    cids.contains(&c.as_str()),
+                    "{name}: {c} is carried but not shown"
+                );
+            }
+            for (logo, size) in CHROME_LOGOS {
+                let cid = InlineImage::logo(logo, size).unwrap().content_id;
+                assert!(cids.contains(&cid.as_str()), "{name}: no {cid}");
+            }
+        });
     }
 
     /// Visit every email (every distinct variant) once, with a name for

@@ -6,6 +6,8 @@
  * for 40px display. Writes them to
  * backend/src/server/email/icons/ as `{icon}-{color}.png`, the name icons.rs looks up.
  *
+ * Also renders the logos the emails embed (`renderLogos`).
+ *
  * Reads the fixtures `make generate-fixtures` writes, so it runs after them.
  */
 
@@ -20,6 +22,7 @@ const DATA = join(UI, 'src/lib/data');
 const ICONS = join(UI, 'node_modules/@lucide/svelte/dist/icons');
 const STYLING = join(UI, 'src/lib/shared/utils/styling.ts');
 const OUT_DIR = join(UI, '../backend/src/server/email/icons');
+const LOGO_DIR = join(UI, '../backend/src/server/email/logos');
 
 /** Pixel size of the PNG: twice the 40px tile, for high-density screens. */
 const SIZE = 80;
@@ -127,7 +130,7 @@ function fileName({ icon, color }) {
 	return `${icon}-${color.toLowerCase()}.png`;
 }
 
-function main() {
+function renderTiles() {
 	const all = pairs();
 	mkdirSync(OUT_DIR, { recursive: true });
 	for (const file of readdirSync(OUT_DIR)) {
@@ -141,4 +144,73 @@ function main() {
 	console.log(`Wrote ${all.length} email icon tiles`);
 }
 
-main();
+/** The source's MIME type, by extension. */
+const MIME = { svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp' };
+
+/** What a `currentColor` logo draws in: the email body's text color, since email bodies are light. */
+const TEXT_COLOR = '#1a1a1a';
+
+/** A PNG's width over its height, from its header. */
+function aspect(bytes, type) {
+	if (type !== MIME.png || bytes.toString('ascii', 1, 4) !== 'PNG') {
+		throw new Error(`Can't read the size of a ${type} file`);
+	}
+	return bytes.readUInt32BE(16) / bytes.readUInt32BE(20);
+}
+
+/**
+ * The logo at `height` pixels: centered in a square, or at its own width. The source goes in as an
+ * `<image>`, so SVG, PNG and WebP all scale the same way. A `currentColor` SVG takes TEXT_COLOR.
+ */
+function logoPng({ source, height, square }) {
+	const ext = source.split('.').pop().toLowerCase();
+	const mime = MIME[ext];
+	if (!mime) throw new Error(`Unsupported logo format .${ext}`);
+	let bytes = readFileSync(join(UI, 'static', source));
+	let type = mime;
+	if (ext === 'svg') {
+		let svg = bytes.toString('utf8');
+		if (svg.includes('currentColor')) {
+			svg = svg.replace(/<svg\b/, `<svg color="${TEXT_COLOR}"`);
+		}
+		// Rasterized on its own first: resvg skips the images inside an SVG drawn as an `<image>`.
+		bytes = new Resvg(svg, { fitTo: { mode: 'height', value: height * 4 } }).render().asPng();
+		type = MIME.png;
+	}
+	const width = square ? height : Math.round(height * aspect(bytes, type));
+	const wrapper = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+<image width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" xlink:href="data:${type};base64,${bytes.toString('base64')}"/>
+</svg>`;
+	const image = new Resvg(wrapper).render();
+	// resvg draws a source it can't decode (WebP, in resvg-js 2.6) as nothing rather than failing.
+	if (!image.pixels.some((value, i) => i % 4 === 3 && value > 0)) {
+		throw new Error('rendered blank');
+	}
+	return image.asPng();
+}
+
+/**
+ * Renders every logo `email-logos.json` lists into backend/src/server/email/logos/, the folder
+ * logos.rs embeds. A logo whose file is missing or won't render is skipped with a warning, and the
+ * email shows its line without it.
+ */
+function renderLogos() {
+	const entries = JSON.parse(readFileSync(join(DATA, 'email-logos.json'), 'utf8'));
+	mkdirSync(LOGO_DIR, { recursive: true });
+	for (const file of readdirSync(LOGO_DIR)) {
+		if (file.endsWith('.png')) rmSync(join(LOGO_DIR, file));
+	}
+	let written = 0;
+	for (const entry of entries) {
+		try {
+			writeFileSync(join(LOGO_DIR, entry.file), logoPng(entry));
+			written++;
+		} catch (e) {
+			console.warn(`  ⚠ No email logo ${entry.file} from ${entry.source}: ${e.message}`);
+		}
+	}
+	console.log(`Wrote ${written} of ${entries.length} email logos`);
+}
+
+renderTiles();
+renderLogos();
