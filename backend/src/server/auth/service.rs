@@ -253,13 +253,9 @@ impl AuthService {
 
         // Acceptance is collected, and recorded, only on Cloud: a self-hosted server ignores the
         // checkbox even when a client sends it.
-        let terms_acceptance = (terms_accepted && deployment_type.requires_terms_acceptance())
-            .then(|| TermsAcceptanceRequest {
-                method: TermsAcceptanceMethod::sign_up(
-                    oidc_provider.clone(),
-                    provision_org.is_existing(),
-                ),
-                ip_address,
+        let terms_method =
+            (terms_accepted && deployment_type.requires_terms_acceptance()).then(|| {
+                TermsAcceptanceMethod::sign_up(oidc_provider.clone(), provision_org.is_existing())
             });
 
         // Plan at org creation time — surfaced on the OrgCreated auth
@@ -356,6 +352,23 @@ impl AuthService {
 
                 (organization.id, UserOrgPermissions::Owner)
             }
+        };
+
+        // The record keeps the organization's name, read the same way for a new org and an invite.
+        let terms_acceptance = match terms_method {
+            Some(method) => {
+                let organization = self
+                    .organization_service
+                    .get_by_id(&organization_id)
+                    .await?
+                    .ok_or_else(|| anyhow!("Organization {organization_id} not found"))?;
+                Some(TermsAcceptanceRequest {
+                    method,
+                    ip_address,
+                    organization_name: organization.base.name,
+                })
+            }
+            None => None,
         };
 
         // Create user based on auth method

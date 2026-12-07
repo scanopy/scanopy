@@ -4,6 +4,7 @@ use crate::server::auth::r#impl::api::CurrentUser;
 use crate::server::auth::{terms_gate, verification_gate};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::openapi::tags as api_tags;
+use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::types::api::ApiJson;
 
 /// Log in
@@ -164,7 +165,17 @@ pub(crate) async fn accept_terms(
         ));
     }
     let user = session_user(&state, &session).await?;
-    let user = state.services.user_service.accept_terms(user, ip).await?;
+    let organization = state
+        .services
+        .organization_service
+        .get_by_id(&user.base.organization_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Organization>(user.base.organization_id))?;
+    let user = state
+        .services
+        .user_service
+        .accept_terms(user, ip, organization.base.name)
+        .await?;
     let user = with_org_session_gates(&state, user).await?;
     Ok(Json(ApiResponse::success(user)))
 }

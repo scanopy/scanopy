@@ -100,8 +100,7 @@ impl UserService {
             Some(request) => {
                 let accepted_at = crate::server::shared::clock::now();
                 user.base.terms_accepted_at = Some(accepted_at);
-                let record =
-                    TermsAcceptance::at(accepted_at, user.id, user.base.organization_id, request);
+                let record = TermsAcceptance::at(accepted_at, &user, request);
                 let mut tx = self.user_storage.begin_multi_table_transaction().await?;
                 let created =
                     GenericPostgresStorage::<User>::create_with_executor(&user, &mut *tx).await?;
@@ -235,16 +234,21 @@ impl UserService {
         Ok(())
     }
 
-    /// Every acceptance record of `user_id`, oldest first.
+    /// Every acceptance record under `email`, oldest first, the user's own or a deleted one's.
     #[cfg(test)]
-    pub async fn terms_acceptances(&self, user_id: &Uuid) -> Result<Vec<TermsAcceptance>> {
-        self.terms_acceptances.get_for_user(user_id).await
+    pub async fn terms_acceptances(&self, email: &EmailAddress) -> Result<Vec<TermsAcceptance>> {
+        self.terms_acceptances.get_for_email(email).await
     }
 
-    /// Record that `user` accepted the terms now, through the re-acceptance dialog, from
-    /// `ip_address`: sets `terms_accepted_at` and appends the acceptance record in one
-    /// transaction.
-    pub async fn accept_terms(&self, user: User, ip_address: IpAddr) -> Result<User> {
+    /// Record that `user`, in the organization named `organization_name`, accepted the terms now,
+    /// through the re-acceptance dialog, from `ip_address`: sets `terms_accepted_at` and appends
+    /// the acceptance record in one transaction.
+    pub async fn accept_terms(
+        &self,
+        user: User,
+        ip_address: IpAddr,
+        organization_name: String,
+    ) -> Result<User> {
         let before = self
             .get_by_id(&user.id)
             .await?
@@ -254,11 +258,11 @@ impl UserService {
         after.base.terms_accepted_at = Some(accepted_at);
         let record = TermsAcceptance::at(
             accepted_at,
-            after.id,
-            after.base.organization_id,
+            &after,
             TermsAcceptanceRequest {
                 method: TermsAcceptanceMethod::Reacceptance,
                 ip_address,
+                organization_name,
             },
         );
 

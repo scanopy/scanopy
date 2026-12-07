@@ -1,5 +1,7 @@
 use std::str::FromStr;
 
+use email_address::EmailAddress;
+
 use sqlx::{Row, postgres::PgRow};
 
 use crate::server::{
@@ -36,20 +38,26 @@ impl Storable for TermsAcceptance {
                 "created_at",
                 "user_id",
                 "organization_id",
+                "email",
+                "organization_name",
                 "terms_version",
                 "ip_address",
                 "method",
                 "oidc_provider",
+                "user_deleted_at",
             ],
             vec![
                 SqlValue::Uuid(self.id),
                 SqlValue::Timestamp(self.created_at),
-                SqlValue::Uuid(self.base.user_id),
-                SqlValue::Uuid(self.base.organization_id),
+                SqlValue::OptionalUuid(self.base.user_id),
+                SqlValue::OptionalUuid(self.base.organization_id),
+                SqlValue::Email(self.base.email.clone()),
+                SqlValue::String(self.base.organization_name.clone()),
                 SqlValue::OptionDate(Some(self.base.terms_version)),
                 SqlValue::IpAddr(self.base.ip_address),
                 SqlValue::TermsAcceptanceMethod((&self.base.method).into()),
                 SqlValue::OptionalString(self.base.method.oidc_provider().map(str::to_string)),
+                SqlValue::OptionTimestamp(self.base.user_deleted_at),
             ],
         ))
     }
@@ -63,12 +71,15 @@ impl Storable for TermsAcceptance {
             base: TermsAcceptanceBase {
                 user_id: row.try_get("user_id")?,
                 organization_id: row.try_get("organization_id")?,
+                email: EmailAddress::from_str(&row.try_get::<String, _>("email")?)?,
+                organization_name: row.try_get("organization_name")?,
                 terms_version: row.try_get("terms_version")?,
                 ip_address: ip_address.ip(),
                 method: TermsAcceptanceMethod::from_columns(
                     TermsAcceptanceMethodDiscriminants::from_str(&method)?,
                     row.try_get("oidc_provider")?,
                 )?,
+                user_deleted_at: row.try_get("user_deleted_at")?,
             },
         })
     }

@@ -78,6 +78,7 @@ pub struct ServiceFactory {
     pub topology_service: Arc<TopologyService>,
     pub org_setup_service: Arc<OrgSetupService>,
     pub snapshot_service: Arc<SnapshotService>,
+    pub terms_acceptance_service: Arc<TermsAcceptanceService>,
     pub service_service: Arc<ServiceService>,
     pub discovery_service: Arc<DiscoveryService>,
     pub daemon_api_key_service: Arc<DaemonApiKeyService>,
@@ -311,7 +312,7 @@ impl ServiceFactory {
         let user_service = Arc::new(UserService::new(
             storage.users.clone(),
             site_assignment_service.clone(),
-            terms_acceptance_service,
+            terms_acceptance_service.clone(),
             event_bus.clone(),
         ));
 
@@ -709,6 +710,7 @@ impl ServiceFactory {
             topology_service,
             org_setup_service,
             snapshot_service,
+            terms_acceptance_service,
             service_service,
             discovery_service,
             daemon_api_key_service,
@@ -777,6 +779,7 @@ impl ServiceFactory {
             topology_service,
             org_setup_service,
             snapshot_service,
+            terms_acceptance_service: _, // not a Subscriber: run by the daily retention loop
             service_service,
             discovery_service,
             daemon_api_key_service,

@@ -153,7 +153,11 @@ async fn a_user_who_accepted_earlier_terms_is_refused_until_they_accept_again() 
     let accepted = state
         .services
         .user_service
-        .accept_terms(stale, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
+        .accept_terms(
+            stale,
+            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+            org.base.name.clone(),
+        )
         .await
         .unwrap();
     let accepted_at = accepted.base.terms_accepted_at.unwrap();

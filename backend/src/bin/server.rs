@@ -245,9 +245,10 @@ async fn run() -> anyhow::Result<()> {
         release_notes.announce_running_version().await;
     });
 
-    // Snapshot retention sweep (daily). Deletes snapshots past the per-plan
+    // Retention sweeps (daily). Snapshots: deletes snapshots past the per-plan
     // retention window; the FK cascade reaps closed entity rows + topology
-    // rows tied to each deleted snapshot.
+    // rows tied to each deleted snapshot. Terms acceptance records: stamps the
+    // ones whose user was deleted and deletes them 6 years later.
     let retention_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
@@ -260,6 +261,14 @@ async fn run() -> anyhow::Result<()> {
                 .await
             {
                 tracing::error!(error = %e, "Snapshot retention sweep failed");
+            }
+            if let Err(e) = retention_state
+                .services
+                .terms_acceptance_service
+                .run_retention(scanopy::server::shared::clock::now())
+                .await
+            {
+                tracing::error!(error = %e, "Terms acceptance retention sweep failed");
             }
         }
     });

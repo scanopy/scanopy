@@ -1,9 +1,12 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use chrono::{DateTime, NaiveDate, Utc};
+use email_address::EmailAddress;
 use serde::{Deserialize, Serialize};
 use strum::{EnumDiscriminants, EnumIter, IntoStaticStr};
 use uuid::Uuid;
+
+use crate::server::users::r#impl::base::User;
 
 /// How the user accepted the terms. One variant per path that collects acceptance.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, EnumDiscriminants)]
@@ -83,29 +86,43 @@ impl TermsAcceptanceMethod {
 pub struct TermsAcceptanceRequest {
     pub method: TermsAcceptanceMethod,
     pub ip_address: IpAddr,
+    /// The name of the organization the user is in, copied onto the record so it survives the
+    /// organization.
+    pub organization_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TermsAcceptanceBase {
-    pub user_id: Uuid,
+    /// Cleared when the user is deleted; the record keeps [`Self::email`].
+    pub user_id: Option<Uuid>,
     /// The organization the user is in when they accept; the one being created, at sign-up.
-    pub organization_id: Uuid,
+    /// Cleared when the organization is deleted; the record keeps [`Self::organization_name`].
+    pub organization_id: Option<Uuid>,
+    /// The user's address when they accepted.
+    pub email: EmailAddress,
+    pub organization_name: String,
     /// The effective date of the terms in force when they accept
     /// ([`crate::server::auth::terms_gate::terms_version_in_force`]).
     pub terms_version: NaiveDate,
     /// The client address, from `ClientIp`, which honors `SCANOPY_CLIENT_IP_SOURCE`.
     pub ip_address: IpAddr,
     pub method: TermsAcceptanceMethod,
+    /// When the retention sweep first found `user_id` cleared. The sweep deletes the record
+    /// [`crate::server::terms_acceptances::service::TERMS_ACCEPTANCE_RETENTION`] later.
+    pub user_deleted_at: Option<DateTime<Utc>>,
 }
 
 impl Default for TermsAcceptanceBase {
     fn default() -> Self {
         Self {
-            user_id: Uuid::nil(),
-            organization_id: Uuid::nil(),
+            user_id: None,
+            organization_id: None,
+            email: EmailAddress::new_unchecked(""),
+            organization_name: String::new(),
             terms_version: NaiveDate::MIN,
             ip_address: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             method: TermsAcceptanceMethod::default(),
+            user_deleted_at: None,
         }
     }
 }
@@ -128,24 +145,23 @@ impl TermsAcceptance {
         }
     }
 
-    /// The record of `user_id` in `organization_id` accepting the terms in force at `accepted_at`.
-    pub fn at(
-        accepted_at: DateTime<Utc>,
-        user_id: Uuid,
-        organization_id: Uuid,
-        request: TermsAcceptanceRequest,
-    ) -> Self {
+    /// The record of `user`, in their organization, accepting the terms in force at
+    /// `accepted_at`.
+    pub fn at(accepted_at: DateTime<Utc>, user: &User, request: TermsAcceptanceRequest) -> Self {
         Self {
             id: Uuid::new_v4(),
             created_at: accepted_at,
             base: TermsAcceptanceBase {
-                user_id,
-                organization_id,
+                user_id: Some(user.id),
+                organization_id: Some(user.base.organization_id),
+                email: user.base.email.clone(),
+                organization_name: request.organization_name,
                 terms_version: crate::server::auth::terms_gate::terms_version_in_force(
                     accepted_at.date_naive(),
                 ),
                 ip_address: request.ip_address,
                 method: request.method,
+                user_deleted_at: None,
             },
         }
     }
@@ -155,8 +171,8 @@ impl std::fmt::Display for TermsAcceptance {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "TermsAcceptance {} (user {}, version {})",
-            self.id, self.base.user_id, self.base.terms_version
+            "TermsAcceptance {} (version {})",
+            self.id, self.base.terms_version
         )
     }
 }
