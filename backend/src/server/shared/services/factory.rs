@@ -32,7 +32,10 @@ use crate::server::{
     issues::service::IssueService,
     logging::service::LoggingService,
     metrics::service::MetricsService,
-    organizations::{service::OrganizationService, setup::OrgSetupService},
+    organizations::{
+        lifecycle::OrganizationLifecycleService, service::OrganizationService,
+        setup::OrgSetupService,
+    },
     ports::service::PortService,
     posthog::PosthogService,
     services::service::ServiceService,
@@ -110,6 +113,8 @@ pub struct ServiceFactory {
     pub issue_service: Arc<IssueService>,
     /// Sends the scheduled emails, one pass an hour.
     pub email_dispatch_service: Arc<EmailDispatchService>,
+    /// Deletes and resets organizations, and runs the Cloud sweeps that delete inactive ones.
+    pub organization_lifecycle_service: Arc<OrganizationLifecycleService>,
     /// Present only when a license key applies (self-hosted commercial). A
     /// keyless deployment (community or cloud) has no license service —
     /// licensing is "not required".
@@ -687,6 +692,22 @@ impl ServiceFactory {
             bulk_email_quota,
         ));
 
+        let organization_lifecycle_service = Arc::new(OrganizationLifecycleService {
+            organization_service: organization_service.clone(),
+            user_service: user_service.clone(),
+            tag_service: tag_service.clone(),
+            tag_group_service: tag_group_service.clone(),
+            site_service: site_service.clone(),
+            user_api_key_service: user_api_key_service.clone(),
+            invite_service: invite_service.clone(),
+            credential_service: credential_service.clone(),
+            license_instance_service: license_instance_service.clone(),
+            email_service: email_service.clone(),
+            billing_service: billing_service.clone(),
+            event_bus: event_bus.clone(),
+            deployment_type,
+        });
+
         let factory = Self {
             user_service,
             auth_service,
@@ -731,6 +752,7 @@ impl ServiceFactory {
             setup_service,
             issue_service,
             email_dispatch_service,
+            organization_lifecycle_service,
             license_service,
             license_instance_service,
             trusted_ca,
@@ -799,10 +821,11 @@ impl ServiceFactory {
             setup_service: _,         // not a Subscriber: read by the Setup handler and the sweep
             issue_service: _,         // not a Subscriber: read by the Issues handlers and the sweep
             email_dispatch_service: _, // not a Subscriber: run by the hourly dispatch pass
-            license_service: _,       // not a Subscriber: bespoke service, no EventBusService impl
+            organization_lifecycle_service: _, // not a Subscriber: called by handlers and the daily sweep
+            license_service: _, // not a Subscriber: bespoke service, no EventBusService impl
             license_instance_service: _, // not a Subscriber: called by the license handlers
-            trusted_ca: _,            // not a service; shared TLS roots
-            app_cache: _,             // not a service; the router's cache
+            trusted_ca: _,      // not a service; shared TLS roots
+            app_cache: _,       // not a service; the router's cache
         } = self;
 
         ServiceCollector::new()

@@ -5,7 +5,11 @@ use crate::server::{
     },
     credentials::r#impl::types::serialize_secret_value,
     license::types::LicenseKeyType,
-    organizations::r#impl::{base::UseCase, intent::SignupIntent},
+    organizations::r#impl::{
+        base::UseCase,
+        inactivity::{InactivityDeletionCancelReason, InactivityNotice},
+        intent::SignupIntent,
+    },
     services::r#impl::definitions::ServiceDefinition,
     shared::api_key_common::ApiKeyType,
 };
@@ -210,8 +214,9 @@ pub enum EntityOperation {
 ///
 /// A variant one entity type uses is named after it (`ServiceIdentifiedAs`); one several types
 /// use takes `Entity` (`EntityRequested`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, strum::IntoStaticStr)]
 #[serde(tag = "type")]
+#[strum(serialize_all = "snake_case")]
 pub enum DeletionReason {
     /// A person or an API key asked for it.
     EntityRequested,
@@ -257,6 +262,8 @@ pub enum DeletionReason {
     InviteExpired,
     /// Its organization was deleted.
     EntityOrganizationDeleted,
+    /// None of its users signed in for 24 months, and every user was emailed notice first.
+    OrganizationInactive,
     /// Capturing its rows failed, so the empty snapshot was removed.
     SnapshotCaptureFailed { error: String },
 }
@@ -309,6 +316,7 @@ impl DeletionReason {
             Self::InviteConsumed => "it was used".to_string(),
             Self::InviteExpired => "it expired unused".to_string(),
             Self::EntityOrganizationDeleted => "its organization was deleted".to_string(),
+            Self::OrganizationInactive => "none of its users signed in for 24 months".to_string(),
             Self::SnapshotCaptureFailed { error } => format!("capturing its rows failed: {error}"),
         }
     }
@@ -1189,6 +1197,17 @@ pub enum AnalyticsOperation {
         utm_campaign: String,
         utm_medium: String,
         user_id: Uuid,
+    },
+    /// An inactive organization's users were emailed that it is deleted on `deletion_at` unless
+    /// one of them signs in. `recipients` is how many of the emails went out.
+    InactiveOrganizationNoticeSent {
+        notice: InactivityNotice,
+        deletion_at: DateTime<Utc>,
+        recipients: usize,
+    },
+    /// A deletion the inactive organization had been warned of was called off.
+    InactiveOrganizationDeletionCancelled {
+        reason: InactivityDeletionCancelReason,
     },
 }
 

@@ -14,6 +14,8 @@ mod components;
 mod compose;
 mod discovery_digest;
 mod email_changed_old;
+mod inactive_organization_deleted;
+mod inactive_organization_notice;
 pub mod install_command;
 mod invite;
 mod invoice_credited;
@@ -76,6 +78,8 @@ pub use checkout_completed::CheckoutCompleted;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
 pub use discovery_digest::DiscoveryDigest;
 pub use email_changed_old::EmailChangedOld;
+pub use inactive_organization_deleted::InactiveOrganizationDeleted;
+pub use inactive_organization_notice::InactiveOrganizationNotice;
 pub use install_command::InstallCommand;
 pub use invite::Invite;
 pub use invoice_credited::InvoiceCredited;
@@ -770,6 +774,22 @@ mod tests {
             },
         );
         f("organization_deleted", &OrganizationDeleted);
+        for final_notice in [false, true] {
+            f(
+                "inactive_organization_notice",
+                &InactiveOrganizationNotice {
+                    organization_name: "Acme <Labs>",
+                    deletion_date: "March 1, 2029",
+                    final_notice,
+                },
+            );
+        }
+        f(
+            "inactive_organization_deleted",
+            &InactiveOrganizationDeleted {
+                organization_name: "Acme",
+            },
+        );
         f(
             "trial_started",
             &TrialStarted {

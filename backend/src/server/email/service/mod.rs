@@ -9,11 +9,12 @@ use uuid::Uuid;
 use super::dispatch::{Delivery, DispatchPass};
 use super::messages::{
     AirgapRenewal, CancellationInitiated, CheckoutCompleted, DiscoveryDigest, Email,
-    EmailAttachment, EmailCategory, EmailChangedOld, InstallCommand, Invite, InvoiceCredited,
-    InvoiceFinalizationFailed, InvoiceIssued, InvoiceOverdue, LicensedServerUpgrade, OidcLinked,
-    OidcUnlinked, OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired,
-    PaymentFailed, PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged,
-    ReleaseNotes, SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
+    EmailAttachment, EmailCategory, EmailChangedOld, InactiveOrganizationDeleted,
+    InactiveOrganizationNotice, InstallCommand, Invite, InvoiceCredited, InvoiceFinalizationFailed,
+    InvoiceIssued, InvoiceOverdue, LicensedServerUpgrade, OidcLinked, OidcUnlinked,
+    OrganizationDeleted, PasswordChanged, PasswordReset, PaymentActionRequired, PaymentFailed,
+    PaymentMethodAdded, PaymentMethodRemoved, PaymentRecovered, PlanChanged, ReleaseNotes,
+    SelfHostedLicenseEnded, SelfHostedLicenseResumed, SelfHostedPaymentFailed,
     SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, SubscriptionCancelled,
     SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
     TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
@@ -533,6 +534,35 @@ impl EmailService {
 
     pub async fn send_organization_deleted_email(&self, to: EmailAddress) -> Result<()> {
         self.send(to, &OrganizationDeleted).await
+    }
+
+    /// Notice that an inactive organization is deleted on `deletion_date` unless a member signs
+    /// in: the 30-day notice, or the 7-day one when `final_notice`.
+    pub async fn send_inactive_organization_notice_email(
+        &self,
+        to: EmailAddress,
+        organization_name: &str,
+        deletion_date: &str,
+        final_notice: bool,
+    ) -> Result<()> {
+        self.send(
+            to,
+            &InactiveOrganizationNotice {
+                organization_name,
+                deletion_date,
+                final_notice,
+            },
+        )
+        .await
+    }
+
+    pub async fn send_inactive_organization_deleted_email(
+        &self,
+        to: EmailAddress,
+        organization_name: &str,
+    ) -> Result<()> {
+        self.send(to, &InactiveOrganizationDeleted { organization_name })
+            .await
     }
 
     pub async fn send_payment_method_added_email(&self, to: EmailAddress) -> Result<()> {

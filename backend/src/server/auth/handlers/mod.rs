@@ -63,6 +63,28 @@ fn is_demo_only_host(host: &str) -> bool {
     hostname == DEMO_ONLY_HOST
 }
 
+/// Sign `user` in on `session`, and record the sign-in as the user's last login. A failure to
+/// record it is logged, not returned: the user is signed in either way.
+async fn sign_in(
+    state: &AppState,
+    session: &Session,
+    user: &User,
+) -> Result<(), tower_sessions::session::Error> {
+    session
+        .insert("session_epoch", user.base.session_epoch)
+        .await?;
+    session.insert("user_id", user.id).await?;
+    if let Err(e) = state
+        .services
+        .user_service
+        .record_login(&user.id, crate::server::shared::clock::now())
+        .await
+    {
+        tracing::error!(user_id = %user.id, error = %e, "Could not record the sign-in");
+    }
+    Ok(())
+}
+
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(check_email))
@@ -90,7 +112,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 pub(crate) mod oidc;
 mod password;
 pub(crate) mod registration;
-mod session;
+pub(crate) mod session;
 mod verification;
 use oidc::*;
 use password::*;

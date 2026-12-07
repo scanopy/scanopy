@@ -316,6 +316,13 @@ impl LicenseInstanceService {
         Ok(instances)
     }
 
+    /// Delete every instance recorded for the organization's key. Returns how many went.
+    pub async fn delete_all(&self, organization_id: Uuid) -> Result<usize> {
+        self.instances
+            .delete_by_filter(StorableFilter::new_from_org_id(&organization_id))
+            .await
+    }
+
     /// Delete one of the organization's instances, freeing its slot. Returns
     /// `false` when the organization has no instance with that id. A server
     /// that is still running is recorded again at its next check-in.
