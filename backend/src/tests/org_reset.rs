@@ -163,7 +163,7 @@ async fn sign_up(state: &AppState, site: Option<PendingSiteSetup>) -> Uuid {
             }),
             permissions: None,
             site_assignments: Vec::new(),
-            terms_accepted_at: None,
+            terms_accepted: false,
             email_verified: true,
             deployment_type: get_deployment_type(&state.config),
             ip_address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),

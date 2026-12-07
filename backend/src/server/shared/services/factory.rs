@@ -51,6 +51,7 @@ use crate::server::{
     snapshots::service::SnapshotService,
     subnets::service::SubnetService,
     tags::{entity_tags::EntityTagService, groups::service::TagGroupService, service::TagService},
+    terms_acceptances::service::TermsAcceptanceService,
     topology::service::main::TopologyService,
     user_api_keys::service::UserApiKeyService,
     users::service::UserService,
@@ -301,9 +302,16 @@ impl ServiceFactory {
             entity_tag_service.clone(),
         ));
 
+        // Only UserService writes acceptance records, in the transaction that sets
+        // `terms_accepted_at`.
+        let terms_acceptance_service = Arc::new(TermsAcceptanceService::new(
+            storage.terms_acceptances.clone(),
+        ));
+
         let user_service = Arc::new(UserService::new(
             storage.users.clone(),
             site_assignment_service.clone(),
+            terms_acceptance_service,
             event_bus.clone(),
         ));
 

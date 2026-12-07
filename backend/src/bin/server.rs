@@ -1,7 +1,6 @@
 use std::{
     collections::HashSet,
     net::SocketAddr,
-    str::FromStr,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -14,7 +13,6 @@ use axum::{
     http::{HeaderValue, Method},
     middleware,
 };
-use axum_client_ip::ClientIpSource;
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
 use scanopy::server::metrics::db::DbTimingLayer;
@@ -70,7 +68,7 @@ async fn run() -> anyhow::Result<()> {
     let config = ServerConfig::load(cli)?;
     let listen_addr = format!("0.0.0.0:{}", &config.server_port);
     let web_external_path = config.web_external_path.clone();
-    let client_ip_source = config.client_ip_source.clone();
+    let client_ip_source = config.client_ip_source()?;
     let public_url = config.public_url.clone();
     let log_level = config.log_level.clone();
 
@@ -420,10 +418,6 @@ async fn run() -> anyhow::Result<()> {
         .allow_origin(tower_http::cors::Any)
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE]);
-
-    let client_ip_source = client_ip_source
-        .map(|s| ClientIpSource::from_str(&s))
-        .unwrap_or(Ok(ClientIpSource::ConnectInfo))?;
 
     let cache_headers = SetResponseHeaderLayer::if_not_present(
         header::CACHE_CONTROL,

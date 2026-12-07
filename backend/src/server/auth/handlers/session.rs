@@ -149,15 +149,22 @@ pub(crate) async fn get_current_user(
     tags = [api_tags::INTERNAL],
     responses(
         (status = 200, description = "Terms accepted", body = ApiResponse<User>),
+        (status = 400, description = "This server doesn't collect terms acceptance", body = ApiErrorResponse),
         (status = 401, description = "Not authenticated", body = ApiErrorResponse),
     )
 )]
 pub(crate) async fn accept_terms(
     State(state): State<Arc<AppState>>,
+    ClientIp(ip): ClientIp,
     session: Session,
 ) -> ApiResult<Json<ApiResponse<User>>> {
+    if !get_deployment_type(&state.config).requires_terms_acceptance() {
+        return Err(ApiError::bad_request(
+            "This server doesn't collect terms acceptance",
+        ));
+    }
     let user = session_user(&state, &session).await?;
-    let user = state.services.user_service.accept_terms(user).await?;
+    let user = state.services.user_service.accept_terms(user, ip).await?;
     let user = with_org_session_gates(&state, user).await?;
     Ok(Json(ApiResponse::success(user)))
 }

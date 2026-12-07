@@ -50,6 +50,16 @@
               }
             }
           },
+          "400": {
+            "description": "This server doesn't collect terms acceptance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not authenticated",
             "content": {

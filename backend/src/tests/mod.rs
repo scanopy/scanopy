@@ -119,6 +119,7 @@ pub mod subnet_vlan_inference;
 pub mod tag_names;
 pub mod tag_scope;
 pub mod tenant_isolation;
+pub mod terms_acceptances;
 pub mod terms_notices;
 pub mod topology_starting_view;
 pub mod updated_at;

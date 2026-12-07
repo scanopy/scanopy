@@ -493,6 +493,13 @@
     "LldpLocalPorts",
     "VlanNames"
   ],
+  "TermsAcceptanceMethodDiscriminants": [
+    "PasswordSignUp",
+    "PasswordInviteSignUp",
+    "OidcSignUp",
+    "OidcInviteSignUp",
+    "Reacceptance"
+  ],
   "TopologyView": [
     "L2Physical",
     "L3Logical",

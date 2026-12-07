@@ -39,6 +39,7 @@ pub mod snapshots;
 pub mod snmp;
 pub mod subnets;
 pub mod tags;
+pub mod terms_acceptances;
 pub mod topology;
 pub mod user_api_keys;
 pub mod users;

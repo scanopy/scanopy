@@ -180,7 +180,6 @@ impl UserBase {
         organization_id: Uuid,
         permissions: UserOrgPermissions,
         site_ids: Vec<Uuid>,
-        terms_accepted_at: Option<DateTime<Utc>>,
     ) -> Self {
         Self {
             email,
@@ -194,7 +193,8 @@ impl UserBase {
             oidc_provider,
             oidc_subject: Some(oidc_subject),
             site_ids,
-            terms_accepted_at,
+            // Set only with an acceptance record, by `UserService::create_accepting_terms`.
+            terms_accepted_at: None,
             email_verified,
             email_verification_token: None,
             email_verification_expires: None,
@@ -217,7 +217,6 @@ impl UserBase {
         organization_id: Uuid,
         permissions: UserOrgPermissions,
         site_ids: Vec<Uuid>,
-        terms_accepted_at: Option<DateTime<Utc>>,
     ) -> Self {
         Self {
             email,
@@ -231,7 +230,8 @@ impl UserBase {
             oidc_provider: None,
             oidc_subject: None,
             site_ids,
-            terms_accepted_at,
+            // Set only with an acceptance record, by `UserService::create_accepting_terms`.
+            terms_accepted_at: None,
             email_verified,
             email_verification_token: None,
             email_verification_expires: None,

@@ -132,7 +132,7 @@ impl OidcService {
         let OidcRegisterParams {
             provider_slug,
             code,
-            terms_accepted_at,
+            terms_accepted,
             deployment_type,
         } = oidc_register_params;
 
@@ -211,7 +211,7 @@ impl OidcService {
                 email_verified,
                 permissions,
                 site_assignments,
-                terms_accepted_at,
+                terms_accepted,
                 deployment_type,
                 ip_address: ip,
                 user_agent: user_agent.clone(),

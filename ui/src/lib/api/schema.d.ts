@@ -19769,6 +19769,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_User"];
                 };
             };
+            /** @description This server doesn't collect terms acceptance */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Not authenticated */
             401: {
                 headers: {

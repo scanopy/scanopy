@@ -223,6 +223,7 @@ impl SqlValue {
             Self::UserOrgPermissions(v) => Bound::Text(PgText::new(v.as_str())),
             Self::EdgeStyle(v) => Bound::Text(PgText::owned(v.to_string())),
             Self::DiscoveryWarningCode(v) => Bound::Text(PgText::new(v.as_ref())),
+            Self::TermsAcceptanceMethod(v) => Bound::Text(PgText::new(v.as_ref())),
             Self::StringArray(v) => Bound::TextArray(v.iter().map(|s| PgText::new(s)).collect()),
             Self::OptionalStringArray(v) => Bound::OptTextArray(
                 v.as_ref()
