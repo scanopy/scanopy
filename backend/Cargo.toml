@@ -379,7 +379,7 @@ walkdir = "2.5"
 tar = "0.4"
 testcontainers = "0.27.2"
 top-english-words = "1.1.1"
-jsonschema = "0.29"
+jsonschema = "0.46"
 # `figment::Jail`, so a test can load `ServerConfig` from a generated env file.
 figment = { version = "0.10", features = ["test"] }
 
