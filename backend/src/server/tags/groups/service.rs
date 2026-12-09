@@ -21,7 +21,7 @@ use crate::server::{
     },
     tags::{
         entity_tags::EntityTag,
-        groups::base::{TagGroup, TagGroupBase, TagGroupType, TagGroupTypeDiscriminants},
+        groups::base::{TagGroup, TagGroupBase, TagGroupType},
         r#impl::base::Tag,
         service::TagService,
     },
@@ -89,19 +89,7 @@ impl CrudService<TagGroup> for TagGroupService {
             .await?
             .ok_or_else(|| anyhow!("Tag group {} not found", entity.id))?;
 
-        let submitted = entity.base.group_type;
         entity.base.group_type = current.base.group_type;
-        // A Network Tier group takes the root tier it was sent; `null` keeps the current one.
-        if let (
-            TagGroupType::NetworkTier {
-                root_tier_tag_id: Some(root),
-            },
-            TagGroupType::NetworkTier { root_tier_tag_id },
-        ) = (submitted, &mut entity.base.group_type)
-        {
-            self.refuse_root_tier_outside(&current, root).await?;
-            *root_tier_tag_id = Some(root);
-        }
         entity.base.organization_id = current.base.organization_id;
         if current.is_system() {
             entity.base.ordered = current.base.ordered;
@@ -236,13 +224,13 @@ impl TagGroupService {
     pub async fn system_group(
         &self,
         organization_id: &Uuid,
-        group_type: TagGroupTypeDiscriminants,
+        group_type: TagGroupType,
     ) -> Result<Option<TagGroup>> {
         Ok(self
             .get_for_org(organization_id)
             .await?
             .into_iter()
-            .find(|g| g.base.group_type.discriminant() == group_type && g.is_system()))
+            .find(|g| g.base.group_type == group_type && g.is_system()))
     }
 
     /// Create whichever of the system groups and the `custom` named groups the organization
@@ -261,11 +249,7 @@ impl TagGroupService {
 
         let existing = self.get_for_org(&organization_id).await?;
         let mut missing: Vec<TagGroupBase> = TagGroupType::system()
-            .filter(|t| {
-                !existing
-                    .iter()
-                    .any(|g| g.base.group_type.discriminant() == t.discriminant())
-            })
+            .filter(|t| !existing.iter().any(|g| g.base.group_type == *t))
             .map(|t| TagGroupBase::new(organization_id, t.default_name(), t))
             .collect();
         missing.extend(
@@ -349,88 +333,6 @@ impl TagGroupService {
         self.tag_service()?
             .reorder_in_group(group, tag_ids, authentication)
             .await
-    }
-
-    /// Keep a Network Tier group's root tier on one of its live tags. When the marked tag left the
-    /// group or was deleted, or the group had none, the group's first tag takes it; an empty group
-    /// has none. Serialized per organization with the other group writes.
-    pub async fn settle_root_tier(
-        &self,
-        group_id: Uuid,
-        authentication: AuthenticatedEntity,
-    ) -> Result<()> {
-        let Some(group) = self.get_by_id(&group_id).await? else {
-            return Ok(());
-        };
-        if !matches!(group.base.group_type, TagGroupType::NetworkTier { .. }) {
-            return Ok(());
-        }
-        let lock = self
-            .storage
-            .session_lock(
-                LockKey::TagGroups {
-                    organization_id: group.base.organization_id,
-                },
-                DEFAULT_LOCK_TIMEOUT,
-            )
-            .await?;
-        // Read again under the lock: another write may have settled it first.
-        let current = self
-            .get_by_id(&group_id)
-            .await?
-            .ok_or_else(|| anyhow!("Tag group {group_id} not found"))?;
-        let TagGroupType::NetworkTier { root_tier_tag_id } = current.base.group_type else {
-            lock.release().await?;
-            return Ok(());
-        };
-        let mut tags = self.live_tags_in(group_id).await?;
-        if root_tier_tag_id.is_some_and(|root| tags.iter().any(|t| t.id == root)) {
-            lock.release().await?;
-            return Ok(());
-        }
-        tags.sort_by_key(|t| {
-            (
-                t.base.position.unwrap_or(i32::MAX),
-                t.base.name.clone(),
-                t.id,
-            )
-        });
-        let mut updated = current.clone();
-        updated.base.group_type = TagGroupType::NetworkTier {
-            root_tier_tag_id: tags.first().map(|t| t.id),
-        };
-        let changed = updated.base.group_type != current.base.group_type;
-        if changed {
-            self.storage.update(&mut updated).await?;
-        }
-        lock.release().await?;
-        if changed {
-            self.publish_updated(
-                &current,
-                &updated,
-                authentication,
-                UpdateReason::EntityMaintained,
-            )
-            .await;
-        }
-        Ok(())
-    }
-
-    /// Refuse a root tier that isn't a live tag of `group`.
-    async fn refuse_root_tier_outside(&self, group: &TagGroup, tag_id: Uuid) -> Result<()> {
-        if self
-            .live_tags_in(group.id)
-            .await?
-            .iter()
-            .any(|t| t.id == tag_id)
-        {
-            return Ok(());
-        }
-        Err(ValidationError::new(format!(
-            "The root tier must be a tag of the \"{}\" group",
-            group.base.name
-        ))
-        .into())
     }
 
     /// Refuse to apply `tags` to `entity_type` when one of their groups doesn't allow it.

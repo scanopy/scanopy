@@ -7,8 +7,6 @@ import {
 	common_networkTier,
 	common_status,
 	common_visibility,
-	tags_rootTier,
-	tags_rootTierTooltip,
 	tags_tagGroup,
 	tags_tagGroupTooltip
 } from '#lib/paraglide/messages.js';
@@ -59,15 +57,6 @@ export function groupOf(
 ): TagGroup | null {
 	if (!tag?.tag_group_id) return null;
 	return groups.find((group) => group.id === tag.tag_group_id) ?? null;
-}
-
-/** Whether `tag` is its Network Tier group's root tier, the row spanning tree counts from. */
-export function isRootTierTag(
-	tag: Pick<Tag, 'id' | 'tag_group_id'> | null | undefined,
-	groups: TagGroup[]
-): boolean {
-	const group = groupOf(tag, groups);
-	return group?.group_type === 'NetworkTier' && !!tag && group.root_tier_tag_id === tag.id;
 }
 
 /** The group named `name`, ignoring case and matching a system group by its label too. */
@@ -164,37 +153,32 @@ export function tagsInGroup(tags: Tag[], groupId: string): Tag[] {
 }
 
 /**
- * A tag chip's tooltip: its tag group as a labelled row, then whether it is the root tier, then its
- * description. Null when the tag has none of these, so the chip shows no tooltip.
+ * A tag chip's tooltip: its tag group as a labelled row, then its description. Null when the tag
+ * has neither, so the chip shows no tooltip.
  */
 export function tagTooltip(
-	tag: Pick<Tag, 'id' | 'tag_group_id' | 'description'> | null | undefined,
+	tag: Pick<Tag, 'tag_group_id' | 'description'> | null | undefined,
 	groups: TagGroup[]
 ): TooltipContent | null {
 	const group = tagGroupLabel(groupOf(tag, groups));
 	const description = tag?.description?.trim();
 	const sections: TooltipSection[] = [];
 	if (group) sections.push({ rows: [{ label: tags_tagGroup(), value: group }] });
-	if (isRootTierTag(tag, groups)) sections.push({ text: tags_rootTierTooltip() });
 	if (description) sections.push({ text: description });
 	return sections.length > 0 ? { sections } : null;
 }
 
 /**
- * A tag's tag group, whether it is the root tier, and its description as one line of text, for a
- * select option's description. Empty when the tag has none of these.
+ * A tag's tag group and description as one line of text, for a select option's description.
+ * Empty when the tag has neither.
  */
 export function tagDescription(
-	tag: Pick<Tag, 'id' | 'tag_group_id' | 'description'> | null | undefined,
+	tag: Pick<Tag, 'tag_group_id' | 'description'> | null | undefined,
 	groups: TagGroup[]
 ): string {
 	const group = tagGroupLabel(groupOf(tag, groups));
 	const description = tag?.description?.trim();
-	return [
-		group ? tags_tagGroupTooltip({ group }) : null,
-		isRootTierTag(tag, groups) ? tags_rootTier() : null,
-		description || null
-	]
+	return [group ? tags_tagGroupTooltip({ group }) : null, description || null]
 		.filter((part): part is string => part !== null)
 		.join(' · ');
 }

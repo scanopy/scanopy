@@ -7,8 +7,7 @@ use uuid::Uuid;
 /// Where a host sits in the L2 map's top-down hierarchy. See `topology::service::tiers`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HostTier {
-    /// The row the host is drawn in, 0 at the top. Row N is the Network Tier group's tag at
-    /// position N + 1.
+    /// The row the host is drawn in, 0 at the top.
     pub rank: u32,
     /// The host this one hangs under: the far end of its spanning tree root port, or the
     /// neighbor link distance reached it from. `None` on a top row.
@@ -29,10 +28,6 @@ pub enum TierSource {
     Tag {
         /// The row spanning tree would have given the host, when it differs from the tag's.
         spanning_tree_rank: Option<u32>,
-        /// The Network Tier tag at `spanning_tree_rank`. `None` when that row is past the group's last
-        /// tag.
-        #[serde(default)]
-        spanning_tree_tag_id: Option<Uuid>,
     },
     /// The host's spanning tree root port, followed up to the root bridge.
     #[schema(title = "SpanningTree")]

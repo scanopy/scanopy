@@ -9,7 +9,6 @@
 	import TextArea from '#lib/shared/components/forms/input/TextArea.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import ListManager from '#lib/shared/components/forms/selection/ListManager.svelte';
-	import RichSelect from '#lib/shared/components/forms/selection/RichSelect.svelte';
 	import { TagDisplay } from '#lib/shared/components/forms/selection/display/TagDisplay.svelte';
 	import {
 		EntityTypeDisplay,
@@ -52,8 +51,6 @@
 		tags_orderByNameHelp,
 		tags_orderSet,
 		tags_orderSetHelp,
-		tags_rootTier,
-		tags_rootTierHelp,
 		tags_systemGroupFixed,
 		tags_tagOrder
 	} from '#lib/paraglide/messages.js';
@@ -111,9 +108,6 @@
 	let chosenTypes = $state<EntityDiscriminants[]>([]);
 	let groupTags = $state<TagType[]>([]);
 	let initialOrder = $state<string[]>([]);
-	/** The Network Tier group's root tier, the row spanning tree counts from. */
-	let rootTierTagId = $state<string | null>(null);
-	let isNetworkTier = $derived(group?.group_type === 'NetworkTier');
 
 	const form = createForm(() => ({
 		defaultValues: createDefaultTagGroup(''),
@@ -158,12 +152,6 @@
 			? (tagsQuery.data ?? []).filter((tag) => tag.tag_group_id === group.id).sort(compareTagOrder)
 			: [];
 		initialOrder = groupTags.map((tag) => tag.id);
-		rootTierTagId = group?.group_type === 'NetworkTier' ? group.root_tier_tag_id : null;
-	}
-
-	function handleRootTierSelect(id: string) {
-		rootTierTagId = id;
-		form.setFieldValue('root_tier_tag_id', id);
 	}
 
 	function handleScopeChange(next: Scope) {
@@ -374,21 +362,6 @@
 						onMoveUp={move}
 						onMoveDown={move}
 					/>
-
-					{#if isNetworkTier && groupTags.length > 0}
-						<form.Field name="root_tier_tag_id">
-							{#snippet children()}
-								<RichSelect
-									label={tags_rootTier()}
-									helpText={tags_rootTierHelp()}
-									selectedValue={rootTierTagId}
-									options={groupTags}
-									displayComponent={TagDisplay}
-									onSelect={handleRootTierSelect}
-								/>
-							{/snippet}
-						</form.Field>
-					{/if}
 				{/if}
 			</div>
 		</div>

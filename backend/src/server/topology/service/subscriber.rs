@@ -41,9 +41,7 @@ impl Subscriber<EntityOperation> for TopologyService {
             (EntityDiscriminants::Binding, all_ops.clone()),
             (EntityDiscriminants::Interface, all_ops.clone()),
             (EntityDiscriminants::Vlan, all_ops.clone()),
-            (EntityDiscriminants::Tag, all_ops.clone()),
-            // A Network Tier group's root tier moves the L2 map's rows.
-            (EntityDiscriminants::TagGroup, all_ops),
+            (EntityDiscriminants::Tag, all_ops),
         ]))
     }
 

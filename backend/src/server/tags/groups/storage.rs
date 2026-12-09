@@ -66,7 +66,6 @@ impl Storable for TagGroup {
                 "group_type",
                 "entity_types",
                 "ordered",
-                "root_tier_tag_id",
                 "created_at",
                 "updated_at",
             ],
@@ -83,10 +82,6 @@ impl Storable for TagGroup {
                         .map(|types| types.iter().map(|t| t.to_string()).collect()),
                 ),
                 SqlValue::Bool(ordered),
-                SqlValue::OptionalUuid(match group_type {
-                    TagGroupType::NetworkTier { root_tier_tag_id } => root_tier_tag_id,
-                    _ => None,
-                }),
                 SqlValue::Timestamp(created_at),
                 SqlValue::Timestamp(updated_at),
             ],
@@ -95,12 +90,9 @@ impl Storable for TagGroup {
 
     fn from_row(row: &PgRow) -> Result<Self, anyhow::Error> {
         let group_type: String = row.get("group_type");
-        let mut group_type: TagGroupType = group_type
+        let group_type: TagGroupType = group_type
             .parse()
             .map_err(|_| anyhow::anyhow!("Unknown tag group type {group_type}"))?;
-        if let TagGroupType::NetworkTier { root_tier_tag_id } = &mut group_type {
-            *root_tier_tag_id = row.get("root_tier_tag_id");
-        }
         Ok(TagGroup {
             id: row.get("id"),
             created_at: row.get("created_at"),

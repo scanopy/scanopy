@@ -27,7 +27,6 @@ use crate::server::site_assignments::r#impl::base::Principal;
 use crate::server::snapshots::types::base::{Snapshot, SnapshotBase};
 use crate::server::subnets::r#impl::base::Subnet;
 use crate::server::tags::entity_tags::EntityTag;
-use crate::server::tags::groups::base::{TagGroup, TagGroupType};
 use crate::server::users::r#impl::base::{User, UserBase};
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use chrono::{DateTime, Utc};
@@ -114,33 +113,16 @@ pub(crate) async fn insert_demo_data(
     // per-entity create() for speed. Entities without event subscribers use
     // storage().create_many() directly.
 
-    // 1. Tag groups, then the tags in them. A Network Tier group names its root tier tag, so the
-    // groups go in without it and take it once the tags exist.
-    let unrooted: Vec<TagGroup> = demo_data
-        .tag_groups
-        .iter()
-        .cloned()
-        .map(|mut group| {
-            if let TagGroupType::NetworkTier { root_tier_tag_id } = &mut group.base.group_type {
-                *root_tier_tag_id = None;
-            }
-            group
-        })
-        .collect();
+    // 1. Tag groups, then the tags in them
     services
         .tag_group_service
         .storage()
-        .create_many(&unrooted)
+        .create_many(&demo_data.tag_groups)
         .await?;
     services
         .tag_service
         .storage()
         .create_many(&demo_data.tags)
-        .await?;
-    services
-        .tag_group_service
-        .storage()
-        .update_many(&demo_data.tag_groups)
         .await?;
 
     // 2. Credentials (depends on organization)

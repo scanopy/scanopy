@@ -517,9 +517,6 @@ const TAG_GROUP: &[F] = &[
     ORGANIZATION_ID,
     F::internal("scope_computed"),
     F::column("ordered", "Tag order", G::Configuration),
-    // Network Tier groups only: the tag whose row the spanning tree root bridge sits in.
-    F::new("root_tier_tag_id", "Root Tier", G::Configuration)
-        .entity(&[Hop::parent(R::ROOT_TIER_TAG_ID)]),
     CREATED_AT,
     UPDATED_AT,
 ];

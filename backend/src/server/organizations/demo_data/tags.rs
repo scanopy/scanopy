@@ -236,18 +236,3 @@ pub(super) fn generate_tags(
         .chain(hidden)
         .collect()
 }
-
-/// `groups` with the Network Tier group's root tier set to its first tag, Core, as a new
-/// organization's is when its first tier tag is created.
-pub(super) fn with_root_tier(mut groups: Vec<TagGroup>, tags: &[Tag]) -> Vec<TagGroup> {
-    for group in &mut groups {
-        if let TagGroupType::NetworkTier { root_tier_tag_id } = &mut group.base.group_type {
-            *root_tier_tag_id = tags
-                .iter()
-                .filter(|t| t.in_group(Some(group.id)))
-                .min_by_key(|t| t.base.position)
-                .map(|t| t.id);
-        }
-    }
-    groups
-}

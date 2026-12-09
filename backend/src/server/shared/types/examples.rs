@@ -317,12 +317,9 @@ pub fn tag() -> Tag {
         valid_to: None,
         lineage_id: None,
         base: TagBase {
-            name: "Core".to_string(),
-            description: Some(
-                "Switches the network converges on, where the spanning tree root usually sits"
-                    .to_string(),
-            ),
-            color: Color::Purple,
+            name: "production".to_string(),
+            description: Some("Production environment resources".to_string()),
+            color: Color::Green,
             organization_id: ids::ORGANIZATION,
             tag_group_id: Some(ids::TAG_GROUP),
             position: Some(1),
@@ -339,21 +336,13 @@ pub fn tag_group() -> TagGroup {
         created_at: example_timestamp(),
         updated_at: example_timestamp(),
         base: TagGroupBase {
-            name: "Network Tier".to_string(),
-            description: TagGroupType::NetworkTier {
-                root_tier_tag_id: None,
-            }
-            .default_description()
-            .map(str::to_string),
+            name: "Environment".to_string(),
+            description: Some("Which stage of delivery an asset serves.".to_string()),
             organization_id: ids::ORGANIZATION,
-            group_type: TagGroupType::NetworkTier {
-                root_tier_tag_id: Some(ids::TAG),
-            },
-            entity_types: Some(vec![
-                crate::server::shared::entities::EntityDiscriminants::Host,
-            ]),
+            group_type: TagGroupType::Custom,
+            entity_types: None,
             ordered: true,
-            scope_computed: true,
+            scope_computed: false,
         },
     }
 }

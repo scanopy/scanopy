@@ -24,10 +24,7 @@ function group(
 	group_type: TagGroup['group_type'] = 'Custom',
 	entity_types: TagGroup['entity_types'] = null
 ): TagGroup {
-	const base = { ...createDefaultTagGroup('org'), id, name: id, entity_types };
-	return group_type === 'NetworkTier'
-		? { ...base, group_type, root_tier_tag_id: null }
-		: { ...base, group_type };
+	return { ...createDefaultTagGroup('org'), id, name: id, group_type, entity_types };
 }
 
 const statusGroup = group('Status', 'Status');
@@ -142,19 +139,6 @@ describe('tagTooltip', () => {
 	it('is null for a tag with neither, so the chip shows no tooltip', () => {
 		expect(tagTooltip({ ...critical, description: '   ' }, groups)).toBeNull();
 		expect(tagTooltip(null, groups)).toBeNull();
-	});
-
-	it("marks the Network Tier group's root tier, and only that tag", () => {
-		const tierGroup = group('Network Tier', 'NetworkTier');
-		const core = tag('Core', tierGroup, 1);
-		const access = tag('Access', tierGroup, 2);
-		const rooted = [
-			{ ...tierGroup, group_type: 'NetworkTier' as const, root_tier_tag_id: core.id }
-		];
-		const sectionTexts = (t: Tag) =>
-			(tagTooltip({ ...t, description: null }, rooted)?.sections ?? []).map((s) => s.text);
-		expect(sectionTexts(core).some(Boolean)).toBe(true);
-		expect(sectionTexts(access).some(Boolean)).toBe(false);
 	});
 });
 

@@ -30,7 +30,6 @@ struct Site {
     neighbours: Vec<InterfaceNeighborRow>,
     tags: Vec<Tag>,
     group: Option<Uuid>,
-    root: Option<Uuid>,
 }
 
 impl Site {
@@ -108,15 +107,9 @@ impl Site {
 
     /// The Network Tier group with Core, Distribution and Access, in that order.
     fn tier_tags(&mut self) -> [Uuid; 3] {
-        let ids = self.tier_tags_named(&["Core", "Distribution", "Access"]);
-        [ids[0], ids[1], ids[2]]
-    }
-
-    /// The Network Tier group with `names` as its tags, in that order.
-    fn tier_tags_named(&mut self, names: &[&str]) -> Vec<Uuid> {
         let group = Uuid::new_v4();
         self.group = Some(group);
-        names
+        let ids = ["Core", "Distribution", "Access"]
             .iter()
             .enumerate()
             .map(|(i, name)| {
@@ -130,7 +123,8 @@ impl Site {
                 self.tags.push(tag);
                 id
             })
-            .collect()
+            .collect::<Vec<_>>();
+        [ids[0], ids[1], ids[2]]
     }
 
     fn tag(&mut self, host: Uuid, tag: Uuid) {
@@ -153,7 +147,6 @@ impl Site {
             neighbours: &self.neighbours,
             tags: &self.tags,
             network_tier_group_id: self.group,
-            root_tier_tag_id: self.root,
         })
     }
 }
@@ -228,8 +221,7 @@ fn a_tag_overrides_spanning_tree_and_names_the_rows() {
     assert_eq!(
         tiers[&access].source,
         TierSource::Tag {
-            spanning_tree_rank: Some(2),
-            spanning_tree_tag_id: Some(access_tag),
+            spanning_tree_rank: Some(2)
         }
     );
     assert_eq!(tiers[&core].tag_id, Some(core_tag));
@@ -354,103 +346,4 @@ fn an_unlinked_host_has_no_tier() {
     let tiers = site.tiers();
     assert!(!tiers.contains_key(&alone));
     assert_eq!(tiers.len(), 2);
-}
-
-/// Tiers "WAN edge, Core, Distribution, Access" with Core as the root tier: the root bridge sits
-/// in the Core row with the Core tag, the switches under it in the rows below, and the firewall
-/// tagged WAN edge above it. The firewall's untagged neighbors never land above the Core row.
-#[test]
-fn spanning_tree_counts_from_the_root_tier() {
-    let mut site = Site::default();
-    let [firewall, core, dist, access, modem] = [(); 5].map(|_| site.host());
-    site.cable(core, 1, firewall, 1);
-    site.cable(modem, 1, firewall, 2);
-    site.cable(dist, 1, core, 2);
-    site.cable(access, 1, dist, 2);
-    let root = (4096, "00:00:00:00:00:01");
-    site.stp(core, "00:00:00:00:00:01", 4096, root, None, None);
-    site.stp(dist, "00:00:00:00:00:02", 32768, root, Some(1), None);
-    site.stp(access, "00:00:00:00:00:03", 32768, root, Some(1), None);
-    let tags = site.tier_tags_named(&["WAN edge", "Core", "Distribution", "Access"]);
-    site.root = Some(tags[1]);
-    site.tag(firewall, tags[0]);
-
-    let tiers = site.tiers();
-    assert_eq!(rank(&tiers, firewall), 0);
-    assert_eq!(tiers[&firewall].tag_id, Some(tags[0]));
-    assert_eq!(rank(&tiers, core), 1);
-    assert_eq!(tiers[&core].tag_id, Some(tags[1]));
-    assert_eq!(tiers[&core].parent_host_id, Some(firewall));
-    assert_eq!(rank(&tiers, dist), 2);
-    assert_eq!(tiers[&dist].tag_id, Some(tags[2]));
-    assert_eq!(rank(&tiers, access), 3);
-    assert_eq!(tiers[&access].tag_id, Some(tags[3]));
-    // One row below the firewall would be the Core row anyway; with the root tier lower it is
-    // clamped to it, never placed in a row above the root.
-    assert_eq!(rank(&tiers, modem), 1);
-    assert_eq!(tiers[&modem].source, TierSource::LinkDistance);
-}
-
-/// A root tier further down than one row below a tagged host: the untagged host linked to the
-/// tagged one is clamped to the root tier's row, not placed in the empty row between.
-#[test]
-fn rows_above_the_root_tier_hold_only_tagged_hosts() {
-    let mut site = Site::default();
-    let [edge, server] = [(); 2].map(|_| site.host());
-    site.cable(server, 1, edge, 1);
-    let tags = site.tier_tags_named(&["WAN edge", "DMZ", "Core"]);
-    site.root = Some(tags[2]);
-    site.tag(edge, tags[0]);
-
-    let tiers = site.tiers();
-    assert_eq!(rank(&tiers, edge), 0);
-    assert_eq!(rank(&tiers, server), 2);
-    assert_eq!(tiers[&server].tag_id, Some(tags[2]));
-    assert_eq!(tiers[&server].parent_host_id, Some(edge));
-}
-
-/// Placement past the group's last tag keeps counting rows, with no tag to name them.
-#[test]
-fn rows_past_the_last_tag_have_no_tag() {
-    let mut site = Site::default();
-    let [core, dist, access] = [(); 3].map(|_| site.host());
-    site.cable(dist, 1, core, 1);
-    site.cable(access, 1, dist, 2);
-    let root = (4096, "00:00:00:00:00:01");
-    site.stp(core, "00:00:00:00:00:01", 4096, root, None, None);
-    site.stp(dist, "00:00:00:00:00:02", 32768, root, Some(1), None);
-    site.stp(access, "00:00:00:00:00:03", 32768, root, Some(1), None);
-    let tags = site.tier_tags_named(&["WAN edge", "Core"]);
-    site.root = Some(tags[1]);
-
-    let tiers = site.tiers();
-    assert_eq!(rank(&tiers, core), 1);
-    assert_eq!(tiers[&core].tag_id, Some(tags[1]));
-    assert_eq!(rank(&tiers, dist), 2);
-    assert_eq!(tiers[&dist].tag_id, None);
-    assert_eq!(rank(&tiers, access), 3);
-    assert_eq!(tiers[&access].tag_id, None);
-}
-
-/// A linked group with nothing placed starts its middle host in the root tier's row. With no
-/// marker, or a marker naming a tag outside the group, it starts in row 0.
-#[test]
-fn an_unplaced_group_starts_in_the_root_tier_row() {
-    let mut site = Site::default();
-    let [hub, a, b] = [(); 3].map(|_| site.host());
-    site.cable(a, 1, hub, 1);
-    site.cable(b, 1, hub, 2);
-    let tags = site.tier_tags_named(&["WAN edge", "Core", "Access"]);
-
-    assert_eq!(rank(&site.tiers(), hub), 0);
-
-    site.root = Some(Uuid::new_v4());
-    assert_eq!(rank(&site.tiers(), hub), 0);
-
-    site.root = Some(tags[1]);
-    let tiers = site.tiers();
-    assert_eq!(rank(&tiers, hub), 1);
-    assert_eq!(tiers[&hub].tag_id, Some(tags[1]));
-    assert_eq!(rank(&tiers, a), 2);
-    assert_eq!(tiers[&a].tag_id, Some(tags[2]));
 }

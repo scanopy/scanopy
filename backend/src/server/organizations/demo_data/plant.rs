@@ -5,9 +5,7 @@ use super::large_estate::{EstateParams, generate_large_estate, plant_site};
 use super::*;
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::credentials::r#impl::mapping::CredentialQueryPayloadDiscriminants;
-use crate::server::shared::types::{Color, Icon, entities::EntitySource};
 use crate::server::tags::groups::base::TagGroupType;
-use crate::server::tags::r#impl::base::{Tag, TagBase, TagIcon};
 
 /// Adds the Plant site and everything on it to `data`.
 pub(super) fn add_plant_site(
@@ -26,7 +24,7 @@ pub(super) fn add_plant_site(
     let tier_group = data
         .tag_groups
         .iter()
-        .find(|g| matches!(g.base.group_type, TagGroupType::NetworkTier { .. }))
+        .find(|g| g.base.group_type == TagGroupType::NetworkTier)
         .map(|g| g.id);
     let distribution_tag = data
         .tags
@@ -41,43 +39,6 @@ pub(super) fn add_plant_site(
         }),
     ) {
         host.host.base.tags.push(tag);
-    }
-
-    // The plant's firewalls sit above the core switches in an Edge tier a person added at the top
-    // of the group. Core stays the root tier, so spanning tree still puts the root bridge in the
-    // Core row, one below the firewalls.
-    if let Some(group_id) = tier_group {
-        for tag in data.tags.iter_mut().filter(|t| t.in_group(tier_group)) {
-            tag.base.position = tag.base.position.map(|p| p + 1);
-        }
-        let edge = Tag {
-            id: Uuid::new_v4(),
-            created_at: now,
-            updated_at: now,
-            valid_from: now,
-            valid_to: None,
-            lineage_id: None,
-            base: TagBase {
-                name: "Edge".to_string(),
-                description: Some(
-                    "Firewalls between the plant network and the networks outside it".to_string(),
-                ),
-                color: Color::Rose,
-                organization_id,
-                tag_group_id: Some(group_id),
-                position: Some(1),
-                icon: Some(TagIcon(Icon::BrickWallFire)),
-                source: EntitySource::Manual,
-            },
-        };
-        for host in estate
-            .hosts_with_services
-            .iter_mut()
-            .filter(|h| h.host.base.name.value().as_str().starts_with("fw-"))
-        {
-            host.host.base.tags.push(edge.id);
-        }
-        data.tags.push(edge);
     }
 
     // Plant's one Issue: the first access switch didn't answer SNMP on the last scan, so Home

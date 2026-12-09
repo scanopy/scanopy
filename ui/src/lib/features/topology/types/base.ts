@@ -82,8 +82,6 @@ export interface RenderableTopology extends Topology {
 	application_group_id: string | null;
 	/** The organization's Network Tier tag group: its tags put hosts in rows of the L2 map. */
 	network_tier_group_id: string | null;
-	/** The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits in. */
-	network_tier_root_tag_id: string | null;
 	/** Each linked host's row in the tiered L2 layout, by host id — see `TopologyData.host_tiers`. */
 	host_tiers: Record<string, components['schemas']['HostTier']>;
 	name: string;

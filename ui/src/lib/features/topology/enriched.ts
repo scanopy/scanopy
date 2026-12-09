@@ -62,8 +62,6 @@ export interface EntityBundle {
 	application_group_id: string | null;
 	/** The organization's Network Tier tag group: its tags put hosts in rows of the L2 map. */
 	network_tier_group_id: string | null;
-	/** The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits in. */
-	network_tier_root_tag_id: string | null;
 	/** Each linked host's row in the tiered L2 layout — see `TopologyData.host_tiers`. */
 	host_tiers: NonNullable<TopologyData['host_tiers']>;
 	/** Per view, the Visibility-hidden entities it would draw — see `TopologyData.hidden_by_tag`. */
@@ -90,7 +88,6 @@ export const EMPTY_ENTITY_BUNDLE: EntityBundle = {
 	entity_tags: [],
 	application_group_id: null,
 	network_tier_group_id: null,
-	network_tier_root_tag_id: null,
 	host_tiers: {}
 };
 
@@ -113,7 +110,6 @@ export function entityBundleFrom(data: TopologyData): EntityBundle {
 		entity_tags: tags,
 		application_group_id: data.application_group_id ?? null,
 		network_tier_group_id: data.network_tier_group_id ?? null,
-		network_tier_root_tag_id: data.network_tier_root_tag_id ?? null,
 		host_tiers: data.host_tiers ?? {}
 	};
 }
@@ -204,7 +200,6 @@ export function toRenderableTopology(
 		entity_tags: entityTags,
 		application_group_id: bundle.application_group_id,
 		network_tier_group_id: bundle.network_tier_group_id,
-		network_tier_root_tag_id: bundle.network_tier_root_tag_id,
 		host_tiers: bundle.host_tiers,
 		name
 	};

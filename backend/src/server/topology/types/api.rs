@@ -260,11 +260,6 @@ pub struct TopologyData {
     #[serde(default)]
     #[schema(required)]
     pub network_tier_group_id: Option<Uuid>,
-    /// The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits
-    /// in. Shipped here, as the group is, for share and embed viewers.
-    #[serde(default)]
-    #[schema(required)]
-    pub network_tier_root_tag_id: Option<Uuid>,
     /// The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
     /// Physical view, and empty when that view isn't built.
     #[serde(default)]
