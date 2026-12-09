@@ -2,7 +2,8 @@
 //! and cards. Each takes plain values and returns inline-styled HTML, since mail clients drop
 //! stylesheets.
 
-use super::compose::html_escape;
+use super::{InlineImage, compose::html_escape};
+use crate::server::email::logos::LogoSize;
 use crate::server::{digest::payload::EntityFreshness, shared::types::Color};
 
 /// Inline tag bags expand at 10 items.
@@ -16,9 +17,8 @@ pub(super) struct TagItem {
     pub color: Color,
     pub status: EntityFreshness,
     pub href: Option<String>,
-    /// Already-absolute URL (relative `/logos/...` paths rewritten by the
-    /// caller against `public_url`).
-    pub logo_url: Option<String>,
+    /// The logo ahead of the label, sent with the message as an inline image.
+    pub logo: Option<InlineImage>,
 }
 
 /// Render a single tag chip. Background/text color come from the entity
@@ -35,15 +35,13 @@ pub(super) fn render_tag(tag: &TagItem) -> String {
         EntityFreshness::Stale => ("◷ ", "font-style: italic;"),
         EntityFreshness::Current => ("", ""),
     };
-    let logo = tag.logo_url.as_deref().filter(|u| !u.is_empty()).map_or_else(
-        String::new,
-        |u| {
-            format!(
-                r#"<img src="{src}" alt="" width="14" height="14" style="vertical-align: middle; margin-right: 4px; border: 0;">"#,
-                src = html_escape(u),
-            )
-        },
-    );
+    let logo = tag.logo.as_ref().map_or_else(String::new, |image| {
+        image.logo_html(
+            LogoSize::Tag,
+            "",
+            "vertical-align: middle; margin-right: 4px;",
+        )
+    });
     let chip = format!(
         r#"<span style="display: inline-block; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 12px; background-color: {bg}; color: {fg}; font-size: 13px; line-height: 1.4; white-space: nowrap;">{prefix}{logo}<span style="{label_style}">{label}</span></span>"#,
         bg = bg,

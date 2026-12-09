@@ -87,7 +87,7 @@ impl IssueChip {
             color: self.entity.color(),
             status: Default::default(),
             href: self.href(),
-            logo_url: None,
+            logo: None,
         }
     }
 }
@@ -186,7 +186,7 @@ impl Email for IssueAlert<'_> {
         "issue_alert"
     }
 
-    fn inline_images(&self) -> Vec<InlineImage> {
+    fn body_inline_images(&self) -> Vec<InlineImage> {
         InlineImage::distinct(self.issues.iter().filter_map(|line| line.tile.as_ref()))
     }
 

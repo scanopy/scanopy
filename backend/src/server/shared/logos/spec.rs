@@ -223,7 +223,7 @@ impl Logo {
                 Clear,
             ),
             Self::Homelable => (DashboardIcons("svg/homelable.svg"), Round),
-            Self::Homepage => (DashboardIcons("webp/homepage.webp"), Clear),
+            Self::Homepage => (DashboardIcons("png/homepage.png"), Clear),
             Self::Hp => (DashboardIcons("svg/hp.svg"), Solid("#ffffff")),
             Self::Hpe => (DashboardIcons("svg/hpe.svg"), Solid("#ffffff")),
             Self::Huawei => (SimpleIcons("huawei"), Clear),
@@ -384,7 +384,7 @@ impl Logo {
                 Vendor {
                     owner: "Opengear",
                     homepage: "https://opengear.com/",
-                    url: "https://opengear.com/wp-content/uploads/2026/03/Opengear-Red-Icon@3x-300x300.webp",
+                    url: "https://opengear.com/wp-content/uploads/2026/03/Opengear-Red-Icon@3x-300x300.png",
                 },
                 Clear,
             ),
@@ -433,12 +433,14 @@ impl Logo {
             Self::Redmine => (DashboardIcons("svg/redmine.svg"), Clear),
             Self::Restic => (DashboardIcons("png/restic.png"), Round),
             Self::Ring => (SelfhstIcons("svg/ring.svg"), Clear),
-            // Roborock's site serves its assets from this Webflow bucket.
+            // Roborock publishes its stacked logo only as WebP; this is its horizontal lockup.
             Self::Roborock => (
-                Vendor {
-                    owner: "Roborock",
-                    homepage: "https://us.roborock.com/",
-                    url: "https://cdn.prod.website-files.com/6720fa7290112f642d0a83ac/674de5c03f0d05e27b16b2cf_roborock_logo.webp",
+                Wikimedia {
+                    path: "4/41/Roborock_logo.svg",
+                    page: "https://commons.wikimedia.org/wiki/File:Roborock_logo.svg",
+                    title: "Roborock logo",
+                    author: "Beijing Roborock Technology Co. Ltd.",
+                    terms: "Public domain",
                 },
                 Clear,
             ),
@@ -459,7 +461,7 @@ impl Logo {
             Self::SaltProject => (DashboardIcons("svg/salt-project.svg"), Clear),
             // A blue wordmark, drawn on white.
             Self::Samsung => (SimpleIcons("samsung"), Solid("#ffffff")),
-            // The site serves WebP at this `.png` path; browsers draw it either way.
+            // The site serves WebP at this `.png` path unless the request accepts only PNG or SVG.
             Self::Sangoma => (
                 Vendor {
                     owner: "Sangoma Technologies",

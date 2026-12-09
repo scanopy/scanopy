@@ -513,7 +513,7 @@ mod tests {
             license_server: false,
         };
         assert_eq!(
-            email.inline_images().len(),
+            email.body_inline_images().len(),
             1,
             "one part per distinct image"
         );
@@ -529,6 +529,13 @@ mod tests {
         assert!(raw.contains("multipart/related"));
 
         let html = email.render_html("https://app.example.test", false);
+        // The header and footer logos travel as parts too.
+        let header = InlineImage::logo(
+            crate::server::shared::logos::Logo::Scanopy,
+            crate::server::email::logos::LogoSize::Header,
+        )
+        .unwrap();
+        assert!(html.contains(&format!("cid:{}", header.content_id)));
         let cids: Vec<&str> = html
             .split("cid:")
             .skip(1)
