@@ -53,6 +53,8 @@ pub enum CredentialFreeDetection {
     PartialEq,
     Eq,
     Hash,
+    PartialOrd,
+    Ord,
     Serialize,
     Deserialize,
     IntoStaticStr,

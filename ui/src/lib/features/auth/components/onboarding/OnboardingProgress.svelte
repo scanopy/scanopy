@@ -1,9 +1,6 @@
 <script lang="ts">
 	import { ChevronLeft } from '@lucide/svelte';
-	import {
-		common_goBack,
-		onboarding_stepProgress
-	} from '#lib/paraglide/messages.js';
+	import { common_goBack, onboarding_stepProgress } from '#lib/paraglide/messages.js';
 
 	let {
 		current,

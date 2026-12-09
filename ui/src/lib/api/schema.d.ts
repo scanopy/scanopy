@@ -4489,19 +4489,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-09T15:34:54.862062Z",
+             *       "created_at": "2026-12-09T16:32:27.533575Z",
              *       "first_discovery_id": null,
-             *       "id": "f6126858-c6a2-498f-a2c7-316adb5b9410",
+             *       "id": "b97b5260-7b3b-4f65-b1c8-f53631e58e0e",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-09T15:34:54.862062Z",
+             *       "last_seen_at": "2026-12-09T16:32:27.533575Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-09T15:34:54.862062Z",
-             *       "valid_from": "2026-12-09T15:34:54.862062Z",
+             *       "updated_at": "2026-12-09T16:32:27.533575Z",
+             *       "valid_from": "2026-12-09T16:32:27.533575Z",
              *       "valid_to": null
              *     }
              */
@@ -5272,9 +5272,11 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Unidentified",
+             *       "device_type": "Server",
              *       "device_type_source": {
-             *         "type": "NoEvidence"
+             *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
+             *         "service_name": "nginx",
+             *         "type": "Service"
              *       },
              *       "dismissed_at": null,
              *       "display_name": "web-server-01",
@@ -5403,19 +5405,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-09T15:34:54.817033Z",
+             *               "created_at": "2026-12-09T16:32:27.481048Z",
              *               "first_discovery_id": null,
-             *               "id": "35ae07df-9735-4b22-859d-a6bd20edf884",
+             *               "id": "380614a1-d73e-4692-8824-525d5e94b979",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-09T15:34:54.817033Z",
+             *               "last_seen_at": "2026-12-09T16:32:27.481048Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-09T15:34:54.817033Z",
-             *               "valid_from": "2026-12-09T15:34:54.817033Z",
+             *               "updated_at": "2026-12-09T16:32:27.481048Z",
+             *               "valid_from": "2026-12-09T16:32:27.481048Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5428,7 +5430,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Network Identities",
+             *           "service_definition": "Netbootxyz",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6567,19 +6569,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-09T15:34:54.855580Z",
+             *           "created_at": "2026-12-09T16:32:27.526994Z",
              *           "first_discovery_id": null,
-             *           "id": "c2085d84-f400-40ed-b267-dfbc2104f0db",
+             *           "id": "f662a9b0-72d1-4610-8338-6fd6e40fd05e",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-09T15:34:54.855580Z",
+             *           "last_seen_at": "2026-12-09T16:32:27.526994Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-09T15:34:54.855580Z",
-             *           "valid_from": "2026-12-09T15:34:54.855580Z",
+             *           "updated_at": "2026-12-09T16:32:27.526994Z",
+             *           "valid_from": "2026-12-09T16:32:27.526994Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6592,7 +6594,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Network Identities",
+             *       "service_definition": "Netbootxyz",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7060,13 +7062,13 @@ export interface components {
             /**
              * @description The result payload. Omitted on failure.
              * @example {
-             *       "color": "Green",
+             *       "color": "Purple",
              *       "created_at": "2026-01-15T10:30:00Z",
-             *       "description": "Production environment resources",
+             *       "description": "Switches the network converges on, where the spanning tree root usually sits",
              *       "icon": null,
              *       "id": "550e8400-e29b-41d4-a716-44665544000a",
              *       "lineage_id": null,
-             *       "name": "production",
+             *       "name": "Core",
              *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
              *       "position": 1,
              *       "source": {
@@ -7130,14 +7132,17 @@ export interface components {
              *     optionally limited to some entity types.
              * @example {
              *       "created_at": "2026-01-15T10:30:00Z",
-             *       "description": "Which stage of delivery an asset serves.",
-             *       "entity_types": null,
-             *       "group_type": "Custom",
+             *       "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+             *       "entity_types": [
+             *         "Host"
+             *       ],
+             *       "group_type": "NetworkTier",
              *       "id": "550e8400-e29b-41d4-a716-446655440010",
-             *       "name": "Environment",
+             *       "name": "Network Tier",
              *       "ordered": true,
              *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-             *       "scope_computed": false,
+             *       "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+             *       "scope_computed": true,
              *       "updated_at": "2026-01-15T10:30:00Z"
              *     }
              */
@@ -7322,6 +7327,12 @@ export interface components {
                  *     are in `tags` whether or not any host holds one, so the map can name every row.
                  */
                 network_tier_group_id: string | null;
+                /**
+                 * Format: uuid
+                 * @description The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits
+                 *     in. Shipped here, as the group is, for share and embed viewers.
+                 */
+                network_tier_root_tag_id: string | null;
                 /**
                  * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
                  *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -8642,19 +8653,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-09T15:34:54.817833Z",
+         *       "created_at": "2026-12-09T16:32:27.481971Z",
          *       "first_discovery_id": null,
-         *       "id": "cbf03af2-4c47-42da-a57e-36b0824882f4",
+         *       "id": "7c3d8cf0-d866-4811-a533-6b53ee20208c",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-09T15:34:54.817833Z",
+         *       "last_seen_at": "2026-12-09T16:32:27.481971Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-09T15:34:54.817833Z",
-         *       "valid_from": "2026-12-09T15:34:54.817833Z",
+         *       "updated_at": "2026-12-09T16:32:27.481971Z",
+         *       "valid_from": "2026-12-09T16:32:27.481971Z",
          *       "valid_to": null
          *     }
          */
@@ -9136,7 +9147,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Network Identities",
+         *           "service_definition": "Netbootxyz",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12486,9 +12497,11 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Unidentified",
+         *       "device_type": "Server",
          *       "device_type_source": {
-         *         "type": "NoEvidence"
+         *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
+         *         "service_name": "nginx",
+         *         "type": "Service"
          *       },
          *       "dismissed_at": null,
          *       "display_name": "web-server-01",
@@ -12617,19 +12630,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-09T15:34:54.816047Z",
+         *               "created_at": "2026-12-09T16:32:27.479864Z",
          *               "first_discovery_id": null,
-         *               "id": "56a08e27-9a6f-46c9-8af3-e590d88ef7a5",
+         *               "id": "11b884ad-8c79-4e55-8778-dc359f3b6c0c",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-09T15:34:54.816047Z",
+         *               "last_seen_at": "2026-12-09T16:32:27.479864Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-09T15:34:54.816047Z",
-         *               "valid_from": "2026-12-09T15:34:54.816047Z",
+         *               "updated_at": "2026-12-09T16:32:27.479864Z",
+         *               "valid_from": "2026-12-09T16:32:27.479864Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12642,7 +12655,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Network Identities",
+         *           "service_definition": "Netbootxyz",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -12945,7 +12958,8 @@ export interface components {
             parent_host_id?: string | null;
             /**
              * Format: int32
-             * @description The row the host is drawn in, 0 at the top.
+             * @description The row the host is drawn in, 0 at the top. Row N is the Network Tier group's tag at
+             *     position N + 1.
              */
             rank: number;
             /** @description Which rule set the row. */
@@ -14379,13 +14393,17 @@ export interface components {
         IssueKey: {
             /**
              * Format: uuid
-             * @description The daemon, credential or site the Issue concerns. For an uncovered integration, its
-             *     first host.
+             * @description The daemon, credential or site the Issue concerns.
              */
             entity_id: string;
             issue_type: components["schemas"]["IssueDiscriminants"];
             /** @enum {string} */
             type: "Entity";
+        } | {
+            /** @description The integration a credential would add. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @enum {string} */
+            type: "UncoveredIntegration";
         } | {
             code: components["schemas"]["DiscoveryWarningCode"];
             /**
@@ -17296,19 +17314,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-09T15:34:54.817537Z",
+         *           "created_at": "2026-12-09T16:32:27.481638Z",
          *           "first_discovery_id": null,
-         *           "id": "11492550-fa56-433a-8be8-04731c20ac68",
+         *           "id": "4a2e38c1-9331-40f3-8ff3-8af3aef07ddf",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-09T15:34:54.817537Z",
+         *           "last_seen_at": "2026-12-09T16:32:27.481638Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-09T15:34:54.817537Z",
-         *           "valid_from": "2026-12-09T15:34:54.817537Z",
+         *           "updated_at": "2026-12-09T16:32:27.481638Z",
+         *           "valid_from": "2026-12-09T16:32:27.481638Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17321,7 +17339,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Network Identities",
+         *       "service_definition": "Netbootxyz",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18257,13 +18275,13 @@ export interface components {
         TableDensity: "comfortable" | "compact";
         /**
          * @example {
-         *       "color": "Green",
+         *       "color": "Purple",
          *       "created_at": "2026-01-15T10:30:00Z",
-         *       "description": "Production environment resources",
+         *       "description": "Switches the network converges on, where the spanning tree root usually sits",
          *       "icon": null,
          *       "id": "550e8400-e29b-41d4-a716-44665544000a",
          *       "lineage_id": null,
-         *       "name": "production",
+         *       "name": "Core",
          *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
          *       "position": 1,
          *       "source": {
@@ -18342,14 +18360,17 @@ export interface components {
          *     optionally limited to some entity types.
          * @example {
          *       "created_at": "2026-01-15T10:30:00Z",
-         *       "description": "Which stage of delivery an asset serves.",
-         *       "entity_types": null,
-         *       "group_type": "Custom",
+         *       "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+         *       "entity_types": [
+         *         "Host"
+         *       ],
+         *       "group_type": "NetworkTier",
          *       "id": "550e8400-e29b-41d4-a716-446655440010",
-         *       "name": "Environment",
+         *       "name": "Network Tier",
          *       "ordered": true,
          *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-         *       "scope_computed": false,
+         *       "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+         *       "scope_computed": true,
          *       "updated_at": "2026-01-15T10:30:00Z"
          *     }
          */
@@ -18370,7 +18391,7 @@ export interface components {
              */
             readonly updated_at: string;
         };
-        TagGroupBase: {
+        TagGroupBase: components["schemas"]["TagGroupType"] & {
             /** @description What the group is for. */
             description: string | null;
             /**
@@ -18379,11 +18400,6 @@ export interface components {
              *     Visibility, which applies to hosts.
              */
             entity_types: components["schemas"]["EntityDiscriminants"][] | null;
-            /**
-             * @description Whether this is a system group or one the organization named. Set by the server: groups
-             *     created through the API are always `Custom`.
-             */
-            readonly group_type: components["schemas"]["TagGroupType"];
             /** @description The group's name. A system group's name is fixed. */
             name: string;
             /**
@@ -18416,9 +18432,33 @@ export interface components {
          *     decommissioned, on entities that have no status of their own. A host holding a Visibility tag
          *     is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
          *     row spanning tree or link distance gives it. `Custom` groups are named by the organization.
-         * @enum {string}
+         *
+         *     Serialized as the `group_type` key of the group, with a variant's own fields beside it.
          */
-        TagGroupType: "Application" | "Status" | "Visibility" | "NetworkTier" | "Custom";
+        TagGroupType: {
+            /** @enum {string} */
+            group_type: "Application";
+        } | {
+            /** @enum {string} */
+            group_type: "Status";
+        } | {
+            /** @enum {string} */
+            group_type: "Visibility";
+        } | {
+            /** @enum {string} */
+            group_type: "NetworkTier";
+            /**
+             * Format: uuid
+             * @description The tag whose row the spanning tree root bridge sits in. Automatic placement counts down
+             *     from it, and rows above it hold only hosts tagged into them. `null` counts from the top
+             *     row, and on an update keeps the current root tier. Set to the group's first tag when
+             *     the current one leaves the group.
+             */
+            root_tier_tag_id: string | null;
+        } | {
+            /** @enum {string} */
+            group_type: "Custom";
+        };
         /**
          * @description A lucide icon a person chose for a tag.
          *
@@ -18461,6 +18501,12 @@ export interface components {
              * @description The row spanning tree would have given the host, when it differs from the tag's.
              */
             spanning_tree_rank?: number | null;
+            /**
+             * Format: uuid
+             * @description The Network Tier tag at `spanning_tree_rank`. `None` when that row is past the group's last
+             *     tag.
+             */
+            spanning_tree_tag_id?: string | null;
             /** @enum {string} */
             type: "Tag";
         } | {
@@ -18606,6 +18652,12 @@ export interface components {
              *     are in `tags` whether or not any host holds one, so the map can name every row.
              */
             network_tier_group_id: string | null;
+            /**
+             * Format: uuid
+             * @description The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits
+             *     in. Shipped here, as the group is, for share and embed viewers.
+             */
+            network_tier_root_tag_id: string | null;
             /**
              * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
              *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -18763,7 +18815,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "6c894374-4a2c-4b3a-aefd-6060e61a9bcb",
+             *           "id": "038bba9f-66a3-4028-bd07-f6d45459e9ce",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18773,23 +18825,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "9e1cd84f-b2f5-4a7d-885a-9c82abf4ed3a",
+             *           "id": "1de2609e-695f-47e7-8527-dc504015ae9c",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "7814ae39-828f-44cb-8914-521c67501425",
+             *           "id": "5832e3e2-2f4f-478a-b03d-701209535f3f",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "8eb26019-ccfa-4408-93dc-c4635adcceff",
+             *           "id": "d96334af-2387-4c89-abcd-df5853401df3",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "9e1cd84f-b2f5-4a7d-885a-9c82abf4ed3a",
+             *           "id": "1de2609e-695f-47e7-8527-dc504015ae9c",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18803,19 +18855,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "785cb3fa-bfb4-4d85-ba23-8e62104dc47a",
+             *         "id": "8454b6cd-1632-4fcb-8850-a993e5847509",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "b6e5890e-1415-4bbb-9a3c-a0df10eff720",
+             *         "id": "13780dea-b41c-404a-a564-6e84e30daa51",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8366cb0f-da08-454f-aeda-3fff9018d5f0",
+             *         "id": "4875f076-5bb4-41c3-b3d0-365065d08238",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "3d113c4f-c842-4ca7-b193-621d7b66b8c3",
+             *         "id": "fa562a25-1a15-421c-86a9-0847c3c2d4cf",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18836,7 +18888,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "d4269528-b4e4-4464-90bf-dcf9daca26eb",
+             *         "id": "83f3660f-fae0-475e-a854-c09bab2e7a6e",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18845,19 +18897,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "cde49625-b11b-40f0-a73f-3411e9561e79",
+             *         "id": "dc887e8b-d0ce-4714-a05f-582506522bd0",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "92c43ff8-ee0e-4180-b131-7624fcac9d1a",
+             *         "id": "941dbedf-29e1-488c-b121-acc1e693b1bf",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "ad34c7e8-62b7-4e05-b54e-2ab1d1da0da0",
+             *         "id": "7551ae35-3b84-49b0-bc18-11440df52ba7",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "fa0d5dac-356a-40b0-8aca-36e8a9be6b22",
+             *         "id": "0834020c-3983-421b-b8b1-dc7d76089182",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -19720,6 +19772,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_User"];
+                };
+            };
+            /** @description This server doesn't collect terms acceptance */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
             /** @description Not authenticated */

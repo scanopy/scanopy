@@ -314,7 +314,7 @@ pub struct FailedScan {
 }
 
 impl Issue {
-    /// This Issue's identity across sweeps. An integration's hosts are keyed by its first host.
+    /// This Issue's identity across sweeps.
     pub fn key(&self) -> IssueKey {
         let issue_type = IssueDiscriminants::from(self);
         let entity = |entity_id: Uuid| IssueKey::Entity {
@@ -323,11 +323,11 @@ impl Issue {
         };
         match self {
             Self::DaemonHealth { daemon_id, .. } => entity(*daemon_id),
-            // The service groups found hosts by integration, so every UncoveredIntegration names
-            // at least one host. The nil id only keeps the key total.
-            Self::UncoveredIntegration { host_ids, .. } => {
-                entity(host_ids.first().copied().unwrap_or_default())
-            }
+            // One Issue per integration (`group_by_integration`), so the integration is its
+            // identity. Its first host is not: two integrations can share it (GH #902).
+            Self::UncoveredIntegration { integration, .. } => IssueKey::UncoveredIntegration {
+                integration: *integration,
+            },
             Self::TargetlessCredential { credential_id, .. }
             | Self::CredentialUnansweredOnDaemonHost { credential_id, .. } => {
                 entity(*credential_id)

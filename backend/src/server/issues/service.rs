@@ -600,6 +600,34 @@ mod tests {
     };
     use email_address::EmailAddress;
 
+    /// GH #902: SNMP and Docker found on the same host are two Issues, and the Issues list and
+    /// the sweep tell them apart by key.
+    #[test]
+    fn integrations_found_on_one_host_have_distinct_keys() {
+        let (host_id, site_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let found = |integration| FoundIntegration {
+            host_id,
+            site_id,
+            integration,
+        };
+        let keys: Vec<_> = group_by_integration(vec![
+            found(CredentialIntegration::Snmp),
+            found(CredentialIntegration::Docker),
+        ])
+        .into_iter()
+        .map(|u| {
+            Issue::UncoveredIntegration {
+                integration: u.integration,
+                host_ids: u.host_ids,
+                site_ids: u.site_ids,
+            }
+            .key()
+        })
+        .collect();
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0], keys[1]);
+    }
+
     fn member_on(site_ids: &[Uuid]) -> AuthenticatedEntity {
         user_on(UserOrgPermissions::Member, site_ids)
     }

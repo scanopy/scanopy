@@ -23,9 +23,15 @@ pub enum IssueKey {
     #[schema(title = "Entity")]
     Entity {
         issue_type: IssueDiscriminants,
-        /// The daemon, credential or site the Issue concerns. For an uncovered integration, its
-        /// first host.
+        /// The daemon, credential or site the Issue concerns.
         entity_id: Uuid,
+    },
+    /// An integration found on hosts with no credential of it. There is one per integration,
+    /// whichever hosts it was found on.
+    #[schema(title = "UncoveredIntegration")]
+    UncoveredIntegration {
+        /// The integration a credential would add.
+        integration: CredentialIntegration,
     },
     /// One warning code from a daemon's latest runs.
     #[schema(title = "RunWarning")]
@@ -52,6 +58,7 @@ impl IssueKey {
     pub fn issue_type(&self) -> IssueDiscriminants {
         match self {
             Self::Entity { issue_type, .. } | Self::Org { issue_type } => *issue_type,
+            Self::UncoveredIntegration { .. } => IssueDiscriminants::UncoveredIntegration,
             Self::RunWarning { .. } => IssueDiscriminants::RunWarnings,
             Self::FailedScans { .. } => IssueDiscriminants::FailedScans,
         }
