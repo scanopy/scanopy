@@ -624,6 +624,18 @@ impl OrganizationService {
         Ok(())
     }
 
+    /// The self-hosted license plan the orgs carry: the plan the license last
+    /// reconciled them to. `None` when every org is on Community, or on no
+    /// self-hosted plan, which means this server never held a valid license.
+    pub async fn self_hosted_license_plan(&self) -> Result<Option<BillingPlan>, Error> {
+        Ok(self
+            .get_all(StorableFilter::<Organization>::new())
+            .await?
+            .into_iter()
+            .map(|org| org.base.plan)
+            .find(|plan| plan.is_self_hosted() && !matches!(plan, BillingPlan::Community(_))))
+    }
+
     /// The persisted entitlement with the latest check-in time across orgs,
     /// and that time.
     pub async fn load_license_entitlement(

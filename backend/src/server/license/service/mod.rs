@@ -76,6 +76,12 @@ struct LicenseState {
     /// The instance count the cloud reported at the last check-in. In memory
     /// only: the check-in at startup fills it again.
     instances: Option<InstanceUsage>,
+    /// The plan the last `Valid` or `Expired` license resolved to, which a
+    /// locked server keeps applying. Seeded at startup from the plan the orgs
+    /// carry, since a rejected check-in clears the persisted entitlement and
+    /// an offline key persists nothing. `None` when this server never held a
+    /// valid license.
+    granted_plan: Option<BillingPlan>,
 }
 
 impl LicenseState {
@@ -89,10 +95,28 @@ impl LicenseState {
             },
         }
     }
+
+    /// Keep the plan a status with claims resolves to. A status without
+    /// claims leaves the last one in place.
+    fn record_granted_plan(&mut self) {
+        if let Some(claims) = self.status.claims() {
+            self.granted_plan = Some(plan_for_license(claims));
+        }
+    }
+
+    /// The plan the license grants: the claims' plan while `Valid` or
+    /// `Expired`, else the last one granted. `None` when never licensed.
+    fn license_plan(&self) -> Option<BillingPlan> {
+        match self.status.claims() {
+            Some(claims) => Some(plan_for_license(claims)),
+            None => self.granted_plan.clone(),
+        }
+    }
 }
 
-/// Plan a self-hosted org is entitled to: the licensed tier while the license
-/// is valid, otherwise Community. `None` is a deployment with no license key.
+/// Plan a self-hosted org is entitled to: the last plan the license granted,
+/// locked or not, otherwise Community. `None` is a deployment with no license
+/// key.
 pub async fn self_hosted_plan(license_service: Option<&LicenseService>) -> BillingPlan {
     match license_service {
         Some(license_service) => license_service.effective_plan().await,
@@ -160,8 +184,19 @@ impl LicenseService {
             rejection: None,
             problem: None,
             instances: None,
+            granted_plan: None,
         };
         state.status = state.derive_status(&license_key, &key_type);
+        state.record_granted_plan();
+        if state.granted_plan.is_none() {
+            state.granted_plan = match organization_service.self_hosted_license_plan().await {
+                Ok(plan) => plan,
+                Err(e) => {
+                    tracing::warn!(error = %e, "Failed to read the plan the license last granted");
+                    None
+                }
+            };
+        }
         // A key that fails verification takes the offline path and never checks
         // in, so this is the only place that can name the problem.
         if matches!(state.status, LicenseStatus::Invalid(_)) {
@@ -229,14 +264,15 @@ impl LicenseService {
         &self.base_url
     }
 
-    /// The plan the current license entitles: the licensed tier when `Valid`,
-    /// otherwise Community. An invalid or expired license also
-    /// locks the server via the license-guard middleware.
+    /// The plan the license grants. A locked license keeps the last plan it
+    /// granted, and the license-guard middleware makes the server read-only.
+    /// Community only when this server never held a valid license.
     pub async fn effective_plan(&self) -> BillingPlan {
-        match &self.state.read().await.status {
-            LicenseStatus::Valid(claims) => plan_for_license(claims),
-            _ => get_community_plan(),
-        }
+        self.state
+            .read()
+            .await
+            .license_plan()
+            .unwrap_or_else(get_community_plan)
     }
 
     /// Recompute the status from the held key and entitlement. Called by the
@@ -269,18 +305,21 @@ impl LicenseService {
         }
 
         state.status = new_status;
+        state.record_granted_plan();
     }
 
-    /// Move every org onto the tier the license entitles, emitting
-    /// `LicenseReconciled` for each org that changes. Runs only while the
-    /// license is `Valid`, so an expired or pending license never moves plans.
+    /// Move every org onto the plan the license grants, emitting
+    /// `LicenseReconciled` for each org that changes. A locked license
+    /// reconciles to the last plan it granted, which moves an org created
+    /// while locked onto it. A server that never held a valid license moves
+    /// nothing.
     pub async fn reconcile_plans(&self) {
-        let LicenseStatus::Valid(claims) = self.current_status().await else {
+        let Some(plan) = self.state.read().await.license_plan() else {
             return;
         };
         if let Err(e) = self
             .organization_service
-            .reconcile_self_hosted_license_plans(plan_for_license(&claims))
+            .reconcile_self_hosted_license_plans(plan)
             .await
         {
             tracing::error!(error = %e, "Failed to reconcile self-hosted org plans to license entitlement");
@@ -490,10 +529,121 @@ mod tests {
     #[tokio::test]
     async fn garbage_key_is_invalid() {
         // A key is present but does not verify => commercial deployment, locked.
+        // This server never held a valid license, so it applies Community.
         let service = service(LicenseKey::new("not-a-jwt".to_string())).await;
         let status = service.current_status().await;
         assert!(status.is_locked());
         assert_eq!(status.as_api_string(), "invalid");
+        assert_eq!(service.effective_plan().await, get_community_plan());
+    }
+
+    #[tokio::test]
+    async fn an_expired_key_is_locked_and_keeps_its_plan() {
+        let service = service(LicenseKey::new(license_token(
+            None,
+            Some(LicensePlan::Standard),
+            -30,
+        )))
+        .await;
+        let status = service.current_status().await;
+        assert!(matches!(status, LicenseStatus::Expired(_)));
+        assert!(status.is_locked());
+        assert_eq!(
+            service.effective_plan().await,
+            get_self_hosted_standard_plan()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rejected_key_is_locked_and_keeps_the_plan_it_was_granted() {
+        let service = service(online_key(ORG_ID)).await;
+        service
+            .check_in(&entitlement_cloud(LicensePlan::Plus, 30).await)
+            .await;
+        service
+            .check_in(&error_cloud(StatusCode::FORBIDDEN).await)
+            .await;
+
+        let status = service.current_status().await;
+        assert!(matches!(status, LicenseStatus::Invalid(_)));
+        assert!(status.is_locked());
+        assert_eq!(service.effective_plan().await, get_self_hosted_plus_plan());
+    }
+
+    /// After a restart the plan a locked server applies comes from what it
+    /// persisted: an expired entitlement's claims, or, once a rejection has
+    /// cleared the entitlement, the plan its orgs were reconciled to.
+    #[tokio::test]
+    async fn a_restarted_locked_server_keeps_the_plan_it_persisted() {
+        use crate::server::auth::middleware::auth::AuthenticatedEntity;
+        use crate::server::organizations::r#impl::base::{Organization, OrganizationBase};
+        use crate::server::shared::services::traits::CrudService;
+        use crate::server::shared::storage::traits::Storable;
+        use crate::tests::test_storage;
+
+        let (storage, _container) = test_storage().await;
+        let orgs = Arc::new(OrganizationService::new(
+            storage.organizations.clone(),
+            Arc::new(EventBus::new()),
+        ));
+        let create = |plan: BillingPlan| {
+            let orgs = orgs.clone();
+            async move {
+                orgs.create(
+                    Organization::new(OrganizationBase {
+                        plan,
+                        ..Default::default()
+                    }),
+                    AuthenticatedEntity::System,
+                )
+                .await
+                .unwrap()
+            }
+        };
+        create(get_self_hosted_plus_plan()).await;
+        // Created while the old code applied Community to a locked server.
+        let straggler = create(get_community_plan()).await;
+        let restart = || async {
+            LicenseService::new(
+                online_key(ORG_ID),
+                orgs.clone(),
+                Some(unreachable_cloud().await),
+                None,
+                None,
+                false,
+            )
+            .await
+        };
+
+        // An expired entitlement derives `Expired` with its claims.
+        orgs.store_license_entitlement(
+            Some(license_token(Some(ORG_ID), Some(LicensePlan::Plus), -30)),
+            crate::server::shared::clock::now(),
+        )
+        .await
+        .unwrap();
+        let expired = restart().await;
+        assert!(matches!(
+            expired.current_status().await,
+            LicenseStatus::Expired(_)
+        ));
+        assert_eq!(expired.effective_plan().await, get_self_hosted_plus_plan());
+
+        // A rejection cleared the entitlement: the server is pending and
+        // applies the plan its orgs carry.
+        orgs.store_license_entitlement(None, crate::server::shared::clock::now())
+            .await
+            .unwrap();
+        let pending = restart().await;
+        let status = pending.current_status().await;
+        assert!(matches!(status, LicenseStatus::Pending));
+        assert!(status.is_locked());
+        assert_eq!(pending.effective_plan().await, get_self_hosted_plus_plan());
+
+        // Reconciling moves the org created while locked onto that plan.
+        pending.reconcile_plans().await;
+        let stored = orgs.get_by_id(&straggler.id).await.unwrap().unwrap();
+        assert_eq!(stored.base.plan, get_self_hosted_plus_plan());
     }
 
     #[tokio::test]

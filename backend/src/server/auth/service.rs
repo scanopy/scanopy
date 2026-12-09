@@ -270,7 +270,8 @@ impl AuthService {
                 ref site,
                 answers,
             }) => {
-                // Self-hosted org count is capped by the licensed plan's
+                // Self-hosted org count is capped by the license's plan (the
+                // last one granted, while locked) through its
                 // `included_orgs` (Community/Standard/Plus = 1,
                 // Commercial/Enterprise = unlimited). `None` = unlimited = no
                 // cap. Cloud stays multi-tenant regardless.
