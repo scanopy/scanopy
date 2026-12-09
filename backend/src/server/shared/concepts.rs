@@ -92,7 +92,7 @@ impl EntityMetadataProvider for Concept {
             Concept::Application => Icon::Component,
             Concept::Status => Icon::ListChecks,
             Concept::Visibility => Icon::EyeOff,
-            Concept::NetworkTier => Icon::Layers,
+            Concept::NetworkTier => Icon::CirclePile,
         }
     }
 }
