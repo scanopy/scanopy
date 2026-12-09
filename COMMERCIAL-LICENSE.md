@@ -17,7 +17,7 @@ For organizations that want to use Scanopy without AGPL-3.0 obligations, we offe
 - Optional support from project maintainers
 
 ### Pricing
-Contact licensing@scanopy.net for pricing and terms.
+Plans and prices are on the [pricing page](https://scanopy.net/pricing). Purchases are governed by the [Terms of Service](https://scanopy.net/terms). For questions, email licensing@scanopy.net.
 
 ### Use Cases
 A commercial license is right for you if:
