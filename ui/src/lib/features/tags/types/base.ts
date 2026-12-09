@@ -21,7 +21,8 @@ export function createDefaultTag(organization_id: string): Tag {
 }
 
 export type TagGroup = components['schemas']['TagGroup'];
-export type TagGroupType = components['schemas']['TagGroupType'];
+/** A group's type, the string its `group_type` key holds. */
+export type TagGroupType = components['schemas']['TagGroupType']['group_type'];
 
 export function createDefaultTagGroup(organization_id: string): TagGroup {
 	return {

@@ -3,7 +3,7 @@ use std::fmt::Display;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
-use strum_macros::{Display as StrumDisplay, EnumIter, EnumString};
+use strum_macros::{Display as StrumDisplay, EnumDiscriminants, EnumIter, EnumString};
 use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
@@ -21,6 +21,8 @@ use crate::server::shared::{
 /// decommissioned, on entities that have no status of their own. A host holding a Visibility tag
 /// is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
 /// row spanning tree or link distance gives it. `Custom` groups are named by the organization.
+///
+/// Serialized as the `group_type` key of the group, with a variant's own fields beside it.
 #[derive(
     Debug,
     Clone,
@@ -35,13 +37,29 @@ use crate::server::shared::{
     EnumIter,
     EnumString,
     StrumDisplay,
+    EnumDiscriminants,
 )]
+#[serde(tag = "group_type")]
+#[strum_discriminants(derive(StrumDisplay, Hash, EnumIter))]
 pub enum TagGroupType {
+    #[schema(title = "Application")]
     Application,
+    #[schema(title = "Status")]
     Status,
+    #[schema(title = "Visibility")]
     Visibility,
-    NetworkTier,
+    #[schema(title = "NetworkTier")]
+    NetworkTier {
+        /// The tag whose row the spanning tree root bridge sits in. Automatic placement counts down
+        /// from it, and rows above it hold only hosts tagged into them. `null` counts from the top
+        /// row, and on an update keeps the current root tier. Set to the group's first tag when
+        /// the current one leaves the group.
+        #[serde(default)]
+        #[schema(required)]
+        root_tier_tag_id: Option<Uuid>,
+    },
     #[default]
+    #[schema(title = "Custom")]
     Custom,
 }
 
@@ -51,12 +69,17 @@ impl TagGroupType {
         Self::iter().filter(|t| t.is_system())
     }
 
+    /// Which type this is, without the variant's fields.
+    pub fn discriminant(&self) -> TagGroupTypeDiscriminants {
+        self.into()
+    }
+
     pub fn is_system(&self) -> bool {
         match self {
             TagGroupType::Application
             | TagGroupType::Status
             | TagGroupType::Visibility
-            | TagGroupType::NetworkTier => true,
+            | TagGroupType::NetworkTier { .. } => true,
             TagGroupType::Custom => false,
         }
     }
@@ -64,7 +87,7 @@ impl TagGroupType {
     /// The name a new group of this type starts with. A system group keeps it.
     pub fn default_name(&self) -> String {
         match self {
-            TagGroupType::NetworkTier => "Network Tier".to_string(),
+            TagGroupType::NetworkTier { .. } => "Network Tier".to_string(),
             _ => self.to_string(),
         }
     }
@@ -74,7 +97,7 @@ impl TagGroupType {
     pub fn default_ordered(&self) -> bool {
         match self {
             TagGroupType::Application | TagGroupType::Visibility => false,
-            TagGroupType::Status | TagGroupType::NetworkTier | TagGroupType::Custom => true,
+            TagGroupType::Status | TagGroupType::NetworkTier { .. } | TagGroupType::Custom => true,
         }
     }
 
@@ -86,7 +109,7 @@ impl TagGroupType {
             TagGroupType::Application
             | TagGroupType::Status
             | TagGroupType::Visibility
-            | TagGroupType::NetworkTier => true,
+            | TagGroupType::NetworkTier { .. } => true,
             TagGroupType::Custom => false,
         }
     }
@@ -112,7 +135,7 @@ impl TagGroupType {
             ),
             TagGroupType::Status => !entity_type.has_status(),
             TagGroupType::Visibility => entity_type.drawn_in_topology(),
-            TagGroupType::NetworkTier => entity_type == EntityDiscriminants::Host,
+            TagGroupType::NetworkTier { .. } => entity_type == EntityDiscriminants::Host,
             TagGroupType::Custom => true,
         }
     }
@@ -128,9 +151,9 @@ impl TagGroupType {
             TagGroupType::Visibility => {
                 Some("Entities holding a tag of this group are left out of every topology.")
             }
-            TagGroupType::NetworkTier => Some(
-                "Which row of the L2 map a host sits in, top row first. A tag here overrides the \
-                 row spanning tree or link distance gives it.",
+            TagGroupType::NetworkTier { .. } => Some(
+                "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. \
+                 Spanning tree and physical links place the rest, counting down from the root tier.",
             ),
             TagGroupType::Custom => None,
         }
@@ -143,6 +166,19 @@ impl TagGroupType {
                 || t.default_name().eq_ignore_ascii_case(name.trim())
         })
     }
+}
+
+/// The group type from the keys a group carries beside its own fields. A body without
+/// `group_type` (a create, where the server sets it) reads as `Custom`.
+fn deserialize_group_type<'de, D>(deserializer: D) -> Result<TagGroupType, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let keys = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+    if !keys.contains_key("group_type") {
+        return Ok(TagGroupType::default());
+    }
+    serde_json::from_value(serde_json::Value::Object(keys)).map_err(serde::de::Error::custom)
 }
 
 /// A limited group names at least one entity type, and only taggable ones. (`None`, every type, is
@@ -206,10 +242,10 @@ pub struct TagGroupBase {
     pub description: Option<String>,
     /// The organization that owns this record.
     pub organization_id: Uuid,
-    /// Whether this is a system group or one the organization named. Set by the server: groups
-    /// created through the API are always `Custom`.
-    #[serde(default)]
-    #[schema(read_only, required)]
+    /// Whether this is a system group or one the organization named, as the `group_type` key, with
+    /// the type's own fields beside it. The type is set by the server: groups created through the
+    /// API are always `Custom`, and a create body may leave `group_type` out.
+    #[serde(flatten, deserialize_with = "deserialize_group_type")]
     pub group_type: TagGroupType,
     /// The entity types this group's tags can be applied to. `null` allows every taggable type the
     /// group type admits: Status leaves out types that carry a status of their own. Fixed for
@@ -327,6 +363,33 @@ mod tests {
             entity_types,
             ..Default::default()
         }
+    }
+
+    /// `group_type` stays a string key of the group, a Network Tier group carries its root tier
+    /// beside it, and a create body that leaves the type out reads as a custom group.
+    #[test]
+    fn the_group_type_reads_and_writes_as_a_key_of_the_group() {
+        let root = Uuid::new_v4();
+        let tier = TagGroupBase::new(
+            Uuid::nil(),
+            "Network Tier".into(),
+            TagGroupType::NetworkTier {
+                root_tier_tag_id: Some(root),
+            },
+        );
+        let json = serde_json::to_value(&tier).unwrap();
+        assert_eq!(json["group_type"], "NetworkTier");
+        assert_eq!(json["root_tier_tag_id"], root.to_string());
+        assert_eq!(serde_json::from_value::<TagGroupBase>(json).unwrap(), tier);
+
+        let custom = serde_json::to_value(TagGroupBase::default()).unwrap();
+        assert_eq!(custom["group_type"], "Custom");
+        assert!(custom.get("root_tier_tag_id").is_none());
+
+        let mut body = custom.as_object().unwrap().clone();
+        body.remove("group_type");
+        let read: TagGroupBase = serde_json::from_value(body.into()).unwrap();
+        assert_eq!(read.group_type, TagGroupType::Custom);
     }
 
     #[test]

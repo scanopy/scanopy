@@ -20,7 +20,7 @@ use crate::server::{
     tags::{
         entity_tags::{EntityTag, entities_holding_several},
         groups::{
-            base::{TagGroup, TagGroupType},
+            base::{TagGroup, TagGroupType, TagGroupTypeDiscriminants},
             service::{TagGroupService, is_permutation},
         },
         r#impl::base::Tag,
@@ -65,13 +65,17 @@ impl CrudService<Tag> for TagService {
         None
     }
 
-    /// A tag joins the end of its group.
+    /// A tag joins the end of its group. The first tag of a Network Tier group becomes its root
+    /// tier.
     async fn create(&self, mut entity: Tag, authentication: AuthenticatedEntity) -> Result<Tag> {
         entity.base.position = match self.group_for(&entity).await? {
             Some(group) => self.tag_group_service.next_position(&group).await?,
             None => None,
         };
-        self.create_base(entity, authentication).await
+        let created = self.create_base(entity, authentication.clone()).await?;
+        self.settle_root_tiers(&[created.base.tag_group_id], authentication)
+            .await?;
+        Ok(created)
     }
 
     /// Tag rename uses per-action close-and-clone (`SnapshotMutator`) instead
@@ -108,8 +112,15 @@ impl CrudService<Tag> for TagService {
 
         let updated = SnapshotMutator::close_and_clone(self, entity.clone()).await?;
 
-        self.publish_updated(&current, &updated, authentication, reason)
+        self.publish_updated(&current, &updated, authentication.clone(), reason)
             .await;
+        if updated.base.tag_group_id != current.base.tag_group_id {
+            self.settle_root_tiers(
+                &[current.base.tag_group_id, updated.base.tag_group_id],
+                authentication,
+            )
+            .await?;
+        }
 
         Ok(updated)
     }
@@ -150,16 +161,45 @@ impl CrudService<Tag> for TagService {
         ) {
             self.event_bus()
                 .publish(
-                    Event::new(scope, EntityOperation::Deleted { reason }, authentication)
-                        .with_flags(EntityEventFlags {
-                            trigger_stale,
-                            ..Default::default()
-                        }),
+                    Event::new(
+                        scope,
+                        EntityOperation::Deleted { reason },
+                        authentication.clone(),
+                    )
+                    .with_flags(EntityEventFlags {
+                        trigger_stale,
+                        ..Default::default()
+                    }),
                 )
                 .await;
         }
 
+        // A deleted root tier hands the marker to the group's first remaining tag.
+        self.settle_root_tiers(&[entity.base.tag_group_id], authentication)
+            .await?;
+
         Ok(())
+    }
+
+    /// Bulk delete removes the rows, as the base does, then moves each deleted root tier's marker
+    /// to its group's first remaining tag.
+    async fn delete_many(
+        &self,
+        ids: &[Uuid],
+        authentication: AuthenticatedEntity,
+        reason: DeletionReason,
+    ) -> Result<usize> {
+        let group_ids: Vec<Option<Uuid>> = self
+            .get_all(StorableFilter::<Tag>::new_from_entity_ids(ids))
+            .await?
+            .iter()
+            .map(|t| t.base.tag_group_id)
+            .collect();
+        let deleted = self
+            .delete_many_base(ids, authentication.clone(), reason)
+            .await?;
+        self.settle_root_tiers(&group_ids, authentication).await?;
+        Ok(deleted)
     }
 }
 
@@ -207,7 +247,7 @@ impl TagService {
     pub async fn application_group_id(&self, organization_id: &Uuid) -> Result<Option<Uuid>> {
         Ok(self
             .tag_group_service
-            .system_group(organization_id, TagGroupType::Application)
+            .system_group(organization_id, TagGroupTypeDiscriminants::Application)
             .await?
             .map(|g| g.id))
     }
@@ -217,10 +257,10 @@ impl TagService {
     pub async fn network_tier_tags(
         &self,
         organization_id: &Uuid,
-    ) -> Result<(Option<Uuid>, Vec<Tag>)> {
+    ) -> Result<(Option<TagGroup>, Vec<Tag>)> {
         let Some(group) = self
             .tag_group_service
-            .system_group(organization_id, TagGroupType::NetworkTier)
+            .system_group(organization_id, TagGroupTypeDiscriminants::NetworkTier)
             .await?
         else {
             return Ok((None, vec![]));
@@ -228,7 +268,24 @@ impl TagService {
         let tags = self
             .get_all(StorableFilter::<Tag>::new_from_uuid_column("tag_group_id", &group.id).live())
             .await?;
-        Ok((Some(group.id), tags))
+        Ok((Some(group), tags))
+    }
+
+    /// Settle the root tier of each Network Tier group among `group_ids`.
+    async fn settle_root_tiers(
+        &self,
+        group_ids: &[Option<Uuid>],
+        authentication: AuthenticatedEntity,
+    ) -> Result<()> {
+        let mut seen = std::collections::HashSet::new();
+        for group_id in group_ids.iter().flatten() {
+            if seen.insert(*group_id) {
+                self.tag_group_service
+                    .settle_root_tier(*group_id, authentication.clone())
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     /// The live tags of the organization's Visibility group. A host holding any of them is left out
@@ -236,7 +293,7 @@ impl TagService {
     pub async fn hiding_tag_ids(&self, organization_id: &Uuid) -> Result<Vec<Uuid>> {
         let Some(group) = self
             .tag_group_service
-            .system_group(organization_id, TagGroupType::Visibility)
+            .system_group(organization_id, TagGroupTypeDiscriminants::Visibility)
             .await?
         else {
             return Ok(vec![]);
@@ -327,11 +384,13 @@ impl TagService {
     }
 
     /// Number an ordered group's tags in the order of `tag_ids`, which must name every live tag of
-    /// the group once. Serialized per organization with the other group writes.
+    /// the group once. Serialized per organization with the other group writes. Publishes an
+    /// Updated event per moved tag, so views that read the order (the tiered L2 map) refetch.
     pub(crate) async fn reorder_in_group(
         &self,
         group: &TagGroup,
         tag_ids: &[Uuid],
+        authentication: AuthenticatedEntity,
     ) -> Result<Vec<Tag>> {
         let mut tx = self.storage.begin_transaction().await?;
         tx.lock(
@@ -353,17 +412,30 @@ impl TagService {
             .into());
         }
 
+        let mut moved: Vec<(Tag, Tag)> = Vec::new();
         for tag in tags.iter_mut() {
             let position = tag_ids
                 .iter()
                 .position(|id| *id == tag.id)
                 .map(|p| p as i32 + 1);
             if tag.base.position != position {
+                let before = tag.clone();
                 tag.base.position = position;
                 tx.update(tag).await?;
+                moved.push((before, tag.clone()));
             }
         }
         tx.commit().await?;
+
+        for (before, after) in &moved {
+            self.publish_updated(
+                before,
+                after,
+                authentication.clone(),
+                UpdateReason::EntityRequested,
+            )
+            .await;
+        }
 
         tags.sort_by_key(|t| t.base.position);
         Ok(tags)

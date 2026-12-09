@@ -1,15 +1,18 @@
 //! Rows for the tiered L2 map: which hosts are core, distribution and access.
 //!
-//! Three rules, each placing only the hosts the earlier ones left:
+//! Row N is the Network Tier group's tag at index N. One tag of the group is the root tier: the
+//! row automatic placement counts from. Rows above it hold only hosts tagged into them. Three
+//! rules, each placing only the hosts the earlier ones left:
 //!
 //! 1. **Tag.** A host holding a tag of the organization's Network Tier group takes the tag's
 //!    position in the group as its row.
 //! 2. **Spanning tree.** Each switch follows its root port to the switch on the far end, up to the
-//!    root bridge. The root takes row 0, with the secondary root (the one non-root switch whose
-//!    configured priority is below every other's), and every other switch sits one row below the
-//!    switch its root port faces.
-//! 3. **Link distance.** Every other linked host sits one row below the nearest placed neighbor.
-//!    A linked group with nothing placed starts from its middle host.
+//!    root bridge. The root takes the root tier's row, with the secondary root (the one non-root
+//!    switch whose configured priority is below every other's), and every other switch sits one
+//!    row below the switch its root port faces.
+//! 3. **Link distance.** Every other linked host sits one row below the nearest placed neighbor,
+//!    and no higher than the root tier. A linked group with nothing placed starts from its middle
+//!    host, in the root tier's row.
 //!
 //! Worked out each time the topology is built, from the hosts, interfaces and neighbor rows it
 //! carries, as `Host::device_type` is: nothing here is stored.
@@ -37,6 +40,8 @@ pub struct TierInputs<'a> {
     pub tags: &'a [Tag],
     /// The organization's Network Tier tag group.
     pub network_tier_group_id: Option<Uuid>,
+    /// The group's root tier tag. `None`, or a tag not in the group, counts from row 0.
+    pub root_tier_tag_id: Option<Uuid>,
 }
 
 /// The row of every host with at least one neighbor link, keyed by host id. Hosts with no link
@@ -44,6 +49,10 @@ pub struct TierInputs<'a> {
 pub fn host_tiers(inputs: &TierInputs) -> HashMap<Uuid, HostTier> {
     let links = Links::new(inputs);
     let tier_tags = tier_tags(inputs);
+    let root_rank = inputs
+        .root_tier_tag_id
+        .and_then(|id| tier_tags.rank_of.get(&id).copied())
+        .unwrap_or(0);
 
     // Rule 1: tags.
     let mut placed: BTreeMap<Uuid, HostTier> = BTreeMap::new();
@@ -66,6 +75,7 @@ pub fn host_tiers(inputs: &TierInputs) -> HashMap<Uuid, HostTier> {
                     parent_host_id: None,
                     source: TierSource::Tag {
                         spanning_tree_rank: None,
+                        spanning_tree_tag_id: None,
                     },
                     tag_id: Some(tag_id),
                 },
@@ -74,13 +84,14 @@ pub fn host_tiers(inputs: &TierInputs) -> HashMap<Uuid, HostTier> {
     }
 
     // Rule 2: spanning tree.
-    for (host_id, tier) in spanning_tree_tiers(inputs, &links, &placed) {
+    for (host_id, tier) in spanning_tree_tiers(inputs, &links, &placed, root_rank) {
         match placed.get_mut(&host_id) {
             Some(tagged) => {
                 tagged.parent_host_id = tier.parent_host_id;
                 if tier.rank != tagged.rank {
                     tagged.source = TierSource::Tag {
                         spanning_tree_rank: Some(tier.rank),
+                        spanning_tree_tag_id: tier_tags.by_rank.get(tier.rank as usize).copied(),
                     };
                 }
             }
@@ -91,7 +102,7 @@ pub fn host_tiers(inputs: &TierInputs) -> HashMap<Uuid, HostTier> {
     }
 
     // Rule 3: link distance.
-    link_distance_tiers(&links, &mut placed);
+    link_distance_tiers(&links, &mut placed, root_rank);
 
     // A tag places a host without naming what it hangs under. Hang it under the neighbor in the
     // nearest row above it, so it is drawn with the block it links to.
@@ -243,6 +254,7 @@ fn spanning_tree_tiers(
     inputs: &TierInputs,
     links: &Links,
     tagged: &BTreeMap<Uuid, HostTier>,
+    root_rank: u32,
 ) -> BTreeMap<Uuid, HostTier> {
     let trees: Vec<(
         Uuid,
@@ -313,7 +325,7 @@ fn spanning_tree_tiers(
             vlan: reported_per_vlan.then_some(vlan),
         };
 
-        // Row 0: the root, and the secondary root. When the root itself wasn't discovered, the
+        // The root tier's row: the root, and the secondary root. When the root itself wasn't discovered, the
         // members nearest it by root path cost stand in for it.
         let mut top: BTreeSet<Uuid> = BTreeSet::new();
         match root_host_id {
@@ -357,12 +369,12 @@ fn spanning_tree_tiers(
                 .copied()
         };
 
-        let mut ranks: HashMap<Uuid, u32> = top.iter().map(|t| (*t, 0)).collect();
+        let mut ranks: HashMap<Uuid, u32> = top.iter().map(|t| (*t, root_rank)).collect();
         for host_id in &top {
             tiers.insert(
                 *host_id,
                 HostTier {
-                    rank: 0,
+                    rank: root_rank,
                     parent_host_id: None,
                     source: source.clone(),
                     tag_id: None,
@@ -403,7 +415,8 @@ fn spanning_tree_tiers(
                 if ranks.contains_key(&host_id) {
                     continue;
                 }
-                rank += 1;
+                // A chain hanging off a host tagged above the root tier stays at or below it.
+                rank = (rank + 1).max(root_rank);
                 ranks.insert(host_id, rank);
                 tiers.insert(
                     host_id,
@@ -421,13 +434,14 @@ fn spanning_tree_tiers(
 }
 
 /// Rule 3: place every linked host not yet placed, one row below the neighbor it was reached
-/// from. A linked group with nothing placed starts from its middle.
-fn link_distance_tiers(links: &Links, placed: &mut BTreeMap<Uuid, HostTier>) {
+/// from and no higher than `root_rank`. A linked group with nothing placed starts from its middle,
+/// in `root_rank`.
+fn link_distance_tiers(links: &Links, placed: &mut BTreeMap<Uuid, HostTier>, root_rank: u32) {
     let mut queue: VecDeque<Uuid> = VecDeque::new();
     let mut seeds: Vec<(u32, Uuid)> = placed.iter().map(|(id, t)| (t.rank, *id)).collect();
     seeds.sort();
     queue.extend(seeds.into_iter().map(|(_, id)| id));
-    spread(links, placed, &mut queue);
+    spread(links, placed, &mut queue, root_rank);
 
     // Groups with nothing placed.
     let unplaced: Vec<Uuid> = links
@@ -444,19 +458,25 @@ fn link_distance_tiers(links: &Links, placed: &mut BTreeMap<Uuid, HostTier>) {
         placed.insert(
             center,
             HostTier {
-                rank: 0,
+                rank: root_rank,
                 parent_host_id: None,
                 source: TierSource::LinkDistance,
                 tag_id: None,
             },
         );
         queue.push_back(center);
-        spread(links, placed, &mut queue);
+        spread(links, placed, &mut queue, root_rank);
     }
 }
 
-/// Breadth-first from the queued hosts, placing each unplaced neighbor one row down.
-fn spread(links: &Links, placed: &mut BTreeMap<Uuid, HostTier>, queue: &mut VecDeque<Uuid>) {
+/// Breadth-first from the queued hosts, placing each unplaced neighbor one row down, and no higher
+/// than `root_rank`.
+fn spread(
+    links: &Links,
+    placed: &mut BTreeMap<Uuid, HostTier>,
+    queue: &mut VecDeque<Uuid>,
+    root_rank: u32,
+) {
     while let Some(host_id) = queue.pop_front() {
         let rank = placed[&host_id].rank;
         for neighbor in links.adjacent.get(&host_id).into_iter().flatten() {
@@ -466,7 +486,7 @@ fn spread(links: &Links, placed: &mut BTreeMap<Uuid, HostTier>, queue: &mut VecD
             placed.insert(
                 *neighbor,
                 HostTier {
-                    rank: rank + 1,
+                    rank: (rank + 1).max(root_rank),
                     parent_host_id: Some(host_id),
                     source: TierSource::LinkDistance,
                     tag_id: None,

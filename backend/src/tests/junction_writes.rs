@@ -7,6 +7,11 @@ use std::fmt::Display;
 
 use uuid::Uuid;
 
+use crate::server::shared::events::{
+    traits::{EntityEventFilter, Event, Subscriber},
+    types::EntityOperation,
+};
+
 use super::{
     dependency, host, ip_address, organization, service, site, subnet, test_services, user,
 };
@@ -991,7 +996,11 @@ async fn tag_groups_write_their_tags() {
         tag_ids.push(t.id);
     }
     groups
-        .reorder_tags(&group, &[tag_ids[2], tag_ids[0], tag_ids[1]])
+        .reorder_tags(
+            &group,
+            &[tag_ids[2], tag_ids[0], tag_ids[1]],
+            AuthenticatedEntity::System,
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -1002,7 +1011,12 @@ async fn tag_groups_write_their_tags() {
             ("charlie".to_string(), Some(2)),
         ]
     );
-    assert!(groups.reorder_tags(&group, &tag_ids[..2]).await.is_err());
+    assert!(
+        groups
+            .reorder_tags(&group, &tag_ids[..2], AuthenticatedEntity::System)
+            .await
+            .is_err()
+    );
 
     group.base.ordered = false;
     let mut group = groups
@@ -1055,5 +1069,76 @@ async fn tag_groups_write_their_tags() {
         ungrouped
             .iter()
             .all(|t| t.base.tag_group_id.is_none() && t.base.position.is_none())
+    );
+}
+
+/// The id of every Tag Updated event published.
+#[derive(Default)]
+struct TagUpdates(std::sync::Mutex<Vec<Uuid>>);
+
+#[async_trait::async_trait]
+impl Subscriber<EntityOperation> for TagUpdates {
+    fn filter(&self) -> EntityEventFilter {
+        EntityEventFilter::all()
+    }
+
+    async fn handle(&self, events: Vec<Event<EntityOperation>>) -> anyhow::Result<()> {
+        let mut updates = self.0.lock().unwrap();
+        for event in events {
+            if matches!(event.operation, EntityOperation::Updated { .. })
+                && event.scope.entity_discriminant() == EntityDiscriminants::Tag
+            {
+                updates.push(event.scope.entity_id());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_reorder_announces_the_moved_tags_only() {
+    let (storage, services, _container) = test_services().await;
+    let groups = &services.tag_group_service;
+    let (org_id, _) = org_with_sites(&storage, 0).await;
+
+    let mut base = TagGroupBase::new(org_id, "Racks".to_string(), TagGroupType::Custom);
+    base.ordered = true;
+    let group = groups
+        .create(TagGroup::new(base), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let mut ids = Vec::new();
+    for (name, position) in [("alpha", 1), ("bravo", 2), ("charlie", 3)] {
+        let t = Tag::new(TagBase {
+            name: name.to_string(),
+            organization_id: org_id,
+            tag_group_id: Some(group.id),
+            position: Some(position),
+            ..Default::default()
+        });
+        storage.tags.create(&t).await.unwrap();
+        ids.push(t.id);
+    }
+
+    let updates = std::sync::Arc::new(TagUpdates::default());
+    services
+        .event_bus
+        .register::<EntityOperation>(updates.clone(), "test_reorder_updates")
+        .await;
+
+    // alpha and bravo swap; charlie keeps position 3.
+    groups
+        .reorder_tags(
+            &group,
+            &[ids[1], ids[0], ids[2]],
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    services.event_bus.flush().await;
+
+    assert_eq!(
+        sorted(updates.0.lock().unwrap().clone()),
+        sorted(vec![ids[0], ids[1]])
     );
 }

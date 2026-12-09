@@ -5,12 +5,14 @@ import type { TooltipContent } from '#lib/shared/actions/tooltip.ts';
 import { tagIcon } from '#lib/features/tags/groups.ts';
 import {
 	common_tag,
+	tags_rootTierTooltip,
 	topology_tier_linkDistance,
 	topology_tier_linkDistanceTitle,
 	topology_tier_placedBy,
 	topology_tier_row,
 	topology_tier_spanningTree,
 	topology_tier_spanningTreeRow,
+	topology_tier_spanningTreeTier,
 	topology_tier_spanningTreeVlan
 } from '#lib/paraglide/messages.js';
 
@@ -44,8 +46,17 @@ export function tierField(hostId: string, topology: RenderableTopology): TierFie
 		const found = id ? topology.hosts.find((h) => h.id === id) : undefined;
 		return found ? { id: found.id, name: found.name } : null;
 	};
-	const tag = tier.tag_id ? topology.entity_tags.find((t) => t.id === tier.tag_id) : undefined;
-	const tooltip: TooltipContent = { sections: [placedBy(tier.source)] };
+	const tagNamed = (id: string | null | undefined) =>
+		id ? topology.entity_tags.find((t) => t.id === id) : undefined;
+	const tag = tagNamed(tier.tag_id);
+	// Share and embed viewers can't list tag groups, so the root tier comes with the topology.
+	const isRootTier = !!tier.tag_id && tier.tag_id === topology.network_tier_root_tag_id;
+	const tooltip: TooltipContent = {
+		sections: [
+			...(isRootTier ? [{ text: tags_rootTierTooltip() }] : []),
+			placedBy(tier.source, (id) => tagNamed(id)?.name)
+		]
+	};
 	return {
 		chip: {
 			label: tag?.name ?? topology_tier_row({ row: tier.rank + 1 }),
@@ -59,16 +70,16 @@ export function tierField(hostId: string, topology: RenderableTopology): TierFie
 	};
 }
 
-function placedBy(source: TierSource): TooltipContent['sections'][number] {
+function placedBy(
+	source: TierSource,
+	tagName: (id: string | null | undefined) => string | undefined
+): TooltipContent['sections'][number] {
 	const label = topology_tier_placedBy();
 	switch (source.type) {
 		case 'Tag':
 			return {
 				rows: [{ label, value: common_tag() }],
-				text:
-					source.spanning_tree_rank != null
-						? topology_tier_spanningTreeRow({ row: source.spanning_tree_rank + 1 })
-						: undefined
+				text: spanningTreeText(source, tagName)
 			};
 		case 'SpanningTree':
 			return {
@@ -88,4 +99,16 @@ function placedBy(source: TierSource): TooltipContent['sections'][number] {
 				text: topology_tier_linkDistanceTitle()
 			};
 	}
+}
+
+/** Where spanning tree would have put a tagged host: its tier when a tag names that row. */
+function spanningTreeText(
+	source: Extract<TierSource, { type: 'Tag' }>,
+	tagName: (id: string | null | undefined) => string | undefined
+): string | undefined {
+	if (source.spanning_tree_rank == null) return undefined;
+	const tier = tagName(source.spanning_tree_tag_id);
+	return tier
+		? topology_tier_spanningTreeTier({ tier })
+		: topology_tier_spanningTreeRow({ row: source.spanning_tree_rank + 1 });
 }
