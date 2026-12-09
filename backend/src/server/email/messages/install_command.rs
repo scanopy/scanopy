@@ -35,6 +35,21 @@ impl Email for InstallCommand<'_> {
         }
     }
 
+    fn preview(&self) -> String {
+        match self.target {
+            InstallTarget::Daemon { os } => {
+                format!("Run it on your {os} machine to install the daemon.")
+            }
+            InstallTarget::Server { prepare: None, .. } => {
+                "The command installs the server with your license key in it.".to_string()
+            }
+            InstallTarget::Server {
+                prepare: Some(_), ..
+            } => "Download on a machine with internet access, then install on your server."
+                .to_string(),
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         match self.target {
             InstallTarget::Daemon { .. } => EmailCategory::DaemonSetup,

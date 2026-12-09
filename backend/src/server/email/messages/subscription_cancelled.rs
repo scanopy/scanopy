@@ -16,6 +16,11 @@ impl Email for SubscriptionCancelled<'_> {
         "Your Subscription Has Been Cancelled".to_string()
     }
 
+    fn preview(&self) -> String {
+        "You're on Free now. Choose a paid plan to get topology, tags and scheduled scans back."
+            .to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

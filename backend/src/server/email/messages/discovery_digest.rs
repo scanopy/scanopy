@@ -36,6 +36,28 @@ impl Email for DiscoveryDigest<'_> {
         format!("{}: {}", TITLE, self.payload.site_name)
     }
 
+    fn preview(&self) -> String {
+        let payload = self.payload;
+        let counts: Vec<String> = [
+            (payload.hosts_added.len(), "new host", "new hosts"),
+            (payload.hosts_changed.len(), "changed host", "changed hosts"),
+            (payload.hosts_stale.len(), "stale host", "stale hosts"),
+            (payload.vlans_added.len(), "new VLAN", "new VLANs"),
+            (payload.vlans_stale.len(), "stale VLAN", "stale VLANs"),
+        ]
+        .into_iter()
+        .filter(|(count, _, _)| *count > 0)
+        .map(|(count, one, many)| format!("{count} {}", if count == 1 { one } else { many }))
+        .collect();
+        match counts.split_last() {
+            None => format!("No changes on {}", payload.site_name),
+            Some((last, [])) => format!("{last} on {}", payload.site_name),
+            Some((last, rest)) => {
+                format!("{} and {last} on {}", rest.join(", "), payload.site_name)
+            }
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::DiscoveryDigest
     }

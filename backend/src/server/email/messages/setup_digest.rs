@@ -48,6 +48,16 @@ impl Email for SetupDigest<'_> {
 
     /// The license key's server goes under Billing, since an org locked out of the cloud app by
     /// its license gets no Product onboarding email there.
+    fn preview(&self) -> String {
+        if self.license_server {
+            return "Run the setup command from Scanopy Cloud to connect your server.".to_string();
+        }
+        match self.steps.first() {
+            Some(step) => format!("Next step: {}", step.name),
+            None => "Open Setup in Scanopy to see what's left.".to_string(),
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         if self.license_server {
             EmailCategory::Billing

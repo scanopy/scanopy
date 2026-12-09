@@ -15,6 +15,10 @@ impl Email for SubscriptionPaused<'_> {
         "Your Scanopy Subscription is Paused".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!("No charges until {}, or until you resume.", self.resumes_at)
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

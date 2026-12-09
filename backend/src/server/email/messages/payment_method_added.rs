@@ -12,6 +12,10 @@ impl Email for PaymentMethodAdded {
         "Payment Method Added".to_string()
     }
 
+    fn preview(&self) -> String {
+        "No action needed if you added it.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

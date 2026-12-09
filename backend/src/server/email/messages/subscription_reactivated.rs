@@ -14,6 +14,10 @@ impl Email for SubscriptionReactivated {
         "Your Subscription is Active Again".to_string()
     }
 
+    fn preview(&self) -> String {
+        "Your cancellation is cleared. Billing continues on your usual cycle.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

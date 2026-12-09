@@ -16,6 +16,10 @@ impl Email for Verification<'_> {
         "Verify Your Email".to_string()
     }
 
+    fn preview(&self) -> String {
+        "Confirm your address to finish signing up.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Auth
     }

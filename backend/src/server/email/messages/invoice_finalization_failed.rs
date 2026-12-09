@@ -25,6 +25,10 @@ impl Email for InvoiceFinalizationFailed<'_> {
         "We could not issue your Scanopy invoice".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!("Stripe reported: {}", self.reason)
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

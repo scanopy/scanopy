@@ -213,6 +213,10 @@ mod tests {
             "Reset your password".to_string()
         }
 
+        fn preview(&self) -> String {
+            "Use the link to continue.".into()
+        }
+
         fn body_html(&self) -> String {
             "<tr><td>Marker: click {base_url}/reset to continue.</td></tr>".to_string()
         }

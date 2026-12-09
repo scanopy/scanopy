@@ -13,6 +13,10 @@ impl Email for PaymentFailed {
         "Payment Failed - Action Required".to_string()
     }
 
+    fn preview(&self) -> String {
+        "Update your payment method to keep your subscription running.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

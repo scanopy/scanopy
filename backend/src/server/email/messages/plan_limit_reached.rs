@@ -19,6 +19,17 @@ impl Email for PlanLimitReached<'_> {
         format!("You've Reached Your {} Limit", self.limit_type)
     }
 
+    fn preview(&self) -> String {
+        if self.has_overage {
+            format!(
+                "Extra {} beyond {} are billed automatically.",
+                self.limit_type, self.limit
+            )
+        } else {
+            format!("Upgrade to add more {}.", self.limit_type)
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::TrialAndUsage
     }

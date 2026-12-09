@@ -166,6 +166,19 @@ pub(super) fn alert_subject(issues: &[IssueLine]) -> String {
     }
 }
 
+/// The preview line for an alert about `issues`: what is wrong for one Issue, as its row says it,
+/// and the Issues by name for several, since the subject gives only their count.
+pub(super) fn alert_preview(issues: &[IssueLine]) -> String {
+    match issues {
+        [one] => one.sentence.clone(),
+        [first, second] => format!("{} and {}", first.name, second.name),
+        [first, second, rest @ ..] => {
+            format!("{}, {} and {} more", first.name, second.name, rest.len())
+        }
+        [] => String::new(),
+    }
+}
+
 impl Email for IssueAlert<'_> {
     /// At the most urgent priority among its Issues.
     fn delivery(&self) -> super::Delivery {
@@ -176,6 +189,10 @@ impl Email for IssueAlert<'_> {
 
     fn subject(&self) -> String {
         alert_subject(self.issues)
+    }
+
+    fn preview(&self) -> String {
+        alert_preview(self.issues)
     }
 
     fn category(&self) -> EmailCategory {

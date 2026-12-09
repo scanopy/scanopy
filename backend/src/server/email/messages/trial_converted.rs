@@ -15,6 +15,13 @@ impl Email for TrialConverted<'_> {
         "Your Subscription is Now Active".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Your {} {} plan is now billed to your payment method on file.",
+            self.plan_name, self.billing_period
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

@@ -19,6 +19,13 @@ impl Email for PlanLimitApproaching<'_> {
         format!("You're Approaching Your {} Limit", self.limit_type)
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "{} of {} {} used on {}.",
+            self.current_count, self.limit, self.limit_type, self.plan_name
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::TrialAndUsage
     }

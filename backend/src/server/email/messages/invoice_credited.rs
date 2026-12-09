@@ -19,6 +19,13 @@ impl Email for InvoiceCredited<'_> {
         format!("Your Scanopy account has a {} credit", self.credit)
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Your move to {} left {} unused. Nothing to pay now.",
+            self.plan_name, self.credit
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         // Money owed to the customer: never suppressed.
         EmailCategory::Billing
