@@ -476,6 +476,15 @@
     "MultiSite",
     "ApiKeys",
     "Share",
+    "UnconfirmedHosts",
+    "UnconfirmedSubnets",
+    "ExploreViews",
+    "DependencyTutorial"
+  ],
+  "SetupItemKey": [
+    "Org",
+    "Entity",
+    "RunWarning"
     "ExploreViews",
     "DependencyTutorial",
     "InstallServer"
