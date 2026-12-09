@@ -34,10 +34,7 @@ impl OrganizationLifecycleService {
 
         let mut deleted = 0;
         for org in organizations {
-            if !org
-                .license_lockout_at()
-                .is_some_and(|ended| ended <= cutoff)
-            {
+            if org.license_lockout_at().is_none_or(|ended| ended > cutoff) {
                 continue;
             }
             let count = self.license_instance_service.delete_all(org.id).await?;

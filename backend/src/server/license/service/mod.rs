@@ -109,7 +109,7 @@ impl LicenseState {
     fn license_plan(&self) -> Option<BillingPlan> {
         match self.status.claims() {
             Some(claims) => Some(plan_for_license(claims)),
-            None => self.granted_plan.clone(),
+            None => self.granted_plan,
         }
     }
 }

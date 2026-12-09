@@ -197,7 +197,9 @@ async fn serve_accept_terms(state: &Arc<AppState>, user_id: Uuid) -> SocketAddr 
 }
 
 async fn post_accept_terms(addr: SocketAddr, forwarded_for: &str) -> u16 {
-    reqwest::Client::new()
+    crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .post(format!("http://{addr}/accept-terms"))
         .header("X-Forwarded-For", forwarded_for)
         .send()
