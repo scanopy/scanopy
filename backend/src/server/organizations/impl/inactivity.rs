@@ -304,9 +304,11 @@ mod tests {
                 let mut org = Organization::default();
                 org.base.plan = plan;
                 org.base.plan_status = status;
+                // Free has no subscription, so whatever status it carries is not a live one.
                 if org.eligible_for_inactivity_deletion() {
                     assert!(
-                        !plan.is_demo() && !status.is_some_and(|s| live.contains(&s)),
+                        !plan.is_demo()
+                            && (plan.is_free() || !status.is_some_and(|s| live.contains(&s))),
                         "{plan:?} with {status:?}"
                     );
                 }

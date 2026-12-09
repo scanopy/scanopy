@@ -1077,7 +1077,10 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
 
     let sent = std::fs::read_dir(dir.path())
         .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .map(|entry| entry.unwrap().path())
+        // The logging transport writes each email's inline logos beside it as PNGs.
+        .filter(|path| path.extension().is_some_and(|ext| ext == "html"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
         .collect::<Vec<_>>()
         .join("\n");
 
