@@ -744,10 +744,11 @@ fn the_water_utility_share_opens_its_l2_view() {
     );
 }
 
-/// Plant's switches fall into core, distribution and access rows from spanning tree, and the one
-/// distribution switch spanning tree can't place sits in its row by its Network Tier tag.
+/// Plant's firewalls sit in the Edge row their tag gives them. Its switches fall into the core,
+/// distribution and access rows below, counted by spanning tree from Core, the root tier, and the
+/// one distribution switch spanning tree can't place sits in its row by its Network Tier tag.
 #[test]
-fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
+fn plant_switches_count_down_from_the_core_root_tier_below_the_edge() {
     use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor};
     use crate::server::tags::groups::base::TagGroupType;
     use crate::server::topology::service::tiers::{TierInputs, host_tiers};
@@ -814,11 +815,20 @@ fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
             neighbours.push(row(*local, Neighbor::Host(*target)));
         }
     }
-    let tier_group = demo
+    let (tier_group, root_tier) = demo
         .tag_groups
         .iter()
-        .find(|g| g.base.group_type == TagGroupType::NetworkTier)
-        .map(|g| g.id);
+        .find_map(|g| match g.base.group_type {
+            TagGroupType::NetworkTier { root_tier_tag_id } => Some((Some(g.id), root_tier_tag_id)),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let core_tag = demo
+        .tags
+        .iter()
+        .find(|t| t.in_group(tier_group) && t.base.name == "Core")
+        .map(|t| t.id);
+    assert_eq!(root_tier, core_tag, "Core is the demo's root tier");
 
     let topology_hosts = TopologyHost::wrap_all(hosts.clone(), &[], &[]);
     let topology_interfaces: Vec<TopologyInterface> =
@@ -829,6 +839,7 @@ fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
         neighbours: &neighbours,
         tags: &demo.tags,
         network_tier_group_id: tier_group,
+        root_tier_tag_id: root_tier,
     });
 
     let untiered: Vec<String> = hosts
@@ -836,7 +847,7 @@ fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
         .filter(|h| !tiers.contains_key(&h.id))
         .map(|h| h.base.name.value().as_str().into_owned())
         .filter(|name| {
-            ["core-sw-", "dist-sw-", "acc-sw-"]
+            ["fw-", "core-sw-", "dist-sw-", "acc-sw-"]
                 .iter()
                 .any(|p| name.starts_with(p))
         })
@@ -850,9 +861,11 @@ fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
             .map(|h| tiers[&h.id].rank)
             .collect()
     };
-    assert_eq!(rank_of("core-sw-"), HashSet::from([0]));
-    assert_eq!(rank_of("dist-sw-"), HashSet::from([1]));
-    assert_eq!(rank_of("acc-sw-"), HashSet::from([2]));
+    // The Edge tier the firewalls are tagged into sits above Core, the root tier.
+    assert_eq!(rank_of("fw-"), HashSet::from([0]));
+    assert_eq!(rank_of("core-sw-"), HashSet::from([1]));
+    assert_eq!(rank_of("dist-sw-"), HashSet::from([2]));
+    assert_eq!(rank_of("acc-sw-"), HashSet::from([3]));
 
     let tagged: Vec<&Host> = hosts
         .iter()
@@ -863,7 +876,18 @@ fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
             )
         })
         .collect();
-    assert_eq!(tagged.len(), 1);
-    assert!(tagged[0].base.name.value().as_str().starts_with("dist-sw-"));
-    assert!(tagged[0].base.spanning_tree.is_none());
+    let tagged_switches: Vec<&&Host> = tagged
+        .iter()
+        .filter(|h| !h.base.name.value().as_str().starts_with("fw-"))
+        .collect();
+    assert_eq!(tagged_switches.len(), 1);
+    assert!(
+        tagged_switches[0]
+            .base
+            .name
+            .value()
+            .as_str()
+            .starts_with("dist-sw-")
+    );
+    assert!(tagged_switches[0].base.spanning_tree.is_none());
 }

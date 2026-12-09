@@ -49,7 +49,12 @@ use crate::server::{
     },
     sites::service::SiteService,
     subnets::{r#impl::base::Subnet, service::SubnetService},
-    tags::{entity_tags::EntityTagService, r#impl::base::Tag, service::TagService},
+    tags::{
+        entity_tags::EntityTagService,
+        groups::base::{TagGroup, TagGroupType},
+        r#impl::base::Tag,
+        service::TagService,
+    },
     topology::{
         service::{context::TopologyContext, edge_builder::EdgeBuilder},
         types::{
@@ -479,7 +484,12 @@ impl TopologyService {
             .await?;
         let tags = self.get_entity_tags(&hosts, &services, &subnets).await?;
         let application_group_id = self.application_group_id(site_id).await?;
-        let (network_tier_group_id, tier_tags) = self.network_tier_tags(site_id).await?;
+        let (network_tier_group, tier_tags) = self.network_tier_tags(site_id).await?;
+        let network_tier_group_id = network_tier_group.as_ref().map(|g| g.id);
+        let network_tier_root_tag_id = match network_tier_group.map(|g| g.base.group_type) {
+            Some(TagGroupType::NetworkTier { root_tier_tag_id }) => root_tier_tag_id,
+            _ => None,
+        };
         let mut tags = tags;
         let present: HashSet<Uuid> = tags.iter().map(|t| t.id).collect();
         tags.extend(tier_tags.into_iter().filter(|t| !present.contains(&t.id)));
@@ -540,6 +550,7 @@ impl TopologyService {
             tags,
             application_group_id,
             network_tier_group_id,
+            network_tier_root_tag_id,
             available_views,
             // Built on request by `get_topology_render_data`; the bare entity
             // loader leaves them empty.
@@ -617,7 +628,10 @@ impl TopologyService {
     }
 
     /// The Network Tier tag group of the organization that owns `site_id`, and its tags.
-    async fn network_tier_tags(&self, site_id: Uuid) -> Result<(Option<Uuid>, Vec<Tag>), Error> {
+    async fn network_tier_tags(
+        &self,
+        site_id: Uuid,
+    ) -> Result<(Option<TagGroup>, Vec<Tag>), Error> {
         match self.site_service.get_by_id(&site_id).await? {
             Some(site) => {
                 self.tag_service
@@ -765,6 +779,7 @@ impl TopologyService {
                 neighbours: &data.neighbours,
                 tags: &data.tags,
                 network_tier_group_id: data.network_tier_group_id,
+                root_tier_tag_id: data.network_tier_root_tag_id,
             });
         }
         tracing::debug!(

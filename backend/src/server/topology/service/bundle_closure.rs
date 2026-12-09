@@ -102,6 +102,7 @@ impl TopologyData {
             tags: _,
             application_group_id: _,
             network_tier_group_id: _,
+            network_tier_root_tag_id: _,
             // Derived from the rows above, after this pass.
             nodes: _,
             edges: _,

@@ -187,6 +187,7 @@ impl DemoData {
         // Generate all entities in dependency order
         let tag_groups = generate_tag_groups(organization_id, now);
         let tags = generate_tags(organization_id, &tag_groups, now);
+        let tag_groups = with_root_tier(tag_groups, &tags);
         let credentials = generate_credentials(organization_id, now);
         let sites = generate_sites(organization_id, &tags, &credentials, now);
         let subnets = generate_subnets(&sites, docker_hq, docker_dc, now);
@@ -334,7 +335,7 @@ use interfaces::{generate_interfaces, generate_manual_host_neighbor_updates};
 use shares::generate_shares;
 use sites::generate_sites;
 use subnets::generate_subnets;
-use tags::{generate_tag_groups, generate_tags};
+use tags::{generate_tag_groups, generate_tags, with_root_tier};
 use topologies::generate_topologies;
 use vlans::{generate_manual_subnet_vlan_records, generate_subnet_vlan_records, generate_vlans};
 

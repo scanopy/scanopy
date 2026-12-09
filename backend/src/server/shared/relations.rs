@@ -69,6 +69,7 @@ pub const DISCOVERY_ID: Reference = Reference::new(E::Discovery, "discovery_id")
 pub const TAGS: Reference = Reference::new(E::Tag, "tags");
 pub const TAG_ID: Reference = Reference::new(E::Tag, "tag_id");
 pub const TAG_GROUP_ID: Reference = Reference::new(E::TagGroup, "tag_group_id");
+pub const ROOT_TIER_TAG_ID: Reference = Reference::new(E::Tag, "root_tier_tag_id");
 pub const TOPOLOGY_ID: Reference = Reference::new(E::Topology, "topology_id");
 pub const USER_ID: Reference = Reference::new(E::User, "user_id");
 pub const API_KEY_ID: Reference = Reference::new(E::UserApiKey, "api_key_id");

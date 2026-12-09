@@ -7085,13 +7085,13 @@ export interface components {
             /**
              * @description The result payload. Omitted on failure.
              * @example {
-             *       "color": "Green",
+             *       "color": "Purple",
              *       "created_at": "2026-01-15T10:30:00Z",
-             *       "description": "Production environment resources",
+             *       "description": "Switches the network converges on, where the spanning tree root usually sits",
              *       "icon": null,
              *       "id": "550e8400-e29b-41d4-a716-44665544000a",
              *       "lineage_id": null,
-             *       "name": "production",
+             *       "name": "Core",
              *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
              *       "position": 1,
              *       "source": {
@@ -7155,14 +7155,17 @@ export interface components {
              *     optionally limited to some entity types.
              * @example {
              *       "created_at": "2026-01-15T10:30:00Z",
-             *       "description": "Which stage of delivery an asset serves.",
-             *       "entity_types": null,
-             *       "group_type": "Custom",
+             *       "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+             *       "entity_types": [
+             *         "Host"
+             *       ],
+             *       "group_type": "NetworkTier",
              *       "id": "550e8400-e29b-41d4-a716-446655440010",
-             *       "name": "Environment",
+             *       "name": "Network Tier",
              *       "ordered": true,
              *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-             *       "scope_computed": false,
+             *       "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+             *       "scope_computed": true,
              *       "updated_at": "2026-01-15T10:30:00Z"
              *     }
              */
@@ -7347,6 +7350,12 @@ export interface components {
                  *     are in `tags` whether or not any host holds one, so the map can name every row.
                  */
                 network_tier_group_id: string | null;
+                /**
+                 * Format: uuid
+                 * @description The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits
+                 *     in. Shipped here, as the group is, for share and embed viewers.
+                 */
+                network_tier_root_tag_id: string | null;
                 /**
                  * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
                  *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -12992,7 +13001,8 @@ export interface components {
             parent_host_id?: string | null;
             /**
              * Format: int32
-             * @description The row the host is drawn in, 0 at the top.
+             * @description The row the host is drawn in, 0 at the top. Row N is the Network Tier group's tag at
+             *     position N + 1.
              */
             rank: number;
             /** @description Which rule set the row. */
@@ -18304,13 +18314,13 @@ export interface components {
         TableDensity: "comfortable" | "compact";
         /**
          * @example {
-         *       "color": "Green",
+         *       "color": "Purple",
          *       "created_at": "2026-01-15T10:30:00Z",
-         *       "description": "Production environment resources",
+         *       "description": "Switches the network converges on, where the spanning tree root usually sits",
          *       "icon": null,
          *       "id": "550e8400-e29b-41d4-a716-44665544000a",
          *       "lineage_id": null,
-         *       "name": "production",
+         *       "name": "Core",
          *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
          *       "position": 1,
          *       "source": {
@@ -18389,14 +18399,17 @@ export interface components {
          *     optionally limited to some entity types.
          * @example {
          *       "created_at": "2026-01-15T10:30:00Z",
-         *       "description": "Which stage of delivery an asset serves.",
-         *       "entity_types": null,
-         *       "group_type": "Custom",
+         *       "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+         *       "entity_types": [
+         *         "Host"
+         *       ],
+         *       "group_type": "NetworkTier",
          *       "id": "550e8400-e29b-41d4-a716-446655440010",
-         *       "name": "Environment",
+         *       "name": "Network Tier",
          *       "ordered": true,
          *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-         *       "scope_computed": false,
+         *       "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+         *       "scope_computed": true,
          *       "updated_at": "2026-01-15T10:30:00Z"
          *     }
          */
@@ -18417,7 +18430,7 @@ export interface components {
              */
             readonly updated_at: string;
         };
-        TagGroupBase: {
+        TagGroupBase: components["schemas"]["TagGroupType"] & {
             /** @description What the group is for. */
             description: string | null;
             /**
@@ -18426,11 +18439,6 @@ export interface components {
              *     Visibility, which applies to hosts.
              */
             entity_types: components["schemas"]["EntityDiscriminants"][] | null;
-            /**
-             * @description Whether this is a system group or one the organization named. Set by the server: groups
-             *     created through the API are always `Custom`.
-             */
-            readonly group_type: components["schemas"]["TagGroupType"];
             /** @description The group's name. A system group's name is fixed. */
             name: string;
             /**
@@ -18463,9 +18471,33 @@ export interface components {
          *     decommissioned, on entities that have no status of their own. A host holding a Visibility tag
          *     is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
          *     row spanning tree or link distance gives it. `Custom` groups are named by the organization.
-         * @enum {string}
+         *
+         *     Serialized as the `group_type` key of the group, with a variant's own fields beside it.
          */
-        TagGroupType: "Application" | "Status" | "Visibility" | "NetworkTier" | "Custom";
+        TagGroupType: {
+            /** @enum {string} */
+            group_type: "Application";
+        } | {
+            /** @enum {string} */
+            group_type: "Status";
+        } | {
+            /** @enum {string} */
+            group_type: "Visibility";
+        } | {
+            /** @enum {string} */
+            group_type: "NetworkTier";
+            /**
+             * Format: uuid
+             * @description The tag whose row the spanning tree root bridge sits in. Automatic placement counts down
+             *     from it, and rows above it hold only hosts tagged into them. `null` counts from the top
+             *     row, and on an update keeps the current root tier. Set to the group's first tag when
+             *     the current one leaves the group.
+             */
+            root_tier_tag_id: string | null;
+        } | {
+            /** @enum {string} */
+            group_type: "Custom";
+        };
         /**
          * @description A lucide icon a person chose for a tag.
          *
@@ -18508,6 +18540,12 @@ export interface components {
              * @description The row spanning tree would have given the host, when it differs from the tag's.
              */
             spanning_tree_rank?: number | null;
+            /**
+             * Format: uuid
+             * @description The Network Tier tag at `spanning_tree_rank`. `None` when that row is past the group's last
+             *     tag.
+             */
+            spanning_tree_tag_id?: string | null;
             /** @enum {string} */
             type: "Tag";
         } | {
@@ -18653,6 +18691,12 @@ export interface components {
              *     are in `tags` whether or not any host holds one, so the map can name every row.
              */
             network_tier_group_id: string | null;
+            /**
+             * Format: uuid
+             * @description The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits
+             *     in. Shipped here, as the group is, for share and embed viewers.
+             */
+            network_tier_root_tag_id: string | null;
             /**
              * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
              *     the addresses reached through an L2 port, the services bound to all of a host's addresses

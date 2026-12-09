@@ -175,19 +175,19 @@ const STARTER_TAG_GROUPS: [(&str, &[StarterTag]); 5] = [
         &[
             (
                 "Core",
-                "Top row of the L2 map: the switches the network converges on",
+                "Switches the network converges on, where the spanning tree root usually sits",
                 Color::Purple,
                 Icon::Merge,
             ),
             (
                 "Distribution",
-                "Second row: switches that aggregate access switches",
+                "Switches that aggregate access switches",
                 Color::Indigo,
                 Icon::Split,
             ),
             (
                 "Access",
-                "Third row: switches that endpoints plug into",
+                "Switches that endpoints plug into",
                 Color::Sky,
                 Icon::Cable,
             ),
@@ -237,7 +237,7 @@ pub fn create_starter_tags(organization_id: Uuid, groups: &[TagGroup]) -> Vec<Ta
             let group = groups
                 .iter()
                 .find(|g| match TagGroupType::system_named(group_name) {
-                    Some(system) => g.base.group_type == system,
+                    Some(system) => g.base.group_type.discriminant() == system.discriminant(),
                     None => g.base.name.eq_ignore_ascii_case(group_name),
                 })?;
             Some(

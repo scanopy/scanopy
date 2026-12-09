@@ -19571,14 +19571,17 @@
                         "description": "A named set of tags of which an entity holds at most one, in an order the organization sets,\noptionally limited to some entity types.",
                         "example": {
                           "created_at": "2026-01-15T10:30:00Z",
-                          "description": "Which stage of delivery an asset serves.",
-                          "entity_types": null,
-                          "group_type": "Custom",
+                          "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+                          "entity_types": [
+                            "Host"
+                          ],
+                          "group_type": "NetworkTier",
                           "id": "550e8400-e29b-41d4-a716-446655440010",
-                          "name": "Environment",
+                          "name": "Network Tier",
                           "ordered": true,
                           "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-                          "scope_computed": false,
+                          "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+                          "scope_computed": true,
                           "updated_at": "2026-01-15T10:30:00Z"
                         }
                       },
@@ -28986,13 +28989,13 @@
             ],
             "description": "The result payload. Omitted on failure.",
             "example": {
-              "color": "Green",
+              "color": "Purple",
               "created_at": "2026-01-15T10:30:00Z",
-              "description": "Production environment resources",
+              "description": "Switches the network converges on, where the spanning tree root usually sits",
               "icon": null,
               "id": "550e8400-e29b-41d4-a716-44665544000a",
               "lineage_id": null,
-              "name": "production",
+              "name": "Core",
               "organization_id": "550e8400-e29b-41d4-a716-446655440001",
               "position": 1,
               "source": {
@@ -29066,14 +29069,17 @@
             "description": "A named set of tags of which an entity holds at most one, in an order the organization sets,\noptionally limited to some entity types.",
             "example": {
               "created_at": "2026-01-15T10:30:00Z",
-              "description": "Which stage of delivery an asset serves.",
-              "entity_types": null,
-              "group_type": "Custom",
+              "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+              "entity_types": [
+                "Host"
+              ],
+              "group_type": "NetworkTier",
               "id": "550e8400-e29b-41d4-a716-446655440010",
-              "name": "Environment",
+              "name": "Network Tier",
               "ordered": true,
               "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-              "scope_computed": false,
+              "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+              "scope_computed": true,
               "updated_at": "2026-01-15T10:30:00Z"
             }
           },
@@ -29231,6 +29237,7 @@
               "tags",
               "application_group_id",
               "network_tier_group_id",
+              "network_tier_root_tag_id",
               "has_interface_credential"
             ],
             "properties": {
@@ -29434,6 +29441,14 @@
                 ],
                 "format": "uuid",
                 "description": "The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and\nare in `tags` whether or not any host holds one, so the map can name every row."
+              },
+              "network_tier_root_tag_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits\nin. Shipped here, as the group is, for share and embed viewers."
               },
               "node_entities": {
                 "type": "object",
@@ -32096,13 +32111,13 @@
                 }
               ],
               "example": {
-                "color": "Green",
+                "color": "Purple",
                 "created_at": "2026-01-15T10:30:00Z",
-                "description": "Production environment resources",
+                "description": "Switches the network converges on, where the spanning tree root usually sits",
                 "icon": null,
                 "id": "550e8400-e29b-41d4-a716-44665544000a",
                 "lineage_id": null,
-                "name": "production",
+                "name": "Core",
                 "organization_id": "550e8400-e29b-41d4-a716-446655440001",
                 "position": 1,
                 "source": {
@@ -43502,7 +43517,7 @@
           "rank": {
             "type": "integer",
             "format": "int32",
-            "description": "The row the host is drawn in, 0 at the top.",
+            "description": "The row the host is drawn in, 0 at the top. Row N is the Network Tier group's tag at\nposition N + 1.",
             "minimum": 0
           },
           "source": {
@@ -50829,13 +50844,13 @@
                 }
               ],
               "example": {
-                "color": "Green",
+                "color": "Purple",
                 "created_at": "2026-01-15T10:30:00Z",
-                "description": "Production environment resources",
+                "description": "Switches the network converges on, where the spanning tree root usually sits",
                 "icon": null,
                 "id": "550e8400-e29b-41d4-a716-44665544000a",
                 "lineage_id": null,
-                "name": "production",
+                "name": "Core",
                 "organization_id": "550e8400-e29b-41d4-a716-446655440001",
                 "position": 1,
                 "source": {
@@ -55731,13 +55746,13 @@
           }
         ],
         "example": {
-          "color": "Green",
+          "color": "Purple",
           "created_at": "2026-01-15T10:30:00Z",
-          "description": "Production environment resources",
+          "description": "Switches the network converges on, where the spanning tree root usually sits",
           "icon": null,
           "id": "550e8400-e29b-41d4-a716-44665544000a",
           "lineage_id": null,
-          "name": "production",
+          "name": "Core",
           "organization_id": "550e8400-e29b-41d4-a716-446655440001",
           "position": 1,
           "source": {
@@ -55852,70 +55867,75 @@
         "description": "A named set of tags of which an entity holds at most one, in an order the organization sets,\noptionally limited to some entity types.",
         "example": {
           "created_at": "2026-01-15T10:30:00Z",
-          "description": "Which stage of delivery an asset serves.",
-          "entity_types": null,
-          "group_type": "Custom",
+          "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
+          "entity_types": [
+            "Host"
+          ],
+          "group_type": "NetworkTier",
           "id": "550e8400-e29b-41d4-a716-446655440010",
-          "name": "Environment",
+          "name": "Network Tier",
           "ordered": true,
           "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-          "scope_computed": false,
+          "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
+          "scope_computed": true,
           "updated_at": "2026-01-15T10:30:00Z"
         }
       },
       "TagGroupBase": {
-        "type": "object",
-        "required": [
-          "name",
-          "description",
-          "organization_id",
-          "group_type",
-          "entity_types",
-          "ordered",
-          "scope_computed"
-        ],
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "What the group is for."
-          },
-          "entity_types": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/EntityDiscriminants"
-            },
-            "description": "The entity types this group's tags can be applied to. `null` allows every taggable type the\ngroup type admits: Status leaves out types that carry a status of their own. Fixed for\nVisibility, which applies to hosts."
-          },
-          "group_type": {
+        "allOf": [
+          {
             "$ref": "#/components/schemas/TagGroupType",
-            "description": "Whether this is a system group or one the organization named. Set by the server: groups\ncreated through the API are always `Custom`.",
-            "readOnly": true
+            "description": "Whether this is a system group or one the organization named, as the `group_type` key, with\nthe type's own fields beside it. The type is set by the server: groups created through the\nAPI are always `Custom`, and a create body may leave `group_type` out."
           },
-          "name": {
-            "type": "string",
-            "description": "The group's name. A system group's name is fixed."
-          },
-          "ordered": {
-            "type": "boolean",
-            "description": "Whether the group's tags have an order the organization sets. An unordered group lists its\ntags by name. Fixed for system groups: statuses are ordered, applications are not."
-          },
-          "organization_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The organization that owns this record."
-          },
-          "scope_computed": {
-            "type": "boolean",
-            "description": "Whether `entity_types` is computed from entity metadata (Status, Visibility) rather than set\nby the organization. A computed scope is read-only and never stored.",
-            "readOnly": true
+          {
+            "type": "object",
+            "required": [
+              "name",
+              "description",
+              "organization_id",
+              "entity_types",
+              "ordered",
+              "scope_computed"
+            ],
+            "properties": {
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the group is for."
+              },
+              "entity_types": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/EntityDiscriminants"
+                },
+                "description": "The entity types this group's tags can be applied to. `null` allows every taggable type the\ngroup type admits: Status leaves out types that carry a status of their own. Fixed for\nVisibility, which applies to hosts."
+              },
+              "name": {
+                "type": "string",
+                "description": "The group's name. A system group's name is fixed."
+              },
+              "ordered": {
+                "type": "boolean",
+                "description": "Whether the group's tags have an order the organization sets. An unordered group lists its\ntags by name. Fixed for system groups: statuses are ordered, applications are not."
+              },
+              "organization_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The organization that owns this record."
+              },
+              "scope_computed": {
+                "type": "boolean",
+                "description": "Whether `entity_types` is computed from entity metadata (Status, Visibility) rather than set\nby the organization. A computed scope is read-only and never stored.",
+                "readOnly": true
+              }
+            }
           }
-        }
+        ]
       },
       "TagGroupOrderField": {
         "type": "string",
@@ -55929,15 +55949,93 @@
         ]
       },
       "TagGroupType": {
-        "type": "string",
-        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization\nhas exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. `Custom` groups are named by the organization.",
-        "enum": [
-          "Application",
-          "Status",
-          "Visibility",
-          "NetworkTier",
-          "Custom"
-        ]
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Application",
+            "required": [
+              "group_type"
+            ],
+            "properties": {
+              "group_type": {
+                "type": "string",
+                "enum": [
+                  "Application"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Status",
+            "required": [
+              "group_type"
+            ],
+            "properties": {
+              "group_type": {
+                "type": "string",
+                "enum": [
+                  "Status"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Visibility",
+            "required": [
+              "group_type"
+            ],
+            "properties": {
+              "group_type": {
+                "type": "string",
+                "enum": [
+                  "Visibility"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "NetworkTier",
+            "required": [
+              "root_tier_tag_id",
+              "group_type"
+            ],
+            "properties": {
+              "group_type": {
+                "type": "string",
+                "enum": [
+                  "NetworkTier"
+                ]
+              },
+              "root_tier_tag_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The tag whose row the spanning tree root bridge sits in. Automatic placement counts down\nfrom it, and rows above it hold only hosts tagged into them. `null` counts from the top\nrow, and on an update keeps the current root tier. Set to the group's first tag when\nthe current one leaves the group."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Custom",
+            "required": [
+              "group_type"
+            ],
+            "properties": {
+              "group_type": {
+                "type": "string",
+                "enum": [
+                  "Custom"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization\nhas exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. `Custom` groups are named by the organization.\n\nSerialized as the `group_type` key of the group, with a variant's own fields beside it."
       },
       "TagIcon": {
         "type": "string",
@@ -56042,6 +56140,14 @@
                 "format": "int32",
                 "description": "The row spanning tree would have given the host, when it differs from the tag's.",
                 "minimum": 0
+              },
+              "spanning_tree_tag_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The Network Tier tag at `spanning_tree_rank`. `None` when that row is past the group's last\ntag."
               },
               "type": {
                 "type": "string",
@@ -56184,6 +56290,7 @@
           "tags",
           "application_group_id",
           "network_tier_group_id",
+          "network_tier_root_tag_id",
           "has_interface_credential"
         ],
         "properties": {
@@ -56387,6 +56494,14 @@
             ],
             "format": "uuid",
             "description": "The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and\nare in `tags` whether or not any host holds one, so the map can name every row."
+          },
+          "network_tier_root_tag_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits\nin. Shipped here, as the group is, for share and embed viewers."
           },
           "node_entities": {
             "type": "object",
