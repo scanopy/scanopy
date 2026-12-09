@@ -161,7 +161,7 @@ pub fn validate_response(
 
     let errors: Vec<String> = validator
         .iter_errors(response_body)
-        .map(|e| format!("{} at {}", e, e.instance_path))
+        .map(|e| format!("{} at {}", e, e.instance_path()))
         .collect();
 
     if errors.is_empty() {
