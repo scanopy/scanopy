@@ -327,11 +327,13 @@ impl TagService {
     }
 
     /// Number an ordered group's tags in the order of `tag_ids`, which must name every live tag of
-    /// the group once. Serialized per organization with the other group writes.
+    /// the group once. Serialized per organization with the other group writes. Publishes an
+    /// Updated event per moved tag, so views that read the order (the tiered L2 map) refetch.
     pub(crate) async fn reorder_in_group(
         &self,
         group: &TagGroup,
         tag_ids: &[Uuid],
+        authentication: AuthenticatedEntity,
     ) -> Result<Vec<Tag>> {
         let mut tx = self.storage.begin_transaction().await?;
         tx.lock(
@@ -353,17 +355,30 @@ impl TagService {
             .into());
         }
 
+        let mut moved: Vec<(Tag, Tag)> = Vec::new();
         for tag in tags.iter_mut() {
             let position = tag_ids
                 .iter()
                 .position(|id| *id == tag.id)
                 .map(|p| p as i32 + 1);
             if tag.base.position != position {
+                let before = tag.clone();
                 tag.base.position = position;
                 tx.update(tag).await?;
+                moved.push((before, tag.clone()));
             }
         }
         tx.commit().await?;
+
+        for (before, after) in &moved {
+            self.publish_updated(
+                before,
+                after,
+                authentication.clone(),
+                UpdateReason::EntityRequested,
+            )
+            .await;
+        }
 
         tags.sort_by_key(|t| t.base.position);
         Ok(tags)

@@ -317,7 +317,12 @@ impl TagGroupService {
     }
 
     /// Set the order of a group's tags. `tag_ids` must name every live tag of the group, once.
-    pub async fn reorder_tags(&self, group: &TagGroup, tag_ids: &[Uuid]) -> Result<Vec<Tag>> {
+    pub async fn reorder_tags(
+        &self,
+        group: &TagGroup,
+        tag_ids: &[Uuid],
+        authentication: AuthenticatedEntity,
+    ) -> Result<Vec<Tag>> {
         if !group.base.ordered {
             return Err(ValidationError::new(format!(
                 "The \"{}\" group lists its tags by name; it has no order to set",
@@ -325,7 +330,9 @@ impl TagGroupService {
             ))
             .into());
         }
-        self.tag_service()?.reorder_in_group(group, tag_ids).await
+        self.tag_service()?
+            .reorder_in_group(group, tag_ids, authentication)
+            .await
     }
 
     /// Refuse to apply `tags` to `entity_type` when one of their groups doesn't allow it.

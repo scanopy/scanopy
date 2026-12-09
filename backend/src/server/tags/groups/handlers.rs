@@ -341,6 +341,8 @@ async fn set_tag_order(
         .filter(|g| g.base.organization_id == organization_id)
         .ok_or_else(|| ApiError::not_found("Tag group not found".to_string()))?;
 
-    let tags = service.reorder_tags(&group, &request.tag_ids).await?;
+    let tags = service
+        .reorder_tags(&group, &request.tag_ids, auth.into_entity())
+        .await?;
     Ok(Json(ApiResponse::success(tags)))
 }
