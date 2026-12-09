@@ -54,6 +54,7 @@ pub fn container_host_record(
     placement_subnets: &[Subnet],
     runtime_service_id: Uuid,
     site_id: Uuid,
+    swarm_cluster: Option<&str>,
 ) -> Option<ContainerHostRecord> {
     let addresses = container_host_addresses(
         runtime,
@@ -83,7 +84,8 @@ pub fn container_host_record(
         virtualization_metadata: Some(runtime.host_virtualization(ContainerHostVirtualization {
             container_name: container_name.clone(),
             container_id: container.id.clone(),
-            compose_project: ContainerScanner::extract_compose_project(container),
+            orchestration: ContainerScanner::extract_orchestration(container, swarm_cluster),
+            image: ContainerScanner::extract_image(container).map(str::to_string),
             network_type,
             state: super::guest_state(container),
         })),
@@ -285,6 +287,7 @@ impl ContainerScanner<'_> {
                 placement_subnets,
                 runtime_service_id,
                 site_id,
+                self.swarm_cluster.as_deref(),
             ) else {
                 tracing::debug!(
                     container = ?container.name,
@@ -466,6 +469,7 @@ impl ContainerScanner<'_> {
                 dns_sd: &None,
                 certificates: &[],
                 fingerprints: &[],
+                container_image: ContainerScanner::extract_image(container),
             },
             &[],
             daemon_id,
@@ -534,6 +538,7 @@ mod tests {
                     std::slice::from_ref(&known_lan),
                     Uuid::new_v4(),
                     Uuid::new_v4(),
+                    None,
                 )
                 .expect("a LAN container is a host");
                 assert_eq!(
@@ -591,6 +596,7 @@ mod tests {
             std::slice::from_ref(&known_lan),
             runtime_service_id,
             Uuid::new_v4(),
+            None,
         )
         .expect("a macvlan container is a host");
 
@@ -600,7 +606,8 @@ mod tests {
                 state: Default::default(),
                 container_name: Some("pihole".into()),
                 container_id: Some("4f1c2a".into()),
-                compose_project: Some("dns".into()),
+                orchestration: Some(crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose { project: "dns".into(), service: None, number: None }),
+                image: None,
                 network_type: ContainerNetworkType::MacVlan,
             }))
         );
@@ -699,6 +706,7 @@ mod tests {
                 &[],
                 Uuid::new_v4(),
                 Uuid::new_v4(),
+                None,
             )
             .is_none()
         );

@@ -41,9 +41,11 @@ mod interfaces;
 mod links;
 mod lldp;
 mod organization;
+mod search;
 mod subnets;
 
 pub use links::Junction;
+pub use search::{RowScope, is_searchable};
 
 #[cfg(test)]
 mod tests {
@@ -406,10 +408,12 @@ mod tests {
         let where_clause = filter.to_where_clause();
 
         assert_eq!(filter.values().len(), 1, "expected a single bound pattern");
-        assert_eq!(
-            where_clause.matches("$1").count(),
-            Host::search_predicates().len(),
-            "every fragment should reference $1: {where_clause}"
+        for fragment in super::search::fragments(EntityDiscriminants::Host, super::RowScope::Live) {
+            assert!(fragment.contains(super::search::PATTERN), "{fragment}");
+        }
+        assert!(
+            !where_clause.contains(super::search::PATTERN) && !where_clause.contains("$2"),
+            "every placeholder should become $1: {where_clause}"
         );
         assert!(
             where_clause.contains(" OR "),
@@ -452,7 +456,7 @@ mod tests {
     // request with the whole table and look like a successful search.
     #[test]
     fn text_search_matches_nothing_without_predicates_or_query() {
-        // Snapshot declares no search predicates.
+        // Snapshot has no searchable field.
         let unsupported = StorableFilter::<Snapshot>::new().text_search("web");
         assert_eq!(unsupported.conditions, vec!["FALSE".to_string()]);
         assert!(unsupported.values().is_empty());
@@ -465,14 +469,14 @@ mod tests {
     }
 
     #[test]
-    fn user_permissions_in_emits_in_clause() {
+    fn user_permissions_in_binds_one_array() {
         let f = StorableFilter::<crate::server::users::r#impl::base::User>::new()
             .user_permissions_in(&[UserOrgPermissions::Owner, UserOrgPermissions::Admin]);
         assert_eq!(f.conditions.len(), 1);
         let c = &f.conditions[0];
         assert!(c.contains("permissions"));
-        assert!(c.contains("IN ($1, $2)"), "condition was: {c}");
-        assert_eq!(f.values.len(), 2);
+        assert!(c.contains("= ANY($1)"), "condition was: {c}");
+        assert_eq!(f.values.len(), 1);
     }
 
     #[test]
@@ -558,7 +562,7 @@ mod tests {
             clause.contains("s.valid_to IS NULL"),
             "superseded SCD2 service rows must not resurrect a host. Clause was: {clause}"
         );
-        assert_eq!(filter.values().len(), 2);
+        assert_eq!(filter.values().len(), 1, "the names bind as one array");
     }
 
     /// `discovery_type` is JSONB and the tab filters on its discriminant, so the
@@ -570,7 +574,7 @@ mod tests {
         let clause = filter.to_where_clause();
 
         assert!(
-            clause.contains("discovery_type->>'type' IN ($1)"),
+            clause.contains("discovery_type->>'type' = ANY($1)"),
             "expected a JSON tag comparison, got: {clause}"
         );
         assert_eq!(filter.values().len(), 1);
@@ -587,10 +591,10 @@ mod tests {
         let clause = filter.to_where_clause();
 
         assert!(
-            clause.contains("hosts.source->>'type' IN ($1, $2)"),
+            clause.contains("hosts.source->>'type' = ANY($1)"),
             "expected a JSON tag comparison, got: {clause}"
         );
-        assert_eq!(filter.values().len(), 2);
+        assert_eq!(filter.values().len(), 1);
     }
 
     /// Every inclusion filter added for server-side field filtering shares the

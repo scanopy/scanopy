@@ -60,7 +60,7 @@ pub trait HasResource: 'static {
 
 impl<T: Entity + 'static> HasResource for T {
     fn resource() -> Resource {
-        T::entity_type().resource()
+        T::ENTITY_TYPE.resource()
     }
 }
 
@@ -88,6 +88,15 @@ pub struct NewSite;
 impl HasResource for NewSite {
     fn resource() -> Resource {
         Resource::NewSite
+    }
+}
+
+/// The org's Setup list, written by dismissing a step.
+pub struct SetupList;
+
+impl HasResource for SetupList {
+    fn resource() -> Resource {
+        Resource::Setup
     }
 }
 

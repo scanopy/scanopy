@@ -10,20 +10,20 @@ mod airgap_expiring;
 mod airgap_renewal;
 mod cancellation_initiated;
 mod checkout_completed;
+mod components;
 mod compose;
-mod daemon_scans_failing;
-mod daemon_standby;
-mod daemon_sunset;
-mod daemon_unreachable;
 mod discovery_digest;
-mod discovery_guide;
 mod email_changed_old;
-mod install_command;
+mod inactive_organization_deleted;
+mod inactive_organization_notice;
+pub mod install_command;
 mod invite;
 mod invoice_credited;
 mod invoice_finalization_failed;
 mod invoice_issued;
 mod invoice_overdue;
+mod issue_alert;
+mod issue_digest;
 mod licensed_server_upgrade;
 pub mod links;
 mod oidc_linked;
@@ -46,6 +46,7 @@ mod self_hosted_payment_failed;
 mod self_hosted_plan_changed;
 mod self_hosted_trial_ending;
 mod self_hosted_welcome;
+mod setup_digest;
 mod subscription_cancelled;
 mod subscription_paused;
 mod subscription_reactivated;
@@ -59,8 +60,11 @@ mod trial_started;
 mod usage_summary;
 mod verification;
 
+use super::logos::{CHROME_LOGOS, LogoSize};
 use crate::server::shared::logos::Logo;
 use strum::{EnumIter, IntoStaticStr};
+
+pub use super::dispatch::{Delivery, ScheduledEmail};
 
 use crate::server::shared::types::{
     Color,
@@ -73,19 +77,18 @@ pub use airgap_renewal::AirgapRenewal;
 pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
-pub use daemon_scans_failing::DaemonScansFailing;
-pub use daemon_standby::DaemonStandby;
-pub use daemon_sunset::DaemonSunset;
-pub use daemon_unreachable::DaemonUnreachable;
 pub use discovery_digest::DiscoveryDigest;
-pub use discovery_guide::DiscoveryGuide;
 pub use email_changed_old::EmailChangedOld;
+pub use inactive_organization_deleted::InactiveOrganizationDeleted;
+pub use inactive_organization_notice::InactiveOrganizationNotice;
 pub use install_command::InstallCommand;
 pub use invite::Invite;
 pub use invoice_credited::InvoiceCredited;
 pub use invoice_finalization_failed::InvoiceFinalizationFailed;
 pub use invoice_issued::InvoiceIssued;
 pub use invoice_overdue::InvoiceOverdue;
+pub use issue_alert::{IssueAlert, IssueChip, IssueLine};
+pub use issue_digest::IssueDigest;
 pub use licensed_server_upgrade::LicensedServerUpgrade;
 pub use oidc_linked::OidcLinked;
 pub use oidc_unlinked::OidcUnlinked;
@@ -107,6 +110,7 @@ pub use self_hosted_payment_failed::SelfHostedPaymentFailed;
 pub use self_hosted_plan_changed::SelfHostedPlanChanged;
 pub use self_hosted_trial_ending::SelfHostedTrialEnding;
 pub use self_hosted_welcome::SelfHostedWelcome;
+pub use setup_digest::{SetupDigest, SetupLine};
 pub use subscription_cancelled::SubscriptionCancelled;
 pub use subscription_paused::SubscriptionPaused;
 pub use subscription_reactivated::SubscriptionReactivated;
@@ -139,8 +143,10 @@ pub enum EmailCategory {
     TrialAndUsage,
     /// The daemon install command a user asked to be sent.
     DaemonSetup,
-    /// Daemon connectivity notices (standby, unreachable, sunset).
-    DaemonAlerts,
+    /// An email when an Issue needs attention.
+    IssueAlerts,
+    /// The weekly summary of open Issues.
+    IssueDigest,
     /// An invitation to join an organization.
     Invitation,
     /// First-run walkthrough nudges.
@@ -168,7 +174,8 @@ impl EmailCategory {
             | Self::Invitation
             | Self::Legal => false,
             Self::TrialAndUsage
-            | Self::DaemonAlerts
+            | Self::IssueAlerts
+            | Self::IssueDigest
             | Self::ProductOnboarding
             | Self::DiscoveryDigest
             | Self::ProductUpdates => true,
@@ -191,8 +198,10 @@ impl EmailCategory {
             // A licensed trial gets SelfHostedWelcome and SelfHostedTrialEnding
             // instead, and both are Billing.
             Self::TrialAndUsage => false,
-            // Daemons left on the cloud org are expected to go quiet.
-            Self::DaemonAlerts => false,
+            // Cloud lists a license-plan org's billing Issues and its server limit, which the
+            // Issues tab, open to it on Cloud, also shows. The server limit alerts; the digest
+            // lists both.
+            Self::IssueAlerts | Self::IssueDigest => true,
             // A guide to discovery and topology in an app it can't open.
             Self::ProductOnboarding => false,
             // Every link leads into the locked app, and the org's scans run
@@ -212,17 +221,30 @@ impl EmailCategory {
             Self::Auth => "auth",
             Self::Account => "account",
             Self::Billing | Self::TrialAndUsage => "billing",
-            Self::DaemonSetup | Self::DaemonAlerts => "daemon",
+            Self::DaemonSetup => "daemon",
+            Self::IssueAlerts | Self::IssueDigest => "issues",
             Self::Invitation | Self::ProductOnboarding => "onboarding",
             Self::DiscoveryDigest => "digest",
             Self::ProductUpdates => "product",
             Self::Legal => "legal",
         }
     }
+
+    /// The pausable category a one-click unsubscribe URL names: by its current id, or by the id
+    /// it had when an email already sent was rendered.
+    pub fn from_unsubscribe_id(id: &str) -> Option<Self> {
+        let id = match id {
+            // IssueAlerts was DaemonAlerts until the Issue email replaced the daemon emails.
+            "daemon_alerts" => Self::IssueAlerts.id(),
+            id => id,
+        };
+        <Self as strum::IntoEnumIterator>::iter().find(|c| c.pausable() && c.id() == id)
+    }
 }
 
 /// The id is also the category segment of the one-click unsubscribe URL, so
-/// renaming a pausable variant breaks the links in emails already sent.
+/// renaming a pausable variant breaks the links in emails already sent. A
+/// renamed variant's old id goes in [`EmailCategory::from_unsubscribe_id`].
 impl HasId for EmailCategory {
     fn id(&self) -> &'static str {
         self.into()
@@ -247,7 +269,8 @@ impl TypeMetadataProvider for EmailCategory {
             Self::Billing => "Billing and license",
             Self::TrialAndUsage => "Trial and usage",
             Self::DaemonSetup => "Daemon setup",
-            Self::DaemonAlerts => "Daemon alerts",
+            Self::IssueAlerts => "Issue alerts",
+            Self::IssueDigest => "Weekly Issue summary",
             Self::Invitation => "Invitations",
             Self::ProductOnboarding => "Product onboarding",
             Self::DiscoveryDigest => "Discovery digest",
@@ -273,6 +296,88 @@ pub struct EmailAttachment {
     pub bytes: Vec<u8>,
 }
 
+/// An image the HTML shows inline as `cid:<content_id>`, sent as a part of the message rather
+/// than fetched, so mail clients show it without loading remote images.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineImage {
+    pub content_id: String,
+    /// PNG bytes.
+    pub bytes: std::borrow::Cow<'static, [u8]>,
+}
+
+impl InlineImage {
+    /// The row icon tile for `icon` on `color`, as the Setup list and the Issues tab draw it.
+    /// `None` for a pair with no rendered tile ([`super::icons::tile_png`]).
+    pub fn tile(icon: Icon, color: Color) -> Option<Self> {
+        let bytes = super::icons::tile_png(icon, color)?;
+        Some(Self {
+            content_id: format!("tile-{icon}-{}", color.to_string().to_lowercase()),
+            bytes,
+        })
+    }
+
+    /// The logo for `logo` at `size`, rendered at build time ([`super::logos::logo_png`]). `None`
+    /// when no PNG was rendered for it, and the email shows its line without the logo.
+    pub fn logo(logo: Logo, size: LogoSize) -> Option<Self> {
+        let bytes = super::logos::logo_png(logo, size)?;
+        let id: &'static str = logo.into();
+        Some(Self {
+            content_id: format!("logo-{}-{}", id.to_lowercase(), size.png_height()),
+            bytes,
+        })
+    }
+
+    /// The `<img>` that shows a logo at `size`: square, or at its own width for a footer link.
+    pub fn logo_html(&self, size: LogoSize, alt: &str, style: &str) -> String {
+        let height = size.display_height();
+        let width = if size.is_square() {
+            format!("{height}px")
+        } else {
+            "auto".to_string()
+        };
+        let width_attr = if size.is_square() {
+            format!(r#" width="{height}""#)
+        } else {
+            String::new()
+        };
+        format!(
+            r#"<img src="cid:{}"{width_attr} height="{height}" alt="{alt}" style="width: {width}; height: {height}px; border: 0; {style}">"#,
+            self.content_id
+        )
+    }
+
+    /// The `<img>` that shows the tile at 40px, ahead of a card's title.
+    pub fn tile_html(&self) -> String {
+        format!(
+            r#"<img src="cid:{}" width="40" height="40" alt="" style="display: block; width: 40px; height: 40px; border: 0;">"#,
+            self.content_id
+        )
+    }
+
+    /// Each image in `images` once, in first-seen order.
+    pub fn distinct<'a>(images: impl IntoIterator<Item = &'a InlineImage>) -> Vec<InlineImage> {
+        let mut distinct: Vec<InlineImage> = Vec::new();
+        for image in images {
+            if !distinct.iter().any(|i| i.content_id == image.content_id) {
+                distinct.push(image.clone());
+            }
+        }
+        distinct
+    }
+}
+
+/// A card header with the row's icon tile on the left of `title_html`, or `title_html` alone with
+/// no tile.
+pub(super) fn tiled_header(tile: Option<&InlineImage>, title_html: &str) -> String {
+    match tile {
+        Some(tile) => format!(
+            r#"<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding: 0 12px 0 0; vertical-align: middle;">{}</td><td style="vertical-align: middle;">{title_html}</td></tr></table>"#,
+            tile.tile_html()
+        ),
+        None => title_html.to_string(),
+    }
+}
+
 /// A single transactional email.
 ///
 /// Implementors are plain data structs carrying the template variables for one
@@ -287,9 +392,23 @@ pub struct EmailAttachment {
 /// (`{current_year}`, `{base_url}`, `{utm}`); individual emails never override
 /// them.
 pub trait Email: Send + Sync {
+    /// Whether the email goes out when its trigger happens, or through the dispatcher at a
+    /// [`ScheduledEmail`] priority. No default, so a new email states one or the other, and a
+    /// scheduled one gets its place in the dispatcher's order.
+    fn delivery(&self) -> Delivery;
+
     /// The fully-rendered subject line. Implementors substitute any
     /// subject-level variables themselves.
     fn subject(&self) -> String;
+
+    /// The line inbox clients show after the subject: what the email is for, with its specific
+    /// fact where it has one, and never the subject again. Plain text; [`render_html`] escapes
+    /// it into the hidden preheader, and [`render_text`] puts it on the first line. No default,
+    /// so a new email writes its own instead of the clients picking text from its body.
+    ///
+    /// [`render_html`]: Email::render_html
+    /// [`render_text`]: Email::render_text
+    fn preview(&self) -> String;
 
     /// The inner content HTML — the message's `<tr>` rows. The shared header,
     /// logo, and footer are added by [`render_html`](Email::render_html); do
@@ -338,28 +457,22 @@ pub trait Email: Send + Sync {
     /// while self-hosted sends are relayed by the operator's own mail server,
     /// so that disclosure is replaced by a plain copyright line.
     fn render_html(&self, base_url: &str, self_hosted: bool) -> String {
-        let year = crate::server::shared::clock::now().format("%Y").to_string();
-        let footer_legal = if self_hosted {
-            FOOTER_LEGAL_SELF_HOSTED
-        } else {
-            FOOTER_LEGAL_CLOUD
-        };
-        format!("{}{}{}", EMAIL_HEADER, self.body_html(), EMAIL_FOOTER)
-            // The logos come from the list the credits read (`shared/logos.rs`).
-            .replace("{scanopy_logo}", &Logo::Scanopy.url())
-            .replace("{discord_logo}", &Logo::Discord.url())
-            .replace("{github_logo}", &Logo::GitHub.url())
-            .replace("{footer_legal}", footer_legal)
-            // Before the two tokens below, which the link itself contains.
-            .replace("{preferences_url}", links::SETTINGS_EMAIL)
-            .replace("{current_year}", &year)
-            .replace("{base_url}", base_url)
-            .replace("{utm}", &self.utm_qs())
+        render_layout(
+            self,
+            base_url,
+            self_hosted,
+            &preheader_html(&self.preview()),
+        )
     }
 
-    /// Plaintext alternative, derived from the wrapped HTML.
+    /// Plaintext alternative: the preview line, then the wrapped HTML converted. The conversion
+    /// runs without the preheader, which html2text would print again with its filler.
     fn render_text(&self, base_url: &str, self_hosted: bool) -> String {
-        strip_html_tags(self.render_html(base_url, self_hosted))
+        format!(
+            "{}\n\n{}",
+            self.preview(),
+            strip_html_tags(render_layout(self, base_url, self_hosted, ""))
+        )
     }
 
     /// Binary files to deliver with the message. Default-empty so the vast
@@ -370,6 +483,19 @@ pub trait Email: Send + Sync {
         Vec::new()
     }
 
+    /// Images the body shows as `cid:` references, one per distinct image. Default-empty.
+    fn body_inline_images(&self) -> Vec<InlineImage> {
+        Vec::new()
+    }
+
+    /// Every image the HTML shows as a `cid:` reference, once each: the header and footer logos
+    /// and the body's images. The transports send them in a `multipart/related` part with the
+    /// HTML.
+    fn inline_images(&self) -> Vec<InlineImage> {
+        let chrome = chrome_images();
+        InlineImage::distinct(chrome.iter().chain(self.body_inline_images().iter()))
+    }
+
     /// Tags this email adds to the SES message tags every cloud send carries
     /// (`category`, `campaign`, `user_id`), as `(name, value)`. Values hold
     /// only ASCII letters, digits, `_` and `-`. Default-empty.
@@ -378,9 +504,80 @@ pub trait Email: Send + Sync {
     }
 }
 
+/// `email`'s body in the shared chrome, with the layout tokens substituted and `preheader_html`
+/// as the first element of `<body>`. The preheader goes in last, so text in it (a site or
+/// organization name) never expands as a token, and only into the header's slot.
+fn render_layout<E: Email + ?Sized>(
+    email: &E,
+    base_url: &str,
+    self_hosted: bool,
+    preheader_html: &str,
+) -> String {
+    let year = crate::server::shared::clock::now().format("%Y").to_string();
+    let footer_legal = if self_hosted {
+        FOOTER_LEGAL_SELF_HOSTED
+    } else {
+        FOOTER_LEGAL_CLOUD
+    };
+    format!("{}{}{}", EMAIL_HEADER, email.body_html(), EMAIL_FOOTER)
+        .replace("{scanopy_logo}", &chrome_logo_html(Logo::Scanopy))
+        .replace("{discord_logo}", &chrome_logo_html(Logo::Discord))
+        .replace("{github_logo}", &chrome_logo_html(Logo::GitHub))
+        .replace("{footer_legal}", footer_legal)
+        // Before the two tokens below, which the link itself contains.
+        .replace("{preferences_url}", links::SETTINGS_EMAIL)
+        .replace("{current_year}", &year)
+        .replace("{base_url}", base_url)
+        .replace("{utm}", &email.utm_qs())
+        .replacen("{preheader}", preheader_html, 1)
+}
+
+/// How many times [`PREHEADER_FILLER`] repeats after the preview: enough to fill the widest
+/// desktop preview, so no client pulls body text in after a short line.
+const PREHEADER_FILLER_REPEAT: usize = 150;
+
+/// Invisible characters that fill the preview after its text. `&#847;` (combining grapheme
+/// joiner) joins the usual `&zwnj;&nbsp;` pair because some clients collapse a run of the pair
+/// alone and then show body text.
+const PREHEADER_FILLER: &str = "&#847;&zwnj;&nbsp;";
+
+/// The hidden preheader: `preview`, escaped, and the filler, in a `div` no client displays.
+fn preheader_html(preview: &str) -> String {
+    format!(
+        r#"<div style="display: none; max-height: 0; max-width: 0; overflow: hidden; mso-hide: all; opacity: 0; font-size: 1px; line-height: 1px; color: #f5f5f5;">{}{}</div>"#,
+        compose::html_escape(preview),
+        PREHEADER_FILLER.repeat(PREHEADER_FILLER_REPEAT)
+    )
+}
+
+/// The rendered images of the header and footer logos every email shows. A logo with no
+/// rendered PNG is left out, and the layout draws nothing in its place.
+fn chrome_images() -> Vec<InlineImage> {
+    CHROME_LOGOS
+        .into_iter()
+        .filter_map(|(logo, size)| InlineImage::logo(logo, size))
+        .collect()
+}
+
+/// The `<img>` the layout draws for a header or footer logo, or nothing when it has no PNG.
+fn chrome_logo_html(logo: Logo) -> String {
+    let Some((_, size)) = CHROME_LOGOS.into_iter().find(|(l, _)| *l == logo) else {
+        return String::new();
+    };
+    let id: &'static str = logo.into();
+    InlineImage::logo(logo, size)
+        .map(|image| image.logo_html(size, id, "display: block;"))
+        .unwrap_or_default()
+}
+
 /// Strip HTML tags for the plain-text multipart alternative.
 pub fn strip_html_tags(html: String) -> String {
-    html2text::from_read(html.as_bytes(), 80).unwrap_or_else(|_| html.to_string())
+    // The layout tables are presentational. Their borders would print as rows of `─`, and
+    // Gmail shows the plain text after the preview line in the inbox.
+    html2text::config::plain()
+        .no_table_borders()
+        .string_from_read(html.as_bytes(), 80)
+        .unwrap_or_else(|_| html.to_string())
 }
 
 pub const EMAIL_HEADER: &str = r#"<!DOCTYPE html>
@@ -390,7 +587,7 @@ pub const EMAIL_HEADER: &str = r#"<!DOCTYPE html>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Scanopy</title>
 </head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5;">
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5;">{preheader}
     <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #f5f5f5;">
         <tr>
             <td align="center" style="padding: 40px 20px;">
@@ -398,7 +595,7 @@ pub const EMAIL_HEADER: &str = r#"<!DOCTYPE html>
                     <!-- Header with Logo -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 30px 40px;">
-                            <img src="{scanopy_logo}" alt="Scanopy" style="width: 80px; height: 80px; display: block;">
+                            {scanopy_logo}
                         </td>
                     </tr>
 "#;
@@ -411,12 +608,12 @@ pub const EMAIL_FOOTER: &str = r#"                    <!-- Footer -->
                                 <tr>
                                     <td style="padding: 0 10px;">
                                         <a href="https://discord.com/invite/b7ffQr8AcZ" style="display: inline-block;">
-                                            <img src="{discord_logo}" alt="Discord" style="height: 24px; width: auto; display: block;">
+                                            {discord_logo}
                                         </a>
                                     </td>
                                     <td style="padding: 0 10px;">
                                         <a href="https://github.com/scanopy/scanopy" style="display: inline-block;">
-                                            <img src="{github_logo}" alt="GitHub" style="height: 24px; width: auto; display: block;">
+                                            {github_logo}
                                         </a>
                                     </td>
                                 </tr>
@@ -446,660 +643,4 @@ pub const FOOTER_LEGAL_CLOUD: &str = r#"                            <p style="ma
 pub const FOOTER_LEGAL_SELF_HOSTED: &str = r#"                            <p style="margin: 0; font-size: 12px; line-height: 18px; color: #9ca3af;">© {current_year} Scanopy</p>"#;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::server::digest::payload::DiscoveryDigestPayload;
-    use crate::server::license::types::LicenseKeyType;
-    use crate::server::shared::events::types::TrialExtensionSource;
-    use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
-    use uuid::Uuid;
-
-    /// True if `s` still contains a `{snake_case}` placeholder — i.e. an
-    /// unsubstituted template variable (`{plan_name}`, `{base_url}`, `{utm}`,
-    /// …). Email HTML uses inline styles, so a `{` followed by a lowercase /
-    /// underscore identifier then `}` can only be a leftover token.
-    fn has_placeholder(s: &str) -> bool {
-        let bytes = s.as_bytes();
-        for (i, &b) in bytes.iter().enumerate() {
-            if b != b'{' {
-                continue;
-            }
-            let mut j = i + 1;
-            while j < bytes.len() && (bytes[j].is_ascii_lowercase() || bytes[j] == b'_') {
-                j += 1;
-            }
-            if j > i + 1 && bytes.get(j) == Some(&b'}') {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Render an email end-to-end and assert it is fully substituted: a
-    /// non-empty subject + HTML with no leftover `{token}` placeholders. This
-    /// is real coverage against forgetting a `.replace(...)`, not a stub impl.
-    fn assert_fully_rendered(name: &str, email: &dyn Email) {
-        let subject = email.subject();
-        assert!(!subject.is_empty(), "{name}: empty subject");
-        assert!(
-            !has_placeholder(&subject),
-            "{name}: leftover placeholder in subject: {subject}"
-        );
-        for self_hosted in [false, true] {
-            let html = email.render_html("https://app.example.test", self_hosted);
-            assert!(!html.is_empty(), "{name}: empty html");
-            assert!(
-                !has_placeholder(&html),
-                "{name}: leftover placeholder in html (self_hosted={self_hosted})"
-            );
-        }
-    }
-
-    #[test]
-    fn every_email_fully_renders() {
-        for_each_email(assert_fully_rendered);
-    }
-
-    /// Visit every email (every distinct variant) once, with a name for
-    /// failure messages.
-    fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
-        f(
-            "password_reset",
-            &PasswordReset {
-                url: "https://app.example.test",
-                token: "reset-token",
-            },
-        );
-        f(
-            "verification",
-            &Verification {
-                url: "https://app.example.test",
-                token: "verify-token",
-            },
-        );
-        f(
-            "password_changed",
-            &PasswordChanged {
-                timestamp: "2026-01-01 00:00 UTC",
-            },
-        );
-        f(
-            "oidc_linked",
-            &OidcLinked {
-                provider_name: "Google",
-            },
-        );
-        f(
-            "oidc_unlinked",
-            &OidcUnlinked {
-                provider_name: "Google",
-            },
-        );
-        f(
-            "email_changed_old",
-            &EmailChangedOld {
-                new_email: "new@example.test",
-            },
-        );
-        f(
-            "invite",
-            &Invite {
-                url: "https://app.example.test/invite/abc",
-                inviter: "owner@example.test",
-            },
-        );
-        f(
-            "discovery_guide",
-            &DiscoveryGuide {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-            },
-        );
-        f(
-            "install_command",
-            &InstallCommand {
-                install_command: "curl … | sh",
-                os: "linux",
-            },
-        );
-        f(
-            "daemon_standby",
-            &DaemonStandby {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-            },
-        );
-        f(
-            "daemon_unreachable",
-            &DaemonUnreachable {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-            },
-        );
-        f(
-            "daemon_scans_failing",
-            &DaemonScansFailing {
-                daemon_name: "daemon-1",
-                site_name: "Home",
-                failed_runs: 3,
-                discovery_names: &["Office LAN", "Server VLAN"],
-                reason_name: "Daemon offline",
-                reason_description: "The daemon stopped checking in with the server during the scan, so no progress or cancellation could get through. Check that the daemon is running and can reach the server.",
-                log_command: Some(
-                    "sudo grep -h '0b8f7c52-4d1e-4f3a-9a77-1c2d3e4f5a6b' /var/log/scanopy/*.log | sort -u",
-                ),
-            },
-        );
-        f(
-            "daemon_sunset",
-            &DaemonSunset {
-                daemon_names: &["daemon-1", "daemon-2"],
-                sunset_date: "November 1, 2026",
-            },
-        );
-        f("organization_deleted", &OrganizationDeleted);
-        f(
-            "trial_started",
-            &TrialStarted {
-                plan_name: "Pro",
-                trial_days: 14,
-                billing_period: "Monthly",
-            },
-        );
-        f(
-            "trial_ending_has_payment",
-            &TrialEnding {
-                has_payment: true,
-                plan_name: "Pro",
-                billing_period: "Monthly",
-                hosts_count: 12,
-                sites_count: 3,
-                daemons_count: 2,
-                services_count: 20,
-                days_into_trial: 11,
-                can_extend: true,
-            },
-        );
-        f(
-            "trial_ending_no_payment",
-            &TrialEnding {
-                has_payment: false,
-                plan_name: "Pro",
-                billing_period: "Monthly",
-                hosts_count: 12,
-                sites_count: 3,
-                daemons_count: 2,
-                services_count: 20,
-                days_into_trial: 11,
-                can_extend: true,
-            },
-        );
-        f(
-            "trial_expired",
-            &TrialExpired {
-                plan_name: "Pro",
-                billing_period: "Monthly",
-            },
-        );
-        for source in [TrialExtensionSource::User, TrialExtensionSource::Staff] {
-            for end in [
-                ExtendedTrialEnd::Converts,
-                ExtendedTrialEnd::NoPaymentMethod,
-                ExtendedTrialEnd::CancellationScheduled,
-            ] {
-                for key_expires in [None, Some("March 3, 2027")] {
-                    f(
-                        &format!("trial_extended_{source}_{end:?}_{key_expires:?}"),
-                        &TrialExtended {
-                            source,
-                            plan_name: "Pro",
-                            billing_period: "Monthly",
-                            days_added: 7,
-                            new_trial_end: "March 1, 2027",
-                            end,
-                            key_expires,
-                        },
-                    );
-                }
-            }
-        }
-        f(
-            "trial_converted",
-            &TrialConverted {
-                plan_name: "Pro",
-                billing_period: "Monthly",
-            },
-        );
-        f(
-            "plan_changed",
-            &PlanChanged {
-                plan_name: "Pro",
-                ended_license: None,
-            },
-        );
-        f(
-            "plan_changed_from_self_hosted",
-            &PlanChanged {
-                plan_name: "Pro",
-                ended_license: Some(LicenseKeyType::Online),
-            },
-        );
-        f(
-            "plan_changed_from_self_hosted_airgapped",
-            &PlanChanged {
-                plan_name: "Pro",
-                ended_license: Some(LicenseKeyType::Offline),
-            },
-        );
-        f(
-            "subscription_cancelled",
-            &SubscriptionCancelled {
-                period_end_date: "January 1, 2026",
-            },
-        );
-        f("payment_method_added", &PaymentMethodAdded);
-        f("payment_method_removed", &PaymentMethodRemoved);
-        f("payment_recovered", &PaymentRecovered { amount: "$14.99" });
-        f("payment_failed", &PaymentFailed);
-        f(
-            "payment_action_required",
-            &PaymentActionRequired {
-                cta_href: "https://billing.example.test/invoice/abc",
-            },
-        );
-        f(
-            "invoice_issued_with_po",
-            &InvoiceIssued {
-                plan_name: "Self-Hosted Standard",
-                amount: "$4,000.00",
-                due_date: "October 18, 2026",
-                po_number: Some("PO-4471"),
-                cta_href: "https://billing.example.test/invoice/abc",
-            },
-        );
-        f(
-            "invoice_issued",
-            &InvoiceIssued {
-                plan_name: "Self-Hosted Standard",
-                amount: "$4,000.00",
-                due_date: "October 18, 2026",
-                po_number: None,
-                cta_href: "https://billing.example.test/invoice/abc",
-            },
-        );
-        f(
-            "invoice_finalization_failed",
-            &InvoiceFinalizationFailed {
-                plan_name: "Self-Hosted Standard",
-                reason: "We could not determine the customer's tax location.",
-            },
-        );
-        f(
-            "invoice_credited",
-            &InvoiceCredited {
-                plan_name: "Self-Hosted Standard",
-                credit: "$1,999.98",
-            },
-        );
-        f(
-            "invoice_overdue_with_po",
-            &InvoiceOverdue {
-                plan_name: "Self-Hosted Standard",
-                amount: "$4,000.00",
-                due_date: "October 18, 2026",
-                key_expires: "November 17, 2026",
-                po_number: Some("PO-4471"),
-                cta_href: "https://billing.example.test/invoice/abc",
-            },
-        );
-        f(
-            "invoice_overdue",
-            &InvoiceOverdue {
-                plan_name: "Self-Hosted Standard",
-                amount: "$4,000.00",
-                due_date: "October 18, 2026",
-                key_expires: "November 17, 2026",
-                po_number: None,
-                cta_href: "https://billing.example.test/invoice/abc",
-            },
-        );
-        f(
-            "cancellation_initiated",
-            &CancellationInitiated {
-                period_end: "January 1, 2026",
-                licensed: false,
-            },
-        );
-        f(
-            "cancellation_initiated_self_hosted",
-            &CancellationInitiated {
-                period_end: "January 1, 2026",
-                licensed: true,
-            },
-        );
-        f("subscription_reactivated", &SubscriptionReactivated);
-        f(
-            "subscription_paused",
-            &SubscriptionPaused {
-                resumes_at: "July 1, 2026",
-            },
-        );
-        f("subscription_resumed", &SubscriptionResumed);
-        f(
-            "checkout_completed",
-            &CheckoutCompleted { plan_name: "Pro" },
-        );
-        f(
-            "self_hosted_welcome_trial",
-            &SelfHostedWelcome {
-                plan_name: "Self-Hosted Standard",
-                trial_days: Some(14),
-                onboarding_call: false,
-            },
-        );
-        f(
-            "self_hosted_welcome_onboarding_call",
-            &SelfHostedWelcome {
-                plan_name: "Self-Hosted Plus",
-                trial_days: None,
-                onboarding_call: true,
-            },
-        );
-        f(
-            "airgap_renewal",
-            &AirgapRenewal {
-                plan_name: "Self-Hosted Plus",
-                current_key_expires: "October 15, 2026",
-                renewed_through: "October 1, 2027",
-            },
-        );
-        f(
-            "airgap_expiring",
-            &AirgapExpiring {
-                plan_name: "Self-Hosted Plus",
-                key_expires: "October 15, 2026",
-                renews_at: "October 1, 2026",
-                amount: "$6,000.00",
-            },
-        );
-        f(
-            "self_hosted_payment_failed_airgapped",
-            &SelfHostedPaymentFailed {
-                key_expires: "October 1, 2026",
-                air_gapped: true,
-            },
-        );
-        f(
-            "self_hosted_payment_failed_online",
-            &SelfHostedPaymentFailed {
-                key_expires: "October 1, 2026",
-                air_gapped: false,
-            },
-        );
-        f(
-            "self_hosted_trial_ending_has_payment",
-            &SelfHostedTrialEnding {
-                plan_name: "Self-Hosted Standard",
-                billing_period: "Yearly",
-                has_payment: true,
-                key_expires: "October 8, 2026",
-                can_extend: true,
-            },
-        );
-        f(
-            "self_hosted_trial_ending_no_payment",
-            &SelfHostedTrialEnding {
-                plan_name: "Self-Hosted Standard",
-                billing_period: "Yearly",
-                has_payment: false,
-                key_expires: "October 8, 2026",
-                can_extend: true,
-            },
-        );
-        f(
-            "self_hosted_license_ended_trial",
-            &SelfHostedLicenseEnded {
-                plan_name: "Self-Hosted Standard",
-                was_trial: true,
-                air_gapped: false,
-                key_expires: "March 22, 2026",
-                defaulted: false,
-            },
-        );
-        f(
-            "self_hosted_license_ended_cancelled_online",
-            &SelfHostedLicenseEnded {
-                plan_name: "Self-Hosted Plus",
-                was_trial: false,
-                air_gapped: false,
-                key_expires: "March 22, 2026",
-                defaulted: false,
-            },
-        );
-        f(
-            "self_hosted_license_ended_cancelled_airgapped",
-            &SelfHostedLicenseEnded {
-                plan_name: "Self-Hosted Plus",
-                was_trial: false,
-                air_gapped: true,
-                key_expires: "March 22, 2026",
-                defaulted: false,
-            },
-        );
-        f(
-            "self_hosted_license_ended_defaulted",
-            &SelfHostedLicenseEnded {
-                plan_name: "Self-Hosted Standard",
-                was_trial: false,
-                air_gapped: false,
-                key_expires: "March 22, 2026",
-                defaulted: true,
-            },
-        );
-        f(
-            "self_hosted_license_resumed_online",
-            &SelfHostedLicenseResumed {
-                plan_name: "Self-Hosted Standard",
-                resumes_through: "March 22, 2027",
-                air_gapped: false,
-            },
-        );
-        f(
-            "self_hosted_license_resumed_airgapped",
-            &SelfHostedLicenseResumed {
-                plan_name: "Self-Hosted Plus",
-                resumes_through: "March 22, 2027",
-                air_gapped: true,
-            },
-        );
-        f(
-            "self_hosted_plan_changed_online",
-            &SelfHostedPlanChanged {
-                plan_name: "Self-Hosted Plus",
-                air_gapped: false,
-            },
-        );
-        f(
-            "self_hosted_plan_changed_airgapped",
-            &SelfHostedPlanChanged {
-                plan_name: "Self-Hosted Plus",
-                air_gapped: true,
-            },
-        );
-        f(
-            "usage_summary_attached",
-            &UsageSummary {
-                period: "Dec 1, 2025 – Jan 1, 2026",
-                invoice_date: "January 1, 2026",
-                total: "$14.99",
-                attachment: Some(EmailAttachment {
-                    filename: "scanopy-invoice-in_123.pdf".to_string(),
-                    content_type: "application/pdf".to_string(),
-                    bytes: vec![0x25, 0x50, 0x44, 0x46],
-                }),
-                hosted_invoice_url: None,
-            },
-        );
-        f(
-            "usage_summary_hosted_link",
-            &UsageSummary {
-                period: "Dec 1, 2025 – Jan 1, 2026",
-                invoice_date: "January 1, 2026",
-                total: "$14.99",
-                attachment: None,
-                hosted_invoice_url: Some("https://billing.example.test/invoice/abc"),
-            },
-        );
-        f(
-            "plan_limit_approaching_overage",
-            &PlanLimitApproaching {
-                first_name: None,
-                limit_type: "hosts",
-                current_count: 8,
-                limit: 10,
-                plan_name: "Pro",
-                has_overage: true,
-            },
-        );
-        f(
-            "plan_limit_approaching_no_overage",
-            &PlanLimitApproaching {
-                first_name: None,
-                limit_type: "hosts",
-                current_count: 8,
-                limit: 10,
-                plan_name: "Pro",
-                has_overage: false,
-            },
-        );
-        f(
-            "plan_limit_reached_overage",
-            &PlanLimitReached {
-                first_name: Some("Ada"),
-                limit_type: "hosts",
-                current_count: 10,
-                limit: 10,
-                plan_name: "Pro",
-                has_overage: true,
-            },
-        );
-        f(
-            "plan_limit_reached_no_overage",
-            &PlanLimitReached {
-                first_name: Some("Ada"),
-                limit_type: "hosts",
-                current_count: 10,
-                limit: 10,
-                plan_name: "Pro",
-                has_overage: false,
-            },
-        );
-        let note = crate::server::release_notes::catalog::ReleaseNote::parse(
-            "---\nversion: 0.18.0\ndate: 2026-10-11\ntitle: 'Faster discovery'\nemail: true\n---\n\n- Fix a thing\n\n![The discovery view](https://scanopy.net/changelog/v0.18.0/discovery.png)\n",
-        )
-        .unwrap();
-        f("release_notes", &ReleaseNotes { note: &note });
-        f(
-            "licensed_server_upgrade",
-            &LicensedServerUpgrade { note: &note },
-        );
-
-        let payload = DiscoveryDigestPayload {
-            session_id: Uuid::nil(),
-            site_id: Uuid::nil(),
-            site_name: "Home".to_string(),
-            started_at: crate::server::shared::clock::now(),
-            finished_at: crate::server::shared::clock::now(),
-            stale_after_hours: DEFAULT_STALE_AFTER_HOURS,
-            subnets_scanned: vec![],
-            hosts_added: vec![],
-            hosts_stale: vec![],
-            hosts_changed: vec![],
-            vlans_added: vec![],
-            vlans_stale: vec![],
-            recipients: vec![],
-            discovery_id: Some(Uuid::nil()),
-            warnings: crate::server::digest::payload::WarningCounts {
-                fix_credentials: 2,
-                fix_other: 1,
-                check_device: 0,
-                no_action: 3,
-                add_credentials: 1,
-            },
-            credentials_used: 4,
-            credential_problems: vec![crate::server::digest::payload::CredentialProblem {
-                name: Some("Lab switches".to_string()),
-                type_label: "SNMP v2c".to_string(),
-                hosts_reached: 0,
-                warnings: 2,
-            }],
-            integrations_without_credentials: vec![
-                crate::server::digest::payload::IntegrationWithoutCredential {
-                    integration:
-                        crate::server::credentials::r#impl::types::CredentialIntegration::Proxmox,
-                    host_ids: vec![Uuid::nil(), Uuid::nil()],
-                },
-            ],
-        };
-        f(
-            "discovery_digest",
-            &DiscoveryDigest {
-                payload: &payload,
-                base_url: "https://app.example.test",
-            },
-        );
-    }
-
-    /// The footer's sender-identification block is gated on deployment type,
-    /// and every email carries the Manage Preferences deep link.
-    #[test]
-    fn footer_gates_on_deployment() {
-        let cloud = PaymentFailed.render_html("https://app.example.test", false);
-        let self_hosted = PaymentFailed.render_html("https://app.example.test", true);
-
-        // Cloud: Scanopy LLC is the sender, so disclose the LLC + postal address.
-        assert!(cloud.contains("Scanopy LLC. All rights reserved."));
-        assert!(cloud.contains("418 Broadway Ste N, Albany, NY 12207"));
-
-        // Self-hosted: operator is the sender — no LLC/address disclosure.
-        assert!(!self_hosted.contains("Scanopy LLC"));
-        assert!(!self_hosted.contains("418 Broadway"));
-        assert!(self_hosted.contains("Scanopy</p>"));
-
-        // Both: Manage Preferences deep link to Settings → Email.
-        for html in [&cloud, &self_hosted] {
-            assert!(html.contains("Manage email preferences"));
-            assert!(html.contains("/?modal=settings&tab=email&utm_source=email"));
-        }
-    }
-
-    /// Both trial-ending emails offer the self-serve extension only while the
-    /// org has it to use.
-    #[test]
-    fn trial_ending_emails_offer_the_extension_only_when_unused() {
-        let offer = trial_extension_offer();
-        for can_extend in [true, false] {
-            let cloud = TrialEnding {
-                has_payment: false,
-                plan_name: "Pro",
-                billing_period: "Monthly",
-                hosts_count: 0,
-                sites_count: 0,
-                daemons_count: 0,
-                services_count: 0,
-                days_into_trial: 11,
-                can_extend,
-            };
-            let self_hosted = SelfHostedTrialEnding {
-                plan_name: "Self-Hosted Standard",
-                billing_period: "Yearly",
-                has_payment: true,
-                key_expires: "October 8, 2026",
-                can_extend,
-            };
-            for email in [&cloud as &dyn Email, &self_hosted] {
-                assert_eq!(email.body_html().contains(&offer), can_extend);
-            }
-        }
-    }
-}
+mod tests;

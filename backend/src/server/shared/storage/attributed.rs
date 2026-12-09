@@ -238,6 +238,21 @@ impl AttributeColumn for SubnetCidrValue {
     }
 }
 
+use crate::server::hosts::r#impl::attributes::HostSpanningTreeValue;
+
+impl AttributeColumn for HostSpanningTreeValue {
+    fn value_param(value: Option<&Self>) -> SqlValue {
+        SqlValue::OptionalSpanningTree(value.map(|v| v.0.clone()))
+    }
+
+    /// `jsonb`, decoded into the struct. A value this binary cannot decode reads as no spanning
+    /// tree rather than failing the host.
+    fn read_value(row: &PgRow) -> Result<Option<Self>> {
+        let raw: Option<serde_json::Value> = row.try_get(Self::VALUE_KEY)?;
+        Ok(raw.and_then(|v| serde_json::from_value(v).ok()).map(Self))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

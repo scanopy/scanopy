@@ -551,6 +551,30 @@ impl ApiError {
         Self::coded(StatusCode::FORBIDDEN, ErrorCode::LicenseOrganizationMissing)
     }
 
+    /// Internal Server Error (500) - the license trial could not start, so no
+    /// key was issued. The trial start is idempotent, so the caller retries.
+    /// Not 503: the UI reads a 502-504 as the server being unreachable.
+    pub fn trial_start_failed() -> Self {
+        Self::coded(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::BillingTrialStartFailed,
+        )
+    }
+
+    /// Bad Request (400) - the plan has no sites, so the role must reach every site.
+    pub fn role_needs_all_sites() -> Self {
+        Self::coded(StatusCode::BAD_REQUEST, ErrorCode::BillingRoleNeedsAllSites)
+    }
+
+    /// Payment Required (402) - the org has used its trial and has no
+    /// subscription, so it chooses a plan before it gets a key.
+    pub fn subscription_required() -> Self {
+        Self::coded(
+            StatusCode::PAYMENT_REQUIRED,
+            ErrorCode::BillingSubscriptionRequired,
+        )
+    }
+
     /// Conflict (409) - cannot leave an air-gapped key while it is still valid.
     /// The request is well formed and the caller is entitled to make it; the
     /// organization is in a state that forbids the transition.
@@ -696,6 +720,34 @@ impl ApiError {
             ErrorCode::SubnetTypeSeededPerSite {
                 subnet_type: subnet_type.to_string(),
             },
+        )
+    }
+
+    /// Bad request (400) - a person tried to move a range read from the network
+    pub fn subnet_cidr_locked() -> Self {
+        Self::coded(StatusCode::BAD_REQUEST, ErrorCode::SubnetCidrLocked)
+    }
+
+    /// Bad request (400) - a person tried to move a subnet to `0.0.0.0/0`
+    pub fn subnet_cidr_organizational() -> Self {
+        Self::coded(StatusCode::BAD_REQUEST, ErrorCode::SubnetCidrOrganizational)
+    }
+
+    /// Bad request (400) - another subnet on the site already has the requested range
+    pub fn subnet_cidr_duplicate(subnet: &str) -> Self {
+        Self::coded(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::SubnetCidrDuplicate {
+                subnet: subnet.to_string(),
+            },
+        )
+    }
+
+    /// Bad request (400) - the requested range would leave an address in no subnet
+    pub fn subnet_cidr_strands_address(ip: &str) -> Self {
+        Self::coded(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::SubnetCidrStrandsAddress { ip: ip.to_string() },
         )
     }
 

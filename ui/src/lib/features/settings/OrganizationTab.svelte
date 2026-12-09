@@ -5,7 +5,8 @@
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import { licenseProblemMessage } from './license-problem';
+	import { licenseBannerLinks, licenseProblemMessage } from './license-problem';
+	import MessageWithLinks from '#lib/shared/components/data/MessageWithLinks.svelte';
 	import {
 		useOrganizationQuery,
 		useUpdateOrganizationMutation,
@@ -35,7 +36,7 @@
 		common_entityName,
 		common_name,
 		common_never,
-		common_offline,
+		common_airGapped,
 		common_online,
 		common_organization,
 		common_plan,
@@ -258,12 +259,15 @@
 							<InfoRow label={settings_org_licenseKeyType()}>
 								{configQuery.data.license_key_type === 'Online'
 									? common_online()
-									: common_offline()}
+									: common_airGapped()}
 							</InfoRow>
 						{/if}
 						{#if configQuery.data?.license_problem}
 							<InfoRow label={settings_org_licenseStatus()}>
-								{licenseProblemMessage(configQuery.data.license_problem)}
+								<MessageWithLinks
+									text={licenseProblemMessage(configQuery.data.license_problem)}
+									links={licenseBannerLinks()}
+								/>
 							</InfoRow>
 						{/if}
 						{#if configQuery.data?.deployment_type === 'community'}

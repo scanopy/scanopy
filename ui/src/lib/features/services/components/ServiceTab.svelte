@@ -101,7 +101,8 @@
 
 	// The grouping and sort the table opens with until the user picks their own.
 	const tableDefaults: TableDefaults<ServiceOrderField> = {
-		sort: { field: 'name', direction: 'asc' }
+		group: 'category',
+		sort: { field: 'host', direction: 'asc' }
 	};
 
 	// The list's view as the endpoint's params: search, tags, staleness, field filters and ordering,
@@ -369,9 +370,8 @@
 		return service.tags;
 	}
 
-	// The categories of the definitions some service matched. Category has no column of its own,
-	// so it is read off the present definitions. A default exclusion whose category no service
-	// holds stays selected and excludes nothing.
+	// The categories of the definitions some service matched, read off the present definitions. A
+	// default exclusion whose category no service holds stays selected and excludes nothing.
 	let serviceCategories = $derived([
 		...new Set(
 			fieldValueOptions(fieldValuesQuery.data?.service_definition)

@@ -16,8 +16,11 @@
 		onboarding_licenseOrgTitle,
 		onboarding_visualizeCompany,
 		onboarding_visualizeHomelab,
-		onboarding_visualizeMsp
+		onboarding_visualizeMsp,
+		sites_planningHelp,
+		sites_planningHelpLinkText
 	} from '#lib/paraglide/messages.js';
+	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 
 	interface Props {
 		isOpen?: boolean;
@@ -111,7 +114,7 @@
 <GenericModal
 	{isOpen}
 	{title}
-	size="lg"
+	size="xl"
 	{onClose}
 	onOpen={handleOpen}
 	showCloseButton={false}
@@ -133,7 +136,7 @@
 		}}
 		class="flex min-h-0 flex-1 flex-col"
 	>
-		<div class="flex-1 overflow-auto p-6">
+		<div class="flex-1 overflow-auto p-4 sm:p-6">
 			<div class="space-y-6">
 				<form.Field
 					name="organizationName"
@@ -171,8 +174,15 @@
 											{field}
 											required={true}
 											placeholder={useCaseConfig.sitePlaceholder}
-											helpText={useCaseConfig.siteHelp}
-										/>
+										>
+											{#snippet hint()}
+												<DocsHint
+													text={`${useCaseConfig.siteHelp} ${sites_planningHelp()}`}
+													href="https://scanopy.net/docs/plan-your-deployment/sites/"
+													linkText={sites_planningHelpLinkText()}
+												/>
+											{/snippet}
+										</TextInput>
 									{/snippet}
 								</form.Field>
 							</div>

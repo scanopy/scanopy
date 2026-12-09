@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::server::{
     hosts::r#impl::virtualization::HostVirtualizationState,
     interfaces::r#impl::base::{IfOperStatus, InterfaceLinkState},
+    organizations::r#impl::intent::SignupIntent,
     services::r#impl::categories::ServiceCategory,
     shared::types::guest_state::GuestState,
     shared::{
@@ -82,6 +83,19 @@ pub struct TopologyViewSupport {
     pub application: bool,
 }
 
+impl TopologyViewSupport {
+    /// A site with the data for every view.
+    pub const ALL: Self = Self {
+        l2_physical: true,
+        application: true,
+    };
+    /// A site with the data for no view that needs any.
+    pub const NONE: Self = Self {
+        l2_physical: false,
+        application: false,
+    };
+}
+
 impl TopologyView {
     /// Whether a topology with the given support flags has enough data to
     /// render this view. Exhaustive by design — adding a new `TopologyView`
@@ -94,6 +108,17 @@ impl TopologyView {
             Self::Workloads => true,
             Self::Application => support.application,
         }
+    }
+
+    /// The view the topology tab opens on for an org with these intents: the first view, in the
+    /// order the intents are declared, that one of them calls for and the site has the data
+    /// for. Otherwise the default view. Viewing any other view completes ExploreViews.
+    pub fn starting_for(intents: &[SignupIntent], support: &TopologyViewSupport) -> Self {
+        SignupIntent::iter()
+            .filter(|intent| intents.contains(intent))
+            .map(|intent| intent.topology_view())
+            .find(|view| *view != Self::default() && view.is_supported(support))
+            .unwrap_or_default()
     }
 }
 
@@ -596,8 +621,6 @@ pub enum InspectorSection {
     Identity,
     Services,
     Dependencies,
-    HostDetail,
-    Virtualization,
     OtherInterfaces,
     PortBindings,
     ElementSummary,
@@ -621,8 +644,6 @@ impl EntityMetadataProvider for InspectorSection {
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.color()
             }
-            InspectorSection::HostDetail => EntityDiscriminants::Host.color(),
-            InspectorSection::Virtualization => Concept::Virtualization.color(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.color(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.color(),
             InspectorSection::Application => Concept::Application.color(),
@@ -637,8 +658,6 @@ impl EntityMetadataProvider for InspectorSection {
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 EntityDiscriminants::Dependency.icon()
             }
-            InspectorSection::HostDetail => EntityDiscriminants::Host.icon(),
-            InspectorSection::Virtualization => Concept::Virtualization.icon(),
             InspectorSection::OtherInterfaces => EntityDiscriminants::IPAddress.icon(),
             InspectorSection::PortBindings => EntityDiscriminants::Port.icon(),
             InspectorSection::Application => Concept::Application.icon(),
@@ -652,8 +671,6 @@ impl TypeMetadataProvider for InspectorSection {
             InspectorSection::Identity => "Selected",
             InspectorSection::Services => "Services",
             InspectorSection::Dependencies => "Dependencies",
-            InspectorSection::HostDetail => "Host",
-            InspectorSection::Virtualization => "Runs on",
             InspectorSection::OtherInterfaces => "IP addresses",
             InspectorSection::PortBindings => "Port bindings",
             InspectorSection::ElementSummary => "Contents",
@@ -662,7 +679,7 @@ impl TypeMetadataProvider for InspectorSection {
         }
     }
 
-    /// One line under the heading saying what the section holds and why it is here.
+    /// What the section holds, shown as the heading's tooltip.
     fn description(&self) -> &'static str {
         match self {
             InspectorSection::Identity => "The entity you selected",
@@ -670,10 +687,6 @@ impl TypeMetadataProvider for InspectorSection {
                 "Services on this host, and on the hosts it presents or runs"
             }
             InspectorSection::Dependencies => "Dependencies this service is part of",
-            InspectorSection::HostDetail => "The host this element belongs to",
-            InspectorSection::Virtualization => {
-                "The hypervisor, container runtime or guest that this host runs under"
-            }
             InspectorSection::OtherInterfaces => "Every address this host holds",
             InspectorSection::PortBindings => "Ports this service listens on",
             InspectorSection::ElementSummary => "What this box holds, counted by type",
@@ -698,11 +711,7 @@ impl InspectorSection {
             InspectorSection::Identity
             | InspectorSection::ElementSummary
             | InspectorSection::PortBindings => None,
-            InspectorSection::HostDetail => Some(EntityDiscriminants::Host),
-            // The host's virtualizer is recorded as a service (`Host.virtualized_by`).
-            InspectorSection::Services | InspectorSection::Virtualization => {
-                Some(EntityDiscriminants::Service)
-            }
+            InspectorSection::Services => Some(EntityDiscriminants::Service),
             InspectorSection::OtherInterfaces => Some(EntityDiscriminants::IPAddress),
             InspectorSection::Dependencies | InspectorSection::DependencySummary => {
                 Some(EntityDiscriminants::Dependency)
@@ -737,9 +746,10 @@ pub struct ViewInspectorConfig {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewLayoutAlgorithm {
-    /// Layered left to right, with port-to-port edges between columns of containers and
-    /// layered (rather than box-packed) children.
-    LayeredRight,
+    /// Rows top to bottom by each host's tier (`TopologyData::host_tiers`), each host's children
+    /// in a block under it, and rows wrapped to the screen's aspect. Containers are laid out
+    /// inside; the rows are placed without a layered pass over the root.
+    Tiered,
     /// Layered top to bottom in model order, so the root order decides placement.
     Workloads,
     /// Rectangle packing: tiles mostly independent containers into a compact rectangle.
@@ -792,11 +802,16 @@ pub struct ViewLayoutConfig {
     /// Whether root containers with no cross-container edges are moved beside the connected
     /// ones after layout.
     pub repack_disconnected: bool,
-    /// Whether each column of root containers is aligned to the same top edge after layout.
-    pub align_layers_top: bool,
     /// Whether the view switches to a force-directed overview when every root container is
     /// collapsed.
     pub force_overview: bool,
+    /// Whether root containers that form rings (closed loops of links) are placed as loops, with
+    /// everything else hanging off them. A graph with no ring is laid out as if this were off.
+    pub ring_detection: bool,
+    /// Whether the connected groups of root containers are tiled to the screen's aspect after layout,
+    /// each keeping its own layout, so root containers with no link fill the width instead of
+    /// stacking in columns.
+    pub pack_components: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -1156,6 +1171,8 @@ impl TopologyView {
                 // Connects two hosts, and this view has no host node to land on — its
                 // elements are IP addresses.
                 NeighborLink => EdgeViewConfig::Disabled,
+                // Both end on L2 ports or host containers, which this view does not draw.
+                WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
                 // Annotates the graph rather than structuring it: no layout influence, off by
                 // default, and never elevated to the subnet box — the point is that one
                 // container spans them, which is lost if the edge targets the boxes.
@@ -1167,6 +1184,10 @@ impl TopologyView {
                 // it as the approximate one, and it still steers layout so the neighbour is
                 // drawn beside the device it neighbours.
                 NeighborLink => active(true, Visible, Dashed, WhenVisible, false, false),
+                // Dotted: an association over the air, not a cable.
+                WirelessLink => active(true, Visible, Dotted, WhenVisible, false, false),
+                // Dashed like `NeighborLink`: the device is behind the partner, how far is unknown.
+                ReachedThrough => active(true, Visible, Dashed, WhenVisible, false, false),
                 SameHost => active(false, Hidden, Dashed, WhenVisible, false, false),
                 Hypervisor | NetworkIdentity | ContainerRuntime | RequestPath | HubAndSpoke
                 | SameContainer => EdgeViewConfig::Disabled,
@@ -1174,6 +1195,7 @@ impl TopologyView {
             Self::Workloads => match edge_type {
                 PhysicalLink => active(false, Hidden, Dashed, WhenVisible, false, false),
                 NeighborLink => active(false, Hidden, Dashed, WhenVisible, false, false),
+                WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
                 RequestPath | HubAndSpoke => {
                     active(false, Hidden, Dashed, WhenVisible, false, true)
                 }
@@ -1187,7 +1209,7 @@ impl TopologyView {
                 HubAndSpoke => active(true, Visible, Solid, WhenVisible, false, true),
                 ContainerRuntime => active(true, Hidden, Dashed, Always, true, false),
                 SameHost | Hypervisor | NetworkIdentity | PhysicalLink | SameContainer
-                | NeighborLink => EdgeViewConfig::Disabled,
+                | NeighborLink | WirelessLink | ReachedThrough => EdgeViewConfig::Disabled,
             },
         }
     }
@@ -1213,12 +1235,7 @@ impl TopologyView {
     pub fn inspector_config(&self) -> ViewInspectorConfig {
         match self {
             Self::L3Logical => ViewInspectorConfig {
-                element_sections: vec![
-                    InspectorSection::Identity,
-                    InspectorSection::HostDetail,
-                    InspectorSection::Services,
-                    InspectorSection::OtherInterfaces,
-                ],
+                element_sections: vec![InspectorSection::Identity, InspectorSection::Services],
                 container_sections: vec![
                     InspectorSection::Identity,
                     InspectorSection::ElementSummary,
@@ -1245,8 +1262,6 @@ impl TopologyView {
             Self::Workloads => ViewInspectorConfig {
                 element_sections: vec![
                     InspectorSection::Identity,
-                    InspectorSection::HostDetail,
-                    InspectorSection::Virtualization,
                     InspectorSection::Services,
                     InspectorSection::OtherInterfaces,
                 ],
@@ -1283,8 +1298,8 @@ impl TopologyView {
 
     /// How the UI lays out this view.
     ///
-    /// L2 runs left to right so port-to-port links read across columns of switches and hosts,
-    /// and keeps its column structure when fully collapsed. Workloads puts the busiest hosts
+    /// L2 runs top to bottom by tier, core first, with each switch's block of hosts beneath it,
+    /// and keeps its rows when fully collapsed. Workloads puts the busiest hosts
     /// first and also keeps its layout when collapsed. Application tiles its mostly unconnected
     /// groups, so root edges and the disconnected repack would only pull them apart.
     pub fn layout_config(&self) -> ViewLayoutConfig {
@@ -1293,14 +1308,15 @@ impl TopologyView {
         use ViewRootOrder::*;
         match self {
             Self::L2Physical => ViewLayoutConfig {
-                algorithm: ViewLayoutAlgorithm::LayeredRight,
+                algorithm: ViewLayoutAlgorithm::Tiered,
                 handle_strategy: Horizontal,
                 element_order: OperStatus,
                 root_order: Input,
-                root_edges: true,
+                root_edges: false,
                 repack_disconnected: false,
-                align_layers_top: true,
                 force_overview: false,
+                ring_detection: true,
+                pack_components: true,
             },
             Self::L3Logical => ViewLayoutConfig {
                 algorithm: ViewLayoutAlgorithm::Default,
@@ -1309,8 +1325,9 @@ impl TopologyView {
                 root_order: Input,
                 root_edges: true,
                 repack_disconnected: true,
-                align_layers_top: false,
                 force_overview: true,
+                ring_detection: false,
+                pack_components: false,
             },
             Self::Workloads => ViewLayoutConfig {
                 algorithm: ViewLayoutAlgorithm::Workloads,
@@ -1319,8 +1336,9 @@ impl TopologyView {
                 root_order: WorkloadCount,
                 root_edges: true,
                 repack_disconnected: false,
-                align_layers_top: false,
                 force_overview: false,
+                ring_detection: false,
+                pack_components: false,
             },
             Self::Application => ViewLayoutConfig {
                 algorithm: ViewLayoutAlgorithm::RectPacking,
@@ -1329,8 +1347,9 @@ impl TopologyView {
                 root_order: Input,
                 root_edges: false,
                 repack_disconnected: false,
-                align_layers_top: false,
                 force_overview: true,
+                ring_detection: false,
+                pack_components: false,
             },
         }
     }
@@ -1343,6 +1362,55 @@ impl TopologyView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn every_support() -> Vec<TopologyViewSupport> {
+        [false, true]
+            .into_iter()
+            .flat_map(|l2_physical| {
+                [false, true]
+                    .into_iter()
+                    .map(move |application| TopologyViewSupport {
+                        l2_physical,
+                        application,
+                    })
+            })
+            .collect()
+    }
+
+    /// The tab never opens on a view the site has no data for, an org with no intents opens on
+    /// the default view, and an intent whose view the site can't draw yields to the next one.
+    #[test]
+    fn the_starting_view_is_supported_and_falls_through() {
+        let all: Vec<SignupIntent> = SignupIntent::iter().collect();
+        for support in every_support() {
+            assert_eq!(
+                TopologyView::starting_for(&[], &support),
+                TopologyView::default()
+            );
+            for a in &all {
+                for b in &all {
+                    let view = TopologyView::starting_for(&[*a, *b], &support);
+                    assert!(view.is_supported(&support), "{a:?}+{b:?} -> {view:?}");
+                    assert!(
+                        view == TopologyView::default()
+                            || view == a.topology_view()
+                            || view == b.topology_view(),
+                        "{a:?}+{b:?} -> {view:?}"
+                    );
+                }
+            }
+        }
+
+        let no_l2 = TopologyViewSupport {
+            l2_physical: false,
+            application: false,
+        };
+        let picked = [SignupIntent::Troubleshooting, SignupIntent::Workloads];
+        assert_eq!(
+            TopologyView::starting_for(&picked, &no_l2),
+            SignupIntent::Workloads.topology_view()
+        );
+    }
 
     /// Every section a view shows gets a heading that says what it holds, since the inspector
     /// draws the heading and description from this metadata rather than from each component.
@@ -1447,7 +1515,8 @@ mod tests {
                     state: Default::default(),
                     container_name: None,
                     container_id: None,
-                    compose_project: None,
+                    orchestration: None,
+                    image: None,
                     network_type: ContainerNetworkType::MacVlan,
                 },
             )),
@@ -1458,7 +1527,8 @@ mod tests {
                 state: Default::default(),
                 container_name: None,
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
+                image: None,
             })),
             ..Default::default()
         });
@@ -1494,6 +1564,20 @@ mod tests {
                 !config.container_sections.is_empty(),
                 "{:?} has no container sections",
                 view
+            );
+        }
+    }
+
+    /// A selection's host is drawn once, as the parent line above it in the Identity section, in
+    /// every view. No section draws hosts, so a view can't bring back a second, differently shaped
+    /// host block.
+    #[test]
+    fn no_section_draws_the_parent_host() {
+        for section in InspectorSection::iter() {
+            assert_ne!(
+                section.shown_entity(),
+                Some(EntityDiscriminants::Host),
+                "{section:?} draws hosts"
             );
         }
     }

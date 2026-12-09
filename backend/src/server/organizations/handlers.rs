@@ -1,6 +1,6 @@
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
-    And, Authorized, Can, Delete, IsUser, Read, Write,
+    And, Authorized, Can, Delete, IsUser, Read, SetupList, Write,
 };
 use crate::server::config::AppState;
 use crate::server::openapi::tags as api_tags;
@@ -8,21 +8,18 @@ use crate::server::organizations::demo_seed::seed_demo_data;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::api::OrganizationResponse;
 use crate::server::organizations::r#impl::base::Organization;
+use crate::server::setup::service::SetupService;
 use crate::server::setup::types::{SetupAnswers, SetupItemDiscriminants, SetupOperation};
 use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::handlers::traits::CrudHandlers;
 use crate::server::shared::services::traits::CrudService;
-use crate::server::shared::storage::filter::StorableFilter;
-use crate::server::shared::storage::traits::{Entity, Storage};
+use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::ApiJson;
 use crate::server::shared::types::api::ApiResponse;
 use crate::server::shared::types::api::ApiResult;
 use crate::server::shared::types::api::{ApiError, ApiErrorResponse, EmptyApiResponse};
 use crate::server::shared::types::error_codes::ErrorCode;
 use crate::server::shared::validation::validate_entity;
-use crate::server::sites::r#impl::Site;
-use crate::server::users::r#impl::base::User;
-use crate::server::users::r#impl::permissions::UserOrgPermissions;
 use axum::Json;
 use axum::extract::Path;
 use axum::extract::State;
@@ -141,9 +138,14 @@ async fn organization_response(
         .daemon_service
         .org_has_connected_daemon(organization.id)
         .await?;
+    let plan_recommendation =
+        crate::server::billing::recommendation::PlanRecommendations::for_intents(
+            organization.base.intents.as_deref(),
+        );
     Ok(OrganizationResponse {
         organization,
         daemon_connected,
+        plan_recommendation,
     })
 }
 
@@ -179,12 +181,13 @@ async fn update_profile(
         .organization_service
         .record_setup(
             org_id,
-            SetupOperation::Answered {
+            SetupOperation::Completed {
                 item_type: SetupItemDiscriminants::AnswerProfile,
-                answers: SetupAnswers::Profile {
+                subject_id: None,
+                answers: Some(SetupAnswers::Profile {
                     job_title: request.job_title,
                     company_size: request.company_size,
-                },
+                }),
             },
             authentication,
         )
@@ -244,12 +247,13 @@ async fn submit_referral_source(
         .organization_service
         .record_setup(
             org_id,
-            SetupOperation::Answered {
+            SetupOperation::Completed {
                 item_type: SetupItemDiscriminants::AnswerReferralSource,
-                answers: SetupAnswers::ReferralSource {
+                subject_id: None,
+                answers: Some(SetupAnswers::ReferralSource {
                     referral_source: request.referral_source,
                     referral_source_other: request.referral_source_other,
-                },
+                }),
             },
             authentication,
         )
@@ -261,16 +265,18 @@ async fn submit_referral_source(
 /// The Setup item a client finished.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct RecordSetupRequest {
-    /// The item, which must be one the app records itself: the dependency tutorial, or a question
-    /// dismissed unanswered.
+    /// The item, which must be one the app records itself: the dependency tutorial, or a
+    /// dismissable step dismissed.
     pub item: SetupItemDiscriminants,
 }
 
 /// Record Setup item
 ///
 /// Marks done a Setup item that is finished in the app with no other request to record it on: the
-/// dependency tutorial, or a question dismissed unanswered. Recording an item already done changes
-/// nothing.
+/// dependency tutorial, or a dismissable step dismissed. The step then reads as done for the
+/// whole organization, so the caller needs Setup write (a Viewer has none) and can record only a
+/// step on their own Setup list, which holds the steps whose resources they can write. Recording
+/// an item already done changes nothing.
 #[utoipa::path(
     post,
     path = "/setup",
@@ -279,10 +285,11 @@ pub struct RecordSetupRequest {
     responses(
         (status = 200, description = "Setup item recorded", body = EmptyApiResponse),
         (status = 400, description = "The item is not recorded by the app", body = ApiErrorResponse),
+        (status = 403, description = "The caller lacks Setup write, or the step is not on their Setup list", body = ApiErrorResponse),
     )
 )]
-async fn record_setup_item(
-    auth: Authorized<IsUser>,
+pub(crate) async fn record_setup_item(
+    auth: Authorized<And<IsUser, Can<SetupList, Write>>>,
     State(state): State<Arc<AppState>>,
     ApiJson(request): ApiJson<RecordSetupRequest>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
@@ -292,6 +299,29 @@ async fn record_setup_item(
         ));
     }
     let org_id = auth.organization_id().unwrap();
+    let org = state
+        .services
+        .organization_service
+        .get_by_id(&org_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Organization>(org_id))?;
+    if org.has_setup(request.item) {
+        return Ok(Json(ApiResponse::success(())));
+    }
+    // The caller's own list carries each step's gate (a plan feature, a write permission), so a
+    // step the caller isn't shown is one they can't dismiss.
+    let ctx = state
+        .services
+        .setup_service
+        .gather(&org, Some(&auth.entity))
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?;
+    if !SetupService::list(&ctx)
+        .iter()
+        .any(|entry| SetupItemDiscriminants::from(&entry.item) == request.item)
+    {
+        return Err(ApiError::permission_denied());
+    }
     let authentication: AuthenticatedEntity = auth.into();
 
     state
@@ -302,6 +332,7 @@ async fn record_setup_item(
             SetupOperation::Completed {
                 item_type: request.item,
                 subject_id: None,
+                answers: None,
             },
             authentication,
         )
@@ -346,7 +377,11 @@ pub async fn reset(
         return Err(ApiError::permission_denied());
     }
 
-    reset_organization(&state, org.id, auth.into_entity()).await?;
+    state
+        .services
+        .organization_lifecycle_service
+        .reset_organization(org.id, auth.into_entity())
+        .await?;
 
     Ok(Json(ApiResponse::success(())))
 }
@@ -400,63 +435,16 @@ pub async fn delete_organization(
         ));
     }
 
-    let entity: AuthenticatedEntity = auth.into_entity();
-
-    // Best-effort Stripe teardown. Stripe auto-cancels active subscriptions
-    // on customer-delete; failures here don't block deletion — the webhook
-    // handlers no-op on missing org if Stripe still fires events afterwards.
-    if let (Some(customer_id), Some(billing)) = (
-        org.base.stripe_customer_id.as_deref(),
-        state.services.billing_service.as_ref(),
-    ) && let Err(e) = billing.delete_stripe_customer(customer_id).await
-    {
-        tracing::error!(
-            organization_id = %org.id,
-            stripe_customer_id = %customer_id,
-            error = %e,
-            "Failed to delete Stripe customer during org deletion — proceeding"
-        );
-    }
-
-    // 1. Delete all child entities (reuse reset logic)
-    reset_organization_data(&state, &org.id, entity.clone()).await?;
-
-    // 2. Delete ALL users (including owner)
-    let user_filter = StorableFilter::<User>::new_from_org_id(&org.id);
-    let all_user_ids: Vec<Uuid> = state
-        .services
-        .user_service
-        .get_all(user_filter)
-        .await?
-        .iter()
-        .map(|u| u.id)
-        .collect();
-
-    // Org-deleted confirmation email is dispatched by the email subscriber
-    // reacting to `EntityOperation::Deleted` for `Entity::Organization`. The
-    // event's `authentication` field carries the initiating user's email.
-
-    if !all_user_ids.is_empty() {
-        state
-            .services
-            .user_service
-            .storage()
-            .delete_many(&all_user_ids)
-            .await?;
-    }
-
-    // 3. Delete the organization itself via the CRUD service so the
-    //    `EntityOperation::Deleted` event fires; the email subscriber for
-    //    `Entity::Organization { Deleted }` dispatches the confirmation
-    //    email to the initiating user (carried on `event.authentication`).
+    // The `Deleted` event carries the initiating user, and the email subscriber sends them the
+    // confirmation.
     state
         .services
-        .organization_service
-        .delete(&org.id, entity, DeletionReason::EntityRequested)
+        .organization_lifecycle_service
+        .delete_organization(&org, auth.into_entity(), DeletionReason::EntityRequested)
         .await
         .map_err(|e| ApiError::internal_error(&format!("Failed to delete organization: {}", e)))?;
 
-    // 4. Invalidate caller's session
+    // Invalidate caller's session
     session
         .delete()
         .await
@@ -595,7 +583,11 @@ async fn run_populate_demo(
     org: Organization,
 ) -> ApiResult<()> {
     // First, reset all existing data
-    reset_organization_data(&state, &id, entity.clone()).await?;
+    state
+        .services
+        .organization_lifecycle_service
+        .delete_data(&id)
+        .await?;
 
     state
         .services
@@ -617,138 +609,4 @@ async fn run_populate_demo(
         .await?;
 
     seed_demo_data(&state.services, id, user_id, org.base.use_case, entity).await
-}
-
-/// Delete the org's data, then publish `OrganizationReset`: `OrgSetupService` gives it back the
-/// setup data it started with.
-pub(crate) async fn reset_organization(
-    state: &Arc<AppState>,
-    organization_id: Uuid,
-    authentication: AuthenticatedEntity,
-) -> Result<(), ApiError> {
-    // Read before the delete: an org that hasn't picked a plan gets its site back only if it had one.
-    let had_sites = !state
-        .services
-        .site_service
-        .get_all(StorableFilter::<Site>::new_from_org_id(&organization_id))
-        .await?
-        .is_empty();
-
-    reset_organization_data(state, &organization_id, authentication.clone()).await?;
-
-    state
-        .services
-        .organization_service
-        .modify(
-            organization_id,
-            authentication,
-            UpdateReason::OrganizationReset { had_sites },
-            |_| {},
-        )
-        .await?;
-    Ok(())
-}
-
-/// Internal function to reset organization data (reused by populate_demo_data).
-///
-/// Uses direct storage-level bulk deletes instead of service-level `delete_all_for_org`
-/// to avoid O(N) per-entity tag removal and event publishing. This is safe because:
-/// - We're deleting the entire org's data, not selective entities
-/// - Tags are deleted first, and `tag_id REFERENCES tags(id) ON DELETE CASCADE`
-///   automatically cleans up all entity_tags — no per-entity removal needed
-/// - Event publishing during a full demo reset is unnecessary
-async fn reset_organization_data(
-    state: &Arc<AppState>,
-    organization_id: &Uuid,
-    _auth: AuthenticatedEntity,
-) -> Result<(), ApiError> {
-    use crate::server::credentials::r#impl::base::Credential;
-    use crate::server::invites::r#impl::base::Invite;
-    use crate::server::tags::groups::base::TagGroup;
-    use crate::server::tags::r#impl::base::Tag;
-    use crate::server::user_api_keys::r#impl::base::UserApiKey;
-
-    // Deletes run sequentially: several of these cascades overlap on shared
-    // junction rows (e.g. networks and user_api_keys both cascade
-    // site_assignments; tags cascade entity_tags), so running them
-    // concurrently risks lock-ordering deadlocks for negligible gain — the
-    // reset is a handful of deletes and was never the slow part.
-
-    // 1. Delete tags — CASCADE on tag_id cleans up entity_tags automatically.
-    state
-        .services
-        .tag_service
-        .storage()
-        .delete_by_filter(StorableFilter::<Tag>::new_from_org_id(organization_id))
-        .await?;
-    // Then the groups those tags were in, system groups included: a reset gets them back from
-    // `OrgSetupService`, and demo data seeds its own.
-    state
-        .services
-        .tag_group_service
-        .storage()
-        .delete_by_filter(StorableFilter::<TagGroup>::new_from_org_id(organization_id))
-        .await?;
-
-    // 2. Delete sites — CASCADE handles all site-scoped entities
-    //    (hosts, services, subnets, topologies, shares, daemons, discoveries,
-    //    ports, bindings, interfaces, IP addresses, daemon API keys, etc.)
-    state
-        .services
-        .site_service
-        .storage()
-        .delete_by_filter(StorableFilter::<Site>::new_from_org_id(organization_id))
-        .await?;
-
-    // 3. Delete org-scoped entities not tied to sites
-    state
-        .services
-        .user_api_key_service
-        .storage()
-        .delete_by_filter(StorableFilter::<UserApiKey>::new_from_org_id(
-            organization_id,
-        ))
-        .await?;
-    state
-        .services
-        .invite_service
-        .storage()
-        .delete_by_filter(StorableFilter::<Invite>::new_from_org_id(organization_id))
-        .await?;
-    state
-        .services
-        .credential_service
-        .storage()
-        .delete_by_filter(StorableFilter::<Credential>::new_from_org_id(
-            organization_id,
-        ))
-        .await?;
-
-    // 4. Delete non-owner users
-    let user_filter = StorableFilter::<User>::new_from_org_id(organization_id);
-    let non_owner_user_ids: Vec<Uuid> = state
-        .services
-        .user_service
-        .get_all(user_filter)
-        .await?
-        .iter()
-        .filter_map(|u| {
-            if u.base.permissions != UserOrgPermissions::Owner {
-                Some(u.id)
-            } else {
-                None
-            }
-        })
-        .collect();
-
-    if !non_owner_user_ids.is_empty() {
-        state
-            .services
-            .user_service
-            .storage()
-            .delete_many(&non_owner_user_ids)
-            .await?;
-    }
-
-    Ok(())
 }

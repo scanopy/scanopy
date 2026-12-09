@@ -375,6 +375,16 @@ async fn admin_update_user(
     // Cannot give what you could not grant. Runs after the references are checked, so a site
     // outside the organization reads as a bad reference.
     let role = request.base.permissions;
+    let organization = state
+        .services
+        .organization_service
+        .get_by_id(&organization_id)
+        .await
+        .map_err(|e| ApiError::internal_error(&e.to_string()))?
+        .ok_or_else(ApiError::permission_denied)?;
+    if role != existing.base.permissions && !organization.base.plan.admits_role(role) {
+        return Err(ApiError::role_needs_all_sites());
+    }
     let assignments = Assignment::for_person(role, &request.base.site_ids);
     let granted = access_service
         .resolve(organization_id, role, &assignments)

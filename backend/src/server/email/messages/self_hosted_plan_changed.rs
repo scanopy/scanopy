@@ -13,8 +13,21 @@ pub struct SelfHostedPlanChanged<'a> {
 }
 
 impl Email for SelfHostedPlanChanged<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Scanopy license is now {}", self.plan_name)
+    }
+
+    fn preview(&self) -> String {
+        if self.air_gapped {
+            "Copy the new key from Settings and set it on your server.".to_string()
+        } else {
+            "Your server picks up the new plan at its next check-in. The key stays the same."
+                .to_string()
+        }
     }
 
     fn category(&self) -> EmailCategory {

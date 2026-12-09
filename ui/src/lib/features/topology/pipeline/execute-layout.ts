@@ -31,7 +31,9 @@ export async function executeLayout(
 	elementNodeSizes: Map<string, XY>,
 	isStale: () => boolean,
 	stored?: LayoutResult,
-	onFirstPassDone?: () => Promise<void>
+	onFirstPassDone?: () => Promise<void>,
+	/** The pane's aspect, which the root containers are packed to. */
+	aspect?: number
 ): Promise<{ visibleNodes: TopologyNode[]; engineResult?: LayoutResult } | null> {
 	const {
 		layoutNodes,
@@ -116,6 +118,7 @@ export async function executeLayout(
 				edges: elevatedEdges,
 				topology: topology,
 				view: currentView,
+				aspect,
 				parentIndex: prep.parentIndex,
 				collapsedContainers: elkCollapsed,
 				expandedContainerSizes: prevExpandedSizes,

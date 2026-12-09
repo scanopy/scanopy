@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::server::metrics::dependency::{Dependency, observe_http};
+use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
 use anyhow::{Context, anyhow};
 use base64ct::{Base64, Encoding};
 use email_address::EmailAddress;
@@ -347,15 +348,15 @@ pub struct EmailFeedbackService {
     user_service: Arc<UserService>,
     /// Fetches signing certificates and confirms subscriptions. Follows no
     /// redirects, so a fetch never leaves the SNS host that was checked.
-    http: reqwest::Client,
+    http: outbound::Client,
     signing_keys: Mutex<HashMap<String, RsaPublicKey>>,
 }
 
 impl EmailFeedbackService {
     pub fn new(topic_arn: String, user_service: Arc<UserService>) -> anyhow::Result<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::none())
+        let http = outbound::client(OutboundConnection::EmailFeedback)
+            .with(|b| b.timeout(Duration::from_secs(10)))
+            .redirects(Redirects::None)
             .build()
             .context("could not build the SNS HTTP client")?;
         Ok(Self {

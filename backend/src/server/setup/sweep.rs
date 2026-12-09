@@ -1,5 +1,6 @@
-//! The hourly trial sweep: reports an Issue or first step left open 24 hours on a trialing org, so
-//! someone can reach out while the trial runs. It also records the Setup items the org has done.
+//! The hourly Setup sweep, over every org: reports each first step when it opens and when it
+//! clears, with how long it stayed open, and on a trialing org, one left open 24 hours, so someone
+//! can reach out while the trial runs. It also records the steps the org has done.
 
 use std::collections::BTreeSet;
 
@@ -7,7 +8,7 @@ use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
 
 use super::service::SetupService;
-use super::types::{OpenSetupItem, SetupItemKey, SetupOperation};
+use super::types::{OpenSetupItem, SetupItemDiscriminants, SetupOperation};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingPlan, PlanStatus},
@@ -22,56 +23,59 @@ use crate::server::{
     },
 };
 
-/// How long an item stays open before the sweep reports it.
+/// How long a step stays open before the sweep reports it.
 const STUCK_AFTER: Duration = Duration::hours(24);
 
 impl SetupService {
-    /// Sweep every trialing org's Setup list at `now`. Returns the events published. One org's
-    /// failure is logged and the sweep moves on.
-    pub async fn sweep_trials(&self, now: DateTime<Utc>) -> Result<usize> {
-        let trialing = self
+    /// Sweep every org's Setup list at `now`. Returns the events published. One org's failure is
+    /// logged and the sweep moves on.
+    pub async fn sweep_all(&self, now: DateTime<Utc>) -> Result<usize> {
+        let organizations = self
             .organization_service
-            .get_all(StorableFilter::<Organization>::new().plan_status(PlanStatus::Trialing))
+            .get_all(StorableFilter::<Organization>::new())
             .await?;
         let mut published = 0;
-        for org in trialing {
+        for org in organizations {
             let organization_id = org.id;
-            match self.sweep_trial(org, now).await {
+            match self.sweep_org(org, now).await {
                 Ok(count) => published += count,
                 Err(e) => tracing::warn!(
                     organization_id = %organization_id,
                     error = %e,
-                    "Setup trial sweep failed for an organization"
+                    "Setup sweep failed for an organization"
                 ),
             }
         }
         Ok(published)
     }
 
-    async fn sweep_trial(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
-        let Some(trial_end) = org.base.trial_end_date else {
-            return Ok(0);
-        };
+    async fn sweep_org(&self, org: Organization, now: DateTime<Utc>) -> Result<usize> {
         let mut ctx = self.gather(&org, None).await?;
         self.record_newly_done(&mut ctx, org.id, &AuthenticatedEntity::System)
             .await?;
-        let listed: BTreeSet<SetupItemKey> = Self::list(&ctx)
+        let listed: BTreeSet<SetupItemDiscriminants> = Self::list(&ctx)
             .into_iter()
             .filter(|entry| entry.alerts_when_stuck)
-            .map(|entry| entry.key)
+            .map(|entry| SetupItemDiscriminants::from(&entry.item))
             .collect();
 
         let Some(mut locked) = self.organization_service.lock_for_update(org.id).await? else {
             return Ok(0);
         };
         let before = locked.org.base.notifications.clone();
-        let plan = locked.org.base.plan;
+        let base = &locked.org.base;
+        let trial = match (base.plan_status, base.trial_end_date) {
+            (Some(PlanStatus::Trialing), Some(trial_end)) => Some(Trial {
+                plan: base.plan,
+                trial_end,
+            }),
+            _ => None,
+        };
         let operations = sweep(
             &mut locked.org.base.notifications,
             &listed,
             now,
-            &plan,
-            trial_end,
+            trial.as_ref(),
         );
         if locked.org.base.notifications == before {
             locked.release().await?;
@@ -101,14 +105,20 @@ impl SetupService {
     }
 }
 
-/// Advance `notifications` to the keys `listed` now, and return what to report: Resolved for
-/// each open key no longer listed, and Stuck for each key open `STUCK_AFTER` and never reported.
+/// The trial a trialing org is on, which Stuck reports carry.
+pub(crate) struct Trial {
+    pub plan: BillingPlan,
+    pub trial_end: DateTime<Utc>,
+}
+
+/// Advance `notifications` to the steps `listed` now, and return what to report: Resolved for
+/// each open step no longer listed, Opened for each listed step not yet open, and on a `trial`,
+/// Stuck for each step open `STUCK_AFTER` and never reported.
 pub(crate) fn sweep(
     notifications: &mut OrgNotifications,
-    listed: &BTreeSet<SetupItemKey>,
+    listed: &BTreeSet<SetupItemDiscriminants>,
     now: DateTime<Utc>,
-    plan: &BillingPlan,
-    trial_end: DateTime<Utc>,
+    trial: Option<&Trial>,
 ) -> Vec<SetupOperation> {
     let hours_open = |open_since: DateTime<Utc>| (now - open_since).num_hours().max(0) as u32;
     let mut operations = Vec::new();
@@ -116,35 +126,43 @@ pub(crate) fn sweep(
     let (still_open, cleared): (Vec<OpenSetupItem>, Vec<OpenSetupItem>) =
         std::mem::take(&mut notifications.setup_items_open)
             .into_iter()
-            .partition(|open| listed.contains(&open.key));
+            .partition(|open| listed.contains(&open.item_type));
     for open in cleared {
         operations.push(SetupOperation::Resolved {
-            tier: open.key.item_type().tier(),
+            item_type: open.item_type,
             hours_open: hours_open(open.open_since),
-            key: open.key,
         });
     }
     notifications.setup_items_open = still_open;
 
-    for key in listed {
-        if !notifications.setup_items_open.iter().any(|o| &o.key == key) {
+    for item_type in listed {
+        if !notifications
+            .setup_items_open
+            .iter()
+            .any(|o| o.item_type == *item_type)
+        {
             notifications.setup_items_open.push(OpenSetupItem {
-                key: key.clone(),
+                item_type: *item_type,
                 open_since: now,
+            });
+            operations.push(SetupOperation::Opened {
+                item_type: *item_type,
             });
         }
     }
 
+    let Some(trial) = trial else {
+        return operations;
+    };
     for open in &notifications.setup_items_open {
         if now - open.open_since >= STUCK_AFTER
-            && !notifications.setup_items_reported.contains(&open.key)
+            && !notifications.setup_items_reported.contains(&open.item_type)
         {
-            notifications.setup_items_reported.push(open.key.clone());
+            notifications.setup_items_reported.push(open.item_type);
             operations.push(SetupOperation::Stuck {
-                key: open.key.clone(),
-                tier: open.key.item_type().tier(),
-                plan: *plan,
-                trial_end,
+                item_type: open.item_type,
+                plan: trial.plan,
+                trial_end: trial.trial_end,
                 hours_open: hours_open(open.open_since),
             });
         }
@@ -156,137 +174,154 @@ pub(crate) fn sweep(
 mod tests {
     use super::*;
     use crate::server::{
-        billing::plans::get_enterprise_plan,
-        setup::types::{SetupItemDiscriminants, SetupOperationDiscriminants},
+        billing::plans::get_enterprise_plan, setup::types::SetupOperationDiscriminants,
     };
     use strum::IntoDiscriminant;
 
-    fn install_daemon() -> SetupItemKey {
-        SetupItemKey::Org {
-            item_type: SetupItemDiscriminants::InstallDaemon,
-        }
-    }
+    const INSTALL_DAEMON: SetupItemDiscriminants = SetupItemDiscriminants::InstallDaemon;
+    const RUN_FIRST_SCAN: SetupItemDiscriminants = SetupItemDiscriminants::RunFirstScan;
+
+    use SetupOperationDiscriminants::{Opened, Resolved, Stuck};
 
     /// Runs the sweep against one org's bookkeeping, starting at `start`.
     struct Org {
         notifications: OrgNotifications,
         start: DateTime<Utc>,
+        trialing: bool,
     }
 
     impl Org {
-        fn new() -> Self {
+        fn trialing() -> Self {
             Self {
                 notifications: OrgNotifications::default(),
                 start: crate::server::shared::clock::now(),
+                trialing: true,
+            }
+        }
+
+        fn paying() -> Self {
+            Self {
+                trialing: false,
+                ..Self::trialing()
             }
         }
 
         /// The operations the sweep `hours` after the start reports, with `listed` open.
-        fn at(&mut self, hours: i64, listed: &[SetupItemKey]) -> Vec<SetupOperationDiscriminants> {
+        fn at(
+            &mut self,
+            hours: i64,
+            listed: &[SetupItemDiscriminants],
+        ) -> Vec<SetupOperationDiscriminants> {
+            self.sweep_at(hours, listed)
+                .iter()
+                .map(|op| op.discriminant())
+                .collect()
+        }
+
+        fn sweep_at(
+            &mut self,
+            hours: i64,
+            listed: &[SetupItemDiscriminants],
+        ) -> Vec<SetupOperation> {
             let now = self.start + Duration::hours(hours);
+            let trial = self.trialing.then(|| Trial {
+                plan: get_enterprise_plan(),
+                trial_end: now + Duration::days(10),
+            });
             sweep(
                 &mut self.notifications,
-                &listed.iter().cloned().collect(),
+                &listed.iter().copied().collect(),
                 now,
-                &get_enterprise_plan(),
-                now + Duration::days(10),
+                trial.as_ref(),
             )
-            .iter()
-            .map(|op| op.discriminant())
-            .collect()
         }
     }
 
     #[test]
+    fn an_item_is_reported_opened_once_when_first_seen() {
+        let mut org = Org::paying();
+        let open = [INSTALL_DAEMON];
+        assert_eq!(org.at(0, &open), [Opened]);
+        assert!(org.at(1, &open).is_empty());
+    }
+
+    #[test]
     fn an_item_is_reported_stuck_at_24_hours_and_not_before() {
-        let mut org = Org::new();
-        let open = [install_daemon()];
-        assert!(org.at(0, &open).is_empty());
+        let mut org = Org::trialing();
+        let open = [INSTALL_DAEMON];
+        org.at(0, &open);
         assert!(org.at(23, &open).is_empty());
-        assert_eq!(org.at(24, &open), [SetupOperationDiscriminants::Stuck]);
+        assert_eq!(org.at(24, &open), [Stuck]);
     }
 
     #[test]
     fn a_stuck_item_is_reported_once() {
-        let mut org = Org::new();
-        let open = [install_daemon()];
+        let mut org = Org::trialing();
+        let open = [INSTALL_DAEMON];
         org.at(0, &open);
         org.at(24, &open);
         assert!(org.at(25, &open).is_empty());
         assert!(org.at(72, &open).is_empty());
     }
 
+    /// Stuck is the trial nudge; an org off a trial is tracked open and resolved, never stuck.
+    #[test]
+    fn an_org_off_a_trial_is_never_reported_stuck() {
+        let mut org = Org::paying();
+        let open = [INSTALL_DAEMON];
+        org.at(0, &open);
+        assert!(org.at(48, &open).is_empty());
+        assert_eq!(org.at(50, &[]), [Resolved]);
+    }
+
     #[test]
     fn an_item_that_clears_is_resolved_with_its_hours_open() {
-        let mut org = Org::new();
-        org.at(0, &[install_daemon()]);
-        let now = org.start + Duration::hours(5);
-        let operations = sweep(
-            &mut org.notifications,
-            &BTreeSet::new(),
-            now,
-            &get_enterprise_plan(),
-            now,
-        );
+        let mut org = Org::paying();
+        org.at(0, &[INSTALL_DAEMON]);
+        let operations = org.sweep_at(5, &[]);
         assert!(matches!(
             operations.as_slice(),
-            [SetupOperation::Resolved { hours_open: 5, key, .. }] if *key == install_daemon()
+            [SetupOperation::Resolved { hours_open: 5, item_type }] if *item_type == INSTALL_DAEMON
         ));
         assert!(org.notifications.setup_items_open.is_empty());
     }
 
     #[test]
     fn a_reopened_item_is_not_reported_stuck_again() {
-        let mut org = Org::new();
-        let open = [install_daemon()];
+        let mut org = Org::trialing();
+        let open = [INSTALL_DAEMON];
         org.at(0, &open);
         org.at(24, &open);
-        assert_eq!(org.at(30, &[]), [SetupOperationDiscriminants::Resolved]);
-        assert!(org.at(31, &open).is_empty());
+        assert_eq!(org.at(30, &[]), [Resolved]);
+        assert_eq!(org.at(31, &open), [Opened]);
         assert!(org.at(60, &open).is_empty());
     }
 
-    /// Each key keeps its own clock: a second item opening later is reported a day after it
+    /// Each step keeps its own clock: a second step opening later is reported a day after it
     /// opened, not with the first.
     #[test]
     fn each_item_is_timed_from_when_it_opened() {
-        let mut org = Org::new();
-        let daemon = SetupItemKey::Entity {
-            item_type: SetupItemDiscriminants::DaemonHealth,
-            entity_id: uuid::Uuid::new_v4(),
-        };
-        org.at(0, &[install_daemon()]);
+        let mut org = Org::trialing();
+        org.at(0, &[INSTALL_DAEMON]);
         assert_eq!(
-            org.at(24, &[install_daemon(), daemon.clone()]),
-            [SetupOperationDiscriminants::Stuck]
+            org.at(24, &[INSTALL_DAEMON, RUN_FIRST_SCAN]),
+            [Opened, Stuck]
         );
-        assert_eq!(
-            org.at(48, &[install_daemon(), daemon]),
-            [SetupOperationDiscriminants::Stuck]
-        );
+        assert_eq!(org.at(48, &[INSTALL_DAEMON, RUN_FIRST_SCAN]), [Stuck]);
     }
 
-    /// A sweep's key lands as single-level metadata fields, so PostHog breaks down on them.
+    /// A sweep event names its step and plan as single-level metadata fields.
     #[test]
-    fn a_stuck_event_sends_its_key_as_flat_fields() {
-        let daemon_id = uuid::Uuid::new_v4();
+    fn a_stuck_event_sends_its_step_as_flat_fields() {
         let operation = SetupOperation::Stuck {
-            key: SetupItemKey::RunWarning {
-                daemon_id,
-                code:
-                    crate::daemon::discovery::types::warnings::DiscoveryWarningCode::ScanTimeLimit,
-            },
-            tier: SetupItemDiscriminants::RunWarnings.tier(),
+            item_type: INSTALL_DAEMON,
             plan: get_enterprise_plan(),
             trial_end: crate::server::shared::clock::now(),
             hours_open: 24,
         };
         let sent = serde_json::to_value(operation.metadata()).unwrap();
         assert_eq!(sent["type"], "Stuck");
-        assert_eq!(sent["item_type"], "RunWarnings");
-        assert_eq!(sent["daemon_id"], daemon_id.to_string());
-        assert!(sent["warning_code"].is_string());
-        assert_eq!(sent["tier"], "Issue");
+        assert_eq!(sent["item_type"], "InstallDaemon");
         assert!(sent["plan"]["type"].is_string());
         assert_eq!(sent["hours_open"], 24);
     }

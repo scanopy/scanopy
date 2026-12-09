@@ -73,6 +73,7 @@
 
 		// Item interaction
 		allowDuplicates?: boolean;
+		/** What a click on a row's card does. `null` leaves editing to the row's edit button. */
 		itemClickAction?: 'edit' | 'select' | null;
 		/** Whether the list offers editing at all. A per-item refusal goes in `itemEditUnavailable`. */
 		allowItemEdit?: boolean;
@@ -82,6 +83,9 @@
 		itemEditUnavailable?: (item: T) => Unavailable | undefined;
 		itemRemoveUnavailable?: (item: T) => Unavailable | undefined;
 		itemReorderUnavailable?: (item: T) => Unavailable | undefined;
+		/** Why an item is in the list but can't be acted on. The row shows dimmed, with this
+		 *  reason on hover. */
+		getItemDisabledReason?: (item: T) => string | null;
 		stickyHeader?: boolean;
 		reorderDisabledTooltip?: string;
 		isItemEditing?: (item: T, index: number) => boolean;
@@ -161,6 +165,7 @@
 		itemEditUnavailable = () => undefined,
 		itemRemoveUnavailable = () => undefined,
 		itemReorderUnavailable = () => undefined,
+		getItemDisabledReason = () => null,
 		stickyHeader = false,
 		reorderDisabledTooltip = undefined,
 		isItemEditing = () => false,
@@ -402,11 +407,16 @@
 				{@const removeUnavailable = itemRemoveUnavailable(item)}
 				{@const reorderUnavailable = itemReorderUnavailable(item)}
 				{@const canEdit = allowItemEdit && !editUnavailable}
+				{@const clickEdits = canEdit && itemClickAction == 'edit'}
+				{@const disabledReason = getItemDisabledReason(item)}
 
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
+					data-tooltip={disabledReason ?? undefined}
+					use:tooltip
 					class="
 						card flex flex-wrap items-center gap-3 rounded-lg border p-3 transition-all
+						{disabledReason ? 'opacity-60' : ''}
 						{isHighlighted
 						? 'card-focused'
 						: selectionIndicator === 'highlight' && isItemSelected(item)
@@ -418,7 +428,7 @@
 						if (allowSelection && itemClickAction == 'select') {
 							// A non-selectable or disabled row in selection mode only reports the click.
 							if (selectable && !selectionDisabledReason) toggleItemSelection(item);
-						} else if (canEdit) {
+						} else if (clickEdits) {
 							if (!itemSnippet && itemDisplayComponent.supportsInlineEdit) {
 								// Toggle inline editing for this item
 								editingIndex = editingIndex === index ? null : index;
@@ -427,8 +437,8 @@
 							}
 						}
 					}}
-					tabindex={canEdit || selectable ? 0 : -1}
-					role={selectable ? 'checkbox' : canEdit ? 'button' : undefined}
+					tabindex={clickEdits || selectable ? 0 : -1}
+					role={selectable ? 'checkbox' : clickEdits ? 'button' : undefined}
 					aria-checked={selectable ? isItemSelected(item) : undefined}
 				>
 					<!-- Selection checkbox -->
@@ -458,6 +468,7 @@
 									service={ctx.service}
 									host={ctx.host}
 									services={ctx.services}
+									context={ctx}
 								/>
 							{:else}
 								<ListSelectItem {item} {context} displayComponent={itemDisplayComponent} />

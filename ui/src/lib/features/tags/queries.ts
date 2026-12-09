@@ -20,10 +20,14 @@ export type SetTagsRequest = components['schemas']['SetTagsRequest'];
 /**
  * Query hook for fetching all tags
  */
-export function useTagsQuery(atGetter?: () => string | undefined) {
+export function useTagsQuery(
+	atGetter?: () => string | undefined,
+	options?: { enabled?: () => boolean }
+) {
 	return createQuery(() => {
 		const at = atGetter?.();
 		return {
+			enabled: options?.enabled?.() ?? true,
 			queryKey: at ? [...queryKeys.tags.all, 'asOf', at] : queryKeys.tags.all,
 			queryFn: async () => {
 				return unwrapData(
@@ -131,8 +135,9 @@ export function useBulkDeleteTagsMutation() {
 // ============================================================================
 
 /** Every tag group of the organization: system groups first, then by name. */
-export function useTagGroupsQuery() {
+export function useTagGroupsQuery(options?: { enabled?: () => boolean }) {
 	return createQuery(() => ({
+		enabled: options?.enabled?.() ?? true,
 		queryKey: queryKeys.tagGroups.all,
 		// Every group: pickers, labels and the table toolbar read the whole set.
 		queryFn: async () =>
@@ -284,20 +289,13 @@ const entityTypeToQueryKeyName: Record<EntityDiscriminants, keyof typeof queryKe
 
 /**
  * Get the query key for an entity type, or undefined if not taggable.
- * Returns the list query key pattern (e.g., ['hosts', 'list']) to ensure
- * invalidation matches paginated list queries.
+ * Returns the entity's root key (e.g., ['hosts']), so invalidation reaches every query that
+ * reads its tags: paginated lists, details, and side queries such as the host summaries the
+ * application wizard reads.
  */
 function getQueryKeyForEntityType(entityType: EntityDiscriminants): readonly string[] | undefined {
 	const keyName = entityTypeToQueryKeyName[entityType];
-	if (keyName) {
-		const queryKeyGroup = queryKeys[keyName];
-		// Use 'lists' key if available (for paginated queries), otherwise fall back to 'all'
-		if ('lists' in queryKeyGroup && typeof queryKeyGroup.lists === 'function') {
-			return queryKeyGroup.lists();
-		}
-		return queryKeyGroup.all;
-	}
-	return undefined;
+	return keyName ? queryKeys[keyName].all : undefined;
 }
 
 /**

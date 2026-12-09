@@ -17,21 +17,14 @@ use crate::server::{
 
 impl Storable for Discovery {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = DiscoveryBase;
 
     fn table_name() -> &'static str {
         "discovery"
-    }
-
-    /// A run is looked up by its own name or by the daemon that produced it —
-    /// "what did that box do last night" is the usual question of a history
-    /// list. Discovery rows carry no description to match on.
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "discovery.name ILIKE {}",
-            "EXISTS (SELECT 1 FROM daemons d WHERE d.id = discovery.daemon_id \
-             AND d.name ILIKE {})",
-        ]
     }
 
     fn new(base: Self::BaseData) -> Self {
@@ -161,9 +154,7 @@ impl Entity for Discovery {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Discovery
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Discovery;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Discovery";
     const ENTITY_NAME_PLURAL: &'static str = "Discoveries";
@@ -183,10 +174,6 @@ impl Entity for Discovery {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

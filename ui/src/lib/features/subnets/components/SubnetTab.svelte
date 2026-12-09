@@ -11,7 +11,7 @@
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
 	import PreDaemonEmptyState from '#lib/shared/components/layout/PreDaemonEmptyState.svelte';
-	import type { Subnet, SubnetResponse } from '../types/base';
+	import type { Subnet, SubnetCreatePurpose, SubnetResponse } from '../types/base';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
 	import { fieldValueOptions, useFieldValuesQuery } from '#lib/shared/api/field-values.ts';
@@ -29,6 +29,7 @@
 		useSubnetsByIds,
 		useSubnetsListQuery,
 		useCreateSubnetMutation,
+		useBulkConfirmSubnetsMutation,
 		useMergeSubnetMutation,
 		useUpdateSubnetMutation,
 		useDeleteSubnetMutation,
@@ -121,6 +122,7 @@
 	const createSubnetMutation = useCreateSubnetMutation();
 	const updateSubnetMutation = useUpdateSubnetMutation();
 	const mergeSubnetMutation = useMergeSubnetMutation();
+	const bulkConfirmSubnetsMutation = useBulkConfirmSubnetsMutation();
 	const deleteSubnetMutation = useDeleteSubnetMutation();
 	const bulkDeleteSubnetsMutation = useBulkDeleteSubnetsMutation();
 
@@ -143,9 +145,11 @@
 	let pageLoad = $derived(loadFailure(organizationQuery, subnetsQuery));
 
 	let showSubnetEditor = $state(false);
-	let editingSubnet = $state<Subnet | null>(null);
+	let editingSubnet = $state<SubnetResponse | null>(null);
 	let showProvisionalRange = $state(false);
-	let resolvingSubnet = $state<SubnetResponse | null>(null);
+	// The ranges Resolve range settles: one from a row or a link, several from a selection.
+	let resolvingSubnets = $state<SubnetResponse[]>([]);
+	let resolvingSubnet = $derived(resolvingSubnets.length === 1 ? resolvingSubnets[0] : null);
 
 	// Deep-link: open subnet editor from URL (handles both fresh open and entity switch)
 	$effect(() => {
@@ -181,7 +185,7 @@
 		// Create mode is meaningless here — there is no range to resolve without a subnet — so a
 		// link that names none is ignored rather than opening an empty modal.
 		if (result) {
-			resolvingSubnet = result;
+			resolvingSubnets = [result];
 			showProvisionalRange = true;
 		}
 	});
@@ -220,6 +224,7 @@
 				label: subnets_resolveRange(),
 				icon: CircleDashedCheck,
 				onClick: () => handleResolveRange(subnet),
+				onBulk: handleBulkResolveRange,
 				unavailable: hiddenWhen(!isProvisionalCidr(subnet), subnets_rangeSettled()) ?? writeRefusal
 			},
 			{
@@ -242,7 +247,13 @@
 	}
 
 	function handleResolveRange(subnet: SubnetResponse) {
-		resolvingSubnet = subnet;
+		resolvingSubnets = [subnet];
+		showProvisionalRange = true;
+	}
+
+	/** Every selected row has Resolve range, so every id names an assumed range on this page. */
+	function handleBulkResolveRange(ids: string[]) {
+		resolvingSubnets = subnetsData.filter((s) => ids.includes(s.id));
 		showProvisionalRange = true;
 	}
 
@@ -285,7 +296,7 @@
 
 	function handleCloseProvisionalRange() {
 		showProvisionalRange = false;
-		resolvingSubnet = null;
+		resolvingSubnets = [];
 	}
 
 	/**
@@ -296,9 +307,13 @@
 	 * carries, which is what makes "nothing discovery reads displaces it" one rule rather than a
 	 * per-field convention.
 	 */
-	async function handleConfirmRange(subnet: Subnet) {
+	async function handleConfirmRange(subnets: Subnet[]) {
 		try {
-			await updateSubnetMutation.mutateAsync({ ...subnet, cidr_source: 'Manual' });
+			if (subnets.length === 1) {
+				await updateSubnetMutation.mutateAsync({ ...subnets[0], cidr_source: 'Manual' });
+			} else {
+				await bulkConfirmSubnetsMutation.mutateAsync(subnets.map((s) => s.id));
+			}
 			handleCloseProvisionalRange();
 		} catch {
 			// Error handled by mutation
@@ -306,12 +321,12 @@
 	}
 
 	/** Straight into the editor, which is where a corrected CIDR is typed. */
-	function handleCorrectRange(subnet: Subnet) {
+	function handleCorrectRange(subnet: SubnetResponse) {
 		handleCloseProvisionalRange();
 		handleEditSubnet(subnet);
 	}
 
-	function handleEditSubnet(subnet: Subnet) {
+	function handleEditSubnet(subnet: SubnetResponse) {
 		editingSubnet = subnet;
 		showSubnetEditor = true;
 	}
@@ -322,11 +337,12 @@
 		}
 	}
 
-	async function handleSubnetCreate(data: Subnet) {
+	async function handleSubnetCreate(data: Subnet, purpose: SubnetCreatePurpose) {
 		try {
-			await createSubnetMutation.mutateAsync(data);
+			const created = await createSubnetMutation.mutateAsync({ subnet: data, purpose });
 			showSubnetEditor = false;
 			editingSubnet = null;
+			return created;
 		} catch {
 			// Error handled by mutation
 		}
@@ -460,7 +476,7 @@
 
 <ProvisionalRangeModal
 	isOpen={showProvisionalRange}
-	subnet={resolvingSubnet}
+	subnets={resolvingSubnets}
 	coveredBy={coveringSubnet}
 	onConfirm={handleConfirmRange}
 	onCorrect={handleCorrectRange}

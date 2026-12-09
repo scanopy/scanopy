@@ -19,8 +19,13 @@
 	import { collapsedContainers } from '../../collapse';
 	import { useTopology, selectedTopologyId } from '../../context';
 	import type { RenderableTopology } from '../../types/base';
+	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
+	import throttle from 'just-throttle';
+	import { queryKeys } from '#lib/api/query-client.ts';
+	import { providedTopologySearcher, siteTopologySearcher } from '../../search';
 	import {
 		activeView,
+		selectedSnapshotId,
 		selectedNode as globalSelectedNode,
 		selectedEdge as globalSelectedEdge,
 		selectedNodes as globalSelectedNodes
@@ -71,6 +76,35 @@
 	let query = $state('');
 	let inputEl: HTMLInputElement | undefined = $state();
 
+	/** Debounce window for the server search, in ms. Matches RichSelect and DataControls. */
+	const SEARCH_THROTTLE_MS = 300;
+
+	/** The text the server is asked about: `query` once typing pauses. */
+	let searchedText = $state('');
+	// Trailing throttle, so a burst of keystrokes costs one request and the last is never dropped.
+	const searchAfterPause = throttle((text: string) => (searchedText = text), SEARCH_THROTTLE_MS, {
+		leading: false,
+		trailing: true
+	});
+
+	// The app searches its site, live or as of the open snapshot; a share viewer provides its own.
+	const searcher =
+		providedTopologySearcher() ??
+		siteTopologySearcher(
+			() => topology?.site_id,
+			() => $selectedSnapshotId
+		);
+
+	const searchQuery = createQuery(() => ({
+		queryKey: queryKeys.topologySearch.results(searcher.scope(), searchedText),
+		queryFn: () => searcher.search(searchedText),
+		enabled: !!searchedText,
+		// Matches change with every scan, and no entity invalidation reaches this key.
+		staleTime: 0,
+		// Keep the last matches drawn while the next request is in flight.
+		placeholderData: keepPreviousData
+	}));
+
 	// Subscribe to search stores
 	let matchNodeIds = $state<string[]>(get(searchMatchNodeIds));
 	searchMatchNodeIds.subscribe((value) => {
@@ -110,7 +144,12 @@
 
 	// Reactively update search filter when query or view changes
 	$effect(() => {
-		updateSearchFilter(topology ?? undefined, query, currentView);
+		updateSearchFilter(
+			topology ?? undefined,
+			query,
+			currentView,
+			searchedText ? searchQuery.data : undefined
+		);
 	});
 
 	// Recompute navigable IDs when matches or collapse state change
@@ -197,6 +236,8 @@
 	function resetQuery() {
 		form.reset();
 		query = '';
+		searchAfterPause.cancel();
+		searchedText = '';
 	}
 
 	function handleClose() {
@@ -229,7 +270,10 @@
 							view: views.getName(currentView) ?? currentView
 						})}
 						shortcut={findShortcut}
-						onInput={(value) => (query = value)}
+						onInput={(value) => {
+							query = value;
+							searchAfterPause(value.trim());
+						}}
 						onkeydown={handleKeydown}
 					>
 						{#snippet trailing()}

@@ -40,6 +40,16 @@
           "type": "active",
           "will_target_container": false
         },
+        "ReachedThrough": {
+          "affects_layout": true,
+          "affects_layout_within_container": false,
+          "default_visibility": "visible",
+          "highlight_behavior": "when_visible",
+          "show_directionality": false,
+          "stroke": "dashed",
+          "type": "active",
+          "will_target_container": false
+        },
         "RequestPath": {
           "type": "disabled"
         },
@@ -53,6 +63,16 @@
           "highlight_behavior": "when_visible",
           "show_directionality": false,
           "stroke": "dashed",
+          "type": "active",
+          "will_target_container": false
+        },
+        "WirelessLink": {
+          "affects_layout": true,
+          "affects_layout_within_container": false,
+          "default_visibility": "visible",
+          "highlight_behavior": "when_visible",
+          "show_directionality": false,
+          "stroke": "dotted",
           "type": "active",
           "will_target_container": false
         }
@@ -283,13 +303,14 @@
         "show_service_network_detail": true
       },
       "layout": {
-        "algorithm": "layered_right",
-        "align_layers_top": true,
+        "algorithm": "tiered",
         "element_order": "oper_status",
         "force_overview": false,
         "handle_strategy": "horizontal",
+        "pack_components": true,
         "repack_disconnected": false,
-        "root_edges": true,
+        "ring_detection": true,
+        "root_edges": false,
         "root_order": "input"
       },
       "slug": "l2"
@@ -350,6 +371,9 @@
         "PhysicalLink": {
           "type": "disabled"
         },
+        "ReachedThrough": {
+          "type": "disabled"
+        },
         "RequestPath": {
           "affects_layout": false,
           "affects_layout_within_container": true,
@@ -379,6 +403,9 @@
           "stroke": "solid",
           "type": "active",
           "will_target_container": false
+        },
+        "WirelessLink": {
+          "type": "disabled"
         }
       },
       "element_config": {
@@ -755,20 +782,19 @@
         "dependency_creation": "Bindings",
         "element_sections": [
           "Identity",
-          "HostDetail",
-          "Services",
-          "OtherInterfaces"
+          "Services"
         ],
         "show_application_picker": false,
         "show_service_network_detail": true
       },
       "layout": {
         "algorithm": "default",
-        "align_layers_top": false,
         "element_order": "automatic",
         "force_overview": true,
         "handle_strategy": "optimal",
+        "pack_components": false,
         "repack_disconnected": true,
+        "ring_detection": false,
         "root_edges": true,
         "root_order": "input"
       },
@@ -823,6 +849,9 @@
           "type": "active",
           "will_target_container": false
         },
+        "ReachedThrough": {
+          "type": "disabled"
+        },
         "RequestPath": {
           "affects_layout": false,
           "affects_layout_within_container": false,
@@ -837,6 +866,9 @@
           "type": "disabled"
         },
         "SameHost": {
+          "type": "disabled"
+        },
+        "WirelessLink": {
           "type": "disabled"
         }
       },
@@ -1321,8 +1353,6 @@
         "dependency_creation": "Services",
         "element_sections": [
           "Identity",
-          "HostDetail",
-          "Virtualization",
           "Services",
           "OtherInterfaces"
         ],
@@ -1331,11 +1361,12 @@
       },
       "layout": {
         "algorithm": "workloads",
-        "align_layers_top": false,
         "element_order": "automatic",
         "force_overview": false,
         "handle_strategy": "optimal",
+        "pack_components": false,
         "repack_disconnected": false,
+        "ring_detection": false,
         "root_edges": true,
         "root_order": "workload_count"
       },
@@ -1383,6 +1414,9 @@
         "PhysicalLink": {
           "type": "disabled"
         },
+        "ReachedThrough": {
+          "type": "disabled"
+        },
         "RequestPath": {
           "affects_layout": true,
           "affects_layout_within_container": false,
@@ -1397,6 +1431,9 @@
           "type": "disabled"
         },
         "SameHost": {
+          "type": "disabled"
+        },
+        "WirelessLink": {
           "type": "disabled"
         }
       },
@@ -1773,11 +1810,12 @@
       },
       "layout": {
         "algorithm": "rect_packing",
-        "align_layers_top": false,
         "element_order": "automatic",
         "force_overview": true,
         "handle_strategy": "optimal",
+        "pack_components": false,
         "repack_disconnected": false,
+        "ring_detection": false,
         "root_edges": false,
         "root_order": "input"
       },

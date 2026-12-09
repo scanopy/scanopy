@@ -881,6 +881,7 @@ impl NetworkScan {
                                 let early_cancel = cancel.clone();
                                 let early_entity_buffer = ops.entity_buffer.clone();
                                 let early_api_client = ops.api_client.clone();
+                                let early_submitter = ops.host_submitter.clone();
                                 let early_handle = tokio::spawn(async move {
                                     // Unnamed: the address is an identifier, and the display ladder
                                     // titles the host by it without a copy in `name`.
@@ -922,8 +923,8 @@ impl NetworkScan {
                                     early_entity_buffer.push_host(request.clone()).await;
                                     match early_api_client {
                                         Some(early_api_client) => {
-                                            let _response: HostResponse = early_api_client
-                                                .post("/api/v1/hosts/discovery", &request, "Failed to create early host")
+                                            let _response: HostResponse = early_submitter
+                                                .post(&early_api_client, &request, "Failed to create early host", &early_cancel)
                                                 .await?;
                                             Ok(host_id)
                                         }
@@ -1964,6 +1965,7 @@ impl NetworkScan {
                     dns_sd: &dns_sd,
                     certificates: &certificates,
                     fingerprints: &fingerprints,
+                    container_image: None,
                 },
                 hostname,
                 self.host_naming_fallback,

@@ -417,6 +417,7 @@
 									/>
 								{:else}
 									<CodeContainer
+										showLineNumbers={false}
 										language={syncLanguage}
 										expandable={false}
 										maxHeight=""

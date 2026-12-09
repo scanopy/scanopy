@@ -369,7 +369,9 @@ pub async fn run_server_compat_tests(
         return Ok(());
     }
 
-    let client = reqwest::Client::new();
+    let client = scanopy::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     for version in versions {
         // Clear discovery data before each fixture version to prevent CIDR/ID collisions
@@ -411,7 +413,7 @@ pub async fn run_server_compat_tests(
 }
 
 fn daemon_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    scanopy::server::shared::outbound::local_client()
         .timeout(std::time::Duration::from_secs(5))
         .build()
         .map_err(|e| format!("Failed to create client: {}", e))

@@ -4,8 +4,17 @@ use super::{Body, Content, Email, EmailCategory, links};
 pub struct OrganizationDeleted;
 
 impl Email for OrganizationDeleted {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Organization Has Been Deleted".to_string()
+    }
+
+    fn preview(&self) -> String {
+        "Its data and every user account in it are gone. You can sign up again any time."
+            .to_string()
     }
 
     fn category(&self) -> EmailCategory {

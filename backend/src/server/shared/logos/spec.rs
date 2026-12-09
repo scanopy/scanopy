@@ -148,6 +148,7 @@ impl Logo {
             Self::Discourse => (DashboardIcons("svg/discourse.svg"), Clear),
             Self::Docker => (DashboardIcons("svg/docker.svg"), Clear),
             Self::Dockge => (DashboardIcons("svg/dockge.svg"), Clear),
+            Self::Dockhand => (DashboardIcons("svg/dockhand-svg.svg"), Clear),
             Self::Docmost => (DashboardIcons("png/docmost.png"), Solid("#000000")),
             Self::Domoticz => (DashboardIcons("png/domoticz.png"), Round),
             Self::Drone => (DashboardIcons("png/drone.png"), Solid("#ffffff")),
@@ -221,7 +222,8 @@ impl Logo {
                 },
                 Clear,
             ),
-            Self::Homepage => (DashboardIcons("webp/homepage.webp"), Clear),
+            Self::Homelable => (DashboardIcons("svg/homelable.svg"), Round),
+            Self::Homepage => (DashboardIcons("png/homepage.png"), Clear),
             Self::Hp => (DashboardIcons("svg/hp.svg"), Solid("#ffffff")),
             Self::Hpe => (DashboardIcons("svg/hpe.svg"), Solid("#ffffff")),
             Self::Huawei => (SimpleIcons("huawei"), Clear),
@@ -322,6 +324,7 @@ impl Logo {
             Self::NetBsd => (SimpleIcons("netbsd"), Clear),
             Self::NetbootXyz => (DashboardIcons("svg/netbootxyz.svg"), Clear),
             Self::Netdata => (DashboardIcons("svg/netdata.svg"), Clear),
+            Self::Netflix => (DashboardIcons("svg/netflix.svg"), Clear),
             Self::Nextcloud => (DashboardIcons("svg/nextcloud.svg"), Clear),
             Self::NexusRepository => (DashboardIcons("svg/nexus.svg"), Clear),
             Self::NginxProxyManager => (DashboardIcons("svg/nginx-proxy-manager.svg"), Clear),
@@ -337,6 +340,7 @@ impl Logo {
                 Clear,
             ),
             Self::Nomad => (DashboardIcons("svg/nomad.svg"), Clear),
+            Self::NpmPlus => (DashboardIcons("png/npmplus.png"), Clear),
             Self::Ntfy => (DashboardIcons("svg/ntfy.svg"), Clear),
             Self::Ntopng => (DashboardIcons("png/ntopng.png"), Clear),
             Self::Nut => (DashboardIcons("svg/nut.svg"), Clear),
@@ -347,6 +351,16 @@ impl Logo {
             Self::Ollama => (DashboardIcons("svg/ollama-dark.svg"), Clear),
             Self::Ombi => (DashboardIcons("svg/ombi.svg"), Round),
             Self::OpenBsd => (SimpleIcons("openbsd"), Clear),
+            Self::OpenDesign => (
+                Project {
+                    owner: "The Open Design authors",
+                    homepage: "https://github.com/nexu-io/open-design",
+                    url: "https://cdn.jsdelivr.net/gh/nexu-io/open-design/apps/web/public/app-icon.svg",
+                    license: "Apache-2.0",
+                    license_url: "https://github.com/nexu-io/open-design/blob/main/LICENSE",
+                },
+                Round,
+            ),
             Self::OpenHab => (DashboardIcons("svg/openhab.svg"), Clear),
             Self::OpenLdap => (DashboardIcons("svg/openldap.svg"), Clear),
             Self::OpenMediaVault => (DashboardIcons("svg/openmediavault.svg"), Solid("#5dacdf")),
@@ -370,7 +384,7 @@ impl Logo {
                 Vendor {
                     owner: "Opengear",
                     homepage: "https://opengear.com/",
-                    url: "https://opengear.com/wp-content/uploads/2026/03/Opengear-Red-Icon@3x-300x300.webp",
+                    url: "https://opengear.com/wp-content/uploads/2026/03/Opengear-Red-Icon@3x-300x300.png",
                 },
                 Clear,
             ),
@@ -393,6 +407,7 @@ impl Logo {
             Self::Portainer => (DashboardIcons("svg/portainer.svg"), Clear),
             Self::PostgreSql => (DashboardIcons("svg/postgresql.svg"), Solid("#ffffff")),
             Self::PowerDns => (DashboardIcons("svg/powerdns.svg"), Clear),
+            Self::Profilarr => (DashboardIcons("svg/profilarr.svg"), Solid("#1d3461")),
             Self::Progress => (SimpleIcons("progress"), Clear),
             Self::Prometheus => (DashboardIcons("svg/prometheus.svg"), Round),
             Self::Prowlarr => (DashboardIcons("svg/prowlarr.svg"), Round),
@@ -418,12 +433,14 @@ impl Logo {
             Self::Redmine => (DashboardIcons("svg/redmine.svg"), Clear),
             Self::Restic => (DashboardIcons("png/restic.png"), Round),
             Self::Ring => (SelfhstIcons("svg/ring.svg"), Clear),
-            // Roborock's site serves its assets from this Webflow bucket.
+            // Roborock publishes its stacked logo only as WebP; this is its horizontal lockup.
             Self::Roborock => (
-                Vendor {
-                    owner: "Roborock",
-                    homepage: "https://us.roborock.com/",
-                    url: "https://cdn.prod.website-files.com/6720fa7290112f642d0a83ac/674de5c03f0d05e27b16b2cf_roborock_logo.webp",
+                Wikimedia {
+                    path: "4/41/Roborock_logo.svg",
+                    page: "https://commons.wikimedia.org/wiki/File:Roborock_logo.svg",
+                    title: "Roborock logo",
+                    author: "Beijing Roborock Technology Co. Ltd.",
+                    terms: "Public domain",
                 },
                 Clear,
             ),
@@ -442,7 +459,9 @@ impl Logo {
             Self::Rustdesk => (DashboardIcons("svg/rustdesk.svg"), Solid("#0071ff")),
             Self::SabNzbd => (DashboardIcons("svg/sabnzbd.svg"), Clear),
             Self::SaltProject => (DashboardIcons("svg/salt-project.svg"), Clear),
-            // The site serves WebP at this `.png` path; browsers draw it either way.
+            // A blue wordmark, drawn on white.
+            Self::Samsung => (SimpleIcons("samsung"), Solid("#ffffff")),
+            // The site serves WebP at this `.png` path unless the request accepts only PNG or SVG.
             Self::Sangoma => (
                 Vendor {
                     owner: "Sangoma Technologies",
@@ -457,6 +476,7 @@ impl Logo {
             Self::Sensu => (DashboardIcons("svg/sensu.svg"), Clear),
             Self::Sentry => (DashboardIcons("svg/sentry.svg"), Solid("#ffffff")),
             Self::Serviio => (DashboardIcons("svg/serviio.svg"), Solid("#ffce00")),
+            Self::Shelfmark => (DashboardIcons("png/shelfmark.png"), Round),
             Self::Sidekiq => (SimpleIcons("sidekiq"), Round),
             Self::Slskd => (DashboardIcons("svg/slskd.svg"), Clear),
             Self::SolarWinds => (VectorLogoZone("solarwinds/solarwinds-icon.svg"), Clear),
@@ -469,6 +489,7 @@ impl Logo {
             Self::Splunk => (DashboardIcons("svg/splunk.svg"), Solid("#8dc151")),
             Self::Spotify => (DashboardIcons("svg/spotify.svg"), Round),
             Self::Spring => (VectorLogoZone("springio/springio-icon.svg"), Clear),
+            Self::StirlingPdf => (DashboardIcons("svg/stirling-pdf.svg"), Solid("#8e3131")),
             Self::Symantec => (SimpleIcons("symantec"), Clear),
             Self::Syncthing => (DashboardIcons("svg/syncthing.svg"), Round),
             Self::Synology => (DashboardIcons("svg/synology.svg"), Solid("#ffffff")),
@@ -476,7 +497,7 @@ impl Logo {
             Self::Tautulli => (DashboardIcons("svg/tautulli.svg"), Round),
             Self::TeamCity => (DashboardIcons("svg/teamcity-light.svg"), Clear),
             Self::Tenable => (DashboardIcons("svg/tenable.svg"), Clear),
-            Self::Termix => (DashboardIcons("svg/termix.svg"), Solid("#141513")),
+            Self::Termix => (DashboardIcons("png/termix.png"), Solid("#141513")),
             Self::ThreeCx => (DashboardIcons("svg/3cx-light.svg"), Solid("#ffffff")),
             Self::Tomcat => (DashboardIcons("svg/apache-tomcat.svg"), Clear),
             Self::TpLink => (DashboardIcons("svg/tp-link.svg"), Clear),

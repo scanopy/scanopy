@@ -85,6 +85,10 @@ pub struct Tables {
     /// A second bridge table served in a named SNMP context, through a proxied back-end agent.
     /// Only `switch-cisco-01`, which is what GH #686 is about.
     pub context_bridge: Option<mibs::BridgeTable>,
+    /// Per-VLAN bridge views a Cisco PVST+ switch serves under `community@<vlan>`, each with that
+    /// VLAN's own spanning tree. Served by the in-process agent only: the lab twin's snmpd has
+    /// no per-community views.
+    pub vlan_bridges: Vec<(u16, mibs::BridgeTable)>,
     /// How the shim in front of the agent treats whole subtrees of these tables, for devices
     /// whose fault is not confined to one table.
     pub faults: AgentFaults,
@@ -628,6 +632,24 @@ impl SimDevice {
             (_, CommunityVersions::V1Only) => "v1",
             (_, CommunityVersions::Both | CommunityVersions::V2cOnly) => "v2c",
         }
+    }
+
+    /// The agent answering `community@<vlan>`, on a device that has that VLAN's bridge view.
+    pub fn vlan_agent(&self, vlan: u16) -> Option<SimAgent> {
+        let (_, table) = self.tables.vlan_bridges.iter().find(|(v, _)| *v == vlan)?;
+        let file = self.file(
+            &format!("vlan{vlan}"),
+            Ordering::Ascending,
+            table.wire_rows(&self.ethernet_if_indexes()),
+        );
+        Some(SimAgent::new(
+            &[file],
+            vec![Registration {
+                subtree: oid_parts(bridge::BRIDGE_MIB),
+                file: 0,
+                handler: Handler::Normal,
+            }],
+        ))
     }
 
     /// The context back end answering SNMP, for the one device that has one.

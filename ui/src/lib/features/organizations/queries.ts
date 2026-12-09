@@ -239,7 +239,8 @@ export function useReferralSourceMutation() {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }
@@ -255,7 +256,8 @@ export function useRecordSetupItemMutation() {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
 		}
 	}));
 }

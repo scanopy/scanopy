@@ -33,6 +33,8 @@ fn edge_type_name(edge_type: &EdgeType) -> &'static str {
         EdgeType::HubAndSpoke { .. } => "Hub & Spoke",
         EdgeType::PhysicalLink { .. } => "Physical Link",
         EdgeType::NeighborLink { .. } => "Neighbor Link",
+        EdgeType::WirelessLink { .. } => "Wireless Link",
+        EdgeType::ReachedThrough { .. } => "Reached Through",
     }
 }
 
@@ -119,7 +121,9 @@ pub fn topology_to_mermaid(nodes: &[Node], edges: &[Edge], data: &TopologyData) 
             | EdgeType::PhysicalLink { .. }
             | EdgeType::SameContainer { .. } => "---",
             // Dotted: adjacent devices, exact ports unknown.
-            EdgeType::NeighborLink { .. } => "-.-",
+            EdgeType::NeighborLink { .. }
+            | EdgeType::WirelessLink { .. }
+            | EdgeType::ReachedThrough { .. } => "-.-",
             EdgeType::Hypervisor { .. }
             | EdgeType::NetworkIdentity { .. }
             | EdgeType::ContainerRuntime { .. } => "-.->",

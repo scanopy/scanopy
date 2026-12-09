@@ -4,16 +4,22 @@
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
-	import TroubleshootingChecklist from './TroubleshootingChecklist.svelte';
+	import Loading from '#lib/shared/components/feedback/Loading.svelte';
+	import TroubleshootingChecklist from '../../TroubleshootingChecklist.svelte';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { downloadDaemonMsi, type DaemonOS } from '../../../utils';
 	import type { InstallArtifacts } from '../../../types/base';
+	import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
 	import type { DaemonMode } from '../../../types/base';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
-	import AnimatedProgressBar from '#lib/features/discovery/components/cards/AnimatedProgressBar.svelte';
-	import ProgressTrack from '#lib/shared/components/data/ProgressTrack.svelte';
+	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import OsSelector from '../../OsSelector.svelte';
+	import OfflineInstallChoice, {
+		offlineCommandsReady,
+		type DaemonBundleStatus
+	} from '../../OfflineInstallChoice.svelte';
+	import InternetAccessControl from '../../InternetAccessControl.svelte';
 	import {
 		Download,
 		Loader2,
@@ -26,8 +32,6 @@
 	import {
 		common_advanced,
 		daemons_advancedTooltip,
-		daemons_docsMacvlan,
-		daemons_docsMacvlanLinkText,
 		// common_ossign and daemons_docsMsiSigning: hidden with the Windows signing note below.
 		daemons_docsMultiVlan,
 		daemons_docsMultiVlanLinkText,
@@ -38,6 +42,9 @@
 		daemons_msiOmittedConfigBody,
 		daemons_msiOmittedConfigTitle,
 		daemons_msiRenameHint,
+		daemons_dockerInstallCommandDescription,
+		daemons_offline_dockerInstallCommandDescription,
+		daemons_offline_installCommandDescription,
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
@@ -45,6 +52,8 @@
 		daemons_troubleshoot_troubleTitle,
 		daemons_troubleshoot_troubleTitleServerPoll,
 		daemons_troubleshoot_connectedTitle,
+		daemons_connectedCoversCidr,
+		daemons_connectedMissesCidr,
 		daemons_troubleshoot_connectedDesc,
 		daemons_troubleshoot_testingConnection,
 		daemons_troubleshoot_reachablePolling,
@@ -73,6 +82,10 @@
 		hasErrors: boolean;
 		isFirstDaemon?: boolean;
 		connectionStatus?: DaemonConnectionStatus;
+		/** The subnets its host has an interface with. Empty until the daemon reports them. */
+		daemonNetworks?: SubnetResponse[];
+		/** The network this daemon is being installed for, from subnet create. */
+		expectedCidr?: string | null;
 		onViewDiscovery?: () => void;
 		onAdvanced?: (() => void) | null;
 		daemonMode?: DaemonMode;
@@ -85,6 +98,11 @@
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
 		onCopied?: () => void;
+		/** The daemon host has no internet access. */
+		offline?: boolean;
+		onOfflineChange?: (offline: boolean) => void;
+		/** The server's daemon bundle. `null` on Scanopy Cloud. */
+		bundle?: DaemonBundleStatus | null;
 	}
 
 	let {
@@ -99,6 +117,8 @@
 		hasErrors,
 		isFirstDaemon = false,
 		connectionStatus = 'idle',
+		daemonNetworks = [],
+		expectedCidr = null,
 		onViewDiscovery,
 		onAdvanced = null,
 		daemonMode = 'daemon_poll',
@@ -110,12 +130,30 @@
 		onProgressComplete,
 		onReviewCommands,
 		onEnableSelfSigned,
-		onCopied
+		onCopied,
+		offline = false,
+		onOfflineChange,
+		bundle = null
 	}: Props = $props();
 
 	const configQuery = useConfigQuery();
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	let serverUrl = $derived(configQuery.data?.public_url ?? '');
+	let publicUrlConfigured = $derived(configQuery.data?.public_url_configured ?? false);
+	// Offline with no bundle (or no address to reach it at): the choice explains how to add one,
+	// and no command shows, since any command here would download from the internet.
+	let offlineBlocked = $derived(offline && !offlineCommandsReady(bundle, publicUrlConfigured));
+	// The bundle version the commands download, when they come from this server.
+	let serverBundleVersion = $derived(
+		offline && !offlineBlocked && bundle?.contents.type === 'present'
+			? bundle.contents.version
+			: null
+	);
+	let installDescription = $derived(
+		serverBundleVersion
+			? daemons_offline_installCommandDescription({ version: serverBundleVersion })
+			: daemons_installCommandDescription()
+	);
 
 	// MSI support is hidden for now (revisit later) — flip this back on to restore the
 	// Windows exe/msi toggle. Nothing else is removed; this just stops OsSelector from
@@ -208,7 +246,10 @@
 	async function handleDownloadMsi(filename: string) {
 		isDownloadingMsi = true;
 		try {
-			const savedUnderFilename = await downloadDaemonMsi(filename);
+			const savedUnderFilename = await downloadDaemonMsi(
+				filename,
+				artifacts?.msi.download_path ?? null
+			);
 			msiNeedsRename = !savedUnderFilename;
 			trackEvent('daemon_install_msi_downloaded', { renamed: !savedUnderFilename });
 		} finally {
@@ -223,48 +264,23 @@
 
 	// Show waiting UI when connection status is not idle
 	let showWaitingUI = $derived(connectionStatus !== 'idle');
-
-	// Progress bar for waiting state (0-100 over 60 seconds)
-	const WAIT_DURATION_MS = 45_000;
-	let waitingProgress = $state(0);
-	let waitingStartTime = $state<number | null>(null);
-	$effect(() => {
-		// DaemonPoll: start progress on waiting. ServerPoll: start after health check passes.
-		const shouldProgress = connectionStatus === 'waiting' && (!isServerPoll || serverPollReachable);
-		if (shouldProgress) {
-			waitingStartTime = Date.now();
-			waitingProgress = 0;
-			const interval = setInterval(() => {
-				const elapsed = Date.now() - (waitingStartTime ?? Date.now());
-				waitingProgress = Math.min(100, (elapsed / WAIT_DURATION_MS) * 100);
-				if (waitingProgress >= 100) {
-					clearInterval(interval);
-					onProgressComplete?.();
-				}
-			}, 500);
-			return () => clearInterval(interval);
-		}
-	});
 </script>
 
 <div class="space-y-4">
 	{#if showWaitingUI}
-		<!-- Waiting / Connected / Trouble states -->
-		{#if connectionStatus === 'waiting'}
-			<div class="flex flex-col items-center gap-4 py-8 text-center">
+		<!-- DaemonPoll: the bar runs on waiting. ServerPoll: after the health check passes. -->
+		<ConnectionWait
+			status={connectionStatus}
+			progressing={!isServerPoll || serverPollReachable}
+			onTimeout={onProgressComplete}
+		>
+			{#snippet waiting()}
 				{#if isServerPoll}
 					<!-- ServerPoll: show health check result, then progress bar if reachable -->
 					{#if isCheckingHealth}
 						<Loader2 class="h-10 w-10 animate-spin text-primary" />
 						<p class="text-sm text-secondary">{daemons_troubleshoot_testingConnection()}</p>
 					{:else if serverPollReachable}
-						<div class="flex w-full max-w-xs items-center gap-2">
-							<ProgressTrack class="flex-1">
-								<AnimatedProgressBar progress={waitingProgress} />
-							</ProgressTrack>
-							<span class="text-xs text-secondary tabular-nums">{Math.round(waitingProgress)}%</span
-							>
-						</div>
 						<div class="max-w-md text-left">
 							<InlineSuccess title={daemons_troubleshoot_reachablePolling()} />
 						</div>
@@ -296,13 +312,6 @@
 						</button>
 					{/if}
 				{:else}
-					<!-- DaemonPoll: progress bar immediately -->
-					<div class="flex w-full max-w-xs items-center gap-2">
-						<ProgressTrack class="flex-1">
-							<AnimatedProgressBar progress={waitingProgress} />
-						</ProgressTrack>
-						<span class="text-xs text-secondary tabular-nums">{Math.round(waitingProgress)}%</span>
-					</div>
 					<div>
 						<h3 class="text-base font-semibold text-primary">
 							{daemons_troubleshoot_waitingTitle()}
@@ -312,9 +321,8 @@
 						</p>
 					</div>
 				{/if}
-			</div>
-		{:else if connectionStatus === 'connected'}
-			<div class="flex flex-col items-center gap-4 py-8 text-center">
+			{/snippet}
+			{#snippet connected()}
 				<CheckCircle2 class="h-10 w-10 text-green-400" />
 				<div>
 					<h3 class="text-base font-semibold text-primary">
@@ -324,17 +332,33 @@
 						{daemons_troubleshoot_connectedDesc()}
 					</p>
 				</div>
-				<button type="button" class="btn-primary" onclick={() => onViewDiscovery?.()}>
-					{common_viewTopology()}
-				</button>
+				<!-- Once the daemon reports its interfaces, whether it covers the range asked for from
+				     subnet create. -->
+				{#if expectedCidr && daemonNetworks.length > 0}
+					<div class="w-full max-w-md text-left">
+						{#if daemonNetworks.some((n) => n.cidr === expectedCidr)}
+							<p class="text-sm text-secondary">
+								{daemons_connectedCoversCidr({ cidr: expectedCidr })}
+							</p>
+						{:else}
+							<p class="text-sm text-secondary">
+								{daemons_connectedMissesCidr({ cidr: expectedCidr })}
+							</p>
+						{/if}
+					</div>
+				{/if}
+				<div class="flex flex-wrap justify-center gap-2">
+					<button type="button" class="btn-primary" onclick={() => onViewDiscovery?.()}>
+						{common_viewTopology()}
+					</button>
+				</div>
 				{#if hasEmail && isFirstDaemon}
 					<p class="text-sm text-secondary">
 						{common_firstDiscoveryEmailHint()}
 					</p>
 				{/if}
-			</div>
-		{:else if connectionStatus === 'trouble'}
-			<div class="flex flex-col gap-4 py-4">
+			{/snippet}
+			{#snippet trouble()}
 				<div class="flex items-center gap-3">
 					<AlertTriangle class="h-8 w-8 shrink-0 text-yellow-400" />
 					<h3 class="text-base font-semibold text-primary">
@@ -359,8 +383,8 @@
 					{onReviewCommands}
 					{onEnableSelfSigned}
 				/>
-			</div>
-		{/if}
+			{/snippet}
+		</ConnectionWait>
 	{:else}
 		<!-- Normal install commands view -->
 		{#if hasErrors}
@@ -369,10 +393,16 @@
 				body={daemons_fixValidationErrorsBody()}
 			/>
 		{:else}
+			{#snippet internetAccess()}
+				{#if onOfflineChange}
+					<InternetAccessControl {offline} {onOfflineChange} />
+				{/if}
+			{/snippet}
 			<OsSelector
 				{selectedOS}
 				onOsSelect={handleOsSelect}
 				showOs={false}
+				controls={onOfflineChange && bundle ? internetAccess : undefined}
 				{linuxMethod}
 				onLinuxMethodChange={(method) => onLinuxMethodChange?.(method)}
 				{windowsMethod}
@@ -383,7 +413,7 @@
 				{#snippet afterLabel()}
 					<DocsHint
 						text={daemons_docsMultiVlan()}
-						href="https://scanopy.net/docs/setting-up-daemons/planning-daemon-deployment/"
+						href="https://scanopy.net/docs/plan-your-deployment/daemons/"
 						linkText={daemons_docsMultiVlanLinkText()}
 					/>
 				{/snippet}
@@ -403,12 +433,21 @@
 						{/if}
 					</div>
 				{/snippet}
-				{#if selectedOS === 'linux'}
+				{#if onOfflineChange}
+					<OfflineInstallChoice {offline} {bundle} publicUrl={serverUrl} {publicUrlConfigured} />
+				{/if}
+				{#if offlineBlocked}
+					<!-- OfflineInstallChoice says how to add the bundle. -->
+				{:else if !command}
+					<!-- The command for a new Internet access choice is on its way. -->
+					<Loading />
+				{:else if selectedOS === 'linux'}
 					{#if linuxMethod === 'binary'}
 						<p class="text-sm text-secondary">
-							{daemons_installCommandDescription()}
+							{installDescription}
 						</p>
 						<CodeContainer
+							showLineNumbers={false}
 							language="bash"
 							expandable={false}
 							maxHeight=""
@@ -417,13 +456,16 @@
 							preventSelect={true}
 						/>
 					{:else if linuxMethod === 'docker'}
-						<DocsHint
-							text={daemons_docsMacvlan()}
-							href="https://scanopy.net/docs/guides/macvlan-setup/"
-							linkText={daemons_docsMacvlanLinkText()}
-						/>
+						<p class="text-sm text-secondary">
+							{serverBundleVersion
+								? daemons_offline_dockerInstallCommandDescription({
+										version: serverBundleVersion
+									})
+								: daemons_dockerInstallCommandDescription()}
+						</p>
 						<CodeContainer
-							language="yaml"
+							showLineNumbers={false}
+							language="bash"
 							expandable={false}
 							maxHeight=""
 							code={command}
@@ -433,9 +475,10 @@
 					{/if}
 				{:else if selectedOS === 'macos'}
 					<p class="text-sm text-secondary">
-						{daemons_installCommandDescription()}
+						{installDescription}
 					</p>
 					<CodeContainer
+						showLineNumbers={false}
 						language="bash"
 						expandable={false}
 						maxHeight=""
@@ -453,9 +496,10 @@
 					-->
 					{#if windowsMethod === 'exe'}
 						<p class="text-sm text-secondary">
-							{daemons_installCommandDescription()}
+							{installDescription}
 						</p>
 						<CodeContainer
+							showLineNumbers={false}
 							language="powershell"
 							expandable={false}
 							maxHeight=""
@@ -496,9 +540,10 @@
 					{/if}
 				{:else if selectedOS === 'freebsd'}
 					<p class="text-sm text-secondary">
-						{daemons_installCommandDescription()}
+						{installDescription}
 					</p>
 					<CodeContainer
+						showLineNumbers={false}
 						language="bash"
 						expandable={false}
 						maxHeight=""

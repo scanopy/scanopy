@@ -210,6 +210,7 @@ async fn removing_a_runtime_in_the_host_modal_deletes_its_containers() {
                 ports: None,
                 services: Some(kept),
                 interfaces: None,
+                interface_neighbours: None,
                 credential_assignments: None,
             },
             AuthenticatedEntity::System,

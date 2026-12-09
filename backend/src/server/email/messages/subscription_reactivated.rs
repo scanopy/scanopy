@@ -6,8 +6,16 @@ use super::{Body, Content, Email, EmailCategory};
 pub struct SubscriptionReactivated;
 
 impl Email for SubscriptionReactivated {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Subscription is Active Again".to_string()
+    }
+
+    fn preview(&self) -> String {
+        "Your cancellation is cleared. Billing continues on your usual cycle.".to_string()
     }
 
     fn category(&self) -> EmailCategory {

@@ -12,6 +12,29 @@ pub(super) fn subject(note: &ReleaseNote) -> String {
     format!("Scanopy {}: {}", note.version, note.title)
 }
 
+/// The preview both release emails share: the first change the notes list, or what the release
+/// asks of daemons when the notes list none.
+pub(super) fn preview(note: &ReleaseNote) -> String {
+    let text = html2text::config::plain_no_decorate()
+        .string_from_read(note.html.as_bytes(), 1000)
+        .unwrap_or_default();
+    let first_change = text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("* "))
+        .map(str::trim)
+        .filter(|change| !change.is_empty());
+    match first_change {
+        Some(change) => change.to_string(),
+        None if note.daemon_upgrade_notice => {
+            format!(
+                "Upgrade your daemons to v{} to get every change.",
+                note.version
+            )
+        }
+        None => format!("See what changed in v{}.", note.version),
+    }
+}
+
 /// `note`'s title, the daemon upgrade callout when the release asks for one,
 /// then each section of its notes closed by a text link to `section_link`, a
 /// `(href, label)` pair. `daemon_upgrade` is the callout's `(text, href, label)`.
@@ -44,8 +67,17 @@ pub(super) fn note_content(
 }
 
 impl Email for ReleaseNotes<'_> {
+    /// Sent once per release, claimed by its version row, so it stays outside the dispatcher.
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         subject(self.note)
+    }
+
+    fn preview(&self) -> String {
+        preview(self.note)
     }
 
     fn category(&self) -> EmailCategory {

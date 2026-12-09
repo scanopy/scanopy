@@ -446,6 +446,45 @@ pub mod bridge {
     /// says it is a bridge.
     pub const DOT1D_BASE_NUM_PORTS: &str = "1.3.6.1.2.1.17.1.2.0";
 
+    /// dot1dBaseBridgeAddress.0 - The MAC the bridge identifies itself by in spanning tree.
+    pub const DOT1D_BASE_BRIDGE_ADDRESS: &str = "1.3.6.1.2.1.17.1.1.0";
+
+    /// dot1dStp scalars (RFC 4188): this bridge's view of its spanning tree. On a Cisco PVST+
+    /// switch they describe the tree of the VLAN the session's community or context names.
+    pub mod stp {
+        /// dot1dStpPriority.0 - This bridge's priority. Lower wins the root election.
+        pub const DOT1D_STP_PRIORITY: &str = "1.3.6.1.2.1.17.2.2.0";
+
+        /// dot1dStpDesignatedRoot.0 - BridgeId of the bridge this one believes is the root.
+        pub const DOT1D_STP_DESIGNATED_ROOT: &str = "1.3.6.1.2.1.17.2.5.0";
+
+        /// dot1dStpRootCost.0 - Path cost from this bridge to the root.
+        pub const DOT1D_STP_ROOT_COST: &str = "1.3.6.1.2.1.17.2.6.0";
+
+        /// dot1dStpRootPort.0 - Bridge port number of the port toward the root; 0 on the root.
+        pub const DOT1D_STP_ROOT_PORT: &str = "1.3.6.1.2.1.17.2.7.0";
+
+        /// dot1dStpPortTable - one row per bridge port.
+        pub const DOT1D_STP_PORT_TABLE: &str = "1.3.6.1.2.1.17.2.15";
+
+        /// dot1dStpPortEntry columns, indexed by bridge port number.
+        pub mod port_entry {
+            /// dot1dStpPortState - 1 disabled, 2 blocking, 3 listening, 4 learning,
+            /// 5 forwarding, 6 broken.
+            pub const DOT1D_STP_PORT_STATE: &str = "1.3.6.1.2.1.17.2.15.1.3";
+
+            /// dot1dStpPortPathCost - The port's contribution to the root path cost.
+            pub const DOT1D_STP_PORT_PATH_COST: &str = "1.3.6.1.2.1.17.2.15.1.5";
+
+            /// dot1dStpPortDesignatedBridge - BridgeId of the bridge that forwards onto the
+            /// port's segment. This bridge's own id marks a designated port.
+            pub const DOT1D_STP_PORT_DESIGNATED_BRIDGE: &str = "1.3.6.1.2.1.17.2.15.1.8";
+
+            /// dot1dStpPortPathCost32 - The same cost, 32-bit, for links faster than 10 Gb/s.
+            pub const DOT1D_STP_PORT_PATH_COST_32: &str = "1.3.6.1.2.1.17.2.15.1.11";
+        }
+    }
+
     /// dot1dTpFdbEntry columns
     pub mod fdb_entry {
         /// dot1dTpFdbAddress - MAC address

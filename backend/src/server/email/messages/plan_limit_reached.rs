@@ -11,8 +11,23 @@ pub struct PlanLimitReached<'a> {
 }
 
 impl Email for PlanLimitReached<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Scheduled(super::ScheduledEmail::PlanLimitReached)
+    }
+
     fn subject(&self) -> String {
         format!("You've Reached Your {} Limit", self.limit_type)
+    }
+
+    fn preview(&self) -> String {
+        if self.has_overage {
+            format!(
+                "Extra {} beyond {} are billed automatically.",
+                self.limit_type, self.limit
+            )
+        } else {
+            format!("Upgrade to add more {}.", self.limit_type)
+        }
     }
 
     fn category(&self) -> EmailCategory {

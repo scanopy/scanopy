@@ -13,8 +13,19 @@ pub struct SelfHostedPaymentFailed<'a> {
 }
 
 impl Email for SelfHostedPaymentFailed<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Scanopy license key will stop working".to_string()
+    }
+
+    fn preview(&self) -> String {
+        format!(
+            "Your payment didn't go through. Your key works until {}.",
+            self.key_expires
+        )
     }
 
     fn category(&self) -> EmailCategory {

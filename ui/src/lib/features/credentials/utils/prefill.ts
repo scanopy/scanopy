@@ -5,7 +5,7 @@ import {
 	type CredentialTypeMetadata,
 	type TypedTypeMetadata
 } from '#lib/shared/stores/metadata.ts';
-import { openModal, type ModalState } from '#lib/shared/stores/modal-registry.ts';
+import { openModal, openModalOnTab, type ModalState } from '#lib/shared/stores/modal-registry.ts';
 import { slugifySiteName } from '#lib/features/daemons/utils.ts';
 import { credentials_createIntegrationCredential } from '#lib/paraglide/messages.js';
 
@@ -83,5 +83,28 @@ export function prefillCredentialName(
 export function createIntegrationCredentialLabel(integration: CredentialIntegration): string {
 	return credentials_createIntegrationCredential({
 		integration: credentialIntegrations.getName(integration)
+	});
+}
+
+/**
+ * Open a credential's assignments with it moved off the daemon hosts where nothing answered it,
+ * and onto where its integration was found: the site when one of its transports can apply to a
+ * site, else those hosts. Found nowhere, it opens with only the daemon hosts taken off. Nothing is
+ * saved until the user saves.
+ */
+export function openCredentialReassign(
+	id: string,
+	integration: CredentialIntegration,
+	found: { hostIds: string[]; siteIds: string[] },
+	unassignHostIds: string[]
+): void {
+	const join = (ids: string[]) => (ids.length ? ids.join(',') : undefined);
+	const onto = found.hostIds.length
+		? prefillFor(credentialTypes.getItems() ?? [], integration, found)
+		: {};
+	openModalOnTab('credentials', 'credential-editor', {
+		id,
+		tab: 'assignments',
+		prefill: { ...onto, unassignHosts: join(unassignHostIds) }
 	});
 }

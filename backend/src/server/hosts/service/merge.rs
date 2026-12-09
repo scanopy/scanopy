@@ -3,6 +3,8 @@ use super::*;
 use crate::server::interfaces::service::match_existing_interface;
 use crate::server::ip_addresses::r#impl::base::MacEvidence;
 
+use super::recreated_containers::{ContainerGuest, stored_container_host};
+
 impl HostService {
     /// Find an existing host that matches based on IP-address data (subnet+IP or MAC address).
     ///
@@ -20,6 +22,7 @@ impl HostService {
         incoming_ip_addresses: &[IPAddress],
         incoming_interfaces: &[Interface],
         incoming_chassis_id: Option<&str>,
+        incoming_guest: Option<ContainerGuest<'_>>,
     ) -> Result<Option<HostMatch>> {
         // Every identity this payload offers, in the order the tiers below consult them. A MAC is
         // the last of the three and the only one that survives a device having no address at all,
@@ -30,6 +33,7 @@ impl HostService {
         if incoming_ip_addresses.is_empty()
             && incoming_chassis_id.is_none()
             && incoming_macs.is_empty()
+            && incoming_guest.is_none()
         {
             return Ok(None);
         }
@@ -62,33 +66,45 @@ impl HostService {
                 ip_addresses: ip_addresses_by_host.remove(&h.id).unwrap_or_default(),
                 virtualization: h.base.virtualization_metadata.clone(),
                 virtualization_interface_id: h.base.virtualization_interface_id,
+                inferred: matches!(h.base.source, EntitySource::Inferred { .. }),
             })
             .collect();
 
-        let (matched_id, matched_by) =
-            match select_matching_host(incoming_ip_addresses, incoming_chassis_id, &candidates) {
-                Some(found) => found,
-                // The MAC tier, consulted only once addresses and the chassis id have both failed.
-                // That ordering is what keeps MAC off the fleet-wide identity path: a device with an
-                // address matches on IP and subnet long before it reaches here, so nothing changes for
-                // it. What arrives is a device with no address at all, or one whose address moved.
-                None => match self
-                    .find_host_id_by_mac(
-                        site_id,
-                        &incoming_macs,
-                        incoming_ip_addresses,
-                        &candidates,
-                    )
-                    .await?
-                {
-                    Some(id) => (id, HostMatchedBy::Mac),
-                    None => return Ok(None),
-                },
-            };
+        // A container host is its container before it is its addresses: a recreated container can
+        // come back at another address, and another container at its old one.
+        let by_container = incoming_guest
+            .and_then(|guest| stored_container_host(guest, &all_hosts))
+            .map(|id| (id, HostMatchedBy::ContainerIdentity));
+        let (matched_id, matched_by) = match by_container.or_else(|| {
+            select_matching_host(incoming_ip_addresses, incoming_chassis_id, &candidates)
+        }) {
+            Some(found) => found,
+            // The MAC tier, consulted only once addresses and the chassis id have both failed.
+            // That ordering is what keeps MAC off the fleet-wide identity path: a device with an
+            // address matches on IP and subnet long before it reaches here, so nothing changes for
+            // it. What arrives is a device with no address at all, or one whose address moved.
+            None => match self
+                .find_host_id_by_mac(site_id, &incoming_macs, incoming_ip_addresses, &candidates)
+                .await?
+            {
+                Some(id) => (id, HostMatchedBy::Mac),
+                None => return Ok(None),
+            },
+        };
 
         let same_device = self
             .find_same_device(site_id, incoming_ip_addresses, matched_id, &candidates)
             .await?;
+        // A host already proven the same device by its addresses is merged once, through that.
+        let inferred_twins: Vec<SameDevice> = inferred_hosts_sharing_chassis_id(
+            incoming_ip_addresses,
+            incoming_chassis_id,
+            matched_id,
+            &candidates,
+        )
+        .into_iter()
+        .filter(|twin| !same_device.iter().any(|s| s.host_id == twin.host_id))
+        .collect();
 
         let host_ip_addresses = candidates
             .into_iter()
@@ -104,6 +120,7 @@ impl HostService {
                 matched_by,
                 ip_addresses: host_ip_addresses,
                 same_device,
+                inferred_twins,
             }))
     }
 

@@ -7,8 +7,16 @@ pub struct SubscriptionPaused<'a> {
 }
 
 impl Email for SubscriptionPaused<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Scanopy Subscription is Paused".to_string()
+    }
+
+    fn preview(&self) -> String {
+        format!("No charges until {}, or until you resume.", self.resumes_at)
     }
 
     fn category(&self) -> EmailCategory {

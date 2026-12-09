@@ -14,6 +14,10 @@ use crate::server::{
 
 impl Storable for Snapshot {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = SnapshotBase;
 
     fn table_name() -> &'static str {
@@ -98,9 +102,7 @@ impl Entity for Snapshot {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Snapshot
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Snapshot;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Snapshot";
     const ENTITY_NAME_PLURAL: &'static str = "Snapshots";
@@ -120,9 +122,5 @@ impl Entity for Snapshot {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }

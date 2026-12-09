@@ -64,7 +64,7 @@ impl UserOrgPermissions {
     }
 
     /// Whether a person holding this role reaches every site, whatever their site list says.
-    fn reaches_all_sites(&self) -> bool {
+    pub fn reaches_all_sites(&self) -> bool {
         Assignment::for_person(*self, &[])
             .iter()
             .any(|assignment| assignment.scope == AssignmentScope::AllSites)

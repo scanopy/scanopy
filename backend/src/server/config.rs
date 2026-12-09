@@ -8,6 +8,7 @@ use crate::server::license::service::{LicenseService, self_hosted_plan};
 use crate::server::license::types::LicenseKeyType;
 use crate::server::license::types::LicenseStatusDiscriminants;
 use crate::server::openapi::tags as api_tags;
+use crate::server::shared::extractors::RequestOrigin;
 use crate::server::shared::handlers::cache::AppCache;
 use crate::server::shared::types::api::ApiResponse;
 use crate::server::{
@@ -39,6 +40,12 @@ use tokio_util::sync::CancellationToken;
 /// Prefix figment reads `ServerConfig` fields from: `SCANOPY_SERVER_PORT` sets `server_port`.
 const ENV_PREFIX: &str = "SCANOPY_";
 
+/// The environment variable that sets the `ServerConfig` field `id`. The docs reference and the
+/// generated install command both name variables through this, so they spell them the same.
+pub fn env_var(id: &str) -> String {
+    format!("{ENV_PREFIX}{}", id.to_uppercase())
+}
+
 /// One row of the server configuration docs table. See [`ServerConfig::docs_fields`].
 #[derive(Debug, Clone, Serialize)]
 pub struct ServerConfigField {
@@ -52,118 +59,119 @@ pub struct ServerConfigField {
 // Every user-settable `ServerConfig` field has a flag here, and the doc comment on each flag is the
 // description the docs render (`ServerConfig::docs_fields`). Cloud-only flags are hidden, which also
 // keeps them out of the docs. (A `///` comment here would become clap's long_about.)
-#[derive(Parser)]
+#[derive(Parser, Default)]
 #[command(name = "scanopy-server")]
 #[command(about = "Scanopy server")]
 pub struct ServerCli {
     /// Port the server listens on.
     #[arg(long)]
-    server_port: Option<u16>,
+    pub(crate) server_port: Option<u16>,
 
     /// Logging verbosity: trace, debug, info, warn or error.
     #[arg(long)]
-    log_level: Option<String>,
+    pub(crate) log_level: Option<String>,
 
     /// Log filter for dependencies, in RUST_LOG syntax. Empty uses the log level for everything.
     #[arg(long)]
-    rust_log: Option<String>,
+    pub(crate) rust_log: Option<String>,
 
     /// PostgreSQL connection string.
     #[arg(long)]
-    database_url: Option<String>,
+    pub(crate) database_url: Option<String>,
 
     /// URL the server uses to reach the integrated daemon. The published Docker Compose file sets
     /// it to http://host.docker.internal:60073.
     #[arg(long)]
-    integrated_daemon_url: Option<String>,
+    pub(crate) integrated_daemon_url: Option<String>,
 
     /// Mark session cookies Secure, so browsers send them over HTTPS only. Set it when the UI is
     /// served over HTTPS.
     #[arg(long)]
-    use_secure_session_cookies: Option<bool>,
+    pub(crate) use_secure_session_cookies: Option<bool>,
 
     /// Turn off sign-up for new users. Invited users can still sign up.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    disable_registration: Option<bool>,
+    pub(crate) disable_registration: Option<bool>,
 
     /// Turn off email and password login, leaving OIDC as the only way to sign in.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    disable_password_login: Option<bool>,
+    pub(crate) disable_password_login: Option<bool>,
 
     /// Stop checking GitHub for new Scanopy releases. The check is an anonymous request to
     /// api.github.com twice a day; with it off, admins see no banner when an upgrade is out.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    disable_update_check: Option<bool>,
+    pub(crate) disable_update_check: Option<bool>,
 
     /// Have the daemon install and upgrade commands this server generates download from GitHub
     /// and ghcr.io instead of get.scanopy.net and docker.scanopy.net. Community Edition servers
     /// already download from GitHub.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    disable_download_gateway: Option<bool>,
+    pub(crate) disable_download_gateway: Option<bool>,
 
     /// Stripe publishable key (exposed to the frontend for Stripe Elements)
     #[arg(long, hide = true)]
-    stripe_key: Option<String>,
+    pub(crate) stripe_key: Option<String>,
 
     /// Stripe secret key
     #[arg(long, hide = true)]
-    stripe_secret: Option<String>,
+    pub(crate) stripe_secret: Option<String>,
 
     /// Stripe webhook signing secret
     #[arg(long, hide = true)]
-    stripe_webhook_secret: Option<String>,
+    pub(crate) stripe_webhook_secret: Option<String>,
 
     /// Username for the SMTP relay.
     #[arg(long)]
-    smtp_username: Option<String>,
+    pub(crate) smtp_username: Option<String>,
 
     /// Password for the SMTP relay.
     #[arg(long)]
-    smtp_password: Option<String>,
+    pub(crate) smtp_password: Option<String>,
 
     /// Sender address for email Scanopy sends over SMTP.
     #[arg(long)]
-    smtp_email: Option<String>,
+    pub(crate) smtp_email: Option<String>,
 
     /// SMTP relay host, for example smtp.gmail.com.
     #[arg(long)]
-    smtp_relay: Option<String>,
+    pub(crate) smtp_relay: Option<String>,
 
     /// SMTP relay port. 465 uses implicit TLS; any other port uses STARTTLS.
     #[arg(long)]
-    smtp_port: Option<u16>,
+    pub(crate) smtp_port: Option<u16>,
 
     /// Most emails this server sends per second. Set it below your relay's sending limit; Amazon
     /// SES production accounts start at 14 per second. Release announcements use half of it.
     #[arg(long)]
-    smtp_max_per_second: Option<u32>,
+    pub(crate) smtp_max_per_second: Option<u32>,
 
     /// Hold the release email for the version this server runs. The email goes out on the first
     /// start without this set. The release notes still show in the app.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    hold_release_email: Option<bool>,
+    pub(crate) hold_release_email: Option<bool>,
 
     /// ARN of the SNS topic that delivers SES bounce and complaint notifications.
     #[arg(long)]
-    email_feedback_sns_topic_arn: Option<String>,
+    pub(crate) email_feedback_sns_topic_arn: Option<String>,
 
     /// AWS region of the Amazon SES account. Signup validation calls SES in this region, and the
     /// SNS topic ARN and an SES SMTP relay are checked against it.
     #[arg(long)]
-    aws_region: Option<String>,
+    pub(crate) aws_region: Option<String>,
 
     /// Access key id of the IAM user that signup validation calls SES as, allowed only
     /// `ses:GetEmailAddressInsights`. Not the SES SMTP username.
     #[arg(long, hide = true)]
-    email_validation_aws_access_key_id: Option<String>,
+    pub(crate) email_validation_aws_access_key_id: Option<String>,
 
     /// IAM secret access key for `email_validation_aws_access_key_id`. Not the SES SMTP password.
     #[arg(long, hide = true)]
-    email_validation_aws_secret_access_key: Option<String>,
+    pub(crate) email_validation_aws_secret_access_key: Option<String>,
 
-    /// URL users reach the server at. Used in password reset links, invite links and webhooks.
+    /// URL users reach the server at. Invite links, links in emails, the OIDC callback and the
+    /// server address in Daemon Poll install commands are built from it.
     #[arg(long)]
-    public_url: Option<String>,
+    pub(crate) public_url: Option<String>,
 
     /// Where the server reads the client IP from when it sits behind a reverse proxy, for
     /// accurate IPs in auth event logs. Unset uses the connecting address.
@@ -212,6 +220,96 @@ pub struct ServerCli {
     pub snapshot_retention_days_override: Option<u32>,
 }
 
+impl ServerCli {
+    /// The set values as `SCANOPY_*=value` env-file lines, in field order. The generated server
+    /// install command writes its env file only through this, the counterpart of the daemon's
+    /// `DaemonArgs::install_config_pairs`.
+    ///
+    /// Exhaustive destructure (no `..`): adding a flag fails to compile until it is either emitted
+    /// or bound to `_` with the reason it can't be. Each variable is named from its own field
+    /// identifier, so a line can't name a setting the server doesn't read.
+    pub fn install_env_pairs(&self) -> Vec<(String, String)> {
+        let Self {
+            server_port,
+            log_level,
+            rust_log,
+            database_url,
+            integrated_daemon_url,
+            use_secure_session_cookies,
+            disable_registration,
+            disable_password_login,
+            disable_update_check,
+            disable_download_gateway,
+            stripe_key: _,            // Cloud only
+            stripe_secret: _,         // Cloud only
+            stripe_webhook_secret: _, // Cloud only
+            smtp_username,
+            smtp_password,
+            smtp_email,
+            smtp_relay,
+            smtp_port,
+            smtp_max_per_second,
+            hold_release_email,
+            email_feedback_sns_topic_arn,
+            aws_region,
+            email_validation_aws_access_key_id: _, // Cloud only
+            email_validation_aws_secret_access_key: _, // Cloud only
+            public_url,
+            client_ip_source,
+            oidc_providers,
+            posthog_key: _, // Cloud only
+            metrics_token,
+            trusted_ca_bundle: _, // A path on the host, which a compose install also has to mount
+            web_external_path: _, // A path on the host; the Docker image sets its own
+            license_key,
+            non_production,
+            server_admin_contact_email,
+            snapshot_retention_days_override,
+        } = self;
+
+        let mut pairs = Vec::new();
+        macro_rules! emit {
+            ($($field:ident),* $(,)?) => {
+                $(
+                    if let Some(value) = $field {
+                        pairs.push((env_var(stringify!($field)), value.to_string()));
+                    }
+                )*
+            };
+        }
+        emit!(
+            license_key,
+            server_port,
+            log_level,
+            rust_log,
+            database_url,
+            integrated_daemon_url,
+            public_url,
+            use_secure_session_cookies,
+            disable_registration,
+            disable_password_login,
+            disable_update_check,
+            disable_download_gateway,
+            smtp_relay,
+            smtp_port,
+            smtp_username,
+            smtp_password,
+            smtp_email,
+            smtp_max_per_second,
+            hold_release_email,
+            email_feedback_sns_topic_arn,
+            aws_region,
+            client_ip_source,
+            oidc_providers,
+            metrics_token,
+            non_production,
+            server_admin_contact_email,
+            snapshot_retention_days_override,
+        );
+        pairs
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
     pub server_port: u16,
@@ -220,6 +318,9 @@ pub struct ServerConfig {
     pub database_url: String,
     pub web_external_path: Option<PathBuf>,
     pub public_url: String,
+    /// `public_url` came from `SCANOPY_PUBLIC_URL` or `--public-url`, not the localhost default.
+    #[serde(skip)]
+    pub public_url_configured: bool,
     pub integrated_daemon_url: Option<String>,
     pub use_secure_session_cookies: bool,
     pub disable_registration: bool,
@@ -392,6 +493,14 @@ pub struct PublicConfigResponse {
     /// Base URL this server is reachable at, as configured by the operator.
     #[schema(format = "uri")]
     pub public_url: String,
+    /// Whether the operator set `public_url`. When false it is the `http://localhost:60072` default,
+    /// and links built from it point at localhost.
+    pub public_url_configured: bool,
+    /// Whether links built from `public_url` point somewhere other than where this request came
+    /// from: `public_url` is unset and the app is open at another address. Invite links and
+    /// Daemon Poll install commands are blocked while it holds. The `PublicUrlNotSet` Issue reads
+    /// the same rule.
+    pub public_url_mismatched: bool,
     /// Public analytics key, when analytics is enabled.
     pub posthog_key: Option<String>,
     /// Whether the client should show a cookie-consent prompt.
@@ -473,6 +582,7 @@ impl Default for ServerConfig {
             rust_log: "".to_string(),
             database_url: "postgresql://postgres:password@localhost:5432/scanopy".to_string(),
             public_url: "http://localhost:60072".to_string(),
+            public_url_configured: false,
             web_external_path: None,
             use_secure_session_cookies: false,
             integrated_daemon_url: None,
@@ -513,6 +623,18 @@ impl Default for ServerConfig {
 }
 
 impl ServerConfig {
+    /// Where `ClientIp` reads the client address from: `SCANOPY_CLIENT_IP_SOURCE`, or the
+    /// connecting address when unset.
+    pub fn client_ip_source(&self) -> anyhow::Result<axum_client_ip::ClientIpSource> {
+        use std::str::FromStr;
+        Ok(self
+            .client_ip_source
+            .as_deref()
+            .map(axum_client_ip::ClientIpSource::from_str)
+            .transpose()?
+            .unwrap_or(axum_client_ip::ClientIpSource::ConnectInfo))
+    }
+
     /// Whether the billing middleware enforces plan limits: always on cloud,
     /// and on a self-hosted server that turned it on for testing.
     pub fn enforces_plan_limits(&self) -> bool {
@@ -521,6 +643,13 @@ impl ServerConfig {
 
     pub fn load(cli_args: ServerCli) -> anyhow::Result<Self> {
         apply_file_env_vars::<ServerConfig>()?;
+        let public_url_configured = cli_args
+            .public_url
+            .as_deref()
+            .is_some_and(|url| !url.is_empty())
+            || Env::prefixed(ENV_PREFIX)
+                .iter()
+                .any(|(key, value)| key == "public_url" && !value.is_empty());
 
         // Standard configuration layering: Defaults → Env → CLI (highest priority)
         let mut figment = Figment::from(Serialized::defaults(ServerConfig::default()))
@@ -654,6 +783,7 @@ impl ServerConfig {
         // Parse external service IP restrictions from env vars
         // Format: SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS=192.168.1.0/24,10.0.0.1
         config.external_service_allowed_ips = Self::load_external_service_allowed_ips();
+        config.public_url_configured = public_url_configured;
 
         Ok(config)
     }
@@ -711,7 +841,7 @@ impl ServerConfig {
                 };
                 ServerConfigField {
                     cli_flag: arg.get_long().map(|long| format!("--{long}")),
-                    env_var: format!("{ENV_PREFIX}{}", id.to_uppercase()),
+                    env_var: env_var(&id),
                     description: arg
                         .get_long_help()
                         .or(arg.get_help())
@@ -762,6 +892,48 @@ impl ServerConfig {
 
     pub fn database_url(&self) -> String {
         self.database_url.to_string()
+    }
+
+    /// Whether links the server builds from `public_url` point somewhere the browser didn't come
+    /// from: the operator never set the address, so it is the localhost default, and the app is
+    /// open at `request_origin`, another address ([`RequestOrigin`]). Invite links, email links,
+    /// the OIDC callback and Daemon Poll install commands then point at the wrong place. A server
+    /// only ever used at its default address isn't flagged, and an address either side that
+    /// doesn't parse counts as a mismatch. `None` (a request naming no host) isn't flagged.
+    ///
+    /// [`RequestOrigin`]: crate::server::shared::extractors::RequestOrigin
+    pub fn public_url_mismatched(&self, request_origin: Option<&str>) -> bool {
+        let Some(request_origin) = request_origin else {
+            return false;
+        };
+        if self.public_url_configured {
+            return false;
+        }
+        match (
+            url::Url::parse(&self.public_url),
+            url::Url::parse(request_origin),
+        ) {
+            (Ok(public), Ok(request)) => public.origin() != request.origin(),
+            _ => true,
+        }
+    }
+
+    /// Whether `database_url` logs in with the password `password`, the compose file's default.
+    pub fn uses_default_database_password(&self) -> bool {
+        url::Url::parse(&self.database_url).is_ok_and(|url| url.password() == Some("password"))
+    }
+
+    /// Whether SMTP is set up with the setup wizard's placeholder still in place of the password.
+    pub fn smtp_password_is_placeholder(&self) -> bool {
+        use crate::server::license::install_artifacts::SMTP_PASSWORD_PLACEHOLDER;
+        self.smtp_password.as_deref() == Some(SMTP_PASSWORD_PLACEHOLDER)
+    }
+
+    /// Whether the server is served over HTTPS and sends its session cookies without the
+    /// `Secure` flag, so a browser also sends them over plain HTTP.
+    pub fn session_cookies_insecure(&self) -> bool {
+        !self.use_secure_session_cookies
+            && url::Url::parse(&self.public_url).is_ok_and(|url| url.scheme() == "https")
     }
 
     /// The license key that actually applies, wrapped as a [`LicenseKey`]. On
@@ -860,6 +1032,7 @@ pub fn get_deployment_type(config: &ServerConfig) -> DeploymentType {
 pub async fn get_public_config(
     State(state): State<Arc<AppState>>,
     Extension(cache): Extension<Arc<AppCache>>,
+    RequestOrigin(origin): RequestOrigin,
 ) -> impl IntoResponse {
     let oidc_providers = state
         .services
@@ -947,6 +1120,8 @@ pub async fn get_public_config(
             // that silently do nothing.
             has_email_service: state.services.email_service.is_some(),
             public_url: state.config.public_url.clone(),
+            public_url_configured: state.config.public_url_configured,
+            public_url_mismatched: state.config.public_url_mismatched(origin.as_deref()),
             posthog_key: state.config.posthog_key.clone(),
             needs_cookie_consent: state.config.posthog_key.is_some(),
             deployment_type,
@@ -1186,5 +1361,31 @@ mod deployment_tests {
                 "{name} did not set the flag"
             );
         }
+    }
+
+    /// Links point somewhere the browser didn't come from only when the operator left the address
+    /// unset and the app is open elsewhere.
+    #[test]
+    fn an_unset_public_url_is_mismatched_only_when_opened_elsewhere() {
+        let unset = ServerConfig::default();
+        assert!(unset.public_url_mismatched(Some("http://10.0.0.5:60072")));
+        assert!(unset.public_url_mismatched(Some("https://scanopy.example.com")));
+        // A server used only at its default address.
+        assert!(!unset.public_url_mismatched(Some("http://localhost:60072")));
+        // An address the operator set, wherever the browser is.
+        let set = ServerConfig {
+            public_url: "https://scanopy.example.com".to_string(),
+            public_url_configured: true,
+            ..ServerConfig::default()
+        };
+        assert!(!set.public_url_mismatched(Some("http://10.0.0.5:60072")));
+        // A request naming no host has nothing to compare.
+        assert!(!unset.public_url_mismatched(None));
+        // An address that doesn't parse can't be trusted.
+        let garbled = ServerConfig {
+            public_url: "not a url".to_string(),
+            ..ServerConfig::default()
+        };
+        assert!(garbled.public_url_mismatched(Some("http://localhost:60072")));
     }
 }

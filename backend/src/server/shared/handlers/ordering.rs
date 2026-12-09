@@ -69,15 +69,46 @@ pub trait OrderField: Clone + Copy + Default + Send + Sync + 'static {
         None
     }
 
+    /// An expression that orders the field's values ahead of `to_sql`: the position of each value
+    /// in the order its metadata declares (a service category, say), so groups follow that order
+    /// rather than the alphabet. `to_sql` stays the value, which keys the field's groups.
+    fn rank_sql(&self) -> Option<&'static str> {
+        None
+    }
+
     /// The field's own ORDER BY term in the given direction.
     fn field_term(&self, dir: &str) -> String {
-        if self.sorts_by_site_name() {
+        let term = if self.sorts_by_site_name() {
             format!("{SITE_ALIAS}.name {dir}, {} {dir}", self.to_sql())
         } else if self.nulls_last() {
             format!("{} {} NULLS LAST", self.to_sql(), dir)
         } else {
             format!("{} {}", self.to_sql(), dir)
+        };
+        match self.rank_sql() {
+            Some(rank) => format!("{rank} {dir}, {term}"),
+            None => term,
         }
+    }
+
+    /// The ORDER BY of a query grouped on `to_sql`, putting the groups in the order
+    /// [`Self::group_term`] puts their rows. A list's group counts are read in this order, and the
+    /// UI places each group by adding up the counts before it. Expressions besides `to_sql` are
+    /// constant within a group, so `MIN` reads them.
+    fn group_order_sql(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(rank) = self.rank_sql() {
+            parts.push(format!("MIN({rank}) ASC"));
+        }
+        if self.sorts_by_site_name() {
+            parts.push(format!("MIN({SITE_ALIAS}.name) ASC"));
+        }
+        parts.push(if self.nulls_last() {
+            format!("{} ASC NULLS LAST", self.to_sql())
+        } else {
+            format!("{} ASC", self.to_sql())
+        });
+        parts.join(", ")
     }
 
     /// The field's ORDER BY term in the given direction.

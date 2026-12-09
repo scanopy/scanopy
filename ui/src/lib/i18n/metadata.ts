@@ -111,6 +111,39 @@ export function metaDescription(fixtureKey: string, id: string | null, fallback:
 	return resolveMeta(`meta_${fixtureKey}_${id}_description`, fallback);
 }
 
+/** Whether a message is compiled for `key`. */
+function hasMessage(key: string): boolean {
+	return typeof m[key as keyof typeof m] === 'function';
+}
+
+/**
+ * Resolve the name of the Issue a value drives (a daemon's health, a scan's ending, a warning's
+ * code) and fill its slots: its `_issueName` message, else its `_name` message, which the
+ * generator leaves as the only key when the two match, else the fixture string.
+ */
+export function metaIssueNameWith(
+	fixtureKey: string,
+	id: string,
+	params: Record<string, unknown>,
+	fallback: string
+): string {
+	const issueKey = `meta_${fixtureKey}_${id}_issueName`;
+	const key = hasMessage(issueKey) ? issueKey : `meta_${fixtureKey}_${id}_name`;
+	return resolveMetaWith(key, params, fallback);
+}
+
+/**
+ * Resolve the sentence of the Issue a value drives: its `_issueSentence` message, else its
+ * `_description` message, else the fixture string.
+ */
+export function metaIssueSentence(fixtureKey: string, id: string, fallback: string): string {
+	const issueKey = `meta_${fixtureKey}_${id}_issueSentence`;
+	return resolveMeta(
+		hasMessage(issueKey) ? issueKey : `meta_${fixtureKey}_${id}_description`,
+		fallback
+	);
+}
+
 /** Resolve a credential type's translated transport note, falling back to the fixture string. */
 export function metaTransportNote(fixtureKey: string, id: string | null, fallback: string): string {
 	if (!id) return fallback;

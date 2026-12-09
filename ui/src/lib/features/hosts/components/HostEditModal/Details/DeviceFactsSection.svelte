@@ -8,6 +8,10 @@
 	import OsTag from '../../OsTag.svelte';
 	import DeviceTypeLabel from '../../DeviceTypeLabel.svelte';
 	import EditableFactRow from './EditableFactRow.svelte';
+	import {
+		DeviceTypeDisplay,
+		deviceTypeOptions
+	} from '#lib/features/hosts/components/DeviceTypeDisplay.ts';
 	import { EDITABLE_TEXT_FACTS, deviceLabelDefaults } from './device-labels';
 	import { deviceTypeSourceTag } from '#lib/features/hosts/device-type-source.ts';
 	import { sysContactEmail } from '#lib/features/hosts/sys-contact.ts';
@@ -34,6 +38,7 @@
 	import { useServicesByIds } from '#lib/features/services/queries.ts';
 	import { useHostSummariesQuery } from '#lib/features/hosts/queries.ts';
 	import { useInterfacesQuery } from '#lib/features/interfaces/queries.ts';
+	import { orchestrationFacts } from '#lib/shared/container-orchestration.ts';
 	import {
 		collectionLookup,
 		entityFieldLabel,
@@ -44,6 +49,7 @@
 	import {
 		common_hardware,
 		common_hypervisor,
+		common_image,
 		common_interface,
 		common_manager,
 		common_presentedBy,
@@ -51,7 +57,6 @@
 		common_source,
 		common_status,
 		common_virtualization,
-		hosts_deviceFacts_composeProject,
 		hosts_deviceFacts_containerId,
 		hosts_deviceFacts_containerName,
 		hosts_deviceFacts_firmwareGroup,
@@ -113,7 +118,7 @@
 		/** Drawn in place of the source tag, for a value whose provenance is not an attribute source. */
 		sourceTag?: TagProps;
 		/** A fact a person can set, edited in place through its form field. */
-		editable?: { name: string; kind: 'text' | 'deviceType'; initial: string };
+		editable?: { name: string; type: 'text' | 'select'; initial: string };
 	}
 
 	interface Section {
@@ -224,7 +229,8 @@
 					manager,
 					sourceless(hosts_deviceFacts_containerName(), details.container_name),
 					sourceless(hosts_deviceFacts_containerId(), details.container_id, true),
-					sourceless(hosts_deviceFacts_composeProject(), details.compose_project),
+					...orchestrationFacts(details.orchestration).map((f) => sourceless(f.label, f.value)),
+					sourceless(common_image(), details.image),
 					sourceless(
 						hosts_deviceFacts_networkType(),
 						containerNetworkTypes.getName(details.network_type)
@@ -261,10 +267,17 @@
 	// What the form opened with, so each editable row can tell a typed value from the stored one.
 	let initial = $derived(deviceLabelDefaults(host));
 
+	// The device type is picked from the device-types fixture.
+	const deviceTypeSelect = {
+		options: deviceTypeOptions(),
+		displayComponent: DeviceTypeDisplay,
+		nameOf: (value: string) => deviceTypes.getName(value)
+	};
+
 	/** A registry fact a person can set: always shown, with a pencil that opens its field. */
 	function editableFact(id: (typeof EDITABLE_TEXT_FACTS)[number], extras: Partial<Fact> = {}) {
 		return registryFact(id, {
-			editable: { name: id, kind: 'text', initial: initial[id] },
+			editable: { name: id, type: 'text', initial: initial[id] },
 			...extras
 		});
 	}
@@ -277,7 +290,7 @@
 			...sourceless(hosts_deviceType(), deviceTypes.getName(deviceType)),
 			deviceType,
 			sourceTag: host.device_type_source ? deviceTypeSourceTag(host.device_type_source) : undefined,
-			editable: { name: 'device_type', kind: 'deviceType', initial: initial.device_type }
+			editable: { name: 'device_type', type: 'select', initial: initial.device_type }
 		};
 	});
 
@@ -428,9 +441,10 @@
 					{form}
 					name={fact.editable.name}
 					label={fact.label}
-					kind={fact.editable.kind}
+					type={fact.editable.type}
+					select={fact.editable.type === 'select' ? deviceTypeSelect : undefined}
 					initial={fact.editable.initial}
-					hostId={host.id}
+					resetKey={host.id}
 				>
 					{#snippet display()}{@render factValue(fact)}{/snippet}
 					{#snippet source()}{@render factSource(fact)}{/snippet}

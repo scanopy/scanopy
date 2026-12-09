@@ -11,8 +11,20 @@ pub struct CancellationInitiated<'a> {
 }
 
 impl Email for CancellationInitiated<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Subscription Will End on {}", self.period_end)
+    }
+
+    fn preview(&self) -> String {
+        if self.licensed {
+            "Your license key works until then, then your server goes read-only.".to_string()
+        } else {
+            "You keep your plan until then, then move to Free.".to_string()
+        }
     }
 
     fn category(&self) -> EmailCategory {

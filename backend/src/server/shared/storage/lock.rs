@@ -10,9 +10,13 @@
 //!   cannot become a single transaction (host/service create/update/delete).
 //!   The guard holds `pg_try_advisory_xact_lock` inside an open transaction
 //!   on its own connection; the critical section's storage calls run on other
-//!   pool connections. Acquisition polls with backoff instead of blocking
-//!   server-side, so waiters never pin pool connections that the lock holder
-//!   needs for its own work.
+//!   pool connections. Waiters in one process queue per key in arrival order
+//!   ([`LockQueues`]), and only the queue's head polls Postgres, taking a pool
+//!   connection per try. Polling every waiter let a scan's ~230 concurrent
+//!   host submissions to one site take ~580 connections a second from a pool
+//!   of 10 and leave the lock idle between holders (2026-12-03). Instances
+//!   still exclude each other through Postgres, each with its own head
+//!   polling.
 //!
 //!   Not a session-level lock (`pg_advisory_lock` / `pg_advisory_unlock`):
 //!   behind a transaction-mode pooler (Neon's pooled endpoint, PgBouncer) two
@@ -28,10 +32,14 @@
 //! across processes and releases — required for rolling deploys where old
 //! and new instances contend on the same entities).
 
+use crate::server::metrics::db as db_metrics;
 use crate::server::shared::entities::EntityDiscriminants;
 use sqlx::postgres::{PgAdvisoryLock, PgAdvisoryLockKey};
 use sqlx::{PgPool, Postgres};
+use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
+use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 pub const DEFAULT_LOCK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -99,9 +107,12 @@ pub enum LockKey {
     /// Serialize recording license check-ins from an organization's server
     /// instances, so two first check-ins from one instance can't both insert it.
     LicenseInstances { organization_id: Uuid },
-    /// Serialize the terms-notice sweep across containers, so a user is sent
-    /// each terms update once. One server-wide key.
-    TermsNotice,
+    /// Serialize the email dispatch pass across containers, so one pass at a time sends the
+    /// scheduled emails and each user gets at most one of them per pass. One server-wide key.
+    EmailDispatch,
+    /// Serialize post-scan link resolution passes on one site across server
+    /// instances. Each instance already runs one pass per site at a time.
+    LinkResolution { site_id: Uuid },
 }
 
 impl LockKey {
@@ -132,10 +143,11 @@ impl LockKey {
             LockKey::SiteSetup { site_id } => format!("site-setup:{site_id}"),
             LockKey::ReleaseAnnouncement => "release-announcement".to_string(),
             LockKey::ServerInstance => "server-instance".to_string(),
-            LockKey::TermsNotice => "terms-notice".to_string(),
+            LockKey::EmailDispatch => "email-dispatch".to_string(),
             LockKey::LicenseInstances { organization_id } => {
                 format!("license-instances:{organization_id}")
             }
+            LockKey::LinkResolution { site_id } => format!("link-resolution:{site_id}"),
         }
     }
 
@@ -161,23 +173,64 @@ pub enum LockError {
     Db(#[from] sqlx::Error),
 }
 
+/// The queues [`session_lock`] waiters in one process wait in, one per key, so a key's waiters
+/// take turns in arrival order and only the one whose turn it is polls Postgres. Each storage
+/// owns one. A key taken through two storages gets two queues, which stays correct because
+/// Postgres decides who holds the lock; it only adds a poller.
+#[derive(Default)]
+pub struct LockQueues(std::sync::Mutex<HashMap<i64, Weak<tokio::sync::Mutex<()>>>>);
+
+/// Past this many keys, a new queue first drops the ones nobody waits in.
+const PRUNE_QUEUES_ABOVE: usize = 64;
+
+impl LockQueues {
+    /// The queue for `pg_key`. It lives while a waiter or holder keeps it.
+    fn queue(&self, pg_key: i64) -> Arc<tokio::sync::Mutex<()>> {
+        let mut queues = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(queue) = queues.get(&pg_key).and_then(Weak::upgrade) {
+            return queue;
+        }
+        if queues.len() >= PRUNE_QUEUES_ABOVE {
+            queues.retain(|_, queue| queue.strong_count() > 0);
+        }
+        let queue = Arc::new(tokio::sync::Mutex::new(()));
+        queues.insert(pg_key, Arc::downgrade(&queue));
+        queue
+    }
+}
+
 /// Holds a transaction-scoped advisory lock in an open transaction on a
-/// dedicated pool connection.
+/// dedicated pool connection, and the key's turn in its [`LockQueues`].
 ///
 /// Call [`release`](Self::release) on success paths; it commits. `Drop`
 /// covers error/cancel paths: the dropped transaction rolls back when the
-/// pool takes its connection back, which releases the lock.
+/// pool takes its connection back, which releases the lock. Fields drop in
+/// order, so the turn passes on after the rollback has been started.
 pub struct SessionLockGuard {
     key: LockKey,
     tx: Option<sqlx::Transaction<'static, Postgres>>,
+    turn: Option<OwnedMutexGuard<()>>,
+    held_since: tokio::time::Instant,
+}
+
+impl Drop for SessionLockGuard {
+    /// Released or dropped, the hold ends here.
+    fn drop(&mut self) {
+        db_metrics::record_lock_hold(self.key.into(), self.held_since.elapsed().as_secs_f64());
+    }
 }
 
 impl SessionLockGuard {
-    /// Release the lock and return the connection to the pool.
+    /// Release the lock and return the connection to the pool. The turn passes on after the
+    /// commit, so the next waiter in this process finds the advisory lock free on its first try.
     pub async fn release(mut self) -> Result<(), LockError> {
         if let Some(tx) = self.tx.take() {
             tx.commit().await?;
         }
+        self.turn.take();
         Ok(())
     }
 
@@ -186,41 +239,83 @@ impl SessionLockGuard {
     }
 }
 
-/// Acquire an advisory lock held until the guard is released or dropped,
-/// polling `pg_try_advisory_xact_lock` with backoff until `timeout`. The
-/// returned guard holds one pool connection for the duration of the
-/// critical section.
+/// Acquire an advisory lock held until the guard is released or dropped. The
+/// caller first waits its turn in `queues`, then polls
+/// `pg_try_advisory_xact_lock` until `timeout`, which counts from the call.
+/// A zero timeout tries once. The returned guard holds one pool connection
+/// for the duration of the critical section.
 pub async fn session_lock(
     pool: &PgPool,
+    queues: &LockQueues,
     key: LockKey,
     timeout: Duration,
 ) -> Result<SessionLockGuard, LockError> {
-    let pg_key = key.pg_key();
     let started = tokio::time::Instant::now();
+    let acquire_before = db_metrics::request_acquire_secs();
+    let mut tries = 0;
+    let result = wait_for_lock(pool, queues, key, timeout, started, &mut tries).await;
+    // The tries' own pool acquires already count as `acquire` in the request's breakdown.
+    let acquire_during = match (acquire_before, db_metrics::request_acquire_secs()) {
+        (Some(before), Some(after)) => after - before,
+        _ => 0.0,
+    };
+    record_lock_wait(key, started.elapsed(), acquire_during);
+    if tries > 0 {
+        db_metrics::record_lock_polls(key.into(), tries);
+    }
+    result
+}
+
+/// Wait for `key`'s turn in `queues`, then poll Postgres for it until the deadline, counting
+/// the polls in `tries`.
+async fn wait_for_lock(
+    pool: &PgPool,
+    queues: &LockQueues,
+    key: LockKey,
+    timeout: Duration,
+    started: tokio::time::Instant,
+    tries: &mut u64,
+) -> Result<SessionLockGuard, LockError> {
+    let pg_key = key.pg_key();
     let deadline = started + timeout;
+    let queue = queues.queue(pg_key);
+    let turn = if timeout.is_zero() {
+        queue.try_lock_owned().ok()
+    } else {
+        tokio::time::timeout_at(deadline, queue.lock_owned())
+            .await
+            .ok()
+    };
+    let Some(turn) = turn else {
+        return Err(LockError::Timeout(timeout, key));
+    };
     loop {
-        let mut tx = pool.begin().await?;
+        *tries += 1;
+        let mut tx = super::transaction::begin(pool).await?;
         let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
             .bind(pg_key)
             .fetch_one(&mut *tx)
             .await?;
         if acquired {
-            record_lock_wait(key, started.elapsed());
-            return Ok(SessionLockGuard { key, tx: Some(tx) });
+            return Ok(SessionLockGuard {
+                key,
+                tx: Some(tx),
+                turn: Some(turn),
+                held_since: tokio::time::Instant::now(),
+            });
         }
-        // Not acquired: the connection goes straight back to the pool so
-        // waiting never starves the lock holder of connections.
+        // Not acquired, so another instance holds it, or a holder here dropped its guard and
+        // the rollback hasn't landed yet. The connection goes straight back to the pool.
         tx.rollback().await?;
         if tokio::time::Instant::now() + RETRY_INTERVAL > deadline {
-            record_lock_wait(key, started.elapsed());
             return Err(LockError::Timeout(timeout, key));
         }
         tokio::time::sleep(RETRY_INTERVAL).await;
     }
 }
 
-fn record_lock_wait(key: LockKey, waited: Duration) {
-    crate::server::metrics::db::record_lock_wait(key.into(), waited.as_secs_f64());
+fn record_lock_wait(key: LockKey, waited: Duration, acquire_secs: f64) {
+    db_metrics::record_lock_wait(key.into(), waited.as_secs_f64(), acquire_secs);
 }
 
 /// Acquire several session locks in the process-wide canonical order
@@ -229,6 +324,7 @@ fn record_lock_wait(key: LockKey, waited: Duration) {
 /// individual [`session_lock`] calls.
 pub async fn session_lock_many(
     pool: &PgPool,
+    queues: &LockQueues,
     keys: &[LockKey],
     timeout: Duration,
 ) -> Result<Vec<SessionLockGuard>, LockError> {
@@ -237,7 +333,7 @@ pub async fn session_lock_many(
     let mut guards = Vec::with_capacity(sorted.len());
     for key in sorted {
         // On failure, already-acquired guards drop and release.
-        guards.push(session_lock(pool, key, timeout).await?);
+        guards.push(session_lock(pool, queues, key, timeout).await?);
     }
     Ok(guards)
 }
@@ -271,7 +367,8 @@ pub async fn xact_lock(
         .bind(key.pg_key())
         .execute(&mut **tx)
         .await;
-    record_lock_wait(key, started.elapsed());
+    // No pool acquire inside: the wait runs on the transaction's own connection.
+    record_lock_wait(key, started.elapsed(), 0.0);
     match result {
         Ok(_) => {
             sqlx::query("SET LOCAL lock_timeout = DEFAULT")
@@ -297,7 +394,7 @@ pub async fn xact_lock(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::setup_test_db;
+    use crate::tests::{setup_pooled_test_db, setup_test_db};
 
     fn uuid_a() -> Uuid {
         Uuid::parse_str("11111111-2222-3333-4444-555555555555").unwrap()
@@ -343,6 +440,7 @@ mod tests {
             }
             .pg_key(),
             LockKey::SiteSetup { site_id: uuid_a() }.pg_key(),
+            LockKey::LinkResolution { site_id: uuid_a() }.pg_key(),
         ];
         let unique: std::collections::HashSet<i64> = keys.iter().copied().collect();
         assert_eq!(unique.len(), keys.len(), "lock key collision: {keys:?}");
@@ -351,26 +449,27 @@ mod tests {
     #[tokio::test]
     async fn test_session_lock_mutual_exclusion_and_release() {
         let (pool, _url, _container) = setup_test_db().await;
+        let queues = LockQueues::default();
         let key = LockKey::Host(Uuid::new_v4());
         let other_key = LockKey::Host(Uuid::new_v4());
 
-        let guard = session_lock(&pool, key, DEFAULT_LOCK_TIMEOUT)
+        let guard = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
             .await
             .unwrap();
 
         // Same key: times out while held.
-        let contended = session_lock(&pool, key, Duration::from_millis(200)).await;
+        let contended = session_lock(&pool, &queues, key, Duration::from_millis(200)).await;
         assert!(matches!(contended, Err(LockError::Timeout(_, _))));
 
         // Different key: acquires immediately.
-        let other = session_lock(&pool, other_key, Duration::from_millis(200))
+        let other = session_lock(&pool, &queues, other_key, Duration::from_millis(200))
             .await
             .unwrap();
         other.release().await.unwrap();
 
         // After release: acquires.
         guard.release().await.unwrap();
-        let reacquired = session_lock(&pool, key, Duration::from_millis(500))
+        let reacquired = session_lock(&pool, &queues, key, Duration::from_millis(500))
             .await
             .unwrap();
         reacquired.release().await.unwrap();
@@ -379,15 +478,16 @@ mod tests {
     #[tokio::test]
     async fn test_session_guard_drop_releases() {
         let (pool, _url, _container) = setup_test_db().await;
+        let queues = LockQueues::default();
         let key = LockKey::Service(Uuid::new_v4());
 
-        let guard = session_lock(&pool, key, DEFAULT_LOCK_TIMEOUT)
+        let guard = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
             .await
             .unwrap();
         drop(guard);
 
         // The rollback lands when the pool takes the connection back; poll until it does.
-        let reacquired = session_lock(&pool, key, Duration::from_secs(5))
+        let reacquired = session_lock(&pool, &queues, key, Duration::from_secs(5))
             .await
             .expect("lock should be released after guard drop");
         reacquired.release().await.unwrap();
@@ -436,10 +536,10 @@ mod tests {
         let a = LockKey::Host(uuid_a());
         let b = LockKey::HostDedup { site_id: uuid_a() };
 
-        let spawn_looper = |pool: PgPool, keys: [LockKey; 2]| {
+        let spawn_looper = |pool: PgPool, queues: Arc<LockQueues>, keys: [LockKey; 2]| {
             tokio::spawn(async move {
                 for _ in 0..20 {
-                    let guards = session_lock_many(&pool, &keys, Duration::from_secs(10))
+                    let guards = session_lock_many(&pool, &queues, &keys, Duration::from_secs(10))
                         .await
                         .expect("ordered acquisition must not deadlock");
                     release_all(guards).await.unwrap();
@@ -447,74 +547,14 @@ mod tests {
             })
         };
 
-        let t1 = spawn_looper(pool.clone(), [a, b]);
-        let t2 = spawn_looper(pool.clone(), [b, a]);
-        t1.await.unwrap();
-        t2.await.unwrap();
-    }
-
-    /// A Postgres container and a transaction-mode PgBouncer in front of it, as Neon's pooled
-    /// endpoint runs. Returns a pool straight to Postgres and one through PgBouncer.
-    async fn setup_pooled_db() -> (
-        PgPool,
-        PgPool,
-        Vec<testcontainers::ContainerAsync<testcontainers::GenericImage>>,
-    ) {
-        use testcontainers::{GenericImage, ImageExt, core::WaitFor, runners::AsyncRunner};
-
-        let run = Uuid::new_v4().simple().to_string();
-        let network = format!("scanopy-lock-{run}");
-        let db_host = format!("scanopy-lock-db-{run}");
-
-        let postgres = GenericImage::new("postgres", "17-alpine")
-            .with_wait_for(WaitFor::message_on_stderr(
-                "database system is ready to accept connections",
-            ))
-            .with_env_var("POSTGRES_PASSWORD", "password")
-            .with_env_var("POSTGRES_DB", "scanopy_test")
-            .with_network(network.clone())
-            .with_container_name(db_host.clone())
-            .start()
-            .await
-            .unwrap();
-        // Round-robin over a pool of four makes consecutive statements from one client land on
-        // different backends, which a busy pooler does anyway.
-        let pgbouncer = GenericImage::new("edoburu/pgbouncer", "v1.26.1-p0")
-            .with_wait_for(WaitFor::message_on_stderr("process up"))
-            .with_env_var("DB_HOST", db_host)
-            .with_env_var("DB_USER", "postgres")
-            .with_env_var("DB_PASSWORD", "password")
-            .with_env_var("DB_NAME", "scanopy_test")
-            .with_env_var("AUTH_TYPE", "scram-sha-256")
-            .with_env_var("POOL_MODE", "transaction")
-            .with_env_var("DEFAULT_POOL_SIZE", "4")
-            .with_env_var("SERVER_ROUND_ROBIN", "1")
-            .with_env_var("MAX_PREPARED_STATEMENTS", "100")
-            .with_network(network)
-            .start()
-            .await
-            .unwrap();
-
-        let url = |port: u16| format!("postgres://postgres:password@127.0.0.1:{port}/scanopy_test");
-        let direct = PgPool::connect(&url(postgres.get_host_port_ipv4(5432).await.unwrap()))
-            .await
-            .unwrap();
-        let pooled = PgPool::connect(&url(pgbouncer.get_host_port_ipv4(5432).await.unwrap()))
-            .await
-            .unwrap();
-
-        // Open all four server connections, so round-robin has backends to rotate through.
-        let mut warm = Vec::new();
-        for _ in 0..4 {
-            let mut tx = pooled.begin().await.unwrap();
-            sqlx::query("SELECT 1").execute(&mut *tx).await.unwrap();
-            warm.push(tx);
+        // Both in one process, then as two instances.
+        let shared = Arc::new(LockQueues::default());
+        for (first, second) in [(shared.clone(), shared), (Arc::default(), Arc::default())] {
+            let t1 = spawn_looper(pool.clone(), first, [a, b]);
+            let t2 = spawn_looper(pool.clone(), second, [b, a]);
+            t1.await.unwrap();
+            t2.await.unwrap();
         }
-        for tx in warm {
-            tx.commit().await.unwrap();
-        }
-
-        (direct, pooled, vec![postgres, pgbouncer])
     }
 
     /// Behind a transaction-mode pooler (prod's Neon endpoint), a released lock must be free.
@@ -523,18 +563,20 @@ mod tests {
     /// guard and timed out the billing run's cloud setup on 2026-10-19.
     #[tokio::test]
     async fn test_released_lock_is_free_behind_transaction_pooler() {
-        let (direct, pooled, _containers) = setup_pooled_db().await;
+        let (direct, pooled, _db) = setup_pooled_test_db(4).await;
+        // Two instances, one per pool.
+        let (pooled_queues, direct_queues) = (LockQueues::default(), LockQueues::default());
 
         for _ in 0..10 {
             let key = LockKey::TagGroups {
                 organization_id: Uuid::new_v4(),
             };
-            let guard = session_lock(&pooled, key, DEFAULT_LOCK_TIMEOUT)
+            let guard = session_lock(&pooled, &pooled_queues, key, DEFAULT_LOCK_TIMEOUT)
                 .await
                 .unwrap();
             guard.release().await.unwrap();
 
-            let reacquired = session_lock(&direct, key, Duration::from_secs(2))
+            let reacquired = session_lock(&direct, &direct_queues, key, Duration::from_secs(2))
                 .await
                 .expect("a released lock must be free on every backend");
             reacquired.release().await.unwrap();
@@ -547,14 +589,16 @@ mod tests {
     async fn test_exclusion_across_pools() {
         let (pool_a, url, _container) = setup_test_db().await;
         let pool_b = PgPool::connect(&url).await.unwrap();
+        // Separate queues, as separate instances have, so Postgres alone excludes.
+        let (queues_a, queues_b) = (LockQueues::default(), LockQueues::default());
         let key = LockKey::HostDedup {
             site_id: Uuid::new_v4(),
         };
 
-        let guard = session_lock(&pool_a, key, DEFAULT_LOCK_TIMEOUT)
+        let guard = session_lock(&pool_a, &queues_a, key, DEFAULT_LOCK_TIMEOUT)
             .await
             .unwrap();
-        let contended = session_lock(&pool_b, key, Duration::from_millis(200)).await;
+        let contended = session_lock(&pool_b, &queues_b, key, Duration::from_millis(200)).await;
         assert!(
             matches!(contended, Err(LockError::Timeout(_, _))),
             "lock held via pool A must exclude pool B"
@@ -568,9 +612,221 @@ mod tests {
         drop(tx);
 
         guard.release().await.unwrap();
-        let from_b = session_lock(&pool_b, key, Duration::from_millis(500))
+        let from_b = session_lock(&pool_b, &queues_b, key, Duration::from_millis(500))
             .await
             .unwrap();
         from_b.release().await.unwrap();
+    }
+
+    /// Waiters on a held key in one process get it in the order they asked.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn waiters_acquire_in_arrival_order() {
+        let (pool, _url, _container) = setup_test_db().await;
+        let queues = Arc::new(LockQueues::default());
+        let key = LockKey::HostDedup {
+            site_id: Uuid::new_v4(),
+        };
+        let holder = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
+            .await
+            .unwrap();
+
+        let order = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut waiters = Vec::new();
+        for n in 0..5 {
+            let (pool, queues, order) = (pool.clone(), queues.clone(), order.clone());
+            waiters.push(tokio::spawn(async move {
+                let guard = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
+                    .await
+                    .unwrap();
+                order.lock().unwrap().push(n);
+                guard.release().await.unwrap();
+            }));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        holder.release().await.unwrap();
+        for w in waiters {
+            w.await.unwrap();
+        }
+        assert_eq!(*order.lock().unwrap(), vec![0, 1, 2, 3, 4]);
+    }
+
+    /// Twenty waiters on a key held for a second cost about what one poller does. Before the
+    /// queue, each polled with its own connection every 50 ms: about 1,200 statements.
+    #[tokio::test]
+    async fn only_one_waiter_per_key_polls() {
+        use crate::server::metrics::db::{DbTimingLayer, measure};
+        use tracing_subscriber::{Layer, layer::SubscriberExt, registry};
+
+        // Current-thread runtime: every waiter runs on this thread, under this dispatcher.
+        let subscriber = registry().with(DbTimingLayer.with_filter(DbTimingLayer::filter()));
+        let _tracing = tracing::subscriber::set_default(subscriber);
+        let (pool, _url, _container) = setup_test_db().await;
+        tracing::callsite::rebuild_interest_cache();
+        let queues = Arc::new(LockQueues::default());
+        let key = LockKey::HostDedup {
+            site_id: Uuid::new_v4(),
+        };
+        let holder = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
+            .await
+            .unwrap();
+
+        let waiters: Vec<_> = (0..20)
+            .map(|_| {
+                let (pool, queues) = (pool.clone(), queues.clone());
+                tokio::spawn(async move {
+                    let (guard, totals) =
+                        measure(session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)).await;
+                    guard.unwrap().release().await.unwrap();
+                    totals.queries
+                })
+            })
+            .collect();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        holder.release().await.unwrap();
+        let mut statements = 0;
+        for w in waiters {
+            statements += w.await.unwrap();
+        }
+        assert!(
+            statements < 300,
+            "20 waiters ran {statements} statements while the key was held"
+        );
+    }
+
+    /// A waiter that gives up in the queue doesn't hold up the ones behind it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_waiter_cancelled_in_the_queue_frees_its_place() {
+        let (pool, _url, _container) = setup_test_db().await;
+        let queues = Arc::new(LockQueues::default());
+        let key = LockKey::HostDedup {
+            site_id: Uuid::new_v4(),
+        };
+        let holder = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
+            .await
+            .unwrap();
+        let spawn_waiter = || {
+            let (pool, queues) = (pool.clone(), queues.clone());
+            tokio::spawn(async move {
+                session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
+                    .await
+                    .unwrap()
+                    .release()
+                    .await
+                    .unwrap();
+            })
+        };
+        let first = spawn_waiter();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let second = spawn_waiter();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        first.abort();
+        holder.release().await.unwrap();
+
+        tokio::time::timeout(Duration::from_secs(1), second)
+            .await
+            .expect("the waiter behind a cancelled one gets the lock")
+            .unwrap();
+    }
+
+    /// The timeout counts from the call, time spent queued included.
+    #[tokio::test]
+    async fn a_timeout_counts_time_spent_queued() {
+        let (pool, _url, _container) = setup_test_db().await;
+        let queues = LockQueues::default();
+        let key = LockKey::HostDedup {
+            site_id: Uuid::new_v4(),
+        };
+        let holder = session_lock(&pool, &queues, key, DEFAULT_LOCK_TIMEOUT)
+            .await
+            .unwrap();
+        let started = std::time::Instant::now();
+        let waited = session_lock(&pool, &queues, key, Duration::from_millis(200)).await;
+        assert!(matches!(waited, Err(LockError::Timeout(_, _))));
+        assert!(
+            started.elapsed() < Duration::from_millis(400),
+            "timed out after {:?}",
+            started.elapsed()
+        );
+        holder.release().await.unwrap();
+    }
+
+    /// A zero timeout tries once: a held key fails at once, and a free one is taken. The email
+    /// dispatch pass skips a round this way while another container runs one.
+    #[tokio::test]
+    async fn a_zero_timeout_tries_once() {
+        let (pool, _url, _container) = setup_test_db().await;
+        let key = LockKey::EmailDispatch;
+        let (here, elsewhere) = (LockQueues::default(), LockQueues::default());
+
+        let free = session_lock(&pool, &here, key, Duration::ZERO)
+            .await
+            .expect("a free key is taken");
+
+        // Held in this process, then by another instance.
+        for queues in [&here, &elsewhere] {
+            let started = std::time::Instant::now();
+            let held = session_lock(&pool, queues, key, Duration::ZERO).await;
+            assert!(matches!(held, Err(LockError::Timeout(_, _))));
+            assert!(started.elapsed() < Duration::from_millis(100));
+        }
+        free.release().await.unwrap();
+    }
+
+    /// A wait whose tries queue for pool connections counts that queueing once, as `acquire`, so
+    /// a request's phases add up to no more than its time. Before, `lock_wait` held the whole
+    /// wait, acquires included, and `acquire` held them again.
+    #[tokio::test]
+    async fn a_lock_wait_does_not_count_its_pool_acquires_twice() {
+        use crate::server::metrics::db::{DbTimingLayer, measure};
+        use tracing_subscriber::{Layer, layer::SubscriberExt, registry};
+
+        let subscriber = registry().with(DbTimingLayer.with_filter(DbTimingLayer::filter()));
+        let _tracing = tracing::subscriber::set_default(subscriber);
+        let (_pool, url, _container) = setup_test_db().await;
+        tracing::callsite::rebuild_interest_cache();
+        // Two connections: the holder's, and one the waiter has to queue for.
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .acquire_time_level("trace".parse().unwrap())
+            .connect(&url)
+            .await
+            .unwrap();
+        let key = LockKey::HostDedup {
+            site_id: Uuid::new_v4(),
+        };
+        // Another instance holds the lock, so the waiter polls.
+        let holder = session_lock(&pool, &LockQueues::default(), key, DEFAULT_LOCK_TIMEOUT)
+            .await
+            .unwrap();
+        let busy = pool.begin().await.unwrap();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(busy);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            holder.release().await.unwrap();
+        });
+
+        let started = std::time::Instant::now();
+        let (guard, totals) = measure(session_lock(
+            &pool,
+            &LockQueues::default(),
+            key,
+            DEFAULT_LOCK_TIMEOUT,
+        ))
+        .await;
+        let wall = started.elapsed().as_secs_f64();
+        guard.unwrap().release().await.unwrap();
+
+        assert!(
+            totals.acquire_secs > 0.2,
+            "the first try waited {:.3} s for a connection",
+            totals.acquire_secs
+        );
+        assert!(
+            totals.lock_wait_secs + totals.acquire_secs <= wall + 0.01,
+            "lock_wait {:.3} s + acquire {:.3} s exceed the {wall:.3} s waited",
+            totals.lock_wait_secs,
+            totals.acquire_secs
+        );
     }
 }

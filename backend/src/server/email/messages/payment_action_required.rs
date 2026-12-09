@@ -7,8 +7,16 @@ pub struct PaymentActionRequired<'a> {
 }
 
 impl Email for PaymentActionRequired<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Payment Requires Authentication".to_string()
+    }
+
+    fn preview(&self) -> String {
+        "Your bank needs you to confirm the payment with 3D Secure.".to_string()
     }
 
     fn category(&self) -> EmailCategory {

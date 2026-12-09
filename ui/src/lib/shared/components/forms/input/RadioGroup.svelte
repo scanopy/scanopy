@@ -6,6 +6,8 @@
 		value: T;
 		label: string;
 		helpText?: string;
+		/** This option can't be chosen. Its `helpText` says why. */
+		disabled?: boolean;
 	}
 
 	interface Props {
@@ -49,10 +51,14 @@
 				: 'flex flex-wrap gap-x-6 gap-y-2'}
 		>
 			{#each options as option (option.value)}
+				<!-- An option that can't be chosen dims as a whole, as a locked feature card does, with
+				     its help text still saying why. The group's own disabled state dims everything. -->
 				<label
-					class={variant === 'card'
-						? 'card-static card flex flex-1 cursor-pointer flex-col gap-2 p-3'
-						: 'flex cursor-pointer flex-col gap-1'}
+					class="{variant === 'card'
+						? 'card-static card flex flex-1 flex-col gap-2 p-3'
+						: 'flex flex-col gap-1'} {option.disabled && !disabled
+						? 'cursor-not-allowed opacity-60'
+						: 'cursor-pointer'}"
 				>
 					<div class="flex items-center gap-2">
 						<input
@@ -60,12 +66,14 @@
 							name={id}
 							value={option.value}
 							checked={selected === option.value}
-							{disabled}
+							disabled={disabled || option.disabled}
 							onchange={() => {
 								field.handleChange(option.value);
 								onChange?.(option.value);
 							}}
-							class="checkbox-card h-4 w-4 disabled:cursor-not-allowed disabled:opacity-50"
+							class="checkbox-card h-4 w-4 disabled:cursor-not-allowed {option.disabled && !disabled
+								? ''
+								: 'disabled:opacity-50'}"
 						/>
 						<span class="text-sm text-primary">{option.label}</span>
 					</div>

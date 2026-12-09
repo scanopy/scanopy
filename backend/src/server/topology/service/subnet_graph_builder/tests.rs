@@ -572,7 +572,14 @@ fn by_device_type_leaves_container_subnets_to_by_stack() {
         Some(ServiceVirtualization::Docker(DockerVirtualization {
             container_name: None,
             container_id: None,
-            compose_project: Some("media".to_string()),
+            orchestration: Some(
+                crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose {
+                    project: "media".to_string(),
+                    service: None,
+                    number: None,
+                },
+            ),
+            image: None,
             state: Default::default(),
         }));
     let bridge = Subnet {

@@ -12,6 +12,8 @@
 	import OsSelector from '../../OsSelector.svelte';
 	import type { DaemonOS } from '../../../utils';
 	import { fieldDefs } from '../../../config';
+	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import {
 		common_name,
 		common_port,
@@ -23,18 +25,24 @@
 		daemons_config_namePlaceholder,
 		daemons_config_portHelpServerPoll,
 		daemons_siteCannotChange,
+		daemons_docsPlanning,
+		daemons_docsPlanningLinkText,
 		daemons_docsPollingMode,
 		daemons_docsPollingModeLinkText,
 		daemons_httpDaemonUrlWarning,
 		daemons_configureReachabilityFailed,
 		daemons_portReachable,
 		daemons_osHelp,
-		daemons_osLocked
+		daemons_osLocked,
+		daemons_daemonPollNeedsPublicUrl,
+		daemons_daemonPollNeedsPublicUrlTitle,
+		common_publicUrlUnsetDocsHint,
+		settings_serverSetup_configLinkText
 	} from '#lib/paraglide/messages.js';
 
 	interface Props {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		form: { Field: any };
+		form: { Field: any; setFieldValue: any };
 		formValues: Record<string, string | number | boolean>;
 		selectedSiteId: string;
 		onSiteChange: (id: string) => void;
@@ -89,6 +97,16 @@
 	let daemonPortDef = fieldDefs.find((d) => d.id === 'daemonPort')!;
 
 	let isServerPoll = $derived(formValues.mode === 'server_poll');
+
+	// A Daemon Poll daemon dials the server at its configured address. When that was never set,
+	// the install command would point the daemon at localhost, so only Server Poll is offered.
+	const configQuery = useConfigQuery();
+	let daemonPollBlocked = $derived(configQuery.data?.public_url_mismatched ?? false);
+	$effect(() => {
+		if (daemonPollBlocked && !identityLocked && formValues.mode === 'daemon_poll') {
+			form.setFieldValue(modeDef.id, 'server_poll');
+		}
+	});
 	let daemonUrl = $derived(String(formValues.daemonUrl ?? ''));
 	let daemonPort = $derived(Number(formValues.daemonPort) || 60073);
 	let showHttpWarning = $derived.by(() => {
@@ -119,6 +137,12 @@
 </script>
 
 <div class="space-y-4">
+	<DocsHint
+		text={daemons_docsPlanning()}
+		href="https://scanopy.net/docs/plan-your-deployment/daemons/"
+		linkText={daemons_docsPlanningLinkText()}
+	/>
+
 	{#if !isFirstDaemon}
 		<SelectSite
 			{selectedSiteId}
@@ -154,7 +178,10 @@
 					{
 						value: 'daemon_poll',
 						label: (modeDef.options ?? [])[0]?.label() ?? 'Daemon Poll',
-						helpText: daemons_config_modeDaemonPollHelp()
+						helpText: daemonPollBlocked
+							? daemons_daemonPollNeedsPublicUrl({ url: configQuery.data?.public_url ?? '' })
+							: daemons_config_modeDaemonPollHelp(),
+						disabled: daemonPollBlocked
 					},
 					{
 						value: 'server_poll',
@@ -167,9 +194,19 @@
 		{/snippet}
 	</form.Field>
 
+	{#if daemonPollBlocked && !identityLocked}
+		<InlineWarning title={daemons_daemonPollNeedsPublicUrlTitle()}>
+			<DocsHint
+				text={common_publicUrlUnsetDocsHint()}
+				href={docsUrl('/docs/reference/server-configuration/')}
+				linkText={settings_serverSetup_configLinkText()}
+			/>
+		</InlineWarning>
+	{/if}
+
 	<DocsHint
 		text={daemons_docsPollingMode()}
-		href="https://scanopy.net/docs/setting-up-daemons/planning-daemon-deployment/#choosing-a-polling-mode"
+		href="https://scanopy.net/docs/plan-your-deployment/daemons/#choosing-a-polling-mode"
 		linkText={daemons_docsPollingModeLinkText()}
 	/>
 

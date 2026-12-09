@@ -20,6 +20,7 @@ use crate::server::{
     daemons::r#impl::{base::Daemon, install_artifacts::DownloadSource},
     organizations::r#impl::base::UseCase,
     shared::{
+        extractors::RequestOrigin,
         handlers::cache::AppCache,
         services::traits::CrudService,
         storage::filter::StorableFilter,
@@ -45,10 +46,11 @@ async fn sign_up(state: &AppState, email: &str) -> anyhow::Result<Uuid> {
                     site_id: Uuid::new_v4(),
                 }),
                 use_case: UseCase::InternalIt,
+                answers: Default::default(),
             }),
             permissions: None,
             site_assignments: Vec::new(),
-            terms_accepted_at: None,
+            terms_accepted: false,
             email_verified: true,
             deployment_type: get_deployment_type(&state.config),
             ip_address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
@@ -71,9 +73,13 @@ async fn plan_of(state: &AppState, organization_id: Uuid) -> BillingPlan {
 }
 
 async fn org_limit_reached(state: &Arc<AppState>) -> bool {
-    let response = get_public_config(State(state.clone()), Extension(Arc::new(AppCache::new())))
-        .await
-        .into_response();
+    let response = get_public_config(
+        State(state.clone()),
+        Extension(Arc::new(AppCache::new())),
+        RequestOrigin(None),
+    )
+    .await
+    .into_response();
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();

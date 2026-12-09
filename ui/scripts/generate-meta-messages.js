@@ -36,7 +36,10 @@ export const MESSAGES_FILE = join(PROJECT_ROOT, 'messages/en.json');
  * deliberately excluded (proper nouns).
  *
  * kind:
- * - 'typeMetadata': entries are {id, name, description, ...}
+ * - 'typeMetadata': entries are {id, name, description, ...}, plus metadata.issue_name and
+ *   metadata.issue_sentence where a value names the Issue it drives (as
+ *   meta_<fixtureKey>_<id>_issueName and _issueSentence, when they differ from its name and
+ *   description)
  * - 'fieldDefinitions': entries are flat field definitions {id, label, placeholder, help_text}
  * - 'credentialTypes': typeMetadata plus nested metadata.fields[] field definitions and
  *   metadata.transport_note (as meta_<fixtureKey>_<id>_transportNote)
@@ -66,14 +69,20 @@ export const COVERED_FIXTURES = [
 	{ file: 'resources.json', key: 'resources', kind: 'typeMetadata' },
 	{ file: 'scan-settings.json', key: 'scan_settings', kind: 'fieldDefinitions' },
 	{ file: 'subnet-types.json', key: 'subnet_types', kind: 'typeMetadata' },
+	{ file: 'subnet-create-purposes.json', key: 'subnet_create_purposes', kind: 'typeMetadata' },
 	{ file: 'container-types.json', key: 'container_types', kind: 'typeMetadata' },
 	{ file: 'container-rule-types.json', key: 'container_rule_types', kind: 'typeMetadata' },
 	{ file: 'element-rule-types.json', key: 'element_rule_types', kind: 'typeMetadata' },
 	{ file: 'element-sorts.json', key: 'element_sorts', kind: 'typeMetadata' },
+	{ file: 'edge-colorings.json', key: 'edge_colorings', kind: 'typeMetadata' },
+	{ file: 'link-speed-tiers.json', key: 'link_speed_tiers', kind: 'typeMetadata' },
 	{ file: 'views.json', key: 'views', kind: 'typeMetadata' },
 	{ file: 'inspector-sections.json', key: 'inspector_sections', kind: 'typeMetadata' },
 	{ file: 'ports.json', key: 'ports', kind: 'typeMetadata' },
 	{ file: 'cancel-reasons.json', key: 'cancel_reasons', kind: 'typeMetadata' },
+	// The signup's two questions: whose network (`UseCase`) and what Scanopy should do.
+	{ file: 'use-cases.json', key: 'use_cases', kind: 'typeMetadata' },
+	{ file: 'signup-intents.json', key: 'signup_intents', kind: 'typeMetadata' },
 	{ file: 'save-offers.json', key: 'save_offers', kind: 'typeMetadata' },
 	{ file: 'plan-statuses.json', key: 'plan_statuses', kind: 'typeMetadata' },
 	{ file: 'plan-limits.json', key: 'plan_limits', kind: 'typeMetadata' },
@@ -97,6 +106,8 @@ export const COVERED_FIXTURES = [
 	{ file: 'service-virtualizations.json', key: 'service_virtualizations', kind: 'typeMetadata' },
 	// The neighbor protocol that reported a physical link, keyed by `DiscoveryProtocol`.
 	{ file: 'discovery-protocols.json', key: 'discovery_protocols', kind: 'typeMetadata' },
+	// The interface types a person can add to a host, keyed by `InterfaceType`.
+	{ file: 'interface-types.json', key: 'interface_types', kind: 'typeMetadata' },
 	// A Proxmox guest's type (VM or LXC container), keyed by `ProxmoxGuestType`.
 	{ file: 'proxmox-guest-types.json', key: 'proxmox_guest_types', kind: 'typeMetadata' },
 	// A container host's LAN network driver (macvlan or ipvlan), keyed by `ContainerNetworkType`.
@@ -105,10 +116,17 @@ export const COVERED_FIXTURES = [
 	{ file: 'guest-states.json', key: 'guest_states', kind: 'typeMetadata' },
 	// A daemon's health, the most severe status that applies, keyed by `DaemonHealth`.
 	{ file: 'daemon-healths.json', key: 'daemon_healths', kind: 'typeMetadata' },
-	// The Setup list's item types and tiers, keyed by `SetupItemDiscriminants` and `SetupItemTier`.
+	// The Setup list's step types, keyed by `SetupItemDiscriminants`.
 	{ file: 'setup-items.json', key: 'setup_items', kind: 'typeMetadata' },
-	{ file: 'setup-item-tiers.json', key: 'setup_item_tiers', kind: 'typeMetadata' },
+	// The Issues list: each Issue type, keyed by `IssueDiscriminants`, its category and priority
+	// (group headings, the Bell's color), and each action's button label (name) and fix sentence
+	// (description), keyed by `IssueActionDiscriminants`.
+	{ file: 'issue-types.json', key: 'issue_types', kind: 'typeMetadata' },
 	{ file: 'issue-categories.json', key: 'issue_categories', kind: 'typeMetadata' },
+	{ file: 'issue-priorities.json', key: 'issue_priorities', kind: 'typeMetadata' },
+	{ file: 'issue-actions.json', key: 'issue_actions', kind: 'typeMetadata' },
+	// The sentences that name one Issue's dates, counts and versions.
+	{ file: 'issue-details.json', key: 'issue_details', kind: 'typeMetadata' },
 	{ file: 'device-types.json', key: 'device_types', kind: 'typeMetadata' },
 	// Scan warnings. Descriptions here are templates with `{named}` slots, unlike every other
 	// entry above: the values are copied through verbatim, paraglide compiles them into functions
@@ -203,6 +221,15 @@ export function buildMetaMessages(dataDir = DATA_DIR) {
 			}
 			if (item.name) messages[`${prefix}_name`] = item.name;
 			if (item.description) messages[`${prefix}_description`] = item.description;
+			// The name and sentence of the Issue a value drives (a daemon's health, a scan's ending, a
+			// warning's code), when they differ from its own name and description, which the UI
+			// falls back to.
+			const issueName = item.metadata?.issue_name;
+			if (issueName && issueName !== item.name) messages[`${prefix}_issueName`] = issueName;
+			const issueSentence = item.metadata?.issue_sentence;
+			if (issueSentence && issueSentence !== item.description) {
+				messages[`${prefix}_issueSentence`] = issueSentence;
+			}
 			if (kind === 'credentialTypes') {
 				if (item.metadata?.transport_note) {
 					messages[`${prefix}_transportNote`] = item.metadata.transport_note;

@@ -2,6 +2,7 @@ use crate::server::auth::email_validation::SesEmailValidator;
 use crate::server::license::instances::service::LicenseInstanceService;
 use crate::server::license::service::LicenseService;
 use crate::server::release_notes::service::ReleaseNotesService;
+use crate::server::shared::handlers::cache::AppCache;
 use crate::server::{
     auth::{access_service::AccessService, oidc::OidcService, service::AuthService},
     billing::service::{BillingService, BillingServiceParams},
@@ -15,6 +16,7 @@ use crate::server::{
     discovery::service::DiscoveryService,
     discovery_warnings::service::DiscoveryWarningService,
     email::{
+        dispatch::EmailDispatchService,
         feedback::EmailFeedbackService,
         logging::LoggingEmailProvider,
         rate_limit::{self, RateLimitedTransport},
@@ -27,9 +29,13 @@ use crate::server::{
     interfaces::service::InterfaceService,
     invites::service::InviteService,
     ip_addresses::service::IPAddressService,
+    issues::service::IssueService,
     logging::service::LoggingService,
     metrics::service::MetricsService,
-    organizations::{service::OrganizationService, setup::OrgSetupService},
+    organizations::{
+        lifecycle::OrganizationLifecycleService, service::OrganizationService,
+        setup::OrgSetupService,
+    },
     ports::service::PortService,
     posthog::PosthogService,
     services::service::ServiceService,
@@ -48,6 +54,7 @@ use crate::server::{
     snapshots::service::SnapshotService,
     subnets::service::SubnetService,
     tags::{entity_tags::EntityTagService, groups::service::TagGroupService, service::TagService},
+    terms_acceptances::service::TermsAcceptanceService,
     topology::service::main::TopologyService,
     user_api_keys::service::UserApiKeyService,
     users::service::UserService,
@@ -74,6 +81,7 @@ pub struct ServiceFactory {
     pub topology_service: Arc<TopologyService>,
     pub org_setup_service: Arc<OrgSetupService>,
     pub snapshot_service: Arc<SnapshotService>,
+    pub terms_acceptance_service: Arc<TermsAcceptanceService>,
     pub service_service: Arc<ServiceService>,
     pub discovery_service: Arc<DiscoveryService>,
     pub daemon_api_key_service: Arc<DaemonApiKeyService>,
@@ -104,6 +112,11 @@ pub struct ServiceFactory {
     pub discovery_digest_service: Arc<DiscoveryDigestService>,
     pub release_notes_service: Arc<ReleaseNotesService>,
     pub setup_service: Arc<SetupService>,
+    pub issue_service: Arc<IssueService>,
+    /// Sends the scheduled emails, one pass an hour.
+    pub email_dispatch_service: Arc<EmailDispatchService>,
+    /// Deletes and resets organizations, and runs the Cloud sweeps that delete inactive ones.
+    pub organization_lifecycle_service: Arc<OrganizationLifecycleService>,
     /// Present only when a license key applies (self-hosted commercial). A
     /// keyless deployment (community or cloud) has no license service —
     /// licensing is "not required".
@@ -114,6 +127,9 @@ pub struct ServiceFactory {
     /// Extra CA certificates from `SCANOPY_TRUSTED_CA_BUNDLE`, loaded once here and shared by
     /// every outbound client that reaches an operator-controlled host.
     pub trusted_ca: Option<Arc<TrustedCaBundle>>,
+    /// The cache the router hands its handlers, which holds the latest release check's answer.
+    /// The Issues read it too, so the sweep sees an available upgrade.
+    pub app_cache: Arc<AppCache>,
 }
 
 impl ServiceFactory {
@@ -292,9 +308,16 @@ impl ServiceFactory {
             entity_tag_service.clone(),
         ));
 
+        // Only UserService writes acceptance records, in the transaction that sets
+        // `terms_accepted_at`.
+        let terms_acceptance_service = Arc::new(TermsAcceptanceService::new(
+            storage.terms_acceptances.clone(),
+        ));
+
         let user_service = Arc::new(UserService::new(
             storage.users.clone(),
             site_assignment_service.clone(),
+            terms_acceptance_service.clone(),
             event_bus.clone(),
         ));
 
@@ -329,10 +352,12 @@ impl ServiceFactory {
         // Already implements Arc internally due to scheduler + sessions
         let discovery_service = DiscoveryService::new(
             storage.discovery.clone(),
+            storage.discovery_subnets.clone(),
             event_bus.clone(),
             entity_tag_service.clone(),
             credential_service.clone(),
             site_service.clone(),
+            subnet_service.clone(),
             organization_service.clone(),
             discovery_warning_service.clone(),
             crate::server::config::get_deployment_type(&config),
@@ -499,7 +524,6 @@ impl ServiceFactory {
             user_service.clone(),
             site_service.clone(),
             discovery_service.clone(),
-            credential_service.clone(),
             event_bus.clone(),
         ));
         let _ = discovery_service.set_digest_service(discovery_digest_service.clone());
@@ -527,6 +551,7 @@ impl ServiceFactory {
                 site_service.clone(),
                 service_service.clone(),
                 daemon_service.clone(),
+                license_instance_service.clone(),
                 public_url,
                 deployment_type,
             ))
@@ -535,10 +560,6 @@ impl ServiceFactory {
         let setup_service = Arc::new(SetupService {
             site_service: site_service.clone(),
             daemon_service: daemon_service.clone(),
-            discovery_service: discovery_service.clone(),
-            credential_service: credential_service.clone(),
-            host_service: host_service.clone(),
-            subnet_service: subnet_service.clone(),
             dependency_service: dependency_service.clone(),
             share_service: share_service.clone(),
             user_api_key_service: user_api_key_service.clone(),
@@ -548,6 +569,9 @@ impl ServiceFactory {
             organization_service: organization_service.clone(),
             deployment_type,
         });
+
+        // The Server Issues read the settings; later steps move parts of `config`.
+        let issue_config = config.clone();
 
         let release_notes_service = Arc::new(ReleaseNotesService::new(
             storage.release_announcements.clone(),
@@ -607,12 +631,7 @@ impl ServiceFactory {
 
         let posthog_service = if let Some(api_key) = config.posthog_key {
             Some(Arc::new(
-                PosthogService::new(
-                    api_key,
-                    "https://ph.scanopy.net".to_string(),
-                    site_service.clone(),
-                )
-                .await,
+                PosthogService::new(api_key, site_service.clone()).await,
             ))
         } else {
             None
@@ -640,6 +659,59 @@ impl ServiceFactory {
             })
             .transpose()?;
 
+        let app_cache = Arc::new(AppCache::new());
+        let issue_service = Arc::new(IssueService {
+            site_service: site_service.clone(),
+            daemon_service: daemon_service.clone(),
+            discovery_service: discovery_service.clone(),
+            credential_service: credential_service.clone(),
+            host_service: host_service.clone(),
+            subnet_service: subnet_service.clone(),
+            service_service: service_service.clone(),
+            organization_service: organization_service.clone(),
+            user_service: user_service.clone(),
+            billing_service: billing_service.clone(),
+            license_service: license_service.clone(),
+            license_instance_service: license_instance_service.clone(),
+            email_service: email_service.clone(),
+            config: issue_config,
+            deployment_type,
+            oidc_on: oidc_service
+                .as_ref()
+                .is_some_and(|oidc| !oidc.list_providers().is_empty()),
+            app_cache: app_cache.clone(),
+        });
+
+        let email_dispatch_service = Arc::new(EmailDispatchService::new(
+            email_service.clone(),
+            organization_service.clone(),
+            user_service.clone(),
+            daemon_service.clone(),
+            site_service.clone(),
+            host_service.clone(),
+            issue_service.clone(),
+            setup_service.clone(),
+            access_service.clone(),
+            deployment_type,
+            bulk_email_quota,
+        ));
+
+        let organization_lifecycle_service = Arc::new(OrganizationLifecycleService {
+            organization_service: organization_service.clone(),
+            user_service: user_service.clone(),
+            tag_service: tag_service.clone(),
+            tag_group_service: tag_group_service.clone(),
+            site_service: site_service.clone(),
+            user_api_key_service: user_api_key_service.clone(),
+            invite_service: invite_service.clone(),
+            credential_service: credential_service.clone(),
+            license_instance_service: license_instance_service.clone(),
+            email_service: email_service.clone(),
+            billing_service: billing_service.clone(),
+            event_bus: event_bus.clone(),
+            deployment_type,
+        });
+
         let factory = Self {
             user_service,
             auth_service,
@@ -654,6 +726,7 @@ impl ServiceFactory {
             topology_service,
             org_setup_service,
             snapshot_service,
+            terms_acceptance_service,
             service_service,
             discovery_service,
             daemon_api_key_service,
@@ -682,9 +755,13 @@ impl ServiceFactory {
             discovery_digest_service,
             release_notes_service,
             setup_service,
+            issue_service,
+            email_dispatch_service,
+            organization_lifecycle_service,
             license_service,
             license_instance_service,
             trusted_ca,
+            app_cache,
         };
 
         // Register every `Subscriber<Op>` impl in the codebase. Entries are
@@ -719,6 +796,7 @@ impl ServiceFactory {
             topology_service,
             org_setup_service,
             snapshot_service,
+            terms_acceptance_service: _, // not a Subscriber: run by the daily retention loop
             service_service,
             discovery_service,
             daemon_api_key_service,
@@ -746,10 +824,14 @@ impl ServiceFactory {
             vlan_service,
             discovery_digest_service,
             release_notes_service: _, // not a Subscriber: run at boot and by its handlers
-            setup_service: _,         // not a Subscriber: read by the dashboard
-            license_service: _,       // not a Subscriber: bespoke service, no EventBusService impl
+            setup_service: _,         // not a Subscriber: read by the Setup handler and the sweep
+            issue_service: _,         // not a Subscriber: read by the Issues handlers and the sweep
+            email_dispatch_service: _, // not a Subscriber: run by the hourly dispatch pass
+            organization_lifecycle_service: _, // not a Subscriber: called by handlers and the daily sweep
+            license_service: _, // not a Subscriber: bespoke service, no EventBusService impl
             license_instance_service: _, // not a Subscriber: called by the license handlers
-            trusted_ca: _,            // not a service; shared TLS roots
+            trusted_ca: _,      // not a service; shared TLS roots
+            app_cache: _,       // not a service; the router's cache
         } = self;
 
         ServiceCollector::new()

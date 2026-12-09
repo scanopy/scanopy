@@ -1,0 +1,21 @@
+{
+  "totalRecords": 12,
+  "excludedEntity": [
+    {
+      "exclusionDetails": { "classificationType": "Firm", "exclusionType": "Prohibition/Restriction", "exclusionProgram": "Reciprocal", "excludingAgencyCode": "GSA", "excludingAgencyName": "GENERAL SERVICES ADMINISTRATION" },
+      "exclusionIdentification": { "ueiSAM": "TESTUEI00001", "cageCode": null, "entityName": "Example Radio (Shenzhen) Co., Ltd." },
+      "exclusionActions": { "listOfActions": [ { "activateDate": "01-15-2026", "recordStatus": "Active" } ] },
+      "exclusionOtherInformation": {
+        "additionalComments": "Synthetic test record. See FAR (48 CFR) subpart 4.21, implementing section 889(a)(1)(A) of Public Law 115-232.",
+        "references": { "referencesList": [ { "exclusionName": "EXAMPLE RADIO SZ", "type": "aka" }, { "exclusionName": "Unrelated Cross Ref", "type": "Cross Reference" } ] }
+      }
+    },
+    {
+      "exclusionDetails": { "classificationType": "Firm", "exclusionType": "Prohibition/Restriction", "exclusionProgram": "Reciprocal", "excludingAgencyCode": "GSA", "excludingAgencyName": "GENERAL SERVICES ADMINISTRATION" },
+      "exclusionIdentification": { "ueiSAM": "TESTUEI00002", "cageCode": null, "entityName": "Not An 889 Party LLC" },
+      "exclusionActions": { "listOfActions": [ { "activateDate": "03-01-2025", "recordStatus": "Active" } ] },
+      "exclusionOtherInformation": { "additionalComments": "Synthetic test record. Prohibition under FAR 9.4 for an unrelated cause, case 18890.", "references": { "referencesList": [] } }
+    }
+  ],
+  "links": { "selfLink": "https://api.sam.gov/entity-information/v4/exclusions?api_key=REDACTED&size=10&page=1" }
+}

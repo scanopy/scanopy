@@ -5,7 +5,12 @@
 	import ProgressTrack from '#lib/shared/components/data/ProgressTrack.svelte';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
+	import {
+		hasLicensedPlan,
+		isLicenseTrialPending,
+		isPlanLapsed
+	} from '#lib/features/organizations/types.ts';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { billingPlans, features, planStatuses } from '#lib/shared/stores/metadata.ts';
 	import { canExtendTrial, canPay, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
 	import { useExtendTrial } from '#lib/features/billing/extend-trial.ts';
@@ -51,9 +56,14 @@
 		settings_billing_pastDue,
 		settings_billing_cancelSubscription,
 		settings_billing_per,
+		settings_billing_thenPrice,
+		common_free,
 		settings_billing_unableToLoad,
 		settings_billing_updatePaymentMethod,
 		settings_billing_upgradePlan,
+		settings_billing_license_setUpServer,
+		settings_billing_license_useCloudInstead,
+		settings_billing_license_trialStartsAtSetup,
 		settings_billing_usageAddOn,
 		settings_billing_usageUpgradeToAddMore,
 		settings_billing_changePlan,
@@ -117,6 +127,8 @@
 
 	const configQuery = useConfigQuery();
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	// A license buyer whose trial hasn't started yet: the server setup starts it.
+	let licenseTrialPending = $derived(isLicenseTrialPending(org, isCloudDeployment));
 
 	// PO number, an open quote, and the link to an unpaid invoice. Self-hosted
 	// only: the endpoint refuses other plans, and a cloud org would pay for a
@@ -323,6 +335,12 @@
 		// they expect: a pending cancellation is told to click Reactivate
 		// Subscription, and it has to be there.
 		if (openInvoiceUrl) return { label: settings_billing_payInvoice(), onclick: handlePayInvoice };
+		// A license buyer's trial starts at server setup, so that is where the CTA sends them.
+		if (licenseTrialPending)
+			return {
+				label: settings_billing_license_setUpServer(),
+				onclick: () => openModal('server-setup', { source: 'billing_tab' })
+			};
 		return {
 			label: hasManageableSubscription
 				? settings_billing_changePlan()
@@ -355,6 +373,9 @@
 		// Changing plan is always on offer, here unless the primary already opens the picker.
 		if (primaryAction?.onclick !== openPlanPicker)
 			items.push({ label: settings_billing_changePlan(), onclick: openPlanPicker });
+		// A license org runs Scanopy on its own server; this moves it to a cloud plan.
+		if (isLicensedPlan)
+			items.push({ label: settings_billing_license_useCloudInstead(), onclick: openCloudPlans });
 		if (showPortalItem)
 			items.push({
 				label: settings_billing_paymentAndInvoices(),
@@ -415,11 +436,10 @@
 			return settings_billing_pausedSince({ date: formatLongDate(org.last_paused_at) });
 		if (isLapsed) {
 			if (!isLicensedPlan) return settings_billing_lapsedReadOnly();
-			// The same test as PlanLapsedBanner: a write-off takes the paid-through
-			// date back into the past.
-			const unpaid =
-				org.license_paid_through != null && Date.parse(org.license_paid_through) <= Date.now();
-			return unpaid ? settings_billing_lapsedLicenseUnpaid() : settings_billing_lapsedLicense();
+			// The same test as PlanLapsedBanner: only a written-off invoice means it went unpaid.
+			return invoiceBilling?.written_off_invoice != null
+				? settings_billing_lapsedLicenseUnpaid()
+				: settings_billing_lapsedLicense();
 		}
 		return null;
 	});
@@ -430,6 +450,9 @@
 	// charges a trial out, so the math lives in one place.
 	let activeDiscount = $derived(saveOfferDiscount(org));
 	let discountedPriceLabel = $derived(discountedPrice(org));
+	let planPriceLabel = $derived(((org?.plan?.base_cents ?? 0) / 100).toLocaleString());
+	// A trial still to start, or running, has charged nothing yet.
+	let trialDefersPrice = $derived(isTrialing || licenseTrialPending);
 
 	// Show the Usage card only when the plan defines at least one metered
 	// resource (Free plans may define none).
@@ -464,6 +487,16 @@
 		triggerUpgrade({
 			source: 'settings_billing',
 			surface: 'billing_tab',
+			reopenSettings: true,
+			beforeModal: () => onClose()
+		});
+	}
+
+	function openCloudPlans() {
+		triggerUpgrade({
+			source: 'switch_to_cloud_billing',
+			surface: 'billing_tab',
+			hosting: 'cloud',
 			reopenSettings: true,
 			beforeModal: () => onClose()
 		});
@@ -670,6 +703,12 @@
 											<p class={`mt-1 text-sm font-medium ${planStatusColor}`}>{statusLine}</p>
 										{:else if currentPlanRenewalLine}
 											<p class="mt-1 text-xs text-secondary">{currentPlanRenewalLine}</p>
+										{:else if licenseTrialPending}
+											<p class="mt-1 text-xs text-secondary">
+												{settings_billing_license_trialStartsAtSetup({
+													days: billingPlans.getMetadata(org.plan.type).trial_days ?? 0
+												})}
+											</p>
 										{/if}
 										{#if activeDiscount}
 											<p
@@ -689,21 +728,33 @@
 										{/if}
 									</div>
 									<div class="text-right">
-										{#if activeDiscount && discountedPriceLabel}
+										{#if trialDefersPrice}
+											<!-- Nothing is charged before or during the trial: the price is
+											     what follows it. -->
+											<p class="text-2xl font-bold text-primary">{common_free()}</p>
+											<p class="text-xs text-secondary">
+												{settings_billing_thenPrice({
+													price: discountedPriceLabel ?? planPriceLabel,
+													rate: org.plan.rate
+												})}
+											</p>
+										{:else if activeDiscount && discountedPriceLabel}
 											<p class="text-sm text-tertiary line-through">
-												${org.plan.base_cents / 100}
+												${planPriceLabel}
 											</p>
 											<p class="text-2xl font-bold text-primary">
 												${discountedPriceLabel}
 											</p>
 										{:else}
 											<p class="text-2xl font-bold text-primary">
-												${org.plan.base_cents / 100}
+												${planPriceLabel}
 											</p>
 										{/if}
-										<p class="text-xs text-secondary">
-											{settings_billing_per({ rate: org.plan.rate })}
-										</p>
+										{#if !trialDefersPrice}
+											<p class="text-xs text-secondary">
+												{settings_billing_per({ rate: org.plan.rate })}
+											</p>
+										{/if}
 									</div>
 								</div>
 							{/if}

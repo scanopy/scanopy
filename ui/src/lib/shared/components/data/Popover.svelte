@@ -17,6 +17,7 @@
 		minWidth = '200px',
 		maxWidth = '350px',
 		matchTriggerWidth = false,
+		atLeastTriggerWidth = false,
 		passthrough = false,
 		children
 	}: {
@@ -38,8 +39,9 @@
 		ariaLabel?: string;
 		/** For a trigger's `aria-controls`. */
 		id?: string;
-		/** `start` lines the popover up with the trigger's left edge; `center` centres it. */
-		align?: 'start' | 'center';
+		/** `start` lines the popover up with the trigger's left edge, `end` with its right edge (so it
+		 *  opens leftward); `center` centres it. */
+		align?: 'start' | 'center' | 'end';
 		/** The side it opens on when the content fits there or that side has the more room. */
 		prefer?: 'below' | 'above';
 		minWidth?: string;
@@ -48,6 +50,9 @@
 		maxWidth?: string;
 		/** Exactly as wide as the trigger, as a select's options are; overrides the min and max. */
 		matchTriggerWidth?: boolean;
+		/** At least as wide as the trigger, and as wide as its content up to `maxWidth`, as a select's
+		 *  options are when one is longer than the trigger. Overrides `minWidth`. */
+		atLeastTriggerWidth?: boolean;
 		/** Read-only content: the pointer passes through to whatever is underneath. */
 		passthrough?: boolean;
 		children: Snippet;
@@ -99,6 +104,10 @@
 		const rect = triggerElement.getBoundingClientRect();
 		const style = popoverEl.style;
 		if (matchTriggerWidth) style.minWidth = style.maxWidth = style.width = `${rect.width}px`;
+		else if (atLeastTriggerWidth) {
+			style.minWidth = `${rect.width}px`;
+			style.width = 'max-content';
+		}
 		style.maxHeight = 'none';
 		const fit = fitToViewport({
 			trigger: rect,
@@ -210,11 +219,13 @@
 			}
 		}
 
-		document.addEventListener('mousedown', handleClickOutside);
+		// Capture phase: SvelteFlow's pane (d3-zoom) and node drag stop a mousedown's propagation,
+		// so a bubbling listener never heard a click on a topology canvas.
+		document.addEventListener('mousedown', handleClickOutside, true);
 		document.addEventListener('keydown', handleKeydown);
 
 		return () => {
-			document.removeEventListener('mousedown', handleClickOutside);
+			document.removeEventListener('mousedown', handleClickOutside, true);
 			document.removeEventListener('keydown', handleKeydown);
 		};
 	});

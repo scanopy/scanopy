@@ -26,7 +26,8 @@
 	import {
 		matchesHoveredMetadata,
 		inlineHostsMatching,
-		UNTAGGED_SENTINEL
+		hoveredTagColor,
+		TYPE_HOVER_COLOR
 	} from '../../interactions';
 	import { toggleInlineGroup } from '../../collapse';
 	import * as sharedStores from '../../reactive-stores.svelte';
@@ -75,8 +76,11 @@
 			? !detailStaging.hasDetail(id, sharedStores.simplified.current)
 			: sharedStores.simplified.current
 	);
-	// Full markup that is not shown yet: mounted ahead of the detail zoom, drawn as the box.
-	let veiled = $derived(!simplified && sharedStores.simplified.current);
+	// Full markup that is not shown yet: mounted ahead of the detail zoom, drawn as the box. A
+	// selected card (`detailKeptIds`) is shown at any zoom.
+	let veiled = $derived(
+		!simplified && sharedStores.simplified.current && !detailStaging?.keepsDetail(id)
+	);
 
 	/**
 	 * The height a simplified card has to hold, taken from what SvelteFlow measured.
@@ -262,62 +266,55 @@
 	// (tagId null); tag-coloured when tag-scoped AND the card's entity
 	// actually carries the hovered tag. Metadata-scoped hover uses the
 	// same border treatment when this card's own entity matches.
-	let tagHoverRingStyle = $derived.by(() => {
+	let elementHoverColor = $derived.by((): string | null => {
 		if (metadataHoverContext?.mode === 'element') {
-			const ch = createColorHelper(
+			return createColorHelper(
 				metadataHoverContext.color as Parameters<typeof createColorHelper>[0]
-			);
-			return `box-shadow: 0 0 0 3px ${ch.rgb};`;
+			).rgb;
 		}
-		if (hoveredRelationship !== 'element' || !currentHoveredTag) return '';
-		const { tagId, color } = currentHoveredTag;
-		if (tagId === null) {
-			return 'box-shadow: 0 0 0 2px rgb(156, 163, 175);';
-		}
-		const tags = cardEntityTags();
-		const hasTag = tagId === UNTAGGED_SENTINEL ? tags.length === 0 : tags.includes(tagId);
-		if (!hasTag || !color) return '';
-		const colorHelper = createColorHelper(color as Parameters<typeof createColorHelper>[0]);
-		return `box-shadow: 0 0 0 3px ${colorHelper.rgb};`;
+		if (hoveredRelationship !== 'element' || !currentHoveredTag) return null;
+		return hoveredTagColor(currentHoveredTag, currentHoveredTag.entityType, cardEntityTags());
 	});
+	let tagHoverRingStyle = $derived(
+		elementHoverColor === null
+			? ''
+			: `box-shadow: 0 0 0 ${elementHoverColor === TYPE_HOVER_COLOR ? 2 : 3}px ${elementHoverColor};`
+	);
 
 	// Card glow for tag-scoped inline hover (and legacy category hover).
 	// Entity-wide inline hover leaves the card alone: every card that inlines
 	// the hovered entity would glow otherwise, which isn't useful
 	// discrimination.
-	let serviceHoverShadowStyle = $derived.by(() => {
-		if (!nodeRenderData?.showServices) return '';
+	let inlineHoverColor = $derived.by((): string | null => {
+		if (!nodeRenderData?.showServices) return null;
 		const services = nodeRenderData.services;
 		if (
 			hoveredRelationship === 'inline' &&
 			currentHoveredTag &&
 			currentHoveredTag.tagId !== null &&
-			currentHoveredTag.color
+			currentHoveredTag.color &&
+			// Only Service carries tags among inline entities today. A new taggable inline entity
+			// would extend this with the same per-row tag lookup.
+			currentHoveredTag.entityType === 'Service'
 		) {
-			const { tagId, color, entityType } = currentHoveredTag;
-			// Only fire for entity types that carry tags today (Service). New
-			// taggable inline entities would extend via the same per-row tag
-			// lookup. For now, no generic registry to resolve "tags of an
-			// arbitrary inline entity instance on this card" exists.
-			if (entityType === 'Service') {
-				for (const service of services) {
-					const isUntagged = service.tags.length === 0;
-					const hasTag = tagId === UNTAGGED_SENTINEL ? isUntagged : service.tags.includes(tagId);
-					if (hasTag) {
-						const ch = createColorHelper(color as Parameters<typeof createColorHelper>[0]);
-						return `--pulse-color: ${ch.rgb};`;
-					}
-				}
+			for (const service of services) {
+				const color = hoveredTagColor(currentHoveredTag, 'Service', service.tags);
+				if (color) return color;
 			}
 		}
 		if (metadataHoverContext?.mode === 'inline') {
-			const ch = createColorHelper(
+			return createColorHelper(
 				metadataHoverContext.color as Parameters<typeof createColorHelper>[0]
-			);
-			return `--pulse-color: ${ch.rgb};`;
+			).rgb;
 		}
-		return '';
+		return null;
 	});
+	let serviceHoverShadowStyle = $derived(
+		inlineHoverColor === null ? '' : `--pulse-color: ${inlineHoverColor};`
+	);
+	// What a reduced card is filled with: the hover color while a filter chip matches it (a ring is
+	// under a screen pixel at this zoom), its link state otherwise.
+	let reducedFill = $derived(elementHoverColor ?? inlineHoverColor ?? stateFill);
 
 	// Entity-wide hover matching THIS element's own type — drives the
 	// dotted-underline on the header text. Inline-role hover has its own
@@ -410,8 +407,9 @@
 {#if nodeRenderData}
 	<div
 		bind:this={rootElement}
+		data-lod-simplified={simplified || undefined}
 		class={`${cardClass}${isNewNode ? 'animate-pulse-highlight' : ''} ${serviceHoverShadowStyle ? 'animate-pulse-highlight-once' : ''} ${isEntityTypeHover ? 'entity-type-hover-active' : ''}`}
-		style={`width: ${effectiveWidth}px; height: ${simplified && pinnedHeight !== undefined ? `${pinnedHeight}px` : '100%'}; ${simplified || veiled ? `background: ${stateFill};` : ''} display: flex; flex-direction: column; padding: 0; opacity: ${nodeOpacity}; transition: opacity 0.2s ease-in-out, box-shadow 0.15s ease-in-out; ${isNewNode ? `--pulse-color: ${discoveryColorHelper.rgb};` : ''} ${serviceHoverShadowStyle} ${tagHoverRingStyle}`}
+		style={`width: ${effectiveWidth}px; height: ${simplified && pinnedHeight !== undefined ? `${pinnedHeight}px` : '100%'}; ${simplified || veiled ? `background: ${reducedFill};` : ''} display: flex; flex-direction: column; padding: 0; opacity: ${nodeOpacity}; transition: opacity 0.2s ease-in-out, box-shadow 0.15s ease-in-out; ${isNewNode ? `--pulse-color: ${discoveryColorHelper.rgb};` : ''} ${serviceHoverShadowStyle} ${tagHoverRingStyle}`}
 	>
 		<!--
 			Below the zoom threshold the card is its own box and nothing else — see `shouldSimplify`.

@@ -6,7 +6,7 @@
 	 * and expandable full comparison grid. Responsive: 1 col mobile, 2 col tablet,
 	 * auto-fit desktop.
 	 */
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { Check, X, ChevronDown, ChevronUp, Info, Loader2 } from '@lucide/svelte';
 	import {
@@ -29,7 +29,6 @@
 		billing_hideFeatures,
 		billing_betaFeatureTooltip,
 		billing_startDayFreeTrial,
-		billing_startTrialNoCreditCard,
 		billing_switchPlan,
 		billing_trialContinues,
 		billing_viewOnGithub,
@@ -46,11 +45,20 @@
 		common_sites,
 		common_seats,
 		common_unlimited,
-		common_yearly
+		common_yearly,
+		common_recommended,
+		billing_recommendationReason
 	} from '#lib/paraglide/messages.js';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import ToggleGroup from './ToggleGroup.svelte';
-	import type { BillingPlan, PlanPickerHosting } from './types';
+	import {
+		recommendationFor,
+		type BillingPlan,
+		type PlanPickerHosting,
+		type PlanRecommendations
+	} from './types';
+	import { signupIntents } from '#lib/shared/stores/metadata.ts';
+	import { joinList } from '#lib/i18n/list.ts';
 	import type {
 		BillingPlanMetadata,
 		CredentialIntegrationMetadata,
@@ -95,9 +103,10 @@
 		/** Explains each counted limit on the cards (`plan-limits.json`). */
 		limitHelpers: MetadataHelpers<object>;
 		onPlanSelect: (plan: BillingPlan) => void | Promise<void>;
-		showGithubStars?: boolean;
 		/** Show the Cloud / Self-Hosted toggle (and hosting tags on each card). */
 		showHosting?: boolean;
+		/** The plan the org's signup intents call for on each hosting tab, with why. */
+		recommendation?: PlanRecommendations | null;
 		/** Tab the Cloud / Self-Hosted toggle opens on (only used with showHosting). */
 		initialHosting?: PlanPickerHosting;
 		class?: string;
@@ -124,18 +133,40 @@
 		integrationHelpers,
 		limitHelpers,
 		onPlanSelect,
-		showGithubStars = true,
 		class: className = '',
 		showHosting = false,
 		initialHosting = 'cloud',
 		isReturningCustomer = false,
 		isCurrentlyTrialing = false,
 		currentPlanType = null,
-		currentPlanLapsed = false
+		currentPlanLapsed = false,
+		recommendation = null
 	}: Props = $props();
+
+	/** One line per intent behind a recommendation: the intent, and the features it needs. */
+	function recommendationReasons(planType: string): string[] {
+		return (recommendationFor(recommendation, planType)?.reasons ?? []).map((reason) =>
+			billing_recommendationReason({
+				intent: signupIntents.getName(reason.intent),
+				features: joinList(
+					reason.features.map((id) => featureHelpers.getName(id)),
+					'conjunction'
+				)
+			})
+		);
+	}
 
 	let loadingPlanType = $state<string | null>(null);
 	let showFullComparison = $state(false);
+	let comparisonTable: HTMLDivElement | undefined = $state();
+
+	// Opening the table scrolls it into view, since it renders below the plan cards.
+	async function toggleFullComparison() {
+		showFullComparison = !showFullComparison;
+		if (!showFullComparison) return;
+		await tick();
+		comparisonTable?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
 
 	type BillingPeriod = 'monthly' | 'yearly';
 	let billingPeriod = $state<BillingPeriod>('yearly');
@@ -628,10 +659,6 @@
 <div class="flex min-h-0 flex-1 flex-col {className}">
 	<!-- Header with Toggles (fixed, does not scroll) -->
 	<div class="flex shrink-0 flex-wrap items-center justify-center gap-2 px-4 py-1 lg:px-6">
-		{#if showGithubStars}
-			<!-- <GithubStars /> -->
-		{/if}
-
 		{#if showHosting}
 			<ToggleGroup
 				options={hostingOptions}
@@ -696,6 +723,9 @@
 								<span class="text-base font-semibold text-primary lg:text-lg">
 									{billingPlanHelpers.getName(plan.type)}
 								</span>
+								{#if recommendationFor(recommendation, plan.type)}
+									<Tag label={common_recommended()} color="Blue" pill />
+								{/if}
 							</div>
 						</div>
 
@@ -729,10 +759,16 @@
 							</div>
 						</div>
 
-						<!-- Description: always rendered, so every card keeps the same grid rows -->
-						<p class="pb-4 text-center text-xs leading-relaxed text-tertiary lg:text-sm">
-							{description}
-						</p>
+						<!-- Description: always rendered, so every card keeps the same grid rows. The
+						     recommendation's reasons share its row for the same reason. -->
+						<div class="space-y-2 pb-4 text-center">
+							<p class="text-xs leading-relaxed text-tertiary lg:text-sm">
+								{description}
+							</p>
+							{#each recommendationReasons(plan.type) as reason (reason)}
+								<p class="text-xs leading-relaxed text-info">{reason}</p>
+							{/each}
+						</div>
 
 						<!-- CTA Button -->
 						<div class="py-4" style="border-color: var(--color-border)">
@@ -761,10 +797,7 @@
 											{billing_switchPlan()}
 										{:else if !trial}
 											{common_getStarted()}
-										{:else if getHosting(plan) === 'SelfHosted'}
-											{billing_startTrialNoCreditCard()}
 										{:else}
-											<!-- A cloud trial collects a card first. -->
 											{billing_startDayFreeTrial({ days: plan.trial_days })}
 										{/if}
 									</button>
@@ -957,7 +990,7 @@
 			<button
 				type="button"
 				class="btn-primary flex items-center gap-2 text-sm"
-				onclick={() => (showFullComparison = !showFullComparison)}
+				onclick={toggleFullComparison}
 			>
 				{showFullComparison ? common_hide() : billing_compareAllFeatures()}
 				{#if showFullComparison}
@@ -970,7 +1003,7 @@
 
 		<!-- Full Comparison Grid (expandable) -->
 		{#if showFullComparison}
-			<div class="card mx-4 overflow-auto p-0 lg:mx-10">
+			<div bind:this={comparisonTable} class="card mx-4 overflow-auto p-0 lg:mx-10">
 				<!-- Plan Name Headers -->
 				<div
 					class="comparison-row comparison-header-row"

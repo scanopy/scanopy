@@ -484,6 +484,7 @@ mod tests {
             interface_id: switch_if.id,
             neighbor: Neighbor::Interface(host_if.id),
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }];
 
         let hosts = vec![switch, container_host];
@@ -611,7 +612,8 @@ mod tests {
                     state: Default::default(),
                     container_name: Some("jellyfin".to_string()),
                     container_id: Some("abc123".to_string()),
-                    compose_project: Some("media".to_string()),
+                    orchestration: Some(crate::server::services::r#impl::virtualization::ContainerOrchestration::Compose { project: "media".to_string(), service: None, number: None }),
+                    image: None,
                 }));
             svc
         }

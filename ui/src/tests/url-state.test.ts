@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
 	attachUrlState,
 	buildUrl,
+	followAppPath,
 	openTab,
 	registerUrlOwner,
 	scopeKeysIn,
 	setActiveTab,
+	syncUrl,
 	type UrlOwner
 } from '#lib/shared/stores/url-state.ts';
 
@@ -72,6 +74,13 @@ describe('buildUrl', () => {
 		]);
 		expect(url.searchParams.get('billing_flow')).toBe('done');
 		expect(url.searchParams.has('removed_field')).toBe(false);
+	});
+
+	it("drops a FailedScans fix path's retry_scans on the next sync, so a reload starts nothing", () => {
+		const issues = owner('issues', '');
+		const url = built('http://x/?retry_scans=s1,s2#issues', [issues, modal]);
+		expect(url.searchParams.has('retry_scans')).toBe(false);
+		expect(url.hash).toBe('#issues');
 	});
 
 	it('sets the hash only when given a tab', () => {
@@ -161,5 +170,112 @@ describe('openTab', () => {
 		expect(url.hash).toBe('#hosts');
 		expect(url.searchParams.get('sources')).toBe('Inferred');
 		unregister();
+	});
+
+	/** A list owner whose view is whatever it was last handed. */
+	function trackedList(isOnScreen: () => boolean) {
+		const list = { view: new URLSearchParams() };
+		const unregister = registerUrlOwner({
+			scope: 'list',
+			isActive: isOnScreen,
+			params: () => list.view,
+			keys: () => ['ids'],
+			restore: (params) => {
+				list.view = new URLSearchParams(params);
+			}
+		});
+		return { list, unregister };
+	}
+
+	// A warning action in the run report opens the hosts list and closes the modal. The close syncs
+	// the URL before the main page switches tabs, while the history list is still on screen.
+	it('hands the view to the new tab, not the list on screen when a sync runs first', async () => {
+		let tab = 'discovery-history';
+		const history = trackedList(() => tab === 'discovery-history');
+		const hosts = trackedList(() => tab === 'hosts');
+
+		openTab('hosts', new URLSearchParams('ids=a&ids=b'));
+		syncUrl();
+		await Promise.resolve();
+		tab = 'hosts';
+		setActiveTab('hosts');
+		await Promise.resolve();
+
+		expect(history.list.view.getAll('ids')).toEqual([]);
+		expect(hosts.list.view.getAll('ids')).toEqual(['a', 'b']);
+		history.unregister();
+		hosts.unregister();
+	});
+
+	it('hands the view to the list on screen when the link opens the tab already showing', async () => {
+		href = 'http://localhost/#hosts';
+		const hosts = trackedList(() => true);
+
+		openTab('hosts', new URLSearchParams('ids=a'));
+		await Promise.resolve();
+
+		expect(hosts.list.view.getAll('ids')).toEqual(['a']);
+		hosts.unregister();
+	});
+
+	describe('followAppPath', () => {
+		/** An owner of `scope` that records the params it is handed to follow. */
+		function following(scope: UrlOwner['scope']) {
+			const followed: URLSearchParams[] = [];
+			const unregister = registerUrlOwner({
+				scope,
+				isActive: () => true,
+				params: () => new URLSearchParams(),
+				follow: (params) => followed.push(params)
+			});
+			return { followed, unregister };
+		}
+
+		it("opens the path's tab and hands each scope its own params", async () => {
+			let tab = 'home';
+			const scans = trackedList(() => tab === 'discovery-scans');
+			const modal = following('modal');
+			const topology = following('topology');
+
+			followAppPath('?daemon_ids=d1&modal=create-daemon#discovery-scans');
+			tab = 'discovery-scans';
+			setActiveTab('discovery-scans');
+			await Promise.resolve();
+
+			expect(new URL(href).hash).toBe('#discovery-scans');
+			expect([...scans.list.view]).toEqual([['daemon_ids', 'd1']]);
+			expect(modal.followed.map((p) => p.toString())).toEqual(['modal=create-daemon']);
+			expect(topology.followed).toEqual([]);
+			scans.unregister();
+			modal.unregister();
+			topology.unregister();
+		});
+
+		it("leaves the tab's list as it was when the path carries no list params", async () => {
+			const hosts = trackedList(() => true);
+			hosts.list.view = new URLSearchParams('ids=kept');
+			const topology = following('topology');
+
+			followAppPath('?view=Application&dependency_tutorial=true#topology');
+			await Promise.resolve();
+
+			expect(new URL(href).hash).toBe('#topology');
+			expect(hosts.list.view.getAll('ids')).toEqual(['kept']);
+			expect(topology.followed.map((p) => p.toString())).toEqual([
+				'view=Application&dependency_tutorial=true'
+			]);
+			hosts.unregister();
+			topology.unregister();
+		});
+
+		it('stays on the tab on screen for a path with no fragment', () => {
+			const modal = following('modal');
+
+			followAppPath('?modal=server-setup', { source: 'setup_tab' });
+
+			expect(new URL(href).hash).toBe('#home');
+			expect(modal.followed.map((p) => p.get('source'))).toEqual(['setup_tab']);
+			modal.unregister();
+		});
 	});
 });

@@ -97,6 +97,10 @@ export const ERROR_CODES = {
 	ip_address_out_of_range: "IP address '{ip}' is not within subnet '{subnet}' range",
 	subnet_type_seeded_per_site:
 		"Every site already has its own {subnet_type} subnet, so a new one can't be created",
+	subnet_cidr_locked: "This range is read from the network, so it can't be changed here",
+	subnet_cidr_organizational: '0.0.0.0/0 is the range of the Internet and Remote Network subnets',
+	subnet_cidr_duplicate: "Subnet '{subnet}' already has this range",
+	subnet_cidr_strands_address: "The new range doesn't hold {ip}, and no other subnet does either",
 	daemon_site_mismatch: 'Cannot send updates for a different site',
 	daemon_identity_mismatch: 'Cannot send updates for a different daemon',
 	daemon_standby:
@@ -129,6 +133,8 @@ export const ERROR_CODES = {
 		'Your air-gapped key is still valid. You can switch back to an online key once the current license period ends.',
 	billing_air_gapped_plan_change_blocked:
 		'Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date.',
+	billing_trial_start_failed: "Couldn't start your trial. Try again.",
+	billing_role_needs_all_sites: 'Your plan has no sites, so people you add are Owners or Admins.',
 	rate_limit_exceeded: 'Too many requests, please try again later',
 	external_service_error: 'Error from {service}: {reason}',
 	database_error: 'A database error occurred',
@@ -212,6 +218,10 @@ export interface ErrorParams {
 	discovery_session_not_found: { id: string | number };
 	ip_address_out_of_range: { ip: string | number; subnet: string | number };
 	subnet_type_seeded_per_site: { subnet_type: string | number };
+	subnet_cidr_locked: Record<string, never>;
+	subnet_cidr_organizational: Record<string, never>;
+	subnet_cidr_duplicate: { subnet: string | number };
+	subnet_cidr_strands_address: { ip: string | number };
 	daemon_site_mismatch: Record<string, never>;
 	daemon_identity_mismatch: Record<string, never>;
 	daemon_standby: Record<string, never>;
@@ -236,6 +246,8 @@ export interface ErrorParams {
 	billing_plan_required: Record<string, never>;
 	billing_air_gapped_key_still_current: Record<string, never>;
 	billing_air_gapped_plan_change_blocked: { date: string | number };
+	billing_trial_start_failed: Record<string, never>;
+	billing_role_needs_all_sites: Record<string, never>;
 	rate_limit_exceeded: Record<string, never>;
 	external_service_error: { service: string | number; reason: string | number };
 	database_error: Record<string, never>;

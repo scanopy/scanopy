@@ -250,6 +250,42 @@ export function useCurrentLicenseKeyQuery(enabled: () => boolean = () => true) {
 	}));
 }
 
+export type ServerInstallSettings = components['schemas']['ServerInstallSettings'];
+export type ServerInstallMethod = components['schemas']['ServerInstallMethod'];
+export type ServerArch = components['schemas']['ServerArch'];
+export type ServerDistro = components['schemas']['ServerDistro'];
+
+/**
+ * Query hook for the server install command built from `settings`, one per method, with the
+ * `<LICENSE_KEY>` placeholder the caller fills from {@link useCurrentLicenseKeyQuery}.
+ */
+export function useServerInstallCommandQuery(
+	settings: () => ServerInstallSettings | null,
+	enabled: () => boolean = () => true
+) {
+	return createQuery(() => ({
+		queryKey: queryKeys.licenses.installCommand(settings()),
+		enabled: enabled() && settings() != null,
+		queryFn: async () => {
+			// A POST body, so none of the settings land in a URL.
+			return unwrapData(
+				await apiClient.POST('/api/v1/licenses/install-command', { body: settings()! })
+			);
+		}
+	}));
+}
+
+/** Mutation hook that emails the current user the install command, with the org's key in it. */
+export function useEmailServerInstallCommandMutation() {
+	return createMutation(() => ({
+		mutationFn: async (request: components['schemas']['EmailServerInstallCommandRequest']) => {
+			requireSuccess(
+				await apiClient.POST('/api/v1/licenses/email-install-command', { body: request })
+			);
+		}
+	}));
+}
+
 /**
  * Mutation hook that sets which key type this org uses. A different type retires
  * the previous key and mints the new one; the same type returns the current key.
@@ -273,30 +309,18 @@ export function useCreateLicenseKeyMutation() {
 }
 
 /**
- * Mutation hook that ends a trial immediately and charges the card on file.
- * No onError: the API client already toasts, and a handler here double-toasts.
- */
-export function useEndTrialMutation() {
-	return createMutation(() => ({
-		mutationFn: async () => {
-			return unwrapData(await apiClient.POST('/api/billing/end-trial', {}));
-		}
-	}));
-}
-
-/**
  * Mutation hook that retires every online key issued so far. Servers still on an
  * old key stop receiving entitlements until they're given a newly copied one.
  */
 export function useRotateLicenseKeyMutation() {
 	return createMutation(() => ({
-		mutationFn: async () => {
-			requireSuccess(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
-			return true;
+		mutationFn: async (): Promise<LicenseKeyResponse> => {
+			return unwrapData(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
 		},
-		onSuccess: () => {
+		// The response is the new key, so the tab shows it without a second round trip.
+		onSuccess: (data: LicenseKeyResponse) => {
+			queryClient.setQueryData(queryKeys.licenses.currentKey(), data);
 			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
-			queryClient.invalidateQueries({ queryKey: queryKeys.licenses.currentKey() });
 		}
 	}));
 }

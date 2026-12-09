@@ -13,7 +13,6 @@ use crate::server::{
         entities::EntityDiscriminants,
         product_area::ProductArea,
         storage::{
-            child::ChildStorableEntity,
             snapshot::{DiscoveryTracked, FkMaps, Snapshotable},
             traits::{Entity, SqlValue, Storable},
         },
@@ -28,21 +27,16 @@ impl Storable for Service {
         "services"
     }
 
-    /// A service is most often looked up by its own name or by what it is
-    /// (`service_definition`, e.g. "Postgres"), but "everything on that box"
-    /// is just as common a reflex — hence the host-name fragment. `EXISTS`
-    /// keeps the row count intact for the paginated `COUNT(*)`. Services carry
-    /// no description column, so there is nothing else on the row to match.
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "services.name ILIKE {}",
-            "services.service_definition ILIKE {}",
-            "EXISTS (SELECT 1 FROM hosts h WHERE h.id = services.host_id \
-             AND h.valid_to IS NULL AND h.name ILIKE {})",
-        ]
+    fn relations() -> &'static [&'static crate::server::shared::storage::relation::Relation<Self>] {
+        use crate::server::shared::relations as R;
+        &[&R::SERVICE_HOST]
     }
 
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -268,9 +262,7 @@ impl Entity for Service {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Service
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Service;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Service";
     const ENTITY_NAME_PLURAL: &'static str = "Services";
@@ -292,10 +284,6 @@ impl Entity for Service {
         self.updated_at
     }
 
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
-    }
-
     fn get_tags(&self) -> Option<&Vec<Uuid>> {
         Some(&self.base.tags)
     }
@@ -306,15 +294,5 @@ impl Entity for Service {
 
     fn set_source(&mut self, source: EntitySource) {
         self.base.source = source;
-    }
-}
-
-impl ChildStorableEntity for Service {
-    fn parent_column() -> &'static str {
-        "host_id"
-    }
-
-    fn parent_id(&self) -> Uuid {
-        self.base.host_id
     }
 }

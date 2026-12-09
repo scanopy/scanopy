@@ -2,13 +2,15 @@
 	import type { Snippet } from 'svelte';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { common_collapse, common_expand } from '#lib/paraglide/messages.js';
 	import { collapsedInspectorSections, toggleInspectorSection } from './section-collapse';
 
 	/**
 	 * A group inside an inspector section, such as a guest's Network Identities inside its
 	 * Services: a smaller collapsible heading and an indented body under a left rule, so it reads
-	 * as part of the section above it rather than as a sibling section.
+	 * as part of the section above it rather than as a sibling section. The description is the
+	 * heading's tooltip.
 	 */
 	let {
 		id,
@@ -33,9 +35,13 @@
 </script>
 
 <div>
+	<!-- `data-branch-target`: a line from the entity this group belongs to ends at the chevron. -->
 	<button
+		data-branch-target
 		type="button"
 		class="flex w-full min-w-0 cursor-pointer items-center gap-1.5 text-left"
+		use:tooltip
+		data-tooltip={description ?? null}
 		aria-expanded={!collapsed}
 		aria-label={collapsed ? common_expand() : common_collapse()}
 		onclick={() => toggleInspectorSection(id)}
@@ -55,10 +61,7 @@
 		{/if}
 	</button>
 	{#if !collapsed}
-		<div class="border-border mt-1 ml-[7px] space-y-1 border-l pl-3">
-			{#if description}
-				<p class="text-xs text-tertiary">{description}</p>
-			{/if}
+		<div class="mt-1 ml-[7px] space-y-1 border-l border-(--color-border) pl-3">
 			{@render children()}
 		</div>
 	{/if}

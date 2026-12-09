@@ -390,6 +390,38 @@
     "Site",
     "Hosts"
   ],
+  "IssueDiscriminants": [
+    "DaemonHealth",
+    "UncoveredIntegration",
+    "TargetlessCredential",
+    "CredentialUnansweredOnDaemonHost",
+    "SiteWithoutDaemon",
+    "RunWarnings",
+    "FailedScans",
+    "UnconfirmedHosts",
+    "UnconfirmedSubnets",
+    "MissingPaymentMethod",
+    "TrialEndingWithoutPayment",
+    "BillingPastDue",
+    "LicenseExpiring",
+    "LicenseGrace",
+    "LicenseInstanceLimit",
+    "UpgradeAvailable",
+    "EmailDeliveryFailing",
+    "PublicUrlNotSet",
+    "DefaultDatabasePassword",
+    "InsecureSessionCookies",
+    "ClientIpSourceNotSet",
+    "LicenseServerSilent",
+    "AirGappedKeyExpiring",
+    "LicensedServerOutdated"
+  ],
+  "IssueKey": [
+    "Entity",
+    "RunWarning",
+    "FailedScans",
+    "Org"
+  ],
   "LldpChassisId": [
     "ChassisComponent",
     "InterfaceAlias",
@@ -430,11 +462,6 @@
     "Podman"
   ],
   "SetupItemDiscriminants": [
-    "DaemonHealth",
-    "UncoveredIntegration",
-    "TargetlessCredential",
-    "SiteWithoutDaemon",
-    "RunWarnings",
     "InstallDaemon",
     "RunFirstScan",
     "OpenTopology",
@@ -444,7 +471,6 @@
     "ExplorePerspectives",
     "ApplicationTags",
     "Dependencies",
-    "InterfaceCredential",
     "Tags",
     "InviteTeam",
     "MultiSite",
@@ -459,6 +485,9 @@
     "Org",
     "Entity",
     "RunWarning"
+    "ExploreViews",
+    "DependencyTutorial",
+    "InstallServer"
   ],
   "SnmpWalkGroup": [
     "Lldp",
@@ -472,6 +501,13 @@
     "IpAddresses",
     "LldpLocalPorts",
     "VlanNames"
+  ],
+  "TermsAcceptanceMethodDiscriminants": [
+    "PasswordSignUp",
+    "PasswordInviteSignUp",
+    "OidcSignUp",
+    "OidcInviteSignUp",
+    "Reacceptance"
   ],
   "TopologyView": [
     "L2Physical",

@@ -163,6 +163,7 @@ pub fn host() -> Host {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         },
     }
@@ -342,6 +343,7 @@ pub fn tag_group() -> TagGroup {
             entity_types: None,
             ordered: true,
             scope_computed: false,
+            tag_order_fixed: false,
         },
     }
 }
@@ -424,6 +426,7 @@ pub fn user() -> User {
             session_epoch: 0,
             release_notes_seen_version: None,
             terms_notice_version: None,
+            last_login_at: example_timestamp(),
         },
     }
 }
@@ -454,7 +457,13 @@ pub fn organization() -> Organization {
             license_entitlement: None,
             license_entitlement_at: None,
             notifications: Default::default(),
-            use_case: Default::default(),
+            use_case: crate::server::organizations::r#impl::base::UseCase::InternalIt,
+            use_case_other: None,
+            intents: Some(vec![
+                crate::server::organizations::r#impl::intent::SignupIntent::CurrentDiagram,
+                crate::server::organizations::r#impl::intent::SignupIntent::AuditEvidence,
+            ]),
+            intent_other: None,
             license_paid_through: None,
             license_checkin_at: None,
             license_key_version: 0,

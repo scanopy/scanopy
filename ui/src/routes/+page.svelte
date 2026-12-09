@@ -15,9 +15,11 @@
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
 	import BillingPlanModal from '#lib/features/billing/BillingPlanModal.svelte';
 	import CloudPlanRequired from '#lib/features/billing/CloudPlanRequired.svelte';
-	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
-	import { entityUIConfig, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
-	import { useDashboardQuery } from '#lib/features/home/queries.ts';
+	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
+	import { entityUIConfig, modalTabId, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
+	import { useSetupQuery } from '#lib/features/home/queries.ts';
+	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
+	import { criticalIssues } from '#lib/features/issues/issue-list.ts';
 	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
 	import ReleaseNotesModal from '#lib/features/release-notes/ReleaseNotesModal.svelte';
 	import TermsAcceptanceModal from '#lib/features/auth/components/TermsAcceptanceModal.svelte';
@@ -40,7 +42,9 @@
 		hasTopologyAccess,
 		isBillingPlanActive,
 		isPlanLapsed,
-		isPlanUnchosen,
+		isLicenseTrialPending,
+		licenseHomeTabs,
+		lockedOrgKeepsModal,
 		isSelfHostedPlanLocked as isSelfHostedPlanLockedFor
 	} from '#lib/features/organizations/types.ts';
 	import {
@@ -127,14 +131,7 @@
 			licensedPlanJustPicked = false;
 		}
 	});
-	// A cloud sign-up that hasn't chosen a plan is locked to Settings the same
-	// way: the backend opens only the Settings routes to it.
-	let planUnchosen = $derived(isPlanUnchosen(organization, isCloudDeployment));
-	// Set when the plan picker closes on a cloud plan. The plan only lands on the
-	// org after the Stripe webhook, so this keeps Settings from being forced open
-	// over the pending checkout. The main app still waits for the plan.
-	let cloudPlanJustPicked = $state(false);
-	let isMainAppLocked = $derived(isSelfHostedPlanLocked || planUnchosen);
+	let isMainAppLocked = $derived(isSelfHostedPlanLocked);
 	// Main-app data (SSE streams, daemons) waits until the lock state is known.
 	let mainAppAvailable = $derived(
 		configQuery.data != null &&
@@ -143,6 +140,18 @@
 			!termsGated &&
 			!verificationGated
 	);
+	// A license-plan org on Scanopy Cloud reads its Issues and Setup steps here: the account's, which
+	// are fixed on Cloud. The rest of the app stays locked to it. Not while the plan just picked is
+	// still landing, or before its trial starts.
+	let licenseHomeAvailable = $derived(
+		configQuery.data != null &&
+			organization != null &&
+			isSelfHostedPlanLockedFor(organization, isCloudDeployment) &&
+			!termsGated &&
+			!verificationGated
+	);
+	// The Issues and Setup tabs, their sidebar entries and badges, and the Critical banner.
+	let homeTabsAvailable = $derived(mainAppAvailable || licenseHomeAvailable);
 
 	// TanStack Query for daemons - used to determine default tab
 	// Only fetch when authenticated to avoid 401 errors during onboarding,
@@ -150,8 +159,14 @@
 	const daemonsQuery = useDaemonsQuery({
 		enabled: () => isAuthenticated && mainAppAvailable
 	});
+	// A license org whose trial hasn't started has no subscription yet, but has nothing to choose:
+	// its trial starts at server setup.
+	let licenseTrialPending = $derived(isLicenseTrialPending(organization, isCloudDeployment));
 	let needsPlanSelection = $derived(
-		isCloudDeployment && organization != null && !isBillingPlanActive(organization)
+		isCloudDeployment &&
+			organization != null &&
+			!isBillingPlanActive(organization) &&
+			!licenseTrialPending
 	);
 	// Set whenever the picker closes, so it opens on its own at most once per load. It
 	// also covers a plan selection before the org query reactively updates: without
@@ -160,31 +175,10 @@
 
 	let isOwner = $derived(can('Billing', 'Write'));
 
-	// A license signup's trial starts off the signup itself, a second or two
-	// after the org exists. A fresh org with no subscription yet waits for it
-	// rather than flashing the plan picker; an older one is the fallback case and
-	// gets the picker at once.
-	const FRESH_SIGNUP_MS = 60_000;
-	let licenseTrialWaitDone = $state(false);
-	let licenseTrialPending = $derived(
-		planUnchosen &&
-			!licenseTrialWaitDone &&
-			organization != null &&
-			Date.now() - new Date(organization.created_at).getTime() < FRESH_SIGNUP_MS
-	);
-	let licenseTrialWaitStarted = $state(false);
-	$effect(() => {
-		if (!appInitialized || !licenseTrialPending || licenseTrialWaitStarted) return;
-		licenseTrialWaitStarted = true;
-		void waitForOrgUpdate((org) => org.plan_status != null, { intervalMs: 500 }).then(() => {
-			licenseTrialWaitDone = true;
-		});
-	});
 	let billingPlanOverModal = $derived($billingOverModal?.modal === 'billing-plan');
 	let showBillingModal = $derived(
 		isCloudDeployment &&
-			((needsPlanSelection && !planJustActivated && !licenseTrialPending) ||
-				$modalState.name === 'billing-plan')
+			((needsPlanSelection && !planJustActivated) || $modalState.name === 'billing-plan')
 	);
 
 	// Empty until the landing tab is known, unless the URL named one.
@@ -197,13 +191,11 @@
 	let showSettings = $state(false);
 	// Billing-blocking states force the Settings modal open and make it
 	// non-dismissible. Past-due users have to update payment; paused users have to
-	// click Resume Now before they can navigate elsewhere; an org with no plan can
-	// change its account and choose a plan from the Billing tab.
+	// click Resume Now before they can navigate elsewhere.
 	// The inline alerts in BillingTab carry the matching urgent copy.
 	let isBillingBlocking = $derived(
-		(isCloudDeployment &&
-			(organization?.plan_status === 'past_due' || organization?.plan_status === 'paused')) ||
-			(planUnchosen && !cloudPlanJustPicked && !licenseTrialPending)
+		isCloudDeployment &&
+			(organization?.plan_status === 'past_due' || organization?.plan_status === 'paused')
 	);
 	// Only owners can see the Billing tab; everyone else is held on Account,
 	// where SettingsModal explains that an owner has to resolve billing.
@@ -234,9 +226,16 @@
 			component: any;
 			subTabIds?: string[];
 			subTabDefs?: SubTab[];
-			subTabNotifications?: Record<string, string>;
 		}>
 	>([]);
+	// The tabs a license-plan org opens on Cloud, from its plan. Null for every other org.
+	let homeTabs = $derived(licenseHomeTabs(organization, isCloudDeployment));
+	// The tab a license-plan org on Cloud has open, when it is one it can read here.
+	let licenseHomeTab = $derived(
+		licenseHomeAvailable && homeTabs?.includes(activeTab)
+			? allTabs.find((tab) => tab.id === activeTab)
+			: undefined
+	);
 
 	// The tab becomes the hash, and decides which params the URL carries: the new tab's list view or
 	// topology, with the old tab's removed. Owners hydrate from the params the page loaded with, so
@@ -245,17 +244,21 @@
 		if (activeTab) setActiveTab(activeTab);
 	});
 
-	// The tab a load with no hash opens on: Setup while steps remain, else Issues while there are
-	// any, else Topology. The sidebar shows the Setup and Issues entries on the same counts.
-	const dashboardQuery = useDashboardQuery({
-		enabled: () => isAuthenticated && mainAppAvailable
+	// The tab a load with no hash opens on: Topology in the demo, else Issues while a Critical Issue
+	// is open, else Setup while steps remain, else Topology. The sidebar shows the Setup and Issues
+	// entries on the same data.
+	const setupQuery = useSetupQuery({ enabled: () => isAuthenticated && homeTabsAvailable });
+	const issueSummaryQuery = useIssueSummaryQuery({
+		enabled: () => isAuthenticated && homeTabsAvailable
 	});
 	let landingTab = $derived.by(() => {
-		const dashboard = dashboardQuery.data;
-		if (!dashboard || !organization) return null;
-		if (setupStepsLeft(dashboard.setup_items, isPlanLapsed(organization)) > 0) return 'setup';
-		if (dashboard.issue_count > 0) return 'issues';
-		return entityUIConfig.Topology!.tabId;
+		const setup = setupQuery.data;
+		const issues = issueSummaryQuery.data;
+		if (!setup || !issues || !organization) return null;
+		if (isDemoOrg) return entityUIConfig.Topology!.tabId;
+		if (criticalIssues(issues).length > 0) return 'issues';
+		if (setupStepsLeft(setup, isPlanLapsed(organization)) > 0) return 'setup';
+		return homeTabs?.[0] ?? entityUIConfig.Topology!.tabId;
 	});
 
 	// Set the initial tab (only if no hash was specified in URL). Suppress while the plan picker
@@ -265,7 +268,7 @@
 		if (
 			!initialHash &&
 			!initialTabSet &&
-			daemonsQuery.isSuccess &&
+			(daemonsQuery.isSuccess || licenseHomeAvailable) &&
 			landingTab &&
 			!showBillingModal
 		) {
@@ -298,10 +301,15 @@
 	// it leaves the sidebar, and a reload keeps it closed. Cleared when the org
 	// leaves the plan.
 	let licenseSettingsOpenedFor = $state<string | null>(null);
+	// This tab showed the terms or verify gate. The marker it would read can come from another tab,
+	// the one the user verified in, so this tab opens the landing once its own gate lifts.
+	let sawGate = $state(false);
+	$effect(() => {
+		if (termsGated || verificationGated) sawGate = true;
+	});
 	$effect(() => {
 		if (organization == null) return;
-		// A license org whose trial never started is the billing gate's, above.
-		const locked = isSelfHostedPlanLocked && !planUnchosen;
+		const locked = isSelfHostedPlanLocked;
 		if (!locked) {
 			licenseSettingsOpenedFor = null;
 			markLicenseSettingsOpened(organization.id, null);
@@ -310,8 +318,11 @@
 		if (
 			shouldOpenLicenseSettings({
 				locked,
+				gated: termsGated || verificationGated,
 				planType,
-				openedFor: licenseSettingsOpenedFor ?? storedLicenseSettingsOpenedFor(organization.id),
+				openedFor:
+					licenseSettingsOpenedFor ??
+					(sawGate ? null : storedLicenseSettingsOpenedFor(organization.id)),
 				appInitialized,
 				planPickerShowing: showBillingModal,
 				modalName: $modalState.name
@@ -319,18 +330,27 @@
 		) {
 			licenseSettingsOpenedFor = planType;
 			markLicenseSettingsOpened(organization.id, planType);
-			openModal('settings', { tab: licenseLockTab });
+			openLicenseLanding();
 		}
 	});
 
+	// Where a licensed org lands: the server setup until a server checks in, for whoever can see
+	// the License tab, and Settings otherwise.
+	function openLicenseLanding() {
+		if (licenseLockTab === 'license' && organization?.license_checkin_at == null) {
+			openModal('server-setup', { source: 'signup_landing' });
+		} else {
+			openModal('settings', { tab: licenseLockTab });
+		}
+	}
+
 	// A URL deep link (initModalFromUrl) can name a main-app modal, and the org may
-	// load after it opened. While locked, only the settings and billing modals stay.
-	const LOCKED_ORG_MODALS = ['settings', 'billing-plan', 'payment-method'];
+	// load after it opened. While locked, a modal stays only if the org can reach it.
 	$effect(() => {
 		const name = $modalState.name;
-		if (isMainAppLocked && name && !LOCKED_ORG_MODALS.includes(name)) {
+		if (!isMainAppLocked || !name) return;
+		if (!lockedOrgKeepsModal(name, modalTabId(name), licenseHomeAvailable ? homeTabs : null))
 			closeModal();
-		}
 	});
 
 	// The live-update stream is a main-app route: connect only once the org is known
@@ -482,8 +502,10 @@
 		     dismissed state locally, and a second copy behind the overlay would not
 		     follow a dismissal. -->
 		<div class="shrink-0" bind:clientHeight={bannerHeight}>
-			{#if !isBillingBlocking && !isSelfHostedPlanLocked}
-				<AppBanners />
+			<!-- A license-plan org's Settings carries the stack while open; with it closed, the page
+			     does, over its Issues and Setup tabs. -->
+			{#if !isBillingBlocking && (!isSelfHostedPlanLocked || (licenseHomeAvailable && !showSettings))}
+				<AppBanners issuesAvailable={homeTabsAvailable} />
 			{/if}
 			<ServerUnreachableBanner />
 		</div>
@@ -503,8 +525,9 @@
 							: 'account'}
 					settingsDismissible={!isBillingBlocking}
 					mainAppLocked={isMainAppLocked}
-					showLockedMainNav={isSelfHostedPlanLocked}
+					{homeTabs}
 					{mainAppAvailable}
+					{homeTabsAvailable}
 					licensedPlanPending={licensedPlanJustPicked}
 				/>
 			</div>
@@ -551,22 +574,24 @@
 										? 'relative h-0 overflow-hidden contain-[paint]'
 										: ''}
 								>
-									<ContentSubTabs
-										tabs={tab.subTabDefs}
-										bind:activeTab
-										notifications={tab.subTabNotifications}
-									/>
+									<ContentSubTabs tabs={tab.subTabDefs} bind:activeTab />
 								</div>
 							{:else}
 								<div
+									data-tab={tab.id}
 									class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
 								>
 									<tab.component isActive={activeTab === tab.id} />
 								</div>
 							{/if}
 						{/each}
+					{:else if licenseHomeTab}
+						<licenseHomeTab.component isActive={true} />
 					{:else if isSelfHostedPlanLocked}
-						<CloudPlanRequired page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology} />
+						<CloudPlanRequired
+							page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology}
+							onSetUpServer={openLicenseLanding}
+						/>
 					{/if}
 				</div>
 			</main>
@@ -583,12 +608,17 @@
 		<GlobalSearch />
 	{/if}
 
+	<!-- The install for an org whose app runs on its own server. -->
+	{#if isSelfHostedPlanLocked}
+		<ServerSetupModal />
+	{/if}
+
 	<!-- Billing modal rendered last so it stacks on top of other modals -->
 	<!-- Opened over a form by an upgrade badge, it takes no registry name, so the form stays mounted. -->
 	<BillingPlanModal
 		isOpen={showBillingModal || billingPlanOverModal}
 		name={billingPlanOverModal ? undefined : 'billing-plan'}
-		dismissible={!needsPlanSelection || planUnchosen}
+		dismissible={!needsPlanSelection}
 		onClose={(selectedPlan) => {
 			const overModal = billingPlanOverModal;
 			if (overModal) billingOverModal.set(null);
@@ -597,7 +627,6 @@
 			// still holds the previous plan at this point.
 			const licensed =
 				selectedPlan != null && billingPlans.getMetadata(selectedPlan.type).license_plan != null;
-			if (selectedPlan != null && !licensed) cloudPlanJustPicked = true;
 			// Over a form, the registry still names the form, which stays open.
 			if (!overModal) closeModal();
 			if (licensed) {
@@ -608,7 +637,11 @@
 				reopenSettingsAfterBilling.set(false);
 				licenseSettingsOpenedFor = selectedPlan.type;
 				if (organization) markLicenseSettingsOpened(organization.id, selectedPlan.type);
-				openModal('settings', { tab: licenseLockTab });
+				// Picked from the server setup, which stays open beneath to finish the install
+				// on the new plan.
+				if (!(overModal && $modalState.name === 'server-setup')) {
+					openModal('settings', { tab: licenseLockTab });
+				}
 			} else if ($reopenSettingsAfterBilling) {
 				reopenSettingsAfterBilling.set(false);
 				openModal('settings', { tab: 'billing' });

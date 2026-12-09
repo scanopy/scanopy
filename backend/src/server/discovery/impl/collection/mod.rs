@@ -168,7 +168,10 @@ impl TypeMetadataProvider for CollectedData {
             Self::ConnectedClients => {
                 "Hosts a device or controller reports seeing: ARP cache entries and controller clients."
             }
-            Self::Containers => "Containers, the services they run and the ports they publish.",
+            Self::Containers => {
+                "Containers with their names, IDs, images and Compose projects, the services they \
+                 run and the ports they publish."
+            }
             Self::VirtualMachines => {
                 "Virtual machines and LXC containers, and the node running each."
             }

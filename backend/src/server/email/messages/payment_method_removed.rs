@@ -4,8 +4,16 @@ use super::{Body, Content, Email, EmailCategory, links};
 pub struct PaymentMethodRemoved;
 
 impl Email for PaymentMethodRemoved {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Payment Method Removed".to_string()
+    }
+
+    fn preview(&self) -> String {
+        "If this wasn't you, add one back and review your active sessions.".to_string()
     }
 
     fn category(&self) -> EmailCategory {

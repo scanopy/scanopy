@@ -28,11 +28,22 @@ describe('adjacentEntityId', () => {
 	});
 });
 
+/** A list on no tab, which a link never clears. */
+const outsideTabs = { tab: () => null, clearNarrowing: () => {} };
+
 describe('entityListOrderFor', () => {
 	it('uses the visible list that holds the entity', () => {
-		const offscreen = registerEntityList({ ids: () => ['bbb', 'aaa'], isVisible: () => false });
-		const onscreen = registerEntityList({ ids: () => order, isVisible: () => true });
-		const other = registerEntityList({ ids: () => ['xxx'], isVisible: () => true });
+		const offscreen = registerEntityList({
+			...outsideTabs,
+			ids: () => ['bbb', 'aaa'],
+			isVisible: () => false
+		});
+		const onscreen = registerEntityList({
+			...outsideTabs,
+			ids: () => order,
+			isVisible: () => true
+		});
+		const other = registerEntityList({ ...outsideTabs, ids: () => ['xxx'], isVisible: () => true });
 		try {
 			expect(entityListOrderFor('tag-editor', 'bbb')).toEqual(order);
 			expect(entityListOrderFor('tag-editor', 'yyy')).toBeNull();
@@ -44,7 +55,11 @@ describe('entityListOrderFor', () => {
 	});
 
 	it('has no order for a dialog that is not an entity modal', () => {
-		const unregister = registerEntityList({ ids: () => order, isVisible: () => true });
+		const unregister = registerEntityList({
+			...outsideTabs,
+			ids: () => order,
+			isVisible: () => true
+		});
 		try {
 			expect(entityListOrderFor('provisional-range', 'bbb')).toBeNull();
 			expect(entityListOrderFor('discovery-history-detail', 'bbb')).toEqual(order);
@@ -54,7 +69,11 @@ describe('entityListOrderFor', () => {
 	});
 
 	it('forgets a list once it unregisters', () => {
-		const unregister = registerEntityList({ ids: () => order, isVisible: () => true });
+		const unregister = registerEntityList({
+			...outsideTabs,
+			ids: () => order,
+			isVisible: () => true
+		});
 		unregister();
 		expect(entityListOrderFor('tag-editor', 'aaa')).toBeNull();
 	});

@@ -12,7 +12,8 @@
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { common_failedToCopy } from '#lib/paraglide/messages.js';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import {
 		Settings,
 		Terminal,
@@ -50,6 +51,7 @@
 	import { daemonSetupState, type DaemonConnectionStatus } from '../../stores/daemon-setup';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
 	import InstallStep from './steps/InstallStep.svelte';
+	import { useOfflineInstall } from '../../offline-install.svelte';
 	import AdvancedStep from './steps/AdvancedStep.svelte';
 	import ProvisionRefusedNotice from './ProvisionRefusedNotice.svelte';
 	import CredentialsStep, {
@@ -105,9 +107,19 @@
 		name?: string;
 		/** The site the wizard opens on, as when Home asks for a daemon on a site with none. */
 		siteId?: string | null;
+		/** The network the daemon is being installed for, from subnet create. The connected state says
+		 *  whether the host is on it. */
+		expectedCidr?: string | null;
 	}
 
-	let { isOpen = false, onClose, onNavigate, name = undefined, siteId = null }: Props = $props();
+	let {
+		isOpen = false,
+		onClose,
+		onNavigate,
+		name = undefined,
+		siteId = null,
+		expectedCidr = null
+	}: Props = $props();
 
 	// Queries & mutations
 	const configQuery = useConfigQuery();
@@ -116,6 +128,8 @@
 
 	// Derived data
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	// A host with no internet access installs from the server's daemon bundle.
+	const offlineInstall = useOfflineInstall();
 	let org = $derived(organizationQuery.data);
 	let isFirstDaemon = $derived(!org?.daemon_connected);
 	// Snapshot: tracks whether wizard was opened as first-daemon flow.
@@ -251,7 +265,10 @@
 	// is substituted in for display. Regenerating them never rotates the key.
 	const installCommandQuery = useDaemonInstallCommandQuery(
 		() => provisionedDaemonId || null,
-		() => committedInstallParams ?? { purpose: 'install' },
+		() => ({
+			...(committedInstallParams ?? { purpose: 'install' }),
+			offline: offlineInstall.ready
+		}),
 		{ enabled: () => !!provisionedDaemonId && !!committedInstallParams }
 	);
 	let installArtifacts = $derived.by(() =>
@@ -263,14 +280,41 @@
 	let currentInstallCommand = $derived(
 		installStepCommand(installCommandQuery.data, keyState, selectedOS, linuxMethod)
 	);
+	// Set once the first command arrives, so the step stays up, controls included, while a change
+	// to Online or Air-gapped (or the bundle arriving) fetches the next one.
+	let installStepShown = $state(false);
+	$effect(() => {
+		if (currentInstallCommand) installStepShown = true;
+	});
 	let connectionStatus = $state<DaemonConnectionStatus>('idle');
 	let troubleTimeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
 
 	// Daemon-specific queries for connection detection
 	const queryClient = useQueryClient();
+	// Connected, with no networks reported yet. Declared before the daemon query that reads it,
+	// and set below from that query's own data. A $derived here would read `daemonNetworks` before
+	// its declaration, because the query's `enabled` reads this on creation.
+	// eslint-disable-next-line svelte/prefer-writable-derived
+	let findingNetworks = $state(false);
 	const provisionedDaemonQuery = useDaemonQuery(() => provisionedDaemonId || null, {
 		enabled: () =>
-			(connectionStatus === 'waiting' || connectionStatus === 'trouble') && !!provisionedDaemonId
+			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
+			!!provisionedDaemonId
+	});
+
+	// The networks the first scan covers. The daemon reports them right after its session starts, a
+	// few seconds after it connects, so the poll runs on until they arrive.
+	const subnetsQuery = useSubnetsQuery();
+	let reportedNetworkIds = $derived(provisionedDaemonQuery.data?.interfaced_subnet_ids ?? []);
+	let daemonNetworks = $derived(
+		(subnetsQuery.data ?? []).filter(
+			(s) =>
+				reportedNetworkIds.includes(s.id) &&
+				subnetTypes.getMetadata(s.subnet_type).network_scan_discovery_eligible
+		)
+	);
+	$effect(() => {
+		findingNetworks = connectionStatus === 'connected' && daemonNetworks.length === 0;
 	});
 	function getDefaultDaemonName(siteId: string): string {
 		const site = sitesData.find((n) => n.id === siteId);
@@ -281,9 +325,11 @@
 		return 'scanopy-daemon';
 	}
 
-	// Auto-select first site when SelectSite is hidden (first daemon)
+	// Default to the first site whenever none of the user's sites is selected: on a first daemon,
+	// where the picker is hidden, and when the configure step mounts late (after the email
+	// verification notice clears) with nothing chosen.
 	$effect(() => {
-		if (isFirstDaemon && !selectedSiteId && sitesData.length > 0) {
+		if (sitesData.length > 0 && !sitesData.some((s) => s.id === selectedSiteId)) {
 			selectedSiteId = sitesData[0].id;
 		}
 	});
@@ -527,7 +573,7 @@
 	async function handleNext() {
 		if (activeTab === 'configure') {
 			// Provisioning would be refused; the notice above the form says why.
-			if (provisionRefused) return;
+			if (provisionRefused || !selectedSiteId) return;
 			const fields = getVisibleFieldIds(formValues);
 			const isValid = await validateForm(form, fields);
 
@@ -673,11 +719,17 @@
 		trackEvent('daemon_connected');
 	}
 
-	// Poll the provisioned daemon every 5s when waiting/trouble
+	// Poll the provisioned daemon every 5s while waiting for it, and after it connects until its
+	// networks arrive
 	$effect(() => {
-		if ((connectionStatus === 'waiting' || connectionStatus === 'trouble') && provisionedDaemonId) {
+		if (
+			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
+			provisionedDaemonId
+		) {
 			const interval = setInterval(() => {
 				provisionedDaemonQuery.refetch();
+				// The daemon creates its subnets as it reports them, so the list has to catch up too.
+				if (findingNetworks) subnetsQuery.refetch();
 			}, 5000);
 			return () => clearInterval(interval);
 		}
@@ -747,6 +799,7 @@
 		serverPollReachable = null;
 		serverPollReachabilityResult = null;
 		configureCommitted = false;
+		installStepShown = false;
 		hasCopied = false;
 		if (siteId) selectedSiteId = siteId;
 	}
@@ -778,12 +831,17 @@
 			{
 				daemon_id: provisionedDaemonId,
 				...committedInstallParams,
+				offline: offlineInstall.ready,
 				os: selectedOS,
 				docker: isDockerInstall,
 				api_key: keyState
 			},
 			{
-				onSuccess: () => pushSuccess(daemons_installCommandEmailed())
+				// The command is in their inbox, so the footer moves on as it does after a copy.
+				onSuccess: () => {
+					hasCopied = true;
+					pushSuccess(daemons_installCommandEmailed());
+				}
 			}
 		);
 	}
@@ -823,7 +881,7 @@
 							})
 						: common_next(),
 					onClick: handleNext,
-					disabled: isTestingReachability || provisionRefused,
+					disabled: isTestingReachability || provisionRefused || !selectedSiteId,
 					large: true,
 					busy: isTestingReachability
 				}
@@ -843,6 +901,11 @@
 				{ role: 'cancel', label: common_close(), onClick: handleOnClose }
 			];
 		}
+		// Air-gapped with no bundle: the step shows only the download command, and the install
+		// command (online until the bundle arrives) isn't the one to copy, email or confirm.
+		if (offlineInstall.blocked) {
+			return [{ role: 'cancel', label: common_close(), onClick: handleOnClose }];
+		}
 		return [
 			...(hasEmail && currentInstallCommand && committedInstallParams
 				? [
@@ -861,6 +924,8 @@
 						role: 'primary',
 						label: daemons_installCopyCommand(),
 						onClick: handleCopyCommand,
+						disabled: !currentInstallCommand,
+						busy: !currentInstallCommand,
 						icon: Copy
 					}
 		];
@@ -929,7 +994,7 @@
 								bind:reachabilityResult={serverPollReachabilityResult}
 							/>
 						{/if}
-					{:else if activeTab === 'install' && currentInstallCommand}
+					{:else if activeTab === 'install' && installStepShown}
 						<InstallStep
 							{selectedOS}
 							onOsSelect={(os) => (selectedOS = os)}
@@ -937,11 +1002,16 @@
 							onLinuxMethodChange={(method) => (linuxMethod = method)}
 							{windowsMethod}
 							onWindowsMethodChange={(method) => (windowsMethod = method)}
-							command={currentInstallCommand}
+							command={currentInstallCommand ?? ''}
+							offline={offlineInstall.offline}
+							onOfflineChange={offlineInstall.setOffline}
+							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}
 							{connectionStatus}
 							onViewDiscovery={handleViewDiscovery}
+							{daemonNetworks}
+							{expectedCidr}
 							onAdvanced={() => (showAdvanced = true)}
 							artifacts={installArtifacts}
 							daemonMode={(formValues.mode as DaemonMode) ?? 'daemon_poll'}

@@ -117,7 +117,9 @@ pub(super) async fn send(
     key: &str,
     body: Option<&Value>,
 ) -> (u16, Value) {
-    let mut request = reqwest::Client::new()
+    let mut request = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .request(method, format!("http://{addr}{path}"))
         .bearer_auth(key);
     if let Some(body) = body {
@@ -160,7 +162,9 @@ async fn a_viewer_creates_rotates_and_deletes_their_own_key_and_no_one_elses() {
         },
     )
     .await;
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let url = |path: &str| format!("http://{addr}/api/v1/user-api-keys{path}");
 
     let body = serde_json::to_value(UserApiKey::new(UserApiKeyBase {
@@ -259,7 +263,9 @@ async fn an_open_stream_stops_delivering_a_site_the_key_lost() {
     .await;
     let addr = serve(&state).await;
 
-    let mut stream = reqwest::Client::new()
+    let mut stream = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .get(format!("http://{addr}/api/v1/live-updates/stream"))
         .bearer_auth(&key)
         .send()
@@ -571,7 +577,9 @@ async fn invites_and_keys_stop_at_what_the_caller_could_grant() {
     let admin = caller(UserOrgPermissions::Admin, "admin@example.com").await;
     let owner = caller(UserOrgPermissions::Owner, "owner@example.com").await;
 
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let invite = |addr: std::net::SocketAddr, role: UserOrgPermissions| {
         client
             .post(format!("http://{addr}/api/v1/invites"))

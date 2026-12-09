@@ -17,20 +17,26 @@ use crate::server::{
     },
     site_assignments::{r#impl::base::Principal, service::SiteAssignmentService},
     tags::entity_tags::EntityTagService,
+    terms_acceptances::{
+        r#impl::base::{TermsAcceptance, TermsAcceptanceMethod, TermsAcceptanceRequest},
+        service::TermsAcceptanceService,
+    },
     users::r#impl::{base::User, email_settings::EmailSettings, permissions::UserOrgPermissions},
 };
 use anyhow::Error;
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use email_address::EmailAddress;
 use sqlx::{Postgres, Transaction};
+use std::net::IpAddr;
 use std::sync::Arc;
 use uuid::Uuid;
 
 pub struct UserService {
     user_storage: Arc<GenericPostgresStorage<User>>,
     site_assignments: Arc<SiteAssignmentService>,
+    terms_acceptances: Arc<TermsAcceptanceService>,
     event_bus: Arc<EventBus>,
 }
 
@@ -59,6 +65,20 @@ impl CrudService<User> for UserService {
 
     /// Create a new user. `AccessService::set_access` gives them their sites.
     async fn create(&self, user: User, authentication: AuthenticatedEntity) -> Result<User, Error> {
+        self.create_accepting_terms(user, None, authentication)
+            .await
+    }
+}
+
+impl UserService {
+    /// Create a new user, and with `acceptance` record that they accepted the terms: the user's
+    /// `terms_accepted_at` and the acceptance record are written in one transaction.
+    pub async fn create_accepting_terms(
+        &self,
+        user: User,
+        acceptance: Option<TermsAcceptanceRequest>,
+        authentication: AuthenticatedEntity,
+    ) -> Result<User> {
         let email_taken = self
             .user_storage
             .exists(StorableFilter::<User>::new_from_email(&user.base.email))
@@ -70,12 +90,27 @@ impl CrudService<User> for UserService {
             ));
         }
 
-        let user = if user.id() == Uuid::nil() {
+        let mut user = if user.id() == Uuid::nil() {
             User::new(user.base)
         } else {
             user
         };
-        let created = self.user_storage.create(&user).await?;
+        let created = match acceptance {
+            None => self.user_storage.create(&user).await?,
+            Some(request) => {
+                let accepted_at = crate::server::shared::clock::now();
+                user.base.terms_accepted_at = Some(accepted_at);
+                let record = TermsAcceptance::at(accepted_at, &user, request);
+                let mut tx = self.user_storage.begin_multi_table_transaction().await?;
+                let created =
+                    GenericPostgresStorage::<User>::create_with_executor(&user, &mut *tx).await?;
+                self.terms_acceptances
+                    .record_in_tx(&record, &mut tx)
+                    .await?;
+                tx.commit().await?;
+                created
+            }
+        };
 
         let trigger_stale = created.triggers_staleness(None);
 
@@ -99,17 +134,17 @@ impl CrudService<User> for UserService {
 
         Ok(created)
     }
-}
 
-impl UserService {
     pub fn new(
         user_storage: Arc<GenericPostgresStorage<User>>,
         site_assignments: Arc<SiteAssignmentService>,
+        terms_acceptances: Arc<TermsAcceptanceService>,
         event_bus: Arc<EventBus>,
     ) -> Self {
         Self {
             user_storage,
             site_assignments,
+            terms_acceptances,
             event_bus,
         }
     }
@@ -199,23 +234,75 @@ impl UserService {
         Ok(())
     }
 
-    /// Record that `user` accepted the terms now.
-    pub async fn accept_terms(&self, mut user: User) -> Result<User> {
-        user.base.terms_accepted_at = Some(crate::server::shared::clock::now());
-        let actor = AuthenticatedEntity::from(user.clone());
-        self.update(&mut user, actor, UpdateReason::UserTermsAccepted)
-            .await
+    /// Every acceptance record under `email`, oldest first, the user's own or a deleted one's.
+    #[cfg(test)]
+    pub async fn terms_acceptances(&self, email: &EmailAddress) -> Result<Vec<TermsAcceptance>> {
+        self.terms_acceptances.get_for_email(email).await
     }
 
-    /// Record that the user `user_id` has been emailed notice of the terms
-    /// update effective on `version`. Reads the user afresh, so a long sweep
+    /// Record that `user`, in the organization named `organization_name`, accepted the terms now,
+    /// through the re-acceptance dialog, from `ip_address`: sets `terms_accepted_at` and appends
+    /// the acceptance record in one transaction.
+    pub async fn accept_terms(
+        &self,
+        user: User,
+        ip_address: IpAddr,
+        organization_name: String,
+    ) -> Result<User> {
+        let before = self
+            .get_by_id(&user.id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Could not find {}", user))?;
+        let mut after = before.clone();
+        let accepted_at = crate::server::shared::clock::now();
+        after.base.terms_accepted_at = Some(accepted_at);
+        let record = TermsAcceptance::at(
+            accepted_at,
+            &after,
+            TermsAcceptanceRequest {
+                method: TermsAcceptanceMethod::Reacceptance,
+                ip_address,
+                organization_name,
+            },
+        );
+
+        let mut tx = self.user_storage.begin_multi_table_transaction().await?;
+        self.update_in_tx(&mut after, &mut tx).await?;
+        self.terms_acceptances
+            .record_in_tx(&record, &mut tx)
+            .await?;
+        tx.commit().await?;
+
+        let actor = AuthenticatedEntity::from(after.clone());
+        self.publish_updated(&before, &after, actor, UpdateReason::UserTermsAccepted)
+            .await;
+        Ok(after)
+    }
+
+    /// Record that the user `user_id` signed in at `at`. The row is read under
+    /// a lock and written in the same transaction, so a concurrent change (a
+    /// `session_epoch` bump) is never reverted. No event and no entity log: a
+    /// sign-in already publishes `LoginSuccess`.
+    pub async fn record_login(&self, user_id: &Uuid, at: DateTime<Utc>) -> Result<()> {
+        let mut tx = self.user_storage.begin_transaction().await?;
+        if let Some(mut user) = tx.get_by_id_for_update(user_id).await? {
+            user.base.last_login_at = at;
+            tx.update(&mut user).await?;
+        }
+        tx.commit().await
+    }
+
+    /// Record that the user `user_id` is being emailed notice of the terms
+    /// update effective on `version`. Reads the user afresh, so a long pass
     /// never writes back a copy it fetched before the user changed it.
-    pub async fn mark_terms_notified(&self, user_id: &Uuid, version: NaiveDate) -> Result<()> {
+    /// Returns `false` when the user is gone or already holds that version
+    /// or a later one. The email dispatcher calls it under its pass lock.
+    pub async fn mark_terms_notified(&self, user_id: &Uuid, version: NaiveDate) -> Result<bool> {
         let Some(mut user) = self.get_by_id(user_id).await? else {
-            return Ok(());
+            return Ok(false);
         };
         if user.base.terms_notice_version >= Some(version) {
-            return Ok(());
+            return Ok(false);
         }
         user.base.terms_notice_version = Some(version);
         self.update(
@@ -224,7 +311,7 @@ impl UserService {
             UpdateReason::UserTermsNotified,
         )
         .await?;
-        Ok(())
+        Ok(true)
     }
 
     pub async fn get_organization_owners(&self, organization_id: &Uuid) -> Result<Vec<User>> {

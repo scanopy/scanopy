@@ -224,7 +224,7 @@ impl DaemonApiClient {
 
                 TrustedCaBundle::apply(
                     trusted_ca.as_deref(),
-                    Client::builder()
+                    crate::server::shared::outbound::local_client()
                         .danger_accept_invalid_certs(allow_self_signed_certs)
                         .connect_timeout(Duration::from_secs(10))
                         .timeout(Duration::from_secs(30)),
@@ -561,7 +561,13 @@ mod tests {
 
         let port = serve_test_tls().await;
         let url = format!("https://localhost:{port}/");
-        let err = reqwest::Client::new().get(&url).send().await.unwrap_err();
+        let err = crate::server::shared::outbound::local_client()
+            .build()
+            .unwrap()
+            .get(&url)
+            .send()
+            .await
+            .unwrap_err();
         assert!(matches!(
             DaemonApiClient::classify_connection_error(&err, &url),
             ConnectionError::Tls { .. }
@@ -570,7 +576,9 @@ mod tests {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let closed_url = format!("https://localhost:{}/", closed.local_addr().unwrap().port());
         drop(closed);
-        let err = reqwest::Client::new()
+        let err = crate::server::shared::outbound::local_client()
+            .build()
+            .unwrap()
             .get(&closed_url)
             .send()
             .await

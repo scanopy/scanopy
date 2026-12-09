@@ -21,7 +21,20 @@ impl Storable for Binding {
         "bindings"
     }
 
+    fn relations() -> &'static [&'static crate::server::shared::storage::relation::Relation<Self>] {
+        use crate::server::shared::relations as R;
+        &[
+            &R::BINDING_SERVICE,
+            &R::BINDING_IP_ADDRESS,
+            &R::BINDING_PORT,
+        ]
+    }
+
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -232,9 +245,7 @@ impl Entity for Binding {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Binding
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Binding;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Binding";
     const ENTITY_NAME_PLURAL: &'static str = "Bindings";
@@ -254,10 +265,6 @@ impl Entity for Binding {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }
 

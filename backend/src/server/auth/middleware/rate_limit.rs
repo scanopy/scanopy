@@ -1,4 +1,5 @@
-use crate::server::config::AppState;
+use crate::server::config::{AppState, get_deployment_type};
+use crate::server::shared::extractors::RequestOrigin;
 #[cfg(not(feature = "generate-fixtures"))]
 use crate::server::{auth::middleware::auth::AuthenticatedEntity, shared::types::api::ApiError};
 #[cfg(not(feature = "generate-fixtures"))]
@@ -240,6 +241,37 @@ pub async fn rate_limit_middleware(
     request: Request,
     next: Next,
 ) -> Result<Response, Response> {
+    // A self-hosted server records what its requests show for the Server Issues, which its sweep
+    // reads with no request in hand. Scanopy Cloud lists none of them, so it records nothing.
+    if get_deployment_type(&state.config).is_self_hosted() {
+        let headers = request.headers();
+        // With no `SCANOPY_CLIENT_IP_SOURCE`, `ip` is the connection's peer. A request that names
+        // its client in a forwarding header came through a proxy, so that peer is the proxy, and
+        // every client shares its limit. The ClientIpSourceNotSet Issue reports it.
+        let forwarded = state.config.client_ip_source.is_none()
+            && (headers.contains_key("x-forwarded-for")
+                || headers.contains_key(axum::http::header::FORWARDED));
+        // Only a browser sends `Sec-Fetch-Site`, so a daemon or a script reaching the server at
+        // an internal address doesn't count as where the app is open. PublicUrlNotSet reads it.
+        let browser_origin = headers
+            .contains_key("sec-fetch-site")
+            .then(|| RequestOrigin::from_headers(headers).0)
+            .flatten();
+        if (forwarded || browser_origin.is_some())
+            && let Err(e) = state
+                .services
+                .license_instance_service
+                .record_request(
+                    browser_origin,
+                    forwarded,
+                    crate::server::shared::clock::now(),
+                )
+                .await
+        {
+            tracing::warn!(error = %e, "Could not record the request's server facts");
+        }
+    }
+
     #[cfg(feature = "generate-fixtures")]
     {
         let _ = (state, ip);

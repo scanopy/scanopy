@@ -109,6 +109,14 @@ impl LicenseStatus {
         )
     }
 
+    /// The key's claims, held by a `Valid` or `Expired` status.
+    pub fn claims(&self) -> Option<&LicenseClaims> {
+        match self {
+            LicenseStatus::Valid(c) | LicenseStatus::Expired(c) => Some(c),
+            LicenseStatus::Invalid(_) | LicenseStatus::Pending => None,
+        }
+    }
+
     /// Status string for the public config API response.
     pub fn as_api_string(&self) -> &'static str {
         match self {
@@ -126,19 +134,13 @@ impl LicenseStatus {
 
     /// Hard expiry date as ISO date string (e.g. "2027-04-11"), if available.
     pub fn expiry_date(&self) -> Option<String> {
-        let claims = match self {
-            LicenseStatus::Valid(c) | LicenseStatus::Expired(c) => c,
-            _ => return None,
-        };
+        let claims = self.claims()?;
         chrono::DateTime::from_timestamp(claims.exp, 0).map(|d| d.format("%Y-%m-%d").to_string())
     }
 
     /// User-visible expiry date as ISO date string, if available.
     pub fn intended_expiry_date(&self) -> Option<String> {
-        let claims = match self {
-            LicenseStatus::Valid(c) | LicenseStatus::Expired(c) => c,
-            _ => return None,
-        };
+        let claims = self.claims()?;
         chrono::DateTime::from_timestamp(claims.intended_exp, 0)
             .map(|d| d.format("%Y-%m-%d").to_string())
     }
@@ -149,10 +151,7 @@ impl LicenseStatus {
     /// cloud renders `license_paid_through`. Neither buffer past the paid
     /// period is included.
     pub fn valid_through(&self) -> Option<chrono::DateTime<chrono::Utc>> {
-        let claims = match self {
-            LicenseStatus::Valid(c) | LicenseStatus::Expired(c) => c,
-            _ => return None,
-        };
+        let claims = self.claims()?;
         chrono::DateTime::from_timestamp(claims.paid_through.unwrap_or(claims.intended_exp), 0)
     }
 

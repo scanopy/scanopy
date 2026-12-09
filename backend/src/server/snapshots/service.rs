@@ -420,7 +420,7 @@ fn site_filter<T: Storable>(site_id: Uuid) -> StorableFilter<T> {
 /// `snapshot_id` (the same filter the read path uses), remaps any reference
 /// present in `services`, and writes back only the changed rows. The
 /// raw-stamped `snapshot_id` column isn't part of `to_params`, so
-/// `update_many_in_tx` leaves it (and the SCD2 columns) intact.
+/// `rewrite_many_in_tx` leaves it (and the SCD2 columns) intact.
 async fn remap_virtualization_service_ids<T>(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     snapshot_id: Uuid,
@@ -443,7 +443,7 @@ where
     }
 
     if !changed.is_empty() {
-        GenericPostgresStorage::<T>::update_many_in_tx(&changed, tx).await?;
+        GenericPostgresStorage::<T>::rewrite_many_in_tx(&changed, tx).await?;
     }
 
     Ok(())
@@ -582,10 +582,10 @@ where
 
     // Every closed row of this type is now in the table, so a reference to any
     // of them satisfies the FK regardless of which insert chunk it landed in.
-    // `snapshot_id` isn't in `to_params`, so `update_many_in_tx` leaves the
+    // `snapshot_id` isn't in `to_params`, so `rewrite_many_in_tx` leaves the
     // stamp above and the SCD2 columns intact.
     let (remapped, unpreserved) = remap_self_refs(&mut closed, &mapping);
-    GenericPostgresStorage::<T>::update_many_in_tx(&remapped, tx).await?;
+    GenericPostgresStorage::<T>::rewrite_many_in_tx(&remapped, tx).await?;
     report_unpreserved_self_refs::<T>(snapshot_id, &unpreserved);
 
     let advanced_live: Vec<T> = live
@@ -595,7 +595,7 @@ where
             e
         })
         .collect();
-    GenericPostgresStorage::<T>::update_many_in_tx(&advanced_live, tx).await?;
+    GenericPostgresStorage::<T>::rewrite_many_in_tx(&advanced_live, tx).await?;
 
     Ok(mapping)
 }

@@ -72,9 +72,9 @@ const CONTROL_EXEMPT: &[(&str, &str)] = &[
 const PUBLIC: &[&str] = &[
     "/api/auth/",
     "/api/billing/webhooks",
+    "/api/daemon-bundle/",
     "/api/config",
     "/api/email/",
-    "/api/github-stars",
     "/api/install/",
     "/api/v1/licenses/entitlement",
     "/api/v1/shares/public/",
@@ -437,7 +437,9 @@ async fn no_route_accepts_another_organizations_ids() {
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     let mut accepted = BTreeSet::new();
     let mut unprobeable = BTreeSet::new();
@@ -521,7 +523,9 @@ async fn no_route_reaches_a_row_on_a_site_outside_the_callers_scope() {
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     let mut accepted = BTreeSet::new();
     let mut control_refused = BTreeSet::new();
@@ -656,7 +660,9 @@ async fn statuses_on_site_keyed_routes(
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let mut statuses_by_route = BTreeMap::new();
     for (method, path, operation) in operations(&spec) {
         let Some(entity) = route_entity(operation) else {
@@ -804,6 +810,10 @@ async fn each_action_follows_the_role_on_that_site() {
 /// Authenticated routes that run no `Can` check, and why.
 const NO_RESOURCE_CHECK: &[(&str, &str)] = &[
     (
+        "get /api/v1/daemons/bundle",
+        "server-level facts about public release files, with no tenant data",
+    ),
+    (
         "get /api/v1/search",
         "with no query it returns nothing; a query asks per type, covered by `global_search`",
     ),
@@ -825,8 +835,8 @@ const NO_RESOURCE_CHECK: &[(&str, &str)] = &[
     ),
     (
         "post /api/v1/organizations/setup",
-        "the org's own onboarding progress: the dependency tutorial, or a question the two routes \
-         above answer, dismissed unanswered. `recorded_by_client` refuses every other item",
+        "the org's own onboarding progress: the dependency tutorial, or a dismissable step \
+         dismissed. `recorded_by_client` refuses every other item",
     ),
     (
         "put /api/v1/users/{id}",
@@ -852,7 +862,9 @@ async fn every_authenticated_route_records_an_authorization() {
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let placeholder = vec![json!({"id": Uuid::nil()})];
 
     let mut unrecorded = BTreeSet::new();

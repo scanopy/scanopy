@@ -50,7 +50,7 @@ export interface TagProps {
 	role?: string;
 	onmouseenter?: () => void;
 	onmouseleave?: () => void;
-	onclick?: () => void;
+	onclick?: (e: MouseEvent) => void;
 }
 
 /** An action's colour. Omitted, it renders neutral. The row and the toolbar both render from it. */
@@ -66,6 +66,8 @@ export interface RowAction {
 	isOpen?: boolean;
 	/** The row shows the label beside the icon, rather than in a tooltip. */
 	showLabel?: boolean;
+	/** The row's main action: a labeled action drawn as a filled button. */
+	primary?: boolean;
 	onClick: () => void;
 	/**
 	 * Runs the action on every selected row, given their ids. With it, the action runs in the

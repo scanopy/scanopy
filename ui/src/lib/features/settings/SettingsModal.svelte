@@ -16,10 +16,8 @@
 	import {
 		hasLicensedPlan,
 		isPlanLapsed,
-		isPlanUnchosen,
 		isSelfHostedPlanLocked
 	} from '#lib/features/organizations/types.ts';
-	import { useHasPendingQuote } from '#lib/features/billing/queries.ts';
 	import {
 		isCloud,
 		isLicenseSigningAvailable,
@@ -27,7 +25,6 @@
 	} from '#lib/shared/stores/config-query.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { licenseTabVisible } from './license-tab';
-	import { isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
 	import { modalState } from '#lib/shared/stores/modal-registry.ts';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import AccountTab from './AccountTab.svelte';
@@ -86,25 +83,6 @@
 	let isLicenseSigningOn = $derived(
 		configQuery.data != null && isLicenseSigningAvailable(configQuery.data)
 	);
-	// Payment-prompt cases use the shared isMissingPaymentMethod predicate so
-	// this tab dot stays in sync with the sidebar billing dot (and the banner /
-	// BillingTab card). The other clauses are broader billing-attention states
-	// (no plan yet, paused, cancelled) that are specific to this tab.
-	// Every clause reads org rows that only Stripe webhooks write, so they go
-	// stale on a deployment with billing switched off. The tab itself is hidden
-	// there, and the dot follows it.
-	//
-	// An org with a quote out is already arranging payment, so the missing card
-	// lights nothing, as the banners stand down for it too.
-	const hasPendingQuote = useHasPendingQuote();
-	let billingNeedsAttention = $derived(
-		isCloudDeployment &&
-			(isPlanUnchosen(org, isCloudDeployment) ||
-				org?.plan_status === 'past_due' ||
-				org?.plan_status === 'paused' ||
-				org?.plan_status === 'cancelled' ||
-				(isMissingPaymentMethod(org, isCloudDeployment) && !hasPendingQuote.current))
-	);
 
 	// An org on a licensed plan reaches only Settings, so the app's banners show
 	// here rather than over the pages behind it.
@@ -122,12 +100,7 @@
 		{ id: 'account', label: common_account(), icon: User },
 		{ id: 'email', label: common_email(), icon: Mail },
 		{ id: 'organization', label: common_organization(), icon: Building2 },
-		{
-			id: 'billing',
-			label: common_billing(),
-			icon: CreditCard,
-			notification: billingNeedsAttention
-		},
+		{ id: 'billing', label: common_billing(), icon: CreditCard },
 		{ id: 'license', label: common_license(), icon: KeyRound },
 		{ id: 'system', label: common_system(), icon: Monitor },
 		{ id: 'support', label: common_support(), icon: LifeBuoy }

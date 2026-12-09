@@ -26,9 +26,11 @@ import {
 } from '#lib/shared/utils/styling.ts';
 import type { IconComponent } from '#lib/shared/utils/types.ts';
 import { entityGlyph } from './entity-glyph';
+import { getTopologyIndex } from './entity-index';
 import { formatElementSummary, tallyContainerElements, tallyDirectElements } from './labels';
 import { findInfraRuleId, getInfrastructureRuleIdForTopology } from './queries';
 import { containerEntity, resolveContainerNode, type NodeEntity } from './resolvers';
+import { getViewLayout } from './layout/view-layout';
 import type { RenderableTopology, TopologyNode, TopologyOptions } from './types/base';
 
 /** Flow units a grouping container's external title pill sits above its top edge. */
@@ -69,6 +71,11 @@ export interface ContainerRender {
 	isSubcontainer: boolean;
 	/** Tags of the entity the container stands for. */
 	tags: string[];
+	/**
+	 * In a view laid out by tier, the Network Tier tag naming a host box's row. Hovering that tag
+	 * marks the box, as hiding it hides the box. Not in `tags`, which draw as chips.
+	 */
+	rowTagId: string | null;
 	/**
 	 * The entity the container stands for (a host box, a subnet box, a VLAN box, a hypervisor's
 	 * service). Grouping containers (categories, tags, stacks) have none.
@@ -170,10 +177,12 @@ export function buildContainerRender(inputs: ContainerRenderInputs): ContainerRe
 	const glyph = subject ? entityGlyph(subject.entityType, subject.entity, topology) : null;
 
 	const subgroupSummaries = extras.subgroupSummaries ?? [];
+	// By id from the index: a scan of every node per subgroup row cost 1.3s of a 3,500-node load.
+	const nodesById = getTopologyIndex(topology).nodesById;
 	const subgroups: SubgroupRow[] =
 		!isSubcontainer && inputs.isCollapsed
 			? subgroupSummaries.map((summary) => {
-					const groupNode = topology.nodes.find((n) => n.id === summary.groupId) as
+					const groupNode = nodesById.get(summary.groupId) as
 						(TopologyNode & NodeExtras) | undefined;
 					const ruleId = groupNode?.element_rule_id;
 					const isInfra = !!(infraRuleId && ruleId === infraRuleId);
@@ -195,6 +204,10 @@ export function buildContainerRender(inputs: ContainerRenderInputs): ContainerRe
 		containerType,
 		isSubcontainer,
 		tags: resolveContainerNode(nodeId, node, topology).tags ?? [],
+		rowTagId:
+			entityType === 'Host' && entity && getViewLayout(activeView).algorithm === 'tiered'
+				? (topology.host_tiers?.[entity.id]?.tag_id ?? null)
+				: null,
 		entity,
 		entityType,
 		entitySite,

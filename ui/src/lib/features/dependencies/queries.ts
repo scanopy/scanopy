@@ -125,35 +125,6 @@ export function useBulkDeleteDependenciesMutation() {
 	}));
 }
 
-/**
- * Mutation hook for updating only a dependency's description.
- * Reads authoritative dependency data (with correct members) from the dependencies query cache
- * to avoid re-saving members from potentially stale topology snapshot data.
- */
-export function useUpdateDependencyDescriptionMutation() {
-	const queryClient = useQueryClient();
-	return createMutation(() => ({
-		mutationFn: async (data: { dependencyId: string; description: string | null }) => {
-			const dependencies = queryClient.getQueryData<Dependency[]>(queryKeys.dependencies.all);
-			const currentDependency = dependencies?.find((d) => d.id === data.dependencyId);
-			if (!currentDependency) throw new Error('Dependency not found in cache');
-
-			return unwrapData(
-				await apiClient.PUT('/api/v1/dependencies/{id}', {
-					params: { path: { id: data.dependencyId } },
-					body: { ...currentDependency, description: data.description }
-				})
-			);
-		},
-		onSuccess: (updatedDependency: Dependency) => {
-			queryClient.setQueryData<Dependency[]>(
-				queryKeys.dependencies.all,
-				(old) => old?.map((d) => (d.id === updatedDependency.id ? updatedDependency : d)) ?? []
-			);
-		}
-	}));
-}
-
 import { utcTimeZoneSentinel, uuidv4Sentinel } from '#lib/shared/utils/formatting.ts';
 import { entities } from '#lib/shared/stores/metadata.ts';
 import type { Color } from '#lib/shared/utils/styling.ts';

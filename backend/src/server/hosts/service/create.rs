@@ -1,8 +1,10 @@
 //! Host creation from API requests and the create-with-children path.
 use super::open_ports::{held_by_open_ports, port_claim};
+use super::recreated_containers::{ContainerGuest, recreated_container};
 use super::stale_ports::{overlaps, stored_container};
 use super::*;
 use crate::server::shared::attribution::AttributeSource;
+use crate::server::shared::storage::lock::SessionLockGuard;
 
 use crate::server::subnets::service::Placement;
 
@@ -314,6 +316,7 @@ impl HostService {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments,
         };
         host_base.apply_name(HostName::manual(name.clone()));
@@ -485,6 +488,67 @@ impl HostService {
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn create_with_children(
         &self,
+        host: Host,
+        ip_addresses: Vec<IPAddress>,
+        ports: Vec<Port>,
+        services: Vec<Service>,
+        interfaces: Vec<Interface>,
+        subnets: Vec<Subnet>,
+        conflict_behavior: ConflictBehavior,
+        authentication: AuthenticatedEntity,
+        limit_ctx: Option<&HostLimitContext>,
+        interfaces_complete: bool,
+        interface_data_complete: InterfaceDataComplete,
+        port_coverage: &crate::server::ports::r#impl::coverage::PortCoverage,
+    ) -> Result<DiscoveredHost> {
+        // DB-level dedup lock, held from the IP/MAC natural-key match until
+        // all children are persisted. The match reads the ip_addresses
+        // table, so a competing submission of the same NEW device only
+        // becomes visible once this one's host AND ip_addresses rows are
+        // inserted — locking `create_unlocked` alone (ID-based check) cannot
+        // catch two fresh-UUID submissions of one device. Error paths
+        // release via Drop.
+        let dedup_guard = self.lock_host_dedup(host.base.site_id).await?;
+        let created = self
+            .create_with_children_holding_dedup(
+                &dedup_guard,
+                host,
+                ip_addresses,
+                ports,
+                services,
+                interfaces,
+                subnets,
+                conflict_behavior,
+                authentication,
+                limit_ctx,
+                interfaces_complete,
+                interface_data_complete,
+                port_coverage,
+            )
+            .await?;
+        dedup_guard.release().await?;
+        Ok(created)
+    }
+
+    /// Take the site's `HostDedup` lock, for a caller that creates several hosts under it with
+    /// [`Self::create_with_children_holding_dedup`].
+    pub(crate) async fn lock_host_dedup(&self, site_id: Uuid) -> Result<SessionLockGuard> {
+        Ok(self
+            .storage()
+            .session_lock(LockKey::HostDedup { site_id }, DEFAULT_LOCK_TIMEOUT)
+            .await?)
+    }
+
+    /// [`Self::create_with_children`] under a `HostDedup` lock the caller already holds.
+    ///
+    /// For the far-end and forwarding-table mints, which create one host per device a pass
+    /// found. Taking the lock once per mint queued each one behind every discovery write on the
+    /// site: on 2026-11-23, 25 sessions' passes on one site spent 90% of their time waiting for
+    /// it. The guard must be the lock for `host`'s site.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn create_with_children_holding_dedup(
+        &self,
+        dedup_guard: &SessionLockGuard,
         mut host: Host,
         ip_addresses: Vec<IPAddress>,
         ports: Vec<Port>,
@@ -507,31 +571,31 @@ impl HostService {
         // branches below); mirrors how upsert_host refreshes the host's freshness signal.
         use crate::server::shared::storage::snapshot::DiscoveryTracked;
 
-        // DB-level dedup lock, held from the IP/MAC natural-key match until
-        // all children are persisted. The match reads the ip_addresses
-        // table, so a competing submission of the same NEW device only
-        // becomes visible once this one's host AND ip_addresses rows are
-        // inserted — locking `create_unlocked` alone (ID-based check) cannot
-        // catch two fresh-UUID submissions of one device. Error paths
-        // release via Drop.
-        let dedup_guard = self
-            .storage()
-            .session_lock(
-                LockKey::HostDedup {
-                    site_id: host.base.site_id,
-                },
-                DEFAULT_LOCK_TIMEOUT,
-            )
-            .await?;
+        if dedup_guard.key()
+            != (LockKey::HostDedup {
+                site_id: host.base.site_id,
+            })
+        {
+            return Err(anyhow!(
+                "Creating a host on site {} needs that site's dedup lock, not {:?}",
+                host.base.site_id,
+                dedup_guard.key()
+            ));
+        }
 
         // Stage 1: IP-address-based collision detection
         // Compares MAC addresses and subnet+IP to find hosts that represent the same physical machine
+        // Only discovery finds a container host by its container: an API create is a new host.
+        let incoming_guest = matches!(conflict_behavior, ConflictBehavior::Upsert)
+            .then(|| ContainerGuest::of(&host))
+            .flatten();
         let matching_result = self
             .find_matching_host_by_ip_addresses(
                 &host.base.site_id,
                 &ip_addresses,
                 &interfaces,
                 host.base.chassis_id.as_ref().map(|c| c.value().0.as_str()),
+                incoming_guest,
             )
             .await?;
 
@@ -585,12 +649,14 @@ impl HostService {
 
         let is_new_host = matching_result.is_none();
         let mut same_device: Vec<SameDevice> = Vec::new();
+        let mut inferred_twins: Vec<SameDevice> = Vec::new();
         let mut host_matched_by: Option<HostMatchedBy> = None;
 
         if let Some(HostMatch {
             host: existing_host,
             matched_by,
             same_device: proven,
+            inferred_twins: twins,
             ..
         }) = matching_result
         {
@@ -611,6 +677,11 @@ impl HostService {
                     host.id = existing_host.id;
                     host_matched_by = Some(matched_by);
                     same_device = proven;
+                    // Only a scan absorbs an Inferred twin. A neighbour or forwarding-table mint
+                    // reaches here too, and is itself the kind of record a scan replaces.
+                    if host.base.source == EntitySource::Discovery {
+                        inferred_twins = twins;
+                    }
                 }
             }
         }
@@ -808,6 +879,7 @@ impl HostService {
                 .iter()
                 .find(|e| **e == probe)
                 .or_else(|| stored_container(&existing_services_for_match, &probe))
+                .or_else(|| recreated_container(&existing_services_for_match, &probe))
             {
                 rediscovered.insert(existing.id);
                 if existing.id != svc.id {
@@ -1254,6 +1326,7 @@ impl HostService {
                 .iter()
                 .find(|e| **e == reassigned)
                 .or_else(|| stored_container(&existing_services_for_match, &reassigned))
+                .or_else(|| recreated_container(&existing_services_for_match, &reassigned))
             {
                 reassigned.id = existing.id;
             }
@@ -2001,8 +2074,10 @@ impl HostService {
         // Hosts this payload proves are the same device (`hosts_proven_same_device`) merge into the
         // one it matched, now that its children are written, and still under the dedup lock so no
         // other submission can match the merged-away host halfway through.
+        // Inferred hosts carrying the chassis id this scan read off the device merge the same way:
+        // a neighbour minted them before any scan had recorded that id on this host.
         let mut merged_response = None;
-        for proven in same_device {
+        for proven in same_device.into_iter().chain(inferred_twins) {
             match self
                 .merge_same_device(&created_host.id, &proven, &authentication)
                 .await
@@ -2016,8 +2091,6 @@ impl HostService {
                 ),
             }
         }
-
-        dedup_guard.release().await?;
 
         // The subnets were stored before any merge, so their ids hold either way.
         let subnet_ids = created_subnet_ids

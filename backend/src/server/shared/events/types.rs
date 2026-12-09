@@ -5,7 +5,11 @@ use crate::server::{
     },
     credentials::r#impl::types::serialize_secret_value,
     license::types::LicenseKeyType,
-    organizations::r#impl::base::UseCase,
+    organizations::r#impl::{
+        base::UseCase,
+        inactivity::{InactivityDeletionCancelReason, InactivityNotice},
+        intent::SignupIntent,
+    },
     services::r#impl::definitions::ServiceDefinition,
     shared::api_key_common::ApiKeyType,
 };
@@ -153,6 +157,15 @@ pub enum AuthOperation {
         #[serde(default)]
         plan: Option<BillingPlan>,
         use_case: UseCase,
+        /// The text typed for "Something else" as the use case.
+        #[serde(default)]
+        use_case_other: Option<String>,
+        /// What the signup wants Scanopy to do. `None` when not asked, empty when skipped.
+        #[serde(default)]
+        intents: Option<Vec<SignupIntent>>,
+        /// The text typed for "Something else" as an intent.
+        #[serde(default)]
+        intent_other: Option<String>,
         /// The first site requested at signup. `None` for a self-hosted license buyer.
         #[serde(default)]
         site: Option<PendingSiteSetup>,
@@ -201,8 +214,9 @@ pub enum EntityOperation {
 ///
 /// A variant one entity type uses is named after it (`ServiceIdentifiedAs`); one several types
 /// use takes `Entity` (`EntityRequested`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, strum::IntoStaticStr)]
 #[serde(tag = "type")]
+#[strum(serialize_all = "snake_case")]
 pub enum DeletionReason {
     /// A person or an API key asked for it.
     EntityRequested,
@@ -248,6 +262,8 @@ pub enum DeletionReason {
     InviteExpired,
     /// Its organization was deleted.
     EntityOrganizationDeleted,
+    /// None of its users signed in for 24 months, and every user was emailed notice first.
+    OrganizationInactive,
     /// Capturing its rows failed, so the empty snapshot was removed.
     SnapshotCaptureFailed { error: String },
 }
@@ -300,6 +316,7 @@ impl DeletionReason {
             Self::InviteConsumed => "it was used".to_string(),
             Self::InviteExpired => "it expired unused".to_string(),
             Self::EntityOrganizationDeleted => "its organization was deleted".to_string(),
+            Self::OrganizationInactive => "none of its users signed in for 24 months".to_string(),
             Self::SnapshotCaptureFailed { error } => format!("capturing its rows failed: {error}"),
         }
     }
@@ -373,6 +390,8 @@ pub enum UpdateReason {
     IpAddressSubnetMerged,
     /// Its subnet was narrowed and no longer held it, so it moved to one that does.
     IpAddressSubnetNarrowed,
+    /// A subnet was moved over it that holds it more specifically than the one it was in.
+    IpAddressSubnetWidened,
     /// A member service changed or went, so the members were updated.
     DependencyMembersChanged,
     /// Discovery read the range again: last seen refreshed, type corrected, or an owner adopted.
@@ -446,6 +465,9 @@ pub enum HostMatchedBy {
     },
     /// The daemon reported the host's id.
     DaemonReportedId,
+    /// A container host, matched by its container under the same runtime: the same container,
+    /// or the one its runtime recreated in its place.
+    ContainerIdentity,
 }
 
 impl UpdateReason {
@@ -492,6 +514,9 @@ impl UpdateReason {
                 HostMatchedBy::DaemonReportedId => {
                     "rediscovered, matched by the id the daemon reported".to_string()
                 }
+                HostMatchedBy::ContainerIdentity => {
+                    "rediscovered, matched by its container under the same runtime".to_string()
+                }
             },
             Self::ServiceContainerDetailsRejected => {
                 "container details naming it as its own owner were dropped".to_string()
@@ -505,6 +530,9 @@ impl UpdateReason {
             Self::IpAddressSubnetMerged => "its subnet was merged into another".to_string(),
             Self::IpAddressSubnetNarrowed => {
                 "its subnet was narrowed and no longer held it".to_string()
+            }
+            Self::IpAddressSubnetWidened => {
+                "a subnet that holds it more specifically was moved over it".to_string()
             }
             Self::DependencyMembersChanged => "a member service changed".to_string(),
             Self::SubnetRediscovered => "discovery read the range again".to_string(),
@@ -914,6 +942,25 @@ pub enum BillingOperation {
         active: u32,
         limit: u32,
     },
+    /// A check-in that passed the key checks, whether the instance got an
+    /// entitlement or was refused for being past its class's limit. Fires on
+    /// every such check-in, beside any of the transition events above, so it
+    /// counts active installs and their versions over time.
+    LicenseCheckedIn {
+        /// `None` from servers older than instance counting.
+        instance_id: Option<Uuid>,
+        /// `None` from servers older than the version header.
+        server_version: Option<semver::Version>,
+        /// The class the instance counts in. Servers older than
+        /// `SCANOPY_NON_PRODUCTION` count as production.
+        non_production: bool,
+        /// The instance was past its class's limit and got no entitlement.
+        refused: bool,
+        /// Active instances in its class, this one included.
+        active: u32,
+        /// The class's limit. `None` is no cap.
+        limit: Option<u32>,
+    },
 }
 
 impl BillingOperation {
@@ -1107,6 +1154,7 @@ impl BillingOperation {
             | Self::LicenseCheckInsStopped { .. }
             | Self::LicenseCheckInsResumed { .. }
             | Self::LicenseInstanceLimitExceeded { .. }
+            | Self::LicenseCheckedIn { .. }
             | Self::TrialWillEnd { .. }
             | Self::FeatureLimitHit { .. }
             | Self::PaymentSucceeded { .. }
@@ -1149,6 +1197,17 @@ pub enum AnalyticsOperation {
         utm_campaign: String,
         utm_medium: String,
         user_id: Uuid,
+    },
+    /// An inactive organization's users were emailed that it is deleted on `deletion_at` unless
+    /// one of them signs in. `recipients` is how many of the emails went out.
+    InactiveOrganizationNoticeSent {
+        notice: InactivityNotice,
+        deletion_at: DateTime<Utc>,
+        recipients: usize,
+    },
+    /// A deletion the inactive organization had been warned of was called off.
+    InactiveOrganizationDeletionCancelled {
+        reason: InactivityDeletionCancelReason,
     },
 }
 

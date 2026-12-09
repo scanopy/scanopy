@@ -1,3 +1,4 @@
+use crate::server::topology::types::tiers::HostTier;
 use crate::server::topology::types::views::{
     FilterValueContext, HasFilterValues, MetadataFilterType,
 };
@@ -254,6 +255,15 @@ pub struct TopologyData {
     #[serde(default)]
     #[schema(required)]
     pub application_group_id: Option<Uuid>,
+    /// The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and
+    /// are in `tags` whether or not any host holds one, so the map can name every row.
+    #[serde(default)]
+    #[schema(required)]
+    pub network_tier_group_id: Option<Uuid>,
+    /// The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
+    /// Physical view, and empty when that view isn't built.
+    #[serde(default)]
+    pub host_tiers: HashMap<Uuid, HostTier>,
     /// Per-view graph built on request from the entities above + grouping
     /// options. Keyed by view so switching the active perspective is a
     /// client-side slice selection.
@@ -354,13 +364,15 @@ mod tests {
             interface_id: outbound.id,
             neighbor: Neighbor::Interface(inbound.id),
             neighbor_seen_at: None,
+            source: crate::server::shared::attribution::AttributeSource::Unspecified,
         }];
         let containerized = Service::new(ServiceBase {
             virtualization_metadata: Some(ServiceVirtualization::Docker(DockerVirtualization {
                 state: Default::default(),
                 container_name: None,
                 container_id: None,
-                compose_project: None,
+                orchestration: None,
+                image: None,
             })),
             ..Default::default()
         });
@@ -420,4 +432,21 @@ mod tests {
         let round_trip: TopologyInterface = serde_json::from_value(json).unwrap();
         assert_eq!(round_trip.filter_values, inbound.filter_values);
     }
+}
+
+/// The entities of one type a topology search matched.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TopologySearchGroup {
+    pub entity_type: crate::server::shared::entities::EntityDiscriminants,
+    /// The matched entities of this type.
+    pub ids: Vec<Uuid>,
+}
+
+/// What a topology search matched, by entity type: the site's hosts, services, subnets, VLANs,
+/// IP addresses and interfaces (live, or as of the snapshot), and the organization's tags. The
+/// viewer resolves each id to the nodes that stand for it in the view on screen.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct TopologySearchMatches {
+    /// One group per entity type with a match.
+    pub groups: Vec<TopologySearchGroup>,
 }

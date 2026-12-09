@@ -2,6 +2,9 @@
 	import { AlertCircle } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
+	import MessageWithLinks, {
+		type MessageLink
+	} from '#lib/shared/components/data/MessageWithLinks.svelte';
 
 	interface Props {
 		/** Field from TanStack Form snippet */
@@ -14,8 +17,12 @@
 		required?: boolean;
 		/** Help text below the input */
 		helpText?: string;
+		/** Richer help below the input, such as text with entity chips. Drawn after `helpText`. */
+		hint?: Snippet;
 		/** Render label inline with input (for checkboxes) */
 		inline?: boolean;
+		/** Links an inline label places with `slot(key)`. */
+		labelLinks?: Record<string, MessageLink>;
 		/** Slot content */
 		children: Snippet;
 	}
@@ -26,7 +33,9 @@
 		id,
 		required = false,
 		helpText = '',
+		hint,
 		inline = false,
+		labelLinks = {},
 		children
 	}: Props = $props();
 
@@ -39,12 +48,11 @@
 		{#if label.length > 0}
 			<label
 				for={id}
-				class="flex cursor-pointer items-center gap-2 text-sm font-medium text-secondary"
+				class="flex cursor-pointer items-center gap-2 text-sm font-medium text-secondary phone:min-h-11"
 			>
 				{@render children()}
 				<div>
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- trusted: only used via Checkbox with i18n labels -->
-					{@html label}
+					<MessageWithLinks text={label} links={labelLinks} />
 					{#if required}
 						<span class="text-danger">*</span>
 					{/if}
@@ -85,6 +93,10 @@
 
 		{#if helpText}
 			<p class="text-xs text-tertiary">{helpText}</p>
+		{/if}
+
+		{#if hint}
+			{@render hint()}
 		{/if}
 	</div>
 {/if}

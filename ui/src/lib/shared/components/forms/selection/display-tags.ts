@@ -3,7 +3,8 @@ import type { DisplayTagContext, EntityDisplayComponent } from './types';
 
 /**
  * The tags a display shows in this context: its `getTags`, less the roles the context hides
- * (`hideTags`, plus the display's `compactHides` when `compact`). Tags without a role always show.
+ * (`hideTags`, plus the display's `compactHides` when `compact`), and less any whose label the
+ * context says is shown elsewhere (`hideTagLabels`). Tags without a role show unless so labelled.
  */
 export function displayTags<T, C>(
 	displayComponent: EntityDisplayComponent<T, C>,
@@ -12,12 +13,16 @@ export function displayTags<T, C>(
 ): TagProps[] {
 	const tags = displayComponent.getTags?.(item, context) ?? [];
 	const tagContext = (context && typeof context === 'object' ? context : {}) as DisplayTagContext;
+	const hiddenLabels = tagContext.hideTagLabels;
+	const shown = hiddenLabels?.size
+		? tags.filter((tag) => !tag.label || !hiddenLabels.has(tag.label))
+		: tags;
 	const hidden = new Set<string>([
 		...(tagContext.hideTags ?? []),
 		...(tagContext.compact ? (displayComponent.compactHides ?? []) : [])
 	]);
-	if (hidden.size === 0) return tags;
-	return tags.filter((tag) => !tag.role || !hidden.has(tag.role));
+	if (hidden.size === 0) return shown;
+	return shown.filter((tag) => !tag.role || !hidden.has(tag.role));
 }
 
 export interface TagFitSpacing {

@@ -4,23 +4,17 @@ use crate::daemon::discovery::types::base::DiscoveryPhase;
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::credentials::r#impl::base::Credential;
 use crate::server::daemons::r#impl::api::{DaemonHealth, ScannedEntityIds};
+use crate::server::interfaces::r#impl::base::InterfaceDataComplete;
 use crate::server::live_updates::types::LiveDaemonUpdate;
 use crate::server::shared::events::types::DeletionReason;
 
-/// How long the completion request will wait for neighbour resolution before cutting it short.
-///
-/// Well inside the daemon's own 30s request timeout (`daemon/shared/api_client.rs`), leaving room
-/// for the rest of `update_session`. Insurance whose value is that it never fires: resolution reads
-/// the site once rather than querying per neighbour, so the pass is far from this on any network
-/// measured -- but a pathological one must degrade to a reported gap, not to a lost scan record.
-const RESOLUTION_BUDGET: std::time::Duration = std::time::Duration::from_secs(10);
-use crate::server::interfaces::r#impl::base::InterfaceDataComplete;
-
 /// Whether a check-in changed a daemon's version or its health, the two things its row and its
 /// upgrade modal show. `last_seen` moves on every check-in and changes neither on its own.
+///
+/// Never a demo daemon: demo check-ins are refused before they reach this.
 fn check_in_changed(before: &DaemonBase, after: &DaemonBase, policy: &DaemonVersionPolicy) -> bool {
     let health =
-        |base: &DaemonBase| DaemonHealth::of(base, &policy.evaluate(base.version.as_ref()));
+        |base: &DaemonBase| DaemonHealth::of(base, &policy.evaluate(base.version.as_ref()), false);
     before.version != after.version || health(before) != health(after)
 }
 
@@ -37,10 +31,27 @@ impl DaemonService {
         status: DaemonStatus,
         auth: AuthenticatedEntity,
     ) -> Result<(), ApiError> {
-        let mut daemon = self
+        let daemon = self
             .get_by_id(&daemon_id)
             .await?
             .ok_or_else(|| ApiError::entity_not_found::<Daemon>(daemon_id))?;
+        self.process_status_for(daemon, status, auth).await
+    }
+
+    /// [`Self::process_status`] for a daemon the caller has just loaded.
+    ///
+    /// Runs on every poll, so it writes only what the report changed. `last_seen` moves every
+    /// time, in one row write with no event when nothing else did. Name, mode, version and OS go
+    /// through the full update, interfaced subnets are created only when new or changed, and the
+    /// junction is rewritten only when the set differs.
+    pub async fn process_status_for(
+        &self,
+        mut daemon: Daemon,
+        status: DaemonStatus,
+        auth: AuthenticatedEntity,
+    ) -> Result<(), ApiError> {
+        let daemon_id = daemon.id;
+        let stored = daemon.clone();
         let before = daemon.base.clone();
 
         self.check_reported_os(&mut daemon, status.os)?;
@@ -73,33 +84,33 @@ impl DaemonService {
         //     referential-integrity gap is exactly what this table fixes).
         //   • A report that carries no list leaves the junction as the last one set it.
         let carries_interfaced_subnets = status.interfaced_subnets.is_some();
-        let subnet_ids: Option<Vec<Uuid>> = if supports_unified_discovery(
-            daemon.base.version.as_ref(),
-        ) {
-            match status.interfaced_subnets {
-                Some(subnets) => {
-                    let mut resolved_ids = Vec::new();
-                    for subnet in subnets {
-                        match self.subnet_service.create(subnet, auth.clone()).await {
-                            Ok(resolved) => resolved_ids.push(resolved.id),
-                            Err(e) => {
-                                tracing::warn!(error = ?e, "Failed to resolve interfaced subnet");
-                            }
+        let subnet_ids: Option<Vec<Uuid>> =
+            if supports_unified_discovery(daemon.base.version.as_ref()) {
+                match status.interfaced_subnets {
+                    // A failed read of the site's subnets leaves the junction as it was rather than
+                    // emptying it.
+                    Some(subnets) => match self
+                        .subnet_service
+                        .resolve_reported(daemon.base.site_id, subnets, auth.clone())
+                        .await
+                    {
+                        Ok(ids) => Some(ids),
+                        Err(e) => {
+                            tracing::warn!(error = ?e, "Failed to resolve interfaced subnets");
+                            None
                         }
-                    }
-                    Some(resolved_ids)
+                    },
+                    None => None,
                 }
-                None => None,
-            }
-        } else {
-            Some(
-                self.filter_existing_subnet_ids(
-                    &status.capabilities.interfaced_subnet_ids,
-                    daemon.base.site_id,
+            } else {
+                Some(
+                    self.filter_existing_subnet_ids(
+                        &status.capabilities.interfaced_subnet_ids,
+                        daemon.base.site_id,
+                    )
+                    .await,
                 )
-                .await,
-            )
-        };
+            };
 
         if let Some(subnet_ids) = subnet_ids {
             self.set_interfaced_subnet_ids(&daemon_id, &subnet_ids)
@@ -108,8 +119,16 @@ impl DaemonService {
 
         let host_id = daemon.base.host_id;
         let site_id = daemon.base.site_id;
-        self.update(&mut daemon, auth, UpdateReason::DaemonStatusReported)
-            .await?;
+        let mut liveness_only = daemon.clone();
+        liveness_only.base.last_seen = stored.base.last_seen;
+        if liveness_only == stored {
+            // Nothing a subscriber or the entity log records (`last_seen` is in the daemon's
+            // ignored paths), so no event and no re-read.
+            self.storage().update(&mut daemon).await?;
+        } else {
+            self.update(&mut daemon, auth, UpdateReason::DaemonStatusReported)
+                .await?;
+        }
 
         self.refresh_interfaces_if_changed(
             daemon_id,
@@ -471,6 +490,7 @@ impl DaemonService {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         });
         dummy_host
@@ -621,19 +641,9 @@ impl DaemonService {
 
     /// Process a discovery progress update.
     ///
-    /// On the terminal update, neighbour resolution runs *before* the session is finalized, and the
-    /// hosts it mints are added to the session's scanned set. That ordering is the whole point: the
-    /// discovery FKs and the digest are both driven by the `Discovery::Created` event that
-    /// `update_session` publishes, and both read the scanned set off it. Resolving afterwards — as a
-    /// subscriber on the terminal phase event, which is where this used to live — meant a far end
-    /// minted from a neighbour's advertisement existed only after everything that could have
-    /// attributed or reported it had already run. It got no discovery FKs and never appeared in the
-    /// digest, despite being a device that scan found.
-    ///
-    /// The cost is that this request now waits for a site-wide resolution pass. That is the
-    /// deliberate trade: the scan record is written before the daemon is acknowledged, so a failure
-    /// here is one the daemon sees and can retry, rather than a session silently lost after a
-    /// successful ack.
+    /// The scan record is written before the daemon is acknowledged, so a failure here is one the
+    /// daemon sees and can retry. A completed sweep's link resolution follows in the background
+    /// (`discovery/service/link_resolution.rs`), and delivers to the record once it is done.
     ///
     /// `daemon_id` and `site_id` say whose report this is, from the caller's key or the daemon it
     /// polled, never from the report.
@@ -648,13 +658,6 @@ impl DaemonService {
 
         // An interface refresh scans nothing and leaves no record to report findings on.
         let records_history = update.discovery_type.records_history();
-
-        if update.phase == DiscoveryPhase::Complete
-            && records_history
-            && update.discovery_type.rescan_target_host_ids().is_none()
-        {
-            self.resolve_neighbours_into_session(&mut update).await;
-        }
 
         if update.phase == DiscoveryPhase::Complete && records_history {
             self.report_integrations_without_credentials(&mut update)
@@ -686,8 +689,8 @@ impl DaemonService {
     /// holding any address the scan touched, whose Last seen this also advances: a daemon reports
     /// an address, never the range it is filed under.
     ///
-    /// Into `update` before `update_session`, like the warning below. After neighbour resolution,
-    /// so the far-end addresses it reports count too.
+    /// Into `update` before `update_session`, like the warning below. The subnets of far-end
+    /// addresses that link resolution mints are refreshed by that pass.
     async fn report_touched_subnets(&self, update: &mut DiscoveryUpdatePayload) {
         let mut found = self
             .discovery_service
@@ -814,9 +817,8 @@ impl DaemonService {
     /// Fold a latched "this daemon submitted an outdated format" observation into the terminal
     /// payload, so it reaches the scan record and the operator rather than a server log.
     ///
-    /// Into `update` before `update_session` writes it, for the same reason neighbour resolution
-    /// moved here: `update_session` replaces the live session wholesale, so anything appended
-    /// afterwards is overwritten.
+    /// Into `update` before `update_session` writes it: `update_session` replaces the live session
+    /// wholesale, so anything appended afterwards is overwritten.
     async fn report_superseded_wire_shape(&self, update: &mut DiscoveryUpdatePayload) {
         if !self
             .discovery_service
@@ -838,135 +840,6 @@ impl DaemonService {
         update
             .warnings
             .push(DiscoveryWarning::OutdatedDaemonFormat { daemon_version });
-    }
-
-    /// Resolve this site's neighbours and fold what that produced into the terminal payload.
-    ///
-    /// Never fails the caller. Link resolution is post-scan enrichment; losing some links is a bad
-    /// outcome, and losing the scan record itself because enrichment failed is a far worse one — so
-    /// an error here is logged and the session is finalized regardless. This is the same
-    /// best-effort posture the pass had as a subscriber, where a failure could not reach the
-    /// completion path at all.
-    async fn resolve_neighbours_into_session(&self, update: &mut DiscoveryUpdatePayload) {
-        let Some(host_service) = self.host_service.get() else {
-            tracing::warn!(
-                session_id = %update.session_id,
-                "HostService not initialized; skipping neighbour resolution for this session"
-            );
-            return;
-        };
-
-        // The session's own clock, so a minted host carries the timestamp every other entity of
-        // this scan carries. `finished_at` is what closes the digest's window; stamping mint time
-        // instead would put the host just outside the window that exists to report it.
-        let scan_time = update
-            .finished_at
-            .unwrap_or_else(crate::server::shared::clock::now);
-        // What the daemon reported, so the pass counts only neighbours this scan re-read.
-        let run = update.scanned.clone().unwrap_or_default();
-
-        let started = std::time::Instant::now();
-        let outcome = tokio::time::timeout(
-            RESOLUTION_BUDGET,
-            host_service.resolve_lldp_links(update.site_id, scan_time, &run),
-        )
-        .await;
-
-        // Labelled by protocol only: this is one pass per completed session, and a site or
-        // session label would make the series unbounded for a number whose whole use is the
-        // distribution.
-        metrics::histogram!("scanopy_link_resolution_duration_seconds", "protocol" => "lldp")
-            .record(started.elapsed().as_secs_f64());
-
-        match outcome {
-            Ok(Ok(outcome)) => {
-                update
-                    .scanned
-                    .get_or_insert_with(Default::default)
-                    .merge(outcome.observed);
-                // Into the row as it is written, rather than appended to it afterwards. The append
-                // existed only because this ran after the row; with the order reversed there is
-                // nothing to append to and nothing to race.
-                update.warnings.extend(outcome.warnings);
-            }
-            Ok(Err(e)) => tracing::warn!(
-                session_id = %update.session_id,
-                site_id = %update.site_id,
-                error = %e,
-                "Neighbour resolution failed; finalizing the session without its findings"
-            ),
-            // Stopped, not failed. The daemon abandons this request at its own timeout, and a pass
-            // that outruns the budget would take the scan record down with it — so it is cut short
-            // and the session is finalized without its findings.
-            //
-            // Reported on the record rather than only logged: a self-hosted operator never sees the
-            // server log, and without this line a scan that silently drew no links is
-            // indistinguishable from a network that has none.
-            Err(_) => {
-                let neighbours = host_service
-                    .neighbour_bearing_interface_count(update.site_id)
-                    .await;
-                // The warning is published with the session, and logged at WARN from there.
-                update
-                    .warnings
-                    .push(DiscoveryWarning::NeighbourResolutionIncomplete {
-                        budget_seconds: RESOLUTION_BUDGET.as_secs() as u32,
-                        neighbours,
-                    });
-            }
-        }
-
-        // Sequenced strictly after LLDP/CDP resolution, and only after its outcome is already
-        // folded in: the FDB filter selects ports LLDP/CDP left untouched, so running this first
-        // would let it act on rows LLDP was about to claim. A second, independent budget rather
-        // than one wrapping both passes keeps the two outcomes attributable — an operator seeing
-        // this timeout knows which pass stalled, not just that "resolution" did. Worst case this
-        // adds RESOLUTION_BUDGET's own 10s on top of LLDP's, well inside the daemon's 30s request
-        // timeout, which the constant is already sized against.
-        let fdb_started = std::time::Instant::now();
-        let fdb_outcome = tokio::time::timeout(
-            RESOLUTION_BUDGET,
-            host_service.resolve_fdb_links(update.site_id, scan_time),
-        )
-        .await;
-
-        metrics::histogram!("scanopy_link_resolution_duration_seconds", "protocol" => "fdb")
-            .record(fdb_started.elapsed().as_secs_f64());
-
-        match fdb_outcome {
-            // `resolve_fdb_links` returns a bare resolved count and already logs it itself
-            // (`tracing::debug!` in `topology/mod.rs`) — nothing further to fold into `update`.
-            Ok(Ok(_)) => {}
-            Ok(Err(e)) => tracing::warn!(
-                session_id = %update.session_id,
-                site_id = %update.site_id,
-                error = %e,
-                "FDB link resolution failed; finalizing the session without its findings"
-            ),
-            Err(_) => {
-                let interfaces = host_service
-                    .unresolved_fdb_interface_count(update.site_id)
-                    .await;
-                update
-                    .warnings
-                    .push(DiscoveryWarning::FdbResolutionIncomplete {
-                        budget_seconds: RESOLUTION_BUDGET.as_secs() as u32,
-                        interfaces,
-                    });
-            }
-        }
-
-        // After both passes, so a host the forwarding-table pass minted is reported by the scan
-        // that minted it.
-        match host_service.unconfirmed_host_warnings(update.site_id).await {
-            Ok(warnings) => update.warnings.extend(warnings),
-            Err(e) => tracing::warn!(
-                session_id = %update.session_id,
-                site_id = %update.site_id,
-                error = %e,
-                "Could not list unconfirmed hosts; finalizing the session without their warnings"
-            ),
-        }
     }
 
     /// Process discovered entities from a daemon.
@@ -1051,23 +924,10 @@ impl DaemonService {
         // when its wait times out — the same outcome a failed DaemonPoll upsert has.
         let mut created_vlans = Vec::new();
         for batch in entities.vlans {
-            let site_id = batch.request.site_id;
-            let organization_id = match self.site_service.get_by_id(&site_id).await {
-                Ok(Some(site)) => site.base.organization_id,
-                Ok(None) => {
-                    tracing::warn!(site_id = %site_id, "VLAN batch names an unknown site - skipping");
-                    continue;
-                }
-                Err(e) => {
-                    tracing::warn!(site_id = %site_id, error = %e, "Failed to resolve site for VLAN batch - skipping");
-                    continue;
-                }
-            };
             match self
                 .vlan_service
                 .upsert_discovery_batch(
-                    site_id,
-                    organization_id,
+                    batch.request.site_id,
                     batch.request.vlans,
                     scan_ctx.as_ref(),
                 )
@@ -1503,6 +1363,7 @@ impl DaemonService {
                     SetupOperation::Completed {
                         item_type: SetupItemDiscriminants::InstallDaemon,
                         subject_id: Some(daemon_id),
+                        answers: None,
                     },
                     AuthenticatedEntity::System,
                 )

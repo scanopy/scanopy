@@ -71,19 +71,21 @@
 </script>
 
 <InspectorSection id="ElementSummary" section="ElementSummary">
-	<div class="card-static card space-y-1 text-sm">
+	<div class="space-y-1 text-sm">
 		{#if elementConfig.collective_noun}
-			<div class="border-border mb-1 flex justify-between border-b pb-1 font-medium">
+			<div class="mb-1 flex justify-between border-b border-(--color-border) pb-1 font-medium">
 				<span class="text-secondary">{titleCase(elementConfig.collective_noun)}s</span>
 				<span class="text-primary">{total}</span>
 			</div>
 		{/if}
-		{#each summaryEntities as entity (entity)}
-			{@const label = entities.getMetadata(entity)?.entity_name_plural ?? entity}
-			<div class="flex justify-between">
-				<span class="text-tertiary {elementConfig.collective_noun ? 'pl-3' : ''}">{label}</span>
-				<span class="text-primary">{counts.get(entity) ?? 0}</span>
-			</div>
-		{/each}
+		<div class="striped-rows [&>*]:py-0.5">
+			{#each summaryEntities as entity (entity)}
+				{@const label = entities.getMetadata(entity)?.entity_name_plural ?? entity}
+				<div class="flex justify-between">
+					<span class="text-tertiary {elementConfig.collective_noun ? 'pl-3' : ''}">{label}</span>
+					<span class="text-primary">{counts.get(entity) ?? 0}</span>
+				</div>
+			{/each}
+		</div>
 	</div>
 </InspectorSection>

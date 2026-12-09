@@ -8,8 +8,16 @@ pub struct Verification<'a> {
 }
 
 impl Email for Verification<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Verify Your Email".to_string()
+    }
+
+    fn preview(&self) -> String {
+        "Confirm your address to finish signing up.".to_string()
     }
 
     fn category(&self) -> EmailCategory {

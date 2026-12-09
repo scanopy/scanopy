@@ -14,6 +14,16 @@ import { resolveCollapsedAncestor } from '../collapse';
 import { noteElkRun } from '../diagnostics';
 import { connectedGroups, dependencyOrder, pinChildOrder } from './child-order';
 import { getViewLayout, type ViewLayoutConfig } from './view-layout';
+import { detectRings, placeRings, rootGraphOf, type RootGraph } from './ring-layout';
+import { placeTiers, type TierPlacement } from './tiered-layout';
+import {
+	DEFAULT_ASPECT,
+	packBoxes,
+	packComponents,
+	ringLayoutAcceptable,
+	rootBounds,
+	slotsBeside
+} from './box-packing';
 
 /**
  * The port-constraint a container's own ports can honour.
@@ -129,7 +139,7 @@ const ROOT_LAYOUT_OPTIONS: Record<string, string> = {
 	'elk.layered.layering.strategy': 'SITE_SIMPLEX',
 	'elk.layered.compaction.postCompaction.strategy': 'LEFT_RIGHT_CONSTRAINT_LOCKING',
 	'elk.layered.compaction.connectedComponents': 'true',
-	'elk.aspectRatio': '1.6',
+	'elk.aspectRatio': String(DEFAULT_ASPECT),
 	'elk.padding': '[top=25,left=25,bottom=25,right=25]',
 	'elk.randomSeed': '1'
 };
@@ -139,27 +149,11 @@ const ROOT_LAYOUT_OPTIONS: Record<string, string> = {
  * algorithm the backend adds fails to compile here until it has options.
  */
 const ROOT_OPTIONS_BY_ALGORITHM: Record<ViewLayoutConfig['algorithm'], Record<string, string>> = {
-	layered_right: {
-		'elk.algorithm': 'layered',
-		'elk.direction': 'RIGHT',
-		// Not POLYLINE. Laid out RIGHT with connected-component compaction, POLYLINE routing makes
-		// ELK return NaN for every root's x as soon as the graph has a cycle (a ring of switches
-		// linked port to port) beside another component, which renders the whole L2 canvas at
-		// x = NaN. Only node positions are read back, so the routing style draws nothing.
-		'elk.edgeRouting': 'ORTHOGONAL',
-		'elk.spacing.nodeNode': '50',
-		'elk.spacing.componentComponent': '75',
-		// Laid out RIGHT, a layer is a *vertical* stack of switches and the spacing between layers
-		// is the *horizontal* gap between those stacks — the axes are inverted relative to every
-		// view that runs DOWN. Widened from 75 so the port-to-port edges running between stacks
-		// have room to be followed by eye.
-		'elk.layered.spacing.nodeNodeBetweenLayers': '150',
-		'elk.layered.spacing.edgeNodeBetweenLayers': '25',
-		'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-		'elk.layered.crossingMinimization.forceNodeModelOrder': 'true',
-		'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-		'elk.layered.nodePlacement.strategy': 'SIMPLE',
-		'elk.layered.compaction.connectedComponents': 'true',
+	// The tiered placement (`tiered-layout.ts`) replaces wherever the root pass puts the roots, so
+	// the root pass does no work: ELK lays out each container's inside and leaves the roots where
+	// they are.
+	tiered: {
+		'elk.algorithm': 'fixed',
 		'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
 		'elk.padding': '[top=25,left=25,bottom=25,right=25]'
 	},
@@ -180,12 +174,21 @@ const ROOT_OPTIONS_BY_ALGORITHM: Record<ViewLayoutConfig['algorithm'], Record<st
 	// (whitespace-minimizing); the sparse flow edges still render but don't drive placement.
 	rect_packing: {
 		'elk.algorithm': 'rectpacking',
-		'elk.aspectRatio': '1.6',
+		'elk.aspectRatio': String(DEFAULT_ASPECT),
 		'elk.spacing.nodeNode': '40',
 		'elk.padding': '[top=25,left=25,bottom=25,right=25]'
 	},
 	default: ROOT_LAYOUT_OPTIONS
 };
+
+/** The root options for `algorithm`, packing to `aspect` where the algorithm packs to one. */
+function rootOptions(
+	algorithm: ViewLayoutConfig['algorithm'],
+	aspect: number
+): Record<string, string> {
+	const options = ROOT_OPTIONS_BY_ALGORITHM[algorithm];
+	return 'elk.aspectRatio' in options ? { ...options, 'elk.aspectRatio': String(aspect) } : options;
+}
 
 /**
  * Build an ELK graph from topology data.
@@ -198,13 +201,14 @@ function buildElkGraph(
 		string,
 		{ x: number; y: number; w: number; h: number; containerW: number; containerH: number }
 	>,
-	subcontainerPositions?: Map<string, { x: number; y: number; h: number }>,
 	rootBoxes?: Map<string, { x: number; y: number; w: number; h: number }>
 ): {
 	graph: ElkNode;
 	containerIds: Set<string>;
 } {
 	const containers: Map<string, ElkNode> = new Map();
+	// Each open container's header-only size, for one that ends up holding nothing (below).
+	const headerSizeOf: Map<string, { width: number; height: number }> = new Map();
 	const containerIds = new Set<string>();
 
 	// Indexed lookups, built once.
@@ -225,10 +229,7 @@ function buildElkGraph(
 		? new Map(input.parentIndex.containerParent)
 		: new Map<string, string>();
 
-	// A left-to-right layered view lays its children out layered too
-	// (crossing minimization for port-to-port edges)
 	const layout = getViewLayout(input.view);
-	const useLayeredChildren = layout.algorithm === 'layered_right';
 	const orderByOperStatus = layout.element_order === 'oper_status';
 	// The server has already sorted every container's children; the layout keeps that order.
 	const preserveOrder = !!input.preserveChildOrder;
@@ -256,11 +257,9 @@ function buildElkGraph(
 			const collapsedHeight = measured?.y ?? meta.collapsed_size.height;
 			const elkCollapsedWidth = collapsedWidth;
 
-			// Layered children: ELK optimizes child ordering for crossing minimization
-			// Box children: grid packing by size (default for most views)
-			// L2 uses narrow 0.3 for vertical port columns; subcontainers use
-			// wider 5.0 to spread children horizontally; root containers use 1.4
-			const aspectRatio = useLayeredChildren ? '0.3' : isSubcontainer ? '5.0' : '1.4';
+			// Children are grid-packed by size: subcontainers wide (5.0) to spread their children
+			// horizontally, root containers at 1.4.
+			const aspectRatio = isSubcontainer ? '5.0' : '1.4';
 			const childLayoutOptions: Record<string, string> = {
 				'elk.algorithm': 'box',
 				'elk.box.packingMode': 'SIMPLE',
@@ -295,25 +294,23 @@ function buildElkGraph(
 							'elk.nodeSize.minimum': `(0,${isSubcontainer ? meta.collapsed_size.height : collapsedHeight})`
 						}
 					};
+			if (!isCollapsed) {
+				// At least the type's declared header size: the size cached for an open container is
+				// the one it last rendered at, which for an empty one is the sliver being replaced.
+				headerSizeOf.set(node.id, {
+					width: Math.max(elkCollapsedWidth, meta.collapsed_size.width),
+					height: Math.max(collapsedHeight, meta.collapsed_size.height)
+				});
+			}
 			containers.set(node.id, elkNode);
 		}
 	}
 
 	// Nest sub-group containers inside their parent containers.
-	// For L2: determine edge direction per subcontainer for horizontal priority.
-	const subEdgeDirection = new Map<string, 'left' | 'right'>();
-
 	for (const [childId, parentId] of parentContainerMap) {
 		const parent = containers.get(parentId);
 		const child = containers.get(childId);
 		if (parent && child && parent.children) {
-			if (useLayeredChildren && child.layoutOptions) {
-				// Left-connecting subs get higher priority = packed first = leftmost
-				const dir = subEdgeDirection.get(childId);
-				child.layoutOptions['elk.priority'] =
-					dir === 'left' ? '200' : dir === 'right' ? '50' : '100';
-				child.layoutOptions['elk.box.packingMode'] = 'SIMPLE';
-			}
 			parent.children.push(child);
 		}
 	}
@@ -441,6 +438,20 @@ function buildElkGraph(
 		}
 	}
 
+	// An open container with nothing in it (a device a link names that owns no port to draw) has no
+	// children to be as wide as, so its zero width floor left it as a sliver of padding with its
+	// header cut off. It is drawn as its header instead, the size it has collapsed.
+	for (const [id, header] of headerSizeOf) {
+		const container = containers.get(id);
+		if (container && container.children?.length === 0 && container.layoutOptions) {
+			// With no children ELK lays the box out as a leaf, sized by its own width and height:
+			// `nodeSize.minimum` applies only to a box ELK sizes from its contents.
+			container.width = header.width;
+			container.height = header.height;
+			container.layoutOptions['elk.nodeSize.minimum'] = `(${header.width},${header.height})`;
+		}
+	}
+
 	// Helper: resolve an edge endpoint to its root container.
 	// Handles hidden elements inside collapsed containers via fullParentMap.
 	const resolveRoot = (id: string): string | undefined => {
@@ -462,28 +473,6 @@ function buildElkGraph(
 			);
 		return undefined;
 	};
-
-	// L2: determine edge direction per subcontainer for horizontal priority
-	if (useLayeredChildren) {
-		for (const edge of input.edges) {
-			if (!affectsLayout(edge)) continue;
-			const srcRoot = resolveRoot(edge.source);
-			const tgtRoot = resolveRoot(edge.target);
-			if (!srcRoot || !tgtRoot || srcRoot === tgtRoot) continue;
-			const srcImm = elementToImmediateContainer.get(edge.source);
-			if (srcImm && parentContainerMap.has(srcImm)) subEdgeDirection.set(srcImm, 'right');
-			const tgtImm = elementToImmediateContainer.get(edge.target);
-			if (tgtImm && parentContainerMap.has(tgtImm)) subEdgeDirection.set(tgtImm, 'left');
-		}
-		// Update subcontainer priorities based on edge direction
-		for (const [childId] of parentContainerMap) {
-			const child = containers.get(childId);
-			if (child?.layoutOptions) {
-				const dir = subEdgeDirection.get(childId);
-				if (dir) child.layoutOptions['elk.priority'] = dir === 'left' ? '200' : '50';
-			}
-		}
-	}
 
 	// Build element → target root container(s) mapping for edge-aware sorting.
 	// Elements connecting to the same target should be adjacent in the grid so
@@ -630,25 +619,6 @@ function buildElkGraph(
 	const seenEdges = new Set<string>();
 	let edgeIndex = 0;
 
-	// The centre Y within its root container, from pass 1, of an edge endpoint: an element, a
-	// subcontainer, or an element hidden in a collapsed subcontainer, which stands at that
-	// subcontainer. Undefined when pass 1 placed none of them. Pass-1 positions are relative to the
-	// immediate container, so an element inside a subcontainer takes that subcontainer's offset; a
-	// root container's own position is not added.
-	const centreYInRoot = (id: string): number | undefined => {
-		const pos = elementPositions?.get(id);
-		if (pos) {
-			const imm = elementToImmediateContainer.get(id);
-			const offset =
-				imm && parentContainerMap.has(imm) ? (subcontainerPositions?.get(imm)?.y ?? 0) : 0;
-			return offset + pos.y + pos.h / 2;
-		}
-		const sub = parentContainerMap.has(id) ? subcontainerPositions?.get(id) : undefined;
-		if (sub) return sub.y + sub.h / 2;
-		const ancestor = resolveCollapsedAncestor(id, collapsed, fullParentMap);
-		return ancestor && ancestor !== id ? centreYInRoot(ancestor) : undefined;
-	};
-
 	// Build container → first child element lookup (for container-targeted edges).
 	// After edge elevation, will_target_container edges have a container ID as their
 	// target. ELK needs element-based ports for proper layer separation, so we
@@ -715,17 +685,16 @@ function buildElkGraph(
 		if (!container.ports) container.ports = [];
 		if (!container.layoutOptions) container.layoutOptions = {};
 
-		// Port side depends on layout direction: DOWN→SOUTH/NORTH, RIGHT→EAST/WEST
-		const srcSide = useLayeredChildren ? 'EAST' : 'SOUTH';
+		// Children are laid out top down: links leave from the bottom and arrive at the top.
+		const srcSide = 'SOUTH';
 		const elementPortIds = new Map<string, string>();
 		for (const [elemId] of sortedElements) {
 			const portId = `port-${elemId}-${srcSide}`;
 			const pos = elementPositions?.get(elemId);
 			if (pos) {
-				// Pass 2: place port at the element's actual position within the container
-				const portPos = useLayeredChildren
-					? { x: pos.containerW * 0.9, y: centreYInRoot(elemId)! } // RIGHT: port on east side, y = element centre
-					: { x: pos.x + pos.w / 2, y: pos.containerW * 0.7 }; // DOWN: port on south side, x = element center
+				// Pass 2: place port at the element's actual position within the container: on the
+				// south side, under the element's centre.
+				const portPos = { x: pos.x + pos.w / 2, y: pos.containerW * 0.7 };
 				container.ports.push({
 					id: portId,
 					x: portPos.x,
@@ -736,8 +705,8 @@ function buildElkGraph(
 				});
 			} else {
 				// FIXED_SIDE: ELK decides port positions, constrained to srcSide.
-				// At collapse level 2, elements are hidden but EAST/WEST side
-				// constraint ensures edges route horizontally.
+				// At collapse level 2, elements are hidden and the side constraint alone places
+				// the port.
 				container.ports.push({
 					id: portId,
 					layoutOptions: { 'elk.port.side': srcSide }
@@ -748,7 +717,7 @@ function buildElkGraph(
 
 		// Pre-create target ports sorted by element position so port order
 		// on the target container matches physical layout (for crossing minimization)
-		const tgtSide = useLayeredChildren ? 'WEST' : 'NORTH';
+		const tgtSide = 'NORTH';
 		const targetPortIds = new Map<string, string>();
 
 		// Collect unique target elements and sort by position in their container
@@ -777,33 +746,14 @@ function buildElkGraph(
 			if (!tgtContainer.ports) tgtContainer.ports = [];
 			if (!tgtContainer.layoutOptions) tgtContainer.layoutOptions = {};
 
-			// Only the layered (L2) child layout consumes target-port Y for crossing minimization;
-			// elsewhere the side constraint alone is what the target end needs.
-			const positionTargets = !!elementPositions && useLayeredChildren;
-
 			for (const elemId of elemIds) {
 				const tgtPortId = `port-${elemId}-${tgtSide}`;
 				if (!tgtContainer.ports.some((p: { id: string }) => p.id === tgtPortId)) {
-					const absY = positionTargets ? centreYInRoot(elemId) : undefined;
-					if (absY !== undefined) {
-						// Y within the root container. Only written for an element pass 1 actually
-						// placed — an element inside a collapsed container has no position, and
-						// defaulting it to zero used to put every such port on the container's top
-						// edge, which is a crossing signal that says the opposite of the truth.
-						tgtContainer.ports.push({
-							id: tgtPortId,
-							x: 0,
-							y: absY,
-							width: 1,
-							height: 1,
-							layoutOptions: { 'elk.port.side': tgtSide }
-						});
-					} else {
-						tgtContainer.ports.push({
-							id: tgtPortId,
-							layoutOptions: { 'elk.port.side': tgtSide }
-						});
-					}
+					// The side constraint alone is what the target end needs.
+					tgtContainer.ports.push({
+						id: tgtPortId,
+						layoutOptions: { 'elk.port.side': tgtSide }
+					});
 				}
 				targetPortIds.set(elemId, tgtPortId);
 			}
@@ -952,7 +902,7 @@ function buildElkGraph(
 		}
 		if (container.layoutOptions) {
 			container.layoutOptions['elk.algorithm'] = 'layered';
-			container.layoutOptions['elk.direction'] = useLayeredChildren ? 'RIGHT' : 'DOWN';
+			container.layoutOptions['elk.direction'] = 'DOWN';
 			container.layoutOptions['elk.hierarchyHandling'] = 'SEPARATE_CHILDREN';
 			container.layoutOptions['elk.layered.nodePlacement.strategy'] = 'SITE_SIMPLEX';
 			container.layoutOptions['elk.layered.crossingMinimization.strategy'] = 'LAYER_SWEEP';
@@ -982,31 +932,6 @@ function buildElkGraph(
 	const rootContainers = Array.from(containers.entries())
 		.filter(([id]) => !parentContainerMap.has(id))
 		.map(([, node]) => node);
-
-	// L2: sort root containers so hosts match their target port order inside the switch.
-	// With forceNodeModelOrder, ELK preserves this order for crossing-free layout. Runs in pass 2
-	// even when pass 1 placed no element: with every port group closed, the groups are what is placed.
-	if (useLayeredChildren && elementPositions) {
-		// Each root container takes the Y of the first linked element on the other end.
-		const rootTargetY = new Map<string, number>();
-		for (const edge of input.edges) {
-			if (!affectsLayout(edge)) continue;
-			const srcRoot = resolveRoot(edge.source);
-			const tgtRoot = resolveRoot(edge.target);
-			if (!srcRoot || !tgtRoot || srcRoot === tgtRoot) continue;
-
-			const tgtY = centreYInRoot(edge.target);
-			if (tgtY !== undefined && !rootTargetY.has(srcRoot)) rootTargetY.set(srcRoot, tgtY);
-			const srcY = centreYInRoot(edge.source);
-			if (srcY !== undefined && !rootTargetY.has(tgtRoot)) rootTargetY.set(tgtRoot, srcY);
-		}
-
-		rootContainers.sort((a, b) => {
-			const aY = rootTargetY.get(a.id) ?? Infinity;
-			const bY = rootTargetY.get(b.id) ?? Infinity;
-			return aY - bY;
-		});
-	}
 
 	// Sort root containers by app-relevant workload count (descending).
 	// Uses topology.services and topology.hosts (always full data, independent
@@ -1080,7 +1005,7 @@ function buildElkGraph(
 
 	const graph: ElkNode = {
 		id: 'root',
-		layoutOptions: ROOT_OPTIONS_BY_ALGORITHM[layout.algorithm],
+		layoutOptions: rootOptions(layout.algorithm, input.aspect ?? DEFAULT_ASPECT),
 		children: rootContainers,
 		// rectpacking ignores edges for placement and can choke on cross-hierarchy endpoints;
 		// downstream reads only node positions, so a view that packs its roots drops the root
@@ -1470,7 +1395,7 @@ function repackDisconnectedContainers(
 
 	// The connected containers stay where the layout put them; everything else is placed around them.
 	const SPACING = 75;
-	const VIEW_ASPECT = Number(ROOT_LAYOUT_OPTIONS['elk.aspectRatio']);
+	const VIEW_ASPECT = input.aspect ?? DEFAULT_ASPECT;
 	const placed = new Map<string, { x: number; y: number; width: number; height: number }>();
 	for (const id of connectedIds) {
 		const pos = result.nodePositions.get(id);
@@ -1512,37 +1437,6 @@ function repackDisconnectedContainers(
 		}
 	}
 
-	const overlapsPlaced = (box: { x: number; y: number; width: number; height: number }) => {
-		for (const other of placed.values()) {
-			if (
-				box.x < other.x + other.width + SPACING &&
-				other.x < box.x + box.width + SPACING &&
-				box.y < other.y + other.height + SPACING &&
-				other.y < box.y + box.height + SPACING
-			) {
-				return other;
-			}
-		}
-		return undefined;
-	};
-
-	// The two free slots flush against a placed box: below it, moved down past anything in the way,
-	// and right of it, moved right past anything in the way.
-	const slotsBeside = (
-		p: { x: number; y: number; width: number; height: number },
-		size: { width: number; height: number }
-	) => {
-		const below = { x: p.x, y: p.y + p.height + SPACING, ...size };
-		for (let hit = overlapsPlaced(below); hit; hit = overlapsPlaced(below)) {
-			below.y = hit.y + hit.height + SPACING;
-		}
-		const right = { x: p.x + p.width + SPACING, y: p.y, ...size };
-		for (let hit = overlapsPlaced(right); hit; hit = overlapsPlaced(right)) {
-			right.x = hit.x + hit.width + SPACING;
-		}
-		return [below, right];
-	};
-
 	const place = (id: string, slot: { x: number; y: number; width: number; height: number }) => {
 		nodePositions.set(id, { x: slot.x, y: slot.y });
 		placed.set(id, slot);
@@ -1577,7 +1471,7 @@ function repackDisconnectedContainers(
 		let best:
 			{ slot: { x: number; y: number; width: number; height: number }; score: number } | undefined;
 		for (const [partner] of partners.sort(([a], [b]) => a.localeCompare(b))) {
-			for (const slot of slotsBeside(placed.get(partner)!, size)) {
+			for (const slot of slotsBeside(placed, placed.get(partner)!, size, SPACING)) {
 				const score = distanceTo(slot.x, slot.y);
 				if (!best || score < best.score) best = { slot, score };
 			}
@@ -1588,53 +1482,19 @@ function repackDisconnectedContainers(
 	}
 
 	// Pack the rest, tallest first, into whichever free slot beside a placed container grows the
-	// bounding box least, so they fill the gaps the layout left before widening it. Ties go to the
-	// higher slot, then the one further left.
-	const shelved = disconnectedIds.filter((id) => unplaced.has(id));
-	shelved.sort((a, b) => {
-		const sA = result.containerSizes.get(a)?.height ?? 0;
-		const sB = result.containerSizes.get(b)?.height ?? 0;
-		return sB - sA || a.localeCompare(b);
-	});
-
-	for (const id of shelved) {
-		const size = result.containerSizes.get(id);
-		if (!size) continue;
-
-		let minX = Infinity;
-		let minY = Infinity;
-		let maxX = -Infinity;
-		let maxY = -Infinity;
-		for (const box of placed.values()) {
-			minX = Math.min(minX, box.x);
-			minY = Math.min(minY, box.y);
-			maxX = Math.max(maxX, box.x + box.width);
-			maxY = Math.max(maxY, box.y + box.height);
-		}
-		// The bounding box as a screen fits it: the smallest rectangle of the root layout's aspect
-		// ratio that holds it, so a tall, narrow packing costs what it costs to view.
-		const areaWith = (slot: { x: number; y: number; width: number; height: number }) => {
-			const width = Math.max(maxX, slot.x + slot.width) - Math.min(minX, slot.x);
-			const height = Math.max(maxY, slot.y + slot.height) - Math.min(minY, slot.y);
-			return Math.max(width, height * VIEW_ASPECT) * Math.max(height, width / VIEW_ASPECT);
-		};
-
-		let best:
-			{ slot: { x: number; y: number; width: number; height: number }; area: number } | undefined;
-		for (const box of placed.values()) {
-			for (const slot of slotsBeside(box, size)) {
-				const area = areaWith(slot);
-				if (
-					!best ||
-					area < best.area ||
-					(area === best.area &&
-						(slot.y < best.slot.y || (slot.y === best.slot.y && slot.x < best.slot.x)))
-				) {
-					best = { slot, area };
-				}
-			}
-		}
-		if (best) place(id, best.slot);
+	// bounding box least, so they fill the gaps the layout left before widening it.
+	const shelved = disconnectedIds
+		.filter((id) => unplaced.has(id) && result.containerSizes.has(id))
+		.sort((a, b) => {
+			const sA = result.containerSizes.get(a)!.height;
+			const sB = result.containerSizes.get(b)!.height;
+			return sB - sA || a.localeCompare(b);
+		})
+		.map((id) => ({ id, ...result.containerSizes.get(id)! }));
+	packBoxes(placed, shelved, VIEW_ASPECT, SPACING);
+	for (const { id } of shelved) {
+		const box = placed.get(id)!;
+		nodePositions.set(id, { x: box.x, y: box.y });
 	}
 
 	return { ...result, nodePositions };
@@ -1690,16 +1550,10 @@ export async function computeElkLayout(input: ElkLayoutInput): Promise<ElkLayout
 		string,
 		{ x: number; y: number; w: number; h: number; containerW: number; containerH: number }
 	>();
-	const subcontainerPositions = new Map<string, { x: number; y: number; h: number }>();
 	function extractPositions(children: ElkNode[]) {
 		for (const child of children) {
 			if (containerIds.has(child.id)) {
-				// Container: record its position and width, recurse into children
-				subcontainerPositions.set(child.id, {
-					x: child.x ?? 0,
-					y: child.y ?? 0,
-					h: child.height ?? 0
-				});
+				// Container: recurse into its children
 				if (child.children) {
 					for (const elem of child.children) {
 						if (!containerIds.has(elem.id)) {
@@ -1725,10 +1579,11 @@ export async function computeElkLayout(input: ElkLayoutInput): Promise<ElkLayout
 	if (pass1Children) {
 		const children = pass1Children;
 		extractPositions(children);
-		const placed = repackDisconnectedContainers(
-			mapElkResults({ id: 'pass1', children }, containerIds, input),
-			input
-		);
+		const mapped = mapElkResults({ id: 'pass1', children }, containerIds, input);
+		const placed =
+			getViewLayout(input.view).algorithm === 'tiered'
+				? applyTieredLayout(mapped, input)
+				: repackDisconnectedContainers(mapped, input);
 		for (const { id } of children) {
 			const pos = placed.nodePositions.get(id);
 			const size = placed.containerSizes.get(id);
@@ -1745,67 +1600,307 @@ export async function computeElkLayout(input: ElkLayoutInput): Promise<ElkLayout
 
 	// Pass 2: rebuild graph with FIXED_POS ports at actual element positions
 	const build2Done = perf.stage('elk.build-graph.pass2');
-	const { graph: graph2, containerIds: cids2 } = buildElkGraph(
-		input,
-		elementPositions,
-		subcontainerPositions,
-		rootBoxes
-	);
+	const { graph: graph2, containerIds: cids2 } = buildElkGraph(input, elementPositions, rootBoxes);
 	build2Done();
 	const elkPass2Done = perf.stage('elk.layout.pass2');
 	noteElkRun();
 	const result2 = await elk.layout(graph2);
 	elkPass2Done();
 
-	// Top-align layers by shifting each layer's top node to the same Y.
-	// ELK centers layers independently, causing vertical misalignment.
-	if (getViewLayout(input.view).align_layers_top && result2.children) {
-		// Group children by X-band (layer). Merge bands whose containers
-		// would horizontally overlap after top-alignment — without merging,
-		// containers in nearby but distinct X-bands both get y=TOP and overlap.
-		const bandMap = new Map<number, ElkNode[]>();
-		for (const child of result2.children) {
-			const layerX = Math.round((child.x ?? 0) / 50) * 50;
-			if (!bandMap.has(layerX)) bandMap.set(layerX, []);
-			bandMap.get(layerX)!.push(child);
-		}
+	const viewLayout = getViewLayout(input.view);
+	const tiered = viewLayout.algorithm === 'tiered';
+	const aspect = input.aspect ?? DEFAULT_ASPECT;
+	const mapped = mapElkResults(result2, cids2, input);
+	// The tiered placement puts every root, so it stands in for ELK's root layout from here on.
+	const layoutResult = tiered ? applyTieredLayout(mapped, input) : mapped;
+	if (!viewLayout.ring_detection && !viewLayout.pack_components) {
+		return tiered ? layoutResult : repackDisconnectedContainers(layoutResult, input);
+	}
+	const graph = rootGraphOfInput(input);
+	// Tiered rows already wrap to the screen, linked or not.
+	const baseline = tiered
+		? layoutResult
+		: viewLayout.pack_components
+			? packRootComponents(layoutResult, graph, aspect)
+			: repackDisconnectedContainers(layoutResult, input);
+	const withRings = viewLayout.ring_detection ? applyRingLayout(layoutResult, graph, input) : null;
+	if (!withRings) return baseline;
+	// Ring placement leaves every component without a ring where ELK put it, so it is always
+	// packed, even in a view that does not otherwise pack.
+	const ringed = packRootComponents(withRings, graph, aspect);
+	// The ring layout is a refinement of ELK's, never a risk to it: a ringed layout with a
+	// position that is not a number, or far larger than ELK's, is dropped for ELK's.
+	const ringedBounds = rootBounds(graph.nodes, ringed.nodePositions, ringed.containerSizes);
+	const baselineBounds = rootBounds(graph.nodes, baseline.nodePositions, baseline.containerSizes);
+	if (ringLayoutAcceptable(ringedBounds, baselineBounds, aspect)) {
+		return ringed;
+	}
+	console.warn(
+		`[scanopy] ring layout dropped for the layered one: ${JSON.stringify(ringedBounds)} against ${JSON.stringify(baselineBounds)}`
+	);
+	return baseline;
+}
 
-		// Merge bands that would overlap: sort by X, merge if any container
-		// in band A horizontally overlaps with any container in band B.
-		const sortedBands = Array.from(bandMap.entries()).sort(([a], [b]) => a - b);
-		const mergedLayers: ElkNode[][] = [];
-		for (const [, nodes] of sortedBands) {
-			if (mergedLayers.length === 0) {
-				mergedLayers.push(nodes);
-				continue;
-			}
-			const prev = mergedLayers[mergedLayers.length - 1];
-			// Check if any node in this band overlaps horizontally with prev band
-			const prevRight = Math.max(...prev.map((n) => (n.x ?? 0) + (n.width ?? 0)));
-			const thisLeft = Math.min(...nodes.map((n) => n.x ?? 0));
-			if (thisLeft < prevRight) {
-				// Overlapping — merge into previous layer
-				prev.push(...nodes);
-			} else {
-				mergedLayers.push(nodes);
-			}
-		}
+/** Root containers, linked wherever a layout edge joins two of them (see `rootGraphOf`). */
+function rootGraphOfInput(input: ElkLayoutInput): RootGraph {
+	const nodes = input.nodes.map((node) => {
+		const record = node as Record<string, unknown>;
+		const parentId =
+			node.node_type === 'Container'
+				? (record.parent_container_id as string | undefined)
+				: (record.container_id as string | undefined);
+		return { id: node.id, isContainer: node.node_type === 'Container', parentId };
+	});
+	return rootGraphOf(
+		nodes,
+		input.edges.filter((edge) => affectsLayout(edge)),
+		input.parentIndex?.parentMap
+	);
+}
 
-		// Top-align each merged layer and re-stack with consistent gaps
-		const SNAP = 25;
-		const GAP = 50;
-		const TOP = 25;
-		for (const layerNodes of mergedLayers) {
-			layerNodes.sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
-			let y = TOP;
-			for (const node of layerNodes) {
-				// Snap Y to grid, then compute next from snapped position
-				node.y = Math.ceil(y / SNAP) * SNAP;
-				y = node.y + (node.height ?? 0) + GAP;
-			}
+/** Each node's parent container, from the whole view's index and the nodes laid out. */
+function parentsOf(input: ElkLayoutInput): Map<string, string> {
+	const parentOf = new Map<string, string>(input.parentIndex?.parentMap ?? []);
+	for (const node of input.nodes) {
+		const record = node as Record<string, unknown>;
+		const parentId =
+			node.node_type === 'Container'
+				? (record.parent_container_id as string | undefined)
+				: (record.container_id as string | undefined);
+		if (parentId) parentOf.set(node.id, parentId);
+	}
+	return parentOf;
+}
+
+/**
+ * Orders the linked elements inside each moved container toward what they link to.
+ *
+ * ELK ordered the ports in a container against its own layered layout. Once rings move the
+ * containers, a port can face away from its link: a ring switch's two trunk ports, each linked to
+ * a neighbour on the ring, cross when the neighbour above is linked from the lower port. Within
+ * each group of same-sized elements stacked in one line, the linked ones swap places so their order
+ * along the line matches the order of their far ends. Unlinked elements keep their places. Left
+ * alone when the view keeps a chosen element order.
+ */
+function orderElementsTowardLinks(
+	positions: Map<string, { x: number; y: number }>,
+	moved: ReadonlySet<string>,
+	result: ElkLayoutResult,
+	input: ElkLayoutInput
+): void {
+	if (input.preserveChildOrder) return;
+	const parentOf = parentsOf(input);
+	const rootOf = (id: string) => {
+		let current = id;
+		while (parentOf.has(current)) current = parentOf.get(current)!;
+		return current;
+	};
+	const sizeOf = (id: string) => {
+		const element = input.elementNodeSizes?.get(id);
+		if (element) return { width: element.x, height: element.y };
+		return result.containerSizes.get(id) ?? { width: 0, height: 0 };
+	};
+	/** Centre of a node on the canvas, from its own and its ancestors' relative positions. */
+	const centreOf = (id: string): { x: number; y: number } | undefined => {
+		let x = 0;
+		let y = 0;
+		for (let current: string | undefined = id; current; current = parentOf.get(current)) {
+			const position = positions.get(current);
+			if (!position) return undefined;
+			x += position.x;
+			y += position.y;
+		}
+		const size = sizeOf(id);
+		return { x: x + size.width / 2, y: y + size.height / 2 };
+	};
+
+	// Where each element's links lead: the centres of their far ends, or of the far end's
+	// container where the far end is not drawn.
+	const farEnds = new Map<string, { x: number; y: number }[]>();
+	for (const edge of input.edges) {
+		if (!affectsLayout(edge)) continue;
+		for (const [near, far] of [
+			[edge.source, edge.target],
+			[edge.target, edge.source]
+		]) {
+			if (!moved.has(rootOf(near)) || !parentOf.has(near) || !positions.has(near)) continue;
+			const at = centreOf(far) ?? centreOf(rootOf(far));
+			if (!at) continue;
+			if (!farEnds.has(near)) farEnds.set(near, []);
+			farEnds.get(near)!.push(at);
 		}
 	}
 
-	const layoutResult = mapElkResults(result2, cids2, input);
-	return repackDisconnectedContainers(layoutResult, input);
+	// The linked elements of each parent, which share its layout.
+	const groups = new Map<string, string[]>();
+	for (const id of farEnds.keys()) {
+		const parent = parentOf.get(id)!;
+		if (!groups.has(parent)) groups.set(parent, []);
+		groups.get(parent)!.push(id);
+	}
+	for (const members of groups.values()) {
+		if (members.length < 2) continue;
+		const first = sizeOf(members[0]);
+		if (members.some((m) => sizeOf(m).width !== first.width || sizeOf(m).height !== first.height)) {
+			continue;
+		}
+		const slots = members.map((m) => positions.get(m)!);
+		const spread = (axis: 'x' | 'y') =>
+			Math.max(...slots.map((s) => s[axis])) - Math.min(...slots.map((s) => s[axis]));
+		const axis = spread('y') >= spread('x') ? 'y' : 'x';
+		const toward = (m: string) => {
+			const ends = farEnds.get(m)!;
+			return ends.reduce((sum, p) => sum + p[axis], 0) / ends.length;
+		};
+		const byFarEnd = [...members].sort((a, b) => toward(a) - toward(b));
+		const bySlot = [...slots].sort((a, b) => a[axis] - b[axis]);
+		byFarEnd.forEach((m, i) => positions.set(m, bySlot[i]));
+	}
+}
+
+/**
+ * Where a link from one root container to another leaves the first, relative to its centre: the
+ * centre of the port (or other element) the link starts from, inside that container as ELK laid it
+ * out. Undefined where the link starts on the container itself, as it does from a collapsed one.
+ */
+function linkAttachments(
+	result: ElkLayoutResult,
+	input: ElkLayoutInput
+): (from: string, to: string) => { x: number; y: number } | undefined {
+	const parentOf = parentsOf(input);
+	const rootOf = (id: string) => {
+		let current = id;
+		while (parentOf.has(current)) current = parentOf.get(current)!;
+		return current;
+	};
+
+	// The element each root's link to another root starts from: the first such link found.
+	const starts = new Map<string, string>();
+	const key = (from: string, to: string) => `${from}\u0000${to}`;
+	for (const edge of input.edges) {
+		if (!affectsLayout(edge)) continue;
+		const source = rootOf(edge.source);
+		const target = rootOf(edge.target);
+		if (source === target) continue;
+		if (!starts.has(key(source, target))) starts.set(key(source, target), edge.source);
+		if (!starts.has(key(target, source))) starts.set(key(target, source), edge.target);
+	}
+
+	return (from, to) => {
+		const element = starts.get(key(from, to));
+		const rootSize = result.containerSizes.get(from);
+		if (!element || element === from || !rootSize) return undefined;
+		// Positions are relative to the parent: add them up to the root.
+		let x = 0;
+		let y = 0;
+		for (let current = element; current !== from; current = parentOf.get(current)!) {
+			const position = result.nodePositions.get(current);
+			if (!position || !parentOf.has(current)) return undefined;
+			x += position.x;
+			y += position.y;
+		}
+		const size = input.elementNodeSizes?.get(element) ?? { x: 0, y: 0 };
+		return { x: x + size.x / 2 - rootSize.width / 2, y: y + size.y / 2 - rootSize.height / 2 };
+	};
+}
+
+/**
+ * Re-places the components holding a ring as ellipses (`ring-layout.ts`). Returns null when the
+ * root graph has no ring.
+ */
+function applyRingLayout(
+	result: ElkLayoutResult,
+	graph: RootGraph,
+	input: ElkLayoutInput
+): ElkLayoutResult | null {
+	const placed = placeRings(
+		graph,
+		detectRings(graph),
+		result.containerSizes,
+		linkAttachments(result, input),
+		input.aspect ?? DEFAULT_ASPECT
+	);
+	if (!placed) return null;
+	const nodePositions = new Map(result.nodePositions);
+	for (const [id, position] of placed) nodePositions.set(id, position);
+	orderElementsTowardLinks(nodePositions, new Set(placed.keys()), result, input);
+	return { ...result, nodePositions };
+}
+
+/**
+ * Tiles the root graph's connected components to the screen's aspect, each keeping its own
+ * layout. Unlinked hosts would otherwise stack into a few tall columns.
+ */
+function packRootComponents(
+	result: ElkLayoutResult,
+	graph: RootGraph,
+	aspect: number
+): ElkLayoutResult {
+	const moved = packComponents(graph, result.nodePositions, result.containerSizes, aspect, 75);
+	const nodePositions = new Map(result.nodePositions);
+	for (const [id, position] of moved) nodePositions.set(id, position);
+	return { ...result, nodePositions };
+}
+
+/**
+ * Places the root containers in tiered rows (`tiered-layout.ts`) from the tier the server gives
+ * each host container's host, then turns each container's linked elements toward their links.
+ */
+function applyTieredLayout(result: ElkLayoutResult, input: ElkLayoutInput): ElkLayoutResult {
+	const hostTiers = input.topology?.host_tiers ?? {};
+	const roots: string[] = [];
+	const containerOfHost = new Map<string, string>();
+	for (const node of input.nodes) {
+		if (node.node_type !== 'Container') continue;
+		const record = node as Record<string, unknown>;
+		if (record.parent_container_id) continue;
+		roots.push(node.id);
+		const hostId = record.entity_id as string | undefined;
+		if (hostId) containerOfHost.set(hostId, node.id);
+	}
+	const tiers = new Map<string, TierPlacement>();
+	for (const [hostId, containerId] of containerOfHost) {
+		const tier = hostTiers[hostId];
+		if (!tier) continue;
+		const parent = tier.parent_host_id ? containerOfHost.get(tier.parent_host_id) : undefined;
+		tiers.set(containerId, { rank: tier.rank, parent });
+	}
+
+	// A child's place under its parent follows the parent's port it links to, left to right, so the
+	// links leaving the parent's bottom edge do not cross. A port hidden in a closed group stands
+	// at the group.
+	const parentOf = parentsOf(input);
+	const rootOf = (id: string) => {
+		let current = id;
+		while (parentOf.has(current)) current = parentOf.get(current)!;
+		return current;
+	};
+	const offsetInRoot = (id: string) => {
+		let x = 0;
+		let y = 0;
+		for (let current = id; parentOf.has(current); current = parentOf.get(current)!) {
+			const position = result.nodePositions.get(current);
+			x += position?.x ?? 0;
+			y += position?.y ?? 0;
+		}
+		return { x, y };
+	};
+	for (const edge of input.edges) {
+		if (!affectsLayout(edge)) continue;
+		for (const [near, far] of [
+			[edge.source, edge.target],
+			[edge.target, edge.source]
+		]) {
+			const child = tiers.get(rootOf(far));
+			if (!child?.parent || child.parent !== rootOf(near)) continue;
+			const { x, y } = offsetInRoot(near);
+			const order = x + y / 1e6;
+			if (child.order === undefined || order < child.order) child.order = order;
+		}
+	}
+	const placed = placeTiers(roots, tiers, result.containerSizes, input.aspect ?? DEFAULT_ASPECT);
+	const nodePositions = new Map(result.nodePositions);
+	for (const [id, position] of placed) nodePositions.set(id, position);
+	orderElementsTowardLinks(nodePositions, new Set(placed.keys()), result, input);
+	return { ...result, nodePositions };
 }

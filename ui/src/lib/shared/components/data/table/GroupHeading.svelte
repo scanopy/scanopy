@@ -1,20 +1,24 @@
 <script lang="ts">
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
-	import type { GroupSlice } from '../types';
+	import Tag from '../Tag.svelte';
+	import type { CardFieldItem, GroupSlice } from '../types';
 	import { common_groupTotalShowing } from '#lib/paraglide/messages.js';
 
 	/**
 	 * A group's heading: a button that collapses or expands the group, with its name and its row
-	 * count, or the slice of a paged group's total this page shows.
+	 * count, or the slice of a paged group's total this page shows. A group whose value the column
+	 * draws as a chip shows that chip in place of the name, so the heading reads as its rows do.
 	 */
 	let {
 		name,
+		tag = null,
 		count,
 		range = null,
 		collapsed,
 		onToggle
 	}: {
 		name: string;
+		tag?: CardFieldItem | null;
 		/** Rows in the group, shown when there is no `range`. */
 		count: number;
 		range?: GroupSlice | null;
@@ -34,7 +38,11 @@
 	{:else}
 		<ChevronDown class="h-4 w-4" aria-hidden="true" />
 	{/if}
-	<span>{name}</span>
+	{#if tag}
+		<Tag icon={tag.icon} color={tag.color} label={tag.label} title={tag.title} />
+	{:else}
+		<span>{name}</span>
+	{/if}
 	<span class="text-xs font-normal text-tertiary">
 		{#if range}
 			{common_groupTotalShowing({

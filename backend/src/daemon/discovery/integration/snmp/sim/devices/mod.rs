@@ -51,6 +51,7 @@ pub mod switch_silent_01;
 pub mod switch_slowbulk_01;
 pub mod switch_stuck_01;
 pub mod switch_tplink_01;
+pub mod switch_unmanaged_ap_01;
 pub mod switch_unsorted_01;
 pub mod switch_voss_01;
 pub mod switch_vtp_01;
@@ -129,5 +130,7 @@ pub fn all() -> Vec<SimDevice> {
         switch_omada_03::device(),
         // VLAN names from CISCO-VTP-MIB, none from Q-BRIDGE.
         switch_vtp_01::device(),
+        // GH #863: Wi-Fi clients behind an access point that answers neither SNMP nor LLDP.
+        switch_unmanaged_ap_01::device(),
     ]
 }

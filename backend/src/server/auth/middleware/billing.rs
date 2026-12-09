@@ -13,7 +13,9 @@
 //!
 //! Orgs on a self-hosted license plan (SelfHostedStandard / SelfHostedPlus)
 //! run Scanopy on their own servers, so on the cloud they only reach the
-//! routes the Settings modal needs; everything else returns 403.
+//! routes the Settings modal needs, the reads of the Issues list and summary,
+//! which hold only their account's Issues, and the Setup list, which holds
+//! only their server; everything else returns 403.
 //!
 //! A lapsed org (a license subscription ended, no paid plan chosen since)
 //! keeps its plan and can read everything, but every mutating request outside
@@ -33,7 +35,10 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use serde::Serialize;
 use std::sync::Arc;
+use strum::EnumIter;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// Middleware that enforces billing requirements for authenticated requests.
@@ -100,9 +105,10 @@ pub async fn require_billing_for_users(
     let plan = organization.base.plan;
 
     // A license plan, trialing, paid or not yet started, opens only the
-    // Settings routes on Scanopy Cloud: its app runs on the org's own server.
-    if plan.license_plan().is_some() {
-        if settings_route(request.method(), request.uri().path()) {
+    // Settings routes, its account's Issues and its Setup list on Scanopy
+    // Cloud: its app runs on the org's own server.
+    if let Some(tabs) = plan.license_home_tabs() {
+        if license_plan_route(&tabs, request.method(), request.uri().path()) {
             return next.run(request).await;
         }
         return ApiError::self_hosted_plan_locked().into_response();
@@ -173,6 +179,84 @@ fn topology_preview_route(method: &Method, path: &str) -> bool {
                 .strip_prefix(TOPOLOGY)
                 .and_then(|rest| rest.strip_prefix('/'))
                 .is_some_and(|rest| !rest.is_empty() && !rest.contains('/')))
+}
+
+/// The routes open to an org on a self-hosted license plan on Scanopy Cloud:
+/// the [`settings_route`]s and the routes of each [`LicenseHomeTab`]. For these orgs the Issues are their account's
+/// ([`IssueService::gather`](crate::server::issues::service::IssueService::gather))
+/// and the Setup list is their server and the questions
+/// ([`SetupService::gather`](crate::server::setup::service::SetupService::gather)).
+fn license_plan_route(tabs: &[LicenseHomeTab], method: &Method, path: &str) -> bool {
+    settings_route(method, path) || tabs.iter().any(|tab| tab.opens(method, path))
+}
+
+/// The app tabs an org on a self-hosted license plan opens on Scanopy Cloud, besides the Settings
+/// modal. Each tab names the routes it reads and writes, so the routes the billing middleware
+/// opens and the tabs the app shows (`BillingPlan::license_home_tabs`, sent in the plan metadata)
+/// come from this one declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema, EnumIter)]
+#[serde(rename_all = "snake_case")]
+pub enum LicenseHomeTab {
+    /// The Setup list (the server and the two questions) and the answers to its questions.
+    Setup,
+    /// The account's Issues: the list, the summary and the CSV export.
+    Issues,
+    /// The org's members and invites, so a team can share the license key. Sites stay closed: a
+    /// license org on Scanopy Cloud has none, so it invites only roles that reach every site.
+    Users,
+}
+
+impl LicenseHomeTab {
+    fn opens(self, method: &Method, path: &str) -> bool {
+        match self {
+            LicenseHomeTab::Setup => {
+                (*method == Method::GET && path == "/api/v1/setup")
+                    || (*method == Method::POST
+                        && matches!(
+                            path,
+                            "/api/v1/organizations/referral-source"
+                                | "/api/v1/organizations/profile"
+                                | "/api/v1/organizations/setup"
+                        ))
+            }
+            LicenseHomeTab::Issues => {
+                *method == Method::GET
+                    && matches!(
+                        path,
+                        "/api/v1/issues" | "/api/v1/issues/summary" | "/api/v1/issues/export/csv"
+                    )
+            }
+            LicenseHomeTab::Users => {
+                let member = |prefix: &str| {
+                    path.strip_prefix(prefix)
+                        .and_then(|rest| rest.strip_prefix('/'))
+                        .filter(|id| !id.is_empty())
+                };
+                match *method {
+                    Method::GET => {
+                        matches!(path, "/api/v1/users" | "/api/v1/invites")
+                            || member("/api/v1/users").is_some_and(|id| !id.contains('/'))
+                            || member("/api/v1/invites")
+                                .and_then(|rest| rest.strip_suffix("/accept"))
+                                .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+                    }
+                    Method::POST => matches!(
+                        path,
+                        "/api/v1/invites"
+                            | "/api/v1/invites/bulk-delete"
+                            | "/api/v1/users/bulk-delete"
+                    ),
+                    Method::PUT => member("/api/v1/users")
+                        .and_then(|rest| rest.strip_suffix("/admin"))
+                        .is_some_and(|id| !id.is_empty() && !id.contains('/')),
+                    Method::DELETE => member("/api/v1/users")
+                        .or_else(|| member("/api/v1/invites"))
+                        .is_some_and(|id| !id.contains('/')),
+                    _ => false,
+                }
+            }
+        }
+    }
 }
 
 /// Billed routes the Settings modal calls, which stay open to an org on a

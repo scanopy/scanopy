@@ -72,7 +72,10 @@ impl RateLimitedStripe {
             requests_per_second = mode.requests_per_second(),
             "Stripe client rate limit"
         );
-        Self::with_quota(Client::new(secret), mode.quota(), PERMIT_WAIT)
+        let client = crate::server::shared::outbound::stripe_client(secret)
+            .build()
+            .expect("Failed to create Stripe client");
+        Self::with_quota(client, mode.quota(), PERMIT_WAIT)
     }
 
     fn with_quota(inner: Client, quota: Quota, permit_wait: Duration) -> Self {
@@ -130,7 +133,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn client_for(url: &str, quota: Quota, permit_wait: Duration) -> RateLimitedStripe {
-        let inner = stripe::ClientBuilder::new("sk_test_fake")
+        let inner = crate::server::shared::outbound::stripe_client("sk_test_fake")
             .url(url)
             .build()
             .unwrap();

@@ -10,6 +10,8 @@
 	import { SiteDisplay } from '#lib/shared/components/forms/selection/display/SiteDisplay.svelte';
 	import { entities, permissions, metadata } from '#lib/shared/stores/metadata.ts';
 	import { useSitesQuery } from '#lib/features/sites/queries.ts';
+	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
+	import { admittedRoles, orgHasSites } from '#lib/features/organizations/types.ts';
 	import { useUpdateUserAsAdminMutation } from '#lib/features/users/queries.ts';
 	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import type { User, UserOrgPermissions } from '../types';
@@ -48,7 +50,10 @@
 		name?: string;
 	} = $props();
 
-	const sitesQuery = useSitesQuery();
+	const organizationQuery = useOrganizationQuery();
+	// A plan without sites takes only the roles that reach every site, and has no site list.
+	let roles = $derived(admittedRoles(organizationQuery.data));
+	const sitesQuery = useSitesQuery({ enabled: () => orgHasSites(organizationQuery.data) });
 	let sitesData = $derived(sitesQuery.data ?? []);
 
 	// TanStack Query mutation for updating user
@@ -216,6 +221,7 @@
 									label={users_permissionsLevel()}
 									context="user"
 									helpText={users_permissionsLevelHelp()}
+									permissionFilter={(role) => roles.includes(role) || role === user?.permissions}
 								/>
 							{/snippet}
 						</form.Field>

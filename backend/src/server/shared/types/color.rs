@@ -67,4 +67,29 @@ impl Color {
             Color::Yellow => ("#fef9c3", "#854d0e"),
         }
     }
+
+    /// Tailwind 600 shade for a color drawn on its own, such as a count in an email banner, where
+    /// the 800 text shades of neighboring colors read alike.
+    pub fn email_accent_hex(&self) -> &'static str {
+        match self {
+            Color::Pink => "#db2777",
+            Color::Rose => "#e11d48",
+            Color::Red => "#dc2626",
+            Color::Amber => "#d97706",
+            Color::Orange => "#ea580c",
+            Color::Green => "#16a34a",
+            Color::Emerald => "#059669",
+            Color::Teal => "#0d9488",
+            Color::Cyan => "#0891b2",
+            Color::Blue => "#2563eb",
+            Color::Indigo => "#4f46e5",
+            Color::Purple => "#9333ea",
+            Color::Fuchsia => "#c026d3",
+            Color::Violet => "#7c3aed",
+            Color::Sky => "#0284c7",
+            Color::Gray => "#4b5563",
+            Color::Lime => "#65a30d",
+            Color::Yellow => "#ca8a04",
+        }
+    }
 }

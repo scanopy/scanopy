@@ -15,6 +15,15 @@ pub struct EntityIdSlots<'a> {
 }
 
 impl DiscoveryWarning {
+    /// The host this warning is about, from its host slot. `None` for a warning about a
+    /// credential, a subnet or the scan itself.
+    pub fn host_id(&self) -> Option<Uuid> {
+        self.clone()
+            .entity_id_slots()
+            .host_id
+            .and_then(|slot| *slot)
+    }
+
     pub fn entity_id_slots(&mut self) -> EntityIdSlots<'_> {
         let mut slots = EntityIdSlots {
             credential_id: None,
@@ -53,6 +62,13 @@ impl DiscoveryWarning {
             | Self::LldpPortAmbiguous(p) => {
                 slots.host_id = Some(&mut p.host_id);
                 slots.remote_host_id = Some(&mut p.remote_host_id);
+            }
+
+            Self::ConnectedDevicePortDown(d)
+            | Self::ConnectedDeviceNotLearned(d)
+            | Self::ConnectedDeviceDiscovered(d) => {
+                slots.host_id = Some(&mut d.host_id);
+                slots.remote_host_id = Some(&mut d.remote_host_id);
             }
 
             // `seen_by_host_ids` stays in the JSON: a list of ids cannot be a foreign key.

@@ -13,7 +13,9 @@
 	import { useSubnetsQuery, getSubnetById } from '#lib/features/subnets/queries.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import scanSettingsFields from '#lib/data/scan-settings.json';
-	import type { FieldDefinition } from '#lib/shared/stores/metadata.ts';
+	import { entities, subnetTypes, type FieldDefinition } from '#lib/shared/stores/metadata.ts';
+	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
+	import { entityRef } from '#lib/shared/components/data/types.ts';
 	import {
 		discovery_runDetails,
 		discovery_hostNamingFallback,
@@ -25,6 +27,7 @@
 		discovery_scanModeLight,
 		discovery_subnetsScanned,
 		discovery_allInterfacedSubnets,
+		discovery_sweptSubnetsDeleted,
 		discovery_dockerScanDetails,
 		discovery_scanMode,
 		discovery_scanTuning,
@@ -66,11 +69,20 @@
 			: null
 	);
 
-	// Helper to get subnet name by ID
-	function getSubnetName(subnetId: string): string {
-		const subnet = getSubnetById(subnetsData, subnetId);
-		return subnet?.name || 'Unknown Subnet';
-	}
+	// The subnets the run swept. A run recorded before runs did, or by a daemon that reports none,
+	// has no list (`null`). One whose swept subnets were all deleted since has an empty list.
+	// Loopback and other ranges a scan doesn't sweep are left out, as the digest leaves them out.
+	let sweptIds = $derived(
+		payload.discovery_type.type === 'Unified' || payload.discovery_type.type === 'Network'
+			? payload.discovery_type.subnet_ids
+			: null
+	);
+	let sweptSubnets = $derived(
+		(sweptIds ?? []).flatMap((id) => {
+			const s = getSubnetById(subnetsData, id);
+			return s && subnetTypes.getMetadata(s.subnet_type).network_scan_discovery_eligible ? [s] : [];
+		})
+	);
 
 	// Scan settings field metadata for label lookup
 	const fields = scanSettingsFields as FieldDefinition[];
@@ -119,6 +131,27 @@
 			: ''
 	);
 </script>
+
+{#snippet sweptSubnetsRow()}
+	<InfoRow label={discovery_subnetsScanned()}>
+		{#if sweptIds === null}
+			{discovery_allInterfacedSubnets()}
+		{:else if sweptIds.length === 0}
+			{discovery_sweptSubnetsDeleted()}
+		{:else}
+			<div class="flex flex-wrap justify-end gap-1.5">
+				{#each sweptSubnets as subnet (subnet.id)}
+					<EntityTag
+						entityRef={entityRef('Subnet', subnet.id, subnet)}
+						label={subnet.name}
+						icon={entities.getIconComponent('Subnet')}
+						color={entities.getColorHelper('Subnet').color}
+					/>
+				{/each}
+			</div>
+		{/if}
+	</InfoRow>
+{/snippet}
 
 <div class="space-y-4">
 	<!-- Status Banner: the phase, and only the phase. Why a run ended the way it did, and the
@@ -188,13 +221,7 @@
 		<!-- Settings for Unified -->
 	{:else if payload.discovery_type.type === 'Unified'}
 		<InfoCard title={discovery_scanSettings()}>
-			<InfoRow label={discovery_subnetsScanned()}>
-				{#if payload.discovery_type.subnet_ids === null}
-					{discovery_allInterfacedSubnets()}
-				{:else}
-					{payload.discovery_type.subnet_ids.map((s) => getSubnetName(s)).join(', ')}
-				{/if}
-			</InfoRow>
+			{@render sweptSubnetsRow()}
 			<InfoRow label={discovery_hostNamingFallback()}>
 				{hostNamingLabel}
 			</InfoRow>
@@ -210,13 +237,7 @@
 		<!-- Settings for Network -->
 	{:else if payload.discovery_type.type === 'Network'}
 		<InfoCard title={discovery_scanSettings()}>
-			<InfoRow label={discovery_subnetsScanned()}>
-				{#if payload.discovery_type.subnet_ids === null}
-					{discovery_allInterfacedSubnets()}
-				{:else}
-					{payload.discovery_type.subnet_ids.map((s) => getSubnetName(s)).join(', ')}
-				{/if}
-			</InfoRow>
+			{@render sweptSubnetsRow()}
 		</InfoCard>
 
 		<!-- Docker/SelfReport host_id card -->

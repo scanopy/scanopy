@@ -18,17 +18,14 @@ use crate::server::{
 
 impl Storable for Credential {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = CredentialBase;
 
     fn table_name() -> &'static str {
         "credentials"
-    }
-
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "credentials.name ILIKE {}",
-            "credentials.description ILIKE {}",
-        ]
     }
 
     fn new(base: Self::BaseData) -> Self {
@@ -138,9 +135,7 @@ impl Entity for Credential {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Credential
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Credential;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Credential";
     const ENTITY_NAME_PLURAL: &'static str = "Credentials";
@@ -161,10 +156,6 @@ impl Entity for Credential {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

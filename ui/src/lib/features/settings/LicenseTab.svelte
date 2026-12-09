@@ -1,71 +1,58 @@
 <script lang="ts">
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
-	import { Copy, RefreshCw } from '@lucide/svelte';
+	import { RefreshCw } from '@lucide/svelte';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
-	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
+	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
-	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
-		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
-		useEndTrialMutation,
-		useInvoiceBillingStatusQuery,
-		useRotateLicenseKeyMutation
+		useRotateLicenseKeyMutation,
+		useWrittenOffInvoice
 	} from '#lib/features/billing/queries.ts';
-	import { priceToCharge } from '#lib/features/billing/pricing.ts';
+	import { useKeyTypeAccess } from './license-key-type.svelte.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
-	import type { Organization } from '#lib/features/organizations/types.ts';
+	import {
+		hasLicensedPlan,
+		isLicenseTrialPending,
+		isPlanLapsed
+	} from '#lib/features/organizations/types.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { canPay, getTrialDaysLeft, isMissingPaymentMethod } from '#lib/shared/utils/trial.ts';
-	import { pushError, pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
+	import { canPay, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
+	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
+	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import { copyText } from '#lib/shared/utils/clipboard.ts';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
-	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import type { components } from '#lib/api/schema';
 	import {
 		apiKeys_rotateKey,
+		billing_lapsedBannerAskOwner,
+		billing_lapsedBannerCta,
+		settings_billing_license_lapsedChoosePlan,
+		settings_billing_license_lapsedPayToRestore,
 		billing_addPaymentMethod,
-		billing_requestAccepted,
-		common_airGapped,
-		common_continue,
-		common_copied,
-		common_copy,
-		common_failedToCopy,
 		common_license,
 		common_never,
-		common_online,
 		common_tier,
-		settings_billing_changePlan,
 		settings_billing_license_airGappedCurrentUntil,
-		settings_billing_license_airGappedNeedsCard,
-		settings_billing_license_airGappedOpenInvoice,
-		settings_billing_license_airGappedPastDue,
-		settings_billing_license_installHint,
-		settings_billing_license_installLinkText,
-		settings_billing_license_keyLabel,
-		settings_billing_license_keyTypeChanged,
-		settings_billing_license_keyTypeLabel,
 		settings_billing_license_lastCheckIn,
-		settings_billing_license_offlineKeyUpsell,
-		settings_billing_license_onlineLockedUntil,
 		settings_billing_license_trialEnds,
 		settings_billing_license_validThrough,
 		settings_billing_license_viewSelfHostedPlans,
-		settings_billing_license_paymentDeclined,
 		settings_billing_license_rotateConfirm,
 		settings_billing_license_rotateTitle,
 		settings_billing_license_rotated,
+		settings_billing_license_rotatedKeyHelp,
 		settings_billing_license_selfHostedPlanRequired,
-		settings_billing_license_switchAirGappedConfirm,
-		settings_billing_license_switchConfirm,
-		settings_billing_license_switchOnlineConfirm,
-		settings_billing_license_switchTitle,
+		settings_billing_license_setUpAirGappedServer,
+		settings_billing_license_setUpOnlineServer,
+		settings_billing_license_setUpServer,
+		settings_billing_license_useCloudInstead,
 		settings_billing_payInvoice
 	} from '#lib/paraglide/messages.js';
 
@@ -85,108 +72,67 @@
 	const configQuery = useConfigQuery();
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 
-	const createKeyMutation = useCreateLicenseKeyMutation();
 	const rotateMutation = useRotateLicenseKeyMutation();
-	const endTrialMutation = useEndTrialMutation();
 
 	// Wait for the real org to carry the plan: minting before the checkout webhook
 	// lands returns 403 NotLicensed. The tab opens on a provisional signal from the
 	// plan picker, so this can be false for the first second or two.
-	const keyQuery = useCurrentLicenseKeyQuery(() => org != null && hasLicensedPlan(org));
+	//
+	// The first key issued starts the trial, so a pending trial waits for server setup, which
+	// says so before it asks for the key. Opening this tab never starts one.
+	let trialPending = $derived(isLicenseTrialPending(org, isCloudDeployment));
+	const keyQuery = useCurrentLicenseKeyQuery(
+		() => org != null && hasLicensedPlan(org) && !trialPending
+	);
 	// A disabled query keeps its last data, and AppShell drops it only after this
 	// renders, so a key left over from a license plan is never read off a cloud plan.
 	let keyData = $derived(org != null && hasLicensedPlan(org) ? keyQuery.data : undefined);
 	let currentKey = $derived(keyData?.key ?? null);
 	let keyType = $derived<LicenseKeyType>(keyData?.key_type ?? 'Online');
 	// An org on a cloud plan sees the tab as a preview of what a self-hosted plan
-	// gives it: the same controls, disabled, with a placeholder key.
+	// gives it: the same controls, disabled.
 	let preview = $derived(org != null && !hasLicensedPlan(org) && !licensedPlanPending);
-	let maskedKey = $derived(
-		currentKey ? `${currentKey.slice(0, 8)}${'•'.repeat(32)}` : preview ? '•'.repeat(40) : ''
-	);
 	// Until a server has used the key there is nothing to rotate it away from, and
 	// "Last check-in: Never" says nothing the empty server list doesn't.
 	let hasCheckedIn = $derived(org?.license_checkin_at != null);
 
 	let planType = $derived(org?.plan?.type ?? null);
-	let airGappedIncluded = $derived(
-		billingPlans.getMetadata(planType).features?.air_gapped_deployment === true
+	const access = useKeyTypeAccess(
+		() => org,
+		() => keyType,
+		() => preview
 	);
-	// Either way to pay: an air-gapped key needs a paid subscription, and a
-	// buyer paying against a purchase order gets there without a card.
-	let hasCard = $derived(canPay(org));
-	let isTrialing = $derived(org?.plan_status === 'trialing');
-	let isPastDue = $derived(org?.plan_status === 'past_due');
+	let isTrialing = $derived(access.isTrialing);
+	let openInvoiceUrl = $derived(access.openInvoiceUrl);
+	let airGappedCurrentUntil = $derived(access.currentUntil);
 	// A lapsed org is told its plan ended and its key has stopped by
 	// PlanLapsedBanner, which renders in this modal's frame. No date is quoted on
 	// the card: after a write-off it is in the past, and after an ordinary lapse
 	// it is a deadline the org can no longer act on.
 	let isLapsed = $derived(!preview && org != null && isPlanLapsed(org));
-	// The server also refuses an air-gapped mint until the subscription is out of
-	// trial, but choosing the option during a trial is what ends the trial. A card
-	// on file is the one thing the user has to do first.
-	//
-	// A declined card stays attached, so `hasCard` on its own keeps the option
-	// live for an org whose payment just failed. The server would then refuse the
-	// mint after the switch had already retired their online key.
-	//
-	// An open invoice is the same story ahead of time: the server caps an
-	// air-gapped key at what has been paid for, so while one is outstanding
-	// there is nothing left to mint.
-	const invoiceBillingQuery = useInvoiceBillingStatusQuery(
-		() => isCloudDeployment && org != null && hasLicensedPlan(org)
-	);
-	let hasOpenInvoice = $derived(invoiceBillingQuery.data?.open_invoice != null);
-	let openInvoiceUrl = $derived(invoiceBillingQuery.data?.open_invoice?.hosted_invoice_url ?? null);
-	let airGappedAvailable = $derived(airGappedIncluded && hasCard && !isPastDue && !hasOpenInvoice);
-	// The date an air-gapped key stays current until, which is also the date both
-	// locks lift: the plan change and the switch back to an online key. Read from
-	// the org rather than recomputed, so this line cannot disagree with the
-	// server's refusal.
-	let airGappedCurrentUntil = $derived(org?.air_gapped_key_current_until ?? null);
-	let missingCard = $derived(isMissingPaymentMethod(org, isCloudDeployment));
-	let chargeAmount = $derived(priceToCharge(org));
-
-	// An air-gapped key carries its expiry, so an org running one stays on it until
-	// the period it has paid for is over. The server enforces the refusal; the
-	// disabled option says so before the click.
-	let switchBackDate = $derived(
-		keyType === 'Offline' &&
-			org?.license_paid_through != null &&
-			Date.now() < Date.parse(org.license_paid_through)
-			? formatLongDate(org.license_paid_through)
-			: null
-	);
-
-	// Why Air-gapped can't be picked, in the order the server would refuse it.
-	// Shown in a popover on the option itself, with the action that unlocks it.
-	// Nothing when the org already holds an air-gapped key: the line under the
-	// selector says what that key locks instead.
-	let airGappedBlocker = $derived.by((): 'plan' | 'payment' | 'pastDue' | 'openInvoice' | null => {
-		if (preview || airGappedCurrentUntil) return null;
-		if (!airGappedIncluded) return 'plan';
-		if (!hasCard) return 'payment';
-		if (isPastDue) return 'pastDue';
-		if (hasOpenInvoice) return 'openInvoice';
-		return null;
+	// What brings a lapsed key back: paying the written-off invoice, or choosing a plan. Only an
+	// owner can do either.
+	const can = useCan();
+	let isOwner = $derived(can('Billing', 'Write'));
+	const writtenOffInvoice = useWrittenOffInvoice();
+	let writtenOffInvoiceUrl = $derived(writtenOffInvoice.current?.hosted_invoice_url ?? null);
+	// The card prompt is a billing Issue whose fix is a card. On a license plan the trial Issue
+	// opens for the whole trial. A card just added marks the cached org before the webhook reaches
+	// the server, so `canPay` hides the prompt until the Issue closes.
+	const issueSummaryQuery = useIssueSummaryQuery({
+		enabled: () => isCloudDeployment && !preview && org != null && hasLicensedPlan(org)
 	});
-
-	let keyTypeOptions = $derived([
-		{
-			value: 'Online',
-			label: common_online(),
-			disabled: switchBackDate != null,
-			tooltip: switchBackDate
-				? settings_billing_license_onlineLockedUntil({ date: switchBackDate })
-				: undefined
-		},
-		{
-			value: 'Offline',
-			label: common_airGapped(),
-			disabled: !airGappedAvailable,
-			popover: airGappedBlocker ? airGappedPopover : undefined
-		}
-	]);
+	const cardIssueTypes: components['schemas']['IssueDiscriminants'][] = [
+		'MissingPaymentMethod',
+		'TrialEndingWithoutPayment'
+	];
+	let missingCard = $derived(
+		!preview &&
+			!canPay(org) &&
+			(issueSummaryQuery.data?.open ?? []).some((issue) =>
+				cardIssueTypes.includes(issue.issue_type)
+			)
+	);
 
 	// Withheld once lapsed: the banner above already says the licence ended,
 	// and a "Valid through" date beside it either sits in the past or reads as
@@ -201,104 +147,18 @@
 	);
 
 	let showRotateConfirm = $state(false);
-	let pendingType = $state<LicenseKeyType | null>(null);
-	let switching = $state(false);
-
-	let switchConfirmMessage = $derived.by(() => {
-		if (pendingType === 'Online') return settings_billing_license_switchOnlineConfirm();
-		if (isTrialing && chargeAmount != null) {
-			return settings_billing_license_switchConfirm({ amount: chargeAmount });
-		}
-		return settings_billing_license_switchAirGappedConfirm();
-	});
-
-	async function copyKey(key: string, type: LicenseKeyType) {
-		try {
-			await copyText(key);
-			pushSuccess(common_copied());
-			// An air-gapped key never calls home, so a copy for the current
-			// paid-through date is the only sign its renewal reached the server.
-			trackEvent('license_key_copied', {
-				key_type: type,
-				license_paid_through: org?.license_paid_through ?? null
-			});
-		} catch (error) {
-			pushWarning(common_failedToCopy({ error: String(error) }));
-		}
-	}
-
+	// Set once a rotation lands, so the new key, which the rotation puts in the key query, shows
+	// below the button to copy.
+	let showRotatedKey = $state(false);
 	async function handleRotate() {
 		showRotateConfirm = false;
 		try {
 			await rotateMutation.mutateAsync();
+			showRotatedKey = true;
 			pushSuccess(settings_billing_license_rotated());
 			trackEvent('license_key_rotated');
 		} catch {
 			// The API client toasts the error.
-		}
-	}
-
-	function handleTypeChange(value: string) {
-		const next = value as LicenseKeyType;
-		if (switching || next === keyType) return;
-		pendingType = next;
-	}
-
-	/** The invoice for the first cycle has been paid, past whatever the trial covered. */
-	function paidPastTrial(o: Organization): boolean {
-		if (!o.license_paid_through) return false;
-		if (!o.trial_end_date) return true;
-		return new Date(o.license_paid_through).getTime() > new Date(o.trial_end_date).getTime();
-	}
-
-	async function handleConfirmSwitch() {
-		const target = pendingType;
-		pendingType = null;
-		if (!target) return;
-		switching = true;
-		try {
-			if (target === 'Offline' && isTrialing) {
-				// The server refuses an air-gapped key until the subscription is paid, so
-				// charge first and let the webhooks land before asking for the key.
-				await endTrialMutation.mutateAsync();
-				// Both outcomes end the wait. A decline advances neither paid-through
-				// nor the status to active, so waiting only on success burns every
-				// attempt and then reports the opposite of what happened.
-				//
-				// The flag rides on an object because a plain boolean would be
-				// narrowed to its initial value: the assignment happens inside the
-				// predicate, where TypeScript cannot see it.
-				const outcome = { declined: false };
-				const settled = await waitForOrgUpdate(
-					(o) => {
-						if (o.plan_status === 'past_due') {
-							outcome.declined = true;
-							return true;
-						}
-						return o.plan_status === 'active' && paidPastTrial(o);
-					},
-					{ intervalMs: 500 }
-				);
-				// Neither outcome landed inside the window. The charge may still go
-				// through, so this cannot claim it either way.
-				if (!settled) {
-					pushWarning(billing_requestAccepted());
-					return;
-				}
-				// Leave the key type alone. The switch retires the key they are
-				// running, and nothing has been paid for the one they asked for.
-				if (outcome.declined) {
-					pushError(settings_billing_license_paymentDeclined());
-					return;
-				}
-			}
-			await createKeyMutation.mutateAsync(target);
-			pushSuccess(settings_billing_license_keyTypeChanged());
-			trackEvent('license_key_type_changed', { key_type: target });
-		} catch {
-			// The API client toasts the failure.
-		} finally {
-			switching = false;
 		}
 	}
 
@@ -316,10 +176,20 @@
 		});
 	}
 
-	function openPlanPicker() {
+	function openPlansAfterLapse() {
 		triggerUpgrade({
-			source: 'settings_license',
+			source: 'license_tab_lapsed',
 			surface: 'billing_tab',
+			reopenSettings: true,
+			beforeModal: () => onClose()
+		});
+	}
+
+	function openCloudPlans() {
+		triggerUpgrade({
+			source: 'switch_to_cloud_license',
+			surface: 'billing_tab',
+			hosting: 'cloud',
 			reopenSettings: true,
 			beforeModal: () => onClose()
 		});
@@ -329,36 +199,11 @@
 	usePreloadStripe();
 </script>
 
-{#snippet airGappedPopover()}
-	<div class="space-y-2 px-3 py-2 text-xs text-secondary">
-		{#if airGappedBlocker === 'plan'}
-			<p>{settings_billing_license_offlineKeyUpsell()}</p>
-			<button type="button" class="text-link hover:underline" onclick={openPlanPicker}>
-				{settings_billing_changePlan()}
-			</button>
-		{:else if airGappedBlocker === 'payment'}
-			<p>{settings_billing_license_airGappedNeedsCard()}</p>
-			<button type="button" class="text-link hover:underline" onclick={handleAddPaymentMethod}>
-				{billing_addPaymentMethod()}
-			</button>
-		{:else if airGappedBlocker === 'pastDue'}
-			<p>{settings_billing_license_airGappedPastDue()}</p>
-		{:else if airGappedBlocker === 'openInvoice'}
-			<p>{settings_billing_license_airGappedOpenInvoice()}</p>
-			{#if openInvoiceUrl}
-				<!-- eslint-disable svelte/no-navigation-without-resolve -->
-				<a
-					href={openInvoiceUrl}
-					target="_blank"
-					rel="external noopener noreferrer"
-					class="text-link hover:underline"
-				>
-					{settings_billing_payInvoice()}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{/if}
-		{/if}
-	</div>
+<!-- Until a server checks in, the org can still move to Scanopy Cloud instead of running one. -->
+{#snippet useCloudButton()}
+	<button type="button" class="btn-secondary" onclick={openCloudPlans}>
+		{settings_billing_license_useCloudInstead()}
+	</button>
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
@@ -424,19 +269,6 @@
 						</dl>
 
 						<div class="space-y-3 border-t pt-3" style="border-color: var(--color-border)">
-							<div>
-								<p class="text-sm text-secondary">{settings_billing_license_keyTypeLabel()}</p>
-								<div class="mt-1">
-									<SegmentedControl
-										options={keyTypeOptions}
-										selected={keyType}
-										onchange={handleTypeChange}
-										size="md"
-										disabled={preview || switching || createKeyMutation.isPending}
-									/>
-								</div>
-							</div>
-
 							<!-- Why Air-gapped is unavailable lives in its popover. This line is
 							     only for an org already holding an air-gapped key: it says what
 							     that key locks. -->
@@ -448,25 +280,21 @@
 								</p>
 							{/if}
 
-							<div>
-								<label class="text-sm text-secondary" for="license-key">
-									{settings_billing_license_keyLabel()}
-								</label>
-								<div class="mt-1 flex flex-wrap items-center gap-2">
-									<input
-										id="license-key"
-										class="input-field min-w-0 flex-1 basis-full font-mono text-sm sm:min-w-[16rem] sm:basis-0"
-										value={maskedKey}
-										readonly
-									/>
+							<!-- The key reaches a server only through the setup's install command, which
+							     carries it. The preview shows the same button, disabled. A lapsed
+							     plan's key has stopped, so there is nothing to install or rotate:
+							     the lapse banner says why and opens the plans. -->
+							{#if (currentKey || preview) && !isLapsed}
+								<div class="flex flex-wrap items-center gap-2">
 									<button
 										type="button"
-										class="btn-primary flex items-center gap-2"
-										onclick={() => currentKey && copyKey(currentKey, keyType)}
+										class="btn-primary"
+										onclick={() => openModal('server-setup', { source: 'license_tab' })}
 										disabled={!currentKey}
 									>
-										<Copy class="h-4 w-4" />
-										{common_copy()}
+										{keyType === 'Offline'
+											? settings_billing_license_setUpAirGappedServer()
+											: settings_billing_license_setUpOnlineServer()}
 									</button>
 									{#if hasCheckedIn}
 										<button
@@ -478,20 +306,57 @@
 											<RefreshCw class="h-4 w-4" />
 											{apiKeys_rotateKey()}
 										</button>
+									{:else if !preview}
+										{@render useCloudButton()}
 									{/if}
 								</div>
-								<!-- What to do with the key, once there is one. The preview keeps it as
-								     part of showing what a self-hosted plan gives. -->
-								{#if currentKey || preview}
-									<DocsHint
-										class="mt-2"
-										text={settings_billing_license_installHint()}
-										href="https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial"
-										linkText={settings_billing_license_installLinkText()}
-										disabled={preview}
-									/>
+								{#if showRotatedKey && currentKey}
+									<div class="space-y-1">
+										<CopyableValue value={currentKey} />
+										<p class="text-xs text-tertiary">
+											{settings_billing_license_rotatedKeyHelp()}
+										</p>
+									</div>
 								{/if}
-							</div>
+							{:else if isLapsed}
+								<!-- The banner says why the key stopped; this is what starts it again. -->
+								{#if !isOwner}
+									<p class="text-sm text-secondary">{billing_lapsedBannerAskOwner()}</p>
+								{:else if writtenOffInvoiceUrl}
+									<p class="text-sm text-secondary">
+										{settings_billing_license_lapsedPayToRestore()}
+									</p>
+									<!-- eslint-disable svelte/no-navigation-without-resolve -->
+									<a
+										href={writtenOffInvoiceUrl}
+										target="_blank"
+										rel="external noopener noreferrer"
+										class="btn-primary inline-flex"
+									>
+										{settings_billing_payInvoice()}
+									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{:else}
+									<p class="text-sm text-secondary">
+										{settings_billing_license_lapsedChoosePlan()}
+									</p>
+									<button type="button" class="btn-primary" onclick={openPlansAfterLapse}>
+										{billing_lapsedBannerCta()}
+									</button>
+								{/if}
+							{:else if trialPending}
+								<!-- The server setup starts the trial, and says so before it does. -->
+								<div class="flex flex-wrap items-center gap-2">
+									<button
+										type="button"
+										class="btn-primary"
+										onclick={() => openModal('server-setup', { source: 'license_tab' })}
+									>
+										{settings_billing_license_setUpServer()}
+									</button>
+									{@render useCloudButton()}
+								</div>
+							{/if}
 						</div>
 					</div>
 				</InfoCard>
@@ -515,15 +380,4 @@
 	onConfirm={handleRotate}
 	onCancel={() => (showRotateConfirm = false)}
 	onClose={() => (showRotateConfirm = false)}
-/>
-
-<ConfirmationDialog
-	isOpen={pendingType != null && switchConfirmMessage !== ''}
-	title={settings_billing_license_switchTitle()}
-	message={switchConfirmMessage}
-	confirmLabel={common_continue()}
-	variant="info"
-	onConfirm={handleConfirmSwitch}
-	onCancel={() => (pendingType = null)}
-	onClose={() => (pendingType = null)}
 />

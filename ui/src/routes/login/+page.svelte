@@ -94,11 +94,6 @@
 <div class="relative flex min-h-screen flex-col items-center bg-(--color-bg-elevated) p-4">
 	<AuthBackground />
 
-	<!-- GitHub Stars - positioned absolutely at bottom -->
-	<!-- <div class="absolute bottom-10 left-10 z-100 hidden md:block">
-		<GithubStars />
-	</div> -->
-
 	<!-- Spacer to push modal down -->
 	<div class="flex flex-1 items-center justify-center">
 		<!-- Modal Content -->

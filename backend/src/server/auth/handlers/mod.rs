@@ -35,7 +35,6 @@ use axum::{
 };
 use axum_client_ip::ClientIp;
 use axum_extra::{TypedHeader, extract::Host, headers::UserAgent};
-use chrono::{DateTime, Utc};
 use std::{net::IpAddr, sync::Arc};
 use tower_sessions::Session;
 use url::Url;
@@ -61,6 +60,28 @@ fn is_demo_host(host: &str) -> bool {
 fn is_demo_only_host(host: &str) -> bool {
     let hostname = host.split(':').next().unwrap_or(host);
     hostname == DEMO_ONLY_HOST
+}
+
+/// Sign `user` in on `session`, and record the sign-in as the user's last login. A failure to
+/// record it is logged, not returned: the user is signed in either way.
+async fn sign_in(
+    state: &AppState,
+    session: &Session,
+    user: &User,
+) -> Result<(), tower_sessions::session::Error> {
+    session
+        .insert("session_epoch", user.base.session_epoch)
+        .await?;
+    session.insert("user_id", user.id).await?;
+    if let Err(e) = state
+        .services
+        .user_service
+        .record_login(&user.id, crate::server::shared::clock::now())
+        .await
+    {
+        tracing::error!(user_id = %user.id, error = %e, "Could not record the sign-in");
+    }
+    Ok(())
 }
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
@@ -90,7 +111,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 pub(crate) mod oidc;
 mod password;
 pub(crate) mod registration;
-mod session;
+pub(crate) mod session;
 mod verification;
 use oidc::*;
 use password::*;

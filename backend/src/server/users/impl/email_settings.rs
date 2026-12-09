@@ -19,9 +19,12 @@ pub struct EmailSettings {
     /// Send getting-started guidance.
     #[serde(default = "default_true")]
     pub product_onboarding: bool,
-    /// Send an alert when a daemon stops reporting.
+    /// Send an email when an Issue needs attention.
     #[serde(default = "default_true")]
-    pub daemon_alerts: bool,
+    pub issue_alerts: bool,
+    /// Send the weekly summary of open Issues.
+    #[serde(default = "default_true")]
+    pub issue_digest: bool,
     /// Send trial reminders and plan-usage warnings.
     #[serde(default = "default_true")]
     pub trial_and_usage: bool,
@@ -39,7 +42,8 @@ impl Default for EmailSettings {
         Self {
             discovery_digest: true,
             product_onboarding: true,
-            daemon_alerts: true,
+            issue_alerts: true,
+            issue_digest: true,
             trial_and_usage: true,
             product_updates: true,
         }
@@ -61,7 +65,8 @@ impl EmailSettings {
             | EmailCategory::Legal => true,
             EmailCategory::DiscoveryDigest => self.discovery_digest,
             EmailCategory::ProductOnboarding => self.product_onboarding,
-            EmailCategory::DaemonAlerts => self.daemon_alerts,
+            EmailCategory::IssueAlerts => self.issue_alerts,
+            EmailCategory::IssueDigest => self.issue_digest,
             EmailCategory::TrialAndUsage => self.trial_and_usage,
             EmailCategory::ProductUpdates => self.product_updates,
         }
@@ -97,7 +102,8 @@ impl EmailSettings {
             | EmailCategory::Legal => None,
             EmailCategory::DiscoveryDigest => Some(&mut self.discovery_digest),
             EmailCategory::ProductOnboarding => Some(&mut self.product_onboarding),
-            EmailCategory::DaemonAlerts => Some(&mut self.daemon_alerts),
+            EmailCategory::IssueAlerts => Some(&mut self.issue_alerts),
+            EmailCategory::IssueDigest => Some(&mut self.issue_digest),
             EmailCategory::TrialAndUsage => Some(&mut self.trial_and_usage),
             EmailCategory::ProductUpdates => Some(&mut self.product_updates),
         }

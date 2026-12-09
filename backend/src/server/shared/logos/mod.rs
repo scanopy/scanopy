@@ -11,14 +11,16 @@ use crate::server::services::definitions::ServiceDefinitionRegistry;
 use crate::server::services::r#impl::definitions::ServiceDefinition;
 use crate::server::shared::fixtures::logo_ext;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use strum_macros::{EnumIter, IntoStaticStr};
 
 mod spec;
 
 /// Every logo Scanopy draws. Serializes as its variant name, the id `logos.json` is keyed by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter, IntoStaticStr, Serialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter, IntoStaticStr, Serialize, Deserialize,
+)]
 pub enum Logo {
     ActiveMq,
     ActualBudget,
@@ -97,6 +99,7 @@ pub enum Logo {
     Discourse,
     Docker,
     Dockge,
+    Dockhand,
     Docmost,
     Domoticz,
     Drone,
@@ -145,6 +148,7 @@ pub enum Logo {
     HomeConnect,
     HomeKit,
     HomePod,
+    Homelable,
     Homepage,
     Hp,
     Hpe,
@@ -207,11 +211,13 @@ pub enum Logo {
     NetBsd,
     NetbootXyz,
     Netdata,
+    Netflix,
     Nextcloud,
     NexusRepository,
     NginxProxyManager,
     NoVnc,
     Nomad,
+    NpmPlus,
     Ntfy,
     Ntopng,
     Nut,
@@ -222,6 +228,7 @@ pub enum Logo {
     Ollama,
     Ombi,
     OpenBsd,
+    OpenDesign,
     OpenHab,
     OpenLdap,
     OpenMediaVault,
@@ -251,6 +258,7 @@ pub enum Logo {
     Portainer,
     PostgreSql,
     PowerDns,
+    Profilarr,
     Progress,
     Prometheus,
     Prowlarr,
@@ -278,6 +286,7 @@ pub enum Logo {
     Rustdesk,
     SabNzbd,
     SaltProject,
+    Samsung,
     Sangoma,
     Sap,
     Scanopy,
@@ -285,6 +294,7 @@ pub enum Logo {
     Sensu,
     Sentry,
     Serviio,
+    Shelfmark,
     Sidekiq,
     Slskd,
     SolarWinds,
@@ -297,6 +307,7 @@ pub enum Logo {
     Splunk,
     Spotify,
     Spring,
+    StirlingPdf,
     Symantec,
     Syncthing,
     Synology,
@@ -423,7 +434,7 @@ pub struct Credit {
 }
 
 impl Logo {
-    /// Where the file is downloaded from, and what an email links.
+    /// Where the file is downloaded from.
     pub fn url(&self) -> String {
         match self.spec().0 {
             LogoSource::DashboardIcons(path) => {
@@ -433,7 +444,10 @@ impl Logo {
                 format!("https://cdn.jsdelivr.net/gh/selfhst/icons/{path}")
             }
             LogoSource::SimpleIcons(slug) => match self.theming() {
-                Theming::Paired { .. } => format!("https://simpleicons.org/icons/{slug}.svg"),
+                // simpleicons.org/icons/ returns 404 for every icon; the npm package holds the same files.
+                Theming::Paired { .. } => {
+                    format!("https://cdn.jsdelivr.net/npm/simple-icons/icons/{slug}.svg")
+                }
                 Theming::Fixed | Theming::TextColor => {
                     format!("https://cdn.simpleicons.org/{slug}")
                 }
@@ -759,11 +773,8 @@ mod tests {
             // A Simple Icons render is addressed by slug: no file path to get wrong.
             .filter(|(_, url)| !url.starts_with("https://cdn.simpleicons.org/"))
             .filter(|(_, url)| {
-                !reqwest::Url::parse(url).is_ok_and(|u| {
-                    [".svg", ".png", ".webp"]
-                        .iter()
-                        .any(|ext| u.path().ends_with(ext))
-                })
+                !reqwest::Url::parse(url)
+                    .is_ok_and(|u| [".svg", ".png"].iter().any(|ext| u.path().ends_with(ext)))
             })
             .collect();
         assert!(bad.is_empty(), "logos without an image URL: {bad:?}");

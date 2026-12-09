@@ -7,8 +7,19 @@ pub struct EmailChangedOld<'a> {
 }
 
 impl Email for EmailChangedOld<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Email Was Changed".to_string()
+    }
+
+    fn preview(&self) -> String {
+        format!(
+            "Your account now uses {}. If you didn't change it, contact support.",
+            self.new_email
+        )
     }
 
     fn category(&self) -> EmailCategory {

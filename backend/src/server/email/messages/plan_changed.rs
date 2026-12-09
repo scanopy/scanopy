@@ -11,8 +11,22 @@ pub struct PlanChanged<'a> {
 }
 
 impl Email for PlanChanged<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Plan Has Changed".to_string()
+    }
+
+    fn preview(&self) -> String {
+        match self.ended_license {
+            None => format!("{} takes effect now.", self.plan_name),
+            Some(_) => format!(
+                "{} takes effect now, and your self-hosted license has ended.",
+                self.plan_name
+            ),
+        }
     }
 
     fn category(&self) -> EmailCategory {

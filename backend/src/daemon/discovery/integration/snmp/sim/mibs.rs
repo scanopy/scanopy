@@ -83,6 +83,123 @@ pub enum BridgePorts {
     Explicit(Vec<(u32, i32)>),
 }
 
+/// A bridge's spanning tree, as `dot1dStp` serves it.
+#[derive(Debug, Clone)]
+pub struct StpTable {
+    /// `dot1dBaseBridgeAddress`.
+    pub bridge_address: MacAddress,
+    pub priority: u16,
+    /// The root bridge: its priority and address.
+    pub designated_root: (u16, MacAddress),
+    pub root_cost: u32,
+    /// Bridge port toward the root, 0 on the root itself.
+    pub root_port: u32,
+    pub ports: Vec<StpPort>,
+}
+
+/// One `dot1dStpPortEntry` row.
+#[derive(Debug, Clone)]
+pub struct StpPort {
+    pub bridge_port: u32,
+    /// `dot1dStpPortState`: 2 blocking, 5 forwarding.
+    pub state: i64,
+    pub path_cost: u32,
+    /// The bridge forwarding onto the port's segment: its priority and address.
+    pub designated_bridge: (u16, MacAddress),
+}
+
+impl StpTable {
+    /// The root bridge of its tree.
+    pub fn root(bridge_address: MacAddress, priority: u16, ports: &[u32]) -> Self {
+        Self {
+            bridge_address,
+            priority,
+            designated_root: (priority, bridge_address),
+            root_cost: 0,
+            root_port: 0,
+            ports: ports
+                .iter()
+                .map(|port| StpPort::forwarding(*port, (priority, bridge_address)))
+                .collect(),
+        }
+    }
+
+    fn wire_rows(&self) -> Vec<Row> {
+        let bridge_id = |(priority, mac): (u16, MacAddress)| {
+            let mut bytes = priority.to_be_bytes().to_vec();
+            bytes.extend_from_slice(&mac.bytes());
+            PassValue::Octets(bytes)
+        };
+        let mut rows = vec![
+            Row::scalar(
+                bridge::DOT1D_BASE_BRIDGE_ADDRESS,
+                PassValue::Octets(self.bridge_address.bytes().to_vec()),
+            ),
+            Row::scalar(
+                bridge::stp::DOT1D_STP_PRIORITY,
+                PassValue::Integer(self.priority as i64),
+            ),
+            Row::scalar(
+                bridge::stp::DOT1D_STP_DESIGNATED_ROOT,
+                bridge_id(self.designated_root),
+            ),
+            Row::scalar(
+                bridge::stp::DOT1D_STP_ROOT_COST,
+                PassValue::Integer(self.root_cost as i64),
+            ),
+            Row::scalar(
+                bridge::stp::DOT1D_STP_ROOT_PORT,
+                PassValue::Integer(self.root_port as i64),
+            ),
+        ];
+        for port in &self.ports {
+            let index = [port.bridge_port as u64];
+            rows.push(Row::at(
+                bridge::stp::port_entry::DOT1D_STP_PORT_STATE,
+                &index,
+                PassValue::Integer(port.state),
+            ));
+            rows.push(Row::at(
+                bridge::stp::port_entry::DOT1D_STP_PORT_PATH_COST,
+                &index,
+                PassValue::Integer(port.path_cost as i64),
+            ));
+            rows.push(Row::at(
+                bridge::stp::port_entry::DOT1D_STP_PORT_DESIGNATED_BRIDGE,
+                &index,
+                bridge_id(port.designated_bridge),
+            ));
+        }
+        rows
+    }
+}
+
+impl StpPort {
+    pub fn forwarding(bridge_port: u32, designated_bridge: (u16, MacAddress)) -> Self {
+        Self {
+            bridge_port,
+            state: 5,
+            path_cost: 4,
+            designated_bridge,
+        }
+    }
+
+    pub fn blocking(bridge_port: u32, designated_bridge: (u16, MacAddress)) -> Self {
+        Self {
+            state: 2,
+            ..Self::forwarding(bridge_port, designated_bridge)
+        }
+    }
+}
+
+/// One column of `dot1dTpFdbTable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FdbColumn {
+    Address,
+    Port,
+    Status,
+}
+
 /// BRIDGE-MIB and Q-BRIDGE-MIB.
 #[derive(Debug, Clone, Default)]
 pub struct BridgeTable {
@@ -91,9 +208,23 @@ pub struct BridgeTable {
     pub vlans: Vec<VlanInfo>,
     /// `dot1qPvid` — the untagged VLAN per bridge port.
     pub port_vlans: Vec<(u32, u16)>,
+    /// One `dot1dTpFdbTable` column served only for its first rows, in OID order, then ending
+    /// cleanly. See [`Self::fdb_column_stops_after`].
+    pub fdb_column_stop: Option<(FdbColumn, usize)>,
+    /// `dot1dStp`, on a switch that runs spanning tree.
+    pub stp: Option<StpTable>,
 }
 
 impl BridgeTable {
+    /// Serve `column` for only its first `rows` entries, then end it cleanly, while the other
+    /// columns read in full. What an overloaded agent does when the helper that serves a table
+    /// fails partway through: snmpd answers "no such object", which a walk reads as the end of
+    /// the column, so the read loses rows with nothing to say it stopped.
+    pub fn fdb_column_stops_after(mut self, column: FdbColumn, rows: usize) -> Self {
+        self.fdb_column_stop = Some((column, rows));
+        self
+    }
+
     /// A switch reporting the bridge ports its own interface list implies.
     pub fn derived() -> Self {
         Self {
@@ -116,6 +247,11 @@ impl BridgeTable {
 
     pub fn vlans(mut self, vlans: Vec<VlanInfo>) -> Self {
         self.vlans = vlans;
+        self
+    }
+
+    pub fn stp(mut self, stp: StpTable) -> Self {
+        self.stp = Some(stp);
         self
     }
 
@@ -149,6 +285,7 @@ impl BridgeTable {
             && self.fdb.is_empty()
             && self.vlans.is_empty()
             && self.port_vlans.is_empty()
+            && self.stp.is_none()
     }
 
     pub fn wire_rows(&self, ethernet_if_indexes: &[i32]) -> Vec<Row> {
@@ -168,25 +305,47 @@ impl BridgeTable {
             ));
         }
 
+        // Each dot1d entry's place in OID order, so a stopped column serves its first rows.
+        let mut dot1d_order: Vec<[u8; 6]> = self
+            .fdb
+            .iter()
+            .filter(|e| e.vlan.is_none())
+            .map(|e| e.mac.bytes())
+            .collect();
+        dot1d_order.sort();
+        let served = |column: FdbColumn, mac: &MacAddress| match self.fdb_column_stop {
+            Some((stopped, rows)) if stopped == column => dot1d_order
+                .iter()
+                .position(|m| *m == mac.bytes())
+                .is_some_and(|i| i < rows),
+            _ => true,
+        };
+
         for entry in &self.fdb {
             let mac = mac_suffix(&entry.mac);
             match entry.vlan {
                 None => {
-                    rows.push(Row::at(
-                        bridge::fdb_entry::DOT1D_TP_FDB_ADDRESS,
-                        &mac,
-                        PassValue::Octets(entry.mac.bytes().to_vec()),
-                    ));
-                    rows.push(Row::at(
-                        bridge::fdb_entry::DOT1D_TP_FDB_PORT,
-                        &mac,
-                        PassValue::Integer(entry.bridge_port as i64),
-                    ));
-                    rows.push(Row::at(
-                        bridge::fdb_entry::DOT1D_TP_FDB_STATUS,
-                        &mac,
-                        PassValue::Integer(entry.status as i64),
-                    ));
+                    if served(FdbColumn::Address, &entry.mac) {
+                        rows.push(Row::at(
+                            bridge::fdb_entry::DOT1D_TP_FDB_ADDRESS,
+                            &mac,
+                            PassValue::Octets(entry.mac.bytes().to_vec()),
+                        ));
+                    }
+                    if served(FdbColumn::Port, &entry.mac) {
+                        rows.push(Row::at(
+                            bridge::fdb_entry::DOT1D_TP_FDB_PORT,
+                            &mac,
+                            PassValue::Integer(entry.bridge_port as i64),
+                        ));
+                    }
+                    if served(FdbColumn::Status, &entry.mac) {
+                        rows.push(Row::at(
+                            bridge::fdb_entry::DOT1D_TP_FDB_STATUS,
+                            &mac,
+                            PassValue::Integer(entry.status as i64),
+                        ));
+                    }
                 }
                 Some(vlan_id) => {
                     let mut suffix = vec![vlan_id as u64];
@@ -218,6 +377,9 @@ impl BridgeTable {
                 &[*port as u64],
                 PassValue::Integer(*vlan_id as i64),
             ));
+        }
+        if let Some(stp) = &self.stp {
+            rows.extend(stp.wire_rows());
         }
         rows
     }

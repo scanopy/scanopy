@@ -518,7 +518,7 @@ pub async fn scan_tcp_ports(
 /// `scan_tcp_ports` does not reliably flag those ports as HTTPS, so the HTTP attempt can come
 /// first and reach nothing of the application. The next URL's response wins whatever its
 /// status; if it gets none, the 400 is returned.
-async fn fetch_endpoint(
+pub(crate) async fn fetch_endpoint(
     client: &reqwest::Client,
     endpoint: Endpoint,
     urls: Vec<String>,
@@ -609,7 +609,7 @@ pub async fn scan_endpoints(
 ) -> Result<Vec<EndpointResponse>, Error> {
     use std::collections::HashMap;
 
-    let client = reqwest::Client::builder()
+    let client = crate::server::shared::outbound::local_client()
         .connect_timeout(SCAN_TIMEOUT)
         .danger_accept_invalid_certs(accept_invalid_certs)
         .build()
@@ -716,7 +716,7 @@ pub async fn fetch_favicon_hashes(
         return Vec::new();
     }
 
-    let Ok(client) = reqwest::Client::builder()
+    let Ok(client) = crate::server::shared::outbound::local_client()
         .connect_timeout(SCAN_TIMEOUT)
         .danger_accept_invalid_certs(accept_invalid_certs)
         .redirect(reqwest::redirect::Policy::none())
@@ -760,6 +760,41 @@ pub async fn fetch_favicon_hashes(
         .into_iter()
         .flatten()
         .collect()
+}
+
+/// What a failed SNMPv3 session says about the address: the library's own reading of its error
+/// where the error is one, else a refusal.
+fn v3_session_outcome(error: &anyhow::Error) -> AttemptOutcome {
+    error
+        .downcast_ref::<snmp2::Error>()
+        .map(AttemptOutcome::from)
+        .unwrap_or(AttemptOutcome::Rejected)
+}
+
+#[cfg(test)]
+mod v3_session_outcome_tests {
+    use super::*;
+
+    /// The trial customer's PC had no agent: engine discovery got no answer and the scan said
+    /// the credential was refused.
+    #[test]
+    fn nothing_answering_engine_discovery_is_not_a_refused_credential() {
+        let wrapped = |e: snmp2::Error| anyhow::Error::new(e).context("engine discovery");
+        assert_eq!(
+            v3_session_outcome(&wrapped(snmp2::Error::Receive)),
+            AttemptOutcome::Unreachable
+        );
+        assert_eq!(
+            v3_session_outcome(&wrapped(snmp2::Error::AuthFailure(
+                snmp2::v3::AuthErrorKind::DecryptionError
+            ))),
+            AttemptOutcome::Rejected
+        );
+        assert_eq!(
+            v3_session_outcome(&anyhow!("no library error")),
+            AttemptOutcome::Rejected
+        );
+    }
 }
 
 /// Try an SNMP GET on a specific port using a credential
@@ -811,21 +846,25 @@ pub async fn try_snmp_with_credential_on_port(
     .await
     {
         Ok(session) => session,
-        // v3 authenticates during engine discovery, so a failure here *is* the credential's
-        // answer. v1/v2c carry no handshake — a failure is the socket, not the community.
+        // v1/v2c carry no handshake, so a failure is the socket, not the community. v3
+        // authenticates during engine discovery, so the library error says which it was: an
+        // `AuthFailure` is the agent refusing the keys, a `Receive` is nothing answering (on
+        // Windows, the port-unreachable reply from a host with no agent). Reading every v3
+        // failure as a refusal told users with no agent at the address to check their password.
+        // A v3 error the library did not raise is still read as a refusal.
         //
-        // Both readings assume the credential reached the wire. `for_credential_error` is what
+        // These readings assume the credential reached the wire. `for_credential_error` is what
         // says when it did not: a field we could not read fails before the socket is opened, and
         // carries no verdict on the device at all (GH #668).
         Err(e) => {
             let otherwise = if matches!(credential.version, SnmpVersion::V3) {
-                AttemptOutcome::Rejected
+                v3_session_outcome(&e)
             } else {
                 AttemptOutcome::Unreachable
             };
             return SnmpProbeOutcome::Failed(
                 AttemptOutcome::for_credential_error(&e, otherwise),
-                e.to_string(),
+                format!("{e:#}"),
             );
         }
     };
@@ -1264,7 +1303,7 @@ pav+CuhxIhqTNk7mB309FRVS0CYSlEft7THfykUb67efpyxaxpI6rJhM
         }
 
         async fn fetch_http_first(port: u16) -> Option<EndpointResponse> {
-            let client = reqwest::Client::builder()
+            let client = crate::server::shared::outbound::local_client()
                 .danger_accept_invalid_certs(true)
                 .build()
                 .unwrap();

@@ -10,20 +10,29 @@
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
 	import InspectorSubsection from '../shared/InspectorSubsection.svelte';
+	import { dependencyRowEntity, entityRowContext } from '../shared/entity-row';
+	import type { TopologyEditState } from '#lib/features/topology/state.ts';
+	import type { Dependency } from '#lib/features/dependencies/types/base.ts';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { DependencyDisplay } from '#lib/shared/components/forms/selection/display/DependencyDisplay.svelte';
 
 	let {
 		node,
-		topology
+		topology,
+		editState
 	}: {
 		node: Node;
 		topology: RenderableTopology;
+		editState: TopologyEditState;
 	} = $props();
+
+	function dependencyContext(dependency: Dependency) {
+		return entityRowContext(editState, topology, dependencyRowEntity(dependency, topology));
+	}
 
 	// Container-type-aware label: "Cross-Application Dependencies" / "Cross-Host Dependencies" / etc.
 	let containerTypeName = $derived.by((): string => {
-		const ct = (node.data as { container_type?: string } | undefined)?.container_type;
+		const ct = (node?.data as { container_type?: string } | undefined)?.container_type;
 		if (!ct) return '';
 		return containerTypes.getName(ct) || ct;
 	});
@@ -75,12 +84,12 @@
 			title={inspector_crossContainerDeps({ containerType: containerTypeName })}
 			count={crossBoundaryDeps.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#each crossBoundaryDeps as dep (dep.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
 							item={dep}
-							context={{ compact: true }}
+							context={dependencyContext(dep)}
 							displayComponent={DependencyDisplay}
 						/>
 					</div>

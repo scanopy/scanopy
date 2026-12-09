@@ -1,0 +1,22 @@
+{
+  "totalRecords": 12,
+  "excludedEntity": [
+    {
+      "exclusionDetails": { "classificationType": "Firm", "exclusionType": "Prohibition/Restriction", "exclusionProgram": "Reciprocal", "excludingAgencyCode": "GSA", "excludingAgencyName": "GENERAL SERVICES ADMINISTRATION" },
+      "exclusionIdentification": { "ueiSAM": "Y3NYMV2P5446", "cageCode": null, "entityName": "Huawei Investment & Holding Co., Ltd." },
+      "exclusionActions": { "listOfActions": [ { "createDate": "12-13-2019", "updateDate": "12-13-2019", "activateDate": "12-13-2019", "terminationDate": null, "terminationType": "Indefinite", "recordStatus": "Active" } ] },
+      "exclusionOtherInformation": {
+        "isFASCSAOrder": "No",
+        "additionalComments": "Prohibition is limited to certain products and services. The entity is not itself excluded. See FAR (48 CFR) subpart 4.21, implementing section 889(a)(1)(A) of Public Law 115-232, which restricts purchase of any equipment, system, or services that uses covered telecommunications\r\nequipment or services as a substantial or essential component of any system, or as critical technology as part of any system.",
+        "references": { "referencesList": [ { "exclusionName": null, "type": null } ] }
+      }
+    },
+    {
+      "exclusionDetails": { "classificationType": "Special Entity Designation", "exclusionType": "Prohibition/Restriction", "exclusionProgram": "Reciprocal", "excludingAgencyCode": "OFAC", "excludingAgencyName": "OFFICE OF FOREIGN ASSETS CONTROL" },
+      "exclusionIdentification": { "ueiSAM": "DAMUC456MZU6", "cageCode": null, "entityName": "HUAWEI TECHNOLOGIES CO., LTD." },
+      "exclusionActions": { "listOfActions": [ { "createDate": "08-24-2023", "updateDate": "08-24-2023", "activateDate": "11-12-2020", "terminationDate": null, "terminationType": "Indefinite", "recordStatus": "Active" } ] },
+      "exclusionOtherInformation": { "isFASCSAOrder": "No", "additionalComments": "Redacted for security reasons", "references": { "referencesList": [ { "exclusionName": null, "type": null } ] } }
+    }
+  ],
+  "links": { "selfLink": "https://api.sam.gov/entity-information/v4/exclusions?api_key=REDACTED&size=10&page=0" }
+}

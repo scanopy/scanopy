@@ -17,10 +17,24 @@ pub struct InvoiceIssued<'a> {
 }
 
 impl Email for InvoiceIssued<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!(
             "Your Scanopy invoice: {} due {}",
             self.amount, self.due_date
+        )
+    }
+
+    fn preview(&self) -> String {
+        let po = self
+            .po_number
+            .map_or_else(String::new, |po| format!(" for purchase order {po}"));
+        format!(
+            "{} invoice{po}. Your license key keeps working while payment is pending.",
+            self.plan_name
         )
     }
 

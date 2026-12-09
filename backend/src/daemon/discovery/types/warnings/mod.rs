@@ -19,6 +19,7 @@
 //!   address it failed at.
 
 pub mod entity_ids;
+mod issue;
 pub mod metadata;
 pub mod remedy;
 pub mod summary;
@@ -792,15 +793,24 @@ pub enum DiscoveryWarning {
     LldpPortNotFound(UnresolvedPort),
     /// The far end resolved, and several of its ports match, so it identifies none.
     LldpPortAmbiguous(UnresolvedPort),
+    /// A device a person set at the other end of a port is on a port the switch reports down.
+    ConnectedDevicePortDown(ConnectedDeviceNotSeen),
+    /// A device a person set at the other end of a port is in none of the port's forwarding
+    /// table entries.
+    ConnectedDeviceNotLearned(ConnectedDeviceNotSeen),
+    /// Discovery found the same device a person set at the other end of a port, so their entry
+    /// can be removed.
+    ConnectedDeviceDiscovered(ConnectedDeviceNotSeen),
     /// A range was created from the addresses unplaceable far ends publish for themselves.
     ProvisionalSubnetInferred(ProvisionalSubnet),
     /// A host is known only from another device's report and awaits confirmation.
     UnconfirmedHostInferred(UnconfirmedHost),
     /// Link resolution ran out of its time budget, so this scan's links are incomplete.
     ///
-    /// The pass runs on the completion request, which the daemon will abandon at its own timeout —
-    /// so it is bounded, and stopping has to be *said* rather than logged. Without this the
-    /// degraded result is indistinguishable from a network that genuinely has no neighbours.
+    /// The pass runs in the background after the scan is recorded, and is bounded so one that
+    /// never ends can't hold its site's queue. Stopping has to be *said* rather than logged:
+    /// without this the degraded result is indistinguishable from a network that genuinely has
+    /// no neighbours.
     #[schema(title = "NeighbourResolutionIncomplete")]
     NeighbourResolutionIncomplete {
         /// Seconds the pass was allowed before it was stopped.
@@ -952,6 +962,13 @@ pub struct UnmatchedNeighbour {
     /// looking at costs another round trip to the operator (GH #668).
     #[schema(required)]
     pub address: Option<String>,
+    /// The hosts on this site the identifier matched, for an ambiguous one: the records a person
+    /// merges when they are one device. Empty for a neighbour that matched nothing, and on warnings
+    /// stored before it was carried. Comes from the server's site-scoped lookups, never from a
+    /// daemon's report.
+    #[serde(default)]
+    #[schema(required)]
+    pub candidate_host_ids: Vec<Uuid>,
 }
 
 /// A range inferred from where unplaceable far ends say they live.
@@ -998,6 +1015,27 @@ pub struct UnconfirmedHost {
     #[serde(default)]
     #[schema(required)]
     pub sys_name: Option<String>,
+}
+
+/// A device a person set at the other end of a port's link that the port's last scan did not see.
+/// The link stays as set: the warning asks the person to update or remove it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, ToSchema)]
+pub struct ConnectedDeviceNotSeen {
+    /// The device whose port it is. `None` once that host has been deleted.
+    #[serde(default)]
+    #[schema(required)]
+    pub host_id: Option<Uuid>,
+    /// The port, by its display name.
+    pub if_descr: String,
+    /// The port. `None` in a warning recorded before ports were named by id, or once the port
+    /// has been deleted.
+    #[serde(default)]
+    #[schema(required)]
+    pub interface_id: Option<Uuid>,
+    /// The device the person set. `None` once that host has been deleted.
+    #[serde(default)]
+    #[schema(required)]
+    pub remote_host_id: Option<Uuid>,
 }
 
 /// A neighbour whose far-end host resolved but whose far-end *port* did not.
@@ -1128,6 +1166,9 @@ pub enum DiscoveryWarningCode {
     LldpPortNoStrategy,
     LldpPortNotFound,
     LldpPortAmbiguous,
+    ConnectedDevicePortDown,
+    ConnectedDeviceNotLearned,
+    ConnectedDeviceDiscovered,
     ProvisionalSubnetInferred,
     UnconfirmedHostInferred,
     NeighbourResolutionIncomplete,
@@ -1253,6 +1294,9 @@ impl DiscoveryWarning {
             Self::LldpPortNoStrategy(_) => DiscoveryWarningCode::LldpPortNoStrategy,
             Self::LldpPortNotFound(_) => DiscoveryWarningCode::LldpPortNotFound,
             Self::LldpPortAmbiguous(_) => DiscoveryWarningCode::LldpPortAmbiguous,
+            Self::ConnectedDevicePortDown(_) => DiscoveryWarningCode::ConnectedDevicePortDown,
+            Self::ConnectedDeviceNotLearned(_) => DiscoveryWarningCode::ConnectedDeviceNotLearned,
+            Self::ConnectedDeviceDiscovered(_) => DiscoveryWarningCode::ConnectedDeviceDiscovered,
             Self::ProvisionalSubnetInferred(_) => DiscoveryWarningCode::ProvisionalSubnetInferred,
             Self::UnconfirmedHostInferred(_) => DiscoveryWarningCode::UnconfirmedHostInferred,
             Self::NeighbourResolutionIncomplete { .. } => {
@@ -1361,6 +1405,9 @@ impl DiscoveryWarning {
             | Self::LldpPortNoStrategy(_)
             | Self::LldpPortNotFound(_)
             | Self::LldpPortAmbiguous(_)
+            | Self::ConnectedDevicePortDown(_)
+            | Self::ConnectedDeviceNotLearned(_)
+            | Self::ConnectedDeviceDiscovered(_)
             | Self::ProvisionalSubnetInferred(_)
             | Self::UnconfirmedHostInferred(_)
             | Self::NeighbourResolutionIncomplete { .. }
@@ -1445,6 +1492,9 @@ impl DiscoveryWarning {
             | Self::LldpPortNoStrategy(_)
             | Self::LldpPortNotFound(_)
             | Self::LldpPortAmbiguous(_)
+            | Self::ConnectedDevicePortDown(_)
+            | Self::ConnectedDeviceNotLearned(_)
+            | Self::ConnectedDeviceDiscovered(_)
             | Self::ProvisionalSubnetInferred(_)
             | Self::UnconfirmedHostInferred(_)
             | Self::NeighbourResolutionIncomplete { .. }

@@ -1,14 +1,22 @@
-use std::{collections::HashSet, net::SocketAddr, str::FromStr, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use axum::{
     Extension, Router,
     http::{HeaderValue, Method},
     middleware,
 };
-use axum_client_ip::ClientIpSource;
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
 use scanopy::server::metrics::db::DbTimingLayer;
+use scanopy::server::shared::outbound::{CspDirective, csp_sources};
 use scanopy::server::{
     auth::middleware::{
         demo_mode::demo_mode_middleware, logging::request_logging_middleware,
@@ -16,14 +24,12 @@ use scanopy::server::{
     },
     billing::plans::get_purchasable_plans,
     config::{AppState, DeploymentType, ServerCli, ServerConfig, get_deployment_type},
-    email,
     github::latest_release::run_latest_release_checks,
     license::middleware::license_guard_middleware,
-    shared::handlers::{
-        cache::AppCache,
-        factory::{create_public_share_routes, create_router},
-    },
+    organizations::r#impl::base::Organization,
+    shared::handlers::factory::{create_public_share_routes, create_router},
     shared::web_assets::{self, WebUi},
+    shared::{services::traits::CrudService, storage::filter::StorableFilter},
     shares::handlers::{ShareIndexHtml, share_html_handler},
 };
 use tower::ServiceBuilder;
@@ -39,8 +45,22 @@ use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 /// Log target for consistent server logging output
 pub const LOG_TARGET: &str = "server";
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+/// Worker threads get 8 MB of stack instead of tokio's 2 MB, as the daemon's get 4 MB. An unoptimized
+/// build lays out each awaited future in the frame of every caller above it, and the ServerPoll
+/// poller is the deepest chain the server runs: polling loop, each daemon's poll, drain, entity
+/// and progress processing, session update. At 2 MB a debug server aborted with a stack overflow
+/// on its first ServerPoll results.
+const WORKER_STACK_SIZE: usize = 8 * 1024 * 1024;
+
+fn main() -> anyhow::Result<()> {
+    tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(WORKER_STACK_SIZE)
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
 
     let cli = ServerCli::parse();
@@ -49,7 +69,7 @@ async fn main() -> anyhow::Result<()> {
     let config = ServerConfig::load(cli)?;
     let listen_addr = format!("0.0.0.0:{}", &config.server_port);
     let web_external_path = config.web_external_path.clone();
-    let client_ip_source = config.client_ip_source.clone();
+    let client_ip_source = config.client_ip_source()?;
     let public_url = config.public_url.clone();
     let log_level = config.log_level.clone();
 
@@ -202,40 +222,21 @@ async fn main() -> anyhow::Result<()> {
 
     // Start daemon polling loop for ServerPoll mode daemons
     let daemon_service = state.services.daemon_service.clone();
-    let poll_email_service = state.services.email_service.clone();
     tokio::spawn(async move {
-        daemon_service.start_polling_loop(poll_email_service).await;
+        daemon_service.start_polling_loop().await;
     });
 
     // Check for inactive daemons and put them on standby (daily)
-    let inactivity_state = state.clone();
+    let inactivity_service = state.services.daemon_service.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
         loop {
             interval.tick().await;
-            if let Err(e) = inactivity_state
-                .services
-                .daemon_service
-                .check_daemon_inactivity(inactivity_state.services.email_service.as_deref())
-                .await
-            {
+            if let Err(e) = inactivity_service.check_daemon_inactivity().await {
                 tracing::error!(error = %e, "Failed to check daemon inactivity");
             }
         }
     });
-
-    // One-shot daemon-sunset announcement at boot. Emails orgs whose active
-    // daemons run a version below the announced sunset floor; an org-level
-    // ratchet suppresses re-sends across restarts. The eligible set only changes
-    // when the server binary (and thus its release-line table) changes, so boot
-    // is the natural trigger. No-op while the sunset machinery is dormant.
-    if let Some(sunset_email) = state.services.email_service.clone() {
-        tokio::spawn(async move {
-            if let Err(e) = sunset_email.announce_daemon_sunsets().await {
-                tracing::error!(error = %e, "Daemon sunset announcement sweep failed");
-            }
-        });
-    }
 
     // Record this version and, if its release notes ask for it, email them.
     // Containers starting together contend on an advisory lock, so this runs
@@ -245,29 +246,10 @@ async fn main() -> anyhow::Result<()> {
         release_notes.announce_running_version().await;
     });
 
-    // Terms-update notices (at startup, then daily). Scanopy Cloud emails each
-    // user notice of a terms update before it takes effect, once per update;
-    // a deploy shipping a new update sends it, and a sweep the relay cut short
-    // finishes the next day. A no-op on self-hosted servers.
-    if let Some(terms_email) = state.services.email_service.clone() {
-        // Half the relay's rate, so other email keeps the rest while it goes out.
-        let bulk = governor::RateLimiter::direct(email::rate_limit::per_second(
-            state.config.smtp_max_per_second / 2,
-        ));
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
-            loop {
-                interval.tick().await;
-                if let Err(e) = terms_email.send_terms_notices(&bulk).await {
-                    tracing::error!(error = %e, "Terms notice sweep failed");
-                }
-            }
-        });
-    }
-
-    // Snapshot retention sweep (daily). Deletes snapshots past the per-plan
+    // Retention sweeps (daily). Snapshots: deletes snapshots past the per-plan
     // retention window; the FK cascade reaps closed entity rows + topology
-    // rows tied to each deleted snapshot.
+    // rows tied to each deleted snapshot. Terms acceptance records: stamps the
+    // ones whose user was deleted and deletes them 6 years later.
     let retention_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
@@ -281,58 +263,77 @@ async fn main() -> anyhow::Result<()> {
             {
                 tracing::error!(error = %e, "Snapshot retention sweep failed");
             }
+            if let Err(e) = retention_state
+                .services
+                .terms_acceptance_service
+                .run_retention(scanopy::server::shared::clock::now())
+                .await
+            {
+                tracing::error!(error = %e, "Terms acceptance retention sweep failed");
+            }
         }
     });
-
-    // Air-gapped licence expiry warnings (daily). An air-gapped customer's
-    // server never calls home and Stripe's upcoming-invoice event does not
-    // fire for invoice-billed subscriptions, so this sweep is the only thing
-    // that reaches them before a renewal bills. Ratcheted per licence period,
-    // so a daily tick sends at most one email per organization per period.
-    if let Some(airgap_email) = state.services.email_service.clone() {
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
-            loop {
-                interval.tick().await;
-                if let Err(e) = airgap_email.warn_expiring_airgap_keys().await {
-                    tracing::error!(error = %e, "Air-gapped licence expiry sweep failed");
-                }
-            }
-        });
-    }
 
     // Online license keys that stopped checking in (daily). Check-ins only
     // reach Scanopy Cloud, so the sweep runs there. Ratcheted per silence, so
     // each stop is reported once.
+    //
+    // Organizations none of whose users signed in for 24 months are warned and then deleted, and
+    // a license's check-ins are deleted 12 months after it ends. A self-hosted server never
+    // deletes organizations on its own.
     if deployment_type == DeploymentType::Cloud {
         let silence_organizations = state.services.organization_service.clone();
+        let lifecycle = state.services.organization_lifecycle_service.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
             loop {
                 interval.tick().await;
+                let now = scanopy::server::shared::clock::now();
                 if let Err(e) = silence_organizations
-                    .report_silent_license_check_ins(scanopy::server::shared::clock::now())
+                    .report_silent_license_check_ins(now)
                     .await
                 {
                     tracing::error!(error = %e, "License check-in silence sweep failed");
+                }
+                if let Err(e) = lifecycle.sweep_inactive_organizations(now).await {
+                    tracing::error!(error = %e, "Inactive organization sweep failed");
+                }
+                if let Err(e) = lifecycle.expire_license_check_ins(now).await {
+                    tracing::error!(error = %e, "License check-in retention sweep failed");
                 }
             }
         });
     }
 
-    // Setup items left open on a trial (hourly). Cloud trials only; each item is reported once
-    // per org, after 24 hours open.
-    if deployment_type == DeploymentType::Cloud {
-        let trial_setup = state.services.setup_service.clone();
+    // Setup steps and Issues opening and clearing, on every org, at boot and then hourly. A
+    // trialing org's first step left open 24 hours is reported, once. After each hourly sweep the
+    // email dispatch pass sends the scheduled emails that are due, each user at most one per pass.
+    // Boot runs no pass, so a crash loop can't send a user's deferred emails seconds apart.
+    {
+        let setup = state.services.setup_service.clone();
+        let issues = state.services.issue_service.clone();
+        let dispatch = state.services.email_dispatch_service.clone();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+            let sweep = |now| {
+                let (setup, issues) = (setup.clone(), issues.clone());
+                async move {
+                    if let Err(e) = setup.sweep_all(now).await {
+                        tracing::error!(error = %e, "Setup sweep failed");
+                    }
+                    if let Err(e) = issues.sweep_all(now).await {
+                        tracing::error!(error = %e, "Issue sweep failed");
+                    }
+                }
+            };
+            sweep(scanopy::server::shared::clock::now()).await;
+            let hour = Duration::from_secs(60 * 60);
+            let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
             loop {
                 interval.tick().await;
-                if let Err(e) = trial_setup
-                    .sweep_trials(scanopy::server::shared::clock::now())
-                    .await
-                {
-                    tracing::error!(error = %e, "Setup trial sweep failed");
+                let now = scanopy::server::shared::clock::now();
+                sweep(now).await;
+                if let Err(e) = dispatch.run_pass(now).await {
+                    tracing::error!(error = %e, "Email dispatch pass failed");
                 }
             }
         });
@@ -358,7 +359,8 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(license_check_in.run_check_ins());
     }
 
-    let app_cache = Arc::new(AppCache::new());
+    // The Issues read the release check's answer from the same cache the handlers get.
+    let app_cache = state.services.app_cache.clone();
 
     // Self-hosted servers ask GitHub for the latest release at startup and
     // twice a day after, for the upgrade banner. `/config` reads the cache.
@@ -439,10 +441,6 @@ async fn main() -> anyhow::Result<()> {
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE]);
 
-    let client_ip_source = client_ip_source
-        .map(|s| ClientIpSource::from_str(&s))
-        .unwrap_or(Ok(ClientIpSource::ConnectInfo))?;
-
     let cache_headers = SetResponseHeaderLayer::if_not_present(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-cache, must-revalidate, private"),
@@ -461,17 +459,23 @@ async fn main() -> anyhow::Result<()> {
 
     let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
 
+    // Every outside host the browser may reach comes from the browser's outbound connections,
+    // so a host with no docs row is refused.
     let csp_value = format!(
         "default-src 'self'; \
-        script-src 'self' 'unsafe-inline' https://ph.scanopy.net https://js.stripe.com; \
+        script-src 'self' 'unsafe-inline' {script}; \
         style-src 'self' 'unsafe-inline'; \
-        img-src 'self' data: blob: https://scanopy.net {oidc_logo_sources}; \
+        img-src 'self' data: blob: {img} {oidc_logo_sources}; \
         font-src 'self'; \
-        connect-src 'self' https://ph.scanopy.net https://api.stripe.com; \
-        frame-src 'self' https://demo.scanopy.net https://js.stripe.com https://hooks.stripe.com; \
+        connect-src 'self' {connect}; \
+        frame-src 'self' {frame}; \
         frame-ancestors 'self'; \
         base-uri 'self'; \
         form-action 'self'",
+        script = csp_sources(CspDirective::Script),
+        img = csp_sources(CspDirective::Img),
+        connect = csp_sources(CspDirective::Connect),
+        frame = csp_sources(CspDirective::Frame),
         oidc_logo_sources = oidc_logo_sources
     );
 
@@ -560,12 +564,15 @@ async fn main() -> anyhow::Result<()> {
         .allow_methods([Method::GET, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE]);
 
-    // Liveness (/api/health): static response, answers "is the process alive?"
-    // Used by kamal-proxy and similar load-balancer health checks — must not depend on DB.
-    // Readiness (/api/health/ready): runs a cheap DB probe, answers "can this process serve
-    // traffic?" Used by the release backward-compat container harness to verify that the
-    // currently-deployed binary can still execute SQL against a freshly-migrated schema.
+    // Liveness (/api/health): static response, answers "is the process alive?" Must not depend
+    // on the DB.
+    // Readiness (/api/health/ready): 503 until startup has spawned the background tasks and run
+    // one read through the storage layer, then that same read on each request. It answers "can
+    // this binary query its database?", which kamal-proxy checks before it moves traffic to a new
+    // container (v0.20.0 passed the static check and then failed every query, 2026-11-13). The
+    // release compat harness uses it to check the previous binary against a migrated schema.
     // Metrics endpoint is at /api/metrics with external service auth (see factory.rs).
+    let storage_ready = Arc::new(AtomicBool::new(false));
     let app = Router::new()
         .route(
             "/api/health",
@@ -579,17 +586,25 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/api/health/ready",
-            axum::routing::get(
-                |axum::extract::State(state): axum::extract::State<Arc<AppState>>| async move {
+            axum::routing::get({
+                let storage_ready = storage_ready.clone();
+                move |axum::extract::State(state): axum::extract::State<Arc<AppState>>| async move {
+                    if !storage_ready.load(Ordering::Acquire) {
+                        return (
+                            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                            axum::Json(serde_json::json!({
+                                "success": false,
+                                "data": null,
+                                "error": "starting"
+                            })),
+                        );
+                    }
                     // Fail fast: sqlx's default pool acquire_timeout is 30s, which makes a
                     // down-DB readiness probe look like a hang to callers (k8s, kamal,
                     // compat-check.sh). 5s leaves headroom for cold TCP+TLS handshake to
                     // managed Postgres (e.g., Neon) without flapping on transient blips.
-                    let probe = tokio::time::timeout(
-                        Duration::from_secs(5),
-                        sqlx::query("SELECT 1").execute(&state.pool),
-                    )
-                    .await;
+                    let probe =
+                        tokio::time::timeout(Duration::from_secs(5), storage_probe(&state)).await;
                     match probe {
                         Ok(Ok(_)) => (
                             axum::http::StatusCode::OK,
@@ -616,8 +631,8 @@ async fn main() -> anyhow::Result<()> {
                             })),
                         ),
                     }
-                },
-            ),
+                }
+            }),
         )
         .with_state(state.clone())
         .layer(health_cors)
@@ -759,6 +774,34 @@ async fn main() -> anyhow::Result<()> {
     {
         tracing::warn!(target: LOG_TARGET, "  WARNING: metrics_token is set but external_service_allowed_ips is empty — all IPs can access metrics endpoint");
     }
+    if !state.config.public_url_configured {
+        // Every address these build points at the localhost default, which only a browser or
+        // daemon on this host can reach. Invites and daemon install commands are always on.
+        let affected: Vec<&str> = [
+            (true, "invite links"),
+            (
+                true,
+                "install commands for daemons that connect to this server",
+            ),
+            (state.services.email_service.is_some(), "links in emails"),
+            (state.services.oidc_service.is_some(), "the OIDC callback"),
+        ]
+        .into_iter()
+        .filter_map(|(on, feature)| on.then_some(feature))
+        .collect();
+        let listed = match affected.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => affected.concat(),
+        };
+        tracing::warn!(target: LOG_TARGET, "  WARNING: SCANOPY_PUBLIC_URL is not set, so {listed} point at {public_url}, which only a browser or daemon on this host can reach. Set it to the address users reach this server at.");
+    }
+
+    // Background tasks are running. A binary that can't query its database exits here, so a
+    // deploy's readiness check never passes and the old container keeps serving.
+    storage_probe(&state)
+        .await
+        .map_err(|e| anyhow::anyhow!("storage probe failed at startup: {e:#}"))?;
+    storage_ready.store(true, Ordering::Release);
 
     // Ready message
     tracing::info!(target: LOG_TARGET, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
@@ -790,6 +833,17 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(target: LOG_TARGET, "Server stopped");
 
     Ok(())
+}
+
+/// One read through the storage layer, the path every background task takes: a named statement,
+/// its bind and a decoded row.
+async fn storage_probe(state: &AppState) -> anyhow::Result<()> {
+    state
+        .services
+        .organization_service
+        .get_all(StorableFilter::<Organization>::new().limit(1))
+        .await
+        .map(|_| ())
 }
 
 /// How long in-flight requests get to finish after a shutdown signal.

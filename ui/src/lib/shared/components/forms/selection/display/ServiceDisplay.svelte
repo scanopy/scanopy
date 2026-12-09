@@ -14,10 +14,8 @@
 	export interface ServiceDisplayContext extends DisplayTagContext<ServiceTagRole> {
 		ipAddressId?: string | null;
 		ports?: Port[];
-		showEntityTagPicker?: boolean;
-		tagPickerDisabled?: boolean;
-		entityTags?: import('#lib/features/tags/types/base.ts').Tag[];
-		allowTagCreate?: boolean;
+		/** The entity's tags, when its type is taggable (see `tagTarget`). */
+		tagTarget?: import('#lib/features/tags/tag-target.ts').TagTarget | null;
 	}
 
 	export const ServiceDisplay: EntityDisplayComponent<Service, ServiceDisplayContext> = {
@@ -103,16 +101,7 @@
 
 			return tags;
 		},
-		getTagPickerProps: (service: Service, context: ServiceDisplayContext) => {
-			if (!context.showEntityTagPicker) return null;
-			return {
-				selectedTagIds: service.tags,
-				entityId: service.id,
-				entityType: 'Service' as const,
-				availableTags: context.entityTags,
-				allowCreate: context.allowTagCreate
-			};
-		},
+
 		getCategory: () => null
 	};
 </script>

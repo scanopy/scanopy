@@ -217,6 +217,15 @@ pub enum ErrorCode {
     // === Subnet ===
     /// Internet and Remote Network ranges are seeded for every site and can't be created
     SubnetTypeSeededPerSite { subnet_type: String },
+    /// The range was read from the network (a daemon interface, a container bridge, a device, or a
+    /// seeded row), so a new one typed here would be replaced on the next report
+    SubnetCidrLocked,
+    /// A range of `0.0.0.0/0` is the Internet and Remote Network rows' own
+    SubnetCidrOrganizational,
+    /// Another subnet on the site already has this range
+    SubnetCidrDuplicate { subnet: String },
+    /// Moving the range would leave an address it holds in no subnet
+    SubnetCidrStrandsAddress { ip: String },
 
     // === Daemon ===
     /// Cannot send updates for a different site
@@ -275,6 +284,12 @@ pub enum ErrorCode {
     /// carries the plan it was issued for and validates offline, so the org is
     /// committed until the period it paid for ends. Cancelling stays open.
     BillingAirGappedPlanChangeBlocked { date: String },
+    /// A license buyer's trial could not start when their key was requested,
+    /// so no key was issued. Retrying is safe: the trial start is idempotent.
+    BillingTrialStartFailed,
+    /// The plan has no sites (a license plan on Scanopy Cloud), so a person on it takes a role
+    /// that reaches every site.
+    BillingRoleNeedsAllSites,
 
     // === Rate Limiting ===
     /// Too many requests
@@ -453,6 +468,16 @@ impl ErrorCode {
             Self::SubnetTypeSeededPerSite { .. } => {
                 "Every site already has its own {subnet_type} subnet, so a new one can't be created"
             }
+            Self::SubnetCidrLocked => {
+                "This range is read from the network, so it can't be changed here"
+            }
+            Self::SubnetCidrOrganizational => {
+                "0.0.0.0/0 is the range of the Internet and Remote Network subnets"
+            }
+            Self::SubnetCidrDuplicate { .. } => "Subnet '{subnet}' already has this range",
+            Self::SubnetCidrStrandsAddress { .. } => {
+                "The new range doesn't hold {ip}, and no other subnet does either"
+            }
 
             // Daemon
             Self::DaemonSiteMismatch => "Cannot send updates for a different site",
@@ -505,6 +530,10 @@ impl ErrorCode {
             }
             Self::BillingAirGappedPlanChangeBlocked { .. } => {
                 "Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date."
+            }
+            Self::BillingTrialStartFailed => "Couldn't start your trial. Try again.",
+            Self::BillingRoleNeedsAllSites => {
+                "Your plan has no sites, so people you add are Owners or Admins."
             }
 
             // Rate Limiting
@@ -576,10 +605,14 @@ impl ErrorCode {
             | Self::BillingPlanLapsed
             | Self::BillingPlanRequired
             | Self::BillingAirGappedKeyStillCurrent
+            | Self::BillingTrialStartFailed
+            | Self::BillingRoleNeedsAllSites
             | Self::RateLimitExceeded
             | Self::CredentialLoginRequired
             | Self::CredentialLoginInvalid
             | Self::CredentialLoginNotUsed
+            | Self::SubnetCidrLocked
+            | Self::SubnetCidrOrganizational
             | Self::DatabaseError => None,
 
             // Billing with params
@@ -646,6 +679,8 @@ impl ErrorCode {
             Self::SubnetTypeSeededPerSite { subnet_type } => {
                 Some(json_map! { "subnet_type" => subnet_type })
             }
+            Self::SubnetCidrDuplicate { subnet } => Some(json_map! { "subnet" => subnet }),
+            Self::SubnetCidrStrandsAddress { ip } => Some(json_map! { "ip" => ip }),
             Self::DaemonVersionTooOld {
                 daemon_version,
                 last_unsupported_version,

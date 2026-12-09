@@ -9,6 +9,7 @@ use crate::server::{
                 DiscoverySessionServiceMatchParams, ServiceMatchBaselineParams,
                 ServiceMatchServiceParams,
             },
+            container_image::same_repository,
             virtualization::ServiceVirtualization,
         },
     },
@@ -19,7 +20,7 @@ use anyhow::{Error, anyhow};
 use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
-use std::{net::IpAddr, ops::Range};
+use std::{collections::HashSet, net::IpAddr, ops::Range};
 use strum_macros::{Display, EnumDiscriminants, IntoStaticStr};
 use utoipa::ToSchema;
 
@@ -574,7 +575,8 @@ impl DnsSdServiceType {
     pub const AIRPLAY: &'static str = "_airplay._tcp";
     /// AirPlay audio (Remote Audio Output Protocol). HomePods and AirPlay speakers.
     pub const RAOP: &'static str = "_raop._tcp";
-    /// Apple's device-to-device pairing channel, on Apple TVs and HomePods.
+    /// Apple's device-to-device pairing and Continuity channel (rapportd), on Macs, iPhones, iPads,
+    /// Apple TVs and HomePods.
     pub const COMPANION_LINK: &'static str = "_companion-link._tcp";
     /// Apple device metadata; TXT `model=` carries the hardware identifier.
     pub const DEVICE_INFO: &'static str = "_device-info._tcp";
@@ -661,6 +663,19 @@ pub enum Pattern<'a> {
     /// Whether the service runs in a container (Docker or Podman). Runtime-agnostic;
     /// per-runtime container definitions narrow to their virtualization via a custom check.
     ContainerVirtualization,
+
+    /// Whether the container runtime reports the container as created from one of these image
+    /// repositories, whatever tag or digest it was pulled at (see
+    /// [`container_image::same_repository`] for how references compare). Each entry is a bare
+    /// repository: `glanceapp/glance`, `ghcr.io/dictionarry-hub/profilarr`.
+    ///
+    /// The runtime naming the software a container runs is the management plane speaking, so it
+    /// is `Certain`, as [`Pattern::ManagedDeviceType`] is. Definitions put it in an `AnyOf` beside
+    /// an HTTP check, which still identifies an install outside a container and the containers an
+    /// older daemon reports without an image.
+    ///
+    /// [`container_image::same_repository`]: crate::server::services::r#impl::container_image::same_repository
+    ContainerImage(&'static [&'static str]),
 
     /// Whether the host's mDNS announcement carries a DNS-SD service type, optionally with a
     /// constraint on that service's TXT data.
@@ -779,6 +794,7 @@ impl PartialEq for Pattern<'_> {
             }
             (Pattern::ClientResponse(a), Pattern::ClientResponse(b)) => a == b,
             (Pattern::ContainerVirtualization, Pattern::ContainerVirtualization) => true,
+            (Pattern::ContainerImage(a), Pattern::ContainerImage(b)) => a == b,
             (Pattern::ManagedDeviceType(a), Pattern::ManagedDeviceType(b)) => a == b,
             (Pattern::DnsSd(a, a_txt), Pattern::DnsSd(b, b_txt)) => a == b && a_txt == b_txt,
             (Pattern::CertificateIssuer(a, a_ports), Pattern::CertificateIssuer(b, b_ports)) => {
@@ -861,6 +877,9 @@ impl Display for Pattern<'_> {
             }
             Pattern::ClientResponse(probe) => write!(f, "Client probe {:?} succeeded", probe),
             Pattern::ContainerVirtualization => write!(f, "Service is running in a container"),
+            Pattern::ContainerImage(repositories) => {
+                write!(f, "Container image is {}", repositories.join(" or "))
+            }
             Pattern::ManagedDeviceType(device_type) => {
                 write!(f, "Controller reports device type '{}'", device_type)
             }
@@ -914,6 +933,54 @@ pub fn is_router_gateway(ip: &IpAddr) -> bool {
 }
 
 impl Pattern<'_> {
+    /// Whether a scan can match this pattern with no credential: some path through it needs only
+    /// evidence the daemon gathers on its own (an open port, an HTTP page, a header, an mDNS
+    /// record, a certificate, a banner) or a [`ClientProbe`] a registered
+    /// [`AppProbe`](crate::daemon::utils::app_probe::AppProbe) produces, since the probe registry
+    /// is the set of probes every scan runs uncredentialed.
+    ///
+    /// Not counted: a `ClientResponse` no app probe produces (a credentialed integration's, or
+    /// Spotify Connect's, read from mDNS), the container runtime's or a controller's inventory
+    /// (both read with a credential), and a custom check, whose evidence the walk cannot see.
+    pub fn detectable_without_credential(&self) -> bool {
+        let app_probed: HashSet<ClientProbe> = crate::daemon::utils::app_probe::all_app_probes()
+            .iter()
+            .map(|p| p.client_probe())
+            .collect();
+        self.detectable_with(&app_probed)
+    }
+
+    fn detectable_with(&self, app_probed: &HashSet<ClientProbe>) -> bool {
+        match self {
+            Self::AnyOf(patterns) => patterns.iter().any(|p| p.detectable_with(app_probed)),
+            Self::AllOf(patterns) => {
+                // At least one required branch, so an `AllOf` of only optional or negated parts
+                // does not count as found.
+                patterns.iter().all(|p| p.detectable_with(app_probed))
+                    && patterns
+                        .iter()
+                        .any(|p| !matches!(p, Self::Optional(_) | Self::Not(_)))
+            }
+            // Neither has to supply evidence for the pattern around it to match.
+            Self::Optional(_) | Self::Not(_) => true,
+            Self::ClientResponse(probe) => app_probed.contains(probe),
+            Self::Port(_)
+            | Self::Endpoint(..)
+            | Self::Header(..)
+            | Self::SubnetIsType(_)
+            | Self::IsGateway
+            | Self::MacVendor(_)
+            | Self::DnsSd(..)
+            | Self::CertificateIssuer(..)
+            | Self::Recog(..) => true,
+            Self::ContainerVirtualization
+            | Self::ContainerImage(_)
+            | Self::ManagedDeviceType(_)
+            | Self::Custom(..)
+            | Self::None => false,
+        }
+    }
+
     pub fn matches(
         &self,
         params: &DiscoverySessionServiceMatchParams,
@@ -937,6 +1004,7 @@ impl Pattern<'_> {
             dns_sd,
             certificates,
             fingerprints,
+            container_image,
             ..
         } = baseline_params;
 
@@ -1517,6 +1585,33 @@ impl Pattern<'_> {
                 _ => Err(anyhow!("Service is not running in a container")),
             },
 
+            Pattern::ContainerImage(repositories) => match container_image {
+                Some(image) => match repositories
+                    .iter()
+                    .find(|expected| same_repository(image, expected))
+                {
+                    Some(expected) => Ok(MatchResult {
+                        ports: vec![],
+                        endpoint: None,
+                        mac_vendor: None,
+                        reached_off_network: false,
+                        details: MatchDetails {
+                            reason: MatchReason::Reason(format!(
+                                "Container image {} is {}",
+                                image, expected
+                            )),
+                            confidence: MatchConfidence::Certain,
+                        },
+                    }),
+                    None => Err(anyhow!(
+                        "Container image {} is not {}",
+                        image,
+                        repositories.join(" or ")
+                    )),
+                },
+                None => Err(anyhow!("No container image was reported")),
+            },
+
             // The controller authenticated to us and named this device's class. That is a
             // direct statement from the device's own management plane, not an inference from
             // a banner, so it is `Certain` — the same confidence a credentialed client probe
@@ -1849,5 +1944,7 @@ impl<'a> Pattern<'a> {
     }
 }
 
+#[cfg(test)]
+mod container_image_tests;
 #[cfg(test)]
 mod tests;

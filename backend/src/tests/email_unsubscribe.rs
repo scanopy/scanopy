@@ -13,7 +13,8 @@ use crate::server::billing::plans::get_enterprise_plan;
 use crate::server::config::AppState;
 use crate::server::email::feedback::{EmailFeedbackService, SesFeedback};
 use crate::server::email::handlers::unsubscribe;
-use crate::server::email::messages::EmailCategory;
+use crate::server::email::messages::{EmailCategory, LicensedServerUpgrade};
+use crate::server::release_notes::catalog::{ReleaseNote, tests::note_file_with};
 use crate::server::shared::types::metadata::HasId;
 use crate::server::users::r#impl::base::User;
 
@@ -56,17 +57,15 @@ async fn only_pausable_email_to_a_known_user_carries_an_unsubscribe_link() {
     let org = create_org(&state, get_enterprise_plan(), None).await;
     create_owner(&state, org.id).await;
     let email_service = state.services.email_service.clone().unwrap();
+    let note = ReleaseNote::parse(&note_file_with("0.18.0", "email: true").1).unwrap();
+    let upgrade = LicensedServerUpgrade { note: &note };
 
     email_service
         .send_password_changed_email(owner_email(), "now")
         .await
         .unwrap();
     email_service
-        .send_discovery_guide_email(
-            EmailAddress::new_unchecked("nobody@example.test"),
-            "daemon",
-            "site",
-        )
+        .send_licensed_server_upgrade(EmailAddress::new_unchecked("nobody@example.test"), &upgrade)
         .await
         .unwrap();
     assert!(
@@ -76,7 +75,7 @@ async fn only_pausable_email_to_a_known_user_carries_an_unsubscribe_link() {
 
     for _ in 0..2 {
         email_service
-            .send_discovery_guide_email(owner_email(), "daemon", "site")
+            .send_licensed_server_upgrade(owner_email(), &upgrade)
             .await
             .unwrap();
     }
@@ -88,9 +87,8 @@ async fn only_pausable_email_to_a_known_user_carries_an_unsubscribe_link() {
     let urls = unsubscribe_urls(dir.path());
     assert_eq!(urls.len(), 2);
     assert!(
-        urls.iter().all(|url| url.ends_with(&format!(
-            "/api/email/unsubscribe/{token}/product_onboarding"
-        ))),
+        urls.iter()
+            .all(|url| url.ends_with(&format!("/api/email/unsubscribe/{token}/product_updates"))),
         "both sends reuse the stored token: {urls:?}"
     );
 }
@@ -109,7 +107,7 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
 
     let _ = unsubscribe(
         State(state.clone()),
-        Path((token.to_string(), "daemon_alerts".to_string())),
+        Path((token.to_string(), "issue_alerts".to_string())),
     )
     .await
     .unwrap();
@@ -118,7 +116,7 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
     for category in EmailCategory::iter() {
         assert_eq!(
             settings.allows(category),
-            category != EmailCategory::DaemonAlerts,
+            category != EmailCategory::IssueAlerts,
             "{}",
             category.id()
         );
@@ -127,10 +125,7 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
     // An unknown token answers the same as a known one.
     let _ = unsubscribe(
         State(state.clone()),
-        Path((
-            uuid::Uuid::new_v4().to_string(),
-            "daemon_alerts".to_string(),
-        )),
+        Path((uuid::Uuid::new_v4().to_string(), "issue_alerts".to_string())),
     )
     .await
     .unwrap();
@@ -149,6 +144,32 @@ async fn one_click_unsubscribe_turns_off_only_the_named_category() {
             "{category}"
         );
     }
+}
+
+/// Emails sent before the Issue email replaced the daemon emails carry `daemon_alerts` in their
+/// unsubscribe link, and that link still turns off Issue alerts.
+#[tokio::test]
+async fn an_unsubscribe_link_naming_daemon_alerts_turns_off_issue_alerts() {
+    let (state, _container) = test_state_with_email_dir(None).await;
+    let org = create_org(&state, get_enterprise_plan(), None).await;
+    create_owner(&state, org.id).await;
+    let token = state
+        .services
+        .user_service
+        .ensure_unsubscribe_token(&owner(&state).await)
+        .await
+        .unwrap();
+
+    let _ = unsubscribe(
+        State(state.clone()),
+        Path((token.to_string(), "daemon_alerts".to_string())),
+    )
+    .await
+    .unwrap();
+
+    let settings = owner(&state).await.base.email_settings;
+    assert!(!settings.allows(EmailCategory::IssueAlerts));
+    assert!(settings.allows(EmailCategory::DiscoveryDigest));
 }
 
 #[tokio::test]

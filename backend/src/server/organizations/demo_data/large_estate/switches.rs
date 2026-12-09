@@ -10,8 +10,80 @@ const GIGABIT: i64 = 1_000_000_000;
 /// Ports a switch uses toward the tier above. Access switches have four and use one or two.
 const ACCESS_UPLINK_PORTS: i32 = 4;
 
+/// Spanning tree path costs (IEEE 802.1t) for the fabric's link speeds.
+const COST_100G: u32 = 200;
+const COST_10G: u32 = 2_000;
+
+/// Where a switch sits in the fabric's spanning tree: core-sw-01 is root at 4096 and core-sw-02
+/// the secondary at 8192, as `spanning-tree root primary` and `root secondary` set them, and every
+/// other switch keeps the default 32768. `root_port` faces the root; `alternates` are its other
+/// uplinks, blocked.
+struct TreePosition<'a> {
+    mac: [u8; 6],
+    priority: u16,
+    root_cost: u32,
+    root_port: Option<i32>,
+    alternates: &'a [i32],
+}
+
+impl TreePosition<'_> {
+    fn apply(&self, host: &mut HostWithServices) {
+        use crate::server::hosts::r#impl::{
+            attributes::HostSpanningTreeValue,
+            spanning_tree::{
+                BridgeId, SpanningTree, SpanningTreeInstance, SpanningTreePort,
+                SpanningTreePortRole, SpanningTreePortState,
+            },
+        };
+        let address = |mac: [u8; 6]| MacAddress::new(mac).to_string().to_lowercase();
+        let port = |if_index: i32, role, state, path_cost| SpanningTreePort {
+            if_index,
+            state,
+            role,
+            path_cost,
+        };
+        let ports = self
+            .root_port
+            .map(|p| {
+                port(
+                    p,
+                    SpanningTreePortRole::Root,
+                    SpanningTreePortState::Forwarding,
+                    COST_100G,
+                )
+            })
+            .into_iter()
+            .chain(self.alternates.iter().map(|p| {
+                port(
+                    *p,
+                    SpanningTreePortRole::Alternate,
+                    SpanningTreePortState::Blocking,
+                    COST_100G,
+                )
+            }))
+            .collect();
+        let tree = SpanningTree {
+            bridge_address: address(self.mac),
+            instances: vec![SpanningTreeInstance {
+                vlan: None,
+                priority: self.priority,
+                designated_root: BridgeId {
+                    priority: ROOT_PRIORITY,
+                    address: address(device_mac(1, 0, 0)),
+                },
+                root_cost: self.root_cost,
+                root_port_if_index: self.root_port,
+                ports,
+            }],
+        };
+        host.host.base.spanning_tree = Some(Attributed::new(HostSpanningTreeValue(tree), SNMP));
+    }
+}
+
+const ROOT_PRIORITY: u16 = 4096;
+
 /// What a switch tier is built from.
-struct Model {
+pub(super) struct Model {
     manufacturer: &'static str,
     model: &'static str,
     sys_descr: &'static str,
@@ -104,7 +176,7 @@ pub(super) fn numbered(prefix: &str, index: usize, count: usize) -> String {
 
 /// A MAC for an estate device. Locally administered, so no OUI lookup claims a vendor for it;
 /// the SNMP reading names the vendor.
-fn device_mac(tier: u8, index: usize, port: u8) -> [u8; 6] {
+pub(super) fn device_mac(tier: u8, index: usize, port: u8) -> [u8; 6] {
     [0x02, 0x5c, tier, (index >> 8) as u8, index as u8, port]
 }
 
@@ -166,7 +238,7 @@ pub(super) fn build_fabric(
     let core_ports = round_up(core_fw_port(params.firewalls, 0) - 1, 8).max(32);
 
     for (i, name) in core_names.iter().enumerate() {
-        let host = switch_host(
+        let mut host = switch_host(
             name,
             &CORE_MODEL,
             "Core",
@@ -188,6 +260,20 @@ pub(super) fn build_fabric(
             &all_vlans,
             now,
         );
+        // Each core reaches the root through the core before it.
+        let toward_root = [core_prev_port(0), core_prev_port(1)];
+        TreePosition {
+            mac: device_mac(1, i, 0),
+            priority: match i {
+                0 => ROOT_PRIORITY,
+                1 => 8192,
+                _ => 32768,
+            },
+            root_cost: COST_100G * i as u32,
+            root_port: (i > 0).then_some(toward_root[0]),
+            alternates: if i > 0 { &toward_root[1..] } else { &[] },
+        }
+        .apply(&mut host);
         fabric.hosts_with_services.push(host);
     }
     for i in 1..cores {
@@ -199,12 +285,23 @@ pub(super) fn build_fabric(
         }
     }
 
+    // A distribution switch's cost to the root: one 100G hop to the nearer of its two cores,
+    // plus that core's own.
+    let dist_root_cost = |d: usize| {
+        let nearest = if cores > 1 {
+            (d % cores).min((d + 1) % cores)
+        } else {
+            0
+        };
+        COST_100G * (nearest as u32 + 1)
+    };
+
     // Distribution: uplinks to up to two cores on ports 1 and 2, downlinks from port 3.
     let mut next_downlink: Vec<i32> = vec![3; distribution];
     // Ports cabled to something no link row records from their own side.
     let mut cabled: Vec<(String, i32)> = Vec::new();
     for (d, name) in dist_names.iter().enumerate() {
-        let host = switch_host(
+        let mut host = switch_host(
             name,
             &DISTRIBUTION_MODEL,
             "Distribution",
@@ -230,6 +327,27 @@ pub(super) fn build_fabric(
             &all_vlans,
             now,
         );
+        // Ports 1 and 2 face cores d and d + 1; the one facing the lower-numbered core, which is
+        // nearer the root, is the root port. The last switch runs no spanning tree SNMP can
+        // read, and the demo places it with a tag instead.
+        let lanes = [d % cores, (d + 1) % cores];
+        if d + 1 < distribution {
+            let (root_lane, alternate) = if cores > 1 && lanes[1] < lanes[0] {
+                (1, vec![1])
+            } else if cores > 1 {
+                (0, vec![2])
+            } else {
+                (0, vec![])
+            };
+            TreePosition {
+                mac: device_mac(2, d, 0),
+                priority: 32768,
+                root_cost: dist_root_cost(d),
+                root_port: Some(root_lane + 1),
+                alternates: &alternate,
+            }
+            .apply(&mut host);
+        }
         fabric.hosts_with_services.push(host);
         for (lane, core) in [d % cores, (d + 1) % cores].into_iter().enumerate() {
             if lane == 1 && cores == 1 {
@@ -251,7 +369,7 @@ pub(super) fn build_fabric(
         } else {
             &OFFICE_ACCESS_MODEL
         };
-        let host = switch_host(
+        let mut host = switch_host(
             &name,
             model,
             "Access",
@@ -278,6 +396,16 @@ pub(super) fn build_fabric(
             &all_vlans,
             now,
         );
+        // The first uplink, to the primary distribution switch, is the root port; a dual-homed
+        // switch's second uplink is blocked.
+        TreePosition {
+            mac: device_mac(3, a, 0),
+            priority: 32768,
+            root_cost: dist_root_cost(uplinks[0]) + COST_10G,
+            root_port: Some(edge + 1),
+            alternates: &uplink_ports[1..uplinks.len()],
+        }
+        .apply(&mut host);
         fabric.access.push(AccessSwitch {
             host_id: host.host.id,
         });
@@ -294,6 +422,9 @@ pub(super) fn build_fabric(
                     source_host_name: name.clone(),
                     source_if_index: source_port,
                     target_host_name: dist_names[d].clone(),
+                    source: crate::server::shared::attribution::AttributeSource::Probe(
+                        crate::server::services::r#impl::patterns::ClientProbe::Snmp,
+                    ),
                 });
                 cabled.push((dist_names[d].clone(), dist_port));
             } else {
@@ -333,41 +464,173 @@ pub(super) fn build_fabric(
         fabric.hosts_with_services.push(host);
     }
 
-    // Every cabled port is up.
-    let linked: std::collections::HashSet<(String, i32)> = fabric
-        .neighbor_updates
-        .iter()
-        .map(|n| (n.source_host_name.clone(), n.source_if_index))
-        .chain(
-            fabric
-                .host_neighbor_updates
-                .iter()
-                .map(|n| (n.source_host_name.clone(), n.source_if_index)),
-        )
-        .chain(cabled)
-        .collect();
-    let names: HashMap<Uuid, String> = fabric
-        .hosts_with_services
-        .iter()
-        .map(|h| (h.host.id, h.host.base.name.to_string()))
-        .collect();
-    for iface in &mut fabric.interfaces {
-        if let Some(if_index) = iface.base.if_index
-            && linked.contains(&(names[&iface.base.host_id].clone(), if_index))
-        {
-            iface.base.oper_status = Some(IfOperStatus::Up);
-        }
-    }
-
+    fabric.mark_linked_ports_up(cabled);
     fabric
 }
 
-fn round_up(n: i32, step: i32) -> i32 {
+impl Fabric {
+    /// Every port a link row records, plus `cabled`, is up.
+    fn mark_linked_ports_up(&mut self, cabled: Vec<(String, i32)>) {
+        let linked: std::collections::HashSet<(String, i32)> = self
+            .neighbor_updates
+            .iter()
+            .map(|n| (n.source_host_name.clone(), n.source_if_index))
+            .chain(
+                self.host_neighbor_updates
+                    .iter()
+                    .map(|n| (n.source_host_name.clone(), n.source_if_index)),
+            )
+            .chain(cabled)
+            .collect();
+        let names: HashMap<Uuid, String> = self
+            .hosts_with_services
+            .iter()
+            .map(|h| (h.host.id, h.host.base.name.to_string()))
+            .collect();
+        for iface in &mut self.interfaces {
+            if let Some(if_index) = iface.base.if_index
+                && linked.contains(&(names[&iface.base.host_id].clone(), if_index))
+            {
+                iface.base.oper_status = Some(IfOperStatus::Up);
+            }
+        }
+    }
+}
+
+const RING_CORE_MODEL: Model = Model {
+    manufacturer: "Cisco",
+    model: "C9300-48UXM",
+    sys_descr: "Cisco IOS Software [Cupertino], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.9.4a, RELEASE SOFTWARE (fc3)",
+    sys_object_id: "1.3.6.1.4.1.9.1.2496",
+    port_name: "GigabitEthernet1/0/",
+    uplink_port_name: "TenGigabitEthernet1/1/",
+};
+
+const RUGGED_STATION_MODEL: Model = Model {
+    manufacturer: "Siemens",
+    model: "RUGGEDCOM RSG2300",
+    sys_descr: "Siemens RUGGEDCOM RSG2300 ROS v5.8.0",
+    sys_object_id: "1.3.6.1.4.1.15004.2.1",
+    port_name: "1/",
+    uplink_port_name: "2/",
+};
+
+/// A switch on a ring site: its host name, what its description and location call it, and how
+/// many edge ports it has before its ring ports.
+pub(super) struct RingSwitch {
+    pub name: String,
+    pub role: String,
+    pub edge_ports: i32,
+}
+
+/// Rings of switches that meet at two cores. Each ring runs from the first core through its
+/// switches to the second, and the link between the cores closes every ring.
+pub(super) struct RingPlan {
+    pub cores: [RingSwitch; 2],
+    pub rings: Vec<Vec<RingSwitch>>,
+}
+
+/// Links between the two cores, which close every ring.
+const CORE_LANES: i32 = 2;
+
+/// Builds the switches of `plan`, linked port to port at 10 Gb/s. Each switch's edge ports come
+/// first, at 1 Gb/s. A core's ports after them are the core lanes, then one per ring; a ring
+/// switch's are the port toward the previous switch, then the one toward the next.
+pub(super) fn build_ring_fabric(
+    plan: &RingPlan,
+    site: &Site,
+    addressing: &mut Addressing,
+    services: &mut ServiceCache,
+    rng: &mut fastrand::Rng,
+    now: DateTime<Utc>,
+) -> Fabric {
+    let mut fabric = Fabric {
+        hosts_with_services: Vec::new(),
+        interfaces: Vec::new(),
+        neighbor_updates: Vec::new(),
+        host_neighbor_updates: Vec::new(),
+        access: Vec::new(),
+    };
+    let mgmt_vlan = addressing.segment(Role::Management).vlan.id;
+    let all_vlans: Vec<Uuid> = addressing.segments().iter().map(|s| s.vlan.id).collect();
+
+    let mut add =
+        |fabric: &mut Fabric, switch: &RingSwitch, model: &Model, uplinks: i32, mac: [u8; 6]| {
+            let host = switch_host(
+                &switch.name,
+                model,
+                &switch.role,
+                mac,
+                site,
+                addressing,
+                services,
+                now,
+            );
+            let edge = switch.edge_ports;
+            let ports: Vec<(i32, i64)> = (1..=edge)
+                .map(|p| (p, GIGABIT))
+                .chain((edge + 1..=edge + uplinks).map(|p| (p, 10 * GIGABIT)))
+                .collect();
+            let trunks: Vec<i32> = (edge + 1..=edge + uplinks).collect();
+            add_switch_interfaces(
+                fabric, &host, model, &ports, &trunks, mac, mgmt_vlan, &all_vlans, now,
+            );
+            fabric.access.push(AccessSwitch {
+                host_id: host.host.id,
+            });
+            fabric.hosts_with_services.push(host);
+        };
+
+    let ring_count = plan.rings.len() as i32;
+    for (i, core) in plan.cores.iter().enumerate() {
+        add(
+            &mut fabric,
+            core,
+            &RING_CORE_MODEL,
+            CORE_LANES + ring_count,
+            device_mac(5, i, 0),
+        );
+    }
+    let mut index = 0;
+    for ring in &plan.rings {
+        for switch in ring {
+            let model = if rng.bool() {
+                &PLANT_ACCESS_MODEL
+            } else {
+                &RUGGED_STATION_MODEL
+            };
+            add(&mut fabric, switch, model, 2, device_mac(6, index, 0));
+            index += 1;
+        }
+    }
+
+    let [north, south] = &plan.cores;
+    for lane in 1..=CORE_LANES {
+        fabric.link(
+            (&north.name, north.edge_ports + lane),
+            (&south.name, south.edge_ports + lane),
+        );
+    }
+    for (r, ring) in plan.rings.iter().enumerate() {
+        let core_port = |core: &RingSwitch| core.edge_ports + CORE_LANES + 1 + r as i32;
+        let mut previous = (north.name.as_str(), core_port(north));
+        for switch in ring {
+            fabric.link(previous, (&switch.name, switch.edge_ports + 1));
+            previous = (&switch.name, switch.edge_ports + 2);
+        }
+        fabric.link(previous, (&south.name, core_port(south)));
+    }
+
+    fabric.mark_linked_ports_up(Vec::new());
+    fabric
+}
+
+pub(super) fn round_up(n: i32, step: i32) -> i32 {
     (n + step - 1) / step * step
 }
 
 #[allow(clippy::too_many_arguments)]
-fn switch_host(
+pub(super) fn switch_host(
     name: &str,
     model: &Model,
     tier: &str,
@@ -390,7 +653,7 @@ fn switch_host(
             with_mac(
                 create_host(
                     name,
-                    Some(&format!("{name}.plant.local")),
+                    Some(&format!("{name}.{}", addressing.naming().domain)),
                     Some(&format!("{tier} switch")),
                     site,
                     mgmt,
@@ -404,8 +667,8 @@ fn switch_host(
             ),
             Some(model.sys_descr),
             Some(model.sys_object_id),
-            Some(&format!("Plant / {tier}")),
-            Some("Plant network team"),
+            Some(&format!("{} / {tier}", addressing.naming().label)),
+            Some(&format!("{} network team", addressing.naming().label)),
             Some(&chassis),
             Some(model.manufacturer),
             Some(model.model),
@@ -436,7 +699,7 @@ fn firewall_host(
             with_mac(
                 create_host(
                     name,
-                    Some(&format!("{name}.plant.local")),
+                    Some(&format!("{name}.{}", addressing.naming().domain)),
                     Some("Firewall between the plant and business networks"),
                     site,
                     &addressing.segment(Role::OtDmz).subnet,
@@ -450,8 +713,8 @@ fn firewall_host(
             ),
             Some(FIREWALL_MODEL.sys_descr),
             Some(FIREWALL_MODEL.sys_object_id),
-            Some("Plant / Server room"),
-            Some("Plant network team"),
+            Some(&format!("{} / Server room", addressing.naming().label)),
+            Some(&format!("{} network team", addressing.naming().label)),
             Some(&MacAddress::new(chassis_mac).to_string()),
             Some(FIREWALL_MODEL.manufacturer),
             Some(FIREWALL_MODEL.model),
@@ -481,7 +744,7 @@ fn firewall_host(
 /// A switch's ports, plus the management SVI that holds its address. `trunks` are the uplink
 /// ports, tagged with every VLAN.
 #[allow(clippy::too_many_arguments)]
-fn add_switch_interfaces(
+pub(super) fn add_switch_interfaces(
     fabric: &mut Fabric,
     host: &HostWithServices,
     model: &Model,

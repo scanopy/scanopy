@@ -18,7 +18,7 @@ use crate::server::{
     tags::r#impl::base::Tag,
     topology::types::{
         base::TopologyOptions,
-        edges::Edge,
+        edges::{DiscoveryProtocol, Edge},
         nodes::{ElementEntityType, Node, NodeType},
         views::TopologyView,
     },
@@ -141,10 +141,14 @@ pub struct TopologyContext<'a> {
     pub options: &'a TopologyOptions,
     /// View this context is building — drives grouping rule selection.
     pub view: TopologyView,
-    /// The known hosts each port's forwarding table learned, computed from `interfaces` and
-    /// `ip_addresses` the way the server-side filter computes it (`fdb::learned_hosts`), so the
-    /// graph and the filter agree on which ports are linked, and L2 draws those links.
+    /// The known hosts each port's forwarding table learned, computed from `interfaces`,
+    /// `ip_addresses` and `neighbours` the way the server-side filter computes it
+    /// (`fdb::learned_placement`), so the graph and the filter agree on which ports are linked,
+    /// and L2 draws those links. A port's devices behind its link partner are listed under the
+    /// partner's Wi-Fi interface when it has one.
     pub learned_by_port: HashMap<Uuid, Vec<LearnedHost>>,
+    /// Per link partner with no Wi-Fi interface, the devices a port learned behind it.
+    pub learned_through_host: HashMap<Uuid, Vec<LearnedHost>>,
     /// The far ends of those links (`fdb::learned_interfaces`).
     pub interfaces_learned_by_ports: HashSet<Uuid>,
     index: ContextIndex<'a>,
@@ -191,6 +195,7 @@ impl<'a> TopologyContext<'a> {
             view,
             interfaces_learned_by_ports: super::fdb::learned_interfaces(&learned_by_port),
             learned_by_port,
+            learned_through_host: HashMap::new(),
             index: ContextIndex::new(hosts, ip_addresses, subnets, services, interfaces),
             interfaces_with_neighbor: HashSet::new(),
             interfaces_named_as_neighbor: HashSet::new(),
@@ -200,6 +205,11 @@ impl<'a> TopologyContext<'a> {
 
     pub fn with_neighbours(mut self, neighbours: &'a [InterfaceNeighborRow]) -> Self {
         self.neighbours = neighbours;
+        let placement =
+            super::fdb::learned_placement(self.interfaces, self.ip_addresses, neighbours);
+        self.interfaces_learned_by_ports = placement.learned_interfaces();
+        self.learned_by_port = placement.by_port;
+        self.learned_through_host = placement.through_host;
         self.interfaces_with_neighbor = neighbours.iter().map(|n| n.interface_id).collect();
         self.interfaces_named_as_neighbor = neighbours
             .iter()
@@ -230,6 +240,16 @@ impl<'a> TopologyContext<'a> {
     /// interface-level `has_lldp_data()` it replaces.
     pub fn interface_has_lldp_evidence(&self, interface_id: Uuid) -> bool {
         self.interfaces_with_lldp_evidence.contains(&interface_id)
+    }
+
+    /// How an adjacency row is known, for the edge drawn from it: the row's own source when it
+    /// names a protocol by itself (a link a person set, or one the forwarding table resolved),
+    /// and otherwise the LLDP/CDP evidence on its interface.
+    pub fn neighbor_row_protocol(&self, row: &InterfaceNeighborRow) -> DiscoveryProtocol {
+        DiscoveryProtocol::of_row(
+            row.source,
+            self.interface_has_lldp_evidence(row.interface_id),
+        )
     }
 
     // ============================================================================

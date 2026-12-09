@@ -17,6 +17,25 @@ const LINE_2_SWITCH_MAC: &str = "00:80:63:2a:51:3c";
 /// The HQ switch port cabled to the annex, which LLDP is the only record of.
 const ANNEX_UPLINK_PORT: i32 = 48;
 
+/// The HQ switch port the unmanaged boardroom AP is plugged into, and the MACs its forwarding
+/// table learns there: the AP itself, then the two devices on the AP's Wi-Fi. Match the MACs
+/// `generate_hosts_and_services` gives `boardroom-ap`, `boardroom-appletv` and `hq-laptop-rkim`.
+const BOARDROOM_AP_PORT: i32 = 10;
+const BOARDROOM_AP_MAC: &str = "50:c7:bf:30:34:01";
+const BOARDROOM_APPLETV_MAC: &str = "f0:18:98:30:33:01";
+const BOARDROOM_LAPTOP_MAC: &str = "3c:22:fb:30:35:01";
+
+/// The link a person set on HQ switch port 10: the boardroom AP answers neither SNMP nor LLDP,
+/// so nothing a scan reads would name it.
+pub(super) fn generate_manual_host_neighbor_updates() -> Vec<HostNeighborUpdate> {
+    vec![HostNeighborUpdate {
+        source_host_name: "unifi-usw-48".to_string(),
+        source_if_index: BOARDROOM_AP_PORT,
+        target_host_name: "boardroom-ap".to_string(),
+        source: AttributeSource::Manual,
+    }]
+}
+
 /// Build the SNMP interface rows for the demo hosts, plus the neighbor links
 /// that `run_populate_demo` resolves to IDs once the hosts exist.
 ///
@@ -796,14 +815,20 @@ pub(super) fn generate_interfaces(
             target_if_index: Some(2),
         });
 
-        // Ports 8-48 — empty/down, except ports 8, 9 and 48. Ports 8 and 9 face Hirschmann
+        // Ports 8-48 — empty/down, except ports 8, 9, 10 and 48. Ports 8 and 9 face Hirschmann
         // industrial switches on the shop floor that answer no scan. Their MACs are what the HQ
         // switch's forwarding table knows of them (see the shop-floor hosts in
-        // generate_hosts_and_services). Port 48 is the annex uplink, known only by LLDP.
+        // generate_hosts_and_services). Port 10 faces the unmanaged boardroom AP and learns it
+        // and its two wireless clients. Port 48 is the annex uplink, known only by LLDP.
         for port_num in 8..=48 {
-            let learned = match port_num {
-                8 => Some(SHOP_FLOOR_SWITCH_MAC),
-                9 => Some(LINE_2_SWITCH_MAC),
+            let learned: Option<&[&str]> = match port_num {
+                8 => Some(&[SHOP_FLOOR_SWITCH_MAC]),
+                9 => Some(&[LINE_2_SWITCH_MAC]),
+                BOARDROOM_AP_PORT => Some(&[
+                    BOARDROOM_AP_MAC,
+                    BOARDROOM_APPLETV_MAC,
+                    BOARDROOM_LAPTOP_MAC,
+                ]),
                 _ => None,
             };
             interfaces.push(Interface {
@@ -846,8 +871,12 @@ pub(super) fn generate_interfaces(
                     )),
                     ip_address_id: None,
                     ip_configured: false,
-                    fdb_macs: learned
-                        .map(|mac| FdbMacs::new(FdbMacsValue(vec![mac.to_string()]), SNMP)),
+                    fdb_macs: learned.map(|macs| {
+                        FdbMacs::new(
+                            FdbMacsValue(macs.iter().map(|mac| mac.to_string()).collect()),
+                            SNMP,
+                        )
+                    }),
                     interface_source: SNMP,
                     vlan_membership_source: SNMP,
                     native_vlan_id: None,
@@ -1550,6 +1579,88 @@ pub(super) fn generate_interfaces(
                 },
             });
         }
+    }
+
+    // ========================================================================
+    // HQ: the unmanaged boardroom AP and its Wi-Fi clients. No scan walks any of these: the AP's
+    // wired port and the clients' Wi-Fi NICs are what the HQ switch's forwarding table and ARP
+    // record of them, and the AP's radio is the interface a person added.
+    // ========================================================================
+    let boardroom = [
+        // (host, interface name, ifType, MAC, how the interface is known)
+        (
+            "boardroom-ap",
+            "eth0",
+            crate::server::interfaces::r#impl::base::if_type::ETHERNET_CSMA_CD,
+            BOARDROOM_AP_MAC,
+            AttributeSource::ForwardingTable,
+        ),
+        (
+            "boardroom-ap",
+            "wlan0",
+            crate::server::interfaces::r#impl::base::if_type::IEEE80211,
+            "50:c7:bf:30:34:02",
+            AttributeSource::Manual,
+        ),
+        (
+            "boardroom-appletv",
+            "en1",
+            crate::server::interfaces::r#impl::base::if_type::IEEE80211,
+            BOARDROOM_APPLETV_MAC,
+            AttributeSource::ForwardingTable,
+        ),
+        (
+            "hq-laptop-rkim",
+            "Wi-Fi",
+            crate::server::interfaces::r#impl::base::if_type::IEEE80211,
+            BOARDROOM_LAPTOP_MAC,
+            AttributeSource::ForwardingTable,
+        ),
+    ];
+    for (host_name, if_name, port_type, mac, source) in boardroom {
+        let Some(host) = find_host(host_name) else {
+            continue;
+        };
+        let Ok(mac) = mac.parse::<MacAddress>() else {
+            continue;
+        };
+        // The address belongs to the interface carrying its MAC; the radio holds none.
+        let ip_address_id = find_ip_address(host.id)
+            .filter(|ip| ip.base.mac_address.as_ref().map(|m| m.value().0) == Some(mac))
+            .map(|ip| ip.id);
+        interfaces.push(Interface {
+            display_name: None,
+            valid_from: now,
+            valid_to: None,
+            lineage_id: None,
+            last_seen_at: now,
+            last_discovery_id: None,
+            first_discovery_id: None,
+            id: Uuid::new_v4(),
+            created_at: now,
+            updated_at: now,
+            base: InterfaceBase {
+                neighbor_candidates: Default::default(),
+                host_id: host.id,
+                site_id: host.base.site_id,
+                if_index: None,
+                if_descr: None,
+                if_name: Some(if_name.to_string()),
+                if_alias: None,
+                if_type: Some(port_type),
+                speed_bps: None,
+                admin_status: None,
+                oper_status: None,
+                mac_address: Some(MacEvidence::new(MacEvidenceValue(mac), source)),
+                ip_address_id,
+                ip_configured: false,
+                fdb_macs: None,
+                interface_source: source,
+                vlan_membership_source: AttributeSource::Unspecified,
+                native_vlan_id: None,
+                vlan_ids: None,
+            },
+        });
     }
 
     (interfaces, neighbor_updates)

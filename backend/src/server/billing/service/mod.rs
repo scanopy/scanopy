@@ -20,6 +20,7 @@ use crate::server::shared::events::traits::{Event, OrgScope};
 use crate::server::shared::events::types::BillingOperation;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
+use crate::server::shared::types::api::ApiError;
 use crate::server::shared::types::metadata::TypeMetadataProvider;
 use crate::server::sites::r#impl::Site;
 use crate::server::sites::service::SiteService;
@@ -106,7 +107,7 @@ pub struct BillingService {
     /// when startup reconciles it. See `payment_methods.rs`.
     payment_method_configuration: OnceLock<String>,
     stripe_secret: String,
-    files_http: reqwest::Client,
+    files_http: crate::server::shared::outbound::Client,
 }
 
 const SEAT_PRODUCT_ID: &str = "extra_seats";

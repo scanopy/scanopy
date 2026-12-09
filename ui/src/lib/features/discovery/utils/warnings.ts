@@ -570,6 +570,9 @@ const WARNING_PARAMS = {
 	LldpPortNoStrategy: portParams,
 	LldpPortNotFound: portParams,
 	LldpPortAmbiguous: portParams,
+	ConnectedDevicePortDown: connectedDeviceParams,
+	ConnectedDeviceNotLearned: connectedDeviceParams,
+	ConnectedDeviceDiscovered: connectedDeviceParams,
 
 	ProvisionalSubnetInferred: (w) => ({ count: w.length }),
 	UnconfirmedHostInferred: (w) => ({ count: w.length }),
@@ -664,28 +667,6 @@ export function integrationWithoutCredentialParams(
 		// sentence's "to …" clause: lower-cased at its first letter, without its final period.
 		discovers: asClause(credentialIntegrations.getDescription(id))
 	};
-}
-
-/** `IntegrationWithoutCredential`'s title for one integration, which heads its run report row. */
-export function integrationWithoutCredentialTitle(id: CredentialIntegration): string {
-	const code: DiscoveryWarningCode = 'IntegrationWithoutCredential';
-	const fallback = warningCodes.find((c) => c.id === code)?.name ?? code;
-	return metaNameWith('warning_codes', code, integrationWithoutCredentialParams(id, 0), fallback);
-}
-
-/** `IntegrationWithoutCredential`'s sentence for one integration found on `hosts` hosts. */
-export function integrationWithoutCredentialSentence(
-	id: CredentialIntegration,
-	hosts: number
-): string {
-	const code: DiscoveryWarningCode = 'IntegrationWithoutCredential';
-	const fallback = warningCodes.find((c) => c.id === code)?.description ?? '';
-	return metaDescriptionWith(
-		'warning_codes',
-		code,
-		integrationWithoutCredentialParams(id, hosts),
-		fallback
-	);
 }
 
 function credentialParams(
@@ -830,6 +811,14 @@ function portParams(
 	return { count: w.length };
 }
 
+function connectedDeviceParams(
+	w: WarningOf<
+		'ConnectedDevicePortDown' | 'ConnectedDeviceNotLearned' | 'ConnectedDeviceDiscovered'
+	>[]
+): Params {
+	return { count: w.length };
+}
+
 /**
  * The slots whose value is computed from a whole group rather than from one occurrence.
  *
@@ -904,6 +893,18 @@ function examplesOf(group_: DiscoveryWarning[], hostName: HostNameLookup): Warni
 			case 'LldpPortNotFound':
 			case 'LldpPortAmbiguous':
 				return [describePort(w, hostName)];
+			// The switch and its port, then the device a person set on it.
+			case 'ConnectedDevicePortDown':
+			case 'ConnectedDeviceNotLearned':
+			case 'ConnectedDeviceDiscovered':
+				return [
+					{
+						near: hostSubject(w.host_id, hostName),
+						nearText: w.if_descr,
+						far: hostSubject(w.remote_host_id, hostName),
+						farText: ''
+					}
+				];
 			case 'ProvisionalSubnetInferred':
 				return [describeProvisionalSubnet(w, hostName)];
 			// Each host, linking to it, beside what it is known by.
@@ -1025,11 +1026,11 @@ function affectsOf(warnings: DiscoveryWarning[], hostName: HostNameLookup): Warn
 }
 
 /**
- * The docs page for the setting a code's sentence names, or `null` for a code that names none.
- * The backend publishes the path with the code.
+ * The one docs page for a code, or `null` for a code with none. The backend publishes the path
+ * with the code.
  */
-export function settingsDocsUrlOf(code: DiscoveryWarningCode): string | null {
-	const path = warningCodes.find((c) => c.id === code)?.metadata?.settings_docs_path;
+export function docsUrlOf(code: DiscoveryWarningCode): string | null {
+	const path = warningCodes.find((c) => c.id === code)?.metadata?.docs_path;
 	return path ? docsUrl(path) : null;
 }
 
@@ -1071,10 +1072,18 @@ export function credentialIdsOf(entry: Pick<WarningEntry, 'warnings'>): string[]
 	return [...new Set(entry.warnings.flatMap(credentialIdOf))];
 }
 
-/** Every host the warnings behind a row name, once each. */
+/**
+ * Every host the warnings behind a row name, once each: the device each concerns, then any hosts an
+ * ambiguous neighbour matched, which are the records the row offers to merge.
+ */
 export function hostIdsOf(entry: Pick<WarningEntry, 'warnings'>): string[] {
 	return [
-		...new Set(entry.warnings.flatMap((w) => ('host_id' in w && w.host_id ? [w.host_id] : [])))
+		...new Set(
+			entry.warnings.flatMap((w) => [
+				...('host_id' in w && w.host_id ? [w.host_id] : []),
+				...(w.code === 'LldpNeighbourAmbiguous' ? w.candidate_host_ids : [])
+			])
+		)
 	];
 }
 

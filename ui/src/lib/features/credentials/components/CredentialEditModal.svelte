@@ -44,7 +44,6 @@
 		common_update,
 		credentials_assignmentsClearedOnTypeChange,
 		credentials_createCredential,
-		credentials_description,
 		credentials_docsGuide,
 		credentials_docsGuideLinkText,
 		credentials_loginInUse,
@@ -64,6 +63,7 @@
 		initialIntegration = null,
 		initialHostIds = [],
 		initialSiteIds = [],
+		unassignHostIds = [],
 		loginOnly = false
 	}: {
 		credential?: Credential | null;
@@ -75,10 +75,13 @@
 		name?: string;
 		/** Create mode only: open for this integration, its type picker limited to its transports. */
 		initialIntegration?: string | null;
-		/** Create mode only: hosts the new credential starts assigned to. */
+		/** Hosts the new credential starts assigned to, or, editing, hosts added to its assignments. */
 		initialHostIds?: string[];
-		/** Create mode only: sites the new credential starts assigned to. */
+		/** Sites the new credential starts assigned to, or, editing, sites added to its assignments. */
 		initialSiteIds?: string[];
+		/** Edit mode only: hosts taken off the credential's assignments, for an Issue that moves it
+		 *  off a daemon's own machine. Nothing is saved until the user saves. */
+		unassignHostIds?: string[];
 		/** Create mode only: the type picker offers only SSH logins, for a login made from another
 		 *  credential's login picker. */
 		loginOnly?: boolean;
@@ -294,10 +297,17 @@
 	function handleOpen() {
 		activeTab = 'details';
 		furthestReached = 0;
-		assignedSiteIds = credential?.assigned_site_ids ?? initialSiteIds;
-		hostAssignments =
-			credential?.host_assignments ??
-			initialHostIds.map((host_id) => ({ host_id, ip_address_ids: null }));
+		const sites = credential?.assigned_site_ids ?? [];
+		assignedSiteIds = [...sites, ...initialSiteIds.filter((id) => !sites.includes(id))];
+		const kept = (credential?.host_assignments ?? []).filter(
+			(a) => !unassignHostIds.includes(a.host_id)
+		);
+		hostAssignments = [
+			...kept,
+			...initialHostIds
+				.filter((id) => !kept.some((a) => a.host_id === id))
+				.map((host_id) => ({ host_id, ip_address_ids: null }))
+		];
 		selectedTypeId = credential
 			? getCredentialTypeId(credential)
 			: (typeChoices?.[0] ?? 'SnmpCommunity');
@@ -385,9 +395,6 @@
 		     modes survive moving between tabs. -->
 		<div class="space-y-4" class:hidden={activeTab === 'assignments'}>
 			{#if activeTab === 'details'}
-				<p class="text-sm text-secondary">
-					{credentials_description()}
-				</p>
 				<DocsHint
 					text={credentials_docsGuide()}
 					href="https://scanopy.net/docs/using-scanopy/credentials/"

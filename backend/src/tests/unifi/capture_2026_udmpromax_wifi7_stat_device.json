@@ -1,0 +1,741 @@
+{
+  "meta": {
+    "rc": "ok"
+  },
+  "data": [
+    {
+      "type": "uap",
+      "model": "UAPA693",
+      "ip": "192.168.1.9",
+      "version": "8.7.5.19381",
+      "mac": "02:00:0b:00:02:76",
+      "port_table": [],
+      "radio_table": [
+        {
+          "channel": 1,
+          "ht": 20,
+          "radio": "ng",
+          "name": "wifi0"
+        },
+        {
+          "channel": 136,
+          "ht": 40,
+          "radio": "na",
+          "name": "wifi1"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:82",
+        "uplink_remote_port": 12,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:76",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "UAPA693 1"
+    },
+    {
+      "type": "udm",
+      "model": "UDMPROMAX",
+      "ip": "203.0.113.28",
+      "version": "5.1.21.33589",
+      "mac": "02:00:0b:00:02:77",
+      "port_table": [
+        {
+          "port_idx": 1,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:77",
+          "name": "Port 1",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 10,
+          "enable": true,
+          "is_uplink": true,
+          "mac": "02:00:0b:00:02:95",
+          "name": "Port 10",
+          "speed": 10000,
+          "up": true
+        },
+        {
+          "port_idx": 11,
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:87",
+          "name": "Port 11",
+          "speed": 10000,
+          "up": true
+        },
+        {
+          "port_idx": 2,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:86",
+          "name": "Port 2",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 3,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:88",
+          "name": "Port 3",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 4,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:89",
+          "name": "Port 4",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 5,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:90",
+          "name": "Port 5",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 6,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:91",
+          "name": "Port 6",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 7,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:92",
+          "name": "Port 7",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 8,
+          "enable": false,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:93",
+          "name": "Port 8",
+          "speed": 10,
+          "up": false
+        },
+        {
+          "port_idx": 9,
+          "enable": true,
+          "is_uplink": false,
+          "mac": "02:00:0b:00:02:94",
+          "name": "Port 9",
+          "speed": 10,
+          "up": false
+        }
+      ],
+      "uplink": {
+        "name": "eth9.100",
+        "port_idx": 10,
+        "type": "wire"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0b:00:02:79",
+          "port_idx": 11,
+          "speed": 10000
+        }
+      ],
+      "wan1": {
+        "type": "ethernet",
+        "mac": "02:00:0b:00:02:95",
+        "up": true,
+        "ifname": "eth9",
+        "ip": "203.0.113.28"
+      },
+      "lan_ip": "192.168.1.1",
+      "name": "UDMPROMAX 2"
+    },
+    {
+      "type": "uap",
+      "model": "UAPA697",
+      "ip": "192.168.1.10",
+      "version": "8.7.5.19381",
+      "mac": "02:00:0b:00:02:78",
+      "port_table": [],
+      "radio_table": [
+        {
+          "channel": 6,
+          "ht": 20,
+          "radio": "ng",
+          "name": "wifi0"
+        },
+        {
+          "channel": 36,
+          "ht": 160,
+          "radio": "na",
+          "name": "wifi1"
+        },
+        {
+          "channel": 93,
+          "ht": 320,
+          "radio": "6e",
+          "name": "wifi2"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:79",
+        "uplink_remote_port": 3,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:78",
+        "name": "bond0"
+      },
+      "downlink_table": [],
+      "name": "UAPA697 3"
+    },
+    {
+      "port_table": [
+        {
+          "port_idx": 1,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 2500,
+          "up": true,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 2500,
+          "up": true,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 10000,
+          "up": true,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "enable": true,
+          "is_uplink": true,
+          "speed": 10000,
+          "up": true,
+          "name": "Port 6"
+        }
+      ],
+      "type": "usw",
+      "model": "US6XG150",
+      "ip": "192.168.1.2",
+      "version": "7.5.6.17090",
+      "mac": "02:00:0b:00:02:79",
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:77",
+        "uplink_remote_port": 11,
+        "port_idx": 6,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:79",
+        "name": "eth0"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0b:00:02:80",
+          "port_idx": 1,
+          "speed": 2500
+        },
+        {
+          "mac": "02:00:0b:00:02:85",
+          "port_idx": 2,
+          "speed": 2500
+        },
+        {
+          "mac": "02:00:0b:00:02:78",
+          "port_idx": 3,
+          "speed": 10000
+        },
+        {
+          "mac": "02:00:0b:00:02:82",
+          "port_idx": 5,
+          "speed": 1000
+        }
+      ],
+      "name": "US6XG150 4"
+    },
+    {
+      "type": "uap",
+      "model": "U7PRO",
+      "ip": "192.168.1.4",
+      "version": "8.7.9.19401",
+      "mac": "02:00:0b:00:02:80",
+      "port_table": [],
+      "radio_table": [
+        {
+          "channel": 11,
+          "ht": 20,
+          "radio": "ng",
+          "name": "wifi0"
+        },
+        {
+          "channel": 100,
+          "ht": 80,
+          "radio": "na",
+          "name": "wifi1"
+        },
+        {
+          "channel": 37,
+          "ht": 160,
+          "radio": "6e",
+          "name": "wifi2"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:79",
+        "uplink_remote_port": 1,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:80",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "U7PRO 5"
+    },
+    {
+      "port_table": [],
+      "type": "uap",
+      "model": "UAPA693",
+      "ip": "192.168.1.6",
+      "version": "8.7.9.19401",
+      "radio_table": [
+        {
+          "channel": 11,
+          "ht": 20,
+          "radio": "ng",
+          "name": "wifi0"
+        },
+        {
+          "channel": 52,
+          "ht": 80,
+          "radio": "na",
+          "name": "wifi1"
+        }
+      ],
+      "mac": "02:00:0b:00:02:81",
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:82",
+        "uplink_remote_port": 7,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:81",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "UAPA693 6"
+    },
+    {
+      "port_table": [
+        {
+          "port_idx": 1,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 5"
+        },
+        {
+          "port_idx": 6,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 6"
+        },
+        {
+          "port_idx": 7,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 7"
+        },
+        {
+          "port_idx": 8,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 10,
+          "up": true,
+          "name": "Port 8"
+        },
+        {
+          "port_idx": 9,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 9"
+        },
+        {
+          "port_idx": 10,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 10,
+          "up": true,
+          "name": "Port 10"
+        },
+        {
+          "port_idx": 11,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 11"
+        },
+        {
+          "port_idx": 12,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 12"
+        },
+        {
+          "port_idx": 13,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 13"
+        },
+        {
+          "port_idx": 14,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 14"
+        },
+        {
+          "port_idx": 15,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 15"
+        },
+        {
+          "port_idx": 16,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 16"
+        },
+        {
+          "port_idx": 17,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 17"
+        },
+        {
+          "port_idx": 18,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 18"
+        },
+        {
+          "port_idx": 19,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 19"
+        },
+        {
+          "port_idx": 20,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 20"
+        },
+        {
+          "port_idx": 21,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 100,
+          "up": true,
+          "name": "Port 21"
+        },
+        {
+          "port_idx": 22,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 22"
+        },
+        {
+          "port_idx": 23,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 23"
+        },
+        {
+          "port_idx": 24,
+          "enable": true,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 24"
+        },
+        {
+          "port_idx": 25,
+          "enable": true,
+          "is_uplink": true,
+          "speed": 1000,
+          "up": true,
+          "name": "Port 25"
+        },
+        {
+          "port_idx": 26,
+          "enable": false,
+          "is_uplink": false,
+          "speed": 0,
+          "up": false,
+          "name": "Port 26"
+        }
+      ],
+      "type": "usw",
+      "model": "US24P250",
+      "ip": "192.168.1.3",
+      "version": "7.5.6.17090",
+      "mac": "02:00:0b:00:02:82",
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:79",
+        "uplink_remote_port": 5,
+        "port_idx": 25,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:82",
+        "name": "eth0"
+      },
+      "downlink_table": [
+        {
+          "mac": "02:00:0b:00:02:81",
+          "port_idx": 7,
+          "speed": 1000
+        },
+        {
+          "mac": "02:00:0b:00:02:83",
+          "port_idx": 9,
+          "speed": 1000
+        },
+        {
+          "mac": "02:00:0b:00:02:76",
+          "port_idx": 12,
+          "speed": 1000
+        },
+        {
+          "mac": "02:00:0b:00:02:84",
+          "port_idx": 23,
+          "speed": 1000
+        }
+      ],
+      "name": "US24P250 7"
+    },
+    {
+      "port_table": [],
+      "type": "uap",
+      "model": "UAPA693",
+      "ip": "192.168.1.7",
+      "version": "8.7.5.19381",
+      "radio_table": [
+        {
+          "channel": 6,
+          "ht": 20,
+          "radio": "ng",
+          "name": "wifi0"
+        },
+        {
+          "channel": 64,
+          "ht": "80",
+          "radio": "na",
+          "name": "wifi1"
+        }
+      ],
+      "mac": "02:00:0b:00:02:83",
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:82",
+        "uplink_remote_port": 9,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:83",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "UAPA693 8"
+    },
+    {
+      "port_table": [
+        {
+          "port_idx": 1,
+          "is_uplink": true,
+          "up": true,
+          "enable": true,
+          "speed": 1000,
+          "name": "Port 1"
+        },
+        {
+          "port_idx": 2,
+          "is_uplink": false,
+          "up": true,
+          "enable": true,
+          "speed": 100,
+          "name": "Port 2"
+        },
+        {
+          "port_idx": 3,
+          "is_uplink": false,
+          "up": false,
+          "enable": true,
+          "speed": 0,
+          "name": "Port 3"
+        },
+        {
+          "port_idx": 4,
+          "is_uplink": false,
+          "up": false,
+          "enable": true,
+          "speed": 0,
+          "name": "Port 4"
+        },
+        {
+          "port_idx": 5,
+          "is_uplink": false,
+          "up": false,
+          "enable": true,
+          "speed": 0,
+          "name": "Port 5"
+        }
+      ],
+      "type": "usw",
+      "model": "USMINI",
+      "ip": "192.168.1.13",
+      "version": "2.1.6.762",
+      "mac": "02:00:0b:00:02:84",
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:82",
+        "uplink_remote_port": 23,
+        "port_idx": 1,
+        "type": "wire",
+        "name": "eth0",
+        "mac": "02:00:0b:00:02:84"
+      },
+      "downlink_table": [],
+      "name": "USMINI 9"
+    },
+    {
+      "type": "uap",
+      "model": "U7PRO",
+      "ip": "192.168.1.5",
+      "version": "8.7.9.19401",
+      "mac": "02:00:0b:00:02:85",
+      "port_table": [],
+      "radio_table": [
+        {
+          "channel": 1,
+          "ht": 20,
+          "radio": "ng",
+          "name": "wifi0"
+        },
+        {
+          "channel": 116,
+          "ht": 80,
+          "radio": "na",
+          "name": "wifi1"
+        },
+        {
+          "channel": 5,
+          "ht": 160,
+          "radio": "6e",
+          "name": "wifi2"
+        }
+      ],
+      "uplink": {
+        "uplink_mac": "02:00:0b:00:02:79",
+        "uplink_remote_port": 2,
+        "port_idx": 1,
+        "type": "wire",
+        "mac": "02:00:0b:00:02:85",
+        "name": "eth0"
+      },
+      "downlink_table": [],
+      "name": "U7PRO 10"
+    }
+  ]
+}

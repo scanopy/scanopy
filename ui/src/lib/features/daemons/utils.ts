@@ -16,6 +16,19 @@ import {
 export const DAEMON_STATUS_DOCS_URL = 'https://scanopy.net/docs/reference/daemon-status/';
 
 /**
+ * The daemon to name when asking someone to finish connecting one: the newest that has never
+ * connected, on `siteId` when one is given. Every screen that sends a person to fix a daemon
+ * instead of creating another asks this, so they all name the same one.
+ */
+export function awaitingDaemon(daemons: Daemon[], siteId?: string | null): Daemon | null {
+	return (
+		daemons
+			.filter((d) => d.health === 'awaiting_connection' && (!siteId || d.site_id === siteId))
+			.sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+	);
+}
+
+/**
  * Whether a daemon is known to predate unified discovery: it has checked in, and the version it
  * reported is below the floor.
  *
@@ -159,14 +172,20 @@ const WINDOWS_MSI_GITHUB_URL =
  * direct link can never rename the file. Instead this fetches the MSI through our own origin
  * (which proxies it from GitHub) and saves it as a blob under the caller's filename.
  *
- * Fails open: if the proxy is unavailable (e.g. a self-hosted server with no outbound internet
- * access), falls back to opening the direct GitHub link, where the browser saves it under
- * GitHub's fixed name. Returns `true` when the file was saved under `filename` (no rename
- * needed), `false` when it fell back to the direct link (caller should show a rename hint).
+ * `bundlePath`, set for a daemon host with no internet access, is the MSI's path in the server's
+ * daemon bundle, and the download comes from there.
+ *
+ * Fails open: if the download fails, falls back to opening the direct link (GitHub's, or the
+ * bundle's), where the browser saves it under the fixed name. Returns `true` when the file was
+ * saved under `filename` (no rename needed), `false` when it fell back to the direct link (caller
+ * should show a rename hint).
  */
-export async function downloadDaemonMsi(filename: string): Promise<boolean> {
+export async function downloadDaemonMsi(
+	filename: string,
+	bundlePath: string | null
+): Promise<boolean> {
+	const url = new globalThis.URL(bundlePath ?? '/api/install/windows-msi', getServerUrl());
 	try {
-		const url = new globalThis.URL('/api/install/windows-msi', getServerUrl());
 		const response = await fetch(url.toString());
 		if (!response.ok) throw new Error(response.statusText);
 
@@ -181,7 +200,7 @@ export async function downloadDaemonMsi(filename: string): Promise<boolean> {
 		globalThis.URL.revokeObjectURL(blobUrl);
 		return true;
 	} catch {
-		window.open(WINDOWS_MSI_GITHUB_URL, '_blank');
+		window.open(bundlePath ? url.toString() : WINDOWS_MSI_GITHUB_URL, '_blank');
 		return false;
 	}
 }

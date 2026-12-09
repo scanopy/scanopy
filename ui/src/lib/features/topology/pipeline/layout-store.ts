@@ -20,6 +20,7 @@ import { browser } from '$app/env';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import type { TopologyEdge, TopologyNode } from '../types/base';
 import type { LayoutResult } from '../layout/engine';
+import { DEFAULT_ASPECT } from '../layout/box-packing';
 import { affectsLayout, affectsLayoutWithinContainer } from '../layout/edge-classification';
 import type { LayoutState, XY } from './types';
 
@@ -27,7 +28,7 @@ import type { LayoutState, XY } from './types';
  * Part of every key. Bump it when a change makes stored layouts wrong without changing any input
  * the key covers: ELK options, card markup or styling that alters a card's size.
  */
-export const LAYOUT_STORE_VERSION = 1;
+export const LAYOUT_STORE_VERSION = 10;
 
 /** Entries kept, most recently used first. A fully expanded large view is about a megabyte. */
 const MAX_ENTRIES = 8;
@@ -60,6 +61,18 @@ export interface LayoutKeyInputs {
 	edges: TopologyEdge[];
 	/** The node rows handed to the layout engine. */
 	nodes: TopologyNode[];
+	/** The pane's aspect the layout packs to, from [`paneAspect`]. */
+	aspect: number;
+}
+
+/**
+ * The aspect a pane of `width` by `height` is laid out to: rounded to a quarter, so resizing a
+ * window a little keeps its stored layouts, and kept between 0.5 and 4. A pane with no size yet
+ * takes the default.
+ */
+export function paneAspect(width: number, height: number): number {
+	if (width <= 0 || height <= 0) return DEFAULT_ASPECT;
+	return Math.min(4, Math.max(0.5, Math.round((width / height) * 4) / 4));
 }
 
 /** cyrb53: a 53-bit string hash. Not cryptographic; `crypto.subtle` is HTTPS-only. */
@@ -85,7 +98,8 @@ function hashString(text: string, seed = 0): string {
  *   Sorted, because the backend mints edge ids per request and does not order them.
  * - **Nodes**: the node rows themselves, which carry the header text and everything else the
  *   backend decides a card shows. Sorted by id for the same reason.
- * - **Environment**: locale and root font size, which change text widths.
+ * - **Environment**: locale and root font size, which change text widths, and the pane's aspect,
+ *   which the root containers are packed to.
  */
 export function layoutStoreKey(inputs: LayoutKeyInputs): string {
 	const edges = inputs.edges
@@ -104,7 +118,7 @@ export function layoutStoreKey(inputs: LayoutKeyInputs): string {
 		hashString(edges),
 		hashString(nodes),
 		hashString(
-			`${inputs.deferCollapse}|${[...inputs.hiddenEdgeTypes].sort().join(',')}|${getLocale()}|${rootFontSize}`
+			`${inputs.deferCollapse}|${[...inputs.hiddenEdgeTypes].sort().join(',')}|${getLocale()}|${rootFontSize}|${inputs.aspect}`
 		)
 	].join('-');
 }

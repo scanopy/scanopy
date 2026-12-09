@@ -17,8 +17,16 @@ pub struct InvoiceFinalizationFailed<'a> {
 }
 
 impl Email for InvoiceFinalizationFailed<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "We could not issue your Scanopy invoice".to_string()
+    }
+
+    fn preview(&self) -> String {
+        format!("Stripe reported: {}", self.reason)
     }
 
     fn category(&self) -> EmailCategory {

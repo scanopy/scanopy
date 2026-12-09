@@ -7,8 +7,19 @@ pub struct TrialConverted<'a> {
 }
 
 impl Email for TrialConverted<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Subscription is Now Active".to_string()
+    }
+
+    fn preview(&self) -> String {
+        format!(
+            "Your {} {} plan is now billed to your payment method on file.",
+            self.plan_name, self.billing_period
+        )
     }
 
     fn category(&self) -> EmailCategory {

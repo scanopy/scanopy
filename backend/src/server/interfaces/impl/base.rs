@@ -2,7 +2,7 @@ use crate::server::interface_neighbors::r#impl::base::InterfaceNeighborEvidence;
 pub use crate::server::interface_neighbors::r#impl::base::Neighbor;
 use crate::server::ip_addresses::r#impl::base::MacEvidence;
 use crate::server::shared::attribution::{self, AttributeSource, AttributeValue, Attributed};
-use crate::server::shared::entities::ChangeTriggersTopologyStaleness;
+use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -622,18 +622,21 @@ impl Interface {
         self.base.admin_status == Some(IfAdminStatus::Up)
     }
 
-    /// Display name for UI/topology labels: ifAlias, then ifDescr, then — for a source with
-    /// neither, such as a PROFINET DCP identify — the MAC it was identified by, which is more
-    /// useful than a bare placeholder since it is the one thing every producer of this row has.
-    /// "Interface" only when none of those exist, mirroring the `"Unnamed host"`/`"Unknown Host"`
-    /// precedent elsewhere in this module for backend-owned fallback text (not user-facing app
-    /// chrome, so not paraglide — device data and its absence, like a hostname or an IP).
+    /// Display name for UI/topology labels: ifAlias, then ifDescr, then ifName, then — for a
+    /// source with none of those, such as a PROFINET DCP identify — the MAC it was identified by,
+    /// which is more useful than a bare placeholder since it is the one thing every producer of
+    /// this row has. "Interface" only when none of those exist, mirroring the
+    /// `"Unnamed host"`/`"Unknown Host"` precedent elsewhere in this module for backend-owned
+    /// fallback text (not user-facing app chrome, so not paraglide — device data and its absence,
+    /// like a hostname or an IP).
+    ///
+    /// The order is published as Interface's `display_fields`, which the frontend applies to an
+    /// interface edited in a form before the server has named it.
     pub fn display_name(&self) -> String {
-        if let Some(alias) = self.base.if_alias.as_deref().filter(|s| !s.is_empty()) {
-            return alias.to_string();
-        }
-        if let Some(descr) = self.base.if_descr.as_deref().filter(|s| !s.is_empty()) {
-            return descr.to_string();
+        for name in [&self.base.if_alias, &self.base.if_descr, &self.base.if_name] {
+            if let Some(name) = name.as_deref().filter(|s| !s.is_empty()) {
+                return name.to_string();
+            }
         }
         if let Some(mac) = self.base.mac_address.as_ref() {
             return mac.value().0.to_string();
@@ -690,6 +693,126 @@ impl Interface {
         {
             self.base.if_alias = None;
         }
+    }
+}
+
+/// The interface types Scanopy names: one per IANAifType in [`if_type`], carried in its metadata as
+/// `if_type`. A person picks one for a port no scan reports (the Wi-Fi radio of an access point
+/// that answers neither SNMP nor LLDP, or a wired port on a device nothing walks), and a scanned
+/// interface's ifType is shown by the name of the one it matches.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    IntoStaticStr,
+    EnumIter,
+)]
+pub enum InterfaceType {
+    Ethernet,
+    Wifi,
+    FastEthernet,
+    GigabitEthernet,
+    Iso88023,
+    Lag,
+    Bridge,
+    Vlan,
+    L2Vlan,
+    L3IpVlan,
+    Tunnel,
+    PropVirtual,
+    SoftwareLoopback,
+    Other,
+}
+
+impl InterfaceType {
+    /// The IANAifType value an interface of this type records.
+    pub fn if_type(self) -> i32 {
+        match self {
+            Self::Ethernet => if_type::ETHERNET_CSMA_CD,
+            Self::Wifi => if_type::IEEE80211,
+            Self::FastEthernet => if_type::FAST_ETHERNET,
+            Self::GigabitEthernet => if_type::GIGABIT_ETHERNET,
+            Self::Iso88023 => if_type::ISO88023_CSMA_CD,
+            Self::Lag => if_type::IEEE8023AD_LAG,
+            Self::Bridge => if_type::BRIDGE,
+            Self::Vlan => if_type::VLAN,
+            Self::L2Vlan => if_type::L2_VLAN,
+            Self::L3IpVlan => if_type::L3_IPVLAN,
+            Self::Tunnel => if_type::TUNNEL,
+            Self::PropVirtual => if_type::PROP_VIRTUAL,
+            Self::SoftwareLoopback => if_type::SOFTWARE_LOOPBACK,
+            Self::Other => if_type::OTHER,
+        }
+    }
+}
+
+impl HasId for InterfaceType {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for InterfaceType {
+    fn color(&self) -> Color {
+        EntityDiscriminants::Interface.color()
+    }
+    fn icon(&self) -> Icon {
+        match self {
+            Self::Wifi => Icon::Wifi,
+            _ => EntityDiscriminants::Interface.icon(),
+        }
+    }
+}
+
+impl TypeMetadataProvider for InterfaceType {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Ethernet => "Ethernet",
+            Self::Wifi => "Wi-Fi",
+            Self::FastEthernet => "Fast Ethernet",
+            Self::GigabitEthernet => "Gigabit Ethernet",
+            Self::Iso88023 => "ISO 802.3",
+            Self::Lag => "Link aggregation",
+            Self::Bridge => "Bridge",
+            Self::Vlan => "VLAN",
+            Self::L2Vlan => "L2 VLAN",
+            Self::L3IpVlan => "L3 IP VLAN",
+            Self::Tunnel => "Tunnel",
+            Self::PropVirtual => "Virtual",
+            Self::SoftwareLoopback => "Loopback",
+            Self::Other => "Other",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Ethernet => "A wired port",
+            Self::Wifi => {
+                "A Wi-Fi radio. On an access point, L2 draws the devices behind it as its wireless clients"
+            }
+            Self::FastEthernet => "A 100 Mb/s wired port",
+            Self::GigabitEthernet => "A 1 Gb/s wired port",
+            Self::Iso88023 => "A wired port reported as ISO 802.3",
+            Self::Lag => "Several ports bonded into one link (802.3ad)",
+            Self::Bridge => "A software bridge joining other interfaces",
+            Self::Vlan => "A VLAN interface",
+            Self::L2Vlan => "A layer-2 VLAN sub-interface",
+            Self::L3IpVlan => "A routed VLAN interface",
+            Self::Tunnel => "A tunnel, such as a VPN or GRE interface",
+            Self::PropVirtual => "A vendor-specific virtual interface",
+            Self::SoftwareLoopback => "The device's loopback interface",
+            Self::Other => "A type outside the ones listed",
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "if_type": self.if_type() })
     }
 }
 
@@ -758,5 +881,34 @@ mod tests {
             "a daemon's submitted LLDP/CDP evidence must survive serialization, not just \
              deserialization"
         );
+    }
+
+    /// The name the server gives an interface, and the published order the frontend names an edited
+    /// one by, try the same fields in the same order: an interface a person is renaming in a form
+    /// is labelled the way the server labels it once saved.
+    #[test]
+    fn display_name_follows_the_published_display_fields() {
+        use crate::server::shared::entities::EntityDiscriminants;
+
+        let fields = EntityDiscriminants::Interface.display_fields();
+        assert_eq!(fields[0], "display_name");
+        let order = &fields[1..];
+        assert_eq!(order, ["if_alias", "if_descr", "if_name", "mac_address"]);
+
+        let mut interface = Interface::default();
+        interface.base.mac_address =
+            Some(crate::server::ip_addresses::r#impl::base::MacEvidence::new(
+                crate::server::ip_addresses::r#impl::base::MacEvidenceValue(
+                    "00:1a:2b:86:3a:01".parse().unwrap(),
+                ),
+                crate::server::shared::attribution::AttributeSource::Manual,
+            ));
+        assert_eq!(interface.display_name(), "00:1A:2B:86:3A:01");
+        interface.base.if_name = Some("wlan0".into());
+        assert_eq!(interface.display_name(), "wlan0");
+        interface.base.if_descr = Some("Boardroom radio".into());
+        assert_eq!(interface.display_name(), "Boardroom radio");
+        interface.base.if_alias = Some("AP uplink".into());
+        assert_eq!(interface.display_name(), "AP uplink");
     }
 }

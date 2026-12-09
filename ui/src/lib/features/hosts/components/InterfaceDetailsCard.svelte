@@ -1,5 +1,11 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { createForm } from '@tanstack/svelte-form';
 	import type { Interface } from '#lib/features/hosts/types/base.ts';
+	import EditableFactRow from './HostEditModal/Details/EditableFactRow.svelte';
+	import type { EntityDisplayComponent } from '#lib/shared/components/forms/selection/types.ts';
+	import { attributeSourceTag } from '#lib/shared/utils/attribute-source.ts';
+	import { createIconComponent } from '#lib/shared/utils/styling.ts';
 	import {
 		getAdminStatusLabels,
 		getOperStatusLabels
@@ -7,7 +13,7 @@
 	import CollapsibleCard from '#lib/shared/components/data/CollapsibleCard.svelte';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
-	import { entities, ifOperStatuses } from '#lib/shared/stores/metadata.ts';
+	import { entities, ifOperStatuses, interfaceTypes } from '#lib/shared/stores/metadata.ts';
 	import {
 		collectionLookup,
 		entityFieldLabel,
@@ -37,6 +43,14 @@
 		iface: Interface;
 		nativeVlan?: VlanInfo | null;
 		showStatus?: boolean;
+		/** Whether to draw the neighbours row. */
+		showNeighbours?: boolean;
+		/**
+		 * Makes the interface's name, description and type editable, each with a pencil like the
+		 * host's device facts, and stages each edit through this. Given only for an interface a
+		 * person made: a scan owns the rest, and the host save writes only those.
+		 */
+		onEdit?: (updated: Interface) => void;
 	}
 
 	let {
@@ -46,7 +60,9 @@
 		neighbours = [],
 		nativeVlan = null,
 		taggedVlans = [],
-		showStatus = true
+		showStatus = true,
+		showNeighbours = true,
+		onEdit = undefined
 	}: Props = $props();
 
 	// A status nothing read is unknown, the same as one this build has no label for.
@@ -64,15 +80,65 @@
 	// off the interface itself, except what this card draws in its own way (the name heads it, the
 	// status card shows both statuses, and the linked IP, VLANs and neighbours get rows below).
 	const DRAWN_ELSEWHERE = new Set(['display_name', 'oper_status', 'admin_status']);
-	const detailFields = entityFields('Interface').filter(
-		(field) => field.path.length === 0 && !field.many && !DRAWN_ELSEWHERE.has(field.id)
+	let detailFields = $derived(
+		entityFields('Interface').filter(
+			(field) => field.path.length === 0 && !field.many && !DRAWN_ELSEWHERE.has(field.id)
+		)
 	);
+	// The interface type an IANAifType number is, from the interface-types fixture.
+	function typeIdOf(ifType: number | null | undefined): string {
+		return interfaceTypes.getItems().find((t) => t.metadata.if_type === ifType)?.id ?? '';
+	}
+
 	function detailText(field: EntityField): string {
+		// A type the fixture names reads by its name, not its IANA number.
+		if (field.id === 'if_type' && typeIdOf(iface.if_type)) {
+			return interfaceTypes.getName(typeIdOf(iface.if_type));
+		}
 		return resolveField(field, iface, NO_RELATIONS)
 			.map((value) => formatFieldValue(field, value))
 			.filter(Boolean)
 			.join(', ');
 	}
+
+	// The rows a person can edit on an interface they made, and the value each opens with. The
+	// parent remounts the card per interface, so these are read once.
+	const EDITABLE = ['if_name', 'if_descr', 'if_type'] as const;
+	type EditableField = (typeof EDITABLE)[number];
+	const isEditable = (id: string): id is EditableField =>
+		!!onEdit && (EDITABLE as readonly string[]).includes(id);
+	const initial = untrack(() => ({
+		if_name: iface.if_name ?? '',
+		if_descr: iface.if_descr ?? '',
+		if_type: typeIdOf(iface.if_type)
+	}));
+	const typeSelect = {
+		options: interfaceTypes.getItems().map((t) => t.id),
+		displayComponent: {
+			getId: (id) => id,
+			getLabel: (id) => interfaceTypes.getName(id),
+			getDescription: (id) => interfaceTypes.getDescription(id),
+			getIcon: (id) => createIconComponent(interfaceTypes.getItem(id)?.icon ?? null),
+			getIconColor: () => entities.getColorHelper('Interface').icon
+		} satisfies EntityDisplayComponent<string, object>,
+		nameOf: (id: string) => (id ? interfaceTypes.getName(id) : '')
+	};
+	const form = createForm(() => ({
+		defaultValues: initial,
+		listeners: {
+			onChange: ({ formApi }) => {
+				const values = formApi.state.values;
+				onEdit?.({
+					...iface,
+					if_name: values.if_name.trim() || null,
+					if_descr: values.if_descr.trim() || null,
+					if_type: values.if_type
+						? (interfaceTypes.getItem(values.if_type)?.metadata.if_type ?? null)
+						: null
+				});
+			}
+		}
+	}));
 
 	// The MACs the port's forwarding table learned: the devices behind it, including ones no scan
 	// reached (each of which is an unconfirmed host until someone confirms it).
@@ -98,9 +164,27 @@
 
 <CollapsibleCard title={common_details()} bind:expanded={detailsExpanded}>
 	{#each detailFields as field (field.id)}
-		<InfoRow label={entityFieldLabel('Interface', field)} mono={field.format.type === 'Identifier'}>
-			{detailText(field) || '-'}
-		</InfoRow>
+		{#if isEditable(field.id)}
+			<EditableFactRow
+				{form}
+				name={field.id}
+				label={entityFieldLabel('Interface', field)}
+				type={field.id === 'if_type' ? 'select' : 'text'}
+				select={field.id === 'if_type' ? typeSelect : undefined}
+				initial={initial[field.id]}
+				resetKey={iface.id}
+			>
+				{#snippet display()}{detailText(field) || '—'}{/snippet}
+				{#snippet source()}<Tag {...attributeSourceTag('Manual')} />{/snippet}
+			</EditableFactRow>
+		{:else}
+			<InfoRow
+				label={entityFieldLabel('Interface', field)}
+				mono={field.format.type === 'Identifier'}
+			>
+				{detailText(field) || '-'}
+			</InfoRow>
+		{/if}
 	{/each}
 
 	{#if nativeVlan}
@@ -122,5 +206,11 @@
 		</InfoRow>
 	{/if}
 
-	<InterfaceRelationRows {linkedIpAddress} {linkedSubnet} {neighbours} {taggedVlans} />
+	<InterfaceRelationRows
+		{linkedIpAddress}
+		{linkedSubnet}
+		{neighbours}
+		{showNeighbours}
+		{taggedVlans}
+	/>
 </CollapsibleCard>

@@ -150,7 +150,7 @@
 	}
 
 	const tableDefaults: TableDefaults<UserApiKeyOrderField> = {
-		sort: { field: 'name', direction: 'asc' }
+		sort: { field: 'last_used', direction: 'desc' }
 	};
 
 	// The registry's key fields reach no related entity.

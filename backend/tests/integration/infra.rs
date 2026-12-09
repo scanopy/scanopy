@@ -6,7 +6,7 @@ use scanopy::server::auth::r#impl::api::{
     LoginRequest, RegisterRequest, SetupRequest, SetupResponse, SiteSetup,
 };
 use scanopy::server::daemons::r#impl::api::ProvisionDaemonResponse;
-use scanopy::server::daemons::r#impl::base::Daemon;
+use scanopy::server::daemons::r#impl::base::{Daemon, DaemonMode};
 use scanopy::server::organizations::r#impl::base::Organization;
 use scanopy::server::shared::storage::generic::GenericPostgresStorage;
 use scanopy::server::shared::storage::traits::{Storable, Storage};
@@ -166,7 +166,7 @@ pub struct TestClient {
 impl TestClient {
     pub fn new() -> Self {
         Self {
-            client: reqwest::Client::builder()
+            client: scanopy::server::shared::outbound::local_client()
                 .cookie_store(true)
                 .build()
                 .unwrap(),
@@ -533,7 +533,7 @@ pub async fn wait_for_daemon(client: &TestClient) -> Result<Daemon, String> {
         // `last_seen` is what proves the daemon actually reached the server and registered.
         let daemon = daemons
             .into_iter()
-            .find(|d| d.base.name == "scanopy-daemon")
+            .find(|d| d.base.mode == DaemonMode::DaemonPoll)
             .ok_or_else(|| "DaemonPoll daemon not found".to_string())?;
 
         if daemon.base.last_seen.is_none() {
@@ -605,7 +605,11 @@ pub async fn wait_for_home_assistant() -> Result<(), String> {
         60,
         5,
         || async {
-            let response = reqwest::get(HOME_ASSISTANT_URL)
+            let response = scanopy::server::shared::outbound::local_client()
+                .build()
+                .map_err(|e| e.to_string())?
+                .get(HOME_ASSISTANT_URL)
+                .send()
                 .await
                 .map_err(|e| format!("no answer from {}: {}", HOME_ASSISTANT_URL, e))?;
 
@@ -671,7 +675,7 @@ pub async fn provision_serverpoll_daemon(
     // Step 2: Initialize daemon with site_id and API key
     println!("  Initializing ServerPoll daemon with credentials...");
 
-    let http_client = reqwest::Client::builder()
+    let http_client = scanopy::server::shared::outbound::local_client()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Failed to create client: {}", e))?;

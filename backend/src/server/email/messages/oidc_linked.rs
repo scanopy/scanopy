@@ -7,8 +7,19 @@ pub struct OidcLinked<'a> {
 }
 
 impl Email for OidcLinked<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("{} Login Connected", self.provider_name)
+    }
+
+    fn preview(&self) -> String {
+        format!(
+            "You can now sign in with {}. If you didn't link it, unlink it in Settings.",
+            self.provider_name
+        )
     }
 
     fn category(&self) -> EmailCategory {

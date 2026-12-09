@@ -98,14 +98,16 @@ impl LoggingEmailProvider {
 
         // The metadata rides in an HTML comment so the file stays a faithful
         // rendering of what the recipient would have seen.
+        // Each inline image goes next to the `.html`, and the logged copy's `cid:` sources point
+        // at those files, so it opens in a browser with its images.
+        let mut html = email.render_html(base_url, self_hosted);
+        for image in email.inline_images() {
+            let file = format!("{stem}-{}.png", image.content_id);
+            std::fs::write(dir.join(&file), &image.bytes)?;
+            html = html.replace(&format!("cid:{}", image.content_id), &file);
+        }
         let html_path = dir.join(format!("{stem}.html"));
-        std::fs::write(
-            &html_path,
-            format!(
-                "<!--\n{metadata}\n-->\n{}",
-                email.render_html(base_url, self_hosted)
-            ),
-        )?;
+        std::fs::write(&html_path, format!("<!--\n{metadata}\n-->\n{html}"))?;
 
         std::fs::write(
             dir.join(format!("{stem}.txt")),
@@ -203,8 +205,16 @@ mod tests {
     struct TestEmail;
 
     impl Email for TestEmail {
+        fn delivery(&self) -> crate::server::email::messages::Delivery {
+            crate::server::email::messages::Delivery::Immediate
+        }
+
         fn subject(&self) -> String {
             "Reset your password".to_string()
+        }
+
+        fn preview(&self) -> String {
+            "Use the link to continue.".into()
         }
 
         fn body_html(&self) -> String {
@@ -251,13 +261,26 @@ mod tests {
             .unwrap();
 
         let paths = files_in(dir.path());
-        assert_eq!(paths.len(), 2, "expected an .html and a .txt: {paths:?}");
-
         let html_path = paths
             .iter()
             .find(|p| p.extension().unwrap() == "html")
             .unwrap();
         let html = std::fs::read_to_string(html_path).unwrap();
+        // Each inline image (the header and footer logos) sits beside the `.html`, which shows
+        // it from that file.
+        let images: Vec<&PathBuf> = paths
+            .iter()
+            .filter(|p| p.extension().unwrap() == "png")
+            .collect();
+        assert_eq!(images.len(), TestEmail.inline_images().len());
+        for image in images {
+            let name = image.file_name().unwrap().to_str().unwrap();
+            assert!(
+                html.contains(&format!("src=\"{name}\"")),
+                "{name} not shown"
+            );
+        }
+        assert!(!html.contains("cid:"));
         assert!(html.contains("To: user@example.test"));
         assert!(html.contains("Subject: Reset your password"));
         assert!(html.contains("Category: auth"));
@@ -335,7 +358,11 @@ mod tests {
                 .unwrap();
         }
 
-        assert_eq!(files_in(dir.path()).len(), 4);
+        let html = files_in(dir.path())
+            .into_iter()
+            .filter(|p| p.extension().unwrap() == "html")
+            .count();
+        assert_eq!(html, 2);
     }
 
     #[test]

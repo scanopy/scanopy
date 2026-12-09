@@ -19,5 +19,3 @@ vite.config.ts.timestamp-*
 # Generated billing/metadata fixtures (from backend generate_billing_fixtures test)
 /src/lib/data/
 
-# Generated service logos (downloaded during make generate-fixtures)
-/static/logos/catalog/

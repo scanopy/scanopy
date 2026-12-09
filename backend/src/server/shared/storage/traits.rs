@@ -22,6 +22,7 @@ use crate::server::shared::product_area::ProductArea;
 use crate::server::shares::r#impl::base::ShareOptions;
 use crate::server::subnets::r#impl::base::Subnet;
 use crate::server::tags::r#impl::base::Tag;
+use crate::server::terms_acceptances::r#impl::base::TermsAcceptanceMethodDiscriminants;
 use crate::server::topology::types::views::TopologyView;
 use crate::server::vlans::r#impl::base::Vlan;
 use crate::server::{
@@ -32,6 +33,7 @@ use crate::server::{
     hosts::r#impl::{
         base::Host,
         os::{HostOs, HostOsFamily},
+        spanning_tree::{SpanningTree, SpanningTreePortRole, SpanningTreePortState},
         virtualization::{ContainerNetworkType, HostVirtualization, ProxmoxGuestType},
     },
     interfaces::r#impl::base::Interface,
@@ -189,6 +191,15 @@ pub trait Storage<T: Storable>: Send + Sync {
         filter: StorableFilter<T>,
         group_sql: &str,
     ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error>;
+    /// [`Self::count_by_group`], with the groups in the order `order_sql` gives: an ORDER BY over
+    /// the grouped query, such as `OrderField::group_order_sql`, so the counts line up with a list
+    /// whose groups don't sort by their own value.
+    async fn count_by_group_ordered(
+        &self,
+        filter: StorableFilter<T>,
+        group_sql: &str,
+        order_sql: &str,
+    ) -> Result<Vec<(Option<String>, u64)>, anyhow::Error>;
     /// [`Self::count_by_group`], counting distinct values of `distinct_sql` per group instead of
     /// rows. For tallies where two rows can stand for one thing, such as an address two hosts both
     /// hold.
@@ -217,6 +228,13 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
     /// Database table name
     fn table_name() -> &'static str;
 
+    /// The rows this row points at, one [`Relation`](super::relation::Relation) per id column
+    /// that storage keys a set by or a cascade follows. A junction row lists both ends. The
+    /// consts live in `shared/relations.rs`.
+    fn relations() -> &'static [&'static super::relation::Relation<Self>] {
+        &[]
+    }
+
     /// Serialization for database storage
     /// Returns (column_names, bind_values)
     fn to_params(&self) -> Result<(Vec<&'static str>, Vec<SqlValue>), anyhow::Error>;
@@ -224,19 +242,15 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
     /// Deserialization from database
     fn from_row(row: &PgRow) -> Result<Self, anyhow::Error>;
 
-    /// SQL boolean fragments that `StorableFilter::text_search` ORs together to
-    /// implement free-text search over this entity. `{}` marks where the bound
-    /// `%pattern%` parameter is substituted; the same parameter is reused by
-    /// every fragment, so each may reference it once.
-    ///
-    /// Fragments are table-qualified and may reach into child tables via
-    /// `EXISTS` — the same latitude `OrderField::join_sql` already takes.
-    ///
-    /// The default is empty, which makes `text_search` match *nothing* rather
-    /// than everything: an entity that has not opted in cannot silently answer
-    /// a search request with its full table.
-    fn search_predicates() -> &'static [&'static str] {
-        &[]
+    /// The columns storage reads, the same ones `to_params` writes. Storage names them instead of
+    /// selecting `*`, so a migration that adds a column leaves a cached statement's result type
+    /// unchanged. With `*`, Postgres refuses the statement (SQLSTATE 0A000) until it is
+    /// re-prepared, and behind a pooler that keys statements by text it never is.
+    fn select_columns() -> Vec<&'static str> {
+        Self::default()
+            .to_params()
+            .expect("to_params succeeds on a default row")
+            .0
     }
 
     /// Whether this entity carries SCD2 columns (`valid_from` / `valid_to`).
@@ -244,16 +258,24 @@ pub trait Storable: Sized + Clone + Send + Sync + 'static + Default {
     /// When `true`, reads filter to live rows (`valid_to IS NULL`) so closed historical
     /// copies don't leak: frontend-facing GET handlers drop them from list responses,
     /// `GET /{id}` of a closed row 404s, and
-    /// [`GenericChildStorage`](super::child::GenericChildStorage) excludes them when loading
-    /// children for a parent.
+    /// [`GenericPostgresStorage::get_for`](super::generic::GenericPostgresStorage::get_for) excludes
+    /// them when loading the rows that point at one row.
     ///
     /// **Deliberately has no default.** It used to default to `false`, which meant an entity
     /// whose table had the columns but whose impl stayed silent was indistinguishable from one
     /// that genuinely had none. Three of them accumulated that way (`dependency_members`,
-    /// `entity_tags`, `subnet_vlans`), unnoticed only because `GenericChildStorage` hard-coded the
+    /// `entity_tags`, `subnet_vlans`), unnoticed only because the child storage hard-coded the
     /// filter instead of consulting this. Answer it for every entity; the value must match
     /// what the table actually has.
     const HAS_SCD2: bool;
+
+    /// Set the row's `updated_at`. Storage calls it with the current time on every update, so
+    /// a write through [`Storage::update`] or [`Storage::update_many`] always moves the column.
+    /// A row without the column implements it as a no-op.
+    ///
+    /// Deliberately has no default, for the same reason as [`Self::HAS_SCD2`]: a type whose table
+    /// has the column must not stay silent and keep it frozen at insert time.
+    fn set_updated_at(&mut self, time: DateTime<Utc>);
 
     /// Whether this entity instance is a live row (i.e. `valid_to IS NULL`).
     /// Default `true` for non-SCD2 entities; SCD2 types override to consult
@@ -274,8 +296,9 @@ pub trait Entity: Storable + crate::server::shared::events::log::EntityLog {
     fn set_id(&mut self, id: Uuid);
     fn set_created_at(&mut self, time: DateTime<Utc>);
 
-    /// Entity type discriminant for the entity enum
-    fn entity_type() -> EntityDiscriminants;
+    /// Entity type discriminant for the entity enum. A const so relation and hop constructors can
+    /// read it at compile time.
+    const ENTITY_TYPE: EntityDiscriminants;
 
     /// Singular name for error messages (e.g., "host")
     /// Use the constant in const contexts, use the method at runtime.
@@ -320,12 +343,11 @@ pub trait Entity: Storable + crate::server::shared::events::log::EntityLog {
 
     /// Last modification timestamp
     fn updated_at(&self) -> DateTime<Utc>;
-    fn set_updated_at(&mut self, time: DateTime<Utc>);
 
     /// Whether this entity type supports tagging.
     /// Default implementation delegates to `EntityDiscriminants::is_taggable`.
     fn is_taggable() -> bool {
-        Self::entity_type().is_taggable()
+        Self::ENTITY_TYPE.is_taggable()
     }
 
     /// Get the tags field from the entity for validation.
@@ -353,7 +375,7 @@ pub trait Entity: Storable + crate::server::shared::events::log::EntityLog {
     where
         Self: 'static,
     {
-        let fields = Self::entity_type().fields();
+        let fields = Self::ENTITY_TYPE.fields();
         for rule in fields.iter().filter_map(|f| f.write.settled_rule()) {
             rule.apply(self, existing);
         }
@@ -383,6 +405,7 @@ pub enum SqlValue {
     OptionTimestamp(Option<DateTime<Utc>>),
     OptionDate(Option<NaiveDate>),
     UuidArray(Vec<Uuid>),
+    I32Array(Vec<i32>),
     IpCidr(IpCidr),
     IpAddr(IpAddr),
     OptionalIpAddr(Option<IpAddr>),
@@ -408,6 +431,7 @@ pub enum SqlValue {
     OptionalOsFamily(Option<OsFamily>),
     OptionalDaemonOs(Option<DaemonOs>),
     OptionalHostOs(Option<HostOs>),
+    OptionalSpanningTree(Option<SpanningTree>),
     Nodes(std::collections::HashMap<TopologyView, Vec<Node>>),
     Edges(std::collections::HashMap<TopologyView, Vec<Edge>>),
     TopologyOptions(TopologyOptions),
@@ -438,6 +462,7 @@ pub enum SqlValue {
     IntegrationTargets(Vec<IntegrationTarget>),
     DiscoveryWarningCode(DiscoveryWarningCode),
     DiscoveryWarningDetails(DiscoveryWarning),
+    TermsAcceptanceMethod(TermsAcceptanceMethodDiscriminants),
 }
 
 // ============================================================================
@@ -609,6 +634,7 @@ impl DbEnumContributor for HostVirtualization {
 }
 
 impl_db_enum_contributor_via_variant_names!(ProxmoxGuestType);
+impl_db_enum_contributor_via_variant_names!(TermsAcceptanceMethodDiscriminants);
 impl_db_enum_contributor_via_variant_names!(ContainerNetworkType);
 
 /// `DisplaySettings` holds nested enums that nothing else reaches, but they stay out of the
@@ -680,6 +706,8 @@ impl_db_enum_contributor_via_variant_names!(
     OsFamily,
     DaemonOs,
     HostOsFamily,
+    SpanningTreePortState,
+    SpanningTreePortRole,
     CredentialType,
     LldpChassisId,
     LldpPortId,
@@ -706,16 +734,27 @@ impl DbEnumContributor for IntegrationTarget {
     }
 }
 
-/// `OrgNotifications` holds the trial sweep's `SetupItemKey`s, whose `type` tag nothing else
-/// stores. Its item types and warning codes are catalogued through their own columns.
+/// `OrgNotifications` holds the Issue sweep's `IssueKey`s, whose `type` tag nothing else stores,
+/// and the Issue types they name. Its step types and warning codes are catalogued through their
+/// own columns. The stored Issue type names are the serde names, as for `SetupItemDiscriminants`.
 impl DbEnumContributor for OrgNotifications {
     fn contribute(out: &mut std::collections::BTreeMap<&'static str, Vec<String>>) {
-        use crate::server::setup::types::{SetupItemKey, SetupItemKeyDiscriminants};
+        use crate::server::issues::types::{IssueDiscriminants, IssueKey, IssueKeyDiscriminants};
+        use strum::IntoEnumIterator;
         out.insert(
-            db_enum_key_for::<SetupItemKey>(),
-            <SetupItemKeyDiscriminants as ::strum::VariantNames>::VARIANTS
+            db_enum_key_for::<IssueKey>(),
+            <IssueKeyDiscriminants as ::strum::VariantNames>::VARIANTS
                 .iter()
                 .map(|s| s.to_string())
+                .collect(),
+        );
+        out.insert(
+            db_enum_key_for::<IssueDiscriminants>(),
+            IssueDiscriminants::iter()
+                .filter_map(|v| match serde_json::to_value(v) {
+                    Ok(serde_json::Value::String(name)) => Some(name),
+                    _ => None,
+                })
                 .collect(),
         );
     }
@@ -808,7 +847,9 @@ impl SqlValue {
             | SqlValueDiscriminants::StringArray
             | SqlValueDiscriminants::OptionalStringArray
             | SqlValueDiscriminants::OptionalFdbMacs => String::contribute(out),
-            SqlValueDiscriminants::I32 | SqlValueDiscriminants::OptionalI32 => i32::contribute(out),
+            SqlValueDiscriminants::I32
+            | SqlValueDiscriminants::OptionalI32
+            | SqlValueDiscriminants::I32Array => i32::contribute(out),
             SqlValueDiscriminants::I64 => i64::contribute(out),
             SqlValueDiscriminants::OptionalI64 => i64::contribute(out),
             SqlValueDiscriminants::U16 | SqlValueDiscriminants::OptionVecU16 => {
@@ -857,6 +898,10 @@ impl SqlValue {
             SqlValueDiscriminants::OptionalOsFamily => OsFamily::contribute(out),
             SqlValueDiscriminants::OptionalDaemonOs => DaemonOs::contribute(out),
             SqlValueDiscriminants::OptionalHostOs => HostOsFamily::contribute(out),
+            SqlValueDiscriminants::OptionalSpanningTree => {
+                SpanningTreePortState::contribute(out);
+                SpanningTreePortRole::contribute(out);
+            }
             SqlValueDiscriminants::Nodes => Node::contribute(out),
             SqlValueDiscriminants::Edges => Edge::contribute(out),
             SqlValueDiscriminants::TopologyOptions => TopologyOptions::contribute(out),
@@ -878,6 +923,9 @@ impl SqlValue {
             SqlValueDiscriminants::IntegrationTargets => IntegrationTarget::contribute(out),
             SqlValueDiscriminants::DiscoveryWarningCode => DiscoveryWarningCode::contribute(out),
             SqlValueDiscriminants::DiscoveryWarningDetails => DiscoveryWarning::contribute(out),
+            SqlValueDiscriminants::TermsAcceptanceMethod => {
+                TermsAcceptanceMethodDiscriminants::contribute(out)
+            }
         }
     }
 

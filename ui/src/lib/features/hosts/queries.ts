@@ -13,7 +13,7 @@ import {
 } from '@tanstack/svelte-query';
 import { queryKeys } from '#lib/api/query-client.ts';
 import { apiClient } from '#lib/api/client.ts';
-import { requireSuccess, unwrapData, unwrapEnvelope } from '#lib/api/query-helpers.ts';
+import { fetchByIds, requireSuccess, unwrapData, unwrapEnvelope } from '#lib/api/query-helpers.ts';
 import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 import { hostDisplayName } from './host-display-name';
 import {
@@ -37,6 +37,8 @@ import type {
 	UpdateHostRequest,
 	IPAddressInput,
 	PortInput,
+	InterfaceInput,
+	InterfaceNeighboursInput,
 	ServiceInput,
 	BindingInput
 } from './types/base';
@@ -439,19 +441,21 @@ export function useHostsByIds(idsGetter: () => string[]) {
 			queryFn: async (): Promise<Host[]> => {
 				if (ids.length === 0) return [];
 
-				const hostResponses = unwrapData(
-					await apiClient.GET('/api/v1/hosts', {
-						params: {
-							query: {
-								ids: ids,
-								limit: 0, // No pagination when fetching by IDs
-								// This hook returns primitives (`toHostPrimitive` drops the
-								// children) and populates no child cache, so the nested
-								// entities were downloaded and thrown away.
-								include_children: false
+				const hostResponses = await fetchByIds(ids, async (batch) =>
+					unwrapData(
+						await apiClient.GET('/api/v1/hosts', {
+							params: {
+								query: {
+									ids: batch,
+									limit: 0, // No pagination when fetching by IDs
+									// This hook returns primitives (`toHostPrimitive` drops the
+									// children) and populates no child cache, so the nested
+									// entities were downloaded and thrown away.
+									include_children: false
+								}
 							}
-						}
-					})
+						})
+					)
 				);
 
 				return hostResponses.map(toHostPrimitive);
@@ -556,6 +560,25 @@ export function useUpdateHostMutation() {
 							tags: service.tags,
 							position: index
 						}))
+					: undefined,
+				interfaces: data.interfaces
+					? data.interfaces.map((iface): InterfaceInput => ({
+							id: iface.id,
+							if_index: iface.if_index ?? null,
+							if_descr: iface.if_descr ?? null,
+							if_name: iface.if_name ?? null,
+							if_alias: iface.if_alias ?? null,
+							if_type: iface.if_type ?? null,
+							ip_address_id: iface.ip_address_id ?? null
+						}))
+					: undefined,
+				interface_neighbours: data.interface_neighbours
+					? Object.entries(data.interface_neighbours).map(
+							([interface_id, devices]): InterfaceNeighboursInput => ({
+								interface_id,
+								neighbours: devices.map(({ host_id, interface_id }) => ({ host_id, interface_id }))
+							})
+						)
 					: undefined
 			};
 
@@ -566,9 +589,9 @@ export function useUpdateHostMutation() {
 				})
 			);
 
-			return { response };
+			return { response, interfaceNeighboursSent: !!data.interface_neighbours };
 		},
-		onSuccess: ({ response }) => {
+		onSuccess: ({ response, interfaceNeighboursSent }) => {
 			const hostId = response.id;
 
 			// Invalidate all host list queries to refetch with updated data
@@ -599,38 +622,12 @@ export function useUpdateHostMutation() {
 				const others = old?.filter((e) => e.host_id !== hostId) ?? [];
 				return [...others, ...response.interfaces];
 			});
-		}
-	}));
-}
 
-/**
- * Mutation hook for updating only a host's description.
- * Omits tags from the request body to avoid set_tags() conflicts.
- */
-export function useUpdateHostDescriptionMutation() {
-	const queryClient = useQueryClient();
-
-	return createMutation(() => ({
-		mutationFn: async (data: { host: Host; description: string | null }) => {
-			return unwrapData(
-				await apiClient.PUT('/api/v1/hosts/{id}', {
-					params: { path: { id: data.host.id } },
-					body: {
-						id: data.host.id,
-						name: data.host.name,
-						hostname: data.host.hostname ?? null,
-						description: data.description,
-						virtualization_metadata: data.host.virtualization_metadata,
-						virtualization_service_id: data.host.virtualization_service_id,
-						virtualization_interface_id: data.host.virtualization_interface_id,
-						expected_updated_at: data.host.updated_at,
-						tags: data.host.tags ?? []
-					}
-				})
-			);
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.hosts.lists() });
+			// Connected devices saved with the host: the interface panels and the map read them.
+			if (interfaceNeighboursSent) {
+				queryClient.invalidateQueries({ queryKey: [...queryKeys.interfaces.all, 'neighbours'] });
+				queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
+			}
 		}
 	}));
 }
@@ -640,6 +637,23 @@ export function useUpdateHostDescriptionMutation() {
  * of. Confirming makes it a host a person vouches for; dismissing sets it aside so lists, the map
  * and scan warnings leave it out and later scans don't create it again.
  */
+/**
+ * Put the hosts as the server returned them into every cached host list, then refetch. A view
+ * that opens on one of them straight after (the editor after Confirm and label) reads the stored
+ * `updated_at` rather than the one from before the write, which the editor would send back as a
+ * stale `expected_updated_at`.
+ */
+export function writeHostsToLists(
+	queryClient: ReturnType<typeof useQueryClient>,
+	responses: HostResponse[]
+) {
+	const written = new Map(responses.map((r) => [r.id, toHostPrimitive(r)]));
+	queryClient.setQueriesData<PaginatedResult<Host>>({ queryKey: queryKeys.hosts.lists() }, (old) =>
+		old?.items ? { ...old, items: old.items.map((host) => written.get(host.id) ?? host) } : old
+	);
+	invalidateHostLists(queryClient);
+}
+
 export function useSettleUnconfirmedHostMutation() {
 	const queryClient = useQueryClient();
 
@@ -649,8 +663,25 @@ export function useSettleUnconfirmedHostMutation() {
 				action === 'confirm' ? '/api/v1/hosts/{id}/confirm' : '/api/v1/hosts/{id}/dismiss';
 			return unwrapData(await apiClient.POST(path, { params: { path: { id: hostId } } }));
 		},
-		onSuccess: () => {
-			invalidateHostLists(queryClient);
+		onSuccess: (response) => {
+			writeHostsToLists(queryClient, [response]);
+			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
+		}
+	}));
+}
+
+/** Confirms or dismisses several unconfirmed hosts in one request. */
+export function useBulkSettleUnconfirmedHostsMutation() {
+	const queryClient = useQueryClient();
+
+	return createMutation(() => ({
+		mutationFn: async ({ ids, action }: { ids: string[]; action: 'confirm' | 'dismiss' }) => {
+			const path =
+				action === 'confirm' ? '/api/v1/hosts/bulk-confirm' : '/api/v1/hosts/bulk-dismiss';
+			return unwrapData(await apiClient.POST(path, { body: ids }));
+		},
+		onSuccess: (responses) => {
+			writeHostsToLists(queryClient, responses);
 			queryClient.invalidateQueries({ queryKey: queryKeys.topology.all });
 		}
 	}));

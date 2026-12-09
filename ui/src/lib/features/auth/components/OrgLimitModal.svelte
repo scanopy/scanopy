@@ -47,7 +47,11 @@
 		{/if}
 		{#if onSwitchToLogin}
 			<div class="text-center">
-				<button type="button" onclick={onSwitchToLogin} class="text-sm text-link hover:underline">
+				<button
+					type="button"
+					onclick={onSwitchToLogin}
+					class="text-sm text-link hover:underline phone:min-h-11"
+				>
 					{auth_signInInstead()}
 				</button>
 			</div>

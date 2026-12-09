@@ -1,6 +1,5 @@
 use crate::server::shared::logos::Logo;
 use anyhow::{Result, anyhow};
-use chrono::{DateTime, Utc};
 use openidconnect::{
     Audience, AuthenticationFlow, AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl,
     Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
@@ -29,7 +28,7 @@ pub struct OidcPendingAuth {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OidcRegisterParams<'a> {
-    pub terms_accepted_at: Option<DateTime<Utc>>,
+    pub terms_accepted: bool,
     pub deployment_type: DeploymentType,
     pub provider_slug: &'a str,
     pub code: &'a str,
@@ -434,7 +433,9 @@ mod tests {
                 .map(|aud| aud.to_string())
                 .collect(),
             "https://scanopy.example/api/auth/oidc/idp/callback".to_string(),
-            ReqwestClient::new(),
+            crate::server::shared::outbound::local_client()
+                .build()
+                .unwrap(),
         )
     }
 
@@ -598,7 +599,9 @@ mod tests {
             "secret".to_string(),
             vec![],
             "https://scanopy.example/api/auth/oidc/private/callback".to_string(),
-            ReqwestClient::new(),
+            crate::server::shared::outbound::local_client()
+                .build()
+                .unwrap(),
         );
 
         let err = provider.authorize_url(OidcFlow::Login).await.unwrap_err();

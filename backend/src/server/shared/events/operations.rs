@@ -3,12 +3,14 @@
 
 use std::borrow::Cow;
 
+use crate::server::subnets::r#impl::create_purpose::SubnetCreatePurpose;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 use crate::server::{
     discovery::r#impl::types::DiscoveryType,
+    issues::types::{IssueOperation, IssueOperationDiscriminants},
     setup::types::{SetupOperation, SetupOperationDiscriminants},
     shared::{
         events::{
@@ -33,10 +35,12 @@ impl Operation for BillingOperation {
     type Flags = EventFlags;
     type Filter = EventFilter<BillingOperation>;
     /// `Error` for an invoice Stripe could not finalize: nothing was sent, and the customer gets
-    /// no licence period until someone fixes the billing details.
+    /// no license period until someone fixes the billing details. `Debug` for a license
+    /// check-in, which every self-hosted instance sends every 6 hours.
     fn log_level(&self) -> EventLogLevel {
         match self {
             BillingOperation::InvoiceFinalizationFailed { .. } => EventLogLevel::Error,
+            BillingOperation::LicenseCheckedIn { .. } => EventLogLevel::Debug,
             _ => EventLogLevel::Info,
         }
     }
@@ -67,8 +71,34 @@ impl Operation for SetupOperation {
         format!("setup_{self}").into()
     }
 
-    fn metadata<'a>(&'a self, _scope: &'a OrgScope) -> impl Serialize + Send + 'a {
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a OrgScope,
+        _flags: &'a Self::Flags,
+    ) -> impl Serialize + Send + 'a {
         SetupOperation::metadata(self)
+    }
+}
+
+impl Operation for IssueOperation {
+    type Scope = OrgScope;
+    type Flags = EventFlags;
+    type Filter = EventFilter<IssueOperation>;
+    fn log_level(&self) -> EventLogLevel {
+        EventLogLevel::Info
+    }
+
+    /// `issue_opened`, `issue_stuck`, ...: the bare variant names say nothing on their own.
+    fn event_name(&self, _scope: &OrgScope) -> Cow<'static, str> {
+        format!("issue_{self}").into()
+    }
+
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a OrgScope,
+        _flags: &'a Self::Flags,
+    ) -> impl Serialize + Send + 'a {
+        IssueOperation::metadata(self)
     }
 }
 
@@ -89,9 +119,10 @@ impl Operation for AnalyticsOperation {
     fn attribution(&self, _scope: &OrgScope) -> Attribution {
         match self {
             Self::EmailSent { user_id, .. } => Attribution::User(*user_id),
-            Self::TopologyShareViewed { .. } | Self::TopologyEmbedViewed { .. } => {
-                Attribution::Organization
-            }
+            Self::TopologyShareViewed { .. }
+            | Self::TopologyEmbedViewed { .. }
+            | Self::InactiveOrganizationNoticeSent { .. }
+            | Self::InactiveOrganizationDeletionCancelled { .. } => Attribution::Organization,
         }
     }
 }
@@ -138,6 +169,13 @@ struct EntityMetadata {
     entity_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     site_id: Option<Uuid>,
+    /// Why a person created a subnet, from the create flow. Absent on every other event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    purpose: Option<SubnetCreatePurpose>,
+    /// Why it was deleted, by name only: some reasons carry error text that stays on the server.
+    /// Absent on every other operation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deletion_reason: Option<&'static str>,
 }
 
 impl Operation for EntityOperation {
@@ -185,12 +223,21 @@ impl Operation for EntityOperation {
         }
     }
 
-    fn metadata<'a>(&'a self, scope: &'a EntityScope) -> impl Serialize + Send + 'a {
+    fn metadata<'a>(
+        &'a self,
+        scope: &'a EntityScope,
+        flags: &'a Self::Flags,
+    ) -> impl Serialize + Send + 'a {
         EntityMetadata {
             entity_id: scope.entity_id(),
             site_id: match scope {
                 EntityScope::Site { site_id, .. } => Some(*site_id),
                 EntityScope::Org { .. } => None,
+            },
+            purpose: flags.subnet_create_purpose,
+            deletion_reason: match self {
+                EntityOperation::Deleted { reason } => Some(reason.into()),
+                _ => None,
             },
         }
     }
@@ -228,7 +275,11 @@ impl Operation for DiscoveryPhase {
         format!("discovery_{}", to_snake_case(self.id())).into()
     }
 
-    fn metadata<'a>(&'a self, scope: &'a DiscoveryScope) -> impl Serialize + Send + 'a {
+    fn metadata<'a>(
+        &'a self,
+        scope: &'a DiscoveryScope,
+        _flags: &'a Self::Flags,
+    ) -> impl Serialize + Send + 'a {
         DiscoveryMetadata {
             session_id: scope.session_id,
             site_id: scope.site_id,
@@ -248,6 +299,7 @@ impl Operation for DiscoveryPhase {
 // write `<BillingOperation as IntoDiscriminant>::Discriminant`.
 pub type BillingDiscriminant = BillingOperationDiscriminants;
 pub type SetupDiscriminant = SetupOperationDiscriminants;
+pub type IssueDiscriminant = IssueOperationDiscriminants;
 pub type AnalyticsDiscriminant = AnalyticsOperationDiscriminants;
 pub type AuthDiscriminant = AuthOperationDiscriminants;
 pub type EntityDiscriminant = EntityOperationDiscriminants;
@@ -257,6 +309,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::daemon::discovery::types::warnings::DiscoveryWarning;
     use crate::server::billing::plans::get_commercial_self_hosted_plan;
+    use crate::server::organizations::r#impl::inactivity::{
+        InactivityDeletionCancelReason, InactivityNotice,
+    };
     use crate::server::{
         auth::middleware::auth::AuthenticatedEntity,
         digest::payload::{DiscoveryDigestOperation, DiscoveryDigestPayload, DiscoveryDigestScope},
@@ -368,6 +423,21 @@ pub(crate) mod tests {
                     SetupOperation::Completed {
                         item_type: crate::server::setup::types::SetupItemDiscriminants::Tags,
                         subject_id: None,
+                        answers: None,
+                    },
+                    system(),
+                ),
+                organization_id,
+            ),
+            sample(
+                Event::new(
+                    OrgScope { organization_id },
+                    IssueOperation::Opened {
+                        key: crate::server::issues::types::IssueKey::RunWarning {
+                            daemon_id,
+                            code: warning.code(),
+                        },
+                        priority: crate::server::issues::types::IssuePriority::Degraded,
                     },
                     system(),
                 ),
@@ -381,6 +451,28 @@ pub(crate) mod tests {
                         has_password: false,
                     },
                     AuthenticatedEntity::Anonymous,
+                ),
+                organization_id,
+            ),
+            sample(
+                Event::new(
+                    OrgScope { organization_id },
+                    AnalyticsOperation::InactiveOrganizationNoticeSent {
+                        notice: InactivityNotice::First,
+                        deletion_at: crate::server::shared::clock::now(),
+                        recipients: 2,
+                    },
+                    system(),
+                ),
+                organization_id,
+            ),
+            sample(
+                Event::new(
+                    OrgScope { organization_id },
+                    AnalyticsOperation::InactiveOrganizationDeletionCancelled {
+                        reason: InactivityDeletionCancelReason::SignedIn,
+                    },
+                    system(),
                 ),
                 organization_id,
             ),
@@ -446,10 +538,6 @@ pub(crate) mod tests {
                             vlans_stale: vec![],
                             recipients: vec![],
                             discovery_id: None,
-                            warnings: Default::default(),
-                            credentials_used: 0,
-                            credential_problems: vec![],
-                            integrations_without_credentials: vec![],
                         }),
                     },
                     system(),

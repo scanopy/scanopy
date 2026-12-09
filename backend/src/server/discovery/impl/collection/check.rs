@@ -87,6 +87,7 @@ pub fn present_in(
         firmware_revision,
         software_revision,
         matched_device_type,
+        spanning_tree,
         virtualization_metadata,
         // Identifiers and bookkeeping rather than collected data. The chassis id names the device
         // for neighbor matching; the management URL is where to reach it.
@@ -107,6 +108,10 @@ pub fn present_in(
     }
     if let Some(source) = source_of(os) {
         mark(CollectedData::OperatingSystem, source);
+    }
+    // Which switch hangs off which: the same question LLDP and CDP answer.
+    if let Some(source) = source_of(spanning_tree) {
+        mark(CollectedData::Neighbors, source);
     }
     for source in [
         source_of(sys_descr),

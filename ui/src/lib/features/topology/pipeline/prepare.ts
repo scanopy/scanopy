@@ -30,6 +30,7 @@ import { buildTopologyParentIndex } from '../topology-parent-index';
 import { ENTITY_COLLECTIONS } from '../resolvers';
 import { noteRunDetail } from '../diagnostics';
 import { effectiveElementSort } from '../element-sort';
+import { getViewLayout } from '../layout/view-layout';
 
 /**
  * Build a stable signature of everything the active view inlines on its
@@ -332,9 +333,18 @@ function getStructureKey(topo: RenderableTopology, view: string): string {
 			: `${elementSort}:${nodeKeys.join(',')}`;
 	const inlineKey = getInlineContentKey(topo, view);
 	const hide = getHideStateKey(view);
+	// A tier tag moves a card to another row without changing a node, so a tiered view keys on
+	// each host's row and parent too. Part of the first segment: a move resizes nothing.
+	const tierKey =
+		getViewLayout(view).algorithm === 'tiered'
+			? Object.entries(topo.host_tiers ?? {})
+					.map(([host, tier]) => `${host}:${tier.rank}:${tier.parent_host_id ?? ''}`)
+					.sort()
+					.join(',')
+			: '';
 	// Segments: nodes | inline | resizing-hide | structural-hide. `prepare` compares the middle two
 	// to decide whether measured sizes survive — see the cache handling in `prepareTopologyData`.
-	return `${topo.nodes.length}:${topo.edges.length}:${orderKey}|${inlineKey}|${hide.resizing}|${hide.structural}`;
+	return `${topo.nodes.length}:${topo.edges.length}:${orderKey};${tierKey}|${inlineKey}|${hide.resizing}|${hide.structural}`;
 }
 
 /**

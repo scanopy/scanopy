@@ -17,7 +17,7 @@
 		useRevokeInviteMutation
 	} from '#lib/features/organizations/queries.ts';
 	import { isUser, type User, type UserOrInvite } from '../types';
-	import type { OrganizationInvite } from '#lib/features/organizations/types.ts';
+	import { orgHasSites, type OrganizationInvite } from '#lib/features/organizations/types.ts';
 	import InviteModal from './InviteModal.svelte';
 	import { metadata, permissions } from '#lib/shared/stores/metadata.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -157,7 +157,9 @@
 	}
 
 	// Only define fields for users (invites won't be filtered/sorted)
-	const sitesQuery = useSitesQuery();
+	// A plan without sites (a license plan on Scanopy Cloud) has no site list to read or show.
+	let hasSites = $derived(orgHasSites(org));
+	const sitesQuery = useSitesQuery({ enabled: () => hasSites });
 	let sitesData = $derived(sitesQuery.data ?? []);
 
 	const revokeInviteMutation = useRevokeInviteMutation();
@@ -266,6 +268,7 @@
 	}
 
 	const tableDefaults: TableDefaults<MemberOrderField> = {
+		group: 'permissions',
 		sort: { field: 'email', direction: 'asc' }
 	};
 
@@ -277,6 +280,7 @@
 			lookup: () => lookup,
 			members: () => membersData,
 			sites: () => sitesData,
+			hasSites: () => hasSites,
 			inviteUrl: formatInviteUrl
 		})
 	);

@@ -16,10 +16,23 @@ use crate::server::credentials::r#impl::types::{
 // Discoveries
 // ============================================================================
 
+/// A demo site's live scan: on the weekly schedule a new daemon's scan gets, last run at
+/// `last_run`. The scheduler skips demo orgs, so the schedule never starts a run.
+pub(super) fn weekly_schedule(last_run: DateTime<Utc>) -> RunType {
+    RunType::Scheduled {
+        cron_schedule: crate::server::daemons::service::WEEKLY_SUNDAY_MIDNIGHT_CRON.to_string(),
+        last_run: Some(last_run),
+        enabled: true,
+        timezone: None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn generate_discoveries(
     sites: &[Site],
     subnets: &[Subnet],
     daemons: &[Daemon],
+    daemon_interfaced_subnets: &[(Uuid, Vec<Uuid>)],
     hosts: &[&Host],
     interfaces: &[Interface],
     credentials: &[Credential],
@@ -35,6 +48,20 @@ pub(super) fn generate_discoveries(
             .filter(|s| s.base.site_id == site_id && !s.is_container_bridge_subnet())
             .map(|s| s.id)
             .collect()
+    };
+    // The routed targets of a daemon's scan configuration: the site's subnets its host has no
+    // interface on. Every scan sweeps the interfaced ones, so a configuration doesn't list them.
+    let routed_subnets = |daemon: &Daemon, site_id: Uuid| -> Option<Vec<Uuid>> {
+        let interfaced: &[Uuid] = daemon_interfaced_subnets
+            .iter()
+            .find(|(id, _)| *id == daemon.id)
+            .map(|(_, ids)| ids.as_slice())
+            .unwrap_or_default();
+        let routed: Vec<Uuid> = find_subnets_for_site(site_id)
+            .into_iter()
+            .filter(|id| !interfaced.contains(id))
+            .collect();
+        (!routed.is_empty()).then_some(routed)
     };
 
     // Credential IDs for integration targets.
@@ -76,7 +103,7 @@ pub(super) fn generate_discoveries(
             },
         ]
     };
-    // Ad-hoc discoveries additionally reach the daemon-local Docker socket.
+    // The live scans additionally reach the daemon-local Docker socket.
     let snmp_and_docker_targets = || {
         let mut targets = snmp_network_targets();
         targets.push(IntegrationTarget::DaemonHost {
@@ -103,10 +130,8 @@ pub(super) fn generate_discoveries(
             created_at: now,
             updated_at: now,
             base: DiscoveryBase {
-                discovery_type: unified(daemon, Some(hq_subnet_ids.clone())),
-                run_type: RunType::AdHoc {
-                    last_run: Some(now - Duration::days(2)),
-                },
+                discovery_type: unified(daemon, routed_subnets(daemon, hq.id)),
+                run_type: weekly_schedule(now - Duration::days(2)),
                 name: "Discovery".to_string(),
                 daemon_id: daemon.id,
                 site_id: hq.id,
@@ -337,16 +362,13 @@ pub(super) fn generate_discoveries(
     // ===== DC Unified discovery =====
     let dc = find_site("Data Center");
     if let Some(daemon) = find_daemon("DC") {
-        let dc_subnet_ids = find_subnets_for_site(dc.id);
         discoveries.push(Discovery {
             id: Uuid::new_v4(),
             created_at: now,
             updated_at: now,
             base: DiscoveryBase {
-                discovery_type: unified(daemon, Some(dc_subnet_ids)),
-                run_type: RunType::AdHoc {
-                    last_run: Some(now - Duration::days(3)),
-                },
+                discovery_type: unified(daemon, routed_subnets(daemon, dc.id)),
+                run_type: weekly_schedule(now - Duration::days(3)),
                 name: "Discovery".to_string(),
                 daemon_id: daemon.id,
                 site_id: dc.id,

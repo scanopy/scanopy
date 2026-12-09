@@ -15,14 +15,14 @@ use crate::server::{
 
 impl Storable for DaemonApiKey {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = DaemonApiKeyBase;
 
     fn table_name() -> &'static str {
         "api_keys"
-    }
-
-    fn search_predicates() -> &'static [&'static str] {
-        &["api_keys.name ILIKE {}"]
     }
 
     fn new(base: Self::BaseData) -> Self {
@@ -136,9 +136,7 @@ impl Entity for DaemonApiKey {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::DaemonApiKey
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::DaemonApiKey;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Daemon API Key";
     const ENTITY_NAME_PLURAL: &'static str = "Daemon API Keys";
@@ -158,10 +156,6 @@ impl Entity for DaemonApiKey {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn get_tags(&self) -> Option<&Vec<Uuid>> {

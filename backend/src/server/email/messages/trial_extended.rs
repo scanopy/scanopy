@@ -30,11 +30,37 @@ pub struct TrialExtended<'a> {
 }
 
 impl Email for TrialExtended<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         match self.source {
             TrialExtensionSource::User => format!("Your trial now ends on {}", self.new_trial_end),
             TrialExtensionSource::Staff | TrialExtensionSource::PlanSwitch => {
                 format!("We've extended your trial to {}", self.new_trial_end)
+            }
+        }
+    }
+
+    fn preview(&self) -> String {
+        match (self.end, self.key_expires) {
+            (ExtendedTrialEnd::Converts, _) => format!(
+                "Your {} {} subscription starts then, billed to your payment method on file.",
+                self.plan_name, self.billing_period
+            ),
+            (ExtendedTrialEnd::NoPaymentMethod, None) => format!(
+                "Add a payment method before then to keep {}.",
+                self.plan_name
+            ),
+            (ExtendedTrialEnd::NoPaymentMethod, Some(_)) => {
+                "Add a payment method before then to keep your license key working.".to_string()
+            }
+            (ExtendedTrialEnd::CancellationScheduled, None) => {
+                "Your subscription is set to cancel, so you move to Free then.".to_string()
+            }
+            (ExtendedTrialEnd::CancellationScheduled, Some(_)) => {
+                "Your subscription is set to cancel, so your license lapses then.".to_string()
             }
         }
     }

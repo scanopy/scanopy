@@ -170,10 +170,10 @@ impl DiscoveryService {
                         }
                     };
 
-                    // Skip scheduled runs for Free plan orgs and for orgs with discovery
-                    // paused (lapsed, or a cloud org on a license plan) — preserves
-                    // schedule config so landing on a live cloud plan resumes runs
-                    // automatically
+                    // Skip scheduled runs for the demo org, whose daemons don't exist, for
+                    // Free plan orgs and for orgs with discovery paused (lapsed, or a cloud
+                    // org on a license plan) — preserves schedule config so landing on a
+                    // live cloud plan resumes runs automatically
                     if let Ok(Some(site)) =
                         service.site_service.get_by_id(&fresh.base.site_id).await
                         && let Some(reason) = match service
@@ -184,6 +184,7 @@ impl DiscoveryService {
                             .flatten()
                         {
                             None => Some("organization not found"),
+                            Some(o) if o.base.plan.is_demo() => Some("organization is the demo"),
                             Some(o) if o.is_lapsed() => Some("subscription has lapsed"),
                             Some(o) if o.discovery_paused(service.deployment_type) => {
                                 Some("cloud organization is on a self-hosted license plan")

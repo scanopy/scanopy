@@ -1,10 +1,11 @@
 <script lang="ts">
+	import type { Edge } from '@xyflow/svelte';
 	import EntityDisplayWrapper from '#lib/shared/components/forms/selection/display/EntityDisplayWrapper.svelte';
 	import { ServiceDisplay } from '#lib/shared/components/forms/selection/display/ServiceDisplay.svelte';
 	import { SubnetDisplay } from '#lib/shared/components/forms/selection/display/SubnetDisplay.svelte';
-	import { topologyReadOnly } from '#lib/features/topology/queries.ts';
 	import { useTopology, selectedTopologyId } from '#lib/features/topology/context.ts';
-	import { getTopologyEditState } from '#lib/features/topology/state.ts';
+	import { inspectorEditState } from '../shared/inspector-scope';
+	import EdgeEnds from '../shared/EdgeEnds.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import type { Subnet } from '#lib/features/subnets/types/base.ts';
 	import type { RenderableTopology } from '#lib/features/topology/types/base.ts';
@@ -14,12 +15,13 @@
 		topology_containerBridgeSubnets
 	} from '#lib/paraglide/messages.js';
 	import InspectorSection from '../shared/InspectorSection.svelte';
+	import { rowEntity, entityRowContext } from '../shared/entity-row';
+	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 
-	let { serviceId }: { serviceId: string } = $props();
+	let { edge, serviceId }: { edge: Edge; serviceId: string } = $props();
 
 	const topo = useTopology();
 	const topoStore = topo.fromContext ? topo.store : null;
-	let isReadonly = $derived(topo.isReadonly || $topologyReadOnly);
 	let topology = $derived(
 		topoStore
 			? $topoStore
@@ -27,7 +29,16 @@
 					RenderableTopology | undefined)
 	);
 
-	let editState = $derived(getTopologyEditState(topology, false, isReadonly));
+	const editStateOf = inspectorEditState();
+	let editState = $derived(editStateOf());
+
+	function row(
+		type: EntityDiscriminants,
+		entity: { id: string } & Record<string, unknown>,
+		subject = false
+	) {
+		return entityRowContext(editState, topology, rowEntity(type, entity, topology), { subject });
+	}
 
 	let container = $derived(topology ? topology.services.find((s) => s.id == serviceId) : null);
 
@@ -56,6 +67,11 @@
 </script>
 
 <div class="space-y-4">
+	{#if edge && topology}
+		<!-- The two addresses the container is reached at, read-only: the edge is the selection. -->
+		<EdgeEnds {edge} {topology} {editState} />
+	{/if}
+
 	{#if container}
 		<InspectorSection
 			id="edge:SameContainer:service"
@@ -64,20 +80,15 @@
 			iconClass={entities.getColorHelper('Service').icon}
 			description={null}
 		>
-			<div class="card-static card">
-				<EntityDisplayWrapper
-					context={{
-						ipAddressId: null,
-						ports: topology?.ports ?? [],
-						showEntityTagPicker: true,
-						tagPickerDisabled: !editState.isEditable,
-						entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-						compact: true
-					}}
-					item={container}
-					displayComponent={ServiceDisplay}
-				/>
-			</div>
+			<EntityDisplayWrapper
+				context={{
+					ipAddressId: null,
+					ports: topology?.ports ?? [],
+					...row('Service', container)
+				}}
+				item={container}
+				displayComponent={ServiceDisplay}
+			/>
 		</InspectorSection>
 	{/if}
 
@@ -90,16 +101,11 @@
 			description={null}
 			count={bridgeSubnets.length}
 		>
-			<div class="space-y-1">
+			<div class="striped-rows">
 				{#each bridgeSubnets as subnet (subnet.id)}
-					<div class="card-static card">
+					<div class="py-1.5">
 						<EntityDisplayWrapper
-							context={{
-								showEntityTagPicker: true,
-								tagPickerDisabled: !editState.isEditable,
-								entityTags: isReadonly ? (topology?.entity_tags ?? []) : undefined,
-								compact: true
-							}}
+							context={{ ...row('Subnet', subnet) }}
 							item={subnet}
 							displayComponent={SubnetDisplay}
 						/>

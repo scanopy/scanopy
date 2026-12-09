@@ -4,6 +4,7 @@ import {
 	containerSizesFor,
 	deleteStoredLayout,
 	layoutStoreKey,
+	paneAspect,
 	readStoredLayout,
 	writeStoredLayout,
 	type LayoutKeyInputs,
@@ -30,6 +31,7 @@ const inputs = (overrides: Partial<LayoutKeyInputs> = {}): LayoutKeyInputs => ({
 	hiddenEdgeTypes: [],
 	edges: [edge('a', 'b', true)],
 	nodes: [node('a'), node('b')],
+	aspect: paneAspect(2560, 1440),
 	...overrides
 });
 
@@ -87,6 +89,16 @@ describe('layoutStoreKey', () => {
 	it('ignores edges that do not steer layout', () => {
 		const withDrawnOnlyEdge = inputs({ edges: [edge('a', 'b', true), edge('b', 'a', false)] });
 		expect(layoutStoreKey(withDrawnOnlyEdge)).toBe(layoutStoreKey(inputs()));
+	});
+
+	it('reuses a layout across a small resize and lays out again for a different shape', () => {
+		// A 16:9 pane resized by a sidebar's width stays in its bucket; a portrait pane does not.
+		expect(layoutStoreKey(inputs({ aspect: paneAspect(2400, 1400) }))).toBe(
+			layoutStoreKey(inputs())
+		);
+		expect(layoutStoreKey(inputs({ aspect: paneAspect(1080, 1920) }))).not.toBe(
+			layoutStoreKey(inputs())
+		);
 	});
 
 	it('changes with deferred collapse and with the hidden edge types', () => {

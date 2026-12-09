@@ -12,6 +12,7 @@
 		support_emailDesc,
 		support_reportBug,
 		support_reportBugDesc,
+		support_daemonGuideDesc,
 		support_userGuide
 	} from '#lib/paraglide/messages.js';
 
@@ -23,7 +24,14 @@
 		icon: IconComponent | string;
 	};
 
-	let { isTroubleshooting = false }: { isTroubleshooting?: boolean } = $props();
+	let {
+		isTroubleshooting = false,
+		guide
+	}: {
+		isTroubleshooting?: boolean;
+		/** The docs the troubleshooting list links first. Defaults to the daemon setup guide. */
+		guide?: { url: string; description: string };
+	} = $props();
 
 	const organizationQuery = useOrganizationQuery();
 	let supportEmail = $derived.by(() => {
@@ -36,8 +44,8 @@
 			const items: SupportOption[] = [
 				{
 					title: support_userGuide(),
-					description: 'Daemon setup documentation',
-					url: 'https://scanopy.net/docs/setting-up-daemons/',
+					description: guide?.description ?? support_daemonGuideDesc(),
+					url: guide?.url ?? 'https://scanopy.net/docs/setting-up-daemons/',
 					color: 'Gray',
 					icon: BookOpen
 				},

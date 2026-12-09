@@ -634,3 +634,236 @@ fn no_two_demo_addresses_share_an_address_on_one_subnet() {
         );
     }
 }
+
+/// The Water Utility site is scanned the way a real one would be: one daemon, an SNMP credential
+/// that collected from every switch but the one station switch that did not answer (the site's one
+/// Issue) on a completed run, and interfaces read over SNMP.
+#[test]
+fn the_water_utility_site_is_snmp_scanned_by_one_daemon() {
+    use crate::daemon::discovery::types::base::DiscoveryTerminalReason;
+    use crate::daemon::discovery::types::warnings::DiscoveryWarning;
+    use crate::server::credentials::r#impl::run_results::CredentialRunOutcome;
+    use crate::server::discovery::r#impl::types::RunType;
+    use large_estate::{RingParams, WATER_UTILITY_SITE_NAME};
+
+    let demo = DemoData::generate(Uuid::new_v4(), Uuid::new_v4(), UseCase::default());
+    let site = demo
+        .sites
+        .iter()
+        .find(|s| s.base.name == WATER_UTILITY_SITE_NAME)
+        .expect("the demo has a Water Utility site");
+
+    let daemons: Vec<&Daemon> = demo
+        .daemons
+        .iter()
+        .filter(|d| d.base.site_id == site.id)
+        .collect();
+    assert_eq!(daemons.len(), 1);
+
+    let runs: Vec<_> = demo
+        .discoveries
+        .iter()
+        .filter(|d| d.base.site_id == site.id)
+        .filter_map(|d| match &d.base.run_type {
+            RunType::Historical { results } => Some(results),
+            _ => None,
+        })
+        .collect();
+    assert!(!runs.is_empty());
+    for run in runs {
+        assert_eq!(run.reason, Some(DiscoveryTerminalReason::Completed));
+        assert!(matches!(
+            run.warnings.as_slice(),
+            [DiscoveryWarning::CredentialTargetNotResponding { .. }]
+        ));
+        let collected: u32 = run
+            .credential_results
+            .iter()
+            .map(|r| match &r.outcome {
+                CredentialRunOutcome::Collected { hosts, .. } => *hosts,
+                _ => 0,
+            })
+            .sum();
+        assert_eq!(collected as usize, RingParams::default().switch_count() - 1);
+    }
+
+    let snmp = AttributeSource::Probe(ClientProbe::Snmp);
+    let site_interfaces: Vec<&Interface> = demo
+        .interfaces
+        .iter()
+        .filter(|i| i.base.site_id == site.id)
+        .collect();
+    assert!(!site_interfaces.is_empty());
+    assert!(
+        site_interfaces
+            .iter()
+            .all(|i| i.base.interface_source == snmp)
+    );
+}
+
+/// The Water Utility share opens that site's topology on its L2 view alone.
+#[test]
+fn the_water_utility_share_opens_its_l2_view() {
+    use crate::server::topology::types::views::TopologyView;
+    use large_estate::WATER_UTILITY_SITE_NAME;
+
+    let demo = DemoData::generate(Uuid::new_v4(), Uuid::new_v4(), UseCase::default());
+    let site = demo
+        .sites
+        .iter()
+        .find(|s| s.base.name == WATER_UTILITY_SITE_NAME)
+        .unwrap();
+    let share = demo
+        .shares
+        .iter()
+        .find(|s| s.id == shares::WATER_UTILITY_L2_SHARE_ID)
+        .expect("the demo shares the Water Utility L2 view");
+    let topology = demo
+        .topologies
+        .iter()
+        .find(|t| t.id == share.base.topology_id)
+        .unwrap();
+    assert_eq!(topology.base.site_id, site.id);
+    assert_eq!(share.base.site_id, site.id);
+    assert_eq!(
+        share.base.enabled_views,
+        Some(vec![TopologyView::L2Physical])
+    );
+    // The share and the topology both colour the rings by speed: 10 Gb/s ring links against
+    // the stations' slower device links.
+    use crate::server::topology::types::grouping::EdgeColoring;
+    assert_eq!(share.base.options.edge_coloring, Some(EdgeColoring::Speed));
+    assert_eq!(
+        topology
+            .base
+            .options
+            .local
+            .edge_coloring
+            .get(&TopologyView::L2Physical),
+        Some(&EdgeColoring::Speed)
+    );
+}
+
+/// Plant's switches fall into core, distribution and access rows from spanning tree, and the one
+/// distribution switch spanning tree can't place sits in its row by its Network Tier tag.
+#[test]
+fn plant_switches_take_three_rows_from_spanning_tree_and_one_from_a_tag() {
+    use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, Neighbor};
+    use crate::server::tags::groups::base::TagGroupType;
+    use crate::server::topology::service::tiers::{TierInputs, host_tiers};
+    use crate::server::topology::types::api::{TopologyHost, TopologyInterface};
+    use crate::server::topology::types::tiers::TierSource;
+    use large_estate::PLANT_SITE_NAME;
+
+    let demo = DemoData::generate(Uuid::new_v4(), Uuid::new_v4(), UseCase::default());
+    let site = demo
+        .sites
+        .iter()
+        .find(|s| s.base.name == PLANT_SITE_NAME)
+        .unwrap();
+    let hosts: Vec<Host> = demo
+        .hosts_with_services
+        .iter()
+        .map(|h| h.host.clone())
+        .filter(|h| h.base.site_id == site.id)
+        .collect();
+    let by_name: HashMap<String, Uuid> = hosts
+        .iter()
+        .map(|h| (h.base.name.value().as_str().to_string(), h.id))
+        .collect();
+    let interfaces: Vec<Interface> = demo
+        .interfaces
+        .iter()
+        .filter(|i| i.base.site_id == site.id)
+        .cloned()
+        .collect();
+    let port: HashMap<(Uuid, i32), Uuid> = interfaces
+        .iter()
+        .filter_map(|i| Some(((i.base.host_id, i.base.if_index?), i.id)))
+        .collect();
+    let row = |interface_id, neighbor| InterfaceNeighborRow {
+        id: Uuid::new_v4(),
+        interface_id,
+        neighbor,
+        neighbor_seen_at: None,
+        source: AttributeSource::Unspecified,
+    };
+    let mut neighbours = Vec::new();
+    for update in &demo.neighbor_updates {
+        let (Some(source), Some(target)) = (
+            by_name.get(&update.source_host_name),
+            by_name.get(&update.target_host_name),
+        ) else {
+            continue;
+        };
+        let Some(local) = port.get(&(*source, update.source_if_index)) else {
+            continue;
+        };
+        let far = update
+            .target_if_index
+            .and_then(|i| port.get(&(*target, i)))
+            .map_or(Neighbor::Host(*target), |id| Neighbor::Interface(*id));
+        neighbours.push(row(*local, far));
+    }
+    for update in &demo.host_neighbor_updates {
+        if let (Some(source), Some(target)) = (
+            by_name.get(&update.source_host_name),
+            by_name.get(&update.target_host_name),
+        ) && let Some(local) = port.get(&(*source, update.source_if_index))
+        {
+            neighbours.push(row(*local, Neighbor::Host(*target)));
+        }
+    }
+    let tier_group = demo
+        .tag_groups
+        .iter()
+        .find(|g| g.base.group_type == TagGroupType::NetworkTier)
+        .map(|g| g.id);
+
+    let topology_hosts = TopologyHost::wrap_all(hosts.clone(), &[], &[]);
+    let topology_interfaces: Vec<TopologyInterface> =
+        interfaces.into_iter().map(Into::into).collect();
+    let tiers = host_tiers(&TierInputs {
+        hosts: &topology_hosts,
+        interfaces: &topology_interfaces,
+        neighbours: &neighbours,
+        tags: &demo.tags,
+        network_tier_group_id: tier_group,
+    });
+
+    let untiered: Vec<String> = hosts
+        .iter()
+        .filter(|h| !tiers.contains_key(&h.id))
+        .map(|h| h.base.name.value().as_str().into_owned())
+        .filter(|name| {
+            ["core-sw-", "dist-sw-", "acc-sw-"]
+                .iter()
+                .any(|p| name.starts_with(p))
+        })
+        .collect();
+    assert!(untiered.is_empty(), "switches with no tier: {untiered:?}");
+
+    let rank_of = |prefix: &str| -> HashSet<u32> {
+        hosts
+            .iter()
+            .filter(|h| h.base.name.value().as_str().starts_with(prefix))
+            .map(|h| tiers[&h.id].rank)
+            .collect()
+    };
+    assert_eq!(rank_of("core-sw-"), HashSet::from([0]));
+    assert_eq!(rank_of("dist-sw-"), HashSet::from([1]));
+    assert_eq!(rank_of("acc-sw-"), HashSet::from([2]));
+
+    let tagged: Vec<&Host> = hosts
+        .iter()
+        .filter(|h| {
+            matches!(
+                tiers.get(&h.id).map(|t| &t.source),
+                Some(TierSource::Tag { .. })
+            )
+        })
+        .collect();
+    assert_eq!(tagged.len(), 1);
+    assert!(tagged[0].base.name.value().as_str().starts_with("dist-sw-"));
+    assert!(tagged[0].base.spanning_tree.is_none());
+}

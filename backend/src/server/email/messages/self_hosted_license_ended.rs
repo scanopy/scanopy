@@ -22,9 +22,16 @@ pub struct SelfHostedLicenseEnded<'a> {
     /// minted against a period already settled, so the key the customer holds
     /// was paid for and runs to its own expiry regardless.
     pub defaulted: bool,
+    /// A server has checked in with the org's key, or the key is air-gapped and can't. With no
+    /// server there is nothing to go read-only, so the email skips what happens to one.
+    pub server_connected: bool,
 }
 
 impl Email for SelfHostedLicenseEnded<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         if self.was_trial {
             "Your Scanopy license trial has ended".to_string()
@@ -32,6 +39,27 @@ impl Email for SelfHostedLicenseEnded<'_> {
             "Your Scanopy license has stopped".to_string()
         } else {
             "Your Scanopy license has ended".to_string()
+        }
+    }
+
+    fn preview(&self) -> String {
+        if self.defaulted {
+            "Your invoice went unpaid, so your server goes read-only at its next check-in."
+                .to_string()
+        } else if self.air_gapped {
+            "Your air-gapped key works until the expiry date it carries.".to_string()
+        } else if self.was_trial && !self.server_connected {
+            "No payment method was on file when the trial ended.".to_string()
+        } else if self.was_trial {
+            format!(
+                "No payment method was on file. Your key works until {}.",
+                self.key_expires
+            )
+        } else {
+            format!(
+                "Your key works until {}, then your server goes read-only.",
+                self.key_expires
+            )
         }
     }
 
@@ -75,7 +103,9 @@ impl Email for SelfHostedLicenseEnded<'_> {
             .paragraph("Hi there,")
             .paragraph(&opening);
 
-        content = if self.air_gapped {
+        content = if !self.server_connected {
+            content
+        } else if self.air_gapped {
             content.paragraph(
                 "You are using an air-gapped key. It keeps working until the expiry date it was issued with, and after that your server stops accepting it and goes read-only.",
             )

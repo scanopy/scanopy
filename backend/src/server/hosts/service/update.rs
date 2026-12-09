@@ -1,5 +1,7 @@
 //! Host updates and child (IP/port/service) synchronization.
 use super::*;
+use crate::server::interface_neighbors::r#impl::base::{InterfaceNeighborRow, discovery_covers};
+use crate::server::shared::relations as R;
 
 impl HostService {
     /// Update a host from an UpdateHostRequest
@@ -40,6 +42,7 @@ impl HostService {
             ports,
             services,
             interfaces,
+            interface_neighbours,
             credential_assignments,
         } = request;
 
@@ -113,6 +116,7 @@ impl HostService {
                 software_revision: existing.base.software_revision.clone(),
                 os: existing.base.os.clone(),
                 matched_device_type: existing.base.matched_device_type.clone(),
+                spanning_tree: existing.base.spanning_tree.clone(),
                 credential_assignments: credential_assignments
                     .unwrap_or_else(|| existing.base.credential_assignments.clone()),
             },
@@ -203,6 +207,13 @@ impl HostService {
         // Sync interfaces only if provided (None means preserve existing)
         if let Some(interfaces) = interfaces {
             self.sync_interfaces(&updated.id, &site_id, interfaces, authentication.clone())
+                .await?;
+        }
+
+        // After the interfaces, since a person can set a neighbour on an interface this request
+        // creates.
+        if let Some(interface_neighbours) = interface_neighbours {
+            self.sync_interface_neighbours(&updated.id, &site_id, interface_neighbours)
                 .await?;
         }
 
@@ -342,8 +353,12 @@ impl HostService {
         Ok(())
     }
 
-    /// Sync interfaces for a host: delete removed, update existing, create new.
+    /// Sync the interfaces a person made on a host: delete removed, update existing, create new.
     /// Client provides UUIDs - if ID exists for this host, update; if not, create.
+    ///
+    /// An interface a scan or integration reported is left as it is, named in the list or not:
+    /// the input carries none of its discovered fields (forwarding table, VLANs, sources), so
+    /// writing it back from the input would erase them.
     async fn sync_interfaces(
         &self,
         host_id: &Uuid,
@@ -353,15 +368,24 @@ impl HostService {
     ) -> Result<()> {
         use std::collections::HashSet;
 
-        // Get existing interfaces for this host
+        // Get existing interfaces for this host, and those of them a person made
         let existing = self.interface_service.get_for_host(host_id).await?;
         let existing_ids: HashSet<Uuid> = existing.iter().map(|i| i.id).collect();
+        let manual_ids: HashSet<Uuid> = existing
+            .iter()
+            .filter(|i| i.base.interface_source == AttributeSource::Manual)
+            .map(|i| i.id)
+            .collect();
+        let inputs: Vec<InterfaceInput> = inputs
+            .into_iter()
+            .filter(|i| !existing_ids.contains(&i.id) || manual_ids.contains(&i.id))
+            .collect();
 
         // All input IDs (client-provided)
         let input_ids: HashSet<Uuid> = inputs.iter().map(|i| i.id).collect();
 
-        // Delete interfaces that are not in the input list
-        let to_delete: Vec<Uuid> = existing_ids.difference(&input_ids).copied().collect();
+        // Delete person-made interfaces that are not in the input list
+        let to_delete: Vec<Uuid> = manual_ids.difference(&input_ids).copied().collect();
         if !to_delete.is_empty() {
             self.interface_service
                 .delete_many(
@@ -401,6 +425,141 @@ impl HostService {
         Ok(())
     }
 
+    /// Make each listed interface's person-set neighbours match its list: rows missing from it
+    /// are removed, new devices are set. A changed device interface is a different link, so its
+    /// old row goes and a new one is set. Neighbours discovery resolved are never touched.
+    async fn sync_interface_neighbours(
+        &self,
+        host_id: &Uuid,
+        site_id: &Uuid,
+        inputs: Vec<InterfaceNeighboursInput>,
+    ) -> Result<()> {
+        use std::collections::HashSet;
+
+        let own_interfaces: HashSet<Uuid> = self
+            .interface_service
+            .get_for_host(host_id)
+            .await?
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+        let now = crate::server::shared::clock::now();
+
+        // Every port is checked before any is written, so a refused save changes nothing.
+        let mut checked = Vec::with_capacity(inputs.len());
+        for input in inputs {
+            if !own_interfaces.contains(&input.interface_id) {
+                return Err(ValidationError::new(format!(
+                    "Interface {} is not one of this host's interfaces",
+                    input.interface_id
+                ))
+                .into());
+            }
+            let stored = self
+                .interface_neighbor_service
+                .resolved_for_interface(&input.interface_id)
+                .await?;
+            self.check_set_devices(&input, &stored).await?;
+            checked.push((input, stored));
+        }
+
+        for (input, stored) in checked {
+            let desired: HashSet<Neighbor> = input
+                .neighbours
+                .iter()
+                .map(|n| match n.interface_id {
+                    Some(far_interface) => Neighbor::Interface(far_interface),
+                    None => Neighbor::Host(n.host_id),
+                })
+                .collect();
+
+            let mut kept: HashSet<Neighbor> = HashSet::new();
+            for row in stored
+                .iter()
+                .filter(|row| row.source == AttributeSource::Manual)
+            {
+                if desired.contains(&row.neighbor) {
+                    kept.insert(row.neighbor);
+                } else {
+                    self.interface_neighbor_service
+                        .remove_manual_neighbor(input.interface_id, row.id)
+                        .await?;
+                }
+            }
+            for neighbor in desired.difference(&kept) {
+                self.interface_neighbor_service
+                    .set_manual_neighbor(*site_id, input.interface_id, *neighbor, now)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a port's list of person-set devices when it names one device twice, or when a
+    /// new or changed entry repeats a link discovery already found there (see
+    /// [`discovery_covers`]). An entry already stored passes as it is: discovery reaching it
+    /// after it was set raises the "Discovered too" warning instead, and must not block saving
+    /// the host.
+    async fn check_set_devices(
+        &self,
+        input: &InterfaceNeighboursInput,
+        stored: &[InterfaceNeighborRow],
+    ) -> Result<()> {
+        let mut devices = HashSet::new();
+        if !input.neighbours.iter().all(|n| devices.insert(n.host_id)) {
+            return Err(ValidationError::new(
+                "A device can be set once per port. Change its interface instead",
+            )
+            .into());
+        }
+
+        let (manual, found): (Vec<&InterfaceNeighborRow>, Vec<&InterfaceNeighborRow>) = stored
+            .iter()
+            .partition(|row| row.source == AttributeSource::Manual);
+        let far_interface_ids: Vec<Uuid> = found
+            .iter()
+            .filter_map(|row| row.neighbor.interface_id())
+            .collect();
+        let host_of_interface: HashMap<Uuid, Uuid> = if far_interface_ids.is_empty() {
+            HashMap::new()
+        } else {
+            self.interface_service
+                .get_all(StorableFilter::<Interface>::new_from_entity_ids(
+                    &far_interface_ids,
+                ))
+                .await?
+                .into_iter()
+                .map(|i| (i.id, i.base.host_id))
+                .collect()
+        };
+        let discovered: Vec<(Uuid, Option<Uuid>)> = found
+            .iter()
+            .filter_map(|row| match row.neighbor {
+                Neighbor::Host(host) => Some((host, None)),
+                Neighbor::Interface(id) => host_of_interface.get(&id).map(|h| (*h, Some(id))),
+            })
+            .collect();
+
+        for entry in &input.neighbours {
+            let neighbor = match entry.interface_id {
+                Some(far_interface) => Neighbor::Interface(far_interface),
+                None => Neighbor::Host(entry.host_id),
+            };
+            let already_stored = manual.iter().any(|row| row.neighbor == neighbor);
+            if !already_stored
+                && discovered
+                    .iter()
+                    .any(|found| discovery_covers(*found, (entry.host_id, entry.interface_id)))
+            {
+                return Err(ValidationError::new(
+                    "Discovery already connects this device to that port",
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+
     /// Sync services for a host: delete removed, update existing, create new.
     /// Client provides UUIDs - if ID exists for this host, update; if not, create.
     async fn sync_services(
@@ -413,7 +572,10 @@ impl HostService {
         use std::collections::HashSet;
 
         // Get existing services for this host (needed for position resolution)
-        let existing = self.service_service.get_for_parent(host_id).await?;
+        let existing = self
+            .service_service
+            .get_for(&R::SERVICE_HOST.at(*host_id))
+            .await?;
         let existing_ids: HashSet<Uuid> = existing.iter().map(|s| s.id).collect();
 
         // Resolve and validate positions
@@ -442,7 +604,7 @@ impl HostService {
         } else {
             let live: HashSet<Uuid> = self
                 .service_service
-                .get_for_parent(host_id)
+                .get_for(&R::SERVICE_HOST.at(*host_id))
                 .await?
                 .iter()
                 .map(|s| s.id)
@@ -539,11 +701,13 @@ impl HostService {
         id: Uuid,
         authentication: AuthenticatedEntity,
     ) -> Result<HostResponse> {
-        self.settle_unconfirmed(id, authentication, |host| {
-            host.base.source = EntitySource::Manual;
-            host.dismissed_at = None;
-        })
-        .await
+        let host = self.unconfirmed_host(id).await?;
+        let [response] = self
+            .confirm_hosts(vec![host], authentication)
+            .await?
+            .try_into()
+            .map_err(|_| anyhow!("Host '{}' not found", id))?;
+        Ok(response)
     }
 
     /// A person sets an unconfirmed host aside. The row stays, so the next scan sees its MAC or
@@ -554,32 +718,90 @@ impl HostService {
         id: Uuid,
         authentication: AuthenticatedEntity,
     ) -> Result<HostResponse> {
-        self.settle_unconfirmed(id, authentication, |host| {
-            host.dismissed_at = Some(crate::server::shared::clock::now());
+        let host = self.unconfirmed_host(id).await?;
+        let [response] = self
+            .dismiss_hosts(vec![host], authentication)
+            .await?
+            .try_into()
+            .map_err(|_| anyhow!("Host '{}' not found", id))?;
+        Ok(response)
+    }
+
+    /// `confirm_host` for several hosts the caller has already checked access to. Nothing is
+    /// written unless every host is unconfirmed.
+    pub async fn confirm_hosts(
+        &self,
+        hosts: Vec<Host>,
+        authentication: AuthenticatedEntity,
+    ) -> Result<Vec<HostResponse>> {
+        self.settle_unconfirmed(hosts, authentication, |host| {
+            host.base.source = EntitySource::Manual;
+            host.dismissed_at = None;
         })
         .await
     }
 
-    async fn settle_unconfirmed(
+    /// `dismiss_host` for several hosts the caller has already checked access to. Nothing is
+    /// written unless every host is unconfirmed.
+    pub async fn dismiss_hosts(
         &self,
-        id: Uuid,
+        hosts: Vec<Host>,
         authentication: AuthenticatedEntity,
-        settle: impl FnOnce(&mut Host),
-    ) -> Result<HostResponse> {
-        let mut host = self
-            .get_by_id(&id)
-            .await?
-            .ok_or_else(|| anyhow!("Host '{}' not found", id))?;
-        if !host.base.source.confirmation().is_unconfirmed() {
-            return Err(ValidationError::new("This host is already confirmed.").into());
-        }
-        settle(&mut host);
-        host.updated_at = crate::server::shared::clock::now();
-        self.update(&mut host, authentication, UpdateReason::EntityRequested)
-            .await?;
-        self.get_host_response(&id)
+    ) -> Result<Vec<HostResponse>> {
+        let now = crate::server::shared::clock::now();
+        self.settle_unconfirmed(hosts, authentication, |host| {
+            host.dismissed_at = Some(now);
+        })
+        .await
+    }
+
+    async fn unconfirmed_host(&self, id: Uuid) -> Result<Host> {
+        self.get_by_id(&id)
             .await?
             .ok_or_else(|| anyhow!("Host '{}' not found", id))
+    }
+
+    async fn settle_unconfirmed(
+        &self,
+        hosts: Vec<Host>,
+        authentication: AuthenticatedEntity,
+        settle: impl Fn(&mut Host),
+    ) -> Result<Vec<HostResponse>> {
+        let several = hosts.len() > 1;
+        for host in &hosts {
+            if !host.base.source.confirmation().is_unconfirmed() {
+                let message = if several {
+                    // An unconfirmed host is rarely named by an address, so the ladder without
+                    // them names it as the list does.
+                    let name = host
+                        .display_name(std::iter::empty())
+                        .unwrap_or_else(|| host.id.to_string());
+                    format!("\"{name}\" is already confirmed. Leave it out of the selection.")
+                } else {
+                    "This host is already confirmed.".to_string()
+                };
+                return Err(ValidationError::new(&message).into());
+            }
+        }
+        let ids: Vec<Uuid> = hosts.iter().map(|h| h.id).collect();
+        for mut host in hosts {
+            settle(&mut host);
+            self.update(
+                &mut host,
+                authentication.clone(),
+                UpdateReason::EntityRequested,
+            )
+            .await?;
+        }
+        let mut responses = Vec::with_capacity(ids.len());
+        for id in &ids {
+            responses.push(
+                self.get_host_response(id)
+                    .await?
+                    .ok_or_else(|| anyhow!("Host '{}' not found", id))?,
+            );
+        }
+        Ok(responses)
     }
 }
 

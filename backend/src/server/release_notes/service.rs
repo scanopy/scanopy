@@ -160,8 +160,12 @@ struct Licensed {
 }
 
 /// Of `organizations`, those on a self-hosted plan, and of those the ones
-/// whose licence is still paid through `now`.
+/// whose licence is still paid through `now` and that run a server. An online
+/// key shows a server by its check-in. An offline key never checks in, so its
+/// org counts as running one.
 fn licensed_orgs(organizations: &[Organization], now: DateTime<Utc>) -> (HashSet<Uuid>, Vec<Uuid>) {
+    use crate::server::license::types::LicenseKeyType;
+
     let locked: Vec<&Organization> = organizations
         .iter()
         .filter(|org| org.base.plan.license_plan().is_some())
@@ -169,6 +173,10 @@ fn licensed_orgs(organizations: &[Organization], now: DateTime<Utc>) -> (HashSet
     let current = locked
         .iter()
         .filter(|org| org.base.license_paid_through.is_some_and(|paid| paid > now))
+        .filter(|org| {
+            org.base.license_key_type == Some(LicenseKeyType::Offline)
+                || org.base.license_checkin_at.is_some()
+        })
         .map(|org| org.id)
         .collect();
     (locked.iter().map(|org| org.id).collect(), current)
@@ -452,7 +460,6 @@ impl ReleaseNotesService {
             }
         }
         row.base.email_sent_at = Some(crate::server::shared::clock::now());
-        row.updated_at = crate::server::shared::clock::now();
         self.storage.update(&mut row).await?;
         Ok(())
     }
@@ -610,7 +617,9 @@ mod tests {
     }
 
     /// Every org on a self-hosted plan is locked out of the cloud app, and
-    /// those with a current licence, online or air-gapped, have owners to email.
+    /// those with a current licence and a server, online or air-gapped, have
+    /// owners to email. An online key that never checked in has no server to
+    /// upgrade.
     #[test]
     fn licensed_orgs_are_self_hosted_plans_and_current_ones_are_paid_through_now() {
         use crate::server::billing::types::base::{BillingPlan, PlanConfig};
@@ -622,8 +631,16 @@ mod tests {
             org.base.plan = plan;
             org.base.license_paid_through = paid_through;
             org.base.license_key_type = key;
+            org.base.license_checkin_at =
+                (key != Some(LicenseKeyType::Offline)).then(|| now - chrono::Duration::hours(1));
             org
         };
+        let mut never_checked_in = org(
+            BillingPlan::SelfHostedStandard(PlanConfig::default()),
+            Some(now + chrono::Duration::days(30)),
+            None,
+        );
+        never_checked_in.base.license_checkin_at = None;
         let later = Some(now + chrono::Duration::days(30));
         let earlier = Some(now - chrono::Duration::days(1));
         let online = org(
@@ -653,12 +670,16 @@ mod tests {
                 online.clone(),
                 offline.clone(),
                 lapsed.clone(),
+                never_checked_in.clone(),
                 hand_issued,
                 cloud,
             ],
             now,
         );
-        assert_eq!(locked, [online.id, offline.id, lapsed.id].into());
+        assert_eq!(
+            locked,
+            [online.id, offline.id, lapsed.id, never_checked_in.id].into()
+        );
         assert_eq!(current, [online.id, offline.id]);
     }
 
@@ -669,6 +690,11 @@ mod tests {
             Arc::new(
                 crate::server::site_assignments::service::SiteAssignmentService::new(
                     storage.site_assignments.clone(),
+                ),
+            ),
+            Arc::new(
+                crate::server::terms_acceptances::service::TermsAcceptanceService::new(
+                    storage.terms_acceptances.clone(),
                 ),
             ),
             event_bus.clone(),
@@ -778,6 +804,7 @@ mod tests {
         organization.base.plan = BillingPlan::SelfHostedStandard(PlanConfig::default());
         organization.base.license_paid_through =
             Some(crate::server::shared::clock::now() + chrono::Duration::days(30));
+        organization.base.license_checkin_at = Some(crate::server::shared::clock::now());
         let organization = storage.organizations.create(&organization).await.unwrap();
         let mut owner = user_in(organization.id, true);
         owner.base.permissions = UserOrgPermissions::Owner;
@@ -916,7 +943,6 @@ mod tests {
             uuid::Uuid::new_v4(),
             crate::server::users::r#impl::permissions::UserOrgPermissions::Member,
             vec![],
-            None,
         ));
         let seen =
             Version::parse(user.base.release_notes_seen_version.as_deref().unwrap()).unwrap();

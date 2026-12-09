@@ -14,6 +14,10 @@
 //! permissive struct instead — every field is optional, so a device class that omits one
 //! simply leaves it `None`.
 //!
+//! The client-placement fields (`UnifiStation`'s `is_wired`, `sw_*`, `ap_mac`, `radio*`), the
+//! radios (`radio_table`), a mesh AP's wireless `uplink` and a gateway's `lan_ip` are also checked
+//! against real controller payloads: the `capture_*` fixtures in `tests/unifi/`.
+//!
 //! No `deny_unknown_fields` anywhere: newer firmware adds keys routinely, and rejecting them
 //! would turn a cosmetic firmware change into total topology loss.
 
@@ -51,8 +55,13 @@ impl UnifiMeta {
 pub struct UnifiDevice {
     /// unpoller: `USW.Mac`. The device's chassis MAC — its stable identity.
     pub mac: Option<String>,
-    /// unpoller: `USW.IP`. Management IP. Absent for a device that has not checked in.
+    /// unpoller: `USW.IP`. Management IP. Absent for a device that has not checked in. On a UniFi OS
+    /// gateway this is the WAN address, and [`Self::lan_ip`] is the LAN one: UDM Pro and UDM Pro
+    /// Max captures show a public or upstream address here (GH #864 reports the same on a UCG-Ultra).
     pub ip: Option<String>,
+    /// unpoller: `UDM.LanIP` (`json:"lan_ip"`). A UniFi OS gateway's address on its LAN; absent on
+    /// switches and APs, and on a USG (unpoller's `USG` has no such field).
+    pub lan_ip: Option<String>,
     /// unpoller: `USW.Name`. Admin-assigned name; absent until the device is named.
     pub name: Option<String>,
     /// unpoller: `USW.Model` (e.g. `"USL24P"`).
@@ -83,6 +92,21 @@ pub struct UnifiDevice {
     /// whose every port runs the default profile.
     #[serde(default)]
     pub port_overrides: Vec<UnifiPortOverride>,
+    /// unpoller: `UAP.RadioTable []RadioTable`. An access point's Wi-Fi radios. Empty on switches
+    /// and gateways.
+    #[serde(default)]
+    pub radio_table: Vec<UnifiRadio>,
+}
+
+/// One Wi-Fi radio on an access point. unpoller: `unifi.RadioTable`.
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct UnifiRadio {
+    /// unpoller: `RadioTable.Name`. The radio's interface: `wifi0`, `wifi1`, `wifi2` on Qualcomm
+    /// APs, `ra0`/`rai0` on MediaTek ones (U6 Lite). What a client's `radio_name` names.
+    pub name: Option<String>,
+    /// unpoller: `RadioTable.Radio`. The band: `ng` (2.4 GHz), `na` (5 GHz), `6e` (6 GHz). What a
+    /// client's `radio` names.
+    pub radio: Option<String>,
 }
 
 /// One port's configuration on a device. go-unifi: `DevicePortOverrides`; aiounifi:
@@ -184,6 +208,24 @@ pub struct UnifiStation {
     pub hostname: Option<String>,
     /// unpoller: `Client.Oui`. The MAC vendor the controller resolved.
     pub oui: Option<String>,
+    /// unpoller: `Client.IsWired` (`json:"is_wired"`). `true` for a client the controller sees on a
+    /// switch port, which includes a client of a third-party access point; `false` for a client of
+    /// one of the controller's own APs.
+    pub is_wired: Option<FlexBool>,
+    /// unpoller: `Client.SwMac` (`json:"sw_mac"`). The adopted switch a wired client is on. Captured
+    /// controllers also set it on some wireless clients, naming a switch further up the path than
+    /// the AP's, so it is read for wired clients only.
+    pub sw_mac: Option<String>,
+    /// unpoller: `Client.SwPort` (`json:"sw_port"`). The port on [`Self::sw_mac`], matching that
+    /// switch's `port_idx`.
+    pub sw_port: Option<FlexInt>,
+    /// unpoller: `Client.ApMac` (`json:"ap_mac"`). The AP a wireless client is associated to.
+    pub ap_mac: Option<String>,
+    /// unpoller: `Client.RadioName` (`json:"radio_name"`). The AP radio the client is on, matching
+    /// `radio_table[].name`. Absent on controller 5.5.
+    pub radio_name: Option<String>,
+    /// unpoller: `Client.Radio` (`json:"radio"`). The band, matching `radio_table[].radio`.
+    pub radio: Option<String>,
 }
 
 /// One switch port. unpoller: `unifi.Port`.
@@ -272,6 +314,21 @@ pub struct UnifiUplink {
     pub uplink_remote_port: Option<FlexInt>,
     /// unpoller: `Uplink.UplinkDeviceName` — the parent's name, when reported.
     pub uplink_device_name: Option<String>,
+    /// unpoller: `Uplink.Type` — `"wire"`, or `"wireless"` for a mesh AP reaching its parent AP
+    /// over Wi-Fi. A wireless uplink has no `port_idx` or `uplink_remote_port`.
+    #[serde(rename = "type")]
+    pub uplink_type: Option<String>,
+    /// The band of the parent's radio a wireless uplink is associated to (`ng`, `na`, `6e`). Not in
+    /// unpoller's `Uplink`; seen on the wireless uplinks of a captured controller's UP1 mesh APs,
+    /// alongside `ap_mac`, which repeats `uplink_mac`.
+    pub radio: Option<String>,
+}
+
+impl UnifiUplink {
+    /// Whether the device reaches its parent over Wi-Fi rather than a cable.
+    pub fn is_wireless(&self) -> bool {
+        self.uplink_type.as_deref() == Some("wireless")
+    }
 }
 
 // `FlexInt`/`FlexBool` moved to `super::super::flex` when Instant On needed the same tolerance

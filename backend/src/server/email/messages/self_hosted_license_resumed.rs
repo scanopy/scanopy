@@ -13,8 +13,21 @@ pub struct SelfHostedLicenseResumed<'a> {
 }
 
 impl Email for SelfHostedLicenseResumed<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Scanopy License is Active Again".to_string()
+    }
+
+    fn preview(&self) -> String {
+        let next = if self.air_gapped {
+            "Copy the new key to your server."
+        } else {
+            "Your server picks it up at its next check-in."
+        };
+        format!("Your license runs through {}. {next}", self.resumes_through)
     }
 
     fn category(&self) -> EmailCategory {

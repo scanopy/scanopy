@@ -127,10 +127,16 @@ jobs:
           cp ui/src/lib/data/element-rule-types.json website/src/lib/fixtures/
           cp ui/src/lib/data/container-rule-types.json website/src/lib/fixtures/
           cp ui/src/lib/data/server-config.json website/src/lib/fixtures/
+          cp ui/src/lib/data/outbound-connections.json website/src/lib/fixtures/
           cp ui/src/lib/data/snmp.json website/src/lib/fixtures/
           cp ui/src/lib/data/views.json website/src/lib/fixtures/
           cp ui/src/lib/data/warning-codes.json website/src/lib/fixtures/
           cp ui/src/lib/data/warning-remedies.json website/src/lib/fixtures/
+          cp ui/src/lib/data/issue-types.json website/src/lib/fixtures/
+          cp ui/src/lib/data/issue-categories.json website/src/lib/fixtures/
+          cp ui/src/lib/data/issue-priorities.json website/src/lib/fixtures/
+          cp ui/src/lib/data/issue-actions.json website/src/lib/fixtures/
+          cp ui/src/lib/data/link-speed-tiers.json website/src/lib/fixtures/
           cp ui/src/lib/data/identity-provider-logos.json website/src/lib/fixtures/
           cp ui/src/lib/data/logos.json website/src/lib/fixtures/
           cp ui/src/lib/data/logo-credits.json website/src/lib/fixtures/

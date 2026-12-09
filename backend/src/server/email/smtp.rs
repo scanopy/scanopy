@@ -130,6 +130,45 @@ fn with_unsubscribe_headers(
     }
 }
 
+/// The message body: the plain and HTML alternatives, the HTML in a `related` part with its inline
+/// images when it has any, all in a `mixed` part with the attachments when it has any.
+fn mime_body(email: &dyn Email, base_url: &str, self_hosted: bool) -> Result<MultiPart, Error> {
+    let html = email.render_html(base_url, self_hosted);
+    let text = email.render_text(base_url, self_hosted);
+
+    let inline_images = email.inline_images();
+    let body_alternative = if inline_images.is_empty() {
+        MultiPart::alternative()
+            .singlepart(SinglePart::plain(text))
+            .singlepart(SinglePart::html(html))
+    } else {
+        let png = ContentType::parse("image/png").map_err(|e| anyhow!("{e}"))?;
+        let mut related = MultiPart::related().singlepart(SinglePart::html(html));
+        for image in inline_images {
+            related = related.singlepart(
+                Attachment::new_inline(image.content_id).body(image.bytes.to_vec(), png.clone()),
+            );
+        }
+        MultiPart::alternative()
+            .singlepart(SinglePart::plain(text))
+            .multipart(related)
+    };
+
+    // With no attachments, send the plain/HTML alternative directly. With
+    // attachments, wrap it in a `mixed` part and append each file.
+    let attachments = email.attachments();
+    if attachments.is_empty() {
+        return Ok(body_alternative);
+    }
+    let mut mixed = MultiPart::mixed().multipart(body_alternative);
+    for a in attachments {
+        let content_type = ContentType::parse(&a.content_type)
+            .map_err(|e| anyhow!("Invalid attachment content type: {}", e))?;
+        mixed = mixed.singlepart(Attachment::new(a.filename).body(a.bytes, content_type));
+    }
+    Ok(mixed)
+}
+
 /// SMTP-based email transport (lettre), used whenever `SCANOPY_EMAIL_LOG_DIR`
 /// is not set.
 pub struct SmtpEmailProvider {
@@ -152,16 +191,10 @@ impl SmtpEmailProvider {
     ) -> Result<Self, Error> {
         let creds = Credentials::new(smtp_username, smtp_password);
 
-        // Port 465 (or unset) uses implicit TLS (SMTPS) via `relay`, preserving
-        // the historical default. Any other port uses STARTTLS, which is what
-        // submission ports like 587 and 25 expect.
-        let mut builder = match smtp_port {
-            None | Some(465) => AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp_relay)
-                .map_err(|e| anyhow!("Failed to create SMTP transport: {}", e))?,
-            Some(port) => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&smtp_relay)
-                .map_err(|e| anyhow!("Failed to create SMTP transport: {}", e))?
-                .port(port),
-        };
+        // Port 465 (or unset) uses implicit TLS (SMTPS), preserving the historical default.
+        // Any other port uses STARTTLS, which is what submission ports like 587 and 25 expect.
+        let mut builder = crate::server::shared::outbound::smtp_relay(&smtp_relay, smtp_port)
+            .map_err(|e| anyhow!("Failed to create SMTP transport: {}", e))?;
 
         // Same TLS mode as above, with the operator's CA roots added to the default ones.
         if let Some(bundle) = trusted_ca {
@@ -208,27 +241,7 @@ impl EmailTransport for SmtpEmailProvider {
                 .map_err(|e| anyhow!("Invalid recipient email address: {}", e))?,
         );
 
-        let html = email.render_html(base_url, self_hosted);
-        let text = email.render_text(base_url, self_hosted);
-
-        let body_alternative = MultiPart::alternative()
-            .singlepart(SinglePart::plain(text))
-            .singlepart(SinglePart::html(html));
-
-        // With no attachments, send the plain/HTML alternative directly. With
-        // attachments, wrap it in a `mixed` part and append each file.
-        let attachments = email.attachments();
-        let body = if attachments.is_empty() {
-            body_alternative
-        } else {
-            let mut mixed = MultiPart::mixed().multipart(body_alternative);
-            for a in attachments {
-                let content_type = ContentType::parse(&a.content_type)
-                    .map_err(|e| anyhow!("Invalid attachment content type: {}", e))?;
-                mixed = mixed.singlepart(Attachment::new(a.filename).body(a.bytes, content_type));
-            }
-            mixed
-        };
+        let body = mime_body(email, base_url, self_hosted)?;
 
         let builder = lettre::Message::builder()
             .from(self.from.clone())
@@ -288,8 +301,16 @@ mod tests {
     struct TestEmail;
 
     impl Email for TestEmail {
+        fn delivery(&self) -> crate::server::email::messages::Delivery {
+            crate::server::email::messages::Delivery::Immediate
+        }
+
         fn subject(&self) -> String {
             "Reset your password".to_string()
+        }
+
+        fn preview(&self) -> String {
+            "Use the link to continue.".into()
         }
 
         fn body_html(&self) -> String {
@@ -430,7 +451,7 @@ mod tests {
     /// Mail clients read the URL between the angle brackets of the raw header.
     #[test]
     fn the_unsubscribe_url_reaches_the_wire_intact() {
-        let url = "https://app.example.test/api/email/unsubscribe/0b6f/daemon_alerts";
+        let url = "https://app.example.test/api/email/unsubscribe/0b6f/issue_alerts";
         let raw = String::from_utf8(message_with_unsubscribe(Some(url)).formatted()).unwrap();
         assert!(
             raw.contains(&format!("List-Unsubscribe: <{url}>\r\n")),
@@ -466,11 +487,70 @@ mod tests {
 
         let port = serve_test_tls().await;
         let mailer: AsyncSmtpTransport<Tokio1Executor> =
-            AsyncSmtpTransport::<Tokio1Executor>::relay("localhost")
+            crate::server::shared::outbound::smtp_relay("localhost", None)
                 .unwrap()
                 .port(port)
                 .build();
         let err = mailer.test_connection().await.unwrap_err();
         assert!(is_untrusted_certificate(&err), "{err}");
+    }
+
+    /// An email with inline images goes out as `multipart/related`, and every `cid:` the HTML
+    /// references names an image part in the message.
+    #[test]
+    fn inline_images_travel_in_a_related_part_the_html_resolves() {
+        use crate::server::email::messages::{InlineImage, SetupDigest, SetupLine, links};
+        use crate::server::shared::types::{Color, Icon};
+
+        let step = |tile| SetupLine {
+            name: "Install a daemon",
+            description: "Scans your network.",
+            action: "Install a daemon",
+            link: links::app_path("#daemons"),
+            tile,
+        };
+        let daemon = InlineImage::tile(Icon::SatelliteDish, Color::Green);
+        let steps = [step(daemon.clone()), step(daemon)];
+        let email = SetupDigest {
+            steps: &steps,
+            steps_left: 2,
+            license_server: false,
+        };
+        assert_eq!(
+            email.body_inline_images().len(),
+            1,
+            "one part per distinct image"
+        );
+
+        let body = mime_body(&email, "https://app.example.test", false).unwrap();
+        let message = lettre::Message::builder()
+            .from("Scanopy <scanopy@example.test>".parse().unwrap())
+            .to("user@example.test".parse().unwrap())
+            .subject("Digest")
+            .multipart(body)
+            .unwrap();
+        let raw = String::from_utf8(message.formatted()).unwrap();
+        assert!(raw.contains("multipart/related"));
+
+        let html = email.render_html("https://app.example.test", false);
+        // The header and footer logos travel as parts too.
+        let header = InlineImage::logo(
+            crate::server::shared::logos::Logo::Scanopy,
+            crate::server::email::logos::LogoSize::Header,
+        )
+        .unwrap();
+        assert!(html.contains(&format!("cid:{}", header.content_id)));
+        let cids: Vec<&str> = html
+            .split("cid:")
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap())
+            .collect();
+        assert!(!cids.is_empty());
+        for cid in cids {
+            assert!(
+                raw.contains(&format!("Content-ID: <{cid}>")),
+                "no part for cid:{cid}"
+            );
+        }
     }
 }

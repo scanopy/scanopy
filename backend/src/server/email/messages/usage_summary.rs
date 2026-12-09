@@ -19,8 +19,16 @@ pub struct UsageSummary<'a> {
 }
 
 impl Email for UsageSummary<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your {} Invoice", self.period)
+    }
+
+    fn preview(&self) -> String {
+        format!("You were charged {} on {}.", self.total, self.invoice_date)
     }
 
     fn category(&self) -> EmailCategory {

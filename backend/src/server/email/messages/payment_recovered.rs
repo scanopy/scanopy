@@ -7,8 +7,19 @@ pub struct PaymentRecovered<'a> {
 }
 
 impl Email for PaymentRecovered<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Your Payment is Back On Track".to_string()
+    }
+
+    fn preview(&self) -> String {
+        format!(
+            "Your payment of {} went through. No action needed.",
+            self.amount
+        )
     }
 
     fn category(&self) -> EmailCategory {

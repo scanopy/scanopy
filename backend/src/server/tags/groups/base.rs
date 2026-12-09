@@ -15,11 +15,12 @@ use crate::server::shared::{
 
 /// What kind of tag group this is.
 ///
-/// `Application`, `Status` and `Visibility` are system groups: every organization has exactly one
-/// of each, and they can't be renamed, deleted or recreated. Application tags drive the
-/// application view. Status tags track where an asset is on its way from planned to
+/// `Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization
+/// has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
+/// drive the application view. Status tags track where an asset is on its way from planned to
 /// decommissioned, on entities that have no status of their own. A host holding a Visibility tag
-/// is left out of topology. `Custom` groups are named by the organization.
+/// is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
+/// row spanning tree or link distance gives it. `Custom` groups are named by the organization.
 #[derive(
     Debug,
     Clone,
@@ -39,6 +40,7 @@ pub enum TagGroupType {
     Application,
     Status,
     Visibility,
+    NetworkTier,
     #[default]
     Custom,
 }
@@ -51,8 +53,19 @@ impl TagGroupType {
 
     pub fn is_system(&self) -> bool {
         match self {
-            TagGroupType::Application | TagGroupType::Status | TagGroupType::Visibility => true,
+            TagGroupType::Application
+            | TagGroupType::Status
+            | TagGroupType::Visibility
+            | TagGroupType::NetworkTier => true,
             TagGroupType::Custom => false,
+        }
+    }
+
+    /// The name a new group of this type starts with. A system group keeps it.
+    pub fn default_name(&self) -> String {
+        match self {
+            TagGroupType::NetworkTier => "Network Tier".to_string(),
+            _ => self.to_string(),
         }
     }
 
@@ -61,8 +74,14 @@ impl TagGroupType {
     pub fn default_ordered(&self) -> bool {
         match self {
             TagGroupType::Application | TagGroupType::Visibility => false,
-            TagGroupType::Status | TagGroupType::Custom => true,
+            TagGroupType::Status | TagGroupType::NetworkTier | TagGroupType::Custom => true,
         }
+    }
+
+    /// Whether a group of this type keeps the order its tags were seeded in. Network Tier's order
+    /// is the L2 map's rows, top to bottom, so it isn't the organization's to change.
+    pub fn has_fixed_tag_order(&self) -> bool {
+        matches!(self, TagGroupType::NetworkTier)
     }
 
     /// Whether this type's scope is computed from entity metadata rather than set by the
@@ -70,7 +89,10 @@ impl TagGroupType {
     /// so it follows entity types as they gain or lose a status or a place in topology.
     pub fn has_computed_scope(&self) -> bool {
         match self {
-            TagGroupType::Application | TagGroupType::Status | TagGroupType::Visibility => true,
+            TagGroupType::Application
+            | TagGroupType::Status
+            | TagGroupType::Visibility
+            | TagGroupType::NetworkTier => true,
             TagGroupType::Custom => false,
         }
     }
@@ -96,6 +118,7 @@ impl TagGroupType {
             ),
             TagGroupType::Status => !entity_type.has_status(),
             TagGroupType::Visibility => entity_type.drawn_in_topology(),
+            TagGroupType::NetworkTier => entity_type == EntityDiscriminants::Host,
             TagGroupType::Custom => true,
         }
     }
@@ -111,13 +134,20 @@ impl TagGroupType {
             TagGroupType::Visibility => {
                 Some("Entities holding a tag of this group are left out of every topology.")
             }
+            TagGroupType::NetworkTier => Some(
+                "Which row of the L2 map a host sits in, top row first. A tag here overrides the \
+                 row spanning tree or link distance gives it.",
+            ),
             TagGroupType::Custom => None,
         }
     }
 
     /// The system group a name refers to, ignoring case.
     pub fn system_named(name: &str) -> Option<TagGroupType> {
-        Self::system().find(|t| t.to_string().eq_ignore_ascii_case(name.trim()))
+        Self::system().find(|t| {
+            t.to_string().eq_ignore_ascii_case(name.trim())
+                || t.default_name().eq_ignore_ascii_case(name.trim())
+        })
     }
 }
 
@@ -204,6 +234,11 @@ pub struct TagGroupBase {
     #[serde(default)]
     #[schema(read_only, required)]
     pub scope_computed: bool,
+    /// Whether the group's tag order is fixed by its type rather than set by the organization:
+    /// Network Tier's tags are the L2 map's rows, top to bottom. Read-only and never stored.
+    #[serde(default)]
+    #[schema(read_only, required)]
+    pub tag_order_fixed: bool,
 }
 
 impl TagGroupBase {
@@ -216,6 +251,7 @@ impl TagGroupBase {
             entity_types: group_type.computed_entity_types(),
             ordered: group_type.default_ordered(),
             scope_computed: group_type.has_computed_scope(),
+            tag_order_fixed: group_type.has_fixed_tag_order(),
         }
     }
 

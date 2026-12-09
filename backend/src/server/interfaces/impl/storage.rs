@@ -14,7 +14,6 @@ use crate::server::{
         entities::EntityDiscriminants,
         product_area::ProductArea,
         storage::{
-            child::ChildStorableEntity,
             snapshot::{DiscoveryTracked, FkMaps, Snapshotable},
             traits::{Entity, SqlValue, Storable},
         },
@@ -28,7 +27,16 @@ impl Storable for Interface {
         "interfaces"
     }
 
+    fn relations() -> &'static [&'static crate::server::shared::storage::relation::Relation<Self>] {
+        use crate::server::shared::relations as R;
+        &[&R::INTERFACE_HOST]
+    }
+
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -239,9 +247,7 @@ impl Entity for Interface {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Interface
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Interface;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Interface";
     const ENTITY_NAME_PLURAL: &'static str = "Interfaces";
@@ -262,10 +268,6 @@ impl Entity for Interface {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }
 
@@ -294,16 +296,6 @@ impl Interface {
                 }
                 (existing, incoming) => existing.keep_or_heal(incoming),
             };
-    }
-}
-
-impl ChildStorableEntity for Interface {
-    fn parent_column() -> &'static str {
-        "host_id"
-    }
-
-    fn parent_id(&self) -> Uuid {
-        self.base.host_id
     }
 }
 

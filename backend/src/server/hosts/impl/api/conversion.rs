@@ -149,6 +149,7 @@ impl HostResponse {
                     .map(|v| Attributed::new(HostOsValue(v), *os_source)),
                 // Not on the response; the daemon never writes back what it reads here.
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: credential_assignments.clone(),
             },
         }
@@ -239,6 +240,7 @@ impl HostResponse {
             // A rung of the device type the response carries (`Host::device_type`), not a field
             // of its own.
             matched_device_type: _,
+            spanning_tree: _,
             credential_assignments,
         } = base;
 

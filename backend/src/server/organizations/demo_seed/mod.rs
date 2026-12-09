@@ -11,10 +11,13 @@ use crate::server::auth::service::hash_password;
 use crate::server::bindings::r#impl::base::Binding;
 use crate::server::hosts::r#impl::base::Host;
 use crate::server::interface_neighbors::r#impl::base::Neighbor;
+use crate::server::interface_neighbors::service::DesiredNeighbor;
 use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::organizations::demo_data::{DemoData, backdate_rows};
 use crate::server::organizations::r#impl::base::UseCase;
 use crate::server::services::r#impl::base::Service;
+use crate::server::services::r#impl::patterns::ClientProbe;
+use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::services::factory::ServiceFactory;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::snapshot::Snapshotable;
@@ -42,6 +45,8 @@ struct NeighborLink {
     valid_from: DateTime<Utc>,
     /// When the link was last heard: the source interface's `last_seen_at`.
     seen_at: DateTime<Utc>,
+    /// How the link is known.
+    source: AttributeSource,
 }
 
 mod owners;
@@ -56,7 +61,7 @@ fn collect_entity_tags<T: Entity>(entities: &[T], out: &mut Vec<EntityTag>) {
             for &tag_id in tags {
                 out.push(EntityTag::new(EntityTagBase::new(
                     entity.id(),
-                    T::entity_type(),
+                    T::ENTITY_TYPE,
                     tag_id,
                 )));
             }
@@ -250,13 +255,14 @@ pub(crate) async fn insert_demo_data(
 
         // A link row is valid from when its source interface is: on a snapshotted site that is
         // the snapshot time or earlier, so the snapshot holds the link too.
-        let link = |source_id: Uuid, neighbor: Neighbor| {
+        let link = |source_id: Uuid, neighbor: Neighbor, source: AttributeSource| {
             interface_context.get(&source_id).map(|iface| NeighborLink {
                 site_id: iface.base.site_id,
                 interface_id: source_id,
                 neighbor,
                 valid_from: iface.valid_from,
                 seen_at: iface.last_seen_at,
+                source,
             })
         };
 
@@ -274,7 +280,11 @@ pub(crate) async fn insert_demo_data(
                 interface_lookup.get(&source_key),
                 interface_lookup.get(&target_key),
             ) {
-                links.extend(link(source_id, Neighbor::Interface(target_id)));
+                links.extend(link(
+                    source_id,
+                    Neighbor::Interface(target_id),
+                    AttributeSource::Probe(ClientProbe::Snmp),
+                ));
             }
         }
         for neighbor_update in &demo_data.host_neighbor_updates {
@@ -286,7 +296,11 @@ pub(crate) async fn insert_demo_data(
                 interface_lookup.get(&source_key),
                 host_name_to_id.get(neighbor_update.target_host_name.as_str()),
             ) {
-                links.extend(link(source_id, Neighbor::Host(target_host_id)));
+                links.extend(link(
+                    source_id,
+                    Neighbor::Host(target_host_id),
+                    neighbor_update.source,
+                ));
             }
         }
         links
@@ -341,7 +355,11 @@ pub(crate) async fn insert_demo_data(
             .reconcile_interface_neighbors(
                 link.site_id,
                 link.interface_id,
-                &[(link.neighbor, Some(link.seen_at))],
+                &[DesiredNeighbor {
+                    neighbor: link.neighbor,
+                    seen_at: Some(link.seen_at),
+                    source: link.source,
+                }],
                 link.valid_from,
                 None,
             )
@@ -429,6 +447,13 @@ pub(crate) async fn insert_demo_data(
         .storage()
         .create_many(&demo_data.discoveries)
         .await?;
+    // A scan's subnet targets are rows of their own, which need its subnets (step 4).
+    for discovery in &demo_data.discoveries {
+        services
+            .discovery_service
+            .save_subnet_targets(discovery)
+            .await?;
+    }
     // The historical runs' warnings are rows of their own, written beside each run.
     for discovery in &demo_data.discoveries {
         services
@@ -537,7 +562,6 @@ pub(crate) async fn insert_demo_data(
         organization_id,
         UserOrgPermissions::Admin,
         vec![],
-        None,
     ));
     demo_admin.base.email_verified = true;
     demo_admin.id = DEMO_USER_ID;

@@ -535,6 +535,7 @@ mod tests {
                 software_revision: None,
                 os: None,
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: vec![],
             }),
             ip_addresses: vec![],
@@ -597,6 +598,7 @@ mod tests {
                             software_revision: None,
                             os: None,
                             matched_device_type: None,
+                            spanning_tree: None,
                             credential_assignments: vec![],
                         }),
                         ip_addresses: vec![],
@@ -994,6 +996,7 @@ mod tests {
                 software_revision: None,
                 os: None,
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: vec![],
             }),
             ip_addresses: vec![
@@ -1097,6 +1100,7 @@ mod tests {
                 software_revision: None,
                 os: None,
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: vec![],
             }),
             ip_addresses: vec![IPAddress {
@@ -1316,6 +1320,7 @@ mod tests {
                 software_revision: None,
                 os: None,
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: vec![],
             }),
             ip_addresses: vec![IPAddress {
@@ -1422,6 +1427,7 @@ mod tests {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         });
         let pending_id = host.id;

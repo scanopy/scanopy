@@ -22,18 +22,14 @@ import {
 	nodeEntity,
 	type EntityNodeIndex
 } from './resolvers';
-import {
-	collectionLookup,
-	entityFields,
-	fieldText,
-	type EntityType
-} from '#lib/shared/entity-fields/index.ts';
 import { getTopologyIndex } from './entity-index';
 import type { Site } from '#lib/features/sites/types.ts';
 import { entityFreshness, type FreshnessSubject } from '#lib/shared/utils/freshness.ts';
 import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confirmation.ts';
 import { buildFullParentMap, resolveCollapsedAncestor } from './collapse';
 import { formatEntityLabelTitle } from './labels';
+import { createColorHelper } from '#lib/shared/utils/styling.ts';
+import { getViewLayout } from './layout/view-layout';
 import { declaredMetadataFilters, hiddenValuesFor } from './view-filters';
 import { sameGroup } from './pipeline/reload-guard';
 import * as perf from './perf';
@@ -41,6 +37,7 @@ import { common_byTag, common_untagged } from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/schema';
 
 type Entity = components['schemas']['EntityDiscriminants'];
+type TopologySearchMatches = components['schemas']['TopologySearchMatches'];
 
 // Shared stores for hover state across all component instances
 export const groupHoverState = writable<Map<string, boolean>>(new Map());
@@ -364,6 +361,33 @@ export function matchesHoveredMetadata(
 	return filterValueOf(entity, hovered.filterType, site) === hovered.valueId;
 }
 
+/** The color a type-wide hover (no tag) marks every node of the hovered type with. */
+export const TYPE_HOVER_COLOR = 'rgb(156, 163, 175)';
+
+/**
+ * The color a node of `entityType` holding `tagIds` is marked with while a tag chip is hovered,
+ * or null when the hover doesn't concern it: the tag's color when the node holds the tag (or holds
+ * none, for Untagged), gray for a type-wide hover. `rowTagId` is the Network Tier tag naming a
+ * host's row in a tiered view: it matches the way the tag filter matches it, and doesn't count as
+ * one of the host's own tags for Untagged.
+ */
+export function hoveredTagColor(
+	hovered: HoveredTag | null,
+	entityType: string | null | undefined,
+	tagIds: readonly string[],
+	rowTagId?: string | null
+): string | null {
+	if (!hovered || !entityType || hovered.entityType !== entityType) return null;
+	const { tagId, color } = hovered;
+	if (tagId === null) return TYPE_HOVER_COLOR;
+	const holds =
+		tagId === UNTAGGED_SENTINEL
+			? tagIds.length === 0
+			: tagIds.includes(tagId) || (!!rowTagId && rowTagId === tagId);
+	if (!holds || !color) return null;
+	return createColorHelper(color as Parameters<typeof createColorHelper>[0]).rgb;
+}
+
 /**
  * Which filter values are actually represented in the current topology, keyed
  * `[entityType][filterType]`.
@@ -566,6 +590,7 @@ export function updateTagFilter(
 
 	// Tag filter: an entity is hidden when it carries a hidden tag of its type, or carries no tags
 	// and its type's list holds UNTAGGED_SENTINEL.
+	const tiered = !!view && getViewLayout(view).algorithm === 'tiered';
 	for (const [entityType, hiddenTagIds] of Object.entries(tagFilter?.hidden_tag_ids ?? {})) {
 		const applyHide = tagHideEffects[entityType];
 		if (!applyHide || !hiddenTagIds?.length) continue;
@@ -576,7 +601,16 @@ export function updateTagFilter(
 			tags: string[];
 		}>) {
 			const isUntagged = entity.tags.length === 0;
-			if (entity.tags.some((t) => hiddenTagIds.includes(t)) || (isUntagged && hideUntagged)) {
+			// In a view laid out by tier, a host matches the Network Tier tag naming its row too,
+			// whatever placed it there, so hiding Access hides every host the inspector calls Access.
+			// Untagged still means holding no tag of its own.
+			const tierTag =
+				entityType === 'Host' && tiered ? topology.host_tiers?.[entity.id]?.tag_id : undefined;
+			if (
+				entity.tags.some((t) => hiddenTagIds.includes(t)) ||
+				(!!tierTag && hiddenTagIds.includes(tierTag)) ||
+				(isUntagged && hideUntagged)
+			) {
 				matched.add(entity.id);
 			}
 		}
@@ -1189,74 +1223,11 @@ function resolveEntityToNodes(
 	return { elementNodeIds, containerNodeIds };
 }
 
-/** One entity's searchable text: every searchable field, lowercased. */
-interface SearchableEntity {
-	id: string;
-	texts: string[];
-}
-
-const searchableCache = new WeakMap<RenderableTopology, Map<string, SearchableEntity[]>>();
-
-/**
- * Every entity's searchable text, by entity type, built once per topology object.
- *
- * Reading and lowercasing each searchable field is the whole cost of a search (about 21,000
- * entities on a 4,000-host site) and none of it depends on the query, so a keystroke only scans
- * the strings.
- */
-function searchableEntities(topology: RenderableTopology): Map<string, SearchableEntity[]> {
-	const cached = searchableCache.get(topology);
-	if (cached) return cached;
-	const lookup = collectionLookup(
-		Object.fromEntries(
-			Object.keys(ENTITY_COLLECTIONS).map((type) => [type, entityCollection(topology, type)])
-		)
-	);
-	const byType = new Map<string, SearchableEntity[]>();
-	for (const type of Object.keys(ENTITY_COLLECTIONS)) {
-		const fields = entityFields(type as EntityType).filter((f) => f.searchable);
-		if (type !== 'Tag' && fields.length === 0) continue;
-		byType.set(
-			type,
-			(entityCollection(topology, type) ?? []).map((entity) => ({
-				id: entity.id,
-				texts:
-					type === 'Tag'
-						? [((entity as { name?: string }).name ?? '').toLowerCase()]
-						: fields.map((f) => fieldText(f, entity, lookup).toLowerCase())
-			}))
-		);
-	}
-	searchableCache.set(topology, byType);
-	return byType;
-}
-
-/**
- * The ids of the entities whose searchable fields contain `q`, by entity type.
- *
- * Which fields are searchable is backend metadata (`EntityField.searchable`), read through the
- * same registry the inspector and exports read, so a fact the map shows is findable by what it
- * shows. A tag matches by name and stands for itself: application containers are drawn for it.
- */
-export function searchEntityMatches(
-	topology: RenderableTopology,
-	q: string
-): Map<string, string[]> {
-	const matches = new Map<string, string[]>();
-	for (const [type, searchable] of searchableEntities(topology)) {
-		const ids: string[] = [];
-		for (const entity of searchable) {
-			if (entity.texts.some((text) => text.includes(q))) ids.push(entity.id);
-		}
-		if (ids.length) matches.set(type, ids);
-	}
-	return matches;
-}
-
 /**
  * Update search filter: find nodes matching query, set non-matching nodes to fade.
  *
- * An entity matches through its searchable fields (`searchEntityMatches`). It selects the nodes
+ * `matches` are the entities the server matched on their searchable fields
+ * (`GET /topologies/search`, or the share's search). Each selects the nodes
  * that stand for it in this view (`resolveEntityToNodes`) and every node the backend associates
  * with it (`node_entities`: the L2 ports an address is reached through, the cards a service bound
  * to every address sits on). A tagged entity matches through its tags' names, and a container
@@ -1265,7 +1236,8 @@ export function searchEntityMatches(
 export function updateSearchFilter(
 	topology: RenderableTopology | undefined,
 	query: string,
-	view?: string
+	view: string | undefined,
+	matched: TopologySearchMatches | undefined
 ) {
 	if (!topology || !query.trim()) {
 		setIfChanged(searchHiddenNodeIds, new Set());
@@ -1305,9 +1277,7 @@ export function updateSearchFilter(
 		for (const id of index.entityIdToContainerIds.get(entityId) ?? []) matchingSet.add(id);
 	};
 
-	const endMatch = perf.stage('search.match');
-	const matches = searchEntityMatches(topology, q);
-	endMatch();
+	const matches = new Map((matched?.groups ?? []).map((g) => [g.entity_type as string, g.ids]));
 	const endResolve = perf.stage('search.resolve');
 	for (const [type, ids] of matches) {
 		if (type === 'Tag') continue;

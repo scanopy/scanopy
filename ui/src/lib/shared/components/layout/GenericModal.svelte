@@ -239,6 +239,24 @@
 		row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
 	});
 
+	// A new tab opens at its top. Each modal's scroll area wraps every tab's content and stays
+	// mounted while they swap, so without this a step opens scrolled as far as the last one was.
+	let content = $state<HTMLElement | null>(null);
+	let scrolledTab: string | null = null;
+	$effect(() => {
+		if (!isOpen || !content) {
+			scrolledTab = null;
+			return;
+		}
+		const tab = activeTab;
+		if (scrolledTab != null && tab !== scrolledTab) {
+			for (const el of [content, ...content.querySelectorAll<HTMLElement>('*')]) {
+				if (el.scrollTop > 0) el.scrollTop = 0;
+			}
+		}
+		scrolledTab = tab;
+	});
+
 	let showBackButton = $derived(
 		name != null && $modalState.name === name && $modalState.returnUrl != null
 	);
@@ -250,8 +268,8 @@
 	let wasOpen = $state(false);
 
 	// Stacking order: a dialog opened over this one takes Escape and the arrow keys, not both.
-	// A modal opened over another leaves the darkening to the one beneath, so stacking doesn't
-	// shroud the page twice.
+	// A modal opened over another dims the one beneath with a lighter shroud, so the page under
+	// both isn't darkened at full strength twice.
 	const stackToken = Symbol();
 	let stacked = $derived(isStackedModal($openModalStack, stackToken));
 	$effect(() => {
@@ -278,6 +296,98 @@
 			if (previous?.isConnected) previous.focus({ preventScroll: true });
 		};
 	});
+
+	// An on-screen keyboard shrinks only the visual viewport. The fixed backdrop keeps the layout
+	// viewport's height, so the keyboard covers the panel's bottom, and iOS also pans the page up
+	// (`offsetTop`) to chase the focused field. While a field in the panel has the keyboard up, the
+	// backdrop covers exactly the visible area instead, the panel's height follows it
+	// (`--modal-viewport-height`), and the field scrolls into view inside its own scroll area.
+	let keyboardViewport = $state<{ top: number; height: number } | null>(null);
+	$effect(() => {
+		if (!isOpen) return;
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const update = () => {
+			// The layout viewport's height: `innerHeight` shrinks with the keyboard on iOS.
+			const covered = document.documentElement.clientHeight - viewport.height;
+			// A pinch zoom shrinks the visual viewport too; only a keyboard does it at scale 1.
+			const keyboardUp =
+				Math.abs(viewport.scale - 1) < 0.01 && covered > 60 && focusedField() !== null;
+			const next = keyboardUp
+				? { top: Math.round(viewport.offsetTop), height: Math.round(viewport.height) }
+				: null;
+			if (next?.top !== keyboardViewport?.top || next?.height !== keyboardViewport?.height) {
+				keyboardViewport = next;
+			}
+			if (next) revealAfterLayout();
+		};
+		viewport.addEventListener('resize', update);
+		viewport.addEventListener('scroll', update);
+		// Untracked: `update` reads and writes `keyboardViewport`, which would re-run this effect.
+		untrack(update);
+		return () => {
+			viewport.removeEventListener('resize', update);
+			viewport.removeEventListener('scroll', update);
+			keyboardViewport = null;
+		};
+	});
+
+	/** The panel's focused text field, if any. */
+	function focusedField(): HTMLElement | null {
+		const field = document.activeElement;
+		return field instanceof HTMLElement && panel?.contains(field) && isEditableTarget(field)
+			? field
+			: null;
+	}
+
+	/** The nearest ancestor of `field` inside the panel that scrolls vertically. */
+	function scrollAreaOf(field: HTMLElement): HTMLElement | null {
+		for (let area = field.parentElement; area && area !== panel; area = area.parentElement) {
+			const overflow = getComputedStyle(area).overflowY;
+			if (overflow === 'auto' || overflow === 'scroll') return area;
+		}
+		return null;
+	}
+
+	/**
+	 * Scrolls the focused field's own scroll area until the field shows, with a margin. Leaves the
+	 * page alone: scrolling it would undo the backdrop's placement over the visible area.
+	 */
+	function revealFocusedField() {
+		const field = focusedField();
+		const area = field && scrollAreaOf(field);
+		if (!field || !area) return;
+		const margin = 16;
+		const box = area.getBoundingClientRect();
+		const rect = field.getBoundingClientRect();
+		if (rect.bottom + margin > box.bottom) area.scrollTop += rect.bottom + margin - box.bottom;
+		else if (rect.top - margin < box.top) area.scrollTop -= box.top - (rect.top - margin);
+	}
+
+	/** Reveals the focused field once the DOM and layout have caught up with a state change. */
+	function revealAfterLayout() {
+		tick().then(() => requestAnimationFrame(revealFocusedField));
+	}
+
+	// While the keyboard is up, the focused field's scroll area keeps changing size: the panel
+	// shrinks as the keyboard slides in, and a field that opens inside its card grows the content.
+	// Each change re-reveals the field, so it ends in view whatever order these land in.
+	let focusedArea = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!keyboardViewport || !focusedArea) return;
+		const area = focusedArea;
+		const observer = new ResizeObserver(revealFocusedField);
+		observer.observe(area);
+		for (const child of area.children) observer.observe(child);
+		return () => observer.disconnect();
+	});
+
+	function handleFocusIn(event: FocusEvent) {
+		trackFocus(event);
+		const field = focusedField();
+		focusedArea = field && scrollAreaOf(field);
+		if (keyboardViewport) revealAfterLayout();
+	}
 
 	// Left and Right step to the previous and next entity of the on-screen list this modal's
 	// entity belongs to. The ends stop rather than wrap.
@@ -454,24 +564,20 @@
 	};
 
 	// The panel's height, less the backdrop's padding. `dvh`, not `vh`: on iOS the browser's
-	// toolbar covers the bottom of a `vh` box, and with it the footer. Below `sm` the back button
-	// takes the top 4rem of the backdrop.
+	// toolbar covers the bottom of a `vh` box, and with it the footer. The top gutter matches
+	// `.modal-page`, which keeps `--modal-top-inset` clear.
 	let heightClass = $derived.by(() => {
 		const fills = size === 'full' || size === 'wide' || fixedHeight;
 		const phone = fills
-			? showBackButton
-				? 'h-[calc(100dvh-4.5rem)]'
-				: 'h-[calc(100dvh-1rem)]'
-			: showBackButton
-				? 'max-h-[calc(100dvh-4.5rem)]'
-				: 'max-h-[calc(100dvh-1rem)]';
+			? 'phone:h-[calc(var(--modal-viewport-height,100dvh)-1rem-var(--modal-top-inset,0px))]'
+			: 'phone:max-h-[calc(var(--modal-viewport-height,100dvh)-1rem-var(--modal-top-inset,0px))]';
 		const desktop = fills
 			? compactPadding
-				? 'sm:h-[calc(100dvh-2rem)]'
-				: 'sm:h-[calc(100dvh-8rem)]'
+				? 'sm:h-[calc(var(--modal-viewport-height,100dvh)-2rem)]'
+				: 'sm:h-[calc(var(--modal-viewport-height,100dvh)-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]'
 			: compactPadding
-				? 'sm:max-h-[calc(100dvh-2rem)]'
-				: 'sm:max-h-[calc(100dvh-8rem)]';
+				? 'sm:max-h-[calc(var(--modal-viewport-height,100dvh)-2rem)]'
+				: 'sm:max-h-[calc(var(--modal-viewport-height,100dvh)-4rem-max(4rem,calc(var(--modal-top-inset,0px)+0.5rem)))]';
 		return `${phone} ${desktop}`;
 	});
 
@@ -535,13 +641,20 @@
 {#if isOpen || keepMounted}
 	<!-- Modal backdrop -->
 	<div
-		class="{showBackdrop && !stacked ? 'modal-page modal-background' : 'modal-page'} {stacked
-			? 'p-4'
-			: ''} {anchor === 'container' ? 'modal-page-anchored' : ''} {compactPadding
-			? 'px-2! py-1! sm:px-4! sm:py-4!'
-			: ''} {listOrder ? 'sm:px-16!' : ''} {showBackButton ? 'max-sm:pt-16!' : ''} {isOpen
-			? ''
-			: 'invisible'}"
+		class="modal-page {showBackdrop
+			? stacked
+				? 'modal-background-stacked'
+				: 'modal-background'
+			: ''} {stacked ? 'p-4' : ''} {anchor === 'container'
+			? 'modal-page-anchored'
+			: ''} {compactPadding ? 'px-2! py-1! sm:px-4! sm:py-4!' : ''} {listOrder
+			? 'sm:px-16!'
+			: ''} {isOpen ? '' : 'invisible'}"
+		style:--modal-top-inset={showBackButton ? '3.5rem' : undefined}
+		style:top={keyboardViewport ? `${keyboardViewport.top}px` : undefined}
+		style:bottom={keyboardViewport ? 'auto' : undefined}
+		style:height={keyboardViewport ? `${keyboardViewport.height}px` : undefined}
+		style:--modal-viewport-height={keyboardViewport ? `${keyboardViewport.height}px` : undefined}
 		inert={!isOpen}
 		aria-hidden={!isOpen}
 		onclick={handleBackdropClick}
@@ -584,7 +697,7 @@
 			tabindex="-1"
 			onpointerdowncapture={captureBaseline}
 			onkeydowncapture={captureBaseline}
-			onfocusin={trackFocus}
+			onfocusin={handleFocusIn}
 			onfocusout={trackFocus}
 		>
 			<!-- Floating close button (absolute positioned within modal container) -->
@@ -618,39 +731,45 @@
 				<div class="modal-header flex-col gap-0 {tabs.length > 0 && !inlineTabs ? 'pb-0' : ''}">
 					<!-- Title row -->
 					{#if showTitleRow}
-						<div class="flex w-full items-center justify-between {inlineTabs ? 'gap-6' : ''}">
-							{#if centerTitle}
-								{@render headerIcon?.()}
-								<h2
-									id="modal-title"
-									class="absolute left-1/2 max-w-[calc(100%-5rem)] -translate-x-1/2 text-center text-xl font-semibold text-primary"
-								>
+						{#if centerTitle}
+							<!-- Icon, title, close button. The side columns share what the title leaves, so
+							     the title stays centered on the panel, and a title too long for one line wraps
+							     and grows the header. -->
+							<div
+								class="grid w-full grid-cols-[minmax(2.5rem,1fr)_auto_minmax(2.5rem,1fr)] items-center gap-3"
+							>
+								<div class="flex justify-start">{@render headerIcon?.()}</div>
+								<h2 id="modal-title" class="text-center text-xl font-semibold text-primary">
 									{title}
 								</h2>
-							{:else}
+								<div class="flex justify-end">
+									{#if showCloseButton}
+										{@render closeButton()}
+									{/if}
+								</div>
+							</div>
+						{:else}
+							<div class="flex w-full items-center justify-between {inlineTabs ? 'gap-6' : ''}">
 								<div class="flex min-w-0 items-center gap-3 {inlineTabs ? 'mr-4' : ''}">
 									{@render headerIcon?.()}
-									<h2 id="modal-title" class="truncate text-xl font-semibold text-primary">
+									<!-- A phone wraps a long title rather than cutting it off. -->
+									<h2
+										id="modal-title"
+										class="truncate text-xl font-semibold text-primary phone:whitespace-normal"
+									>
 										{title}
 									</h2>
 								</div>
-							{/if}
 
-							{#if inlineTabs}
-								{@render tabNav(true)}
-							{/if}
+								{#if inlineTabs}
+									{@render tabNav(true)}
+								{/if}
 
-							{#if showCloseButton}
-								<button
-									type="button"
-									onclick={handleClose}
-									class="btn-icon"
-									aria-label={common_closeModal()}
-								>
-									<X class="h-5 w-5" />
-								</button>
-							{/if}
-						</div>
+								{#if showCloseButton}
+									{@render closeButton()}
+								{/if}
+							</div>
+						{/if}
 					{/if}
 
 					<!-- Tab navigation on its own row, when the title row can't hold it -->
@@ -659,6 +778,17 @@
 					{/if}
 				</div>
 			{/if}
+
+			{#snippet closeButton()}
+				<button
+					type="button"
+					onclick={handleClose}
+					class="btn-icon shrink-0"
+					aria-label={common_closeModal()}
+				>
+					<X class="h-5 w-5" />
+				</button>
+			{/snippet}
 
 			{#snippet tabNav(inline: boolean)}
 				{#if tabStyle === 'stepper'}
@@ -709,7 +839,7 @@
 			{/snippet}
 
 			<!-- Content slot -->
-			<div class="modal-content">
+			<div class="modal-content" bind:this={content}>
 				{@render children?.(instanceKey)}
 			</div>
 
@@ -718,20 +848,25 @@
 			{:else if keyedActions.length > 0 || footerNote}
 				<div class="modal-footer {footerLayout === 'stack' ? 'space-y-4' : ''}">
 					{#if keyedActions.length > 0}
+						<!-- On a phone every button grows to fill its row, so a lone button spans the footer.
+						     The rows wrap upward (`flex-wrap-reverse`) and the primary action comes last, so
+						     once they stack it sits on top. -->
 						<div
-							class="flex flex-wrap items-center gap-3 {startActions.length > 0
+							class="flex flex-wrap items-center gap-3 phone:flex-wrap-reverse {startActions.length >
+							0
 								? 'justify-between'
 								: 'justify-end'}"
 						>
 							{#if startActions.length > 0}
-								<div class="flex flex-wrap items-center gap-3">
+								<div class="flex flex-wrap items-center gap-3 phone:grow phone:flex-wrap-reverse">
 									{#each startActions as keyed, i (i)}
 										{@render actionButton(keyed.action, keyed.key)}
 									{/each}
 								</div>
 							{/if}
 							<div
-								class="flex flex-wrap items-center justify-end gap-3 {footerLayout === 'stack'
+								class="flex flex-wrap items-center justify-end gap-3 phone:grow phone:flex-wrap-reverse {footerLayout ===
+								'stack'
 									? 'w-full'
 									: ''}"
 							>
@@ -759,7 +894,9 @@
 		data-tooltip={action.tooltip}
 		class="{actionClass(action)} {footerLayout === 'stack' && action.role === 'primary'
 			? 'flex-1'
-			: ''} flex items-center gap-2"
+			: ''} {action.role === 'primary'
+			? 'phone:order-last'
+			: ''} flex items-center justify-center gap-2 phone:grow"
 	>
 		{#if Icon}
 			<Icon class="h-4 w-4 {action.busy ? 'animate-spin' : ''}" />

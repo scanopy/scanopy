@@ -183,14 +183,29 @@ impl std::ops::DerefMut for SnmpSession {
 /// serves ifTable, LLDP and ARP from the default context regardless — and only one SNMP
 /// credential per host ever executes (`dispatch.rs` keys the winner by integration), so a context
 /// applied to the whole session would take every other walk with it and leave the switch with no
-/// interfaces at all. Non-v3 sessions ignore this: v1/v2c has no context field, and the
-/// equivalent on Cisco is the `community@vlan` form, which is part of the community string.
+/// interfaces at all. v1/v2c has no context field: the credential's context means nothing to it,
+/// and a VLAN is addressed with Cisco's `community@vlan` form, which is part of the community
+/// string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnmpContext {
     /// The default (empty) context, which is where every device serves its standard MIBs.
     Default,
     /// The context named on the credential, if it names one. Bridge and VLAN tables only.
     FromCredential,
+    /// One VLAN's bridge view on a Cisco switch: `community@<vlan>` for v1/v2c, the `vlan-<vlan>`
+    /// context for v3. A PVST+ switch runs one spanning tree per VLAN and serves each one's
+    /// `dot1dStp` only here.
+    Vlan(u16),
+}
+
+impl SnmpContext {
+    /// The community string a v1/v2c session sends for this context.
+    pub fn community(&self, community: &str) -> String {
+        match self {
+            SnmpContext::Vlan(vlan) => format!("{community}@{vlan}"),
+            SnmpContext::Default | SnmpContext::FromCredential => community.to_string(),
+        }
+    }
 }
 
 impl SnmpV3Params {
@@ -201,10 +216,11 @@ impl SnmpV3Params {
     /// holding almost nothing — a full forwarding database that reads as a single row (GH #686).
     /// Applied only where the caller asked for it; see [`SnmpContext`] for why that is not the
     /// whole session.
-    pub fn wire_context(&self, context: SnmpContext) -> &str {
+    pub fn wire_context(&self, context: SnmpContext) -> std::borrow::Cow<'_, str> {
         match context {
-            SnmpContext::Default => "",
-            SnmpContext::FromCredential => self.context_name.as_deref().unwrap_or_default(),
+            SnmpContext::Default => "".into(),
+            SnmpContext::FromCredential => self.context_name.as_deref().unwrap_or_default().into(),
+            SnmpContext::Vlan(vlan) => format!("vlan-{vlan}").into(),
         }
     }
 
@@ -325,7 +341,7 @@ pub async fn create_session(
             // Verbatim on the wire, which is what makes Cisco's `community@vlan` indexing work:
             // the VLAN is part of the string the device parses, not a field of our own.
             let community_secret = community.resolve("community", "SNMP")?;
-            let community = community_secret.expose_secret();
+            let community = context.community(community_secret.expose_secret());
             tracing::debug!(
                 ip = %ip,
                 version = %version,
@@ -377,7 +393,7 @@ pub async fn create_session(
                 ip = %ip,
                 security_name = %params.security_name,
                 security_level = ?params.security.level(),
-                context = if wire_context.is_empty() { "(default)" } else { wire_context },
+                context = if wire_context.is_empty() { "(default)" } else { &*wire_context },
                 "Creating SNMPv3 session"
             );
 
@@ -389,11 +405,8 @@ pub async fn create_session(
             {
                 Ok(Ok(session)) => session,
                 Ok(Err(e)) => {
-                    return Err(anyhow!(
-                        "Failed to create SNMPv3 session to {}: {:?}",
-                        ip,
-                        e
-                    ));
+                    return Err(anyhow::Error::new(e)
+                        .context(format!("Failed to create SNMPv3 session to {ip}")));
                 }
                 Err(_) => {
                     return Err(anyhow!(
@@ -410,12 +423,12 @@ pub async fn create_session(
             // there, the second is the first request the credential's keys are used on.
             match timeout(SNMP_SESSION_TIMEOUT, session.discover_engine()).await {
                 Ok(Ok(())) => {}
+                // The library error stays the source, so the probe can tell an agent that refused
+                // the keys from a host where nothing answered.
                 Ok(Err(e)) => {
-                    return Err(anyhow!(
-                        "Failed SNMPv3 engine discovery / authentication to {}: {:?}",
-                        ip,
-                        e
-                    ));
+                    return Err(anyhow::Error::new(e).context(format!(
+                        "Failed SNMPv3 engine discovery / authentication to {ip}"
+                    )));
                 }
                 Err(_) => return Err(anyhow!("Timeout during SNMPv3 engine discovery to {}", ip)),
             }
@@ -442,11 +455,9 @@ pub async fn create_session(
             );
             if !(untried && undecryptable) {
                 return Err(match failure {
-                    Some(e) => anyhow!(
-                        "Failed SNMPv3 engine discovery / authentication to {}: {:?}",
-                        ip,
-                        e
-                    ),
+                    Some(e) => anyhow::Error::new(e).context(format!(
+                        "Failed SNMPv3 engine discovery / authentication to {ip}"
+                    )),
                     None => anyhow!(
                         "The SNMPv3 engine at {} answered discovery and then no authenticated \
                          request",

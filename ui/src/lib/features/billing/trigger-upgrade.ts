@@ -36,7 +36,8 @@ export type PaywallSurface =
 	| 'shares_modal'
 	| 'topology_tab'
 	| 'credential_form'
-	| 'app_banner';
+	| 'app_banner'
+	| 'server_setup';
 
 export type PaywallGateType = 'limit_hit' | 'plan_required';
 

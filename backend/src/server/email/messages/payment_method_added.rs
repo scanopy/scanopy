@@ -4,8 +4,16 @@ use super::{Body, Content, Email, EmailCategory};
 pub struct PaymentMethodAdded;
 
 impl Email for PaymentMethodAdded {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         "Payment Method Added".to_string()
+    }
+
+    fn preview(&self) -> String {
+        "No action needed if you added it.".to_string()
     }
 
     fn category(&self) -> EmailCategory {

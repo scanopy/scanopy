@@ -1,12 +1,11 @@
+use crate::server::shared::relations as R;
 use crate::server::{
     interfaces::service::InterfaceService,
     shared::services::scan_context::ScanContext,
     shared::{
-        entities::EntityDiscriminants,
         events::bus::EventBus,
         services::traits::{CrudService, EventBusService, ObservationRefresher},
         storage::{
-            child::{GenericChildStorage, ParentRef},
             filter::StorableFilter,
             generic::GenericPostgresStorage,
             traits::{PaginatedResult, Storable, Storage, Unique},
@@ -18,7 +17,7 @@ use crate::server::{
         handlers::{VlanDiscoveryItem, VlanDiscoveryResponse, VlanDiscoveryResponseItem},
         r#impl::{
             base::{Vlan, VlanName, VlanNameValue},
-            subnet_vlans::{SubnetVlanRecord, SubnetVlanRecordBase},
+            subnet_vlans::{SubnetVlanRecord, SubnetVlanRecordBase, SubnetVlanSource},
         },
     },
 };
@@ -32,7 +31,7 @@ pub struct VlanService {
     storage: Arc<GenericPostgresStorage<Vlan>>,
     event_bus: Arc<EventBus>,
     entity_tag_service: Arc<EntityTagService>,
-    subnet_vlan_storage: Arc<GenericChildStorage<SubnetVlanRecord>>,
+    subnet_vlan_storage: Arc<GenericPostgresStorage<SubnetVlanRecord>>,
     interface_service: Arc<InterfaceService>,
 }
 
@@ -45,8 +44,8 @@ impl EventBusService<Vlan> for VlanService {
         Some(entity.base.site_id)
     }
 
-    fn get_organization_id(&self, entity: &Vlan) -> Option<Uuid> {
-        Some(entity.base.organization_id)
+    fn get_organization_id(&self, _entity: &Vlan) -> Option<Uuid> {
+        None
     }
 }
 
@@ -117,7 +116,7 @@ impl VlanService {
         storage: Arc<GenericPostgresStorage<Vlan>>,
         event_bus: Arc<EventBus>,
         entity_tag_service: Arc<EntityTagService>,
-        subnet_vlan_storage: Arc<GenericChildStorage<SubnetVlanRecord>>,
+        subnet_vlan_storage: Arc<GenericPostgresStorage<SubnetVlanRecord>>,
         interface_service: Arc<InterfaceService>,
     ) -> Self {
         Self {
@@ -153,10 +152,32 @@ impl VlanService {
     ) -> Result<HashMap<Uuid, Vec<Uuid>>> {
         Ok(self
             .subnet_vlan_storage
-            .get_for_parents(subnet_ids)
+            .get_for_many(&R::SUBNET_VLAN_SUBNET, subnet_ids)
             .await?
             .into_iter()
             .map(|(subnet_id, records)| (subnet_id, records.iter().map(|r| r.vlan_id()).collect()))
+            .collect())
+    }
+
+    /// Subnet ID → the VLANs discovery linked it to (live links). The rest of `Subnet::vlan_ids`
+    /// are links a person set, which a person can remove.
+    pub async fn discovered_ids_for_subnets(
+        &self,
+        subnet_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<Uuid>>> {
+        Ok(self
+            .subnet_vlan_storage
+            .get_for_many(&R::SUBNET_VLAN_SUBNET, subnet_ids)
+            .await?
+            .into_iter()
+            .map(|(subnet_id, records)| {
+                let discovered = records
+                    .iter()
+                    .filter(|r| r.base.source == SubnetVlanSource::Discovery)
+                    .map(|r| r.vlan_id())
+                    .collect();
+                (subnet_id, discovered)
+            })
             .collect())
     }
 
@@ -170,7 +191,7 @@ impl VlanService {
         }
         let filter =
             StorableFilter::<SubnetVlanRecord>::new_from_uuids_column("vlan_id", vlan_ids).live();
-        let records = self.subnet_vlan_storage.inner().get_all(filter).await?;
+        let records = self.subnet_vlan_storage.get_all(filter).await?;
 
         let mut result: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
         for record in records {
@@ -184,20 +205,42 @@ impl VlanService {
 
     /// The VLANs a subnet is linked to, live links only.
     pub async fn vlan_ids_for_subnet(&self, subnet_id: &Uuid) -> Result<Vec<Uuid>> {
-        let records = self.subnet_vlan_storage.get_for_parent(subnet_id).await?;
+        let records = self
+            .subnet_vlan_storage
+            .get_for(&R::SUBNET_VLAN_SUBNET.at(*subnet_id))
+            .await?;
         Ok(records.iter().map(|r| r.vlan_id()).collect())
     }
 
     /// Make `vlan_ids` a subnet's linked VLANs. Soft-closes live links not in the set, so the
     /// "this VLAN was associated with this subnet during [valid_from, valid_to]" answer stays
     /// queryable as of any time; inserts live links for additions; leaves unchanged links alone.
+    ///
+    /// Discovery's links only: a link a person set stays whatever a scan finds, and a VLAN a person
+    /// already linked gets no second row.
     pub async fn set_subnet_vlans(&self, subnet_id: &Uuid, vlan_ids: &[Uuid]) -> Result<()> {
         self.subnet_vlan_storage
-            .sync_for_parent(
-                &ParentRef::new(EntityDiscriminants::Subnet, *subnet_id),
+            .sync_members_within(
+                &R::SUBNET_VLAN_SUBNET.at(*subnet_id),
+                |r| r.base.source == SubnetVlanSource::Discovery,
                 vlan_ids,
                 SubnetVlanRecord::vlan_id,
                 |vlan_id| SubnetVlanRecord::new(SubnetVlanRecordBase::new(*subnet_id, vlan_id)),
+            )
+            .await
+    }
+
+    /// Make `vlan_ids` the VLANs a person has linked this subnet to. Links discovery found are
+    /// left alone: a scan would put back any a person removed, so they aren't a person's to
+    /// remove, and a VLAN discovery already links needs no second row.
+    pub async fn set_manual_subnet_vlans(&self, subnet_id: &Uuid, vlan_ids: &[Uuid]) -> Result<()> {
+        self.subnet_vlan_storage
+            .sync_members_within(
+                &R::SUBNET_VLAN_SUBNET.at(*subnet_id),
+                |r| r.base.source == SubnetVlanSource::Manual,
+                vlan_ids,
+                SubnetVlanRecord::vlan_id,
+                |vlan_id| SubnetVlanRecord::new(SubnetVlanRecordBase::manual(*subnet_id, vlan_id)),
             )
             .await
     }
@@ -210,10 +253,7 @@ impl VlanService {
         if records.is_empty() {
             return Ok(());
         }
-        self.subnet_vlan_storage
-            .inner()
-            .create_many(records)
-            .await?;
+        self.subnet_vlan_storage.create_many(records).await?;
         Ok(())
     }
 
@@ -223,7 +263,6 @@ impl VlanService {
     pub async fn upsert_discovery_batch(
         &self,
         site_id: Uuid,
-        organization_id: Uuid,
         items: Vec<VlanDiscoveryItem>,
         scan_ctx: Option<&ScanContext>,
     ) -> Result<VlanDiscoveryResponse> {
@@ -232,7 +271,6 @@ impl VlanService {
             let vlan = self
                 .upsert_from_discovery(
                     site_id,
-                    organization_id,
                     item.vlan_number,
                     VlanName::new(VlanNameValue(item.name), item.name_source),
                     scan_ctx,
@@ -272,7 +310,6 @@ impl VlanService {
     pub async fn upsert_from_discovery(
         &self,
         site_id: Uuid,
-        organization_id: Uuid,
         vlan_number: u16,
         name: VlanName,
         scan_ctx: Option<&ScanContext>,
@@ -287,7 +324,6 @@ impl VlanService {
         if let Some(existing) = self.storage.get_unique(filter).await?.at_most_one()? {
             let mut updated = existing.clone();
             if updated.base.name.apply_in_place(name) {
-                updated.updated_at = crate::server::shared::clock::now();
                 if let Some(ctx) = scan_ctx {
                     updated.refresh_scan_timestamps(ctx.scan_time);
                 }
@@ -304,7 +340,6 @@ impl VlanService {
             name,
             description: None,
             site_id,
-            organization_id,
             source: EntitySource::Discovery,
             subnet_ids: Vec::new(),
             interface_ids: Vec::new(),

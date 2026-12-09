@@ -15,17 +15,14 @@ use crate::server::{
 
 impl Storable for TagGroup {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = TagGroupBase;
 
     fn table_name() -> &'static str {
         "tag_groups"
-    }
-
-    fn search_predicates() -> &'static [&'static str] {
-        &[
-            "tag_groups.name ILIKE {}",
-            "tag_groups.description ILIKE {}",
-        ]
     }
 
     fn new(base: Self::BaseData) -> Self {
@@ -57,6 +54,7 @@ impl Storable for TagGroup {
                     ordered,
                     // Derived from `group_type` on every read; not a column.
                     scope_computed: _,
+                    tag_order_fixed: _,
                 },
         } = self.clone();
 
@@ -107,6 +105,7 @@ impl Storable for TagGroup {
                 group_type,
                 ordered: row.get("ordered"),
                 scope_computed: group_type.has_computed_scope(),
+                tag_order_fixed: group_type.has_fixed_tag_order(),
                 // A computed scope is read from entity metadata, not the row. A type name this build
                 // no longer knows is dropped rather than failing the list.
                 entity_types: group_type.computed_entity_types().or_else(|| {
@@ -142,9 +141,7 @@ impl Entity for TagGroup {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::TagGroup
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::TagGroup;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Tag Group";
     const ENTITY_NAME_PLURAL: &'static str = "Tag Groups";
@@ -164,9 +161,5 @@ impl Entity for TagGroup {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }

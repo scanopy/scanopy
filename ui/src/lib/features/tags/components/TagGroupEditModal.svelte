@@ -91,6 +91,8 @@
 	 * returns, never edited.
 	 */
 	let scopeFixed = $derived(group?.scope_computed ?? false);
+	/** A tag order the group type fixes (Network Tier, whose tags are the L2 map's rows). */
+	let tagOrderFixed = $derived(group?.tag_order_fixed ?? false);
 
 	let loading = $state(false);
 	let deleting = $state(false);
@@ -356,7 +358,7 @@
 						itemDisplayComponent={TagDisplay}
 						optionDisplayComponent={TagDisplay}
 						allowAddFromOptions={false}
-						allowReorder={ordering === 'set'}
+						allowReorder={ordering === 'set' && !tagOrderFixed}
 						allowItemEdit={false}
 						allowItemRemove={false}
 						onMoveUp={move}

@@ -92,7 +92,7 @@ impl UnifiClient {
     ) -> Result<Self, Error> {
         let mut builder = TrustedCaBundle::apply(
             trusted_ca,
-            Client::builder()
+            crate::server::shared::outbound::local_client()
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(REQUEST_TIMEOUT)
                 .danger_accept_invalid_certs(accept_invalid_certs)
@@ -298,5 +298,27 @@ impl UnifiClient {
                 .to_string(),
             ControllerFlavor::UnifiOs => "UniFi controller rejected the credential".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use reqwest::cookie::{CookieStore, Jar};
+
+    /// The local-admin session rides the client's cookie store (`cookie_store(true)`), so the
+    /// store must honor the controller's `Expires`. RFC 6265 lets the weekday be left out, and a
+    /// controller clearing its session with such a date must not leave the old token in place.
+    #[test]
+    fn an_expired_session_cookie_without_a_weekday_is_not_sent() {
+        let url = "https://unifi.example:8443/api/login".parse().unwrap();
+        let jar = Jar::default();
+
+        jar.add_cookie_str("unifises=old; Path=/", &url);
+        jar.add_cookie_str(
+            "unifises=old; Path=/; Expires=01 Jan 2000 00:00:00 GMT",
+            &url,
+        );
+
+        assert!(jar.cookies(&url).is_none());
     }
 }

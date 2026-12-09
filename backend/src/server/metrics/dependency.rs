@@ -24,8 +24,9 @@ use stripe::StripeError;
 
 use crate::server::shared::trusted_ca::is_untrusted_certificate;
 
-/// The `dependency` label: a service outside the server that a call depends on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+/// The `dependency` label: a service outside the server that a call depends on. Each one has
+/// at least one [`crate::server::shared::outbound::OutboundConnection`], checked by a test there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::EnumIter)]
 #[strum(serialize_all = "snake_case")]
 pub enum Dependency {
     Oidc,
@@ -310,9 +311,16 @@ pub(crate) mod tests {
 
         let recorder = TestRecorder::new();
         let _guard = recorder.install();
-        let response = observe_http(Dependency::Github, reqwest::get(&url))
-            .await
-            .unwrap();
+        let response = observe_http(
+            Dependency::Github,
+            crate::server::shared::outbound::local_client()
+                .build()
+                .unwrap()
+                .get(&url)
+                .send(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(response.text().await.unwrap(), "down for maintenance");
@@ -341,7 +349,11 @@ pub(crate) mod tests {
         let _guard = recorder.install();
         let result = observe_http(
             Dependency::Sns,
-            reqwest::get(format!("http://127.0.0.1:{port}/")),
+            crate::server::shared::outbound::local_client()
+                .build()
+                .unwrap()
+                .get(format!("http://127.0.0.1:{port}/"))
+                .send(),
         )
         .await;
 

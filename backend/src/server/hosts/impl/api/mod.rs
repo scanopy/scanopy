@@ -654,17 +654,23 @@ impl BindingInput {
 // =============================================================================
 
 /// Input for manually creating or updating an interface entry.
-/// Used in `UpdateHostRequest`, synced the same way as `ip_addresses`/`ports`/`services`:
-/// a client-provided `id` that already exists on this host is updated, one that doesn't is
-/// created, and an existing row missing from the list is deleted.
+/// Used in `UpdateHostRequest`, synced like `ip_addresses`/`ports`/`services`, but only over the
+/// interfaces a person made: a client-provided `id` that is new is created, one a person made is
+/// updated, and a person-made row missing from the list is deleted. Interfaces a scan or
+/// integration reported keep every field whether or not the list names them.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct InterfaceInput {
     /// Client-provided UUID for this interface.
     pub id: Uuid,
-    /// SNMP ifIndex - stable identifier within device
-    pub if_index: i32,
+    /// SNMP ifIndex - stable identifier within device. Absent for an interface no device reports.
+    #[serde(default)]
+    pub if_index: Option<i32>,
     /// SNMP ifDescr - interface description (e.g., GigabitEthernet0/1)
-    pub if_descr: String,
+    #[serde(default)]
+    pub if_descr: Option<String>,
+    /// The interface's name, such as `wlan0`.
+    #[serde(default)]
+    pub if_name: Option<String>,
     /// SNMP ifAlias - user-configured description
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub if_alias: Option<String>,
@@ -707,9 +713,9 @@ impl InterfaceInput {
             base: InterfaceBase {
                 host_id,
                 site_id,
-                if_index: Some(self.if_index),
-                if_descr: Some(self.if_descr),
-                if_name: None,
+                if_index: self.if_index,
+                if_descr: self.if_descr,
+                if_name: self.if_name,
                 if_alias: self.if_alias,
                 // Straight through. These were coerced to "other"/Up/Up, which recorded a
                 // guess as though the caller had reported it; absent now means absent.
@@ -812,6 +818,29 @@ pub struct CreateHostRequest {
 // UPDATE REQUEST TYPE
 // =============================================================================
 
+/// The devices a person set at the other end of one of the host's interfaces. The list is the
+/// interface's complete set of person-set neighbours: a row missing from it is removed. Neighbours
+/// discovery resolved are left as they are.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct InterfaceNeighboursInput {
+    /// One of the host's interfaces, stored or created by this request.
+    pub interface_id: Uuid,
+    /// The devices a person set at the other end of this interface's link.
+    #[serde(default)]
+    pub neighbours: Vec<ManualNeighbourInput>,
+}
+
+/// One device a person set at the other end of an interface's link.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+pub struct ManualNeighbourInput {
+    /// The device at the other end of the link, on the host's site.
+    pub host_id: Uuid,
+    /// The device's interface the link ends on, when known. Absent means the device is known but
+    /// not which of its ports.
+    #[serde(default)]
+    pub interface_id: Option<Uuid>,
+}
+
 /// Request type for updating a host with its children.
 /// Uses the same input types as CreateHostRequest.
 /// Server will sync children (create new, update existing, delete removed) only if provided.
@@ -898,6 +927,12 @@ pub struct UpdateHostRequest {
     /// If None, existing interfaces are preserved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interfaces: Option<Vec<InterfaceInput>>,
+
+    /// The devices a person set at the other end of the host's interfaces, per interface.
+    /// An interface listed here has its person-set neighbours replaced by its list. An interface
+    /// left out, or None, keeps what is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_neighbours: Option<Vec<InterfaceNeighboursInput>>,
 
     /// Credential assignments for this host.
     /// If provided, replaces all existing credential assignments.

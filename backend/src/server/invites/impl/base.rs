@@ -119,6 +119,10 @@ impl ChangeTriggersTopologyStaleness<Invite> for Invite {
 
 impl Storable for Invite {
     const HAS_SCD2: bool = false;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
     type BaseData = InviteBase;
 
     fn table_name() -> &'static str {
@@ -212,9 +216,7 @@ impl Entity for Invite {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Invite
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Invite;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Invite";
     const ENTITY_NAME_PLURAL: &'static str = "Invites";
@@ -235,9 +237,5 @@ impl Entity for Invite {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 }

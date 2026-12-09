@@ -23,11 +23,11 @@ impl Storable for Tag {
         "tags"
     }
 
-    fn search_predicates() -> &'static [&'static str] {
-        &["tags.name ILIKE {}", "tags.description ILIKE {}"]
-    }
-
     const HAS_SCD2: bool = true;
+
+    fn set_updated_at(&mut self, time: DateTime<Utc>) {
+        self.updated_at = time;
+    }
 
     fn is_live_row(&self) -> bool {
         self.valid_to.is_none()
@@ -181,9 +181,7 @@ impl Entity for Tag {
         self.created_at = time;
     }
 
-    fn entity_type() -> EntityDiscriminants {
-        EntityDiscriminants::Tag
-    }
+    const ENTITY_TYPE: EntityDiscriminants = EntityDiscriminants::Tag;
 
     const ENTITY_NAME_SINGULAR: &'static str = "Tag";
     const ENTITY_NAME_PLURAL: &'static str = "Tags";
@@ -204,10 +202,6 @@ impl Entity for Tag {
 
     fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
-    }
-
-    fn set_updated_at(&mut self, time: DateTime<Utc>) {
-        self.updated_at = time;
     }
 
     fn set_source(&mut self, source: EntitySource) {
@@ -493,7 +487,10 @@ mod tests {
         .into_iter()
         .map(|row| row.get("group_type"))
         .collect();
-        assert_eq!(system_groups, vec!["Application", "Status", "Visibility"]);
+        assert_eq!(
+            system_groups,
+            vec!["Application", "NetworkTier", "Status", "Visibility"]
+        );
 
         // Every hidden host row holds the Hidden tag over the same span, in the same snapshot.
         let hidden: Vec<(Uuid, Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>)> =

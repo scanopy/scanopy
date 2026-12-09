@@ -40,7 +40,7 @@
 	import TextArea from '#lib/shared/components/forms/input/TextArea.svelte';
 	import RadioGroup from '#lib/shared/components/forms/input/RadioGroup.svelte';
 	import type { FieldDefinition, FieldType } from '#lib/shared/stores/metadata.ts';
-	import { Eye, EyeOff, HelpCircle, Plus } from '@lucide/svelte';
+	import { Eye, EyeOff, Plus } from '@lucide/svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import {
@@ -85,7 +85,9 @@
 		credentials_typeImmutableWarning,
 		credentials_docsIntegration,
 		credentials_docsIntegrationLinkText,
-		daemons_credentialWizardTargetIpHelp,
+		daemons_credentialWizardTargetSpecificHostsHelp,
+		daemons_credentialWizardDaemonHostTargetHint,
+		daemons_credentialWizardRemoteHostTargetHint,
 		daemons_credentialWizardAddRemoteHostTarget,
 		daemons_credentialWizardAddDaemonHostTarget,
 		daemons_credentialWizardDaemonHostUnavailable,
@@ -928,8 +930,8 @@
 	}
 </script>
 
-<!-- The selected type's integration guide. One rendering for the dedicated modal (top of the
-     identity section, with the other feedback boxes) and the daemon/discovery wizards (top of each
+<!-- The selected type's integration guide. One rendering for the dedicated modal (under the
+     type field) and the daemon/discovery wizards (top of each
      compact row). -->
 {#snippet integrationDocsHint()}
 	{#if integrationDocsPath}
@@ -941,22 +943,13 @@
 	{/if}
 {/snippet}
 
-{#snippet stepHeading(number: number, label: string, help?: string)}
+{#snippet stepHeading(number: number, label: string)}
 	{#if showSteps}
 		<h3
 			class="flex items-center gap-1 border-b border-(--color-border) pb-2 text-sm font-semibold text-primary"
 		>
 			{common_stepNumber({ number: String(number) })}
 			{label}
-			{#if help}
-				<span
-					use:tooltip
-					data-tooltip={help}
-					aria-label={help}
-					class="inline-flex shrink-0 items-center p-0.5 text-tertiary"
-					><HelpCircle class="h-3.5 w-3.5" /></span
-				>
-			{/if}
 		</h3>
 	{/if}
 {/snippet}
@@ -966,11 +959,7 @@
 		{@render integrationDocsHint()}
 
 		{#if !hideTargets}
-			{@render stepHeading(
-				1,
-				daemons_credentialWizardStepSelectTarget(),
-				daemons_credentialWizardTargetIpHelp()
-			)}
+			{@render stepHeading(1, daemons_credentialWizardStepSelectTarget())}
 			<!-- Hosts this credential already reaches through the host/credential junction.
 			     Informational, like the site-wide credential line in the wizard — these are
 			     owned elsewhere, so they are listed rather than offered as editable rows.
@@ -1005,6 +994,9 @@
 			{#if targetMode === 'broadcast'}
 				<p class="text-xs text-muted">{daemons_credentialWizardBroadcastHelp()}</p>
 			{:else}
+				{#if supportsRemoteHosts}
+					<p class="text-xs text-muted">{daemons_credentialWizardTargetSpecificHostsHelp()}</p>
+				{/if}
 				{#each targetIpValues as ip, i (i)}
 					{@const removeBlocked = isDaemonHostValue(ip) && !supportsRemoteHosts}
 					<div class="flex items-center gap-2">
@@ -1058,6 +1050,18 @@
 					</div>
 				{/each}
 				<div class="flex flex-wrap items-center gap-3">
+					{#if supportsRemoteHosts}
+						<button
+							type="button"
+							class={targetCtaClass}
+							onclick={handleAddIpTarget}
+							use:tooltip
+							data-tooltip={daemons_credentialWizardRemoteHostTargetHint()}
+						>
+							<Plus size={14} />
+							{daemons_credentialWizardAddRemoteHostTarget()}
+						</button>
+					{/if}
 					{#if supportsDaemonHost}
 						{#if daemonHostUnavailable && !hasDaemonHostTarget}
 							<!-- Claimed by another credential: unselectable, reason on hover -->
@@ -1080,17 +1084,17 @@
 								{daemons_credentialWizardAddDaemonHostTarget()}
 							</button>
 						{:else}
-							<button type="button" class={targetCtaClass} onclick={handleAddDaemonHostTarget}>
+							<button
+								type="button"
+								class={targetCtaClass}
+								onclick={handleAddDaemonHostTarget}
+								use:tooltip
+								data-tooltip={daemons_credentialWizardDaemonHostTargetHint()}
+							>
 								<Plus size={14} />
 								{daemons_credentialWizardAddDaemonHostTarget()}
 							</button>
 						{/if}
-					{/if}
-					{#if supportsRemoteHosts}
-						<button type="button" class={targetCtaClass} onclick={handleAddIpTarget}>
-							<Plus size={14} />
-							{daemons_credentialWizardAddRemoteHostTarget()}
-						</button>
 					{/if}
 				</div>
 			{/if}
@@ -1125,10 +1129,6 @@
 		<!-- Standard mode: name/type and the field groups, laid out by `fieldCards`. A caller showing
 		     one section unmounts the other's fields, so validation only reaches what is on screen; the
 		     values and modes live in this component and the form, and survive. -->
-		{#if section !== 'fields'}
-			{@render integrationDocsHint()}
-		{/if}
-
 		{#if needsLogin && section !== 'identity'}
 			{@render loginField()}
 		{/if}
@@ -1172,6 +1172,7 @@
 	{#if showTypeSelector}
 		{@render typeField()}
 	{/if}
+	{@render integrationDocsHint()}
 {/snippet}
 
 {#snippet compactNameField()}

@@ -17,10 +17,11 @@
 
 use std::time::Duration;
 
+use crate::server::shared::outbound::{self, Client, OutboundConnection, Redirects};
 use anyhow::{Error, Result, anyhow, bail};
 use base64ct::{Base64UrlUnpadded, Encoding};
 use rand::RngCore;
-use reqwest::{Client, StatusCode, redirect::Policy};
+use reqwest::StatusCode;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
@@ -105,10 +106,9 @@ impl InstantOnClient {
         // Redirects are never followed: step 3 *needs* the unfollowed 302 to read its `code`, and
         // on the API calls a redirect means HPE moved the endpoint out from under us — which
         // should surface as a clear failure rather than be silently chased.
-        let client = Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .redirect(Policy::none())
+        let client = outbound::client(OutboundConnection::InstantOn)
+            .with(|b| b.connect_timeout(CONNECT_TIMEOUT).timeout(REQUEST_TIMEOUT))
+            .redirects(Redirects::None)
             .build()
             .map_err(|e| anyhow!("Failed to build Instant On HTTP client: {e}"))?;
 

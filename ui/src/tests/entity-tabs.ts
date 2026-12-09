@@ -134,7 +134,6 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				),
 				...FOUND_BY,
 				id: ID,
-				organization_id: ORGANIZATION,
 				...HISTORY
 			})
 		]
@@ -251,6 +250,9 @@ export const COVERAGE: Record<string, TabCoverage> = {
 				ordered: 'ordered',
 				scope_computed: excluded(
 					"Read-only flag behind the editor's locked scope; the Applies To column shows the list"
+				),
+				tag_order_fixed: excluded(
+					"Read-only flag behind the editor's locked tag order; the Tag order column shows the order"
 				),
 				created_at: 'created_at',
 				updated_at: 'updated_at',
@@ -496,18 +498,19 @@ export const COVERAGE: Record<string, TabCoverage> = {
 			})
 		]
 	},
-	'home/components/IssuesTable.svelte': {
+	'issues/components/IssuesTable.svelte': {
 		schemas: [
-			decide('SetupListEntry', {
-				// The Issue column shows the item: its title, the entities it names, its sentence.
+			decide('IssueEntry', {
+				// The Issue column shows the item: its title, the entities it names, its sentence and
+				// its fix.
 				item: 'type',
 				site_ids: 'site_ids',
-				key: excluded("The item's identity across loads; the row itself is the Issue"),
-				tier: excluded('Always Issue: the table lists Issues only'),
-				state: excluded('Always Open: an Issue is listed only while it holds'),
-				alerts_when_stuck: excluded(
-					'Whether the trial sweep reports the item; only analytics read it'
-				)
+				key: excluded("The Issue's identity across loads; the row itself is the Issue"),
+				deadline: 'deadline',
+				fix_target: excluded("Where the Issue column's fix button leads"),
+				title_params: excluded("Fills the Issue column's title"),
+				sentence_parts: excluded("The Issue column's sentence"),
+				subjects: excluded("The Issue column's chips")
 			})
 		]
 	}

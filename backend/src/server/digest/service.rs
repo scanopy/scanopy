@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::bindings::service::BindingService;
-use crate::server::credentials::{r#impl::base::Credential, service::CredentialService};
 use crate::server::daemons::r#impl::api::{DiscoveryUpdatePayload, ScannedEntityIds};
 use crate::server::discovery::r#impl::types::DiscoveryType;
 use crate::server::discovery::service::DiscoveryService;
@@ -19,7 +18,6 @@ use crate::server::{
         DiscoveryDigestScope, EntityFreshness, HostSummary, InterfaceSummary, IpAddressSummary,
         PortSummary, ServiceSummary, SubnetSummary, VlanSummary,
     },
-    digest::run_report,
     hosts::{
         r#impl::{base::Host, name_ladder::UNNAMED_HOST},
         service::HostService,
@@ -55,7 +53,6 @@ pub struct DiscoveryDigestService {
     pub user_service: Arc<UserService>,
     pub site_service: Arc<SiteService>,
     pub discovery_service: Arc<DiscoveryService>,
-    pub credential_service: Arc<CredentialService>,
     pub event_bus: Arc<EventBus>,
 }
 
@@ -73,7 +70,6 @@ impl DiscoveryDigestService {
         user_service: Arc<UserService>,
         site_service: Arc<SiteService>,
         discovery_service: Arc<DiscoveryService>,
-        credential_service: Arc<CredentialService>,
         event_bus: Arc<EventBus>,
     ) -> Self {
         Self {
@@ -88,7 +84,6 @@ impl DiscoveryDigestService {
             user_service,
             site_service,
             discovery_service,
-            credential_service,
             event_bus,
         }
     }
@@ -127,31 +122,7 @@ impl DiscoveryDigestService {
             .compute(payload, scanned, t_start, t_end, &site)
             .await?;
 
-        // The run's warnings and credential results, read from the same payload the historical
-        // row stores. Credentials are looked up within this organization only, so an id from
-        // anywhere else never puts a name in the email.
-        let credential_ids =
-            run_report::referenced_credential_ids(&payload.warnings, &payload.credential_results);
-        let credentials: HashMap<Uuid, Credential> = if credential_ids.is_empty() {
-            HashMap::new()
-        } else {
-            self.credential_service
-                .get_all(
-                    StorableFilter::<Credential>::new_from_entity_ids(&credential_ids)
-                        .organization_id(&site.base.organization_id),
-                )
-                .await?
-                .into_iter()
-                .map(|c| (c.id, c))
-                .collect()
-        };
-        let report =
-            run_report::run_report(&payload.warnings, &payload.credential_results, &credentials);
         digest.discovery_id = Some(discovery_id);
-        digest.warnings = report.warnings;
-        digest.credentials_used = report.credentials_used;
-        digest.credential_problems = report.credential_problems;
-        digest.integrations_without_credentials = report.integrations_without_credentials;
 
         let scope = DiscoveryDigestScope {
             organization_id: site.base.organization_id,
@@ -393,12 +364,8 @@ impl DiscoveryDigestService {
             vlans_added,
             vlans_stale,
             recipients,
-            // Filled by `compute_and_publish` from the run's warnings and credential results.
+            // Filled by `compute_and_publish`, which knows the run's historical row.
             discovery_id: None,
-            warnings: Default::default(),
-            credentials_used: 0,
-            credential_problems: Vec::new(),
-            integrations_without_credentials: Vec::new(),
         })
     }
 
@@ -774,7 +741,7 @@ fn service_summary(
     status: EntityFreshness,
     is_fresh: bool,
 ) -> ServiceSummary {
-    let logo_url = s.base.service_definition.logo().map(|logo| logo.url());
+    let logo = s.base.service_definition.logo();
     // Any container runtime, not just Docker: matching one variant left Podman containers
     // uncounted in the digest.
     let is_container = s.base.virtualization_metadata.is_some();
@@ -783,7 +750,7 @@ fn service_summary(
         host_id: s.base.host_id,
         name: s.base.name.clone(),
         is_container,
-        logo_url,
+        logo,
         status,
         is_fresh,
     }

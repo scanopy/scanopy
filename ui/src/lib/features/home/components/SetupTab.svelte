@@ -32,14 +32,15 @@
 	import LoadFailedState from '#lib/shared/components/layout/LoadFailedState.svelte';
 	import PageTitle from '#lib/shared/components/layout/PageTitle.svelte';
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
-	import { setupItemTiers } from '#lib/shared/stores/metadata.ts';
+	import { TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useConfigQuery, isCloud } from '#lib/shared/stores/config-query.ts';
+	import { closeModal, modalState } from '#lib/shared/stores/modal-registry.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import { daemonSetupState } from '#lib/features/daemons/stores/daemon-setup.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { isPlanLapsed } from '#lib/features/organizations/types.ts';
-	import { useDashboardQuery } from '#lib/features/home/queries.ts';
+	import { isPlanLapsed, isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
+	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import {
 		common_dismiss,
 		home_demoEmbedSubtitle,
@@ -52,7 +53,6 @@
 	import SetupListRow from './SetupListRow.svelte';
 	import ReferralSourceModal from './ReferralSourceModal.svelte';
 	import ProfileModal from './ProfileModal.svelte';
-	import { reportShown, setupLookups } from '../setup-lookups.svelte';
 	import {
 		doneEntries,
 		entryId,
@@ -66,27 +66,26 @@
 	let { isActive = false }: TabProps = $props();
 
 	const queryClient = useQueryClient();
-	const dashboardQuery = useDashboardQuery();
+	const setupQuery = useSetupQuery();
 	const organizationQuery = useOrganizationQuery();
 	const configQuery = useConfigQuery();
-	const sessionsQuery = useActiveSessionsQuery();
-
 	let organization = $derived(organizationQuery.data);
-	let pageLoad = $derived(loadFailure(dashboardQuery, organizationQuery));
+	// A license-plan org on Scanopy Cloud lists its server only, and reads no scans here.
+	let networkReadable = $derived(
+		!isSelfHostedPlanLocked(organization, configQuery.data ? isCloud(configQuery.data) : false)
+	);
+	const sessionsQuery = useActiveSessionsQuery(() => networkReadable);
+
+	let pageLoad = $derived(loadFailure(setupQuery, organizationQuery));
 	let setup = $derived(organization?.setup ?? []);
 	// A lapsed org keeps its plan's feature flags but can act on none of them, so it gets no steps.
-	let entries = $derived(
-		organization && isPlanLapsed(organization) ? [] : (dashboardQuery.data?.setup_items ?? [])
-	);
+	let entries = $derived(organization && isPlanLapsed(organization) ? [] : (setupQuery.data ?? []));
 	let open = $derived(openEntries(entries));
 	let locked = $derived(lockedEntries(entries));
 	let done = $derived(doneEntries(entries));
 	let progress = $derived(setupProgress(entries));
 	let showCompleted = $state(false);
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
-	const lookups = setupLookups(() => entries);
-
-	let answering = $state<'AnswerReferralSource' | 'AnswerProfile' | null>(null);
 
 	/**
 	 * The running scan a RunFirstScan item shows: its daemon's, or else any network scan in the
@@ -125,13 +124,10 @@
 		if (isActive) {
 			untrack(() => {
 				organizationQuery.refetch();
-				dashboardQuery.refetch();
+				setupQuery.refetch();
 			});
 		}
 	});
-
-	// Open first steps (what the trial sweep reports) report once per item per page load.
-	$effect(() => reportShown(entries));
 
 	// While the create-daemon wizard waits for a daemon, poll until the org records its first
 	// connection, then tell the wizard and refresh the Daemons list, which still holds it unseen.
@@ -147,7 +143,7 @@
 		if (!waitingForDaemon) return;
 		const interval = setInterval(() => {
 			organizationQuery.refetch();
-			queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
 		}, 5000);
 		return () => clearInterval(interval);
 	});
@@ -161,22 +157,12 @@
 </script>
 
 {#snippet row(entry: SetupListEntry)}
-	<SetupListRow
-		{entry}
-		{setup}
-		{lookups}
-		session={firstScanSession(entry.item)}
-		{hasEmail}
-		onAnswer={(type) => (answering = type)}
-		onTroubleshoot={() => {
-			// Only a daemon Issue troubleshoots, and the Issues tab opens that help itself.
-		}}
-	/>
+	<SetupListRow {entry} session={firstScanSession(entry.item)} {hasEmail} />
 {/snippet}
 
 <div class="space-y-6">
 	<PageTitle
-		title={setupItemTiers.getName('Setup')}
+		title={TAB_LABELS['setup']}
 		aside={progress.total > 0
 			? home_setup_progress({ done: progress.done, total: progress.total })
 			: null}
@@ -184,7 +170,7 @@
 
 	{#if pageLoad.failed}
 		<LoadFailedState onRetry={pageLoad.retry} />
-	{:else if dashboardQuery.isPending || organizationQuery.isPending}
+	{:else if setupQuery.isPending || organizationQuery.isPending}
 		<Loading />
 	{:else}
 		<!-- Locked steps show disabled after the open ones. -->
@@ -215,8 +201,8 @@
 			{/if}
 		</section>
 
-		<!-- Demo topology, shown until the first scan finishes. -->
-		{#if configQuery.data && isCloud(configQuery.data) && !setup.includes('RunFirstScan') && !demoTopologyDismissed}
+		<!-- Demo topology, shown until the first scan finishes, to an org that maps its network here. -->
+		{#if configQuery.data && isCloud(configQuery.data) && networkReadable && !setup.includes('RunFirstScan') && !demoTopologyDismissed}
 			<section>
 				<div class="card-static card overflow-hidden p-0!">
 					<div class="flex items-center justify-between px-4 pt-3">
@@ -257,8 +243,5 @@
 	{/if}
 </div>
 
-<ReferralSourceModal
-	isOpen={answering === 'AnswerReferralSource'}
-	onClose={() => (answering = null)}
-/>
-<ProfileModal isOpen={answering === 'AnswerProfile'} onClose={() => (answering = null)} />
+<ReferralSourceModal isOpen={$modalState.name === 'setup-referral-source'} onClose={closeModal} />
+<ProfileModal isOpen={$modalState.name === 'setup-profile'} onClose={closeModal} />

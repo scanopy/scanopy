@@ -14,13 +14,6 @@ use crate::server::{
 };
 
 use super::types::{DashboardSummary, PlanUsage, SiteSummary};
-use crate::server::{
-    setup::{
-        service::IssueList,
-        types::{IssueFilterQuery, SetupItemTier, SetupListEntry},
-    },
-    shared::{extractors::Query, handlers::list::computed_page, types::api::PaginatedApiResponse},
-};
 
 use axum::{extract::State, response::Json};
 use std::sync::Arc;
@@ -28,14 +21,12 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
-    OpenApiRouter::new()
-        .routes(routes!(get_dashboard_summary))
-        .routes(routes!(get_dashboard_issues))
+    OpenApiRouter::new().routes(routes!(get_dashboard_summary))
 }
 
 /// Get dashboard summary
 ///
-/// Returns site metrics, plan usage and the organization's Setup list as the caller sees it.
+/// Returns site metrics and plan usage as the caller sees them.
 #[utoipa::path(
     get,
     path = "/summary",
@@ -136,21 +127,6 @@ async fn get_dashboard_summary(
         .await
         .map_err(|e| ApiError::internal_error(&e.to_string()))?;
 
-    let (issues, setup_items): (Vec<SetupListEntry>, Vec<SetupListEntry>) = state
-        .services
-        .setup_service
-        .for_user(&organization, &auth.entity)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .into_iter()
-        .partition(|entry| entry.tier == SetupItemTier::Issue);
-    let mut issue_site_ids: Vec<Uuid> = Vec::new();
-    for site_id in issues.iter().flat_map(|entry| &entry.site_ids) {
-        if !issue_site_ids.contains(site_id) {
-            issue_site_ids.push(*site_id);
-        }
-    }
-
     let plan_usage = PlanUsage {
         host_limit,
         host_count,
@@ -163,54 +139,5 @@ async fn get_dashboard_summary(
     Ok(Json(ApiResponse::success(DashboardSummary {
         sites: site_summaries,
         plan_usage,
-        setup_items,
-        issue_count: issues.len() as u64,
-        issue_site_ids,
     })))
-}
-
-/// List dashboard Issues
-///
-/// One page of the Issues the caller sees, sorted, grouped and filtered as asked. The Setup steps come with the
-/// summary.
-#[utoipa::path(
-    get,
-    path = "/issues",
-    tags = [api_tags::INTERNAL],
-    params(IssueFilterQuery),
-    responses(
-        (status = 200, description = "Issues", body = PaginatedApiResponse<SetupListEntry>),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-async fn get_dashboard_issues(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<InOrganization>,
-    Query(query): Query<IssueFilterQuery>,
-) -> ApiResult<Json<PaginatedApiResponse<SetupListEntry>>> {
-    let organization_id = auth
-        .organization_id()
-        .ok_or_else(|| ApiError::forbidden("Organization context required"))?;
-    let organization = state
-        .services
-        .organization_service
-        .get_by_id(&organization_id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("Organization not found".to_string()))?;
-    // Already cut to what the caller may read, so `site_ids` only narrows it: a site the caller
-    // can't read matches nothing.
-    let issues: Vec<SetupListEntry> = state
-        .services
-        .setup_service
-        .for_user(&organization, &auth.entity)
-        .await
-        .map_err(|e| ApiError::internal_error(&e.to_string()))?
-        .into_iter()
-        .filter(|entry| entry.tier == SetupItemTier::Issue)
-        .collect();
-    Ok(Json(computed_page::<IssueList>(
-        issues,
-        &query,
-        query.pagination(),
-    )))
 }

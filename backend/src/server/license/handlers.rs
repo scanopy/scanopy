@@ -17,6 +17,10 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use super::install_artifacts::{
+    LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallMethod, ServerInstallSettings,
+    build_server_install_artifacts_with_license_server,
+};
 use super::instances::LicenseInstance;
 use super::instances::service::CheckIn;
 use super::mint::{LicenseIssuer, MintError};
@@ -27,9 +31,11 @@ use super::online::{
 use super::types::LicenseKeyType;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
-    Authorized, Can, License, Read, RequireVerified, Write,
+    And, Authorized, Can, IsUser, License, Read, RequireVerified, Write,
 };
 use crate::server::config::AppState;
+use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
+use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
@@ -43,6 +49,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(get_entitlement))
         .routes(routes!(get_current_license_key))
+        .routes(routes!(build_server_install_command))
+        .routes(routes!(email_server_install_command))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
         .routes(routes!(list_license_instances))
@@ -121,6 +129,29 @@ async fn load_licensed_organization(
         return Err(ApiError::license_plan_has_no_key());
     }
     Ok(organization)
+}
+
+/// Load the caller's organization for a request that hands out a license key, starting a
+/// license buyer's trial first. The key's first check-in needs the paid-through date the trial
+/// sets, so no route issues a key that would be refused. A trial that can't start refuses the key
+/// with a retryable error. Without a billing service (a server with no Stripe) no trial can start
+/// and the org is returned as it is.
+async fn load_keyed_organization(
+    state: &AppState,
+    authentication: &AuthenticatedEntity,
+    organization_id: Uuid,
+) -> Result<Organization, ApiError> {
+    let organization = load_licensed_organization(state, organization_id).await?;
+    let Some(billing) = state.services.billing_service.as_ref() else {
+        return Ok(organization);
+    };
+    if organization.base.plan_status.is_some() {
+        return Ok(organization);
+    }
+    billing
+        .ensure_license_trial(&organization, authentication.clone())
+        .await?;
+    load_licensed_organization(state, organization_id).await
 }
 
 fn switch_error(error: SwitchKeyTypeError) -> ApiError {
@@ -214,37 +245,32 @@ pub async fn get_entitlement(
     service
         .record_license_check_in(organization_id, now, server_version.clone())
         .await?;
+    let check_in = CheckIn {
+        organization_id,
+        instance_id: request.instance_id,
+        server_version,
+        ip: Some(ip),
+        non_production: request.non_production,
+        at: now,
+        // The `exp` the entitlement minted below carries.
+        entitlement_expires_at: organization.license_lockout_at(),
+    };
     let recorded = state
         .services
         .license_instance_service
-        .record_check_in(
-            CheckIn {
-                organization_id,
-                instance_id: request.instance_id,
-                server_version,
-                ip: Some(ip),
-                non_production: request.non_production,
-                at: now,
-            },
-            organization.license_instance_limits(),
-        )
+        .record_check_in(check_in.clone(), organization.license_instance_limits())
         .await?;
     service
-        .record_license_instance_usage(organization_id, recorded.usage)
+        .record_license_instance_check_in(&check_in, recorded)
         .await?;
 
     // A server past its class's limit gets no entitlement and goes read-only.
     // The servers holding a slot keep theirs, and servers too old to say
     // which class they are are counted but never refused.
     if recorded.refused {
-        let (active, limit) = if request.non_production.unwrap_or(false) {
-            (
-                recorded.usage.non_production_active,
-                recorded.usage.non_production_limit,
-            )
-        } else {
-            (recorded.usage.active, recorded.usage.limit)
-        };
+        let (active, limit) = recorded
+            .usage
+            .for_class(request.non_production.unwrap_or(false));
         return Err(ApiError::coded(
             StatusCode::FORBIDDEN,
             ErrorCode::LicenseInstanceLimitReached {
@@ -276,6 +302,8 @@ pub async fn get_entitlement(
     responses(
         (status = 200, description = "Signed license key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, the plan has no license key, or the plan does not include this key type", body = ApiErrorResponse),
+        (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
+        (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -285,20 +313,14 @@ pub async fn create_license_key(
     ApiJson(request): ApiJson<CreateLicenseKeyRequest>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
-    let organization = load_licensed_organization(&state, organization_id).await?;
+    let organization = load_keyed_organization(&state, &auth.entity, organization_id).await?;
     let issuer = license_issuer(&state)?;
-    // Refuse an offline key before switching to it, so a refusal (unpaid
-    // invoice, no payment) leaves the org's current key in service.
-    if request.key_type == LicenseKeyType::Offline {
-        mint_key(
-            &state,
-            &auth.entity,
-            issuer,
-            &organization,
-            LicenseKeyType::Offline,
-        )
-        .await?;
-    }
+    // Read from Stripe once, for both the check under the lock and the key
+    // minted after it. A second read cost a full Stripe round trip.
+    let unpaid_from = match request.key_type {
+        LicenseKeyType::Offline => offline_unpaid_from(&state, organization.id).await?,
+        LicenseKeyType::Online => None,
+    };
     // Asking for the type already issued is a re-read and changes nothing, so
     // copying the key twice returns the same string. A real switch retires the
     // previous key.
@@ -317,23 +339,35 @@ pub async fn create_license_key(
                     .map_err(|_| MintError::KeyVersionOutOfRange),
                 // An air-gapped key validates offline for good once handed
                 // over, so its full eligibility (plan, feature, card, paid
-                // subscription) is settled before the type is persisted.
+                // subscription) is settled before the type is persisted. A refusal
+                // (unpaid invoice, no payment) leaves the current key in service.
                 LicenseKeyType::Offline => issuer
-                    .mint_offline_key(candidate, crate::server::shared::clock::now(), None)
+                    .mint_offline_key(candidate, crate::server::shared::clock::now(), unpaid_from)
                     .map(|_| ()),
             },
         )
         .await
         .map_err(switch_error)?;
 
-    let key = mint_key(
-        &state,
-        &auth.entity,
-        issuer,
-        &organization,
-        request.key_type,
-    )
-    .await?;
+    let key = match request.key_type {
+        LicenseKeyType::Offline => issuer
+            .mint_offline_key(
+                &organization,
+                crate::server::shared::clock::now(),
+                unpaid_from,
+            )
+            .map_err(mint_error)?,
+        LicenseKeyType::Online => {
+            mint_key(
+                &state,
+                &auth.entity,
+                issuer,
+                &organization,
+                LicenseKeyType::Online,
+            )
+            .await?
+        }
+    };
 
     Ok(Json(ApiResponse::success(LicenseKeyResponse {
         key,
@@ -346,12 +380,16 @@ pub async fn create_license_key(
 /// Returns whichever key type the organization has issued, minted from its
 /// current state. Online keys are deterministic, so this returns the same
 /// string every time until the key is regenerated or the type is switched.
+/// An org on a license plan with no subscription yet starts its trial here, before the key is
+/// minted.
 #[utoipa::path(
     get,
     path = "/keys/current",
     tags = [api_tags::INTERNAL],
     responses(
         (status = 200, description = "The organization's current license key", body = ApiResponse<LicenseKeyResponse>),
+        (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
+        (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -361,8 +399,19 @@ pub async fn get_current_license_key(
     auth: Authorized<RequireVerified<Can<License, Read>>>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
-    let organization = load_licensed_organization(&state, organization_id).await?;
-    let issuer = license_issuer(&state)?;
+    let current = current_license_key(&state, &auth.entity, organization_id).await?;
+    Ok(Json(ApiResponse::success(current)))
+}
+
+/// The organization's current license key, minted from its current state. `authentication` is the
+/// user asking, whom the org's first issue is attributed to.
+async fn current_license_key(
+    state: &AppState,
+    authentication: &AuthenticatedEntity,
+    organization_id: Uuid,
+) -> Result<LicenseKeyResponse, ApiError> {
+    let organization = load_keyed_organization(state, authentication, organization_id).await?;
+    let issuer = license_issuer(state)?;
 
     let key_type = organization.base.license_key_type.unwrap_or_default();
 
@@ -388,25 +437,138 @@ pub async fn get_current_license_key(
             .revert_license_key_type_to_online(organization_id)
             .await?;
         let key = mint_key(
-            &state,
-            &auth.entity,
+            state,
+            authentication,
             issuer,
             &repaired,
             LicenseKeyType::Online,
         )
         .await?;
-        return Ok(Json(ApiResponse::success(LicenseKeyResponse {
+        return Ok(LicenseKeyResponse {
             key,
             key_type: LicenseKeyType::Online,
-        })));
+        });
     }
 
-    let key = mint_key(&state, &auth.entity, issuer, &organization, key_type).await?;
+    let key = mint_key(state, authentication, issuer, &organization, key_type).await?;
 
-    Ok(Json(ApiResponse::success(LicenseKeyResponse {
-        key,
-        key_type,
-    })))
+    Ok(LicenseKeyResponse { key, key_type })
+}
+
+/// Build self-hosted server install commands
+///
+/// One bash command per install method (two for an air-gapped server: a download step and an
+/// install step), with `SCANOPY_LICENSE_KEY` set to the
+/// `<LICENSE_KEY>` placeholder for the client to fill from `GET /keys/current`. The database
+/// password is generated on the host when the command runs. Nothing in the request is stored, and
+/// the settings travel in the body so no URL carries them.
+#[utoipa::path(
+    post,
+    path = "/install-command",
+    tags = [api_tags::INTERNAL],
+    request_body = ServerInstallSettings,
+    responses(
+        (status = 200, description = "Install commands", body = ApiResponse<ServerInstallArtifacts>),
+        (status = 400, description = "A setting the command can't carry", body = ApiErrorResponse),
+        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+pub async fn build_server_install_command(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<Can<License, Read>>>,
+    ApiJson(settings): ApiJson<ServerInstallSettings>,
+) -> ApiResult<Json<ApiResponse<ServerInstallArtifacts>>> {
+    let organization_id = auth.require_organization_id()?;
+    load_licensed_organization(&state, organization_id).await?;
+    settings.validate()?;
+    let artifacts = build_server_install_artifacts_with_license_server(
+        &settings,
+        DownloadSource::for_server(&state).await,
+        state.config.license_server_url.as_deref(),
+    );
+    Ok(Json(ApiResponse::success(artifacts)))
+}
+
+/// Request for [`email_server_install_command`].
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EmailServerInstallCommandRequest {
+    pub settings: ServerInstallSettings,
+    pub method: ServerInstallMethod,
+}
+
+/// Email server install command to the current user
+///
+/// The emailed command carries the organization's current license key in place of the
+/// placeholder. Requires a verified email, since the endpoint mails on demand. Session-only: a
+/// user API key has no address to send to.
+#[utoipa::path(
+    post,
+    path = "/email-install-command",
+    tags = [api_tags::INTERNAL],
+    request_body = EmailServerInstallCommandRequest,
+    responses(
+        (status = 200, description = "Email sent", body = EmptyApiResponse),
+        (status = 400, description = "Email service not configured, or a setting the command can't carry", body = ApiErrorResponse),
+        (status = 403, description = "User session, verified email or license plan required", body = ApiErrorResponse),
+    ),
+    security(("session" = []))
+)]
+pub async fn email_server_install_command(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<And<IsUser, Can<License, Read>>>>,
+    ApiJson(request): ApiJson<EmailServerInstallCommandRequest>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    let email = auth
+        .entity
+        .email()
+        .cloned()
+        .ok_or_else(ApiError::user_required)?;
+    let email_service = state
+        .services
+        .email_service
+        .as_ref()
+        .ok_or_else(|| ApiError::bad_request("Email service is not configured"))?;
+    let organization_id = auth.require_organization_id()?;
+    request.settings.validate()?;
+
+    let current = current_license_key(&state, &auth.entity, organization_id).await?;
+    let artifacts = build_server_install_artifacts_with_license_server(
+        &request.settings,
+        DownloadSource::for_server(&state).await,
+        state.config.license_server_url.as_deref(),
+    );
+    let command = artifacts.command(request.method);
+    let install = command
+        .install
+        .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
+
+    email_service
+        .send_install_command_email(
+            email,
+            &install,
+            InstallTarget::Server {
+                method: request.method,
+                prepare: command.prepare.as_deref(),
+            },
+        )
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+/// When the org's unpaid license period starts, read from Stripe rather than
+/// the org row: while an invoice is unpaid the row's paid-through date is
+/// provisional. A Stripe failure refuses the key rather than minting past what
+/// was paid.
+async fn offline_unpaid_from(
+    state: &AppState,
+    organization_id: Uuid,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, ApiError> {
+    Ok(match state.services.billing_service.as_ref() {
+        Some(billing) => billing.license_unpaid_from(organization_id).await?,
+        None => None,
+    })
 }
 
 /// `authentication` is the owner asking, whom the org's first issue is
@@ -430,13 +592,7 @@ async fn mint_key(
             issuer.mint_online_key(organization, issued_at)
         }
         LicenseKeyType::Offline => {
-            // Read from Stripe, not the org row: while an invoice is unpaid
-            // the row's paid-through date is provisional. A Stripe failure
-            // refuses the key rather than minting past what was paid.
-            let unpaid_from = match state.services.billing_service.as_ref() {
-                Some(billing) => billing.license_unpaid_from(organization.id).await?,
-                None => None,
-            };
+            let unpaid_from = offline_unpaid_from(state, organization.id).await?;
             issuer.mint_offline_key(
                 organization,
                 crate::server::shared::clock::now(),
@@ -450,13 +606,13 @@ async fn mint_key(
 /// Rotate this organization's license key
 ///
 /// Retires every key issued so far: a server still using an online key gets
-/// 403 from the entitlement endpoint and needs the new key.
+/// 403 from the entitlement endpoint and needs the new key, which this returns.
 #[utoipa::path(
     post,
     path = "/keys/rotate",
     tags = [api_tags::INTERNAL],
     responses(
-        (status = 200, description = "Key rotated", body = EmptyApiResponse),
+        (status = 200, description = "Key rotated, returns the new key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -464,8 +620,10 @@ async fn mint_key(
 pub async fn rotate_license_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<License, Write>>>,
-) -> ApiResult<Json<EmptyApiResponse>> {
+) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
+    // Checked before rotating, so a server that can't mint refuses without retiring the key.
+    let issuer = license_issuer(&state)?;
     load_licensed_organization(&state, organization_id).await?;
     state
         .services
@@ -473,7 +631,15 @@ pub async fn rotate_license_key(
         .rotate_license_key(organization_id, auth.entity.clone())
         .await?;
 
-    Ok(Json(ApiResponse::success(())))
+    // Minted from the rotated org directly. `current_license_key` would start a trial for an org
+    // with no plan status, which rotating a key never should.
+    let organization = load_licensed_organization(&state, organization_id).await?;
+    let key_type = organization.base.license_key_type.unwrap_or_default();
+    let key = mint_key(&state, &auth.entity, issuer, &organization, key_type).await?;
+    Ok(Json(ApiResponse::success(LicenseKeyResponse {
+        key,
+        key_type,
+    })))
 }
 
 /// The server instances an organization's online key is running on.

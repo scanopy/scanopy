@@ -54,7 +54,7 @@ use crate::server::{
         r#impl::{
             base::{Service, ServiceBase},
             definitions::ServiceDefinition,
-            virtualization::{DockerVirtualization, ServiceVirtualization},
+            virtualization::{ContainerOrchestration, DockerVirtualization, ServiceVirtualization},
         },
     },
     shared::attribution::{AttributeSource, Attributed},
@@ -215,11 +215,12 @@ impl DemoData {
             .flat_map(|h| h.ip_addresses.iter())
             .collect();
 
-        let vlans = generate_vlans(&sites, &tags, organization_id, now);
+        let vlans = generate_vlans(&sites, &tags, now);
         let (interfaces, neighbor_updates) =
             generate_interfaces(&sites, &hosts, &ip_addresses, &vlans, now);
-        let subnet_vlan_records =
+        let mut subnet_vlan_records =
             generate_subnet_vlan_records(&interfaces, &hosts_with_services, now);
+        subnet_vlan_records.extend(generate_manual_subnet_vlan_records(&subnets, &vlans, now));
         let mut daemons = generate_daemons(&sites, &hosts, now, user_id);
         let daemon_interfaced_subnets = generate_daemon_interfaced_subnets(&daemons, &ip_addresses);
         let api_keys = generate_api_keys(&daemons, now);
@@ -229,6 +230,7 @@ impl DemoData {
             &sites,
             &subnets,
             &daemons,
+            &daemon_interfaced_subnets,
             &hosts,
             &interfaces,
             &credentials,
@@ -261,13 +263,14 @@ impl DemoData {
             discoveries,
             shares,
             user_api_keys,
-            host_neighbor_updates: Vec::new(),
+            host_neighbor_updates: generate_manual_host_neighbor_updates(),
             snapshot_site_ids,
             snapshot_taken_at: now - SNAPSHOT_AGE,
         };
         // Before Plant is added: only the hand-built sites are snapshotted.
         data.backdate_for_snapshot();
         plant::add_plant_site(&mut data, organization_id, user_id, use_case, now);
+        water_utility::add_water_utility_site(&mut data, organization_id, user_id, use_case, now);
         data
     }
 
@@ -313,8 +316,10 @@ mod tags;
 mod topologies;
 mod vlans;
 
+mod estate_site;
 pub mod large_estate;
 mod plant;
+mod water_utility;
 
 use crate::server::shared::storage::snapshot::Snapshotable;
 pub use large_estate::HostNeighborUpdate;
@@ -325,13 +330,13 @@ use daemons::{generate_daemon_interfaced_subnets, generate_daemons};
 use dependencies::generate_dependencies;
 use discoveries::generate_discoveries;
 use hosts::{generate_hosts_and_services, generate_recent_hosts};
-use interfaces::generate_interfaces;
+use interfaces::{generate_interfaces, generate_manual_host_neighbor_updates};
 use shares::generate_shares;
 use sites::generate_sites;
 use subnets::generate_subnets;
 use tags::{generate_tag_groups, generate_tags};
 use topologies::generate_topologies;
-use vlans::{generate_subnet_vlan_records, generate_vlans};
+use vlans::{generate_manual_subnet_vlan_records, generate_subnet_vlan_records, generate_vlans};
 
 // ============================================================================
 // Host/Service builder helpers, shared by hosts.rs and interfaces.rs
@@ -426,6 +431,7 @@ fn create_host(
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         },
     };
@@ -777,6 +783,7 @@ fn create_container_service(
     port_type: Option<PortType>,
     container_name: &str,
     container_id: &str,
+    image: &str,
     docker_daemon_svc_id: Uuid,
     tags: Vec<Uuid>,
     now: DateTime<Utc>,
@@ -815,7 +822,12 @@ fn create_container_service(
                         state: Default::default(),
                         container_name: Some(container_name.to_string()),
                         container_id: Some(container_id.to_string()),
-                        compose_project: Some("media-stack".to_string()),
+                        orchestration: Some(ContainerOrchestration::Compose {
+                            project: "media-stack".to_string(),
+                            service: Some(container_name.to_string()),
+                            number: Some(1),
+                        }),
+                        image: Some(image.to_string()),
                     },
                 )),
                 virtualization_service_id: Some(docker_daemon_svc_id),

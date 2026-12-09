@@ -64,11 +64,12 @@ impl OidcService {
     ) -> Result<Self> {
         // One client for every provider's discovery, JWKS and token calls, so the extra CA
         // roots are added once rather than rebuilt per request.
-        let http_client = TrustedCaBundle::apply(
-            trusted_ca,
-            reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(10)),
+        let http_client = crate::server::shared::outbound::client(
+            crate::server::shared::outbound::OutboundConnection::Oidc,
         )
-        .build()?;
+        .trusted_ca(trusted_ca)
+        .build()?
+        .into_inner();
 
         let mut providers = HashMap::new();
 
@@ -132,7 +133,7 @@ impl OidcService {
         let OidcRegisterParams {
             provider_slug,
             code,
-            terms_accepted_at,
+            terms_accepted,
             deployment_type,
         } = oidc_register_params;
 
@@ -211,7 +212,7 @@ impl OidcService {
                 email_verified,
                 permissions,
                 site_assignments,
-                terms_accepted_at,
+                terms_accepted,
                 deployment_type,
                 ip_address: ip,
                 user_agent: user_agent.clone(),
@@ -510,7 +511,6 @@ impl OidcService {
         user.base.oidc_provider = None;
         user.base.oidc_subject = None;
         user.base.oidc_linked_at = None;
-        user.updated_at = crate::server::shared::clock::now();
 
         let authentication: AuthenticatedEntity = user.clone().into();
 

@@ -167,7 +167,7 @@
 					<button
 						type="button"
 						onclick={onSwitchToForgot}
-						class="text-link font-medium hover:underline"
+						class="link-tap text-link font-medium hover:underline"
 					>
 						{auth_resetPassword()}
 					</button>
@@ -183,7 +183,7 @@
 					<button
 						type="button"
 						onclick={onSwitchToRegister}
-						class="text-link font-medium hover:underline"
+						class="link-tap text-link font-medium hover:underline"
 					>
 						{auth_registerHere()}
 					</button>
@@ -202,9 +202,11 @@
 		}}
 		class="flex min-h-0 flex-1 flex-col"
 	>
-		<div class={disablePasswordLogin && hasOidcProviders ? 'p-0' : 'flex-1 overflow-auto p-6'}>
+		<div
+			class={disablePasswordLogin && hasOidcProviders ? 'p-0' : 'flex-1 overflow-auto p-4 sm:p-6'}
+		>
 			{#if disablePasswordLogin && !hasOidcProviders}
-				<div class="p-6">
+				<div class="p-4 sm:p-6">
 					<InlineDanger title={auth_passwordLoginDisabledNoProviders()} />
 				</div>
 			{:else if subStep === 'method'}

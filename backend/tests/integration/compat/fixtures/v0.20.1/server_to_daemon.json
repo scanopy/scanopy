@@ -1,0 +1,213 @@
+{
+  "version": "0.20.1",
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/api/initialize",
+      "request_body": {
+        "api_key": "scp_d_NqqcSyb3NMbtlRgFZCY1utQ9hL9hWiSx",
+        "site_id": "0ef59b4e-131d-48de-b11a-42d968aa17cb"
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": "Daemon initialized successfully",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.1"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/first-contact",
+      "request_body": {
+        "daemon_id": "edc93d24-804d-41e5-b29c-cb7ff1c6c3da",
+        "name": "scanopy-daemon-serverpoll",
+        "network_id": "0ef59b4e-131d-48de-b11a-42d968aa17cb",
+        "server_capabilities": {
+          "deprecation_warnings": [
+            {
+              "message": "Daemon version unknown. Update to 0.20.0 or later.",
+              "severity": "Warning"
+            }
+          ],
+          "last_unsupported_daemon_version": "0.11.9",
+          "minimum_daemon_version": "0.12.0",
+          "server_version": "0.20.1"
+        }
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "capabilities": {
+            "interfaced_subnet_ids": []
+          },
+          "interfaces_fingerprint": "c4253875fc0d1251",
+          "mode": "server_poll",
+          "name": "scanopy-daemon-serverpoll",
+          "os": "linux",
+          "ready_for_work": true,
+          "version": "0.20.1"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.1"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/poll",
+      "request_body": {},
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "entities": {
+            "hosts": [],
+            "subnets": [],
+            "vlans": []
+          },
+          "progress": null
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.1"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/discovery/initiate",
+      "request_body": {
+        "credential_mappings": [],
+        "discovery_id": "00000000-0000-0000-0000-000000000000",
+        "discovery_type": {
+          "host_id": "2bc8b90e-3e28-4f59-b2df-543a6fb46b99",
+          "type": "InterfaceRefresh"
+        },
+        "session_id": "b8a51130-5f8e-487b-8b1c-1d350aee443f",
+        "subnets": []
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "session_id": "b8a51130-5f8e-487b-8b1c-1d350aee443f"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.1"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/status",
+      "request_body": {},
+      "response_status": 200,
+      "response_body": {
+        "data": {
+          "capabilities": {
+            "interfaced_subnet_ids": []
+          },
+          "interfaces_fingerprint": "c4253875fc0d1251",
+          "mode": "server_poll",
+          "name": "scanopy-daemon-serverpoll",
+          "os": "linux",
+          "ready_for_work": false,
+          "version": "0.20.1"
+        },
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.1"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/discovery/entities-created",
+      "request_body": {
+        "hosts": [],
+        "subnets": [
+          [
+            "736e5e52-0657-4f1e-9794-355b9290b826",
+            {
+              "cidr": "172.25.0.0/28",
+              "cidr_source": "DaemonSelfReport",
+              "created_at": "2026-11-21T14:08:17.675131Z",
+              "description": null,
+              "first_discovery_id": null,
+              "id": "736e5e52-0657-4f1e-9794-355b9290b826",
+              "last_discovery_id": null,
+              "last_seen_at": "2026-11-21T14:08:17.675131Z",
+              "lineage_id": null,
+              "name": "172.25.0.0/28",
+              "name_source": "Unspecified",
+              "site_id": "0ef59b4e-131d-48de-b11a-42d968aa17cb",
+              "source": {
+                "type": "Discovery"
+              },
+              "subnet_type": "Lan",
+              "subnet_type_source": "InterfaceNameMatch",
+              "tags": [],
+              "updated_at": "2026-11-21T14:08:17.675131Z",
+              "valid_from": "2026-11-21T14:08:17.675131Z",
+              "valid_to": null,
+              "virtualization_service_id": null,
+              "vlan_ids": []
+            }
+          ],
+          [
+            "5ff4e665-2299-4db4-947d-f74a9b54b8b7",
+            {
+              "cidr": "127.0.0.0/8",
+              "cidr_source": "DaemonSelfReport",
+              "created_at": "2026-11-21T14:08:17.675089Z",
+              "description": null,
+              "first_discovery_id": null,
+              "id": "5ff4e665-2299-4db4-947d-f74a9b54b8b7",
+              "last_discovery_id": null,
+              "last_seen_at": "2026-11-21T14:08:17.675089Z",
+              "lineage_id": null,
+              "name": "127.0.0.0/8",
+              "name_source": "Unspecified",
+              "site_id": "0ef59b4e-131d-48de-b11a-42d968aa17cb",
+              "source": {
+                "type": "Discovery"
+              },
+              "subnet_type": "Loopback",
+              "subnet_type_source": "InterfaceNameMatch",
+              "tags": [],
+              "updated_at": "2026-11-21T14:08:17.675089Z",
+              "valid_from": "2026-11-21T14:08:17.675089Z",
+              "valid_to": null,
+              "virtualization_service_id": null,
+              "vlan_ids": []
+            }
+          ]
+        ],
+        "vlans": []
+      },
+      "response_status": 200,
+      "response_body": {
+        "data": "Created entities acknowledged",
+        "meta": {
+          "api_version": 1,
+          "server_version": "0.20.1"
+        },
+        "success": true
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico",
+      "request_body": {},
+      "response_status": 404,
+      "response_body": {}
+    }
+  ]
+}

@@ -22,8 +22,19 @@ pub struct InvoiceOverdue<'a> {
 }
 
 impl Email for InvoiceOverdue<'_> {
+    fn delivery(&self) -> super::Delivery {
+        super::Delivery::Immediate
+    }
+
     fn subject(&self) -> String {
         format!("Your Scanopy invoice of {} is overdue", self.amount)
+    }
+
+    fn preview(&self) -> String {
+        format!(
+            "Your license key stops working on {} unless it's paid.",
+            self.key_expires
+        )
     }
 
     fn category(&self) -> EmailCategory {

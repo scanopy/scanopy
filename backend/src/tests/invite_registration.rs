@@ -22,7 +22,10 @@ use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::invites::handlers::process_pending_invite;
 use crate::server::invites::r#impl::base::Invite;
-use crate::server::shared::events::types::DeletionReason;
+use crate::server::shared::events::traits::{Event, EventFilter, Subscriber};
+use crate::server::shared::events::types::{
+    AuthMethod, AuthOperation, AuthOperationDiscriminants, DeletionReason,
+};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::types::api::{ApiError, ApiJson};
@@ -283,6 +286,7 @@ async fn an_uninvited_sign_up_with_registration_enabled_creates_a_new_org() {
                     site_id: Uuid::new_v4(),
                 }),
                 use_case: crate::server::organizations::r#impl::base::UseCase::Other,
+                answers: Default::default(),
             },
         )
         .await
@@ -292,4 +296,53 @@ async fn an_uninvited_sign_up_with_registration_enabled_creates_a_new_org() {
         .await
         .unwrap();
     assert_eq!(user.base.permissions, UserOrgPermissions::Owner);
+}
+
+/// Records every `LoginSuccess` the bus publishes, as `(method is password, via_register_flow)`.
+#[derive(Default)]
+struct LoginRecorder {
+    seen: std::sync::Mutex<Vec<(bool, bool)>>,
+}
+
+#[async_trait::async_trait]
+impl Subscriber<AuthOperation> for LoginRecorder {
+    fn filter(&self) -> EventFilter<AuthOperation> {
+        EventFilter::ops(vec![AuthOperationDiscriminants::LoginSuccess])
+    }
+    async fn handle(&self, events: Vec<Event<AuthOperation>>) -> anyhow::Result<()> {
+        self.seen
+            .lock()
+            .unwrap()
+            .extend(events.into_iter().filter_map(|e| match e.operation {
+                AuthOperation::LoginSuccess {
+                    method,
+                    via_register_flow,
+                } => Some((matches!(method, AuthMethod::Password), via_register_flow)),
+                _ => None,
+            }));
+        Ok(())
+    }
+}
+
+/// A password sign-up leaves the new user signed in, so it reports a login from the register
+/// flow, as an OIDC sign-up does. Without it, PostHog had no login for most new orgs.
+#[tokio::test]
+async fn a_password_sign_up_reports_a_login_from_the_register_flow() {
+    let (state, _container) = test_state(true).await;
+    let recorder = Arc::new(LoginRecorder::default());
+    state
+        .services
+        .event_bus
+        .register::<AuthOperation>(recorder.clone(), "login_recorder:password_sign_up")
+        .await;
+    let invite = org_with_invite(&state, 24).await;
+    let session = new_session();
+    hold_invite(&session, &invite).await;
+
+    sign_up(&state, session, "signed-in@example.com")
+        .await
+        .unwrap();
+    state.services.event_bus.flush().await;
+
+    assert_eq!(*recorder.seen.lock().unwrap(), vec![(true, true)]);
 }

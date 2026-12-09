@@ -3,7 +3,9 @@ use std::net::Ipv4Addr;
 use crate::daemon::discovery::integration::snmp::sim::lldp::{
     Advertised, LldpTable, RemoteNeighbour,
 };
-use crate::daemon::discovery::integration::snmp::sim::mibs::{BridgeTable, EntityRow, EntityTable};
+use crate::daemon::discovery::integration::snmp::sim::mibs::{
+    BridgeTable, EntityRow, EntityTable, StpPort, StpTable,
+};
 use crate::daemon::discovery::integration::snmp::sim::tables::{IfRow, IfTable};
 use crate::daemon::discovery::integration::snmp::sim::transport::Handler;
 use crate::daemon::discovery::integration::snmp::sim::wire::MacEncoding;
@@ -137,8 +139,25 @@ pub fn lldp_table() -> LldpTable {
     ])
 }
 
+/// The bridge MAC its LLDP chassis id also advertises.
+const BRIDGE_ADDRESS: &str = "00:1a:2b:00:11:00";
+
+/// Spanning tree at the default priority, its root port Gi0/1 facing switch-core-01.
 pub fn bridge_table() -> BridgeTable {
-    BridgeTable::derived()
+    let own = (32768, BRIDGE_ADDRESS.parse().unwrap());
+    let core = (4096, "00:1a:2b:00:10:00".parse().unwrap());
+    BridgeTable::derived().stp(StpTable {
+        bridge_address: own.1,
+        priority: own.0,
+        designated_root: core,
+        root_cost: 4,
+        root_port: 1,
+        ports: vec![
+            StpPort::forwarding(1, core),
+            StpPort::forwarding(2, own),
+            StpPort::forwarding(3, own),
+        ],
+    })
 }
 
 /// A two-member C3750 stack: the shape that makes the collapse's row selection observable.
@@ -296,5 +315,53 @@ mod tests {
                 .map(|m| m.to_string().to_lowercase()),
             Some("00:1a:2b:00:11:01".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod spanning_tree_tests {
+    use crate::daemon::discovery::integration::snmp::sim::harness;
+    use crate::server::hosts::r#impl::spanning_tree::SpanningTreePortRole;
+
+    /// The access switch's tree names switch-core-01 as root, through the port its LLDP row says
+    /// faces the core.
+    #[tokio::test]
+    async fn the_root_port_faces_the_core() {
+        let scan = harness::scan("switch-access-01").await;
+        let core = harness::scan("switch-core-01").await;
+
+        let tree = scan.spanning_tree.records.instance.expect("a tree");
+        let core_tree = core
+            .spanning_tree
+            .records
+            .instance
+            .expect("the core's tree");
+        assert_eq!(tree.designated_root, core_tree.designated_root);
+        assert_eq!(
+            Some(core_tree.designated_root.address.as_str()),
+            core.spanning_tree.records.bridge_address.as_deref(),
+            "the core is the root"
+        );
+        let uplink = scan
+            .neighbours
+            .records
+            .iter()
+            .find(|n| n.remote_sys_name.as_deref() == Some("switch-core-01"))
+            .expect("an LLDP row for the core");
+        assert_eq!(tree.root_port_if_index, Some(uplink.local_port_index));
+        assert!(
+            tree.ports
+                .iter()
+                .any(|p| p.role == SpanningTreePortRole::Root)
+        );
+        assert!(scan.outcome.spanning_tree.complete);
+    }
+
+    /// A switch with no `dot1dStp` reports the tree as unsupported rather than short.
+    #[tokio::test]
+    async fn a_switch_without_spanning_tree_is_unsupported() {
+        let scan = harness::scan("switch-dell-01").await;
+        assert!(scan.spanning_tree.unsupported);
+        assert!(scan.spanning_tree.records.instance.is_none());
     }
 }

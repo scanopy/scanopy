@@ -19,7 +19,7 @@ use email_address::EmailAddress;
 use uuid::Uuid;
 
 use super::self_hosted_licensing::{create_org, reload, test_state_with_email_dir};
-use super::{daemon, site, user};
+use super::user;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::plans::{
     get_enterprise_plan, get_free_plan, get_self_hosted_standard_plan,
@@ -51,12 +51,14 @@ pub(super) async fn create_owner(state: &AppState, organization_id: Uuid) {
         .unwrap();
 }
 
-/// Everything the logging transport wrote, joined. Tests match on the
-/// `utm_campaign` slug in the rendered links, never on copy.
+/// Every message the logging transport wrote, joined, without the inline images it writes next
+/// to them. Tests match on the `utm_campaign` slug in the rendered links, never on copy.
 pub(super) fn sent(dir: &Path) -> String {
     std::fs::read_dir(dir)
         .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_none_or(|ext| ext != "png"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -82,6 +84,7 @@ pub(super) fn email_service_for(
         services.site_service.clone(),
         services.service_service.clone(),
         services.daemon_service.clone(),
+        services.license_instance_service.clone(),
         "https://app.example.test".to_string(),
         deployment_type,
     )
@@ -249,98 +252,6 @@ async fn a_cancelled_license_sends_the_license_ended_email_not_the_cloud_one() {
     );
 }
 
-/// A self-hosted plan with two included sites, so two site rows are at
-/// the limit. (`check_plan_limits` ignores limits of one or less.)
-fn self_hosted_plan_with_two_sites() -> BillingPlan {
-    BillingPlan::SelfHostedStandard(PlanConfig {
-        included_sites: Some(2),
-        ..get_self_hosted_standard_plan().config()
-    })
-}
-
-#[tokio::test]
-async fn plan_limit_emails_skip_the_cloud_license_org_and_reach_the_customers_own_server() {
-    let cloud_dir = tempfile::tempdir().unwrap();
-    let own_server_dir = tempfile::tempdir().unwrap();
-    let (state, _container) = test_state_with_email_dir(None).await;
-    let org = create_org(&state, self_hosted_plan_with_two_sites(), None).await;
-    create_owner(&state, org.id).await;
-    for name in ["Office", "Warehouse"] {
-        let mut site = site(&org.id);
-        site.base.name = name.to_string();
-        state
-            .services
-            .site_service
-            .create(site, AuthenticatedEntity::System)
-            .await
-            .unwrap();
-    }
-    let notifications_before = reload(&state, org.id).await.base.notifications;
-
-    // On the cloud app the limit describes the customer's own server, so
-    // nothing is sent and the ratchet is left for a later move back to cloud.
-    email_service_for(&state, cloud_dir.path(), DeploymentType::Cloud)
-        .check_plan_limits(org.id, false)
-        .await
-        .unwrap();
-    assert_eq!(sent(cloud_dir.path()), "");
-    assert_eq!(
-        reload(&state, org.id).await.base.notifications,
-        notifications_before
-    );
-
-    // The customer's own server holds the very same plan, and there the limit
-    // is real.
-    email_service_for(&state, own_server_dir.path(), DeploymentType::Commercial)
-        .check_plan_limits(org.id, false)
-        .await
-        .unwrap();
-    assert!(
-        sent(own_server_dir.path()).contains(&campaign("plan_limit_")),
-        "{}",
-        sent(own_server_dir.path())
-    );
-}
-
-#[tokio::test]
-async fn daemon_alerts_skip_the_cloud_license_org_and_reach_the_customers_own_server() {
-    let cloud_dir = tempfile::tempdir().unwrap();
-    let own_server_dir = tempfile::tempdir().unwrap();
-    let (state, _container) = test_state_with_email_dir(None).await;
-    let org = create_org(&state, get_self_hosted_standard_plan(), None).await;
-    create_owner(&state, org.id).await;
-    let site = state
-        .services
-        .site_service
-        .create(site(&org.id), AuthenticatedEntity::System)
-        .await
-        .unwrap();
-    let daemon = daemon(&site.id, &Uuid::new_v4());
-    let daemons = &state.services.daemon_service;
-
-    daemons
-        .send_unreachable_notification(
-            &daemon,
-            &email_service_for(&state, cloud_dir.path(), DeploymentType::Cloud),
-        )
-        .await
-        .unwrap();
-    assert_eq!(sent(cloud_dir.path()), "");
-
-    daemons
-        .send_unreachable_notification(
-            &daemon,
-            &email_service_for(&state, own_server_dir.path(), DeploymentType::Commercial),
-        )
-        .await
-        .unwrap();
-    assert!(
-        sent(own_server_dir.path()).contains(&campaign("daemon_unreachable")),
-        "{}",
-        sent(own_server_dir.path())
-    );
-}
-
 /// The three owner-only key routes, served with `entity` already
 /// authenticated (the extractor reads it from request extensions).
 async fn serve_key_routes(state: Arc<AppState>, entity: AuthenticatedEntity) -> String {
@@ -366,7 +277,9 @@ async fn serve_key_routes(state: Arc<AppState>, entity: AuthenticatedEntity) -> 
 
 /// Status and body for each of the three key routes.
 async fn call_key_routes(base: &str) -> Vec<(&'static str, u16, String)> {
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let requests = [
         (
             "POST /keys",

@@ -23,7 +23,7 @@
 	import type { Writable } from 'svelte/store';
 	import { getContext } from 'svelte';
 	import { editModeEnabled } from '../../state';
-	import { matchesHoveredMetadata, UNTAGGED_SENTINEL } from '../../interactions';
+	import { hoveredTagColor, matchesHoveredMetadata, TYPE_HOVER_COLOR } from '../../interactions';
 	import * as sharedStores from '../../reactive-stores.svelte';
 	import { toggleCollapse } from '../../collapse';
 	import type { Node, Edge } from '@xyflow/svelte';
@@ -210,25 +210,30 @@
 		})
 	);
 	let simplified = $derived(detailTier !== 'full');
-	// Full markup that is not shown yet: mounted ahead of the detail zoom, drawn as the box.
-	let veiled = $derived(!simplified && sharedStores.simplified.current);
+	// Full markup that is not shown yet: mounted ahead of the detail zoom, drawn as the box. A
+	// selected container (`detailKeptIds`) shows its header at any zoom; its children stay reduced.
+	let veiled = $derived(
+		!simplified && sharedStores.simplified.current && !detailStaging?.keepsDetail(id)
+	);
 
-	let tagHoverRingStyle = $derived.by(() => {
-		// Filter-value hover: ring the box when the entity it stands for carries the hovered value,
-		// the same ring element cards get.
+	/**
+	 * The color a hovered filter chip marks this container with, or null. Drawn as a ring at full
+	 * detail and as the box's fill at reduced detail, where a ring is under a screen pixel wide.
+	 */
+	let hoverColor = $derived.by((): string | null => {
+		// Filter-value hover: the entity the box stands for carries the hovered value.
 		if (
 			currentHoveredMetadata &&
 			entityType &&
 			matchesHoveredMetadata(entity, entityType, currentHoveredMetadata, entitySite)
 		) {
-			const ch = createColorHelper(
+			return createColorHelper(
 				currentHoveredMetadata.color as Parameters<typeof createColorHelper>[0]
-			);
-			return `box-shadow: 0 0 0 3px ${ch.rgb};`;
+			).rgb;
 		}
-		if (!currentHoveredTag) return '';
+		if (!currentHoveredTag) return null;
 		// An Application box stands for the app tag it is named after, so hovering that tag's chip
-		// rings the box as well as the services it rings inside it.
+		// marks the box as well as the services inside it.
 		if (
 			containerType === 'Application' &&
 			currentHoveredTag.tagId !== null &&
@@ -237,26 +242,18 @@
 				(data as Extract<TopologyNode, { node_type: 'Container' }>).entity_id &&
 			currentHoveredTag.color
 		) {
-			const ch = createColorHelper(
-				currentHoveredTag.color as Parameters<typeof createColorHelper>[0]
-			);
-			return `box-shadow: 0 0 0 3px ${ch.rgb};`;
+			return createColorHelper(currentHoveredTag.color as Parameters<typeof createColorHelper>[0])
+				.rgb;
 		}
-		// Only highlight when the hovered entity type matches this container's
-		// entity type. containerType here is the container_type discriminant
-		// (e.g. 'Subnet', 'Host'), which matches EntityDiscriminants casing.
-		if (currentHoveredTag.entityType !== containerType) return '';
-		const { tagId, color } = currentHoveredTag;
-		// Entity-type-wide hover (tagId === null): subdued gray outline.
-		if (tagId === null) {
-			return 'box-shadow: 0 0 0 2px rgb(156, 163, 175);';
-		}
-		const isUntagged = containerTags.length === 0;
-		const hasTag = tagId === UNTAGGED_SENTINEL ? isUntagged : containerTags.includes(tagId);
-		if (!hasTag) return '';
-		const ch = createColorHelper(color as Parameters<typeof createColorHelper>[0]);
-		return `box-shadow: 0 0 0 3px ${ch.rgb};`;
+		// containerType is the container_type discriminant (e.g. 'Subnet', 'Host'), which matches
+		// EntityDiscriminants casing.
+		return hoveredTagColor(currentHoveredTag, containerType, containerTags, render?.rowTagId);
 	});
+	let tagHoverRingStyle = $derived(
+		hoverColor === null
+			? ''
+			: `box-shadow: 0 0 0 ${hoverColor === TYPE_HOVER_COLOR ? 2 : 3}px ${hoverColor};`
+	);
 
 	// Whether the hovered entity type matches this container — drives the
 	// dotted-underline on the header text.
@@ -303,13 +300,18 @@
 </script>
 
 <!-- A container is collapsed by its title's chevron and selected by its title chip, the way a card
-     is selected by clicking it. The body holds the children, so a click on it lands on the canvas. -->
+     is selected by clicking it. The body holds the children, so a click on it lands on the canvas.
+     Drawn as a box (or veiled), it has no title to click, so a click anywhere on it selects it;
+     `data-detail` is what the viewer's click handler reads for that (see `resolveNodeClick`). -->
 <div
 	class="relative"
 	class:entity-type-hover-active={isEntityTypeHover}
 	class:lod-veil={veiled}
+	data-detail={veiled ? 'boxed' : detailTier}
 	bind:this={rootElement}
-	style="{nodeStyle} opacity: {nodeOpacity}; --lod-veil-edge: {colorHelper.rgb};"
+	style="{nodeStyle} opacity: {nodeOpacity}; --lod-veil-edge: {colorHelper.rgb};{hoverColor
+		? ` --lod-hover-fill: ${hoverColor};`
+		: ''}"
 >
 	<!-- TITLE: External (card/pill above container) -->
 	<!-- Rendered in both states: the pill is where a root container is named, collapsed or not. -->
@@ -555,10 +557,12 @@
 	 * #ffffff on #f8fafc is 1.03:1, and the dark pair is no better. That is fine behind a card and
 	 * useless when the box *is* the node. This overrides the fill with a faint tint and, more
 	 * importantly, an outline — a shape with an edge reads at three pixels where a fill does not.
-	 * Both values are theme tokens; see `app.css`.
+	 * Both values are theme tokens; see `app.css`. A hovered filter chip that matches the container
+	 * fills the box with its color instead (`--lod-hover-fill`): the ring it draws at full detail is
+	 * under a screen pixel here.
 	 */
 	.lod-box {
-		background: var(--color-topology-lod-container) !important;
+		background: var(--lod-hover-fill, var(--color-topology-lod-container)) !important;
 		outline: 1px solid var(--color-topology-lod-stroke);
 		outline-offset: -1px;
 		box-shadow: none !important;
