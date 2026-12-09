@@ -572,7 +572,12 @@ fn chrome_logo_html(logo: Logo) -> String {
 
 /// Strip HTML tags for the plain-text multipart alternative.
 pub fn strip_html_tags(html: String) -> String {
-    html2text::from_read(html.as_bytes(), 80).unwrap_or_else(|_| html.to_string())
+    // The layout tables are presentational. Their borders would print as rows of `─`, and
+    // Gmail shows the plain text after the preview line in the inbox.
+    html2text::config::plain()
+        .no_table_borders()
+        .string_from_read(html.as_bytes(), 80)
+        .unwrap_or_else(|_| html.to_string())
 }
 
 pub const EMAIL_HEADER: &str = r#"<!DOCTYPE html>
