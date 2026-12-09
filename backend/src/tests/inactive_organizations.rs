@@ -465,7 +465,6 @@ async fn a_password_login_records_the_sign_in() {
                 org.id,
                 UserOrgPermissions::Owner,
                 vec![],
-                Some(crate::server::shared::clock::now()),
             )),
             AuthenticatedEntity::System,
         )
