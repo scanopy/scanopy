@@ -127,6 +127,7 @@ jobs:
           cp ui/src/lib/data/element-rule-types.json website/src/lib/fixtures/
           cp ui/src/lib/data/container-rule-types.json website/src/lib/fixtures/
           cp ui/src/lib/data/server-config.json website/src/lib/fixtures/
+          cp ui/src/lib/data/outbound-connections.json website/src/lib/fixtures/
           cp ui/src/lib/data/snmp.json website/src/lib/fixtures/
           cp ui/src/lib/data/views.json website/src/lib/fixtures/
           cp ui/src/lib/data/warning-codes.json website/src/lib/fixtures/

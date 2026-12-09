@@ -191,16 +191,10 @@ impl SmtpEmailProvider {
     ) -> Result<Self, Error> {
         let creds = Credentials::new(smtp_username, smtp_password);
 
-        // Port 465 (or unset) uses implicit TLS (SMTPS) via `relay`, preserving
-        // the historical default. Any other port uses STARTTLS, which is what
-        // submission ports like 587 and 25 expect.
-        let mut builder = match smtp_port {
-            None | Some(465) => AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp_relay)
-                .map_err(|e| anyhow!("Failed to create SMTP transport: {}", e))?,
-            Some(port) => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&smtp_relay)
-                .map_err(|e| anyhow!("Failed to create SMTP transport: {}", e))?
-                .port(port),
-        };
+        // Port 465 (or unset) uses implicit TLS (SMTPS), preserving the historical default.
+        // Any other port uses STARTTLS, which is what submission ports like 587 and 25 expect.
+        let mut builder = crate::server::shared::outbound::smtp_relay(&smtp_relay, smtp_port)
+            .map_err(|e| anyhow!("Failed to create SMTP transport: {}", e))?;
 
         // Same TLS mode as above, with the operator's CA roots added to the default ones.
         if let Some(bundle) = trusted_ca {
@@ -489,7 +483,7 @@ mod tests {
 
         let port = serve_test_tls().await;
         let mailer: AsyncSmtpTransport<Tokio1Executor> =
-            AsyncSmtpTransport::<Tokio1Executor>::relay("localhost")
+            crate::server::shared::outbound::smtp_relay("localhost", None)
                 .unwrap()
                 .port(port)
                 .build();

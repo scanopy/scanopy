@@ -714,7 +714,9 @@ async fn rotate_license_key_as_owner(state: &Arc<AppState>, verified: bool) -> (
         session_entity(&owner, vec![]),
     )
     .await;
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .post(format!("http://{addr}/keys/rotate"))
         .send()
         .await
@@ -774,7 +776,9 @@ async fn serve_routes(
 }
 
 async fn post_email_command(addr: SocketAddr, body: serde_json::Value) -> (u16, String) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .post(format!("http://{addr}/email-install-command"))
         .json(&body)
         .send()

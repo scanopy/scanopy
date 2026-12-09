@@ -504,6 +504,15 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     let server_config_fields = crate::server::config::ServerConfig::docs_fields();
     write_fixture(&server_config_fields, output_dir, "server-config.json");
 
+    // Every connection to a host outside the operator's network, with the setting that controls
+    // it. Rendered by the website's outbound connections reference.
+    let outbound_connections = crate::server::shared::outbound::docs_rows();
+    write_fixture(
+        &outbound_connections,
+        output_dir,
+        "outbound-connections.json",
+    );
+
     // SNMP versions, v3 protocols, ports, limits and every MIB object the daemon requests, from
     // the daemon's own constants. Rendered by the website's SNMP reference.
     let snmp_reference = crate::daemon::discovery::integration::snmp::catalog::snmp_reference();
@@ -860,7 +869,7 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
     let mut failed = Vec::new();
 
     if !download.is_empty() {
-        let client = reqwest::blocking::Client::builder()
+        let client = crate::server::shared::outbound::build_time_blocking_client()
             .user_agent(LOGO_FETCH_USER_AGENT)
             .timeout(std::time::Duration::from_secs(10))
             .build()

@@ -400,7 +400,11 @@ async fn test_service_patterns_are_specific_enough() {
         }
 
         // Download and save the file - use async client instead
-        let response = reqwest::get(url)
+        let response = crate::server::shared::outbound::test_download_client()
+            .build()
+            .unwrap()
+            .get(url)
+            .send()
             .await
             .expect("Failed to download words dictionary");
         let content = response.text().await.expect("Failed to read response body");

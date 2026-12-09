@@ -12,6 +12,7 @@ use super::types::{LicenseKeyType, LicenseStatus};
 use crate::server::billing::plans::{get_community_plan, plan_for_license};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::organizations::service::OrganizationService;
+use crate::server::shared::outbound::{self, OutboundConnection};
 use crate::server::shared::trusted_ca::TrustedCaBundle;
 
 mod check_in;
@@ -20,6 +21,23 @@ mod check_in;
 pub const CLOUD_BASE_URL: &str = "https://app.scanopy.net";
 
 const CHECK_IN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The check-in client, which also accepts the host of a `SCANOPY_LICENSE_SERVER_URL` override.
+pub(crate) fn license_client(
+    base_url: &str,
+    trusted_ca: Option<&TrustedCaBundle>,
+) -> outbound::Client {
+    let mut builder = outbound::client(OutboundConnection::LicenseCheckIn)
+        .trusted_ca(trusted_ca)
+        .with(|b| b.timeout(CHECK_IN_TIMEOUT));
+    if let Some(host) = reqwest::Url::parse(base_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+    {
+        builder = builder.allow_host(host);
+    }
+    builder.build().expect("Failed to create HTTP client")
+}
 
 pub struct LicenseService {
     /// The key from `SCANOPY_LICENSE_KEY`. Fixed for the life of the process.
@@ -36,7 +54,7 @@ pub struct LicenseService {
     non_production: bool,
     state: RwLock<LicenseState>,
     organization_service: Arc<OrganizationService>,
-    http: reqwest::Client,
+    http: outbound::Client,
 }
 
 /// License state that changes at runtime. `revalidate` rewrites `status` on a
@@ -154,6 +172,7 @@ impl LicenseService {
         if base_url != CLOUD_BASE_URL {
             tracing::info!(%base_url, "License check-ins are pointed at an override URL");
         }
+        let http = license_client(&base_url, trusted_ca);
 
         Self {
             license_key,
@@ -163,12 +182,7 @@ impl LicenseService {
             non_production,
             state: RwLock::new(state),
             organization_service,
-            http: TrustedCaBundle::apply(
-                trusted_ca,
-                reqwest::Client::builder().timeout(CHECK_IN_TIMEOUT),
-            )
-            .build()
-            .expect("Failed to create HTTP client"),
+            http,
         }
     }
 

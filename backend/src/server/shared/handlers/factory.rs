@@ -5,7 +5,6 @@ use crate::server::daemons::handlers::{
     __path_get_daemon_bundle_file, __path_get_windows_msi, get_daemon_bundle_file, get_windows_msi,
 };
 #[allow(deprecated)]
-use crate::server::github::handlers::{__path_get_stars, get_stars};
 use crate::server::openapi::tags as api_tags;
 use crate::server::shared::legacy::network_wire_middleware;
 use crate::server::shared::types::api::ApiResponse;
@@ -168,12 +167,9 @@ pub fn create_public_share_routes() -> OpenApiRouter<Arc<AppState>> {
 }
 
 /// Creates the OpenApiRouter with cacheable routes.
-/// `get_stars` is deprecated (no UI caller) and still served.
-#[allow(deprecated)]
 fn create_cacheable_openapi_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(utoipa_axum::routes!(get_public_config))
-        .routes(utoipa_axum::routes!(get_stars))
         .routes(utoipa_axum::routes!(get_windows_msi))
 }
 

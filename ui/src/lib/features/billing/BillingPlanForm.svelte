@@ -103,7 +103,6 @@
 		/** Explains each counted limit on the cards (`plan-limits.json`). */
 		limitHelpers: MetadataHelpers<object>;
 		onPlanSelect: (plan: BillingPlan) => void | Promise<void>;
-		showGithubStars?: boolean;
 		/** Show the Cloud / Self-Hosted toggle (and hosting tags on each card). */
 		showHosting?: boolean;
 		/** The plan the org's signup intents call for on each hosting tab, with why. */
@@ -134,7 +133,6 @@
 		integrationHelpers,
 		limitHelpers,
 		onPlanSelect,
-		showGithubStars = true,
 		class: className = '',
 		showHosting = false,
 		initialHosting = 'cloud',
@@ -661,10 +659,6 @@
 <div class="flex min-h-0 flex-1 flex-col {className}">
 	<!-- Header with Toggles (fixed, does not scroll) -->
 	<div class="flex shrink-0 flex-wrap items-center justify-center gap-2 px-4 py-1 lg:px-6">
-		{#if showGithubStars}
-			<!-- <GithubStars /> -->
-		{/if}
-
 		{#if showHosting}
 			<ToggleGroup
 				options={hostingOptions}

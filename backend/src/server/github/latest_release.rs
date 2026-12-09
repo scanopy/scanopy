@@ -20,6 +20,7 @@ use crate::server::metrics::dependency::{Dependency, observe_http};
 use crate::server::openapi::SERVER_VERSION;
 use crate::server::release_notes::catalog::CHANGELOG_URL;
 use crate::server::shared::handlers::cache::AppCache;
+use crate::server::shared::outbound::{self, OutboundConnection};
 
 /// GitHub's latest release for the Scanopy repository.
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/scanopy/scanopy/releases/latest";
@@ -59,7 +60,10 @@ pub fn upgrade_available(running: &Version, latest: &Version) -> bool {
 }
 
 /// Ask `url` for the latest release and parse its tag.
-async fn fetch_latest_release(http: &reqwest::Client, url: &str) -> Result<Version, anyhow::Error> {
+async fn fetch_latest_release(
+    http: &outbound::Client,
+    url: &str,
+) -> Result<Version, anyhow::Error> {
     let send = http.get(url).header("User-Agent", "Scanopy").send();
     let response = observe_http(Dependency::Github, send)
         .await?
@@ -70,7 +74,7 @@ async fn fetch_latest_release(http: &reqwest::Client, url: &str) -> Result<Versi
 }
 
 /// Fetch the latest release and cache it. A failure leaves the cache as it was.
-pub async fn refresh_latest_release(cache: &AppCache, http: &reqwest::Client, url: &str) {
+pub async fn refresh_latest_release(cache: &AppCache, http: &outbound::Client, url: &str) {
     match fetch_latest_release(http, url).await {
         Ok(version) => cache.set(CACHE_KEY, version, CACHE_TTL_HOURS).await,
         Err(e) => tracing::debug!(error = %e, "Latest release check failed"),
@@ -80,7 +84,10 @@ pub async fn refresh_latest_release(cache: &AppCache, http: &reqwest::Client, ur
 /// Check now, then every `CHECK_INTERVAL` plus jitter. Self-hosted servers
 /// only; the caller spawns this.
 pub async fn run_latest_release_checks(cache: std::sync::Arc<AppCache>) {
-    let http = match reqwest::Client::builder().timeout(CHECK_TIMEOUT).build() {
+    let http = match outbound::client(OutboundConnection::UpdateCheck)
+        .with(|b| b.timeout(CHECK_TIMEOUT))
+        .build()
+    {
         Ok(http) => http,
         Err(e) => {
             tracing::debug!(error = %e, "Could not build the latest release client");
@@ -154,7 +161,9 @@ mod tests {
     #[tokio::test]
     async fn a_good_answer_replaces_the_cached_release() {
         let cache = AppCache::new();
-        let http = reqwest::Client::new();
+        let http = outbound::client(OutboundConnection::UpdateCheck)
+            .build()
+            .unwrap();
         cache.set(CACHE_KEY, v("0.18.0"), 1).await;
 
         refresh_latest_release(&cache, &http, &github(release("v99.0.0")).await).await;
@@ -181,7 +190,9 @@ mod tests {
             github(release("nightly")).await,
             unreachable,
         ];
-        let http = reqwest::Client::new();
+        let http = outbound::client(OutboundConnection::UpdateCheck)
+            .build()
+            .unwrap();
 
         for url in failures {
             let cache = AppCache::new();

@@ -9,6 +9,7 @@ use super::super::problem::LicenseProblem;
 use super::super::types::{LicensePlan, LicenseStatus};
 use super::LicenseService;
 use super::tests::{cloud, entitlement_cloud, unreachable_cloud, unreachable_org_service};
+use crate::server::shared::outbound::{self, OutboundConnection};
 use crate::server::shared::trusted_ca::test_support::serve_test_tls;
 use crate::server::shared::types::api::ApiError;
 
@@ -26,7 +27,8 @@ async fn online_license() -> LicenseService {
 
 /// A pending server checks in against `base_url`, and reports what it found.
 async fn problem_after_check_in(base_url: &str) -> (Option<LicenseProblem>, LicenseStatus) {
-    let license = online_license().await;
+    let mut license = online_license().await;
+    license.http = super::license_client(base_url, None);
     license.check_in(base_url).await;
     (license.problem().await, license.current_status().await)
 }
@@ -121,8 +123,8 @@ async fn no_answer_in_time_is_a_timeout() {
     });
 
     let mut license = online_license().await;
-    license.http = reqwest::Client::builder()
-        .timeout(Duration::from_millis(200))
+    license.http = outbound::client(OutboundConnection::LicenseCheckIn)
+        .with(|b| b.timeout(Duration::from_millis(200)))
         .build()
         .unwrap();
     license.check_in(&format!("http://{addr}")).await;
@@ -153,8 +155,9 @@ async fn a_proxy_refusing_the_tunnel_is_a_proxy_problem() {
     });
 
     let mut license = online_license().await;
-    license.http = reqwest::Client::builder()
-        .proxy(reqwest::Proxy::all(format!("http://{addr}")).unwrap())
+    license.http = outbound::client(OutboundConnection::LicenseCheckIn)
+        .with(|b| b.proxy(reqwest::Proxy::all(format!("http://{addr}")).unwrap()))
+        .allow_host("license.test")
         .build()
         .unwrap();
     license.check_in("https://license.test").await;

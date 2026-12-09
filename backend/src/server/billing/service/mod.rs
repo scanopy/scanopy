@@ -107,7 +107,7 @@ pub struct BillingService {
     /// when startup reconciles it. See `payment_methods.rs`.
     payment_method_configuration: OnceLock<String>,
     stripe_secret: String,
-    files_http: reqwest::Client,
+    files_http: crate::server::shared::outbound::Client,
 }
 
 const SEAT_PRODUCT_ID: &str = "extra_seats";

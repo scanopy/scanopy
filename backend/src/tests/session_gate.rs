@@ -39,7 +39,9 @@ fn session(user: &User) -> AuthenticatedEntity {
 }
 
 async fn status(addr: std::net::SocketAddr, method: reqwest::Method, path: &str) -> (u16, String) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .request(method, format!("http://{addr}{path}"))
         .send()
         .await

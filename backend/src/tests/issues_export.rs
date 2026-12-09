@@ -53,7 +53,9 @@ async fn the_issues_export_holds_only_issues_on_sites_the_caller_reads() {
     .await;
     let addr = serve(&state).await;
 
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .get(format!("http://{addr}/api/v1/issues/export/csv"))
         .bearer_auth(&key)
         .send()

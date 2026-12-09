@@ -617,12 +617,7 @@ impl ServiceFactory {
 
         let posthog_service = if let Some(api_key) = config.posthog_key {
             Some(Arc::new(
-                PosthogService::new(
-                    api_key,
-                    "https://ph.scanopy.net".to_string(),
-                    site_service.clone(),
-                )
-                .await,
+                PosthogService::new(api_key, site_service.clone()).await,
             ))
         } else {
             None

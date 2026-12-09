@@ -480,12 +480,20 @@ async fn a_cloud_plan_check_in_is_refused_and_not_recorded() {
 }
 
 async fn get_status(addr: SocketAddr, path: &str) -> (u16, String) {
-    let response = reqwest::get(format!("http://{addr}{path}")).await.unwrap();
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .get(format!("http://{addr}{path}"))
+        .send()
+        .await
+        .unwrap();
     (response.status().as_u16(), response.text().await.unwrap())
 }
 
 async fn send_status(addr: SocketAddr, method: reqwest::Method, path: &str) -> (u16, String) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .request(method, format!("http://{addr}{path}"))
         .send()
         .await

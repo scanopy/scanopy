@@ -18,6 +18,7 @@ use axum_client_ip::ClientIpSource;
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
 use scanopy::server::metrics::db::DbTimingLayer;
+use scanopy::server::shared::outbound::{CspDirective, csp_sources};
 use scanopy::server::{
     auth::middleware::{
         demo_mode::demo_mode_middleware, logging::request_logging_middleware,
@@ -443,17 +444,23 @@ async fn run() -> anyhow::Result<()> {
 
     let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
 
+    // Every outside host the browser may reach comes from the browser's outbound connections,
+    // so a host with no docs row is refused.
     let csp_value = format!(
         "default-src 'self'; \
-        script-src 'self' 'unsafe-inline' https://ph.scanopy.net https://js.stripe.com; \
+        script-src 'self' 'unsafe-inline' {script}; \
         style-src 'self' 'unsafe-inline'; \
-        img-src 'self' data: blob: https://scanopy.net {oidc_logo_sources}; \
+        img-src 'self' data: blob: {img} {oidc_logo_sources}; \
         font-src 'self'; \
-        connect-src 'self' https://ph.scanopy.net https://api.stripe.com; \
-        frame-src 'self' https://demo.scanopy.net https://js.stripe.com https://hooks.stripe.com; \
+        connect-src 'self' {connect}; \
+        frame-src 'self' {frame}; \
         frame-ancestors 'self'; \
         base-uri 'self'; \
         form-action 'self'",
+        script = csp_sources(CspDirective::Script),
+        img = csp_sources(CspDirective::Img),
+        connect = csp_sources(CspDirective::Connect),
+        frame = csp_sources(CspDirective::Frame),
         oidc_logo_sources = oidc_logo_sources
     );
 

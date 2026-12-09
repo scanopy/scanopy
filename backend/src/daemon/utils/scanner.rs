@@ -609,7 +609,7 @@ pub async fn scan_endpoints(
 ) -> Result<Vec<EndpointResponse>, Error> {
     use std::collections::HashMap;
 
-    let client = reqwest::Client::builder()
+    let client = crate::server::shared::outbound::local_client()
         .connect_timeout(SCAN_TIMEOUT)
         .danger_accept_invalid_certs(accept_invalid_certs)
         .build()
@@ -716,7 +716,7 @@ pub async fn fetch_favicon_hashes(
         return Vec::new();
     }
 
-    let Ok(client) = reqwest::Client::builder()
+    let Ok(client) = crate::server::shared::outbound::local_client()
         .connect_timeout(SCAN_TIMEOUT)
         .danger_accept_invalid_certs(accept_invalid_certs)
         .redirect(reqwest::redirect::Policy::none())
@@ -1303,7 +1303,7 @@ pav+CuhxIhqTNk7mB309FRVS0CYSlEft7THfykUb67efpyxaxpI6rJhM
         }
 
         async fn fetch_http_first(port: u16) -> Option<EndpointResponse> {
-            let client = reqwest::Client::builder()
+            let client = crate::server::shared::outbound::local_client()
                 .danger_accept_invalid_certs(true)
                 .build()
                 .unwrap();

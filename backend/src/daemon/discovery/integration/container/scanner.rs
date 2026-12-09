@@ -1365,7 +1365,7 @@ exec(\\\"try:\\\\n p=urllib.request.urlopen(r,context=c,timeout=1)\\\\nexcept Ex
             return Ok(vec![]);
         }
 
-        let client = reqwest::Client::builder()
+        let client = crate::server::shared::outbound::local_client()
             .connect_timeout(crate::daemon::utils::scanner::SCAN_TIMEOUT)
             .danger_accept_invalid_certs(accept_invalid_certs)
             .build()

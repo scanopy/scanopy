@@ -20,6 +20,7 @@ use super::messages::{
     install_command::InstallTarget, links,
 };
 use super::transport::{EmailTransport, ses_message_tags};
+use crate::server::shared::outbound::{self, OutboundConnection};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingInvoice, BillingPlan, BillingRate},
@@ -69,7 +70,8 @@ pub struct EmailService {
     pub deployment_type: DeploymentType,
     /// HTTP client for fetching invoice PDFs from Stripe's public links before
     /// attaching them to billing emails.
-    http: reqwest::Client,
+    /// Fetches Stripe invoice PDFs to attach to invoice emails.
+    http: outbound::Client,
     /// Records each send's outcome on a self-hosted server, for the `EmailDeliveryFailing` Issue.
     license_instance_service: Arc<LicenseInstanceService>,
 }
@@ -98,7 +100,9 @@ impl EmailService {
             daemon_service,
             public_url,
             deployment_type,
-            http: reqwest::Client::new(),
+            http: outbound::client(OutboundConnection::Stripe)
+                .build()
+                .expect("Failed to create HTTP client"),
             license_instance_service,
         }
     }

@@ -75,7 +75,6 @@ const PUBLIC: &[&str] = &[
     "/api/daemon-bundle/",
     "/api/config",
     "/api/email/",
-    "/api/github-stars",
     "/api/install/",
     "/api/v1/licenses/entitlement",
     "/api/v1/shares/public/",
@@ -438,7 +437,9 @@ async fn no_route_accepts_another_organizations_ids() {
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     let mut accepted = BTreeSet::new();
     let mut unprobeable = BTreeSet::new();
@@ -522,7 +523,9 @@ async fn no_route_reaches_a_row_on_a_site_outside_the_callers_scope() {
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     let mut accepted = BTreeSet::new();
     let mut control_refused = BTreeSet::new();
@@ -657,7 +660,9 @@ async fn statuses_on_site_keyed_routes(
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let mut statuses_by_route = BTreeMap::new();
     for (method, path, operation) in operations(&spec) {
         let Some(entity) = route_entity(operation) else {
@@ -857,7 +862,9 @@ async fn every_authenticated_route_records_an_authorization() {
 
     let spec = serde_json::to_value(crate::server::openapi::full_spec()).unwrap();
     let schemas = &spec["components"]["schemas"];
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let placeholder = vec![json!({"id": Uuid::nil()})];
 
     let mut unrecorded = BTreeSet::new();

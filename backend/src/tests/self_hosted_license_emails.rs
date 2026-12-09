@@ -277,7 +277,9 @@ async fn serve_key_routes(state: Arc<AppState>, entity: AuthenticatedEntity) -> 
 
 /// Status and body for each of the three key routes.
 async fn call_key_routes(base: &str) -> Vec<(&'static str, u16, String)> {
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let requests = [
         (
             "POST /keys",

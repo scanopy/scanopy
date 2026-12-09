@@ -11,7 +11,6 @@ use crate::server::{
     sites::service::SiteService,
 };
 use backon::{ExponentialBuilder, Retryable};
-use posthog_rs::ClientOptions;
 use serde::Serialize;
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
@@ -22,9 +21,8 @@ pub struct PosthogService {
 }
 
 impl PosthogService {
-    pub async fn new(api_key: String, api_host: String, site_service: Arc<SiteService>) -> Self {
-        let options = ClientOptions::from((api_key.as_str(), api_host.as_str()));
-        let client = posthog_rs::client(options).await;
+    pub async fn new(api_key: String, site_service: Arc<SiteService>) -> Self {
+        let client = crate::server::shared::outbound::posthog_client(&api_key).await;
         Self {
             client,
             site_service,

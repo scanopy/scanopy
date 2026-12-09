@@ -434,7 +434,9 @@ mod tests {
                 .map(|aud| aud.to_string())
                 .collect(),
             "https://scanopy.example/api/auth/oidc/idp/callback".to_string(),
-            ReqwestClient::new(),
+            crate::server::shared::outbound::local_client()
+                .build()
+                .unwrap(),
         )
     }
 
@@ -598,7 +600,9 @@ mod tests {
             "secret".to_string(),
             vec![],
             "https://scanopy.example/api/auth/oidc/private/callback".to_string(),
-            ReqwestClient::new(),
+            crate::server::shared::outbound::local_client()
+                .build()
+                .unwrap(),
         );
 
         let err = provider.authorize_url(OidcFlow::Login).await.unwrap_err();
