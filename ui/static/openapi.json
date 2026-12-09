@@ -19558,17 +19558,15 @@
                         "description": "A named set of tags of which an entity holds at most one, in an order the organization sets,\noptionally limited to some entity types.",
                         "example": {
                           "created_at": "2026-01-15T10:30:00Z",
-                          "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
-                          "entity_types": [
-                            "Host"
-                          ],
-                          "group_type": "NetworkTier",
+                          "description": "Which stage of delivery an asset serves.",
+                          "entity_types": null,
+                          "group_type": "Custom",
                           "id": "550e8400-e29b-41d4-a716-446655440010",
-                          "name": "Network Tier",
+                          "name": "Environment",
                           "ordered": true,
                           "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-                          "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
-                          "scope_computed": true,
+                          "scope_computed": false,
+                          "tag_order_fixed": false,
                           "updated_at": "2026-01-15T10:30:00Z"
                         }
                       },
@@ -24583,19 +24581,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-09T16:32:27.533575Z",
+              "created_at": "2026-12-09T17:45:00.906380Z",
               "first_discovery_id": null,
-              "id": "b97b5260-7b3b-4f65-b1c8-f53631e58e0e",
+              "id": "55507460-a286-4edf-ab75-cd05777f3340",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T16:32:27.533575Z",
+              "last_seen_at": "2026-12-09T17:45:00.906380Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T16:32:27.533575Z",
-              "valid_from": "2026-12-09T16:32:27.533575Z",
+              "updated_at": "2026-12-09T17:45:00.906380Z",
+              "valid_from": "2026-12-09T17:45:00.906380Z",
               "valid_to": null
             }
           },
@@ -26304,7 +26302,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "Industrial",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -26437,19 +26435,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-09T16:32:27.481048Z",
+                      "created_at": "2026-12-09T17:45:00.865478Z",
                       "first_discovery_id": null,
-                      "id": "380614a1-d73e-4692-8824-525d5e94b979",
+                      "id": "e15ec510-450a-464b-af2a-b787d3cd509f",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-09T16:32:27.481048Z",
+                      "last_seen_at": "2026-12-09T17:45:00.865478Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-09T16:32:27.481048Z",
-                      "valid_from": "2026-12-09T16:32:27.481048Z",
+                      "updated_at": "2026-12-09T17:45:00.865478Z",
+                      "valid_from": "2026-12-09T17:45:00.865478Z",
                       "valid_to": null
                     }
                   ],
@@ -26462,7 +26460,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Netbootxyz",
+                  "service_definition": "EPICS IOC",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -28197,19 +28195,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T16:32:27.526994Z",
+                  "created_at": "2026-12-09T17:45:00.900148Z",
                   "first_discovery_id": null,
-                  "id": "f662a9b0-72d1-4610-8338-6fd6e40fd05e",
+                  "id": "5df03c72-3e5c-474f-88d8-3b50de60bca6",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T16:32:27.526994Z",
+                  "last_seen_at": "2026-12-09T17:45:00.900148Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T16:32:27.526994Z",
-                  "valid_from": "2026-12-09T16:32:27.526994Z",
+                  "updated_at": "2026-12-09T17:45:00.900148Z",
+                  "valid_from": "2026-12-09T17:45:00.900148Z",
                   "valid_to": null
                 }
               ],
@@ -28222,7 +28220,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Netbootxyz",
+              "service_definition": "EPICS IOC",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -28976,13 +28974,13 @@
             ],
             "description": "The result payload. Omitted on failure.",
             "example": {
-              "color": "Purple",
+              "color": "Green",
               "created_at": "2026-01-15T10:30:00Z",
-              "description": "Switches the network converges on, where the spanning tree root usually sits",
+              "description": "Production environment resources",
               "icon": null,
               "id": "550e8400-e29b-41d4-a716-44665544000a",
               "lineage_id": null,
-              "name": "Core",
+              "name": "production",
               "organization_id": "550e8400-e29b-41d4-a716-446655440001",
               "position": 1,
               "source": {
@@ -29056,17 +29054,15 @@
             "description": "A named set of tags of which an entity holds at most one, in an order the organization sets,\noptionally limited to some entity types.",
             "example": {
               "created_at": "2026-01-15T10:30:00Z",
-              "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
-              "entity_types": [
-                "Host"
-              ],
-              "group_type": "NetworkTier",
+              "description": "Which stage of delivery an asset serves.",
+              "entity_types": null,
+              "group_type": "Custom",
               "id": "550e8400-e29b-41d4-a716-446655440010",
-              "name": "Network Tier",
+              "name": "Environment",
               "ordered": true,
               "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-              "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
-              "scope_computed": true,
+              "scope_computed": false,
+              "tag_order_fixed": false,
               "updated_at": "2026-01-15T10:30:00Z"
             }
           },
@@ -29224,7 +29220,6 @@
               "tags",
               "application_group_id",
               "network_tier_group_id",
-              "network_tier_root_tag_id",
               "has_interface_credential"
             ],
             "properties": {
@@ -29428,14 +29423,6 @@
                 ],
                 "format": "uuid",
                 "description": "The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and\nare in `tags` whether or not any host holds one, so the map can name every row."
-              },
-              "network_tier_root_tag_id": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "description": "The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits\nin. Shipped here, as the group is, for share and embed viewers."
               },
               "node_entities": {
                 "type": "object",
@@ -31562,7 +31549,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Industrial",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -31695,19 +31682,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T16:32:27.475765Z",
+                        "created_at": "2026-12-09T17:45:00.861995Z",
                         "first_discovery_id": null,
-                        "id": "db849990-fdd6-4206-9759-6f5137599734",
+                        "id": "d4d20fa0-26f3-4591-8acc-99a1d057fa3d",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T16:32:27.475765Z",
+                        "last_seen_at": "2026-12-09T17:45:00.861995Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T16:32:27.475765Z",
-                        "valid_from": "2026-12-09T16:32:27.475765Z",
+                        "updated_at": "2026-12-09T17:45:00.861995Z",
+                        "valid_from": "2026-12-09T17:45:00.861995Z",
                         "valid_to": null
                       }
                     ],
@@ -31720,7 +31707,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Netbootxyz",
+                    "service_definition": "EPICS IOC",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -32098,13 +32085,13 @@
                 }
               ],
               "example": {
-                "color": "Purple",
+                "color": "Green",
                 "created_at": "2026-01-15T10:30:00Z",
-                "description": "Switches the network converges on, where the spanning tree root usually sits",
+                "description": "Production environment resources",
                 "icon": null,
                 "id": "550e8400-e29b-41d4-a716-44665544000a",
                 "lineage_id": null,
-                "name": "Core",
+                "name": "production",
                 "organization_id": "550e8400-e29b-41d4-a716-446655440001",
                 "position": 1,
                 "source": {
@@ -33022,19 +33009,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-09T16:32:27.481971Z",
+          "created_at": "2026-12-09T17:45:00.866224Z",
           "first_discovery_id": null,
-          "id": "7c3d8cf0-d866-4811-a533-6b53ee20208c",
+          "id": "c968cba7-1e7b-4ec7-ae13-777c4357c269",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-09T16:32:27.481971Z",
+          "last_seen_at": "2026-12-09T17:45:00.866224Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-09T16:32:27.481971Z",
-          "valid_from": "2026-12-09T16:32:27.481971Z",
+          "updated_at": "2026-12-09T17:45:00.866224Z",
+          "valid_from": "2026-12-09T17:45:00.866224Z",
           "valid_to": null
         }
       },
@@ -34180,7 +34167,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Netbootxyz",
+              "service_definition": "EPICS IOC",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -43149,7 +43136,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "Industrial",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -43282,19 +43269,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T16:32:27.479864Z",
+                  "created_at": "2026-12-09T17:45:00.864592Z",
                   "first_discovery_id": null,
-                  "id": "11b884ad-8c79-4e55-8778-dc359f3b6c0c",
+                  "id": "475d4a8e-ea40-46db-98f7-eeeb4aae3b19",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T16:32:27.479864Z",
+                  "last_seen_at": "2026-12-09T17:45:00.864592Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T16:32:27.479864Z",
-                  "valid_from": "2026-12-09T16:32:27.479864Z",
+                  "updated_at": "2026-12-09T17:45:00.864592Z",
+                  "valid_from": "2026-12-09T17:45:00.864592Z",
                   "valid_to": null
                 }
               ],
@@ -43307,7 +43294,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Netbootxyz",
+              "service_definition": "EPICS IOC",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -43473,7 +43460,7 @@
           "rank": {
             "type": "integer",
             "format": "int32",
-            "description": "The row the host is drawn in, 0 at the top. Row N is the Network Tier group's tag at\nposition N + 1.",
+            "description": "The row the host is drawn in, 0 at the top.",
             "minimum": 0
           },
           "source": {
@@ -50075,7 +50062,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "Industrial",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -50208,19 +50195,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T16:32:27.452118Z",
+                        "created_at": "2026-12-09T17:45:00.834992Z",
                         "first_discovery_id": null,
-                        "id": "f68af69d-5526-4103-8a85-b86517d8602c",
+                        "id": "85c36843-6768-4e49-b8f4-e6096c142b15",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T16:32:27.452118Z",
+                        "last_seen_at": "2026-12-09T17:45:00.834992Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T16:32:27.452118Z",
-                        "valid_from": "2026-12-09T16:32:27.452118Z",
+                        "updated_at": "2026-12-09T17:45:00.834992Z",
+                        "valid_from": "2026-12-09T17:45:00.834992Z",
                         "valid_to": null
                       }
                     ],
@@ -50233,7 +50220,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Netbootxyz",
+                    "service_definition": "EPICS IOC",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -50570,19 +50557,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-09T16:32:27.525883Z",
+                    "created_at": "2026-12-09T17:45:00.899192Z",
                     "first_discovery_id": null,
-                    "id": "8d555792-dbc0-48ae-9ebb-eed8e3665611",
+                    "id": "99bc7f58-3ccb-402a-85aa-ffcf2a57149c",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-09T16:32:27.525883Z",
+                    "last_seen_at": "2026-12-09T17:45:00.899192Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-09T16:32:27.525883Z",
-                    "valid_from": "2026-12-09T16:32:27.525883Z",
+                    "updated_at": "2026-12-09T17:45:00.899192Z",
+                    "valid_from": "2026-12-09T17:45:00.899192Z",
                     "valid_to": null
                   }
                 ],
@@ -50595,7 +50582,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Netbootxyz",
+                "service_definition": "EPICS IOC",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -50821,13 +50808,13 @@
                 }
               ],
               "example": {
-                "color": "Purple",
+                "color": "Green",
                 "created_at": "2026-01-15T10:30:00Z",
-                "description": "Switches the network converges on, where the spanning tree root usually sits",
+                "description": "Production environment resources",
                 "icon": null,
                 "id": "550e8400-e29b-41d4-a716-44665544000a",
                 "lineage_id": null,
-                "name": "Core",
+                "name": "production",
                 "organization_id": "550e8400-e29b-41d4-a716-446655440001",
                 "position": 1,
                 "source": {
@@ -53573,19 +53560,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-09T16:32:27.481638Z",
+              "created_at": "2026-12-09T17:45:00.865918Z",
               "first_discovery_id": null,
-              "id": "4a2e38c1-9331-40f3-8ff3-8af3aef07ddf",
+              "id": "27634ecf-0d83-4e25-b2d0-00cb2d9cb902",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T16:32:27.481638Z",
+              "last_seen_at": "2026-12-09T17:45:00.865918Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T16:32:27.481638Z",
-              "valid_from": "2026-12-09T16:32:27.481638Z",
+              "updated_at": "2026-12-09T17:45:00.865918Z",
+              "valid_from": "2026-12-09T17:45:00.865918Z",
               "valid_to": null
             }
           ],
@@ -53598,7 +53585,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Netbootxyz",
+          "service_definition": "EPICS IOC",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -55723,13 +55710,13 @@
           }
         ],
         "example": {
-          "color": "Purple",
+          "color": "Green",
           "created_at": "2026-01-15T10:30:00Z",
-          "description": "Switches the network converges on, where the spanning tree root usually sits",
+          "description": "Production environment resources",
           "icon": null,
           "id": "550e8400-e29b-41d4-a716-44665544000a",
           "lineage_id": null,
-          "name": "Core",
+          "name": "production",
           "organization_id": "550e8400-e29b-41d4-a716-446655440001",
           "position": 1,
           "source": {
@@ -55844,75 +55831,77 @@
         "description": "A named set of tags of which an entity holds at most one, in an order the organization sets,\noptionally limited to some entity types.",
         "example": {
           "created_at": "2026-01-15T10:30:00Z",
-          "description": "The tiers of the L2 map, top row first. A tag here puts a host in its tier's row. Spanning tree and physical links place the rest, counting down from the root tier.",
-          "entity_types": [
-            "Host"
-          ],
-          "group_type": "NetworkTier",
+          "description": "Which stage of delivery an asset serves.",
+          "entity_types": null,
+          "group_type": "Custom",
           "id": "550e8400-e29b-41d4-a716-446655440010",
-          "name": "Network Tier",
+          "name": "Environment",
           "ordered": true,
           "organization_id": "550e8400-e29b-41d4-a716-446655440001",
-          "root_tier_tag_id": "550e8400-e29b-41d4-a716-44665544000a",
-          "scope_computed": true,
+          "scope_computed": false,
+          "tag_order_fixed": false,
           "updated_at": "2026-01-15T10:30:00Z"
         }
       },
       "TagGroupBase": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/TagGroupType",
-            "description": "Whether this is a system group or one the organization named, as the `group_type` key, with\nthe type's own fields beside it. The type is set by the server: groups created through the\nAPI are always `Custom`, and a create body may leave `group_type` out."
-          },
-          {
-            "type": "object",
-            "required": [
-              "name",
-              "description",
-              "organization_id",
-              "entity_types",
-              "ordered",
-              "scope_computed"
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "organization_id",
+          "group_type",
+          "entity_types",
+          "ordered",
+          "scope_computed",
+          "tag_order_fixed"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
             ],
-            "properties": {
-              "description": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "What the group is for."
-              },
-              "entity_types": {
-                "type": [
-                  "array",
-                  "null"
-                ],
-                "items": {
-                  "$ref": "#/components/schemas/EntityDiscriminants"
-                },
-                "description": "The entity types this group's tags can be applied to. `null` allows every taggable type the\ngroup type admits: Status leaves out types that carry a status of their own. Fixed for\nVisibility, which applies to hosts."
-              },
-              "name": {
-                "type": "string",
-                "description": "The group's name. A system group's name is fixed."
-              },
-              "ordered": {
-                "type": "boolean",
-                "description": "Whether the group's tags have an order the organization sets. An unordered group lists its\ntags by name. Fixed for system groups: statuses are ordered, applications are not."
-              },
-              "organization_id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "The organization that owns this record."
-              },
-              "scope_computed": {
-                "type": "boolean",
-                "description": "Whether `entity_types` is computed from entity metadata (Status, Visibility) rather than set\nby the organization. A computed scope is read-only and never stored.",
-                "readOnly": true
-              }
-            }
+            "description": "What the group is for."
+          },
+          "entity_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EntityDiscriminants"
+            },
+            "description": "The entity types this group's tags can be applied to. `null` allows every taggable type the\ngroup type admits: Status leaves out types that carry a status of their own. Fixed for\nVisibility, which applies to hosts."
+          },
+          "group_type": {
+            "$ref": "#/components/schemas/TagGroupType",
+            "description": "Whether this is a system group or one the organization named. Set by the server: groups\ncreated through the API are always `Custom`.",
+            "readOnly": true
+          },
+          "name": {
+            "type": "string",
+            "description": "The group's name. A system group's name is fixed."
+          },
+          "ordered": {
+            "type": "boolean",
+            "description": "Whether the group's tags have an order the organization sets. An unordered group lists its\ntags by name. Fixed for system groups: statuses are ordered, applications are not."
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organization that owns this record."
+          },
+          "scope_computed": {
+            "type": "boolean",
+            "description": "Whether `entity_types` is computed from entity metadata (Status, Visibility) rather than set\nby the organization. A computed scope is read-only and never stored.",
+            "readOnly": true
+          },
+          "tag_order_fixed": {
+            "type": "boolean",
+            "description": "Whether the group's tag order is fixed by its type rather than set by the organization:\nNetwork Tier's tags are the L2 map's rows, top to bottom. Read-only and never stored.",
+            "readOnly": true
           }
-        ]
+        }
       },
       "TagGroupOrderField": {
         "type": "string",
@@ -55926,93 +55915,15 @@
         ]
       },
       "TagGroupType": {
-        "oneOf": [
-          {
-            "type": "object",
-            "title": "Application",
-            "required": [
-              "group_type"
-            ],
-            "properties": {
-              "group_type": {
-                "type": "string",
-                "enum": [
-                  "Application"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "Status",
-            "required": [
-              "group_type"
-            ],
-            "properties": {
-              "group_type": {
-                "type": "string",
-                "enum": [
-                  "Status"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "Visibility",
-            "required": [
-              "group_type"
-            ],
-            "properties": {
-              "group_type": {
-                "type": "string",
-                "enum": [
-                  "Visibility"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "NetworkTier",
-            "required": [
-              "root_tier_tag_id",
-              "group_type"
-            ],
-            "properties": {
-              "group_type": {
-                "type": "string",
-                "enum": [
-                  "NetworkTier"
-                ]
-              },
-              "root_tier_tag_id": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "description": "The tag whose row the spanning tree root bridge sits in. Automatic placement counts down\nfrom it, and rows above it hold only hosts tagged into them. `null` counts from the top\nrow, and on an update keeps the current root tier. Set to the group's first tag when\nthe current one leaves the group."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "title": "Custom",
-            "required": [
-              "group_type"
-            ],
-            "properties": {
-              "group_type": {
-                "type": "string",
-                "enum": [
-                  "Custom"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization\nhas exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. `Custom` groups are named by the organization.\n\nSerialized as the `group_type` key of the group, with a variant's own fields beside it."
+        "type": "string",
+        "description": "What kind of tag group this is.\n\n`Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization\nhas exactly one of each, and they can't be renamed, deleted or recreated. Application tags\ndrive the application view. Status tags track where an asset is on its way from planned to\ndecommissioned, on entities that have no status of their own. A host holding a Visibility tag\nis left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the\nrow spanning tree or link distance gives it. `Custom` groups are named by the organization.",
+        "enum": [
+          "Application",
+          "Status",
+          "Visibility",
+          "NetworkTier",
+          "Custom"
+        ]
       },
       "TagIcon": {
         "type": "string",
@@ -56117,14 +56028,6 @@
                 "format": "int32",
                 "description": "The row spanning tree would have given the host, when it differs from the tag's.",
                 "minimum": 0
-              },
-              "spanning_tree_tag_id": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "description": "The Network Tier tag at `spanning_tree_rank`. `None` when that row is past the group's last\ntag."
               },
               "type": {
                 "type": "string",
@@ -56267,7 +56170,6 @@
           "tags",
           "application_group_id",
           "network_tier_group_id",
-          "network_tier_root_tag_id",
           "has_interface_credential"
         ],
         "properties": {
@@ -56471,14 +56373,6 @@
             ],
             "format": "uuid",
             "description": "The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and\nare in `tags` whether or not any host holds one, so the map can name every row."
-          },
-          "network_tier_root_tag_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The Network Tier group's root tier: the tag whose row the spanning tree root bridge sits\nin. Shipped here, as the group is, for share and embed viewers."
           },
           "node_entities": {
             "type": "object",
@@ -56788,7 +56682,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "038bba9f-66a3-4028-bd07-f6d45459e9ce",
+                  "id": "77709e06-a40d-4bdc-a834-2db44839bf45",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -56798,23 +56692,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "1de2609e-695f-47e7-8527-dc504015ae9c",
+                  "id": "36342c68-7623-4d8e-bb61-e7b271099447",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "5832e3e2-2f4f-478a-b03d-701209535f3f",
+                  "id": "46b8f970-78bc-4d63-8f3c-f8c7cfceec3c",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "d96334af-2387-4c89-abcd-df5853401df3",
+                  "id": "3d3824b5-621c-4e3f-864b-da69d88d4da7",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "1de2609e-695f-47e7-8527-dc504015ae9c",
+                  "id": "36342c68-7623-4d8e-bb61-e7b271099447",
                   "rule": "ByHost"
                 }
               ]
@@ -56844,19 +56738,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8454b6cd-1632-4fcb-8850-a993e5847509",
+                "id": "32fb2f08-7ebe-48c8-8a8a-b7dc2053c76c",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "13780dea-b41c-404a-a564-6e84e30daa51",
+                "id": "1bc69a33-3d28-40e7-a98d-f5172b2c469d",
                 "rule": "ByVLAN"
               },
               {
-                "id": "4875f076-5bb4-41c3-b3d0-365065d08238",
+                "id": "35d15aa4-783b-44bc-9dc3-515b49652661",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "fa562a25-1a15-421c-86a9-0847c3c2d4cf",
+                "id": "b25a71a0-166a-4082-b9bc-47330e4dedbf",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -56877,7 +56771,7 @@
                 }
               },
               {
-                "id": "83f3660f-fae0-475e-a854-c09bab2e7a6e",
+                "id": "caac852e-48d3-461a-a9f7-aa4da1e4962a",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -56886,19 +56780,19 @@
                 }
               },
               {
-                "id": "dc887e8b-d0ce-4714-a05f-582506522bd0",
+                "id": "80561b8a-6ce2-4506-ad9d-2f83b141f4ff",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "941dbedf-29e1-488c-b121-acc1e693b1bf",
+                "id": "217d6582-7f0c-4274-b57b-38ecd7db1ece",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "7551ae35-3b84-49b0-bc18-11440df52ba7",
+                "id": "56cf4ba4-1db8-47e5-a45a-25bf16a36036",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "0834020c-3983-421b-b8b1-dc7d76089182",
+                "id": "ee3b239b-9dbd-4a0a-8819-35ef1dec7580",
                 "rule": "ByStack"
               }
             ]

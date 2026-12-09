@@ -78,6 +78,12 @@ impl TagGroupType {
         }
     }
 
+    /// Whether a group of this type keeps the order its tags were seeded in. Network Tier's order
+    /// is the L2 map's rows, top to bottom, so it isn't the organization's to change.
+    pub fn has_fixed_tag_order(&self) -> bool {
+        matches!(self, TagGroupType::NetworkTier)
+    }
+
     /// Whether this type's scope is computed from entity metadata rather than set by the
     /// organization. A computed scope is never stored: it is read from [`Self::admits`] each time,
     /// so it follows entity types as they gain or lose a status or a place in topology.
@@ -228,6 +234,11 @@ pub struct TagGroupBase {
     #[serde(default)]
     #[schema(read_only, required)]
     pub scope_computed: bool,
+    /// Whether the group's tag order is fixed by its type rather than set by the organization:
+    /// Network Tier's tags are the L2 map's rows, top to bottom. Read-only and never stored.
+    #[serde(default)]
+    #[schema(read_only, required)]
+    pub tag_order_fixed: bool,
 }
 
 impl TagGroupBase {
@@ -240,6 +251,7 @@ impl TagGroupBase {
             entity_types: group_type.computed_entity_types(),
             ordered: group_type.default_ordered(),
             scope_computed: group_type.has_computed_scope(),
+            tag_order_fixed: group_type.has_fixed_tag_order(),
         }
     }
 

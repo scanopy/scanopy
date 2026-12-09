@@ -54,6 +54,7 @@ impl Storable for TagGroup {
                     ordered,
                     // Derived from `group_type` on every read; not a column.
                     scope_computed: _,
+                    tag_order_fixed: _,
                 },
         } = self.clone();
 
@@ -104,6 +105,7 @@ impl Storable for TagGroup {
                 group_type,
                 ordered: row.get("ordered"),
                 scope_computed: group_type.has_computed_scope(),
+                tag_order_fixed: group_type.has_fixed_tag_order(),
                 // A computed scope is read from entity metadata, not the row. A type name this build
                 // no longer knows is dropped rather than failing the list.
                 entity_types: group_type.computed_entity_types().or_else(|| {

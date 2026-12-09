@@ -325,6 +325,13 @@ impl TagGroupService {
             ))
             .into());
         }
+        if group.base.group_type.has_fixed_tag_order() {
+            return Err(ValidationError::new(format!(
+                "The \"{}\" group's tag order is fixed",
+                group.base.name
+            ))
+            .into());
+        }
         self.tag_service()?.reorder_in_group(group, tag_ids).await
     }
 

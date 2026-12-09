@@ -516,6 +516,7 @@ const TAG_GROUP: &[F] = &[
     F::new("entity_types", "Applies To", G::Configuration).many(),
     ORGANIZATION_ID,
     F::internal("scope_computed"),
+    F::internal("tag_order_fixed"),
     F::column("ordered", "Tag order", G::Configuration),
     CREATED_AT,
     UPDATED_AT,

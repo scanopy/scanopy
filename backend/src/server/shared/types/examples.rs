@@ -343,6 +343,7 @@ pub fn tag_group() -> TagGroup {
             entity_types: None,
             ordered: true,
             scope_computed: false,
+            tag_order_fixed: false,
         },
     }
 }
