@@ -804,6 +804,9 @@ const USER: &[F] = &[
     F::internal("terms_notice_version")
         .unserialized()
         .server_owned(pin!(User, base.terms_notice_version)),
+    F::internal("last_login_at")
+        .unserialized()
+        .server_owned(pin!(User, base.last_login_at)),
     // The User list table is the members list (`users/members.rs`): users and the invites waiting
     // to become users, so its invite columns are declared here.
     F::column("oidc_linked_at", "Provider linked", G::Access)

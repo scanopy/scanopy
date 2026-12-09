@@ -277,17 +277,29 @@ async fn run() -> anyhow::Result<()> {
     // Online license keys that stopped checking in (daily). Check-ins only
     // reach Scanopy Cloud, so the sweep runs there. Ratcheted per silence, so
     // each stop is reported once.
+    //
+    // Organizations none of whose users signed in for 24 months are warned and then deleted, and
+    // a license's check-ins are deleted 12 months after it ends. A self-hosted server never
+    // deletes organizations on its own.
     if deployment_type == DeploymentType::Cloud {
         let silence_organizations = state.services.organization_service.clone();
+        let lifecycle = state.services.organization_lifecycle_service.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
             loop {
                 interval.tick().await;
+                let now = scanopy::server::shared::clock::now();
                 if let Err(e) = silence_organizations
-                    .report_silent_license_check_ins(scanopy::server::shared::clock::now())
+                    .report_silent_license_check_ins(now)
                     .await
                 {
                     tracing::error!(error = %e, "License check-in silence sweep failed");
+                }
+                if let Err(e) = lifecycle.sweep_inactive_organizations(now).await {
+                    tracing::error!(error = %e, "Inactive organization sweep failed");
+                }
+                if let Err(e) = lifecycle.expire_license_check_ins(now).await {
+                    tracing::error!(error = %e, "License check-in retention sweep failed");
                 }
             }
         });

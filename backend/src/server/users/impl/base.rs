@@ -137,6 +137,11 @@ pub struct UserBase {
     /// notice of. Server-owned; `None` until the first notice.
     #[serde(skip)]
     pub terms_notice_version: Option<NaiveDate>,
+    /// When the user last signed in: logged in, registered, verified their email or reset their
+    /// password. Sessions end 7 days after sign-in, so anyone using the app signs in weekly. An
+    /// organization none of whose users signed in for 24 months is deleted on Cloud. Server-owned.
+    #[serde(skip)]
+    pub last_login_at: DateTime<Utc>,
 }
 
 impl Default for UserBase {
@@ -166,6 +171,7 @@ impl Default for UserBase {
             session_epoch: 0,
             release_notes_seen_version: None,
             terms_notice_version: None,
+            last_login_at: crate::server::shared::clock::now(),
         }
     }
 }
@@ -207,6 +213,7 @@ impl UserBase {
             session_epoch: 0,
             release_notes_seen_version: Some(RUNNING_VERSION.to_string()),
             terms_notice_version: None,
+            last_login_at: crate::server::shared::clock::now(),
         }
     }
 
@@ -244,6 +251,7 @@ impl UserBase {
             session_epoch: 0,
             release_notes_seen_version: Some(RUNNING_VERSION.to_string()),
             terms_notice_version: None,
+            last_login_at: crate::server::shared::clock::now(),
         }
     }
 }
@@ -352,6 +360,7 @@ impl Storable for User {
                     session_epoch,
                     release_notes_seen_version,
                     terms_notice_version,
+                    last_login_at,
                     ..
                 },
         } = self.clone();
@@ -382,6 +391,7 @@ impl Storable for User {
                 "session_epoch",
                 "release_notes_seen_version",
                 "terms_notice_version",
+                "last_login_at",
             ],
             vec![
                 SqlValue::Uuid(id),
@@ -407,6 +417,7 @@ impl Storable for User {
                 SqlValue::I64(session_epoch),
                 SqlValue::OptionalString(release_notes_seen_version),
                 SqlValue::OptionDate(terms_notice_version),
+                SqlValue::Timestamp(last_login_at),
             ],
         ))
     }
@@ -465,6 +476,7 @@ impl Storable for User {
                 session_epoch: row.try_get("session_epoch").unwrap_or(0),
                 release_notes_seen_version: row.get("release_notes_seen_version"),
                 terms_notice_version: row.get("terms_notice_version"),
+                last_login_at: row.get("last_login_at"),
             },
         })
     }

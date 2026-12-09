@@ -425,6 +425,7 @@ pub fn user() -> User {
             session_epoch: 0,
             release_notes_seen_version: None,
             terms_notice_version: None,
+            last_login_at: example_timestamp(),
         },
     }
 }

@@ -119,9 +119,10 @@ impl Operation for AnalyticsOperation {
     fn attribution(&self, _scope: &OrgScope) -> Attribution {
         match self {
             Self::EmailSent { user_id, .. } => Attribution::User(*user_id),
-            Self::TopologyShareViewed { .. } | Self::TopologyEmbedViewed { .. } => {
-                Attribution::Organization
-            }
+            Self::TopologyShareViewed { .. }
+            | Self::TopologyEmbedViewed { .. }
+            | Self::InactiveOrganizationNoticeSent { .. }
+            | Self::InactiveOrganizationDeletionCancelled { .. } => Attribution::Organization,
         }
     }
 }
@@ -171,6 +172,10 @@ struct EntityMetadata {
     /// Why a person created a subnet, from the create flow. Absent on every other event.
     #[serde(skip_serializing_if = "Option::is_none")]
     purpose: Option<SubnetCreatePurpose>,
+    /// Why it was deleted, by name only: some reasons carry error text that stays on the server.
+    /// Absent on every other operation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deletion_reason: Option<&'static str>,
 }
 
 impl Operation for EntityOperation {
@@ -230,6 +235,10 @@ impl Operation for EntityOperation {
                 EntityScope::Org { .. } => None,
             },
             purpose: flags.subnet_create_purpose,
+            deletion_reason: match self {
+                EntityOperation::Deleted { reason } => Some(reason.into()),
+                _ => None,
+            },
         }
     }
 }
@@ -300,6 +309,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::daemon::discovery::types::warnings::DiscoveryWarning;
     use crate::server::billing::plans::get_commercial_self_hosted_plan;
+    use crate::server::organizations::r#impl::inactivity::{
+        InactivityDeletionCancelReason, InactivityNotice,
+    };
     use crate::server::{
         auth::middleware::auth::AuthenticatedEntity,
         digest::payload::{DiscoveryDigestOperation, DiscoveryDigestPayload, DiscoveryDigestScope},
@@ -439,6 +451,28 @@ pub(crate) mod tests {
                         has_password: false,
                     },
                     AuthenticatedEntity::Anonymous,
+                ),
+                organization_id,
+            ),
+            sample(
+                Event::new(
+                    OrgScope { organization_id },
+                    AnalyticsOperation::InactiveOrganizationNoticeSent {
+                        notice: InactivityNotice::First,
+                        deletion_at: crate::server::shared::clock::now(),
+                        recipients: 2,
+                    },
+                    system(),
+                ),
+                organization_id,
+            ),
+            sample(
+                Event::new(
+                    OrgScope { organization_id },
+                    AnalyticsOperation::InactiveOrganizationDeletionCancelled {
+                        reason: InactivityDeletionCancelReason::SignedIn,
+                    },
+                    system(),
                 ),
                 organization_id,
             ),

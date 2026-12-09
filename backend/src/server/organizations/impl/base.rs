@@ -184,6 +184,10 @@ pub struct OrgNotifications {
     /// later, while a step it lists is still open. `None` until the first one.
     #[serde(default)]
     pub setup_digest_sent_at: Option<DateTime<Utc>>,
+    /// The deletion notices sent while none of the org's users has signed in. `None` until the
+    /// first notice, and again once a user signs in.
+    #[serde(default)]
+    pub inactivity_notices: Option<super::inactivity::InactivityNotices>,
 }
 
 #[derive(

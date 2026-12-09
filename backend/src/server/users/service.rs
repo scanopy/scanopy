@@ -26,7 +26,7 @@ use crate::server::{
 use anyhow::Error;
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use email_address::EmailAddress;
 use sqlx::{Postgres, Transaction};
 use std::net::IpAddr;
@@ -277,6 +277,19 @@ impl UserService {
         self.publish_updated(&before, &after, actor, UpdateReason::UserTermsAccepted)
             .await;
         Ok(after)
+    }
+
+    /// Record that the user `user_id` signed in at `at`. The row is read under
+    /// a lock and written in the same transaction, so a concurrent change (a
+    /// `session_epoch` bump) is never reverted. No event and no entity log: a
+    /// sign-in already publishes `LoginSuccess`.
+    pub async fn record_login(&self, user_id: &Uuid, at: DateTime<Utc>) -> Result<()> {
+        let mut tx = self.user_storage.begin_transaction().await?;
+        if let Some(mut user) = tx.get_by_id_for_update(user_id).await? {
+            user.base.last_login_at = at;
+            tx.update(&mut user).await?;
+        }
+        tx.commit().await
     }
 
     /// Record that the user `user_id` is being emailed notice of the terms

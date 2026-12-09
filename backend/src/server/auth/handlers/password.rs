@@ -165,12 +165,7 @@ pub(crate) async fn reset_password(
 
     // Store the post-reset epoch so this session survives the epoch bump that
     // complete_password_reset applied to invalidate all other sessions.
-    session
-        .insert("session_epoch", user.base.session_epoch)
-        .await
-        .map_err(|e| ApiError::internal_error(&format!("Failed to save session: {}", e)))?;
-    session
-        .insert("user_id", user.id)
+    sign_in(&state, &session, &user)
         .await
         .map_err(|e| ApiError::internal_error(&format!("Failed to save session: {}", e)))?;
 
