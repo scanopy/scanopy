@@ -15,6 +15,13 @@ impl Email for EmailChangedOld<'_> {
         "Your Email Was Changed".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Your account now uses {}. If you didn't change it, contact support.",
+            self.new_email
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Auth
     }

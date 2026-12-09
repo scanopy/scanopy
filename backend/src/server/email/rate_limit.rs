@@ -105,6 +105,10 @@ mod tests {
         fn subject(&self) -> String {
             "probe".into()
         }
+
+        fn preview(&self) -> String {
+            "Use the link to continue.".into()
+        }
         fn body_html(&self) -> String {
             String::new()
         }

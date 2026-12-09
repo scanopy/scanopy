@@ -3,7 +3,7 @@ use strum::IntoEnumIterator;
 use super::{
     Body, Content, Email, EmailCategory, InlineImage, IssueLine,
     components::{BannerCount, render_count_banner, render_section},
-    issue_alert::{alert_subject, priority_sections},
+    issue_alert::{alert_preview, alert_subject, priority_sections},
     links,
 };
 use crate::server::{
@@ -45,6 +45,21 @@ impl Email for IssueDigest<'_> {
 
     /// Under the alerts' category when it carries one, so turning off the digest doesn't drop an
     /// alert. The dispatcher sends a recipient who turned alerts off the plain digest instead.
+    fn preview(&self) -> String {
+        if !self.attention.is_empty() {
+            return alert_preview(self.attention);
+        }
+        match self.issues.first() {
+            Some(IssueLine {
+                name,
+                about: Some(about),
+                ..
+            }) => format!("Most urgent: {name} ({about})"),
+            Some(first) => format!("Most urgent: {}", first.name),
+            None => "No open Issues this week.".to_string(),
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         if self.attention.is_empty() {
             EmailCategory::IssueDigest

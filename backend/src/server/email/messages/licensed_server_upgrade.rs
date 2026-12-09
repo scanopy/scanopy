@@ -24,6 +24,17 @@ impl Email for LicensedServerUpgrade<'_> {
         release_notes::subject(self.note)
     }
 
+    fn preview(&self) -> String {
+        if self.note.daemon_upgrade_notice {
+            format!(
+                "Upgrade your server to v{}, then your daemons.",
+                self.note.version
+            )
+        } else {
+            format!("Upgrade your server to v{}.", self.note.version)
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::ProductUpdates
     }

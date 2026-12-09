@@ -32,6 +32,22 @@ impl Email for SelfHostedTrialEnding<'_> {
         "Your Scanopy license trial ends in 3 days".to_string()
     }
 
+    fn preview(&self) -> String {
+        if !self.server_connected {
+            "No server has connected with your key yet.".to_string()
+        } else if self.has_payment {
+            format!(
+                "Your {} subscription starts then, billed to your payment method on file.",
+                self.plan_name
+            )
+        } else {
+            format!(
+                "Add a payment method before {} to keep your key working.",
+                self.key_expires
+            )
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         // Without a payment method the key stops working when the trial ends,
         // which takes the customer's server read-only.

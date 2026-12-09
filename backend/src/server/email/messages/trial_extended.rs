@@ -43,6 +43,28 @@ impl Email for TrialExtended<'_> {
         }
     }
 
+    fn preview(&self) -> String {
+        match (self.end, self.key_expires) {
+            (ExtendedTrialEnd::Converts, _) => format!(
+                "Your {} {} subscription starts then, billed to your payment method on file.",
+                self.plan_name, self.billing_period
+            ),
+            (ExtendedTrialEnd::NoPaymentMethod, None) => format!(
+                "Add a payment method before then to keep {}.",
+                self.plan_name
+            ),
+            (ExtendedTrialEnd::NoPaymentMethod, Some(_)) => {
+                "Add a payment method before then to keep your license key working.".to_string()
+            }
+            (ExtendedTrialEnd::CancellationScheduled, None) => {
+                "Your subscription is set to cancel, so you move to Free then.".to_string()
+            }
+            (ExtendedTrialEnd::CancellationScheduled, Some(_)) => {
+                "Your subscription is set to cancel, so your license lapses then.".to_string()
+            }
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         // It moves the date a card is charged or a license lapses, and it
         // goes to self-hosted plans too.

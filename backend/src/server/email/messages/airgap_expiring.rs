@@ -24,6 +24,13 @@ impl Email for AirgapExpiring<'_> {
         format!("Your Scanopy license key expires {}", self.key_expires)
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Your subscription renews on {} for {}. Copy the renewed key then.",
+            self.renews_at, self.amount
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         // Missing this one means an unexpected charge, or a server that goes
         // read-only with no warning.

@@ -15,6 +15,10 @@ impl Email for Invite<'_> {
         format!("You've been invited to join {} on Scanopy", self.inviter)
     }
 
+    fn preview(&self) -> String {
+        "Accept within 7 days to create your account.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Invitation
     }

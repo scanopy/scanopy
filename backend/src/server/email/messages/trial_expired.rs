@@ -16,6 +16,10 @@ impl Email for TrialExpired<'_> {
         "Your Trial Has Ended".to_string()
     }
 
+    fn preview(&self) -> String {
+        "You're on Free now. Your sites, hosts and schedules are still here.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

@@ -24,6 +24,18 @@ impl Email for InactiveOrganizationNotice<'_> {
         )
     }
 
+    fn preview(&self) -> String {
+        let ask = format!(
+            "sign in before {} to keep {}.",
+            self.deletion_date, self.organization_name
+        );
+        if self.final_notice {
+            format!("Last notice: {ask}")
+        } else {
+            format!("Any member can {ask}")
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Account
     }

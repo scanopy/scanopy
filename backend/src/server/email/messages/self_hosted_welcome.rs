@@ -26,6 +26,15 @@ impl Email for SelfHostedWelcome<'_> {
         format!("Your Scanopy {} license", self.plan_name)
     }
 
+    fn preview(&self) -> String {
+        match self.trial_days {
+            Some(days) => {
+                format!("Your {days}-day trial has started. Set up your server with one command.")
+            }
+            None => "Set up your server from Scanopy Cloud with one command.".to_string(),
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         // Points to the server setup: without it the customer cannot run the
         // software they just signed up for.

@@ -13,6 +13,11 @@ impl Email for SubscriptionResumed {
         "Your Scanopy Subscription is Active Again".to_string()
     }
 
+    fn preview(&self) -> String {
+        "The app is unlocked, and your next invoice carries a credit for the paused days."
+            .to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

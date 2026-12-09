@@ -15,6 +15,10 @@ impl Email for PaymentActionRequired<'_> {
         "Payment Requires Authentication".to_string()
     }
 
+    fn preview(&self) -> String {
+        "Your bank needs you to confirm the payment with 3D Secure.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

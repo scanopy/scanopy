@@ -16,6 +16,13 @@ impl Email for InactiveOrganizationDeleted<'_> {
         "Your Scanopy organization has been deleted".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Nobody signed in to {} for 24 months. Its data and accounts are gone.",
+            self.organization_name
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Account
     }
