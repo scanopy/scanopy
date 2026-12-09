@@ -122,7 +122,7 @@ async fn sign_up(services: &ServiceFactory, site: Option<PendingSiteSetup>) -> U
             }),
             permissions: None,
             site_assignments: Vec::new(),
-            terms_accepted_at: None,
+            terms_accepted: false,
             email_verified: true,
             deployment_type: DeploymentType::Cloud,
             ip_address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),

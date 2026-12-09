@@ -562,7 +562,6 @@ pub(crate) async fn insert_demo_data(
         organization_id,
         UserOrgPermissions::Admin,
         vec![],
-        None,
     ));
     demo_admin.base.email_verified = true;
     demo_admin.id = DEMO_USER_ID;

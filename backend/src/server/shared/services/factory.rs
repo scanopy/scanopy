@@ -51,6 +51,7 @@ use crate::server::{
     snapshots::service::SnapshotService,
     subnets::service::SubnetService,
     tags::{entity_tags::EntityTagService, groups::service::TagGroupService, service::TagService},
+    terms_acceptances::service::TermsAcceptanceService,
     topology::service::main::TopologyService,
     user_api_keys::service::UserApiKeyService,
     users::service::UserService,
@@ -77,6 +78,7 @@ pub struct ServiceFactory {
     pub topology_service: Arc<TopologyService>,
     pub org_setup_service: Arc<OrgSetupService>,
     pub snapshot_service: Arc<SnapshotService>,
+    pub terms_acceptance_service: Arc<TermsAcceptanceService>,
     pub service_service: Arc<ServiceService>,
     pub discovery_service: Arc<DiscoveryService>,
     pub daemon_api_key_service: Arc<DaemonApiKeyService>,
@@ -301,9 +303,16 @@ impl ServiceFactory {
             entity_tag_service.clone(),
         ));
 
+        // Only UserService writes acceptance records, in the transaction that sets
+        // `terms_accepted_at`.
+        let terms_acceptance_service = Arc::new(TermsAcceptanceService::new(
+            storage.terms_acceptances.clone(),
+        ));
+
         let user_service = Arc::new(UserService::new(
             storage.users.clone(),
             site_assignment_service.clone(),
+            terms_acceptance_service.clone(),
             event_bus.clone(),
         ));
 
@@ -696,6 +705,7 @@ impl ServiceFactory {
             topology_service,
             org_setup_service,
             snapshot_service,
+            terms_acceptance_service,
             service_service,
             discovery_service,
             daemon_api_key_service,
@@ -764,6 +774,7 @@ impl ServiceFactory {
             topology_service,
             org_setup_service,
             snapshot_service,
+            terms_acceptance_service: _, // not a Subscriber: run by the daily retention loop
             service_service,
             discovery_service,
             daemon_api_key_service,

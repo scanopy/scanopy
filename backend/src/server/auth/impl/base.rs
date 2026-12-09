@@ -4,7 +4,6 @@ use crate::server::{
     organizations::r#impl::{base::UseCase, intent::SignupIntent},
     users::r#impl::permissions::UserOrgPermissions,
 };
-use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
@@ -45,7 +44,9 @@ pub struct ProvisionUserParams {
     pub provision_org: ProvisionOrg,
     pub permissions: Option<UserOrgPermissions>,
     pub site_assignments: Vec<Assignment>,
-    pub terms_accepted_at: Option<DateTime<Utc>>,
+    /// Whether the user ticked the terms checkbox. Recorded only where acceptance is collected
+    /// ([`DeploymentType::requires_terms_acceptance`]).
+    pub terms_accepted: bool,
     pub email_verified: bool,
     /// Where this server runs. A self-hosted server gives a new org its
     /// license plan and caps how many orgs exist; cloud leaves the plan to

@@ -14,7 +14,9 @@
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 
-use crate::server::{billing::types::base::BillingPlan, config::DeploymentType};
+use crate::server::{
+    billing::types::base::BillingPlan, config::DeploymentType, release_notes::terms::TermsCatalog,
+};
 
 /// When the terms every user must have accepted were published: 10:00 EDT on 2026-10-14. An
 /// acceptance before this moment was of the earlier terms, even on the same day.
@@ -27,6 +29,22 @@ pub const TERMS_ACCEPTANCE_EFFECTIVE: DateTime<Utc> = {
     };
     NaiveDateTime::new(date, time).and_utc()
 };
+
+/// The version of the terms in force on `today`: the effective date of the latest terms update
+/// (`backend/release-notes/terms/`) in force by then, or the date of
+/// [`TERMS_ACCEPTANCE_EFFECTIVE`] when that is later. Each acceptance record carries it.
+pub fn terms_version_in_force(today: NaiveDate) -> NaiveDate {
+    version_in_force(TermsCatalog::embedded(), today)
+}
+
+fn version_in_force(catalog: &TermsCatalog, today: NaiveDate) -> NaiveDate {
+    let gate_version = TERMS_ACCEPTANCE_EFFECTIVE.date_naive();
+    catalog
+        .versions()
+        .into_iter()
+        .filter(|effective| *effective <= today)
+        .fold(gate_version, NaiveDate::max)
+}
 
 /// Whether the gate applies at all. Off: nobody is asked to re-accept, and the modal never opens.
 /// Set to `true` to enforce [`TERMS_ACCEPTANCE_EFFECTIVE`] again.
@@ -106,6 +124,23 @@ mod tests {
             accepted,
             later
         ));
+    }
+
+    #[test]
+    fn the_version_in_force_moves_to_a_terms_update_on_its_effective_date() {
+        use crate::server::release_notes::terms::tests::{d, terms_file};
+        let catalog = TermsCatalog::from_files([
+            terms_file("2027-01-15", "2026-12-01"),
+            terms_file("2027-04-01", "2027-02-01"),
+        ]);
+        let gate_version = TERMS_ACCEPTANCE_EFFECTIVE.date_naive();
+
+        assert_eq!(version_in_force(&catalog, d("2027-01-14")), gate_version);
+        assert_eq!(version_in_force(&catalog, d("2027-01-15")), d("2027-01-15"));
+        assert_eq!(version_in_force(&catalog, d("2027-06-01")), d("2027-04-01"));
+        // An update older than the gate's terms doesn't take the version back.
+        let older = TermsCatalog::from_files([terms_file("2026-06-01", "2026-04-01")]);
+        assert_eq!(version_in_force(&older, d("2027-01-01")), gate_version);
     }
 
     #[test]

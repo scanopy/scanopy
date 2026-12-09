@@ -320,15 +320,9 @@ pub(crate) async fn oidc_callback(
             .await
         }
         OidcFlow::Register => {
-            let terms_accepted_at = if terms_accepted {
-                Some(crate::server::shared::clock::now())
-            } else {
-                None
-            };
-
             handle_register_flow(
                 state.clone(),
-                terms_accepted_at,
+                terms_accepted,
                 HandleLinkFlowParams {
                     oidc_service,
                     slug: &slug,
@@ -512,7 +506,7 @@ async fn handle_login_flow(
 
 async fn handle_register_flow(
     state: Arc<AppState>,
-    terms_accepted_at: Option<DateTime<Utc>>,
+    terms_accepted: bool,
     params: HandleLinkFlowParams<'_>,
 ) -> Result<Redirect, ErrorRedirect> {
     let HandleLinkFlowParams {
@@ -587,7 +581,7 @@ async fn handle_register_flow(
                 invited_as,
             },
             OidcRegisterParams {
-                terms_accepted_at,
+                terms_accepted,
                 provider_slug: slug,
                 code,
                 deployment_type: get_deployment_type(&state.config),

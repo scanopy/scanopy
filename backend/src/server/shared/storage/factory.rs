@@ -19,6 +19,7 @@ use crate::server::release_notes::storage::ReleaseAnnouncement;
 use crate::server::site_assignments::r#impl::base::SiteAssignment;
 use crate::server::tags::entity_tags::EntityTag;
 use crate::server::tags::groups::base::TagGroup;
+use crate::server::terms_acceptances::r#impl::base::TermsAcceptance;
 use crate::server::vlans::r#impl::subnet_vlans::SubnetVlanRecord;
 use crate::server::{
     bindings::r#impl::base::Binding, credentials::r#impl::base::Credential,
@@ -78,6 +79,7 @@ pub struct StorageFactory {
     pub interface_neighbor_interfaces: Arc<GenericPostgresStorage<InterfaceNeighborInterface>>,
     pub interface_neighbor_hosts: Arc<GenericPostgresStorage<InterfaceNeighborHost>>,
     pub discovery_warnings: Arc<GenericPostgresStorage<DiscoveryWarningRecord>>,
+    pub terms_acceptances: Arc<GenericPostgresStorage<TermsAcceptance>>,
 }
 
 pub async fn create_session_store(
@@ -195,6 +197,7 @@ impl StorageFactory {
             interface_neighbor_interfaces: Arc::new(GenericPostgresStorage::new(pool.clone())),
             interface_neighbor_hosts: Arc::new(GenericPostgresStorage::new(pool.clone())),
             discovery_warnings: Arc::new(GenericPostgresStorage::new(pool.clone())),
+            terms_acceptances: Arc::new(GenericPostgresStorage::new(pool.clone())),
         })
     }
 }

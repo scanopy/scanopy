@@ -660,6 +660,29 @@ impl<T: Storable> StorableFilter<T> {
         self
     }
 
+    /// Rows whose user was deleted and cleared by `ON DELETE SET NULL` (`user_id IS NULL`).
+    pub fn user_id_null(mut self) -> Self {
+        let col = self.qualify_column("user_id");
+        self.conditions.push(format!("{col} IS NULL"));
+        self
+    }
+
+    /// Rows not yet stamped with their user's deletion (`user_deleted_at IS NULL`).
+    pub fn user_deleted_at_null(mut self) -> Self {
+        let col = self.qualify_column("user_deleted_at");
+        self.conditions.push(format!("{col} IS NULL"));
+        self
+    }
+
+    /// Rows whose user's deletion was stamped before `timestamp`.
+    pub fn user_deleted_before(mut self, timestamp: DateTime<Utc>) -> Self {
+        let col = self.qualify_column("user_deleted_at");
+        self.conditions
+            .push(format!("{} < ${}", col, self.values.len() + 1));
+        self.values.push(SqlValue::Timestamp(timestamp));
+        self
+    }
+
     /// Rows a person has not dismissed (`hosts.dismissed_at IS NULL`).
     pub fn not_dismissed(mut self) -> Self {
         let col = self.qualify_column("dismissed_at");

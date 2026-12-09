@@ -28,6 +28,7 @@ use crate::server::{
         storage::{filter::StorableFilter, traits::Storable},
     },
     site_assignments::r#impl::base::Principal,
+    terms_acceptances::r#impl::base::{TermsAcceptanceMethod, TermsAcceptanceRequest},
     users::{
         r#impl::{
             base::{User, UserBase},
@@ -172,12 +173,6 @@ impl AuthService {
             return Err(anyhow!("Email address already taken"));
         }
 
-        let terms_accepted_at = if request.terms_accepted {
-            Some(crate::server::shared::clock::now())
-        } else {
-            None
-        };
-
         // When the address isn't proven, leave `email_verified = false` and emit a
         // verification email.
         let auto_verify = self.verified_at_sign_up(&request.email, false, invited_as.as_ref());
@@ -193,7 +188,7 @@ impl AuthService {
                 provision_org,
                 permissions,
                 site_assignments,
-                terms_accepted_at,
+                terms_accepted: request.terms_accepted,
                 deployment_type,
                 ip_address: ip,
                 user_agent: user_agent.clone(),
@@ -250,11 +245,18 @@ impl AuthService {
             email_verified,
             permissions,
             site_assignments,
-            terms_accepted_at,
+            terms_accepted,
             deployment_type,
             ip_address,
             user_agent,
         } = params;
+
+        // Acceptance is collected, and recorded, only on Cloud: a self-hosted server ignores the
+        // checkbox even when a client sends it.
+        let terms_method =
+            (terms_accepted && deployment_type.requires_terms_acceptance()).then(|| {
+                TermsAcceptanceMethod::sign_up(oidc_provider.clone(), provision_org.is_existing())
+            });
 
         // Plan at org creation time — surfaced on the OrgCreated auth
         // event for downstream PostHog identify.
@@ -353,11 +355,28 @@ impl AuthService {
             }
         };
 
+        // The record keeps the organization's name, read the same way for a new org and an invite.
+        let terms_acceptance = match terms_method {
+            Some(method) => {
+                let organization = self
+                    .organization_service
+                    .get_by_id(&organization_id)
+                    .await?
+                    .ok_or_else(|| anyhow!("Organization {organization_id} not found"))?;
+                Some(TermsAcceptanceRequest {
+                    method,
+                    ip_address,
+                    organization_name: organization.base.name,
+                })
+            }
+            None => None,
+        };
+
         // Create user based on auth method
         let user = if let Some(hash) = password_hash {
             Ok(self
                 .user_service
-                .create(
+                .create_accepting_terms(
                     User::new(UserBase::new_password(
                         email,
                         email_verified,
@@ -365,15 +384,15 @@ impl AuthService {
                         organization_id,
                         permissions,
                         Vec::new(),
-                        terms_accepted_at,
                     )),
+                    terms_acceptance,
                     AuthenticatedEntity::System,
                 )
                 .await?)
         } else if let Some(oidc_subject) = oidc_subject {
             Ok(self
                 .user_service
-                .create(
+                .create_accepting_terms(
                     User::new(UserBase::new_oidc(
                         email,
                         email_verified,
@@ -382,8 +401,8 @@ impl AuthService {
                         organization_id,
                         permissions,
                         Vec::new(),
-                        terms_accepted_at,
                     )),
+                    terms_acceptance,
                     AuthenticatedEntity::System,
                 )
                 .await?)

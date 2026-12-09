@@ -35,7 +35,6 @@ use axum::{
 };
 use axum_client_ip::ClientIp;
 use axum_extra::{TypedHeader, extract::Host, headers::UserAgent};
-use chrono::{DateTime, Utc};
 use std::{net::IpAddr, sync::Arc};
 use tower_sessions::Session;
 use url::Url;
@@ -90,7 +89,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 pub(crate) mod oidc;
 mod password;
 pub(crate) mod registration;
-mod session;
+pub(crate) mod session;
 mod verification;
 use oidc::*;
 use password::*;
