@@ -158,6 +158,7 @@
 		settings_serverSetup_featureDaemonPollTitle,
 		settings_serverSetup_featureDaemonPollWithout,
 		settings_serverSetup_featureDownloadGatewayDescription,
+		settings_serverSetup_featureDownloadGatewayLinkText,
 		settings_serverSetup_featureDownloadGatewayTitle,
 		settings_serverSetup_featureDownloadGatewayWithout,
 		settings_serverSetup_featureEmailDescription,
@@ -705,7 +706,11 @@
 			Icon: Download as IconComponent,
 			title: () => settings_serverSetup_featureDownloadGatewayTitle(),
 			description: () => settings_serverSetup_featureDownloadGatewayDescription(),
-			without: () => settings_serverSetup_featureDownloadGatewayWithout()
+			without: () => settings_serverSetup_featureDownloadGatewayWithout(),
+			docs: {
+				path: '/docs/reference/outbound-connections/',
+				linkText: () => settings_serverSetup_featureDownloadGatewayLinkText()
+			}
 		}
 	];
 

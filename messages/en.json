@@ -3702,6 +3702,7 @@
 	"settings_serverSetup_featureDaemonPollTitle": "Run daemons behind NAT and firewalls without port forwarding",
 	"settings_serverSetup_featureDaemonPollWithout": "If you leave this off, the server needs to connect out to each daemon instead, so each daemon needs a port the server can reach.",
 	"settings_serverSetup_featureDownloadGatewayDescription": "Download daemon installs and upgrades from GitHub instead of Scanopy's download servers.",
+	"settings_serverSetup_featureDownloadGatewayLinkText": "outbound connections",
 	"settings_serverSetup_featureDownloadGatewayTitle": "Download daemons from GitHub",
 	"settings_serverSetup_featureDownloadGatewayWithout": "If you leave this off, daemons download from get.scanopy.net and docker.scanopy.net.",
 	"settings_serverSetup_featureEmailDescription": "Send password resets, invites, daemon alerts and scan summaries by email.",
