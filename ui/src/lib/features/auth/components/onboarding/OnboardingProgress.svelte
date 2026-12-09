@@ -2,21 +2,18 @@
 	import { ChevronLeft } from '@lucide/svelte';
 	import {
 		common_goBack,
-		onboarding_noCreditCard,
 		onboarding_stepProgress
 	} from '#lib/paraglide/messages.js';
 
 	let {
 		current,
 		total,
-		showNoCreditCard,
 		onBack,
 		// eslint-disable-next-line no-useless-assignment -- bound by the parent, which reads it
 		height = $bindable(0)
 	}: {
 		current: number;
 		total: number;
-		showNoCreditCard: boolean;
 		onBack: () => void;
 		/** How far the pill reaches down the screen, in px, so the page keeps the modals clear of it. */
 		height?: number;
@@ -74,8 +71,5 @@
 				{/each}
 			</div>
 		</div>
-		{#if showNoCreditCard}
-			<span class="text-xs whitespace-nowrap text-tertiary">{onboarding_noCreditCard()}</span>
-		{/if}
 	</div>
 </div>

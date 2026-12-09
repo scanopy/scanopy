@@ -29,7 +29,6 @@
 		billing_hideFeatures,
 		billing_betaFeatureTooltip,
 		billing_startDayFreeTrial,
-		billing_startTrialNoCreditCard,
 		billing_switchPlan,
 		billing_trialContinues,
 		billing_viewOnGithub,
@@ -804,10 +803,7 @@
 											{billing_switchPlan()}
 										{:else if !trial}
 											{common_getStarted()}
-										{:else if getHosting(plan) === 'SelfHosted'}
-											{billing_startTrialNoCreditCard()}
 										{:else}
-											<!-- A cloud trial collects a card first. -->
 											{billing_startDayFreeTrial({ days: plan.trial_days })}
 										{/if}
 									</button>

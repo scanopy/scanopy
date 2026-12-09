@@ -33,7 +33,7 @@
 		auth_signInInstead,
 		auth_termsAndPrivacy,
 		auth_privacyLinkText,
-		common_terms,
+		auth_termsOfServiceLinkText,
 		auth_youreInvitedBody,
 		auth_youreInvitedTitle,
 		common_back,
@@ -284,7 +284,7 @@
 												privacy: slot('privacy')
 											})}
 											labelLinks={{
-												terms: { href: TERMS_URL, label: common_terms() },
+												terms: { href: TERMS_URL, label: auth_termsOfServiceLinkText() },
 												privacy: { href: PRIVACY_URL, label: auth_privacyLinkText() }
 											}}
 											helpText=""
