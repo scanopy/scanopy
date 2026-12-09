@@ -60,8 +60,7 @@ pub(super) fn add_plant_site(
             base: TagBase {
                 name: "Edge".to_string(),
                 description: Some(
-                    "Firewalls and routers that connect the network to networks outside it"
-                        .to_string(),
+                    "Firewalls between the plant network and the networks outside it".to_string(),
                 ),
                 color: Color::Rose,
                 organization_id,
