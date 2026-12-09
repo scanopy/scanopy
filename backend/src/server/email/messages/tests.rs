@@ -827,6 +827,12 @@ fn every_email_has_its_own_preview_line() {
             !text.contains("&#847;"),
             "{name}: the plain text carries the preheader filler"
         );
+        // Gmail continues the inbox snippet past the preview line, so the next text it reaches
+        // must be the email's own words, not layout-table borders.
+        assert!(
+            !text.contains('─') && !text.contains('│'),
+            "{name}: the plain text draws layout-table borders"
+        );
     });
 }
 
