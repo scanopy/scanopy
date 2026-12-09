@@ -504,7 +504,22 @@
     "DeviceInventory",
     "IpAddresses",
     "LldpLocalPorts",
-    "VlanNames"
+    "VlanNames",
+    "SpanningTree"
+  ],
+  "SpanningTreePortRole": [
+    "Root",
+    "Designated",
+    "Alternate",
+    "Disabled"
+  ],
+  "SpanningTreePortState": [
+    "Disabled",
+    "Blocking",
+    "Listening",
+    "Learning",
+    "Forwarding",
+    "Broken"
   ],
   "TermsAcceptanceMethodDiscriminants": [
     "PasswordSignUp",
