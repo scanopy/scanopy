@@ -35,11 +35,12 @@ pub(super) fn render_tag(tag: &TagItem) -> String {
         EntityFreshness::Stale => ("◷ ", "font-style: italic;"),
         EntityFreshness::Current => ("", ""),
     };
+    // The span carries the alignment and gap: some clients drop an `<img>`'s style but keep a
+    // span's, and the logo then sits on the baseline against the label.
     let logo = tag.logo.as_ref().map_or_else(String::new, |image| {
-        image.logo_html(
-            LogoSize::Tag,
-            "",
-            "vertical-align: middle; margin-right: 4px;",
+        format!(
+            r#"<span style="display: inline-block; vertical-align: middle; margin-right: 4px; line-height: 0;">{}</span>"#,
+            image.logo_html(LogoSize::Tag, "", "")
         )
     });
     let chip = format!(
