@@ -2518,6 +2518,7 @@
 	"meta_entities_TagGroup_field_group_type_label": "Group Type",
 	"meta_entities_TagGroup_field_name_label": "Name",
 	"meta_entities_TagGroup_field_ordered_label": "Tag order",
+	"meta_entities_TagGroup_field_root_tier_tag_id_label": "Root Tier",
 	"meta_entities_TagGroup_field_updated_at_label": "Updated",
 	"meta_entities_Tag_field_color_label": "Color",
 	"meta_entities_Tag_field_created_at_label": "Created",
