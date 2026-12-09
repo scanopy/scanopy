@@ -103,6 +103,7 @@ pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;
 pub mod rescan_link_resolution;
+pub mod root_tier;
 pub mod self_hosted_license_emails;
 pub mod self_hosted_licensing;
 pub mod server_issues;
