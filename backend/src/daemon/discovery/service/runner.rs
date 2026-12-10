@@ -1,6 +1,7 @@
 use crate::daemon::discovery::integration::container::ContainerRuntime;
 use crate::daemon::discovery::service::base::DiscoveryRunner;
 use crate::daemon::discovery::service::ops::DiscoveryOps;
+use crate::daemon::discovery::service::phase::ScanPhase;
 use crate::daemon::utils::base::{
     DaemonUtils, filtered_own_nics, interface_filter_warning, interfaces_fingerprint,
     own_addresses_from_nics, session_subnets,
@@ -315,6 +316,7 @@ impl DiscoveryRunner {
 
         // Phase 1: Daemon Host (0-5%)
         session.set_progress_range(0, 5);
+        ops.enter_phase(ScanPhase::SelfReport).await;
 
         if is_first_run {
             tracing::info!("Running self-report phase (first run)");
@@ -334,6 +336,7 @@ impl DiscoveryRunner {
             tracing::error!(error = %e, "Daemon-host interface phase failed, continuing");
         }
 
+        ops.enter_phase(ScanPhase::LocalhostIntegrations).await;
         // Run localhost integrations (generic — any integration with localhost credential)
         let bridge_override_ips = match self
             .run_localhost_integrations(ops, created_subnets, cancel)
@@ -625,6 +628,7 @@ impl DiscoveryRunner {
 
         let ops = super::ops::DiscoveryOps::new(&self.service, DiscoveryType::from(self));
         let utils = &self.service.utils;
+        ops.enter_phase(ScanPhase::Network).await;
 
         let resolved = network_discovery.resolve_scan_subnets(&ops, utils).await?;
 

@@ -1,6 +1,7 @@
 //! Construction, limit checks, insecure-URL warning, and host-service dependency injection.
 use super::*;
 use crate::server::shared::relations as R;
+use cidr::IpCidr;
 
 impl DaemonService {
     #[allow(clippy::too_many_arguments)]
@@ -85,16 +86,20 @@ impl DaemonService {
     }
 
     /// The daemon's interfaced subnets on `site_id` that a network scan sweeps: no loopback,
-    /// container bridge or `0.0.0.0/0`. A scan with routed targets is dispatched with these plus the routed
-    /// ones. Fails rather than degrading, for the reason [`Self::interfaced_subnet_ids`] gives.
+    /// container bridge or `0.0.0.0/0`, each with its CIDR. A scan with routed targets is
+    /// dispatched with these and the routed ones, less any of these a routed target sits inside
+    /// (see [`resolve_scan_targets`]). Fails rather than degrading, for the reason
+    /// [`Self::interfaced_subnet_ids`] gives.
+    ///
+    /// [`resolve_scan_targets`]: crate::server::discovery::service::resolve_scan_targets
     pub async fn scan_interfaced_subnet_ids(
         &self,
         daemon_id: &Uuid,
         site_id: Uuid,
-    ) -> Result<Vec<Uuid>> {
+    ) -> Result<Vec<(Uuid, IpCidr)>> {
         let interfaced = self.interfaced_subnet_ids(daemon_id).await?;
         if interfaced.is_empty() {
-            return Ok(interfaced);
+            return Ok(Vec::new());
         }
         let filter = StorableFilter::<Subnet>::new_from_site_ids(&[site_id])
             .entity_ids(&interfaced)
@@ -106,7 +111,7 @@ impl DaemonService {
             .into_iter()
             .filter(|s| s.base.subnet_type.value().0.is_network_scan_eligible())
             .filter(|s| !s.is_organizational_subnet())
-            .map(|s| s.id)
+            .map(|s| (s.id, *s.base.cidr))
             .collect())
     }
 

@@ -1,4 +1,4 @@
-.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-proxy podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-down
+.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms daemon-stall daemon-stall-clear help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-proxy podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -188,6 +188,18 @@ daemon-start:
 
 daemon-config:
 	open -a "Visual Studio Code" "$(DAEMON_CONFIG_DIR)/config.json"
+
+# Make a debug daemon's next scan spin forever when it reaches PHASE, to test the watchdog's
+# restart: `make daemon-stall PHASE=icmp_sweep`. Phases: self_report,
+# localhost_integrations, network, mdns, icmp_sweep, arp_sweep, deep_scan. The daemon deletes the
+# file when it stalls, so the restarted daemon's next scan runs normally. Release builds ignore it.
+daemon-stall:
+	@test -n "$(PHASE)" || { echo "Usage: make daemon-stall PHASE=icmp_sweep"; exit 1; }
+	echo "$(PHASE)" | sudo tee "$(DAEMON_CONFIG_DIR)/debug-stall-phase" > /dev/null
+
+# Remove a stall daemon-stall set that no scan has reached yet.
+daemon-stall-clear:
+	sudo rm -f "$(DAEMON_CONFIG_DIR)/debug-stall-phase"
 
 # Build the daemon as *you*, never as root. `sudo cargo build` / `sudo cargo run`
 # leaves root-owned files scattered through backend/target, and every later

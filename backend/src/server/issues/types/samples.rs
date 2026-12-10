@@ -81,6 +81,7 @@ pub fn sample_warning(code: DiscoveryWarningCode) -> DiscoveryWarning {
         serde_json::json!({
             "minutes_remaining": 5,
             "neighbours": 4,
+            "phase": "icmp_sweep",
             "port_desc": "uplink",
             "port_id": "Gi0/1",
             "ports": [161],
@@ -90,6 +91,7 @@ pub fn sample_warning(code: DiscoveryWarningCode) -> DiscoveryWarning {
             "seconds": 600,
             "seen_by_host_ids": [HOST],
             "snmp_version": "V2c",
+            "stuck_secs": 60,
             "subnet_addresses": 256,
             "subnet_id": SUBNET,
             "sys_name": "core-sw-01",
@@ -123,7 +125,9 @@ pub fn sample_warning(code: DiscoveryWarningCode) -> DiscoveryWarning {
     // Two fields take a count on one warning and a list on others.
     match code {
         C::FdbResolutionIncomplete => value["interfaces"] = serde_json::json!(3),
-        C::SubnetProbedWithoutInterface => value["addresses"] = serde_json::json!(256),
+        C::SubnetProbedWithoutInterface | C::SubnetTooLargeToScan => {
+            value["addresses"] = serde_json::json!(256)
+        }
         _ => {}
     }
     warning_from_value(value)

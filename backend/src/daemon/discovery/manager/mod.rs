@@ -1,35 +1,24 @@
-use anyhow::anyhow;
-use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::runtime::Handle;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::daemon::discovery::service::base::{DaemonDiscoveryService, DiscoveryRunner};
-use crate::daemon::discovery::service::ops::{DiscoveryAbort, DiscoveryOps};
+use crate::daemon::discovery::service::ops::DiscoveryOps;
 use crate::server::credentials::r#impl::mapping::CredentialQueryPayload;
 use crate::server::daemons::r#impl::api::DaemonDiscoveryRequest;
-use crate::server::discovery::r#impl::scan_settings::{ScanSettings, defaults};
+use crate::server::discovery::r#impl::scan_settings::ScanSettings;
 use crate::server::discovery::r#impl::types::DiscoveryType;
 
-/// How far past a session's own maximum duration the watchdog waits before stopping it. The scan
-/// enforces that maximum itself inside the network phase; the margin lets that check fire first
-/// whenever it can, so the watchdog only acts on a session stuck somewhere the check never runs.
-const WATCHDOG_MARGIN: Duration = Duration::from_secs(10 * 60);
+mod watchdog;
 
-/// How long a session may run without advancing before the watchdog stops it. Above the longest
-/// stretch a healthy scan goes without advancing: one SNMP execute, capped at 15 minutes.
-const SESSION_ACTIVITY_LIMIT: Duration = Duration::from_secs(20 * 60);
-
-/// How long a cancelled session has to stop on its own before the watchdog aborts it.
-const CANCEL_GRACE: Duration = Duration::from_secs(30);
-
-/// How often the watchdog checks the running session.
-const WATCH_INTERVAL: Duration = Duration::from_secs(5);
+pub use watchdog::StuckSession;
+use watchdog::{Expiry, StuckExit, exit_for_restart, watchdog_cap};
 
 /// What happened when the daemon was asked to start a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,13 +65,21 @@ impl CancelTarget {
 pub struct DaemonDiscoverySessionManager {
     slot: SessionSlot,
     discovery_service: Arc<DaemonDiscoveryService>,
+    /// The runtime sessions run on. The API, polling and the watchdog run on another, so a session
+    /// stuck in synchronous code holds only this one's workers.
+    scan_runtime: Handle,
+    /// What the watchdog does once a session survives its abort: exit for the supervisor to
+    /// restart the daemon. Tests record the call instead.
+    on_stuck: StuckExit,
 }
 
 impl DaemonDiscoverySessionManager {
-    pub fn new(discovery_service: Arc<DaemonDiscoveryService>) -> Self {
+    pub fn new(discovery_service: Arc<DaemonDiscoveryService>, scan_runtime: Handle) -> Self {
         Self {
             slot: SessionSlot::default(),
             discovery_service,
+            scan_runtime,
+            on_stuck: Arc::new(exit_for_restart),
         }
     }
 
@@ -178,7 +175,8 @@ impl DaemonDiscoverySessionManager {
         request: DaemonDiscoveryRequest,
         cancel_token: CancellationToken,
     ) -> JoinHandle<()> {
-        tokio::spawn(async move {
+        let scan_runtime = self.scan_runtime.clone();
+        scan_runtime.spawn(async move {
             let ops = DiscoveryOps::new(&self.discovery_service, request.discovery_type.clone());
             // Initialize session and immediately complete it
             if let Err(e) = ops.start_session(&request, Vec::new()).await {
@@ -196,7 +194,8 @@ impl DaemonDiscoverySessionManager {
         request: DaemonDiscoveryRequest,
         cancel_token: CancellationToken,
     ) -> JoinHandle<()> {
-        tokio::spawn(async move {
+        let scan_runtime = self.scan_runtime.clone();
+        scan_runtime.spawn(async move {
             let session_id = request.session_id;
             match discovery.discover(request, cancel_token).await {
                 Ok(()) => {
@@ -208,141 +207,6 @@ impl DaemonDiscoverySessionManager {
             }
             self.slot.clear(session_id).await;
         })
-    }
-
-    /// Watch the session until it leaves the slot, and end it when [`expiry_due`] says so. Runs
-    /// outside the session's task, so a wedge inside the task cannot stop it.
-    fn watch(self: &Arc<Self>, session_id: Uuid, cap: Duration) {
-        let manager = Arc::downgrade(self);
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(WATCH_INTERVAL);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticker.tick().await;
-                let Some(manager) = manager.upgrade() else {
-                    return;
-                };
-                if !manager
-                    .sweep(
-                        session_id,
-                        cap,
-                        Instant::now(),
-                        crate::server::shared::clock::now(),
-                    )
-                    .await
-                {
-                    return;
-                }
-            }
-        });
-    }
-
-    /// One watchdog check of `session_id` at `now`. Returns whether it is still worth watching:
-    /// false once the session has left the slot or this check ended it.
-    async fn sweep(
-        &self,
-        session_id: Uuid,
-        cap: Duration,
-        now: Instant,
-        now_utc: DateTime<Utc>,
-    ) -> bool {
-        let Some((started_at, cancel_requested_at)) = self.slot.watch_state(session_id).await
-        else {
-            return false;
-        };
-        let progress = self.session_progress(session_id).await;
-        let watched = Watched {
-            started_at,
-            network_phase_started: progress.as_ref().and_then(|p| p.network_phase_started),
-            cancel_requested_at,
-            quiet: progress.as_ref().map(|p| {
-                now_utc
-                    .signed_duration_since(p.last_activity_at)
-                    .to_std()
-                    .unwrap_or_default()
-            }),
-        };
-        let Some(expiry) = expiry_due(now, cap, &watched) else {
-            return true;
-        };
-        let in_flight = progress.map(|p| p.in_flight).unwrap_or_default();
-        self.expire(session_id, expiry, in_flight).await;
-        false
-    }
-
-    /// What the running session, if it is `session_id`, says about how it is advancing.
-    async fn session_progress(&self, session_id: Uuid) -> Option<SessionProgress> {
-        let current = self.discovery_service.current_session.read().await;
-        current
-            .as_ref()
-            .filter(|session| session.info.session_id == session_id)
-            .map(|session| SessionProgress {
-                network_phase_started: session.network_phase_started.get().copied(),
-                last_activity_at: session.last_activity_at(),
-                in_flight: session.in_flight_deep_scans(),
-            })
-    }
-
-    /// End a session the watchdog gave up on. Aborting the task skips everything it would have
-    /// done to finish, including reporting the outcome (ServerPoll's only delivery path is the
-    /// stored terminal payload), so the watchdog finishes the session itself.
-    async fn expire(&self, session_id: Uuid, expiry: Expiry, in_flight: Vec<IpAddr>) {
-        let Some(session) = self.slot.take(session_id).await else {
-            return;
-        };
-        let elapsed = session.started_at.elapsed();
-        // Cancel first: workers the session spawned (sender threads, drains, SNMP walks) watch the
-        // token and outlive an abort of the task that spawned them.
-        session.token.cancel();
-        session.handle.abort();
-
-        let (result, token) = match expiry {
-            Expiry::CancelIgnored => {
-                tracing::warn!(
-                    session_id = %session_id,
-                    grace_secs = CANCEL_GRACE.as_secs(),
-                    "Discovery session did not stop after its cancellation and was aborted"
-                );
-                // The cancelled token reports the session as cancelled, which it was.
-                (Err(anyhow!("Discovery cancelled")), session.token)
-            }
-            Expiry::Cap { cap } => {
-                tracing::error!(
-                    session_id = %session_id,
-                    running_for_secs = elapsed.as_secs(),
-                    cap_secs = cap.as_secs(),
-                    "Discovery session outlived its maximum duration and was stopped"
-                );
-                let abort = DiscoveryAbort::Watchdog {
-                    elapsed_secs: elapsed.as_secs(),
-                    cap_secs: cap.as_secs(),
-                };
-                // A fresh token: a cancelled one would report the session as cancelled.
-                (Err(abort.into()), CancellationToken::new())
-            }
-            Expiry::StoppedAdvancing { quiet } => {
-                tracing::error!(
-                    session_id = %session_id,
-                    quiet_secs = quiet.as_secs(),
-                    in_flight = ?in_flight,
-                    "Discovery session stopped advancing and was stopped"
-                );
-                let abort = DiscoveryAbort::StoppedAdvancing {
-                    quiet_secs: quiet.as_secs(),
-                    in_flight,
-                };
-                (Err(abort.into()), CancellationToken::new())
-            }
-        };
-
-        let ops = DiscoveryOps::new(&self.discovery_service, session.discovery_type);
-        if let Err(e) = ops.finish_session(result, token).await {
-            tracing::warn!(
-                session_id = %session_id,
-                error = %e,
-                "Could not report the stopped session; it may have finished as it was stopped"
-            );
-        }
     }
 
     /// Check if discovery is currently running
@@ -374,8 +238,29 @@ struct ActiveSession {
     handle: JoinHandle<()>,
     started_at: Instant,
     /// When the first cancellation for it arrived. The watchdog aborts a session still running
-    /// [`CANCEL_GRACE`] after it.
+    /// [`watchdog::CANCEL_GRACE`] after it.
     cancel_requested_at: Option<Instant>,
+    /// Set once the watchdog has cancelled and aborted the session, until it finishes it.
+    stopped: Option<Stopped>,
+}
+
+/// The watchdog stopped a session and is waiting for its task to end.
+#[derive(Clone)]
+struct Stopped {
+    at: Instant,
+    expiry: Expiry,
+    /// The addresses it was deep-scanning when it was stopped.
+    in_flight: Vec<IpAddr>,
+}
+
+/// What the watchdog reads from the slot at one check.
+struct WatchState {
+    started_at: Instant,
+    cancel_requested_at: Option<Instant>,
+    stopped: Option<Stopped>,
+    discovery_type: DiscoveryType,
+    /// Whether the session's task has ended.
+    finished: bool,
 }
 
 impl ActiveSession {
@@ -424,6 +309,7 @@ impl SessionSlot {
             handle,
             started_at: Instant::now(),
             cancel_requested_at: None,
+            stopped: None,
         });
         Ok(())
     }
@@ -469,15 +355,37 @@ impl SessionSlot {
         }
     }
 
-    /// When the session was installed and when it was first cancelled, while the slot holds
-    /// `session_id`. A task that panicked stays in the slot, so it is still watched and finished.
-    async fn watch_state(&self, session_id: Uuid) -> Option<(Instant, Option<Instant>)> {
+    /// What the watchdog needs about the session, while the slot holds `session_id`. A task that
+    /// panicked stays in the slot, so it is still watched and finished.
+    async fn watch_state(&self, session_id: Uuid) -> Option<WatchState> {
         self.active
             .read()
             .await
             .as_ref()
             .filter(|s| s.session_id == session_id)
-            .map(|s| (s.started_at, s.cancel_requested_at))
+            .map(|s| WatchState {
+                started_at: s.started_at,
+                cancel_requested_at: s.cancel_requested_at,
+                stopped: s.stopped.clone(),
+                discovery_type: s.discovery_type.clone(),
+                finished: s.handle.is_finished(),
+            })
+    }
+
+    /// Cancel and abort the session, if the slot still holds `session_id`, and record why. It
+    /// stays in the slot, so nothing new starts, until the watchdog finishes it. Returns whether
+    /// its task has already ended.
+    async fn stop(&self, session_id: Uuid, stopped: Stopped) -> bool {
+        let mut active = self.active.write().await;
+        let Some(session) = active.as_mut().filter(|s| s.session_id == session_id) else {
+            return false;
+        };
+        // Cancel first: workers the session spawned (sender threads, drains, SNMP walks) watch the
+        // token and outlive an abort of the task that spawned them.
+        session.token.cancel();
+        session.handle.abort();
+        session.stopped = Some(stopped);
+        session.handle.is_finished()
     }
 
     /// The live session's id and how long it has been running.
@@ -491,60 +399,6 @@ impl SessionSlot {
     }
 }
 
-/// What the running session says about how it is advancing.
-struct SessionProgress {
-    network_phase_started: Option<Instant>,
-    last_activity_at: DateTime<Utc>,
-    in_flight: Vec<IpAddr>,
-}
-
-/// What the watchdog knows about a session at one check.
-struct Watched {
-    started_at: Instant,
-    network_phase_started: Option<Instant>,
-    cancel_requested_at: Option<Instant>,
-    /// How long since the session last advanced. `None` before the session exists on the daemon
-    /// or after it has finished there.
-    quiet: Option<Duration>,
-}
-
-/// Why the watchdog ends a session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Expiry {
-    /// It was cancelled and kept running past [`CANCEL_GRACE`].
-    CancelIgnored,
-    /// It outlived its maximum duration.
-    Cap { cap: Duration },
-    /// It went [`SESSION_ACTIVITY_LIMIT`] without advancing.
-    StoppedAdvancing { quiet: Duration },
-}
-
-/// Whether the watchdog ends the session at `now`, and why. A cancellation the session ignored
-/// comes first, because the user asked for it to end.
-///
-/// The network phase's own time limit counts from its start, not the session's, so a long first
-/// phase would otherwise put a scan that ends at its limit past the cap. A session stuck before
-/// the network phase keeps the install clock.
-fn expiry_due(now: Instant, cap: Duration, watched: &Watched) -> Option<Expiry> {
-    if watched
-        .cancel_requested_at
-        .is_some_and(|at| now.saturating_duration_since(at) >= CANCEL_GRACE)
-    {
-        return Some(Expiry::CancelIgnored);
-    }
-    let cap_deadline = match watched.network_phase_started {
-        Some(started) => (watched.started_at + cap).max(started + cap),
-        None => watched.started_at + cap,
-    };
-    if now >= cap_deadline {
-        return Some(Expiry::Cap { cap });
-    }
-    match watched.quiet {
-        Some(quiet) if quiet >= SESSION_ACTIVITY_LIMIT => Some(Expiry::StoppedAdvancing { quiet }),
-        _ => None,
-    }
-}
-
 /// The scan settings a scanning session runs with. A rescan's narrower settings widen back.
 fn scan_settings_of(discovery_type: &DiscoveryType) -> Option<ScanSettings> {
     match discovery_type {
@@ -555,14 +409,6 @@ fn scan_settings_of(discovery_type: &DiscoveryType) -> Option<ScanSettings> {
         | DiscoveryType::Network { .. }
         | DiscoveryType::Docker { .. } => None,
     }
-}
-
-/// How long a session may run before the watchdog stops it.
-fn watchdog_cap(discovery_type: &DiscoveryType) -> Duration {
-    let max_secs = scan_settings_of(discovery_type)
-        .and_then(|settings| settings.max_discovery_duration)
-        .unwrap_or_else(defaults::max_discovery_duration);
-    Duration::from_secs(u64::from(max_secs)) + WATCHDOG_MARGIN
 }
 
 fn log_session_banner(request: &DaemonDiscoveryRequest) {
@@ -651,7 +497,6 @@ fn log_credential_banner(credential: &CredentialQueryPayload, context: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalReason};
 
     /// A task that runs until its token is cancelled, standing in for a discovery.
     fn until_cancelled(token: CancellationToken) -> JoinHandle<()> {
@@ -756,133 +601,6 @@ mod tests {
         while slot.running().await.is_some() {
             tokio::task::yield_now().await;
         }
-    }
-
-    /// A work future that never looks at its token: what a wedged await looks like to the slot.
-    fn ignores_its_token(_token: CancellationToken) -> JoinHandle<()> {
-        tokio::spawn(std::future::pending::<()>())
-    }
-
-    /// A manager whose slot runs `session_id` as a future that ignores cancellation, with the
-    /// session live on the daemon.
-    async fn wedged_manager(session_id: Uuid) -> Arc<DaemonDiscoverySessionManager> {
-        let service = DaemonDiscoveryService::running_for_test(session_id).await;
-        let manager = Arc::new(DaemonDiscoverySessionManager::new(service));
-        manager
-            .slot
-            .install(session_id, DiscoveryType::default(), ignores_its_token)
-            .await
-            .ok()
-            .unwrap();
-        manager
-    }
-
-    async fn terminal(
-        manager: &DaemonDiscoverySessionManager,
-    ) -> Option<crate::server::daemons::r#impl::api::DiscoveryUpdatePayload> {
-        manager
-            .discovery_service
-            .terminal_payload
-            .read()
-            .await
-            .clone()
-    }
-
-    /// The heartbeat proves the task is alive, not that the scan moves, so a scan wedged on one
-    /// host used to run until the 6-hour cap. It ends once it has gone the activity limit without
-    /// advancing, and says which hosts it was still deep-scanning.
-    #[tokio::test]
-    async fn a_session_that_stops_advancing_is_ended_naming_the_hosts_it_was_on() {
-        let session_id = Uuid::new_v4();
-        let manager = wedged_manager(session_id).await;
-        let session = manager.discovery_service.get_session().await.unwrap();
-        let _in_flight = session.track_deep_scan(IpAddr::from([10, 0, 0, 7]));
-        let quiet_since = crate::server::shared::clock::now() - chrono::Duration::minutes(21);
-        session.last_activity_ms.store(
-            quiet_since.timestamp_millis(),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-
-        let still_watched = manager
-            .sweep(
-                session_id,
-                watchdog_cap(&DiscoveryType::default()),
-                Instant::now(),
-                crate::server::shared::clock::now(),
-            )
-            .await;
-
-        assert!(!still_watched);
-        assert!(manager.slot.running().await.is_none());
-        let terminal = terminal(&manager).await.expect("the stop was reported");
-        assert_eq!(terminal.phase, DiscoveryPhase::Failed);
-        assert_eq!(
-            terminal.reason,
-            Some(DiscoveryTerminalReason::SessionStoppedAdvancing)
-        );
-        assert!(terminal.error.unwrap_or_default().contains("10.0.0.7"));
-    }
-
-    /// Cancel only signals the token, so a session stuck in an await that ignores it kept running
-    /// and kept the server's queue blocked. Past the grace period the watchdog aborts it and
-    /// reports it cancelled.
-    #[tokio::test]
-    async fn a_cancelled_session_that_keeps_running_is_ended_as_cancelled() {
-        let session_id = Uuid::new_v4();
-        let manager = wedged_manager(session_id).await;
-        let cap = watchdog_cap(&DiscoveryType::default());
-        assert!(manager.cancel(CancelTarget::Session(session_id)).await);
-
-        assert!(
-            manager
-                .sweep(
-                    session_id,
-                    cap,
-                    Instant::now(),
-                    crate::server::shared::clock::now()
-                )
-                .await
-        );
-        assert!(manager.slot.running().await.is_some());
-
-        let past_grace = Instant::now() + CANCEL_GRACE + Duration::from_secs(1);
-        assert!(
-            !manager
-                .sweep(
-                    session_id,
-                    cap,
-                    past_grace,
-                    crate::server::shared::clock::now()
-                )
-                .await
-        );
-
-        assert!(manager.slot.running().await.is_none());
-        let terminal = terminal(&manager).await.expect("the cancel was reported");
-        assert_eq!(terminal.phase, DiscoveryPhase::Cancelled);
-    }
-
-    #[test]
-    fn a_quiet_stretch_is_allowed_up_to_the_activity_limit() {
-        let now = Instant::now();
-        let watched = |quiet| Watched {
-            started_at: now,
-            network_phase_started: None,
-            cancel_requested_at: None,
-            quiet: Some(quiet),
-        };
-        let cap = Duration::from_secs(6 * 3600);
-        // One SNMP execute, the longest a healthy scan goes without advancing.
-        assert_eq!(
-            expiry_due(now, cap, &watched(Duration::from_secs(900))),
-            None
-        );
-        assert_eq!(
-            expiry_due(now, cap, &watched(SESSION_ACTIVITY_LIMIT)),
-            Some(Expiry::StoppedAdvancing {
-                quiet: SESSION_ACTIVITY_LIMIT
-            })
-        );
     }
 
     /// The server's cancellation used to land on whatever was running, so a cancel for a session
