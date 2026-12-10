@@ -2,7 +2,7 @@ use std::{
     net::IpAddr,
     sync::{
         Arc,
-        atomic::{AtomicI64, AtomicU8, AtomicU32, AtomicU64},
+        atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU32, AtomicU64},
     },
 };
 
@@ -154,6 +154,14 @@ pub struct DiscoverySession {
     /// tells a scan that is moving from a task that is alive and stuck. The watchdog ends a
     /// session that has gone too long without one.
     pub last_activity_ms: Arc<AtomicI64>,
+    /// When the heartbeat loop last ticked, in Unix milliseconds. Stamped before each heartbeat
+    /// is sent, so a slow server does not make it look stale. The loop runs inside the session's
+    /// task, so a task stuck in code that never yields stops it, and the watchdog ends a session
+    /// whose loop is running and has gone too long without one.
+    pub last_heartbeat_ms: Arc<AtomicI64>,
+    /// Whether the heartbeat loop is running. Outside it (before it starts, after it ends) an old
+    /// [`Self::last_heartbeat_ms`] means nothing.
+    pub heartbeat_running: Arc<AtomicBool>,
     /// Addresses being deep-scanned now, named in the error when the session stops advancing.
     pub in_flight_deep_scans: Arc<std::sync::Mutex<std::collections::BTreeSet<IpAddr>>>,
     /// The [`ScanPhase`] the session is on, named when the watchdog finds it stuck.
@@ -239,6 +247,10 @@ impl DiscoverySession {
             last_activity_ms: Arc::new(AtomicI64::new(
                 crate::server::shared::clock::now().timestamp_millis(),
             )),
+            last_heartbeat_ms: Arc::new(AtomicI64::new(
+                crate::server::shared::clock::now().timestamp_millis(),
+            )),
+            heartbeat_running: Arc::new(AtomicBool::new(false)),
             in_flight_deep_scans: Arc::new(std::sync::Mutex::new(Default::default())),
             current_phase: Arc::new(AtomicU8::new(ScanPhase::Setup as u8)),
             warnings: Arc::new(std::sync::Mutex::new(Vec::new())),
@@ -318,6 +330,34 @@ impl DiscoverySession {
         chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default()
     }
 
+    /// Record that the heartbeat loop ticked just now.
+    pub fn stamp_heartbeat(&self) {
+        self.last_heartbeat_ms.store(
+            crate::server::shared::clock::now().timestamp_millis(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
+    /// When the heartbeat loop last ticked, while it runs. `None` when it is not running.
+    pub fn last_heartbeat_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        use std::sync::atomic::Ordering;
+        if !self.heartbeat_running.load(Ordering::Relaxed) {
+            return None;
+        }
+        let ms = self.last_heartbeat_ms.load(Ordering::Relaxed);
+        Some(chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default())
+    }
+
+    /// Mark the heartbeat loop running, stamped now, until the returned guard drops.
+    pub fn start_heartbeat(&self) -> HeartbeatRunning {
+        self.stamp_heartbeat();
+        self.heartbeat_running
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        HeartbeatRunning {
+            running: self.heartbeat_running.clone(),
+        }
+    }
+
     /// The addresses being deep-scanned now, in address order.
     pub fn in_flight_deep_scans(&self) -> Vec<IpAddr> {
         self.in_flight_deep_scans
@@ -352,6 +392,19 @@ impl Drop for DeepScanInFlight {
             ips.remove(&self.ip);
         }
         self.session.stamp_activity();
+    }
+}
+
+/// A running heartbeat loop. Dropping it, whether the loop's work finished or its task was
+/// aborted, marks the loop stopped.
+pub struct HeartbeatRunning {
+    running: Arc<AtomicBool>,
+}
+
+impl Drop for HeartbeatRunning {
+    fn drop(&mut self) {
+        self.running
+            .store(false, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

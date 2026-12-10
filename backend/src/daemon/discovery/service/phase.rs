@@ -1,10 +1,22 @@
 //! The step a running session is on, so a session the watchdog gives up on can say where it
-//! stopped responding.
+//! stopped responding, and how often the session's heartbeat runs.
+
+use std::time::Duration;
 
 use super::ops::DiscoveryOps;
 
+/// How often a running session resends its progress when nothing else has reported.
+pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
+
+/// How long a session's heartbeat loop may go without ticking before the watchdog ends the
+/// session. It follows the interval, and both stay well under the server's rule that reaps a
+/// session it hears nothing from for 5 minutes, so the watchdog acts first.
+pub const HEARTBEAT_LIMIT: Duration = Duration::from_secs(HEARTBEAT_INTERVAL.as_secs() * 4);
+
 /// A step of a discovery session, in the order a scan runs them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::FromRepr)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::FromRepr, strum::EnumIter,
+)]
 #[strum(serialize_all = "snake_case")]
 #[repr(u8)]
 pub enum ScanPhase {
@@ -50,6 +62,33 @@ impl DiscoveryOps {
 /// The file that makes a debug daemon stall at a phase. Written by `make daemon-stall`.
 #[cfg(debug_assertions)]
 const STALL_FILE: &str = "debug-stall-phase";
+
+/// Warn at session start when `<config_dir>/debug-stall-phase` exists: which phase the scan will
+/// stall at, or, when the file names no phase [`DiscoveryOps::enter_phase`] can reach, the names
+/// it accepts. Leaves the file for the stall to consume. Debug builds only.
+#[cfg(debug_assertions)]
+pub(super) fn warn_if_stall_armed(config_dir: &std::path::Path) {
+    use strum::IntoEnumIterator;
+
+    let Ok(requested) = std::fs::read_to_string(config_dir.join(STALL_FILE)) else {
+        return;
+    };
+    let requested = requested.trim();
+    // Setup is where the session starts, never a phase it enters.
+    let reachable: Vec<&str> = ScanPhase::iter()
+        .filter(|phase| *phase != ScanPhase::Setup)
+        .map(ScanPhase::name)
+        .collect();
+    if reachable.contains(&requested) {
+        tracing::warn!("Debug stall armed: this scan will stall at {requested}");
+    } else {
+        tracing::warn!(
+            "Debug stall file ({STALL_FILE}) names {requested:?}, which is not a phase; this scan \
+             will not stall. Valid phases: {}",
+            reachable.join(", ")
+        );
+    }
+}
 
 /// Stall this thread forever when `<config_dir>/debug-stall-phase` names `phase`, the way a
 /// synchronous loop that never yields does. Deletes the file first, so the restarted daemon's next
