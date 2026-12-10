@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
-	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
+	import RenewalConfirmModal from '#lib/features/billing/RenewalConfirmModal.svelte';
 	import { renewalSummary } from '#lib/features/billing/renewal.ts';
-	import { common_back, common_confirm, common_processing } from '#lib/paraglide/messages.js';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
@@ -241,49 +240,32 @@
 	borderless={true}
 	compactPadding={true}
 >
-	{#if confirming && confirmingSummary}
-		{@const plan = confirming}
-		<div class="mx-auto flex w-full max-w-md flex-col gap-4 p-6">
-			<RenewalSummary summary={confirmingSummary} />
-			<div class="flex justify-end gap-2">
-				<button
-					type="button"
-					class="btn-secondary"
-					disabled={checkoutMutation.isPending}
-					onclick={() => (confirming = null)}
-				>
-					{common_back()}
-				</button>
-				<button
-					type="button"
-					class="btn-primary"
-					disabled={checkoutMutation.isPending}
-					onclick={() => handlePlanSelect(plan)}
-				>
-					{checkoutMutation.isPending ? common_processing() : common_confirm()}
-				</button>
-			</div>
-		</div>
-	{:else}
-		<div class="flex min-h-0 flex-1 flex-col">
-			<BillingPlanForm
-				plans={billingPlanHelpers.getMetadata(organization?.plan?.type ?? null)?.is_free
-					? pickablePlans
-					: pickablePlans.filter((p) => billingPlanHelpers.getMetadata(p.type)?.is_free !== true)}
-				{billingPlanHelpers}
-				{featureHelpers}
-				{productAreaHelpers}
-				{integrationHelpers}
-				{limitHelpers}
-				showHosting={signingAvailable}
-				{initialHosting}
-				onPlanSelect={handlePlanSelect}
-				{isReturningCustomer}
-				{isCurrentlyTrialing}
-				{currentPlanType}
-				currentPlanLapsed={organization != null && isPlanLapsed(organization)}
-				recommendation={organization?.plan_recommendation ?? null}
-			/>
-		</div>
-	{/if}
+	<div class="flex min-h-0 flex-1 flex-col">
+		<BillingPlanForm
+			plans={billingPlanHelpers.getMetadata(organization?.plan?.type ?? null)?.is_free
+				? pickablePlans
+				: pickablePlans.filter((p) => billingPlanHelpers.getMetadata(p.type)?.is_free !== true)}
+			{billingPlanHelpers}
+			{featureHelpers}
+			{productAreaHelpers}
+			{integrationHelpers}
+			{limitHelpers}
+			showHosting={signingAvailable}
+			{initialHosting}
+			onPlanSelect={handlePlanSelect}
+			{isReturningCustomer}
+			{isCurrentlyTrialing}
+			{currentPlanType}
+			currentPlanLapsed={organization != null && isPlanLapsed(organization)}
+			recommendation={organization?.plan_recommendation ?? null}
+		/>
+	</div>
 </GenericModal>
+
+<!-- Stacked over the picker: what renews, confirmed before the plan is bought. -->
+<RenewalConfirmModal
+	summary={confirmingSummary}
+	busy={checkoutMutation.isPending}
+	onConfirm={() => confirming && handlePlanSelect(confirming)}
+	onClose={() => (confirming = null)}
+/>
