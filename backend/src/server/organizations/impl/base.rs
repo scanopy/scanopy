@@ -8,6 +8,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use super::stored_list::StoredList;
+use crate::server::shared::types::api::{
+    deserialize_lenient_option, deserialize_lenient_or_default,
+};
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
     license::{
@@ -185,11 +189,16 @@ pub enum LimitNotificationLevel {
 
 /// Per-organization notification bookkeeping stored in the `notifications`
 /// JSONB column: the plan-limit and license ratchets, and the Setup and Issue sweeps'
-/// bookkeeping. Internal (never on the API).
+/// bookkeeping. Internal (never on the API). A list keeps the entries this build can't parse
+/// ([`StoredList`]), and a field whose type can gain variants reads one it can't parse as its
+/// default, so a value from a newer build never empties the Setup and Issue bookkeeping.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OrgNotifications {
+    #[serde(default, deserialize_with = "deserialize_lenient_or_default")]
     pub hosts: LimitNotificationLevel,
+    #[serde(default, deserialize_with = "deserialize_lenient_or_default")]
     pub sites: LimitNotificationLevel,
+    #[serde(default, deserialize_with = "deserialize_lenient_or_default")]
     pub seats: LimitNotificationLevel,
     /// The `license_paid_through` an air-gapped organization has already been
     /// warned about. The warning goes out once per licence period; a renewal
@@ -216,18 +225,18 @@ pub struct OrgNotifications {
     /// The first steps the hourly Setup sweep last saw open on the org's Setup list, each with
     /// when the sweep first saw it. A step that clears leaves the list.
     #[serde(default)]
-    pub setup_items_open: Vec<crate::server::setup::types::OpenSetupItem>,
+    pub setup_items_open: StoredList<crate::server::setup::types::OpenSetupItem>,
     /// The steps already reported as stuck. Never pruned, so each step is reported once per org.
     #[serde(default)]
-    pub setup_items_reported: Vec<crate::server::setup::types::SetupItemDiscriminants>,
+    pub setup_items_reported: StoredList<crate::server::setup::types::SetupItemDiscriminants>,
     /// The Issues the hourly Issue sweep last saw open, each with when the sweep first saw it. An
     /// Issue that clears leaves the list.
     #[serde(default)]
-    pub issues_open: Vec<crate::server::issues::types::OpenIssue>,
+    pub issues_open: StoredList<crate::server::issues::types::OpenIssue>,
     /// The Issues reported as stuck, kept while open and for their priority's re-email cooldown
     /// after they clear.
     #[serde(default)]
-    pub issues_reported: Vec<crate::server::issues::types::ReportedIssue>,
+    pub issues_reported: StoredList<crate::server::issues::types::ReportedIssue>,
     /// When the email dispatcher last claimed the weekly Issue digest. The next one is due 7 days
     /// later, on a dispatch pass that finds an Issue open. `None` until the first one.
     #[serde(default)]
@@ -238,7 +247,7 @@ pub struct OrgNotifications {
     pub setup_digest_sent_at: Option<DateTime<Utc>>,
     /// The deletion notices sent while none of the org's users has signed in. `None` until the
     /// first notice, and again once a user signs in.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_lenient_option")]
     pub inactivity_notices: Option<super::inactivity::InactivityNotices>,
 }
 

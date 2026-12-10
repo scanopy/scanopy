@@ -1120,6 +1120,17 @@ where
     Ok(value.and_then(|v| serde_json::from_value(v).ok()))
 }
 
+/// [`deserialize_lenient_option`] for a field with a default: a value this build can't parse reads
+/// as the default instead of failing the whole value. Pairs with `#[serde(default)]`.
+pub fn deserialize_lenient_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// Reads past a server-owned field, so no request can set it. Pairs with `#[serde(default)]`.
 /// Used in place of `skip_deserializing`, which utoipa treats as `skip`: that would drop the field
 /// from the schema and the generated types, though responses still carry it.

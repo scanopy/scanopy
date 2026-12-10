@@ -124,7 +124,7 @@ pub(crate) fn sweep(
     let mut operations = Vec::new();
 
     let (still_open, cleared): (Vec<OpenSetupItem>, Vec<OpenSetupItem>) =
-        std::mem::take(&mut notifications.setup_items_open)
+        std::mem::take(&mut *notifications.setup_items_open)
             .into_iter()
             .partition(|open| listed.contains(&open.item_type));
     for open in cleared {
@@ -133,7 +133,7 @@ pub(crate) fn sweep(
             hours_open: hours_open(open.open_since),
         });
     }
-    notifications.setup_items_open = still_open;
+    *notifications.setup_items_open = still_open;
 
     for item_type in listed {
         if !notifications
@@ -308,6 +308,37 @@ mod tests {
             [Opened, Stuck]
         );
         assert_eq!(org.at(48, &[INSTALL_DAEMON, RUN_FIRST_SCAN]), [Stuck]);
+    }
+
+    /// Bookkeeping holding a step a newer build wrote still reads the org's other steps, so the
+    /// next sweep reports none of them Opened or Stuck again, and the newer step is written back.
+    #[test]
+    fn a_step_from_a_newer_build_reopens_nothing() {
+        let mut org = Org::trialing();
+        let open = [INSTALL_DAEMON];
+        org.at(0, &open);
+        assert_eq!(org.at(24, &open), [Stuck]);
+
+        let newer = serde_json::json!({ "item_type": "FromANewerBuild", "open_since": org.start });
+        let mut stored = serde_json::to_value(&org.notifications).unwrap();
+        stored["setup_items_open"]
+            .as_array_mut()
+            .unwrap()
+            .push(newer.clone());
+        stored["setup_items_reported"]
+            .as_array_mut()
+            .unwrap()
+            .push("FromANewerBuild".into());
+        org.notifications = serde_json::from_value(stored).unwrap();
+
+        assert!(org.at(25, &open).is_empty());
+        let written = serde_json::to_value(&org.notifications).unwrap();
+        assert!(
+            written["setup_items_open"]
+                .as_array()
+                .unwrap()
+                .contains(&newer)
+        );
     }
 
     /// A sweep event names its step and plan as single-level metadata fields.

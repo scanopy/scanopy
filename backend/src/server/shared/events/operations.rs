@@ -315,7 +315,7 @@ pub(crate) mod tests {
     use crate::server::{
         auth::middleware::auth::AuthenticatedEntity,
         digest::payload::{DiscoveryDigestOperation, DiscoveryDigestPayload, DiscoveryDigestScope},
-        discovery::r#impl::warning_events::DiscoveryWarningScope,
+        discovery::r#impl::warning_events::{DiscoveryWarningScope, WarningDaemon},
         shared::{
             attribution::AttributeSource,
             events::{
@@ -495,7 +495,16 @@ pub(crate) mod tests {
             ),
             sample(
                 Event::new(
-                    DiscoveryWarningScope::new(site_id, session_id, daemon_id, warning.clone()),
+                    DiscoveryWarningScope::new(
+                        site_id,
+                        session_id,
+                        &WarningDaemon {
+                            id: daemon_id,
+                            version: Some(semver::Version::new(0, 21, 0)),
+                            os: Some(crate::server::daemons::r#impl::base::DaemonOs::Linux),
+                        },
+                        warning.clone(),
+                    ),
                     warning.code(),
                     system(),
                 ),

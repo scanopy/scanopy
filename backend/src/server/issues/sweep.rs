@@ -255,7 +255,7 @@ pub(crate) fn sweep(
     let mut operations = Vec::new();
 
     let (still_open, cleared): (Vec<OpenIssue>, Vec<OpenIssue>) =
-        std::mem::take(&mut notifications.issues_open)
+        std::mem::take(&mut *notifications.issues_open)
             .into_iter()
             .partition(|open| listed.contains_key(&open.key));
     for open in cleared {
@@ -272,7 +272,7 @@ pub(crate) fn sweep(
             key: open.key,
         });
     }
-    notifications.issues_open = still_open;
+    *notifications.issues_open = still_open;
 
     notifications.issues_reported.retain(|reported| {
         reported
@@ -654,5 +654,30 @@ mod tests {
         assert!(sent.get("trial_end").is_none());
         assert_eq!(sent["owner_email"], "owner@example.test");
         assert_eq!(sent["hours_open"], 24);
+    }
+
+    /// Bookkeeping holding an entry a newer build wrote still reads its other open Issues, so the
+    /// next sweep reports none of them Opened again, and the newer entry is written back.
+    #[test]
+    fn an_entry_from_a_newer_build_reopens_nothing() {
+        let mut org = Org::new();
+        assert_eq!(
+            org.at(0, &[run_warning(), failed_scans()]),
+            [Opened, Opened, Stuck]
+        );
+
+        let newer =
+            serde_json::json!({ "key": { "type": "FromANewerBuild" }, "open_since": org.start });
+        let mut stored = serde_json::to_value(&org.notifications).unwrap();
+        stored["issues_open"]
+            .as_array_mut()
+            .unwrap()
+            .push(newer.clone());
+        stored["hosts"] = serde_json::json!("FromANewerBuild");
+        org.notifications = serde_json::from_value(stored).unwrap();
+
+        assert!(org.at(1, &[run_warning(), failed_scans()]).is_empty());
+        let written = serde_json::to_value(&org.notifications).unwrap();
+        assert!(written["issues_open"].as_array().unwrap().contains(&newer));
     }
 }

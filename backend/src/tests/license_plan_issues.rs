@@ -370,7 +370,7 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
         .unwrap();
     let swept = reload_org(&state, org.id).await;
     assert_eq!(
-        swept.base.notifications.setup_items_reported,
+        *swept.base.notifications.setup_items_reported,
         [SetupItemDiscriminants::InstallServer]
     );
 
