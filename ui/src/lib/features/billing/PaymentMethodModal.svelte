@@ -1,6 +1,6 @@
 <script lang="ts">
-	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
-	import StripeCardForm from '#lib/features/billing/StripeCardForm.svelte';
+	import GenericModal, { type ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
+	import StripeCardForm, { type CardFormStep } from '#lib/features/billing/StripeCardForm.svelte';
 	import InvoiceBillingForm from '#lib/features/billing/InvoiceBillingForm.svelte';
 	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
 	import { paymentSummaryPlan, renewalSummary } from '#lib/features/billing/renewal.ts';
@@ -44,7 +44,9 @@
 		billing_payByInvoice,
 		billing_invoice_termsUnavailable,
 		billing_invoice_termsUnavailableSettled,
-		billing_invoice_payOutstanding
+		billing_invoice_payOutstanding,
+		billing_stepBillingDetails,
+		billing_stepPaymentMethod
 	} from '#lib/paraglide/messages.js';
 
 	type InvoiceBillingMode = components['schemas']['InvoiceBillingMode'];
@@ -114,6 +116,10 @@
 	// as soon as the dialog opens. Invoice is a text link under it.
 	type Method = 'card' | 'invoice';
 	let method = $state<Method>('card');
+	// The card form's step, and whether its billing details have passed, which opens the payment
+	// step in the stepper.
+	let cardStep = $state<CardFormStep>('details');
+	let detailsDone = $state(false);
 	// The intent this open is bound to: one fetched on open, or the prefetched
 	// one pinned when its card is saved, so the form keeps it while finalize
 	// runs and the next intent is prefetched.
@@ -122,6 +128,14 @@
 	// prefetched intent behind the closed dialog, so opening shows it drawn.
 	let clientSecret = $derived(pinnedSecret ?? paymentDialogPreload.clientSecretFor(org?.id));
 	// The intent is usually prefetched, so a wheel only shows for a slow fetch.
+	let cardSteps = $derived<ModalTab[]>(
+		method === 'card' && clientSecret
+			? [
+					{ id: 'details', label: billing_stepBillingDetails() },
+					{ id: 'payment', label: billing_stepPaymentMethod(), disabled: !detailsDone }
+				]
+			: []
+	);
 	const showSpinner = useDelayedFlag(() => isOpen && clientSecret == null, 400);
 
 	// Opened from a tab inside Settings, this modal replaced Settings in the
@@ -133,6 +147,8 @@
 		// spent it (clearSetupIntent), and the next one is prefetched.
 		pinnedSecret = null;
 		method = 'card';
+		cardStep = 'details';
+		detailsDone = false;
 		if (overModal) {
 			billingOverModal.set(null);
 			return;
@@ -147,6 +163,8 @@
 
 	function handleOpen() {
 		method = 'card';
+		cardStep = 'details';
+		detailsDone = false;
 		void loadCardForm();
 	}
 
@@ -240,10 +258,14 @@
 	showCloseButton={true}
 	onClose={closeAndReturn}
 	onOpen={handleOpen}
+	tabs={cardSteps}
+	activeTab={cardStep}
+	tabStyle="stepper"
+	onTabChange={(id) => (cardStep = id as CardFormStep)}
 >
 	<!-- Two equal panes when the card commits a charge: the form, and beside it what renews. Stacked
-	     on a narrow screen, with the summary first. -->
-	<div class="flex min-h-0 flex-1 flex-col md:flex-row">
+	     on a narrow screen, with the summary first, and scrolled together as one column. -->
+	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
 		{#if summary}
 			<aside
 				class="shrink-0 border-b border-gray-200 p-6 md:order-last md:w-1/2 md:overflow-y-auto md:border-b-0 md:border-l dark:border-gray-700"
@@ -251,7 +273,7 @@
 				<RenewalSummary {summary} />
 			</aside>
 		{/if}
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="flex shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink">
 			{#if method === 'invoice'}
 				<InvoiceBillingForm
 					plan={pendingPlan}
@@ -278,6 +300,8 @@
 				{#key clientSecret}
 					<StripeCardForm
 						{clientSecret}
+						bind:step={cardStep}
+						onDetailsDone={() => (detailsDone = true)}
 						active={isOpen}
 						email={userEmail}
 						orgName={org?.name}

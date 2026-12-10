@@ -139,6 +139,8 @@
 	"billing_selfHosted": "Self-Hosted",
 	"billing_showFeatures": "Show features",
 	"billing_startDayFreeTrial": "Start {days}-day free trial",
+	"billing_stepBillingDetails": "Billing details",
+	"billing_stepPaymentMethod": "Payment method",
 	"billing_subscriptionActivated": "Subscription activated successfully!",
 	"billing_subscriptionDelayed": "Subscription is taking longer than expected to activate. Please refresh the page.",
 	"billing_subscriptionPausedUntil": "Subscription paused until {date}.",
