@@ -16146,19 +16146,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-09T17:45:01.013481Z",
+              "created_at": "2026-12-10T02:12:45.035744Z",
               "first_discovery_id": null,
-              "id": "3a996989-9090-4d3c-94e9-a3b785042748",
+              "id": "0cf65b17-1384-4196-9f1e-2fb7447dcca4",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T17:45:01.013481Z",
+              "last_seen_at": "2026-12-10T02:12:45.035744Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T17:45:01.013481Z",
-              "valid_from": "2026-12-09T17:45:01.013481Z",
+              "updated_at": "2026-12-10T02:12:45.035744Z",
+              "valid_from": "2026-12-10T02:12:45.035744Z",
               "valid_to": null
             }
           },
@@ -17867,7 +17867,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Industrial",
+              "device_type": "Firewall",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -18000,19 +18000,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-09T17:45:00.979168Z",
+                      "created_at": "2026-12-10T02:12:45.000254Z",
                       "first_discovery_id": null,
-                      "id": "3fc7788f-024b-4715-a1c4-dd7a92346652",
+                      "id": "e4dbc164-bc6f-49be-b4d6-200a68973198",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-09T17:45:00.979168Z",
+                      "last_seen_at": "2026-12-10T02:12:45.000254Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-09T17:45:00.979168Z",
-                      "valid_from": "2026-12-09T17:45:00.979168Z",
+                      "updated_at": "2026-12-10T02:12:45.000254Z",
+                      "valid_from": "2026-12-10T02:12:45.000254Z",
                       "valid_to": null
                     }
                   ],
@@ -18025,7 +18025,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "EPICS IOC",
+                  "service_definition": "WatchGuard Fireware",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19760,19 +19760,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T17:45:01.008149Z",
+                  "created_at": "2026-12-10T02:12:45.030206Z",
                   "first_discovery_id": null,
-                  "id": "6ce6ca83-202a-43ce-8576-5da2364f5f18",
+                  "id": "b6f15adb-f77b-40bb-b7f9-4232a8da9d7e",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T17:45:01.008149Z",
+                  "last_seen_at": "2026-12-10T02:12:45.030206Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T17:45:01.008149Z",
-                  "valid_from": "2026-12-09T17:45:01.008149Z",
+                  "updated_at": "2026-12-10T02:12:45.030206Z",
+                  "valid_from": "2026-12-10T02:12:45.030206Z",
                   "valid_to": null
                 }
               ],
@@ -19785,7 +19785,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "WatchGuard Fireware",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23114,7 +23114,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Industrial",
+                "device_type": "Firewall",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -23247,19 +23247,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T17:45:00.975949Z",
+                        "created_at": "2026-12-10T02:12:44.997120Z",
                         "first_discovery_id": null,
-                        "id": "48e5fcad-b170-4fc9-955d-0e7a0e22fb63",
+                        "id": "53346fbc-af3c-4ab5-9698-493057d9e3ea",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T17:45:00.975949Z",
+                        "last_seen_at": "2026-12-10T02:12:44.997120Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T17:45:00.975949Z",
-                        "valid_from": "2026-12-09T17:45:00.975949Z",
+                        "updated_at": "2026-12-10T02:12:44.997120Z",
+                        "valid_from": "2026-12-10T02:12:44.997120Z",
                         "valid_to": null
                       }
                     ],
@@ -23272,7 +23272,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "EPICS IOC",
+                    "service_definition": "WatchGuard Fireware",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24574,19 +24574,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-09T17:45:00.979889Z",
+          "created_at": "2026-12-10T02:12:45.000962Z",
           "first_discovery_id": null,
-          "id": "998ca16f-4391-4fe9-b1b5-1c7de004952d",
+          "id": "a61149be-0095-46c8-b0ac-ac84aa33b320",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-09T17:45:00.979889Z",
+          "last_seen_at": "2026-12-10T02:12:45.000962Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-09T17:45:00.979889Z",
-          "valid_from": "2026-12-09T17:45:00.979889Z",
+          "updated_at": "2026-12-10T02:12:45.000962Z",
+          "valid_from": "2026-12-10T02:12:45.000962Z",
           "valid_to": null
         }
       },
@@ -25732,7 +25732,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "WatchGuard Fireware",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -28423,7 +28423,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets swept on top of the daemon's interfaced subnets, which every scan\nsweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet\nit swept."
+                "description": "Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced\nsubnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A\nhistorical run lists every subnet it swept."
               },
               "type": {
                 "type": "string",
@@ -28540,7 +28540,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets scanned on top of the daemon's interfaced subnets, which every scan\nscans. `null` scans the interfaced subnets alone. A historical run lists every subnet\nit scanned."
+                "description": "Routed subnets scanned on top of the daemon's interfaced subnets. One inside an\ninterfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets\nalone. A historical run lists every subnet it scanned."
               },
               "type": {
                 "type": "string",
@@ -30763,6 +30763,43 @@
           },
           {
             "type": "object",
+            "title": "SubnetTooLargeToScan",
+            "description": "A subnet in the scan's targets holds more addresses than the daemon walks one by one, so\nthe scan skipped it. An IPv6 /64 is the usual case.",
+            "required": [
+              "subnet_id",
+              "cidr",
+              "addresses",
+              "code"
+            ],
+            "properties": {
+              "addresses": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Addresses the subnet holds, saturated at `u64::MAX`.",
+                "minimum": 0
+              },
+              "cidr": {
+                "type": "string",
+                "description": "The subnet, in CIDR notation."
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SubnetTooLargeToScan"
+                ]
+              },
+              "subnet_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The subnet, so the UI can link it. `None` once that subnet has been deleted."
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "ContainerSubnetScanned",
             "description": "A container bridge network was scanned over the network, which the container runtime's\nown listing makes redundant.",
             "required": [
@@ -31363,6 +31400,7 @@
           "ArpSweepTruncated",
           "IcmpSweepTruncated",
           "SubnetProbedWithoutInterface",
+          "SubnetTooLargeToScan",
           "ContainerSubnetScanned",
           "DeepScanConcurrencyReduced",
           "PortScanDescriptorsExhausted",
@@ -34701,7 +34739,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Industrial",
+          "device_type": "Firewall",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -34834,19 +34872,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T17:45:00.978257Z",
+                  "created_at": "2026-12-10T02:12:44.999415Z",
                   "first_discovery_id": null,
-                  "id": "bd2f0046-156f-46ea-8803-d763151da764",
+                  "id": "7fc0eef7-3101-4da9-a3f6-0419271d5ac7",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T17:45:00.978257Z",
+                  "last_seen_at": "2026-12-10T02:12:44.999415Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T17:45:00.978257Z",
-                  "valid_from": "2026-12-09T17:45:00.978257Z",
+                  "updated_at": "2026-12-10T02:12:44.999415Z",
+                  "valid_from": "2026-12-10T02:12:44.999415Z",
                   "valid_to": null
                 }
               ],
@@ -34859,7 +34897,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "WatchGuard Fireware",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -41627,7 +41665,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Industrial",
+                "device_type": "Firewall",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -41760,19 +41798,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T17:45:00.956214Z",
+                        "created_at": "2026-12-10T02:12:44.978361Z",
                         "first_discovery_id": null,
-                        "id": "681bb589-2d96-4759-a0bd-60821a6470ff",
+                        "id": "627b3f25-45c6-4b38-b320-2876e0c75307",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T17:45:00.956214Z",
+                        "last_seen_at": "2026-12-10T02:12:44.978361Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T17:45:00.956214Z",
-                        "valid_from": "2026-12-09T17:45:00.956214Z",
+                        "updated_at": "2026-12-10T02:12:44.978361Z",
+                        "valid_from": "2026-12-10T02:12:44.978361Z",
                         "valid_to": null
                       }
                     ],
@@ -41785,7 +41823,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "EPICS IOC",
+                    "service_definition": "WatchGuard Fireware",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -42122,19 +42160,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-09T17:45:01.007204Z",
+                    "created_at": "2026-12-10T02:12:45.029225Z",
                     "first_discovery_id": null,
-                    "id": "63a1c114-46d1-41d3-a305-29c363326766",
+                    "id": "3a29e66b-9d36-4720-ad5d-afaca894495b",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-09T17:45:01.007204Z",
+                    "last_seen_at": "2026-12-10T02:12:45.029225Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-09T17:45:01.007204Z",
-                    "valid_from": "2026-12-09T17:45:01.007204Z",
+                    "updated_at": "2026-12-10T02:12:45.029225Z",
+                    "valid_from": "2026-12-10T02:12:45.029225Z",
                     "valid_to": null
                   }
                 ],
@@ -42147,7 +42185,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "EPICS IOC",
+                "service_definition": "WatchGuard Fireware",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45125,19 +45163,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-09T17:45:00.979604Z",
+              "created_at": "2026-12-10T02:12:45.000689Z",
               "first_discovery_id": null,
-              "id": "746fd4c5-b9ac-4c93-a8fc-2cb59abc8e18",
+              "id": "86802384-7398-4c19-b9ca-f6395980357f",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T17:45:00.979604Z",
+              "last_seen_at": "2026-12-10T02:12:45.000689Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T17:45:00.979604Z",
-              "valid_from": "2026-12-09T17:45:00.979604Z",
+              "updated_at": "2026-12-10T02:12:45.000689Z",
+              "valid_from": "2026-12-10T02:12:45.000689Z",
               "valid_to": null
             }
           ],
@@ -45150,7 +45188,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "EPICS IOC",
+          "service_definition": "WatchGuard Fireware",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48247,7 +48285,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "895d1935-bd1a-49dc-a95a-75fdb3c4c322",
+                  "id": "181d389e-ce31-4320-898a-b822cc7b4394",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -48257,23 +48295,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "c415eba6-d3e3-4bfa-87fb-edd35446d919",
+                  "id": "26105b3e-6a56-4486-b41f-7a9398ea8b7a",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "4089aa60-bbf2-437d-878d-4d58a74a5359",
+                  "id": "66571e11-762c-4276-9ad7-c1891d37fb56",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "11c78090-0724-4f8b-be5b-6fd8dbf5013b",
+                  "id": "b3638e2f-413d-455d-a7d8-ed296b92f760",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "c415eba6-d3e3-4bfa-87fb-edd35446d919",
+                  "id": "26105b3e-6a56-4486-b41f-7a9398ea8b7a",
                   "rule": "ByHost"
                 }
               ]
@@ -48303,19 +48341,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "d21de70e-f21d-4d2b-8a46-6fcc6bce4035",
+                "id": "87c19e7e-faa2-49c5-b4ed-9d00de7723d3",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "b092742d-c931-47d7-a64e-e3eeddc8369b",
+                "id": "35ede273-1c99-4d32-b149-b270b5f9e369",
                 "rule": "ByVLAN"
               },
               {
-                "id": "1979e471-d9cd-4522-b278-dcd56bda7269",
+                "id": "9f16e623-c3e5-45e4-95cc-6d9731808a53",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "1d6b3a4a-03cc-4699-b6e4-804a98c555b1",
+                "id": "89c8c112-0474-47d8-abd4-2a9a2c96d3b2",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -48336,7 +48374,7 @@
                 }
               },
               {
-                "id": "3f889736-f7bd-4a3d-b89d-01ba6dc88d1a",
+                "id": "3186f683-c912-45b5-8649-6aa88d1b9248",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -48345,19 +48383,19 @@
                 }
               },
               {
-                "id": "8b39d976-1f1e-4c1c-9e35-66075fe493be",
+                "id": "915b11a8-b864-41a0-aed7-d55c71a736b0",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "78aac28b-ef8e-4a6a-9558-e8cdaa72d0f4",
+                "id": "8ad78835-3897-446b-afc7-96df7b02ae2b",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "49fa45ed-9882-40d5-be04-04f599a3d53b",
+                "id": "d495aeaa-8e7c-4d0d-8995-f6e9b24a97e6",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "4a2bc9a2-dfa3-49e3-a486-4df9f3f31252",
+                "id": "4375284c-8df9-45c9-af3d-5416a3ae7ab2",
                 "rule": "ByStack"
               }
             ]

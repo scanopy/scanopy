@@ -735,6 +735,19 @@ pub enum DiscoveryWarning {
         /// The share of the run those probes took, in minutes.
         minutes: u32,
     },
+    /// A subnet in the scan's targets holds more addresses than the daemon walks one by one, so
+    /// the scan skipped it. An IPv6 /64 is the usual case.
+    #[schema(title = "SubnetTooLargeToScan")]
+    SubnetTooLargeToScan {
+        /// The subnet, so the UI can link it. `None` once that subnet has been deleted.
+        #[serde(default)]
+        #[schema(required)]
+        subnet_id: Option<Uuid>,
+        /// The subnet, in CIDR notation.
+        cidr: String,
+        /// Addresses the subnet holds, saturated at `u64::MAX`.
+        addresses: u64,
+    },
     /// A container bridge network was scanned over the network, which the container runtime's
     /// own listing makes redundant.
     #[schema(title = "ContainerSubnetScanned")]
@@ -1155,6 +1168,7 @@ pub enum DiscoveryWarningCode {
     ArpSweepTruncated,
     IcmpSweepTruncated,
     SubnetProbedWithoutInterface,
+    SubnetTooLargeToScan,
     ContainerSubnetScanned,
     DeepScanConcurrencyReduced,
     PortScanDescriptorsExhausted,
@@ -1277,6 +1291,7 @@ impl DiscoveryWarning {
             Self::SubnetProbedWithoutInterface { .. } => {
                 DiscoveryWarningCode::SubnetProbedWithoutInterface
             }
+            Self::SubnetTooLargeToScan { .. } => DiscoveryWarningCode::SubnetTooLargeToScan,
             Self::ContainerSubnetScanned { .. } => DiscoveryWarningCode::ContainerSubnetScanned,
             Self::DeepScanConcurrencyReduced { .. } => {
                 DiscoveryWarningCode::DeepScanConcurrencyReduced
@@ -1394,6 +1409,7 @@ impl DiscoveryWarning {
             | Self::ArpSweepTruncated { .. }
             | Self::IcmpSweepTruncated { .. }
             | Self::SubnetProbedWithoutInterface { .. }
+            | Self::SubnetTooLargeToScan { .. }
             | Self::ContainerSubnetScanned { .. }
             | Self::DeepScanConcurrencyReduced { .. }
             | Self::PortScanDescriptorsExhausted { .. }
@@ -1481,6 +1497,7 @@ impl DiscoveryWarning {
             | Self::ArpSweepTruncated { .. }
             | Self::IcmpSweepTruncated { .. }
             | Self::SubnetProbedWithoutInterface { .. }
+            | Self::SubnetTooLargeToScan { .. }
             | Self::ContainerSubnetScanned { .. }
             | Self::DeepScanConcurrencyReduced { .. }
             | Self::PortScanDescriptorsExhausted { .. }

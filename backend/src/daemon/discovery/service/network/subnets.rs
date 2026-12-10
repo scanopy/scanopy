@@ -8,6 +8,7 @@ use crate::daemon::utils::base::{DaemonUtils, PlatformDaemonUtils};
 use crate::server::subnets::r#impl::base::Subnet;
 
 use super::NetworkScan;
+use super::scope::interfaced_parent;
 
 /// Outcome of network-phase target resolution.
 ///
@@ -245,14 +246,15 @@ impl std::fmt::Display for RescanReach {
 /// aborting, so a mixed host (a real address plus a loopback) still rescans.
 ///
 /// Each target takes the first of these that holds it:
-/// 1. an interfaced subnet with a MAC, so ARP is used wherever it exists;
+/// 1. an interfaced subnet with a MAC, or a site subnet inside one, so ARP is
+///    used wherever it exists;
 /// 2. a MAC-less interfaced subnet (a tunnel), probed by TCP;
 /// 3. any other site subnet, reached through the daemon's routes and probed by
 ///    TCP. Container bridge subnets are left to the container scan here, as in
 ///    a sweep.
 ///
 /// Within each, the narrowest subnet wins. `scan_and_process_hosts` partitions
-/// by the same "has a MAC on this CIDR" test, so the reach reported here is the
+/// by the same [`interfaced_parent`] test, so the reach reported here is the
 /// path the scan takes.
 pub(crate) fn resolve_rescan_subnets(
     target_ips: &HashSet<IpAddr>,
@@ -292,11 +294,17 @@ pub(crate) fn resolve_rescan_subnets(
                 .iter()
                 .find(|s| *s.base.cidr == cidr && eligible(s))
         };
+        // With a MAC, a site subnet inside an interfaced network counts too, matching the scan's
+        // partition: it is ARP-swept through the NIC on the network that contains it.
         let interfaced = |with_mac: bool| {
             narrowest(&|s: &Subnet| {
-                subnet_cidr_to_mac
-                    .get(&*s.base.cidr)
-                    .is_some_and(|mac| mac.is_some() == with_mac)
+                if with_mac {
+                    interfaced_parent(&s.base.cidr, subnet_cidr_to_mac).is_some()
+                } else {
+                    subnet_cidr_to_mac
+                        .get(&*s.base.cidr)
+                        .is_some_and(|mac| mac.is_none())
+                }
             })
         };
 
@@ -521,6 +529,21 @@ mod tests {
         assert_eq!(
             resolution.attributions,
             vec![(ip("10.0.0.2"), cidr("10.0.0.0/24"), RescanReach::Arp)]
+        );
+    }
+
+    /// A site subnet inside the daemon's LAN is ARP'd through the LAN's NIC, as a sweep of it
+    /// is, so the host is filed in the narrower subnet.
+    #[test]
+    fn a_site_subnet_inside_an_interfaced_network_resolves_over_arp() {
+        let interfaces = HashMap::from([(cidr("10.1.0.0/16"), a_mac())]);
+        let records = vec![subnet("10.1.0.0/16"), subnet("10.1.2.0/23")];
+
+        let resolution = resolve_rescan_subnets(&targets(&["10.1.2.5"]), &interfaces, &records);
+
+        assert_eq!(
+            resolution.attributions,
+            vec![(ip("10.1.2.5"), cidr("10.1.2.0/23"), RescanReach::Arp)]
         );
     }
 

@@ -134,6 +134,7 @@ impl DiscoveryWarningCode {
             Self::ArpSweepTruncated => &["cidr", "addresses_swept", "subnet_addresses", "cutoff"],
             Self::IcmpSweepTruncated => &["addresses_pinged", "cutoff", "cidrs"],
             Self::SubnetProbedWithoutInterface => &["cidr", "addresses", "minutes"],
+            Self::SubnetTooLargeToScan => &["cidr", "addresses"],
             Self::ContainerSubnetScanned => &["cidr"],
             Self::DeepScanConcurrencyReduced => {
                 &["daemon", "fd_limit", "concurrency", "expected_concurrency"]
@@ -206,6 +207,7 @@ impl DiscoveryWarningCode {
             // Hosts past the cutoff, on the daemon's own subnets, or reachable only by ARP or
             // ping were never looked for, and ports that hit the limit were never probed.
             | Self::ArpSweepTruncated
+            | Self::SubnetTooLargeToScan
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
@@ -318,6 +320,7 @@ impl DiscoveryWarningCode {
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
             | Self::SubnetProbedWithoutInterface
+            | Self::SubnetTooLargeToScan
             | Self::ContainerSubnetScanned
             // The daemon is Scanopy's own component: its file-descriptor limit, its interface
             // filter and its raw-socket rights are set where it is installed.
@@ -493,6 +496,7 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::ArpSweepTruncated => "Subnet larger than the ARP Scan Cutoff",
             Self::IcmpSweepTruncated => "Ping sweep stopped at the ARP Scan Cutoff",
             Self::SubnetProbedWithoutInterface => "Slow subnet with no daemon interface",
+            Self::SubnetTooLargeToScan => "Subnet too large to scan",
             Self::ContainerSubnetScanned => "Container network scanned over the network",
             Self::DeepScanConcurrencyReduced => "File-descriptor limit slowed the deep scan",
             Self::PortScanDescriptorsExhausted => "Port scan ran out of file descriptors",
@@ -683,6 +687,9 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             }
             Self::SubnetProbedWithoutInterface => {
                 "This scan spent about {minutes} minutes on {addresses} addresses in {cidr} that hold nothing. The daemon has no interface on that subnet, so it probed each address over TCP, where a daemon on the subnet sweeps it with ARP in seconds. Narrow the target to the part that holds hosts, or remove it from the scan's targets."
+            }
+            Self::SubnetTooLargeToScan => {
+                "This scan skipped {cidr} because it holds {addresses} addresses, too many to scan one by one. To scan part of it, add the range that holds hosts to the scan's targets."
             }
             Self::ContainerSubnetScanned => {
                 "{cidr} is a container bridge network, and this scan probed it over the network. Docker and Podman discovery read the same containers from the runtime in seconds. Remove it from the scan's targets."
@@ -890,6 +897,7 @@ impl DiscoveryWarningCode {
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
             | Self::SubnetProbedWithoutInterface
+            | Self::SubnetTooLargeToScan
             | Self::ContainerSubnetScanned
             | Self::DeepScanConcurrencyReduced
             | Self::PortScanDescriptorsExhausted
@@ -981,6 +989,7 @@ impl DiscoveryWarningCode {
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
             | Self::SubnetProbedWithoutInterface
+            | Self::SubnetTooLargeToScan
             | Self::ContainerSubnetScanned
             | Self::DeepScanConcurrencyReduced
             | Self::PortScanDescriptorsExhausted

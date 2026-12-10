@@ -152,7 +152,9 @@ impl IssueOverrides for DiscoveryWarningCode {
             }
             Self::ArpSweepTruncated | Self::IcmpSweepTruncated => IssueFix::new(A::LowerArpCutoff),
             Self::GuestOutsideScan => IssueFix::new(A::AddSubnetToScan),
-            Self::SubnetProbedWithoutInterface => IssueFix::new(A::NarrowScan),
+            Self::SubnetProbedWithoutInterface | Self::SubnetTooLargeToScan => {
+                IssueFix::new(A::NarrowScan)
+            }
             Self::ContainerSubnetScanned => IssueFix::new(A::RemoveSubnetFromScan),
             Self::NeighbourResolutionIncomplete
             | Self::FdbResolutionIncomplete
@@ -324,6 +326,9 @@ impl IssueOverrides for DiscoveryWarningCode {
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
             | Self::LldpPortAmbiguous
+            // An IPv6 /64 on the daemon's own host raises it on every run, so it stays in the run's
+            // report rather than on Home.
+            | Self::SubnetTooLargeToScan
             | Self::Unknown => return None,
         })
     }

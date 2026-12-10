@@ -10,7 +10,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use super::is_host_address;
-use super::scan::{count_scan_ips, scan_addresses};
+use super::scope::{EnumerableSubnet, count_scan_ips, scan_addresses};
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::subnets::r#impl::base::Subnet;
 
@@ -19,17 +19,22 @@ pub(super) const SLOW_SUBNET_THRESHOLD: Duration = Duration::from_secs(15 * 60);
 
 /// The ARP targets for one interfaced subnet, at most `max` of them, and the warning when the
 /// subnet holds more.
+///
+/// ARP is IPv4 only, so an IPv6 subnet has no targets. It is skipped before iterating: filtering
+/// its addresses one by one would walk the whole IPv6 range without ever filling the list.
 pub(super) fn arp_targets(
-    subnet: &Subnet,
+    subnet: &EnumerableSubnet,
     target_ips: Option<&HashSet<IpAddr>>,
     max: usize,
     cutoff: u8,
 ) -> (Vec<Ipv4Addr>, Option<DiscoveryWarning>) {
-    let mut addresses =
-        scan_addresses(&subnet.base.cidr, target_ips).filter_map(|addr| match addr {
-            IpAddr::V4(ipv4) => Some(ipv4),
-            IpAddr::V6(_) => None,
-        });
+    if !subnet.base.cidr.is_ipv4() {
+        return (Vec::new(), None);
+    }
+    let mut addresses = scan_addresses(subnet.addresses()).filter_map(|addr| match addr {
+        IpAddr::V4(ipv4) => Some(ipv4),
+        IpAddr::V6(_) => None,
+    });
     let targets: Vec<Ipv4Addr> = addresses.by_ref().take(max).collect();
     // Reaching the cutoff is not truncation: a subnet exactly the size the cutoff allows is
     // swept whole. Only an address left over means part of it was skipped.
@@ -51,17 +56,18 @@ pub(super) fn arp_targets(
 ///
 /// Network and broadcast addresses are left out: an echo request to either is answered by every
 /// responder on the segment at once. See [`is_host_address`].
+///
+/// The sweep pings IPv4 only, so IPv6 subnets are skipped before iterating, as in [`arp_targets`].
 pub(super) fn icmp_targets(
-    subnets: &[Subnet],
-    target_ips: Option<&HashSet<IpAddr>>,
+    subnets: &[EnumerableSubnet],
     max: usize,
     cutoff: u8,
 ) -> (Vec<Ipv4Addr>, Option<DiscoveryWarning>) {
     let mut targets: Vec<Ipv4Addr> = Vec::new();
     let mut cidrs_left_out: Vec<String> = Vec::new();
 
-    for subnet in subnets {
-        let mut addresses = scan_addresses(&subnet.base.cidr, target_ips)
+    for subnet in subnets.iter().filter(|s| s.base.cidr.is_ipv4()) {
+        let mut addresses = scan_addresses(subnet.addresses())
             .filter(|addr| is_host_address(&subnet.base.cidr, *addr))
             .filter_map(|addr| match addr {
                 IpAddr::V4(ipv4) => Some(ipv4),
@@ -161,6 +167,7 @@ impl SubnetProbeTimes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::daemon::discovery::service::network::scope::split_by_size;
     use crate::server::shared::attribution::AttributeSource;
     use crate::server::shared::storage::traits::Storable;
     use crate::server::shared::types::entities::EntitySource;
@@ -194,10 +201,83 @@ mod tests {
     /// A /24 cutoff holds 256 addresses.
     const SLASH_24: usize = 256;
 
+    /// The subnets as a whole-subnet scan holds them, through the size guard.
+    fn whole(subnets: &[Subnet]) -> Vec<EnumerableSubnet> {
+        let (kept, skipped) = split_by_size(subnets.to_vec(), None);
+        assert!(skipped.is_empty());
+        kept
+    }
+
+    fn enumerable(subnet: &Subnet) -> EnumerableSubnet {
+        whole(std::slice::from_ref(subnet)).remove(0)
+    }
+
+    fn rescan(subnet: Subnet, targets: &HashSet<IpAddr>) -> EnumerableSubnet {
+        split_by_size(vec![subnet], Some(targets)).0.remove(0)
+    }
+
+    /// Runs `build` on its own thread and fails if it hasn't returned within two seconds. Before
+    /// the IPv6 skip, each builder filtered an IPv6 /64's 2^64 addresses one by one without ever
+    /// filling its list, so a regression hangs and this turns it into a failure.
+    fn within_two_seconds<T: Send + 'static>(build: impl FnOnce() -> T + Send + 'static) -> T {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(build());
+        });
+        rx.recv_timeout(Duration::from_secs(2))
+            .expect("sweep target builder did not return within 2s")
+    }
+
+    #[test]
+    fn the_ping_sweep_skips_an_ipv6_slash_64_without_walking_it() {
+        let v6 = EnumerableSubnet::unguarded(subnet("fd00::/64"));
+        let (targets, warning) = within_two_seconds(move || icmp_targets(&[v6], SLASH_24, 24));
+
+        assert!(targets.is_empty());
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn the_ping_sweep_covers_the_ipv4_half_of_a_mixed_scope() {
+        let subnets = vec![
+            EnumerableSubnet::unguarded(subnet("fd00::/64")),
+            enumerable(&subnet("10.0.1.0/24")),
+        ];
+        let (targets, warning) = within_two_seconds(move || icmp_targets(&subnets, SLASH_24, 24));
+
+        assert_eq!(targets.len(), 254);
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn the_arp_sweep_skips_an_ipv6_slash_64_without_walking_it() {
+        let v6 = EnumerableSubnet::unguarded(subnet("fd00::/64"));
+        let (targets, warning) = within_two_seconds(move || arp_targets(&v6, None, SLASH_24, 24));
+
+        assert!(targets.is_empty());
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn the_arp_sweep_covers_the_ipv4_half_of_a_mixed_scope() {
+        let subnets = vec![
+            EnumerableSubnet::unguarded(subnet("fd00::/64")),
+            enumerable(&subnet("10.0.1.0/24")),
+        ];
+        let swept: Vec<usize> = within_two_seconds(move || {
+            subnets
+                .iter()
+                .map(|s| arp_targets(s, None, SLASH_24, 24).0.len())
+                .collect()
+        });
+
+        assert_eq!(swept, vec![0, 256]);
+    }
+
     #[test]
     fn a_subnet_larger_than_the_cutoff_is_swept_up_to_it_and_says_so() {
         let large = subnet("10.0.4.0/23");
-        let (targets, warning) = arp_targets(&large, None, SLASH_24, 24);
+        let (targets, warning) = arp_targets(&enumerable(&large), None, SLASH_24, 24);
 
         assert_eq!(targets.len(), 256);
         assert_eq!(
@@ -216,7 +296,8 @@ mod tests {
     /// that size does with nothing left out.
     #[test]
     fn a_subnet_the_size_of_the_cutoff_is_swept_whole_without_a_warning() {
-        let (targets, warning) = arp_targets(&subnet("10.0.4.0/24"), None, SLASH_24, 24);
+        let (targets, warning) =
+            arp_targets(&enumerable(&subnet("10.0.4.0/24")), None, SLASH_24, 24);
 
         assert_eq!(targets.len(), 256);
         assert_eq!(warning, None);
@@ -228,8 +309,12 @@ mod tests {
             .iter()
             .map(|s| IpAddr::from_str(s).unwrap())
             .collect();
-        let (targets, warning) =
-            arp_targets(&subnet("10.0.4.0/23"), Some(&targets_in), SLASH_24, 24);
+        let (targets, warning) = arp_targets(
+            &rescan(subnet("10.0.4.0/23"), &targets_in),
+            Some(&targets_in),
+            SLASH_24,
+            24,
+        );
 
         assert_eq!(targets.len(), 2);
         assert_eq!(warning, None);
@@ -244,7 +329,7 @@ mod tests {
             subnet("10.0.2.0/24"),
             subnet("10.0.3.0/24"),
         ];
-        let (targets, warning) = icmp_targets(&subnets, None, SLASH_24, 24);
+        let (targets, warning) = icmp_targets(&whole(&subnets), SLASH_24, 24);
 
         assert_eq!(targets.len(), 256);
         assert_eq!(
@@ -260,7 +345,7 @@ mod tests {
     #[test]
     fn a_ping_sweep_inside_the_cutoff_covers_every_subnet_without_a_warning() {
         let subnets = [subnet("10.0.1.0/25"), subnet("10.0.2.0/25")];
-        let (targets, warning) = icmp_targets(&subnets, None, SLASH_24, 24);
+        let (targets, warning) = icmp_targets(&whole(&subnets), SLASH_24, 24);
 
         assert_eq!(targets.len(), 126 + 126);
         assert_eq!(warning, None);

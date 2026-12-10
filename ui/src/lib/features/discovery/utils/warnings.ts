@@ -545,6 +545,7 @@ const WARNING_PARAMS = {
 		addresses: w[0].addresses,
 		minutes: w[0].minutes
 	}),
+	SubnetTooLargeToScan: (w) => ({ cidr: w[0].cidr, addresses: w[0].addresses }),
 	ContainerSubnetScanned: (w) => ({ cidr: w[0].cidr }),
 	// The next five are raised once per run by the daemon that ran it, so its name is the session's.
 	DeepScanConcurrencyReduced: (w, { daemonName }) => ({
@@ -921,6 +922,7 @@ function examplesOf(group_: DiscoveryWarning[], hostName: HostNameLookup): Warni
 			// id, and the sentence already names its range.
 			case 'ArpSweepTruncated':
 			case 'SubnetProbedWithoutInterface':
+			case 'SubnetTooLargeToScan':
 			case 'ContainerSubnetScanned':
 				return w.subnet_id
 					? [

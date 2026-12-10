@@ -123,7 +123,9 @@ pub fn sample_warning(code: DiscoveryWarningCode) -> DiscoveryWarning {
     // Two fields take a count on one warning and a list on others.
     match code {
         C::FdbResolutionIncomplete => value["interfaces"] = serde_json::json!(3),
-        C::SubnetProbedWithoutInterface => value["addresses"] = serde_json::json!(256),
+        C::SubnetProbedWithoutInterface | C::SubnetTooLargeToScan => {
+            value["addresses"] = serde_json::json!(256)
+        }
         _ => {}
     }
     warning_from_value(value)

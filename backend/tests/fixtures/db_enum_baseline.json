@@ -289,7 +289,8 @@
     "DaemonInDesktopVm",
     "ConnectedDevicePortDown",
     "ConnectedDeviceNotLearned",
-    "ConnectedDeviceDiscovered"
+    "ConnectedDeviceDiscovered",
+    "SubnetTooLargeToScan"
   ],
   "EdgeStyle": [
     "Straight",
