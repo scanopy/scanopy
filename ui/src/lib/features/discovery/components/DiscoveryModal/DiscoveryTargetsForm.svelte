@@ -5,12 +5,10 @@
 	import type { Discovery } from '../../types/base';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
-	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
-	import MessageWithSlots, { slot } from '#lib/shared/components/data/MessageWithSlots.svelte';
+	import { subnetTypes } from '#lib/shared/stores/metadata.ts';
 	import type { Daemon } from '#lib/features/daemons/types/base.ts';
 	import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
-	import { disabledWhen, entityRef } from '#lib/shared/components/data/types.ts';
+	import { disabledWhen } from '#lib/shared/components/data/types.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { replacedDaemonNetworks, withRoutedTarget } from '../../utils/targets';
 	import {
@@ -18,7 +16,6 @@
 		discovery_daemonHostMissing,
 		discovery_daemonHostMissingHelp,
 		discovery_daemonNetworkAlwaysScanned,
-		discovery_daemonNetworkReplaced,
 		discovery_leaveOutNetwork,
 		discovery_leaveOutNetworkLinkText,
 		discovery_planningDaemonsLinkText,
@@ -160,6 +157,11 @@
 			{items}
 			optionDisplayComponent={SubnetDisplay}
 			itemDisplayComponent={SubnetDisplay}
+			getItemContext={(s) => ({
+				scanTarget: isDaemonNetwork(s)
+					? { type: 'interfaced' as const, replacedBy: replaced.get(s.id) }
+					: { type: 'routed' as const }
+			})}
 			itemRemoveUnavailable={(s) =>
 				disabledWhen(isDaemonNetwork(s), discovery_daemonNetworkAlwaysScanned())}
 			onAdd={(id) => (formData = withRoutedTarget(formData, id))}
@@ -175,28 +177,6 @@
 						linkText={discovery_leaveOutNetworkLinkText()}
 					/>
 				</div>
-			{/snippet}
-			<!-- A daemon network replaced by a subnet inside it says what this scan sweeps instead. -->
-			{#snippet itemExpandedSnippet({ item })}
-				{@const inside = isDaemonNetwork(item) ? replaced.get(item.id) : undefined}
-				{#if inside}
-					<p class="w-full text-xs leading-6 text-secondary">
-						<MessageWithSlots text={discovery_daemonNetworkReplaced({ subnets: slot('subnets') })}>
-							{#snippet part()}
-								<span class="inline-flex flex-wrap gap-1 align-middle">
-									{#each inside as subnet (subnet.id)}
-										<EntityTag
-											entityRef={entityRef('Subnet', subnet.id, subnet)}
-											label={subnet.name}
-											icon={entities.getIconComponent('Subnet')}
-											color={entities.getColorHelper('Subnet').color}
-										/>
-									{/each}
-								</span>
-							{/snippet}
-						</MessageWithSlots>
-					</p>
-				{/if}
 			{/snippet}
 		</ListManager>
 	{/if}
