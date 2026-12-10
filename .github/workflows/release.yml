@@ -460,6 +460,103 @@ jobs:
           path: ${{ matrix.binary }}
           retention-days: 1
 
+  # The Windows server binary, built natively on Windows with the UI compiled in. The Windows
+  # install command runs it as `install`, which registers it as a Windows service.
+  build-server-windows:
+    name: Build Windows Server Binary
+    runs-on: windows-latest
+    needs: [build-ui, migration-branch-test]
+    permissions:
+      contents: read
+    env:
+      BINARY: scanopy-server-windows-amd64.exe
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pull latest changes
+        shell: bash
+        run: |
+          git fetch origin ${{ github.event.release.target_commitish }}
+          git reset --hard origin/${{ github.event.release.target_commitish }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      # The server links the same crate as the daemon, whose packet capture links Npcap's import
+      # library. build.rs delay-loads packet.dll, so the server starts on a host without Npcap.
+      - name: Install Npcap SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://npcap.com/dist/npcap-sdk-1.13.zip" -OutFile "$env:TEMP\npcap-sdk.zip"
+          Expand-Archive -Path "$env:TEMP\npcap-sdk.zip" -DestinationPath "$env:TEMP\npcap-sdk"
+          echo "LIB=$env:TEMP\npcap-sdk\Lib\x64" >> $env:GITHUB_ENV
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          key: server-x86_64-pc-windows-msvc
+
+      # rust-embed resolves `#[folder = "../ui/build"]` at compile time, so the
+      # build output has to be in place before cargo runs.
+      - name: Download UI build
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-build
+          path: ui/build/
+
+      - name: Build server
+        working-directory: backend
+        shell: bash
+        run: cargo build --release --bin server --features embed-ui --target x86_64-pc-windows-msvc
+
+      - name: Prepare binary
+        shell: bash
+        run: cp backend/target/x86_64-pc-windows-msvc/release/server.exe "$BINARY"
+
+      # The binary starts and parses its command line, including the `install` command the
+      # Windows install runs.
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          & ".\$env:BINARY" --help
+          if ($LASTEXITCODE -ne 0) { throw "--help failed" }
+          & ".\$env:BINARY" install --help
+          if ($LASTEXITCODE -ne 0) { throw "install --help failed" }
+
+      - name: Check Windows signing availability
+        id: signing
+        shell: bash
+        env:
+          OSSIGN_CONFIG: ${{ secrets.OSSIGN_CONFIG }}
+        run: |
+          if [ -n "$OSSIGN_CONFIG" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::OSSign signing secret not set. The Windows server binary is built unsigned."
+          fi
+
+      - name: Sign server exe (OSSign)
+        if: steps.signing.outputs.enabled == 'true'
+        uses: ossign/ossign@65e079a3e080a7bf5b6efc46c69575a81b24c86b # 1.4.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config: ${{ secrets.OSSIGN_CONFIG }}
+          inputFile: ${{ env.BINARY }}
+          outputFile: ${{ env.BINARY }}
+          fileType: pecoff
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BINARY }}
+          path: ${{ env.BINARY }}
+          retention-days: 1
+
   build-binaries:
     name: Build Daemon Binaries
     runs-on: ${{ matrix.os }}
@@ -894,7 +991,7 @@ jobs:
   upload-assets:
     name: Upload Release Assets
     runs-on: ubuntu-latest
-    needs: [build-binaries, build-server-binaries, create-manifests]
+    needs: [build-binaries, build-server-binaries, build-server-windows, create-manifests]
     permissions:
       contents: write
 

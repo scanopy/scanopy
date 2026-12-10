@@ -260,6 +260,7 @@ export type ServerInstallSettings = components['schemas']['ServerInstallSettings
 export type ServerInstallMethod = components['schemas']['ServerInstallMethod'];
 export type ServerArch = components['schemas']['ServerArch'];
 export type ServerDistro = components['schemas']['ServerDistro'];
+export type ServerOs = components['schemas']['ServerOs'];
 
 /**
  * Query hook for the server install command built from `settings`, one per method, with the

@@ -1,0 +1,578 @@
+//! Server-side assembly of the self-hosted server install command, the counterpart of the daemon's
+//! `daemons::impl::install_artifacts`.
+//!
+//! Cloud builds the command so the app, the emailed copy and the docs agree on one format. The
+//! builder is pure: it mints and stores nothing. The license key is emitted as
+//! [`LICENSE_KEY_PLACEHOLDER`], which the app fills from the key it already shows and the email
+//! handler fills from the org's current key. The database password is generated on the host when
+//! the command runs, so it never passes through Cloud.
+//!
+//! The env file is written only through [`ServerCli::install_env_pairs`], the server's own flag
+//! table, so the command can't set a variable the server doesn't read.
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::server::config::ServerCli;
+use crate::server::daemons::r#impl::install_artifacts::{
+    DAEMON_BUNDLE_FOLDER, DownloadSource, daemon_bundle_download,
+};
+
+/// Stands in for the license key in a built command.
+pub const LICENSE_KEY_PLACEHOLDER: &str = "<LICENSE_KEY>";
+/// Stands in for the SMTP password, which the reader fills in by hand.
+pub const SMTP_PASSWORD_PLACEHOLDER: &str = "<SMTP_PASSWORD>";
+/// Stands in for an existing database's password, percent-encoded, inside its URL.
+pub const DATABASE_PASSWORD_PLACEHOLDER: &str = "<DATABASE_PASSWORD>";
+
+const COMPOSE_FILE: &str = "docker-compose.commercial.yml";
+const COMPOSE_SCARF_URL: &str = "https://get.scanopy.net/docker-compose.commercial.yml";
+const COMPOSE_GITHUB_URL: &str = "https://raw.githubusercontent.com/scanopy/scanopy/refs/heads/main/docker-compose.commercial.yml";
+const BINARY_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-server-linux";
+const BINARY_GITHUB_URL: &str =
+    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-linux";
+const DAEMON_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-daemon-linux";
+const DAEMON_GITHUB_URL: &str =
+    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-daemon-linux";
+/// The compose profile that runs the integrated daemon. Off unless `.env` names it.
+const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
+/// Where the server reaches the integrated daemon: from its container, and on the host.
+const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
+const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
+/// Installs the daemon binary at `$1` as a systemd service that waits for the server to provision
+/// it, on the port the server dials.
+const NATIVE_DAEMON_INSTALL: &str = "--server-url http://127.0.0.1:60072 --daemon-port 60073";
+/// The air-gapped compose install carries its images in this file.
+const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
+/// The compose file reads the database password from this variable. It is a compose variable, not
+/// a server setting, so it has no `ServerConfig` field.
+const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
+/// Set to 0 to run the compose file without its PostgreSQL, for a server on an existing database.
+const POSTGRES_REPLICAS_VAR: &str = "POSTGRES_REPLICAS";
+const NATIVE_ENV_FILE: &str = "/etc/scanopy/server.env";
+/// The native install's database URL. `$DB_PASSWORD` expands in the env-file heredoc.
+const NATIVE_DATABASE_URL: &str = "postgresql://scanopy:$DB_PASSWORD@localhost:5432/scanopy";
+/// A 48-character hex password from the host's random source. `od` and `/dev/urandom` exist on
+/// every Linux, unlike `openssl`.
+const GENERATE_PASSWORD: &str = "head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n'";
+/// Polls the local server every 5 seconds for up to 3 minutes, so the verify line runs once it
+/// answers rather than straight after the start command.
+const WAIT_FOR_SERVER: &str = "for i in $(seq 36); do curl -sf http://localhost:60072/api/health >/dev/null && break; sleep 5; done";
+/// Prints the edition and license fields of `/api/config`. `grep`, because `jq` is missing from a
+/// stock Debian, Ubuntu or Docker host.
+const VERIFY_COMMAND: &str = "curl -s http://localhost:60072/api/config | grep -oE '\"(deployment_type|license_status|license_problem)\":(\"[^\"]*\"|null)'";
+const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial&server-method=binary";
+
+/// The settings the server starts with. Each server setting is named after the `ServerCli` flag
+/// it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
+#[derive(Deserialize, Serialize, Debug, Clone, Default, ToSchema)]
+pub struct ServerInstallSettings {
+    /// The address users reach the server at. Invite links, email links and Daemon Poll install
+    /// commands are built from it.
+    pub public_url: Option<String>,
+    /// The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure.
+    #[serde(default)]
+    pub use_secure_session_cookies: bool,
+    /// SMTP relay host. Email is off when unset, and the other SMTP settings are then ignored.
+    pub smtp_relay: Option<String>,
+    /// SMTP port. The server defaults to 465.
+    pub smtp_port: Option<u16>,
+    /// SMTP username. The command leaves a password placeholder next to it.
+    pub smtp_username: Option<String>,
+    /// The address emails are sent from.
+    pub smtp_email: Option<String>,
+    /// Only invited users can sign up.
+    #[serde(default)]
+    pub disable_registration: bool,
+    /// Shown to users who can't create an organization because the server is at its limit.
+    pub server_admin_contact_email: Option<String>,
+    /// Days to keep topology snapshots. Unset uses the plan's retention window.
+    pub snapshot_retention_days_override: Option<u32>,
+    /// No release check against GitHub.
+    #[serde(default)]
+    pub disable_update_check: bool,
+    /// Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net.
+    #[serde(default)]
+    pub disable_download_gateway: bool,
+    /// The server has no internet access, so the command splits into a download step on a
+    /// machine that has it and an install step on the server.
+    #[serde(default)]
+    pub air_gapped: bool,
+    /// Run a daemon on the server's host, which the server provisions for the first site at
+    /// signup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon
+    /// installed as a systemd service.
+    #[serde(default)]
+    pub integrated_daemon: bool,
+    /// The server is for staging, testing or recovery. It takes a non-production slot on the
+    /// license key instead of the production one, and shows a banner saying so.
+    #[serde(default)]
+    pub non_production: bool,
+    /// A PostgreSQL database the user already runs. The install then sets up none of its own. The
+    /// password stays out of the request: the command carries [`DATABASE_PASSWORD_PLACEHOLDER`].
+    #[serde(default)]
+    pub external_database: Option<ExternalDatabase>,
+    /// Air-gapped only: the server's CPU architecture. The download step runs on another machine,
+    /// so it fetches the binary and images for this one.
+    #[serde(default)]
+    pub arch: ServerArch,
+    /// Air-gapped binary only: the server's Debian or Ubuntu release, which PostgreSQL's packages
+    /// are downloaded for.
+    #[serde(default)]
+    pub distro: ServerDistro,
+    /// The server's operating system, which picks the commands' shell and service manager.
+    #[serde(default)]
+    pub os: ServerOs,
+}
+
+/// An operating system the server is installed on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerOs {
+    /// bash, with systemd and apt for the binary.
+    #[default]
+    Linux,
+    /// PowerShell run as Administrator, with the binary installed as a Windows service. No
+    /// Docker Compose: Docker Desktop starts containers only once a user signs in, so a rebooted
+    /// server would stay down until someone does.
+    Windows,
+}
+
+/// An existing PostgreSQL database for the server, without its password.
+#[derive(Deserialize, Serialize, Debug, Clone, ToSchema)]
+pub struct ExternalDatabase {
+    /// Hostname or IPv4 address of the PostgreSQL server.
+    pub host: String,
+    /// PostgreSQL's default, 5432, when unset.
+    pub port: Option<u16>,
+    /// The database the server uses.
+    pub name: String,
+    /// The PostgreSQL user the server connects as.
+    pub username: String,
+}
+
+impl ExternalDatabase {
+    /// The server's database URL, with the password as a placeholder.
+    fn url(&self) -> String {
+        format!(
+            "postgresql://{}:{DATABASE_PASSWORD_PLACEHOLDER}@{}:{}/{}",
+            self.username,
+            self.host,
+            self.port.unwrap_or(5432),
+            self.name
+        )
+    }
+}
+
+/// A CPU architecture the server is published for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerArch {
+    #[default]
+    Amd64,
+    Arm64,
+}
+
+impl ServerArch {
+    /// The suffix of the published binary and the Docker platform.
+    fn slug(self) -> &'static str {
+        match self {
+            Self::Amd64 => "amd64",
+            Self::Arm64 => "arm64",
+        }
+    }
+
+    /// What `uname -m` prints on it.
+    fn uname(self) -> &'static str {
+        match self {
+            Self::Amd64 => "x86_64",
+            Self::Arm64 => "aarch64",
+        }
+    }
+}
+
+/// The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
+/// downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerDistro {
+    #[default]
+    Debian12,
+    Debian13,
+    Ubuntu2204,
+    Ubuntu2404,
+    Other,
+}
+
+/// A release PostgreSQL's packages are downloaded for.
+struct PackagedRelease {
+    /// The Docker image the packages are downloaded in.
+    image: &'static str,
+    /// `$ID $VERSION_ID` from the release's `/etc/os-release`.
+    os_release: &'static str,
+    /// The release's apt sources for one architecture.
+    apt_sources: Vec<String>,
+}
+
+impl ServerDistro {
+    /// The release PostgreSQL is downloaded for on `arch`, or `None` when the user installs it.
+    fn packaged(self, arch: ServerArch) -> Option<PackagedRelease> {
+        let (image, os_release, codename) = match self {
+            Self::Debian12 => ("debian:12", "debian 12", "bookworm"),
+            Self::Debian13 => ("debian:13", "debian 13", "trixie"),
+            Self::Ubuntu2204 => ("ubuntu:22.04", "ubuntu 22.04", "jammy"),
+            Self::Ubuntu2404 => ("ubuntu:24.04", "ubuntu 24.04", "noble"),
+            Self::Other => return None,
+        };
+        // Debian serves every architecture from one mirror. Ubuntu serves amd64 from its archive
+        // and every other architecture from its ports mirror.
+        let (main, security) = match (self, arch) {
+            (Self::Debian12 | Self::Debian13, _) => (
+                "http://deb.debian.org/debian",
+                format!("http://deb.debian.org/debian-security {codename}-security"),
+            ),
+            (_, ServerArch::Amd64) => (
+                "http://archive.ubuntu.com/ubuntu",
+                format!("http://security.ubuntu.com/ubuntu {codename}-security"),
+            ),
+            (_, ServerArch::Arm64) => (
+                "http://ports.ubuntu.com/ubuntu-ports",
+                format!("http://ports.ubuntu.com/ubuntu-ports {codename}-security"),
+            ),
+        };
+        let apt_sources = vec![
+            format!("deb {main} {codename} main"),
+            format!("deb {main} {codename}-updates main"),
+            format!("deb {security} main"),
+        ];
+        Some(PackagedRelease {
+            image,
+            os_release,
+            apt_sources,
+        })
+    }
+}
+
+/// How the server is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerInstallMethod {
+    /// Docker Compose with the commercial compose file.
+    Compose,
+    /// The binary as a service: under systemd with PostgreSQL from the distribution on Linux, or
+    /// as a Windows service with PostgreSQL from its Windows installer.
+    Binary,
+}
+
+/// One method's command. An air-gapped install has a download step to run first.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServerInstallCommand {
+    /// Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
+    /// it creates to the server.
+    pub prepare: Option<String>,
+    /// Run on the server.
+    pub install: String,
+}
+
+/// The ready-to-paste install command for each method.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServerInstallArtifacts {
+    /// Docker Compose install command. `None` on Windows, which offers no Compose install.
+    pub compose: Option<ServerInstallCommand>,
+    /// Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or
+    /// PowerShell for Windows with PostgreSQL and Windows services.
+    pub binary: ServerInstallCommand,
+}
+
+impl ServerInstallArtifacts {
+    /// The method's command, or `None` when the server's OS doesn't offer the method.
+    pub fn command(&self, method: ServerInstallMethod) -> Option<&ServerInstallCommand> {
+        match method {
+            ServerInstallMethod::Compose => self.compose.as_ref(),
+            ServerInstallMethod::Binary => Some(&self.binary),
+        }
+    }
+}
+
+/// A value goes into an unquoted heredoc, where `$`, backticks and backslashes expand and a
+/// newline ends the line, or into a PowerShell double-quoted here-string, where `$` and backticks
+/// expand, and then into an env file, where quotes and spaces change its meaning.
+/// This allows only characters that read the same in all of them.
+fn is_plain(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._~:/?#[]@!&()*+,;=%".contains(c))
+}
+
+impl ServerInstallSettings {
+    /// Refuses a setting the command can't carry as typed.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        if self.os == ServerOs::Windows && self.arch != ServerArch::Amd64 {
+            crate::bail_validation!("The Windows server is published for amd64 only");
+        }
+        if let Some(public_url) = &self.public_url {
+            let scheme = url::Url::parse(public_url)
+                .ok()
+                .map(|url| url.scheme().to_string());
+            if !matches!(scheme.as_deref(), Some("http" | "https")) || !is_plain(public_url) {
+                crate::bail_validation!(
+                    "public_url must be an http or https address, such as http://scanopy.example.com:60072"
+                );
+            }
+        }
+        for (field, value) in [
+            ("smtp_relay", &self.smtp_relay),
+            ("smtp_username", &self.smtp_username),
+            ("smtp_email", &self.smtp_email),
+            (
+                "server_admin_contact_email",
+                &self.server_admin_contact_email,
+            ),
+        ] {
+            if value.as_deref().is_some_and(|v| !is_plain(v)) {
+                crate::bail_validation!(
+                    "{field} contains a character the install command can't carry"
+                );
+            }
+        }
+        if let Some(database) = &self.external_database {
+            // Each part sits inside a URL as typed, so only characters a URL reads literally.
+            let host_ok = !database.host.is_empty()
+                && database
+                    .host
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-".contains(c));
+            if !host_ok {
+                crate::bail_validation!(
+                    "external_database.host must be a hostname or IPv4 address"
+                );
+            }
+            for (field, value) in [
+                ("external_database.name", &database.name),
+                ("external_database.username", &database.username),
+            ] {
+                if value.is_empty()
+                    || !value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+                {
+                    crate::bail_validation!(
+                        "{field} may hold only letters, digits, periods, hyphens and underscores"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The server flags these settings set, with the key and SMTP password as placeholders.
+impl From<&ServerInstallSettings> for ServerCli {
+    fn from(settings: &ServerInstallSettings) -> Self {
+        let smtp = settings.smtp_relay.is_some();
+        ServerCli {
+            license_key: Some(LICENSE_KEY_PLACEHOLDER.to_string()),
+            database_url: settings
+                .external_database
+                .as_ref()
+                .map(ExternalDatabase::url),
+            public_url: settings.public_url.clone(),
+            use_secure_session_cookies: settings.use_secure_session_cookies.then_some(true),
+            smtp_relay: settings.smtp_relay.clone(),
+            smtp_port: settings.smtp_port.filter(|_| smtp),
+            smtp_username: settings.smtp_username.clone().filter(|_| smtp),
+            smtp_password: (smtp && settings.smtp_username.is_some())
+                .then(|| SMTP_PASSWORD_PLACEHOLDER.to_string()),
+            smtp_email: settings.smtp_email.clone().filter(|_| smtp),
+            disable_registration: settings.disable_registration.then_some(true),
+            server_admin_contact_email: settings.server_admin_contact_email.clone(),
+            snapshot_retention_days_override: settings.snapshot_retention_days_override,
+            integrated_daemon_url: settings
+                .integrated_daemon
+                .then(|| COMPOSE_DAEMON_URL.to_string()),
+            // An air-gapped server can't reach GitHub, so the release check is off for it whatever
+            // the request says. The download gateway stays the request's choice: it picks the
+            // internet host only for daemon hosts that have internet access, and the others
+            // download from the server's daemon bundle.
+            disable_update_check: (settings.disable_update_check || settings.air_gapped)
+                .then_some(true),
+            disable_download_gateway: settings.disable_download_gateway.then_some(true),
+            non_production: settings.non_production.then_some(true),
+            ..Default::default()
+        }
+    }
+}
+
+/// `KEY=value` lines for an env file.
+fn env_file(cli: &ServerCli) -> String {
+    cli.install_env_pairs()
+        .into_iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+impl DownloadSource {
+    fn server_compose_url(self) -> &'static str {
+        match self {
+            Self::Scarf => COMPOSE_SCARF_URL,
+            Self::Github => COMPOSE_GITHUB_URL,
+        }
+    }
+
+    fn server_binary_url(self) -> &'static str {
+        match self {
+            Self::Scarf => BINARY_SCARF_URL,
+            Self::Github => BINARY_GITHUB_URL,
+        }
+    }
+
+    fn daemon_binary_url(self) -> &'static str {
+        match self {
+            Self::Scarf => DAEMON_SCARF_URL,
+            Self::Github => DAEMON_GITHUB_URL,
+        }
+    }
+}
+
+/// Builds both install commands from `settings`. Call [`ServerInstallSettings::validate`] first.
+pub fn build_server_install_artifacts(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+) -> ServerInstallArtifacts {
+    build_server_install_artifacts_with_license_server(settings, source, None)
+}
+
+/// [`build_server_install_artifacts`], with an online server told to check in at
+/// `license_server_url` in place of Scanopy Cloud. A Cloud other than production (a dev or staging
+/// server) passes its own `SCANOPY_LICENSE_SERVER_URL`, so the keys it issues check in with it. An
+/// air-gapped server never checks in, so its command leaves the URL out.
+pub fn build_server_install_artifacts_with_license_server(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    license_server_url: Option<&str>,
+) -> ServerInstallArtifacts {
+    // An air-gapped server never checks in, so its command leaves the address out.
+    let license_server_url = license_server_url
+        .filter(|_| !settings.air_gapped)
+        .map(str::to_string);
+    let local_database_url = match settings.os {
+        ServerOs::Linux => NATIVE_DATABASE_URL,
+        ServerOs::Windows => windows::WINDOWS_DATABASE_URL,
+    };
+    let binary_env = env_file(&ServerCli {
+        license_server_url: license_server_url.clone(),
+        database_url: Some(
+            settings
+                .external_database
+                .as_ref()
+                .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
+        ),
+        integrated_daemon_url: settings
+            .integrated_daemon
+            .then(|| NATIVE_DAEMON_URL.to_string()),
+        ..ServerCli::from(settings)
+    });
+    let daemon = settings.integrated_daemon;
+    let local_db = settings.external_database.is_none();
+    if settings.os == ServerOs::Windows {
+        let binary = if settings.air_gapped {
+            ServerInstallCommand {
+                prepare: Some(windows::windows_prepare(source, daemon, local_db)),
+                install: windows::windows_offline_install(&binary_env, daemon, local_db),
+            }
+        } else {
+            ServerInstallCommand {
+                prepare: None,
+                install: windows::windows_install(&binary_env, source, daemon, local_db),
+            }
+        };
+        return ServerInstallArtifacts {
+            compose: None,
+            binary: binary.in_powershell(),
+        };
+    }
+    let compose_env = env_file(&ServerCli {
+        license_server_url,
+        ..ServerCli::from(settings)
+    });
+    let (compose, binary) = if settings.air_gapped {
+        (
+            ServerInstallCommand {
+                prepare: Some(compose_prepare(source, settings.arch, daemon)),
+                install: compose_offline_install(&compose_env, settings.arch, daemon, local_db),
+            },
+            ServerInstallCommand {
+                prepare: Some(binary_prepare(
+                    source,
+                    settings.arch,
+                    settings.distro,
+                    daemon,
+                    local_db,
+                )),
+                install: binary_offline_install(
+                    &binary_env,
+                    settings.arch,
+                    settings.distro,
+                    daemon,
+                    local_db,
+                ),
+            },
+        )
+    } else {
+        (
+            ServerInstallCommand {
+                prepare: None,
+                install: compose_install(&compose_env, source, daemon, local_db),
+            },
+            ServerInstallCommand {
+                prepare: None,
+                install: binary_install(&binary_env, source, daemon, local_db),
+            },
+        )
+    };
+    ServerInstallArtifacts {
+        compose: Some(compose.in_bash()),
+        binary: binary.in_bash(),
+    }
+}
+
+/// Ends the heredoc each command's script is passed in. No line of a script reads like it.
+const SCRIPT_END: &str = "SCANOPY_SCRIPT";
+
+impl ServerInstallCommand {
+    /// Each step, run by bash whatever shell it is pasted into. zsh, the macOS default and some
+    /// admins' login shell, runs a pasted `#` comment line as a command named `#`. The script is
+    /// written to a temporary file with a plain heredoc and bash runs the file, so a step that
+    /// prompts (sudo, apt, the daemon installer) reads the terminal. A heredoc inside `$(...)`
+    /// would do the same in one line, but bash 3.2, the one macOS ships, misparses an apostrophe
+    /// or parenthesis inside it.
+    fn in_bash(self) -> Self {
+        Self {
+            prepare: self.prepare.as_deref().map(in_bash),
+            install: in_bash(&self.install),
+        }
+    }
+
+    /// Each step as one PowerShell script block. See [`in_powershell`].
+    fn in_powershell(self) -> Self {
+        Self {
+            prepare: self.prepare.as_deref().map(in_powershell),
+            install: in_powershell(&self.install),
+        }
+    }
+}
+
+pub(crate) fn in_bash(script: &str) -> String {
+    format!(
+        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\""
+    )
+}
+
+mod linux;
+mod windows;
+use linux::*;
+pub(crate) use windows::in_powershell;
+
+#[cfg(test)]
+mod tests;

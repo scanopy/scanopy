@@ -1,7 +1,16 @@
 <script lang="ts" module>
+	import type { ServerOs } from '#lib/features/billing/queries.ts';
+
 	/** Asks the running server which edition it runs as and why its last check-in failed. */
-	export const VERIFY_COMMAND =
+	const VERIFY_COMMAND =
 		'curl -s http://localhost:60072/api/config | grep -oE \'"(deployment_type|license_status|license_problem)":("[^"]*"|null)\'';
+	/** The same check in PowerShell, as the Windows install command ends with it. */
+	const WINDOWS_VERIFY_COMMAND =
+		'[regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, \'"(deployment_type|license_status|license_problem)":("[^"]*"|null)\') | ForEach-Object Value';
+
+	export function verifyCommand(os: ServerOs): string {
+		return os === 'windows' ? WINDOWS_VERIFY_COMMAND : VERIFY_COMMAND;
+	}
 </script>
 
 <script lang="ts">
@@ -27,6 +36,7 @@
 		license_problem_licenseLinkText,
 		license_problem_plansLinkText,
 		settings_serverSetup_checkEditionCompose,
+		settings_serverSetup_checkEditionWindows,
 		settings_serverSetup_checkEditionBinary,
 		settings_serverSetup_checkEditionLabel,
 		settings_serverSetup_checkKeyDesc,
@@ -46,21 +56,32 @@
 	 * check-in hit, which the table below explains.
 	 */
 	// An air-gapped server never checks in and can't reach Scanopy Cloud, so that check is left out.
-	let { method, airGapped }: { method: ServerInstallMethod; airGapped: boolean } = $props();
+	let { method, os, airGapped }: { method: ServerInstallMethod; os: ServerOs; airGapped: boolean } =
+		$props();
 
 	const COMPOSE = 'docker compose -f docker-compose.commercial.yml';
-	const REACH_COMMAND = 'curl -sI https://app.scanopy.net/api/health';
+	const WINDOWS_ENV_FILE = '$env:ProgramData\\Scanopy\\server.env';
 
 	let compose = $derived(method === 'compose');
+	let windows = $derived(os === 'windows');
 	let keyCommand = $derived(
 		compose
 			? `${COMPOSE} exec server printenv SCANOPY_LICENSE_KEY | cut -c1-12`
-			: 'sudo grep -o "^SCANOPY_LICENSE_KEY=.\\{12\\}" /etc/scanopy/server.env'
+			: windows
+				? `Select-String -Path "${WINDOWS_ENV_FILE}" -Pattern '^SCANOPY_LICENSE_KEY=.{12}' | ForEach-Object { $_.Matches.Value }`
+				: 'sudo grep -o "^SCANOPY_LICENSE_KEY=.\\{12\\}" /etc/scanopy/server.env'
 	);
 	let logsCommand = $derived(
 		compose
 			? `${COMPOSE} logs server | grep -i license`
-			: 'sudo journalctl -u scanopy-server | grep -i license'
+			: windows
+				? 'Select-String -Path "$env:ProgramData\\Scanopy\\server.log" -Pattern license'
+				: 'sudo journalctl -u scanopy-server | grep -i license'
+	);
+	let reachCommand = $derived(
+		windows
+			? 'Invoke-WebRequest -UseBasicParsing -Method Head -Uri https://app.scanopy.net/api/health'
+			: 'curl -sI https://app.scanopy.net/api/health'
 	);
 
 	let checked = $state<Record<string, boolean>>({});
@@ -71,6 +92,7 @@
 			trackEvent('server_setup_troubleshooting_checked', {
 				item: id,
 				method,
+				os,
 				air_gapped: airGapped
 			});
 		}
@@ -89,11 +111,13 @@
 		onToggle={() => toggle('edition')}
 	>
 		{#snippet detail()}
-			<CopyableValue variant="inline" value={VERIFY_COMMAND} />
+			<CopyableValue variant="inline" value={verifyCommand(os)} />
 			<p class="text-sm text-tertiary">
 				{compose
 					? settings_serverSetup_checkEditionCompose()
-					: settings_serverSetup_checkEditionBinary()}
+					: windows
+						? settings_serverSetup_checkEditionWindows()
+						: settings_serverSetup_checkEditionBinary()}
 			</p>
 		{/snippet}
 	</ChecklistItem>
@@ -117,7 +141,7 @@
 		>
 			{#snippet detail()}
 				<p class="text-sm text-tertiary">{settings_serverSetup_checkReachDesc()}</p>
-				<CopyableValue variant="inline" value={REACH_COMMAND} />
+				<CopyableValue variant="inline" value={reachCommand} />
 			{/snippet}
 		</ChecklistItem>
 	{/if}
