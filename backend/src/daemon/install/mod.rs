@@ -38,7 +38,6 @@
 use anyhow::{Context, Result};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use uuid::Uuid;
 
 use crate::daemon::shared::config::{
@@ -817,9 +816,11 @@ fn current_invocation() -> String {
         .join(" ")
 }
 
-/// Run a command and fail if it exits non-zero. Shared by the platform service modules.
+/// Run a command and fail if it exits non-zero. Shared by the Linux, macOS and BSD service modules;
+/// Windows registers through the shared `windows_service` module.
+#[cfg(not(windows))]
 fn run(cmd: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(cmd)
+    let status = std::process::Command::new(cmd)
         .args(args)
         .status()
         .with_context(|| format!("Failed to execute `{cmd}`"))?;
