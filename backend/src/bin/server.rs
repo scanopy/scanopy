@@ -308,7 +308,9 @@ async fn run() -> anyhow::Result<()> {
     // Setup steps and Issues opening and clearing, on every org, at boot and then hourly. A
     // trialing org's first step left open 24 hours is reported, once. After each hourly sweep the
     // email dispatch pass sends the scheduled emails that are due, each user at most one per pass.
-    // Boot runs no pass, so a crash loop can't send a user's deferred emails seconds apart.
+    // A release build runs no pass at boot, so a crash loop can't send a user's deferred emails
+    // seconds apart. A debug build runs one after the boot sweep, so a restart in dev sends what's
+    // due without waiting an hour.
     {
         let setup = state.services.setup_service.clone();
         let issues = state.services.issue_service.clone();
@@ -325,7 +327,13 @@ async fn run() -> anyhow::Result<()> {
                     }
                 }
             };
-            sweep(scanopy::server::shared::clock::now()).await;
+            let boot = scanopy::server::shared::clock::now();
+            sweep(boot).await;
+            if cfg!(debug_assertions)
+                && let Err(e) = dispatch.run_pass(boot).await
+            {
+                tracing::error!(error = %e, "Email dispatch pass failed");
+            }
             let hour = Duration::from_secs(60 * 60);
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
             loop {
