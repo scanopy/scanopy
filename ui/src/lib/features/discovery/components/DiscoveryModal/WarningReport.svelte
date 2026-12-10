@@ -67,7 +67,7 @@
 		type WarningAffects,
 		type WarningSubject
 	} from '../../utils/warnings';
-	import { actionFor, outcomeActionFor, type WarningRunContext } from '../../utils/warningActions';
+	import { actionFor, type WarningRunContext } from '../../utils/warningActions';
 
 	interface Props {
 		payload: DiscoveryUpdatePayload;
@@ -96,7 +96,9 @@
 			// The reason leads here, where the status is already known from the row that was
 			// opened. A run from before reasons existed has only its phase to show.
 			label: reason?.name ?? payload.phase,
-			body: [payload.error, reason?.description].filter(Boolean).join(' ') || null
+			// The run's own error says what happened to this run, which the reason's general
+			// description would only repeat. A run with no error falls back to the description.
+			body: payload.error || reason?.description || null
 		};
 	});
 
@@ -248,20 +250,7 @@
 
 {#if outcome}
 	{#if payload.phase === 'Failed'}
-		{@const action = outcomeActionFor(payload.reason, run)}
-		<InlineDanger title={outcome.label} body={outcome.body}>
-			{#if action}
-				{@const ActionIcon = action.icon}
-				<button
-					type="button"
-					class="btn-secondary flex items-center gap-1 py-1 text-xs"
-					onclick={action.run}
-				>
-					<ActionIcon class="h-3.5 w-3.5 shrink-0" />
-					{action.label}
-				</button>
-			{/if}
-		</InlineDanger>
+		<InlineDanger title={outcome.label} body={outcome.body} />
 	{:else}
 		<InlineWarning title={outcome.label} body={outcome.body} />
 	{/if}

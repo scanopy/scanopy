@@ -870,18 +870,29 @@
 					{/if}
 					{#if reachCase.type !== 'Unswept' || siteScans.length > 0}
 						{@const cidr = cidrInput.trim()}
+						<!-- The question names the daemon and the parent subnet as chips. -->
+						<div class="text-sm font-medium text-secondary">
+							{#if reachCase.type === 'Interfaced'}
+								{@render sentence(
+									subnets_reachInterfacedQuestion({
+										daemon: slot('daemon'),
+										parent: slot('parent'),
+										cidr
+									}),
+									{ daemon: daemonChip(reachCase.daemon.id), parent: subnetChip(reachCase.parent) }
+								)}
+							{:else if reachCase.type === 'Swept'}
+								{@render sentence(subnets_reachSweptQuestion({ parent: slot('parent'), cidr }), {
+									parent: subnetChip(reachCase.parent)
+								})}
+							{:else}
+								<p class="leading-6">{subnets_reachQuestion({ cidr })}</p>
+							{/if}
+						</div>
 						<form.Field name="reach">
 							{#snippet children(field)}
 								<RadioGroup
-									label={reachCase.type === 'Interfaced'
-										? subnets_reachInterfacedQuestion({
-												daemon: reachCase.daemon.name,
-												parent: reachCase.parent.name,
-												cidr
-											})
-										: reachCase.type === 'Swept'
-											? subnets_reachSweptQuestion({ parent: reachCase.parent.name, cidr })
-											: subnets_reachQuestion({ cidr })}
+									label=""
 									id="reach"
 									{field}
 									options={reachOptions}
