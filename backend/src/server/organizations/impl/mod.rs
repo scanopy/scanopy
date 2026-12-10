@@ -5,3 +5,4 @@ pub mod handlers;
 pub mod inactivity;
 pub mod intent;
 pub mod storage;
+pub mod stored_list;

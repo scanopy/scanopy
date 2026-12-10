@@ -3,7 +3,7 @@ use super::state;
 use super::*;
 
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
-use crate::server::discovery::r#impl::warning_events::DiscoveryWarningScope;
+use crate::server::discovery::r#impl::warning_events::{DiscoveryWarningScope, WarningDaemon};
 
 impl DiscoveryService {
     /// Expose stream to handler
@@ -279,8 +279,20 @@ impl DiscoveryService {
         daemon_id: Uuid,
         warnings: &[DiscoveryWarning],
     ) {
+        if warnings.is_empty() {
+            return;
+        }
+        let daemon = match self.daemon_service.get() {
+            Some(daemons) => daemons.get_by_id(&daemon_id).await.ok().flatten(),
+            None => None,
+        };
+        let daemon = WarningDaemon {
+            id: daemon_id,
+            version: daemon.as_ref().and_then(|d| d.base.version.clone()),
+            os: daemon.as_ref().and_then(|d| d.base.os),
+        };
         for warning in warnings {
-            let scope = DiscoveryWarningScope::new(site_id, session_id, daemon_id, warning.clone());
+            let scope = DiscoveryWarningScope::new(site_id, session_id, &daemon, warning.clone());
             let code = warning.code();
             self.event_bus
                 .publish(Event::new(scope, code, AuthenticatedEntity::System))

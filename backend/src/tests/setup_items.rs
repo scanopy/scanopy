@@ -463,7 +463,7 @@ async fn the_sweep_tracks_every_org_and_reports_only_a_trialing_org_stuck() {
             .any(|open| open.item_type == install_daemon && open.open_since == start)
     };
     let trialing = notifications(orgs[0]).await;
-    assert_eq!(trialing.setup_items_reported, vec![install_daemon]);
+    assert_eq!(*trialing.setup_items_reported, vec![install_daemon]);
     assert!(opened_at_start(&trialing));
     let active = notifications(orgs[1]).await;
     assert!(opened_at_start(&active));
