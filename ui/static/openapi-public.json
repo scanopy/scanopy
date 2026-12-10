@@ -44994,6 +44994,10 @@
             "type": "boolean",
             "description": "Run a daemon on the server's host, which the server provisions for the first site at\nsignup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon\ninstalled as a systemd service."
           },
+          "non_production": {
+            "type": "boolean",
+            "description": "The server is for staging, testing or recovery. It takes a non-production slot on the\nlicense key instead of the production one, and shows a banner saying so."
+          },
           "public_url": {
             "type": [
               "string",

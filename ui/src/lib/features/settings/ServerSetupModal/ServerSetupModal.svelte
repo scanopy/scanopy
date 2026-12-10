@@ -1,18 +1,16 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import {
 		AlertTriangle,
 		BellOff,
 		CheckCircle2,
-		Cloud,
-		CloudOff,
 		Contact,
 		Copy,
 		Check,
 		Database,
 		Download,
 		ExternalLink,
+		FlaskConical,
 		Globe,
 		Lock,
 		Mail,
@@ -37,11 +35,10 @@
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import FeatureCard from './FeatureCard.svelte';
 	import FeatureRow from './FeatureRow.svelte';
-	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
+	import ServerTypeStep from './ServerTypeStep.svelte';
+	import { nonProductionSlotTaken, productionSlotTaken } from './server-setup-plans.ts';
 	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
 	import { renewalSummary } from '#lib/features/billing/renewal.ts';
-	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
-	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
@@ -77,6 +74,7 @@
 	import {
 		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
+		useLicenseInstancesQuery,
 		useEmailServerInstallCommandMutation,
 		useServerInstallCommandQuery,
 		type ServerArch,
@@ -102,19 +100,10 @@
 		daemons_installIveRunCommand,
 		daemons_installReturnToCommands,
 		settings_billing_license_installLinkText,
-		common_airGapped,
-		common_online,
-		settings_billing_changePlan,
-		settings_billing_license_onlineLockedUntil,
-		settings_serverSetup_deploymentAirGappedDescription,
-		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_serverTypeStep,
-		settings_serverSetup_airGappedCommitment,
-		settings_serverSetup_airGappedTrialCommitment,
 		settings_serverSetup_generateKeyStartTrial,
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
-		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_trialStarted,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -172,6 +161,12 @@
 		settings_serverSetup_featureHttpsTitle,
 		settings_serverSetup_featureHttpsWithout,
 		settings_serverSetup_featureInviteOnlyDescription,
+		settings_serverSetup_featureNonProductionDescription,
+		settings_serverSetup_featureNonProductionTitle,
+		settings_serverSetup_featureNonProductionWithout,
+		settings_serverSetup_allServerSlotsTaken,
+		settings_serverSetup_productionTaken,
+		settings_serverSetup_titleAddServer,
 		settings_serverSetup_featureInviteOnlyTitle,
 		settings_serverSetup_featureInviteOnlyWithout,
 		settings_serverSetup_featureIntegratedDaemonDescription,
@@ -321,6 +316,19 @@
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	const organizationQuery = useOrganizationQuery();
 	let checkedIn = $derived(organizationQuery.data?.license_checkin_at != null);
+	// A server had checked in when the setup opened, so this one is another server. Read once per
+	// open, so the first server checking in doesn't turn the setup into this one partway through.
+	let addingServer = $state<boolean | null>(null);
+	$effect(() => {
+		if (!isOpen) {
+			addingServer = null;
+			return;
+		}
+		if (addingServer == null && organizationQuery.data != null) addingServer = checkedIn;
+	});
+	const instancesQuery = useLicenseInstancesQuery(() => isOpen && addingServer === true);
+	let instances = $derived(instancesQuery.data?.instances ?? []);
+	let instanceUsage = $derived(instancesQuery.data?.usage ?? null);
 	// The first key an org is issued starts its trial, so while the trial is pending the key is
 	// never read: the install step's button mints it, and the mint fills this query's cache. Reading
 	// it alongside the mint would start the trial from two requests at once.
@@ -352,6 +360,19 @@
 	let keyMatches = $derived(heldKeyType === deployment);
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
 	let deploymentBlocked = $derived(airGapped && heldKeyType !== 'Offline' && !access.available);
+	// The key's production servers are all running, so an online server set up here can only be
+	// non-production: the check-in would refuse another production one, by the same rule. An
+	// air-gapped server never checks in, so it isn't counted.
+	let productionLocked = $derived(
+		deployment === 'Online' && addingServer === true && productionSlotTaken(instanceUsage)
+	);
+	let allServersTaken = $derived(productionLocked && nonProductionSlotTaken(instanceUsage));
+	// The plan the key is issued on: the air-gapped plan when issuing it switches to that one.
+	let keyPlan = $derived(
+		airGapped && access.switchesPlan && access.airGappedPlan
+			? access.airGappedPlan
+			: (organizationQuery.data?.plan ?? null)
+	);
 	// An air-gapped server can't reach GitHub, so the command turns the release check off.
 	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
@@ -463,6 +484,8 @@
 			retention: false,
 			disable_update_check: false,
 			disable_download_gateway: false,
+			// Set and locked on when the key's production servers are all running.
+			non_production: false,
 			external_database: false,
 			public_url: '',
 			database_host: '',
@@ -522,7 +545,10 @@
 				disable_download_gateway:
 					value.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
 				air_gapped: airGapped,
-				integrated_daemon: value.integrated_daemon
+				integrated_daemon: value.integrated_daemon,
+				// The lock decides it whatever the field holds, so the command can't ask for a production
+				// server the key has no room for.
+				non_production: value.non_production || productionLocked
 			};
 			resetCopied();
 			advancing = true;
@@ -557,7 +583,9 @@
 			...(includedOrgs == null ? (['admin_contact'] as const) : []),
 			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
 			// of internet host doesn't apply to them.
-			...(airGapped ? (['disable_download_gateway'] as const) : [])
+			...(airGapped ? (['disable_download_gateway'] as const) : []),
+			// Shown only once the key's production servers are all running, locked on.
+			...(productionLocked ? [] : (['non_production'] as const))
 		])
 	);
 
@@ -593,7 +621,8 @@
 		| 'admin_contact'
 		| 'retention'
 		| 'disable_update_check'
-		| 'disable_download_gateway';
+		| 'disable_download_gateway'
+		| 'non_production';
 
 	interface Feature {
 		field: FeatureField;
@@ -605,6 +634,13 @@
 	}
 
 	const FEATURES: Feature[] = [
+		{
+			field: 'non_production',
+			Icon: FlaskConical as IconComponent,
+			title: () => settings_serverSetup_featureNonProductionTitle(),
+			description: () => settings_serverSetup_featureNonProductionDescription(),
+			without: () => settings_serverSetup_featureNonProductionWithout()
+		},
 		{
 			field: 'invites',
 			Icon: entities.getIconComponent('Invite'),
@@ -728,14 +764,17 @@
 				? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
 				: undefined,
 			lockedReason:
-				airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
-					? settings_serverSetup_lockedAirGapped()
-					: undefined
+				feature.field === 'non_production'
+					? settings_serverSetup_productionTaken()
+					: airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
+						? settings_serverSetup_lockedAirGapped()
+						: undefined
 		};
 	}
 
 	// The order features show in, within either section.
 	const FEATURE_ORDER: FeatureField[] = [
+		'non_production',
 		'integrated_daemon',
 		'invites',
 		'daemon_poll',
@@ -750,8 +789,9 @@
 	];
 	// Features that start on show as compact rows, so the choices still to make stand out. A feature
 	// stays in its section when toggled, so nothing moves under the pointer. On an air-gapped server
-	// the release check off joins them, locked on.
+	// the release check off joins them, locked on. Non-production shows only locked on.
 	const DEFAULT_ON = new Set<FeatureField>([
+		'non_production',
 		'integrated_daemon',
 		'invites',
 		'daemon_poll',
@@ -956,7 +996,8 @@
 			retention: values.retention,
 			skip_update_check: values.disable_update_check || airGapped,
 			github_downloads:
-				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway')
+				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
+			non_production: productionLocked
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
@@ -1029,20 +1070,33 @@
 
 	function handleInstalled() {
 		if (airGapped) verifyResult = 'asking';
-		else status = 'waiting';
+		else {
+			knownInstances = new Set(instances.map(({ instance }) => instance.id));
+			status = 'waiting';
+		}
 		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, ...platform });
 	}
 
-	// Poll the org while waiting, and on after the wait runs out, so a late check-in still lands.
+	// The servers on the key when the command ran. Another server keeps checking in, so the org's
+	// check-in time can't say this one arrived: a server the key didn't list then can.
+	let knownInstances = $state<Set<string>>(new Set());
+	let arrived = $derived(
+		addingServer ? instances.some(({ instance }) => !knownInstances.has(instance.id)) : checkedIn
+	);
+
+	// Poll while waiting, and on after the wait runs out, so a late check-in still lands.
 	$effect(() => {
 		if (status !== 'waiting' && status !== 'trouble') return;
-		const interval = setInterval(() => organizationQuery.refetch(), CONNECTION_POLL_MS);
+		const interval = setInterval(
+			() => (addingServer ? instancesQuery.refetch() : organizationQuery.refetch()),
+			CONNECTION_POLL_MS
+		);
 		return () => clearInterval(interval);
 	});
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
-		if ((status === 'waiting' || status === 'trouble') && checkedIn) status = 'connected';
+		if ((status === 'waiting' || status === 'trouble') && arrived) status = 'connected';
 	});
 
 	function handleTimeout() {
@@ -1240,62 +1294,6 @@
 	);
 </script>
 
-{#snippet deploymentCard(
-	type: LicenseKeyType,
-	Icon: IconComponent,
-	title: string,
-	description: string,
-	disabled: boolean,
-	why: { tooltip?: string; popover?: Snippet },
-	details: Snippet | null
-)}
-	{@const selected = deployment === type}
-	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
-	<HoverPopover content={why.popover ?? null} class="flex">
-		<div
-			class="card-static card flex-1 p-0 {selected ? 'card-selected' : ''} {disabled
-				? 'opacity-60'
-				: ''}"
-			use:tooltip
-			data-tooltip={why.tooltip ?? null}
-		>
-			<label
-				class="flex h-full items-start gap-3 p-4 {disabled
-					? 'cursor-not-allowed'
-					: 'cursor-pointer'}"
-				for="server-setup-deployment-{type}"
-			>
-				<input
-					type="radio"
-					id="server-setup-deployment-{type}"
-					name="server-setup-deployment"
-					class="checkbox-card mt-1 h-4 w-4 shrink-0"
-					checked={selected}
-					{disabled}
-					onchange={() => chooseDeployment(type)}
-				/>
-				<div
-					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {selected
-						? 'bg-blue-500/20 text-blue-400'
-						: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}"
-				>
-					<Icon class="h-5 w-5" />
-				</div>
-				<div class="min-w-0 space-y-2">
-					<div>
-						<div class="text-sm font-medium text-primary">{title}</div>
-						<p class="mt-1 text-sm text-secondary">{description}</p>
-					</div>
-					{#if details}
-						{@render details()}
-					{/if}
-				</div>
-			</label>
-		</div>
-	</HoverPopover>
-{/snippet}
-
-<!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
 <!-- Where the server is: the address the user set, or how to find it. -->
 {#snippet serverAddress()}
 	{#if settings?.public_url}
@@ -1332,68 +1330,6 @@
 	</div>
 {/snippet}
 
-{#snippet airGappedPopover()}
-	{#if access.blocker}
-		<AirGappedBlockerNotice
-			blocker={access.blocker}
-			openInvoiceUrl={access.openInvoiceUrl}
-			onChangePlan={upgradeForAirGapped}
-			onAddPaymentMethod={addCardForAirGapped}
-		/>
-	{/if}
-{/snippet}
-
-<!-- What an air-gapped key commits the org to. On a trial, the key runs until the trial ends. -->
-{#snippet airGappedDetails()}
-	{#if access.switchesPlan && access.airGappedPlan}
-		<InlineInfo
-			title={settings_serverSetup_airGappedSwitchesPlan({
-				plan: billingPlans.getName(access.airGappedPlan.type)
-			})}
-		/>
-		<RenewalSummary summary={renewalSummary(access.airGappedPlan, organizationQuery.data)} />
-	{/if}
-	<p class="text-sm text-tertiary">
-		{access.isTrialing || trialPending
-			? settings_serverSetup_airGappedTrialCommitment()
-			: settings_serverSetup_airGappedCommitment()}
-	</p>
-	<!-- Before committing, the user can still pick another plan, such as back to Standard. -->
-	{#if !access.switchesPlan}
-		<button type="button" class="text-sm text-link hover:underline" onclick={changePlan}>
-			{settings_billing_changePlan()}
-		</button>
-	{/if}
-{/snippet}
-
-<!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
-{#snippet deploymentCards()}
-	<div class="grid gap-3 sm:grid-cols-2">
-		{@render deploymentCard(
-			'Online',
-			Cloud as IconComponent,
-			common_online(),
-			settings_serverSetup_deploymentOnlineDescription(),
-			access.switchBackDate != null,
-			{
-				tooltip: access.switchBackDate
-					? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
-					: undefined
-			},
-			null
-		)}
-		{@render deploymentCard(
-			'Offline',
-			CloudOff as IconComponent,
-			common_airGapped(),
-			settings_serverSetup_deploymentAirGappedDescription(),
-			heldKeyType !== 'Offline' && access.blocker != null,
-			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
-			airGapped && heldKeyType !== 'Offline' && access.available ? airGappedDetails : null
-		)}
-	</div>
-{/snippet}
-
 {#snippet featureCards(features: Feature[])}
 	<div class="grid gap-3">
 		{#each features as feature (feature.field)}
@@ -1416,7 +1352,7 @@
 <GenericModal
 	{isOpen}
 	name="server-setup"
-	title={settings_serverSetup_title()}
+	title={addingServer ? settings_serverSetup_titleAddServer() : settings_serverSetup_title()}
 	size="full"
 	fixedHeight={true}
 	onClose={handleClose}
@@ -1444,8 +1380,20 @@
 			}}
 		>
 			{#if activeTab === 'deployment'}
-				{@render deploymentCards()}
+				<ServerTypeStep
+					bind:deployment
+					{access}
+					{heldKeyType}
+					org={organizationQuery.data}
+					{trialPending}
+					onUpgradeForAirGapped={upgradeForAirGapped}
+					onAddCardForAirGapped={addCardForAirGapped}
+					onChangePlan={changePlan}
+				/>
 			{:else if activeTab === 'features'}
+				{#if allServersTaken}
+					<InlineWarning title={settings_serverSetup_allServerSlotsTaken()} />
+				{/if}
 				<section class="space-y-2">
 					<h3 class="text-sm font-semibold text-primary">
 						{settings_serverSetup_alreadyOnTitle()}
@@ -1876,6 +1824,10 @@
 						preventSelect={true}
 					/>
 				{:else}
+					<!-- Issuing the key starts the trial, so what it renews into shows before the button. -->
+					{#if !keyMatches && trialPending && keyPlan}
+						<RenewalSummary summary={renewalSummary(keyPlan, organizationQuery.data)} />
+					{/if}
 					{#if pickHint}
 						<p class="text-sm text-secondary">{pickHint}</p>
 					{/if}

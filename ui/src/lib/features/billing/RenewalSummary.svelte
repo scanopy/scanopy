@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { RenewalSummary } from '#lib/features/billing/renewal.ts';
+	import { periodPriceLabel, type RenewalSummary } from '#lib/features/billing/renewal.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import {
@@ -8,16 +8,11 @@
 		billing_renewalAutoYearly,
 		billing_renewalCancel,
 		billing_renewalFirstCharge,
-		billing_renewalPriceMonthly,
-		billing_renewalPriceYearly,
 		billing_renewalSummaryTitle
 	} from '#lib/paraglide/messages.js';
 
 	let { summary }: { summary: RenewalSummary } = $props();
 
-	let price = $derived(
-		(summary.periodCents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
-	);
 	let yearly = $derived(summary.rate === 'Year');
 	let date = $derived(formatLongDate(summary.nextChargeAt));
 </script>
@@ -28,7 +23,7 @@
 	<div>
 		<p class="text-lg font-semibold text-primary">{billingPlans.getName(summary.plan.type)}</p>
 		<p class="text-sm text-primary">
-			{yearly ? billing_renewalPriceYearly({ price }) : billing_renewalPriceMonthly({ price })}
+			{periodPriceLabel(summary.periodCents, summary.rate)}
 		</p>
 	</div>
 	<ul class="space-y-1 text-sm text-secondary">

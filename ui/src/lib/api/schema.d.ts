@@ -17285,6 +17285,11 @@ export interface components {
              */
             integrated_daemon?: boolean;
             /**
+             * @description The server is for staging, testing or recovery. It takes a non-production slot on the
+             *     license key instead of the production one, and shows a banner saying so.
+             */
+            non_production?: boolean;
+            /**
              * @description The address users reach the server at. Invite links, email links and Daemon Poll install
              *     commands are built from it.
              */
