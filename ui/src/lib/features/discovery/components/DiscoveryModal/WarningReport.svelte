@@ -43,12 +43,10 @@
 	import { entityRef } from '#lib/shared/components/data/types.ts';
 	import { useHostsByIds } from '#lib/features/hosts/queries.ts';
 	import { useCredentialsQuery } from '#lib/features/credentials/queries.ts';
-	import { discoveryTerminalReasons, entities } from '#lib/shared/stores/metadata.ts';
+	import { entities } from '#lib/shared/stores/metadata.ts';
 	import { createColorHelper, createIconComponent } from '#lib/shared/utils/styling.ts';
 	import {
 		common_warnings,
-		discovery_daemonLogsHint,
-		discovery_daemonLogsTitle,
 		discovery_noWarnings,
 		discovery_noWarningsBeforeStop,
 		discovery_noWarningsSubtitle,
@@ -62,7 +60,6 @@
 	import type { DiscoveryUpdatePayload } from '../../types/api';
 	import { runOutcomeReason } from '../../utils/outcome';
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
-	import { sessionLogCommand } from '#lib/features/daemons/utils.ts';
 	import {
 		buildWarningReport,
 		isCredentialWarning,
@@ -70,7 +67,7 @@
 		type WarningAffects,
 		type WarningSubject
 	} from '../../utils/warnings';
-	import { actionFor, type WarningRunContext } from '../../utils/warningActions';
+	import { actionFor, outcomeActionFor, type WarningRunContext } from '../../utils/warningActions';
 
 	interface Props {
 		payload: DiscoveryUpdatePayload;
@@ -104,19 +101,6 @@
 	});
 
 	const daemonsQuery = useDaemonsQuery();
-
-	/**
-	 * The command that prints this run's log lines on its daemon's host, for a failure the daemon's
-	 * logs explain. Only when the run's own daemon version tagged its lines with the session, and the
-	 * daemon has said which OS it runs on, which picks the command. Read from the daemons list, so a
-	 * daemon deleted since simply shows none.
-	 */
-	let logCommand = $derived.by(() => {
-		if (payload.phase !== 'Failed' || !payload.reason) return null;
-		if (!discoveryTerminalReasons.getMetadata(payload.reason).explained_by_daemon_logs) return null;
-		const os = (daemonsQuery.data ?? []).find((d) => d.id === payload.daemon_id)?.os;
-		return sessionLogCommand(os, payload.session_id, payload.daemon_version);
-	});
 
 	/**
 	 * The devices a warning names, fetched by id.
@@ -264,18 +248,23 @@
 
 {#if outcome}
 	{#if payload.phase === 'Failed'}
-		<InlineDanger title={outcome.label} body={outcome.body} />
+		{@const action = outcomeActionFor(payload.reason, run)}
+		<InlineDanger title={outcome.label} body={outcome.body}>
+			{#if action}
+				{@const ActionIcon = action.icon}
+				<button
+					type="button"
+					class="btn-secondary flex items-center gap-1 py-1 text-xs"
+					onclick={action.run}
+				>
+					<ActionIcon class="h-3.5 w-3.5 shrink-0" />
+					{action.label}
+				</button>
+			{/if}
+		</InlineDanger>
 	{:else}
 		<InlineWarning title={outcome.label} body={outcome.body} />
 	{/if}
-{/if}
-
-{#if logCommand}
-	<div class="space-y-1">
-		<p class="text-sm font-medium text-primary">{discovery_daemonLogsTitle()}</p>
-		<p class="text-xs text-tertiary">{discovery_daemonLogsHint()}</p>
-		<CodeContainer code={logCommand} language="bash" expandable={false} />
-	</div>
 {/if}
 
 {#if sections.length === 0}

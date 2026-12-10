@@ -318,19 +318,20 @@ impl IssueOverrides for DiscoveryTerminalReason {
             Self::Completed | Self::UserCancelled => return None,
             // Only a run that finishes clears it. The run's error, which the row links beside the
             // button, says what to change first when the cause is still there.
-            Self::DaemonReportedFailure | Self::SessionStoppedAdvancing => {
-                IssueFix::new(A::RetryScan)
-            }
+            Self::DaemonReportedFailure => IssueFix::new(A::RetryScan),
             Self::WatchdogTimeout => IssueFix::with_docs(A::RaiseMaxDuration, docs::SPLIT_SCANS),
-            Self::StalledNoUpdates
-            | Self::DaemonOffline
-            | Self::DaemonUnreachable
-            | Self::SessionSilent => IssueFix::new(A::TroubleshootConnection),
-            Self::DaemonRestarted | Self::DaemonDroppedSession => IssueFix::new(A::RetryScan),
+            Self::StalledNoUpdates | Self::DaemonOffline | Self::DaemonUnreachable => {
+                IssueFix::new(A::TroubleshootConnection)
+            }
+            Self::DaemonRestarted => IssueFix::new(A::RetryScan),
             Self::DaemonBusy => IssueFix::new(A::RescheduleScan),
-            // A fault in the daemon that no setting clears. The daemon's log for the run is what a
-            // report needs.
-            Self::SessionStoppedResponding => IssueFix::new(A::ReportBug),
+            // A fault in the daemon that no setting clears: it stopped responding, went quiet while
+            // checking in, lost the scan, or ran a step 20 minutes without progress. The daemon's
+            // log for the run is what a report needs.
+            Self::SessionStoppedResponding
+            | Self::SessionSilent
+            | Self::DaemonDroppedSession
+            | Self::SessionStoppedAdvancing => IssueFix::new(A::ReportBug),
         })
     }
 }
@@ -440,13 +441,13 @@ impl TypeMetadataProvider for DiscoveryTerminalReason {
                 "The daemon stopped checking in with the server during the scan, so no progress or cancellation could get through. Check that the daemon is running and can reach the server."
             }
             DiscoveryTerminalReason::SessionSilent => {
-                "The daemon kept checking in with the server but sent nothing about this scan for 5 minutes, so the server stopped waiting. Check the daemon's connection to the server."
+                "The daemon kept checking in with the server but sent nothing about this scan for 5 minutes, so the server stopped waiting. The daemon should have reported a stuck scan itself. Report it as a bug and attach the daemon's log for this scan."
             }
             DiscoveryTerminalReason::DaemonDroppedSession => {
-                "The daemon is running and idle but no longer had this scan, and its final report never reached the server."
+                "The daemon is running and idle but no longer had this scan, and its final report never reached the server. Report it as a bug and attach the daemon's log for this scan."
             }
             DiscoveryTerminalReason::SessionStoppedAdvancing => {
-                "The scan kept running for 20 minutes without finding a host or finishing a step, so the daemon stopped it. Check the addresses the error names: SNMP collection can take up to 15 minutes per host."
+                "The scan kept running for 20 minutes without finding a host or finishing a step, so the daemon stopped it. No step should go that long without progress, even SNMP collection, which takes up to 15 minutes per host. Report it as a bug and attach the daemon's log for this scan."
             }
             DiscoveryTerminalReason::SessionStoppedResponding => {
                 "The scan stopped responding, so the daemon restarted to recover. Report it as a bug and attach the daemon's log for this scan."

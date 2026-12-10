@@ -5,7 +5,8 @@
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
-	import { Loader2 } from '@lucide/svelte';
+	import { Bug, Loader2 } from '@lucide/svelte';
+	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
 	import {
@@ -59,6 +60,8 @@
 		daemons_troubleshoot_reviewInstallCommand,
 		daemons_troubleshoot_enableSelfSigned,
 		common_error,
+		support_reportBug,
+		support_reportBugNotListed,
 		common_cause,
 		common_fix
 	} from '#lib/paraglide/messages.js';
@@ -78,6 +81,8 @@
 		healthResult?: { reachable: boolean; health?: boolean; error?: string } | null;
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
+		/** The daemon, once it exists, so a bug report names it. */
+		daemonId?: string | null;
 	}
 
 	let {
@@ -92,8 +97,11 @@
 		isCheckingHealth = false,
 		healthResult = null,
 		onReviewCommands,
-		onEnableSelfSigned
+		onEnableSelfSigned,
+		daemonId = null
 	}: Props = $props();
+
+	let reportingBug = $state(false);
 
 	let isServerPoll = $derived(mode === 'server_poll');
 	let isDocker = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
@@ -389,6 +397,24 @@
 					</table>
 				</div>
 			</div>
+			<div class="mt-3 flex flex-wrap items-center gap-2">
+				<p class="text-sm text-tertiary">{support_reportBugNotListed()}</p>
+				<button
+					type="button"
+					class="btn-secondary flex items-center gap-1 py-1 text-xs"
+					onclick={() => (reportingBug = true)}
+				>
+					<Bug class="h-3.5 w-3.5 shrink-0" />
+					{support_reportBug()}
+				</button>
+			</div>
 		{/snippet}
 	</ChecklistItem>
 </TroubleshootingPanel>
+
+<ReportBugModal
+	{daemonId}
+	log={{ os: selectedOS, print: logCommand }}
+	isOpen={reportingBug}
+	onClose={() => (reportingBug = false)}
+/>

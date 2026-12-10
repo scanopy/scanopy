@@ -71,6 +71,7 @@
 				daemonUrl={daemon.url}
 				daemonName={daemon.name}
 				selectedOS={daemon.os ?? 'linux'}
+				daemonId={daemon.id}
 				onHealthCheck={handleHealthCheck}
 				{isCheckingHealth}
 				{healthResult}

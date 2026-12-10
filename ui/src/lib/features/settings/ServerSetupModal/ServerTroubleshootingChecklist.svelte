@@ -18,6 +18,8 @@
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
+	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
+	import { Bug } from '@lucide/svelte';
 	import {
 		LICENSE_PROBLEMS,
 		licenseProblemExternalLinks,
@@ -33,6 +35,8 @@
 		common_error,
 		common_fix,
 		common_troubleshooting,
+		support_reportBug,
+		support_reportBugNotListed,
 		license_problem_licenseLinkText,
 		license_problem_plansLinkText,
 		settings_serverSetup_checkEditionCompose,
@@ -78,6 +82,16 @@
 				? 'Select-String -Path "$env:ProgramData\\Scanopy\\server.log" -Pattern license'
 				: 'sudo journalctl -u scanopy-server | grep -i license'
 	);
+	// The end of the whole server log for a bug report, not only its license lines.
+	let bugReportPrint = $derived(
+		compose
+			? `${COMPOSE} logs server --tail 200`
+			: windows
+				? 'Get-Content "$env:ProgramData\\Scanopy\\server.log" -Tail 200'
+				: 'sudo journalctl -u scanopy-server -n 200 --no-pager'
+	);
+	let reportingBug = $state(false);
+
 	let reachCommand = $derived(
 		windows
 			? 'Invoke-WebRequest -UseBasicParsing -Method Head -Uri https://app.scanopy.net/api/health'
@@ -185,9 +199,28 @@
 				href={docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial')}
 				linkText={common_troubleshooting()}
 			/>
+			<div class="mt-3 flex flex-wrap items-center gap-2">
+				<p class="text-sm text-tertiary">{support_reportBugNotListed()}</p>
+				<button
+					type="button"
+					class="btn-secondary flex items-center gap-1 py-1 text-xs"
+					onclick={() => (reportingBug = true)}
+				>
+					<Bug class="h-3.5 w-3.5 shrink-0" />
+					{support_reportBug()}
+				</button>
+			</div>
 		{/snippet}
 	</ChecklistItem>
 </TroubleshootingPanel>
+
+<ReportBugModal
+	daemonId={null}
+	log={{ os, print: bugReportPrint }}
+	server={{ os, method }}
+	isOpen={reportingBug}
+	onClose={() => (reportingBug = false)}
+/>
 
 <!-- In Scanopy Cloud the license and the plan picker are here, so those open in place. -->
 {#snippet problemLink(key: string)}
