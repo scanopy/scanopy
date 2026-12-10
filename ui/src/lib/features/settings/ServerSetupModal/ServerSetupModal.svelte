@@ -111,6 +111,7 @@
 		settings_serverSetup_serverTypeStep,
 		settings_serverSetup_airGappedCommitment,
 		settings_serverSetup_airGappedTrialCommitment,
+		settings_serverSetup_airGappedTrialLock,
 		settings_serverSetup_generateKeyStartTrial,
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
@@ -1353,11 +1354,14 @@
 		/>
 		<RenewalSummary summary={renewalSummary(access.airGappedPlan, organizationQuery.data)} />
 	{/if}
-	<p class="text-sm text-tertiary">
-		{access.isTrialing || trialPending
-			? settings_serverSetup_airGappedTrialCommitment()
-			: settings_serverSetup_airGappedCommitment()}
-	</p>
+	<!-- The key locks the plan and the key type until its period ends: the trial's end, then each
+	     paid period's (`license_paid_through`). -->
+	{#if access.isTrialing || trialPending}
+		<InlineInfo title={settings_serverSetup_airGappedTrialLock()} />
+		<p class="text-sm text-tertiary">{settings_serverSetup_airGappedTrialCommitment()}</p>
+	{:else}
+		<InlineInfo title={settings_serverSetup_airGappedCommitment()} />
+	{/if}
 	<!-- Before committing, the user can still pick another plan, such as back to Standard. -->
 	{#if !access.switchesPlan}
 		<button type="button" class="text-sm text-link hover:underline" onclick={changePlan}>
