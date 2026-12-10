@@ -28,7 +28,7 @@ use crate::server::shared::types::entities::EntitySource;
 use crate::server::subnets::r#impl::base::Subnet;
 
 use super::ContainerRuntime;
-use super::interfaces::{container_host_addresses, container_lan_network_type};
+use super::interfaces::{RuntimeNetworks, container_host_addresses, container_lan_network_type};
 use super::scanner::{ContainerScanner, spread_bindings_across_endpoints};
 
 /// One container as a host of its own, before service matching.
@@ -49,6 +49,7 @@ pub fn container_host_record(
     runtime: ContainerRuntime,
     container: &ContainerInspectResponse,
     network_type: ContainerNetworkType,
+    networks: &RuntimeNetworks,
     lan_subnets: &[Subnet],
     bridge_subnets: &[Subnet],
     placement_subnets: &[Subnet],
@@ -59,6 +60,7 @@ pub fn container_host_record(
     let addresses = container_host_addresses(
         runtime,
         container,
+        networks,
         lan_subnets,
         bridge_subnets,
         placement_subnets,
@@ -115,6 +117,7 @@ pub struct LanContainer {
 /// their network namespace) and those that stay services on the runtime's host.
 pub fn partition_lan_containers(
     containers: Vec<(ContainerInspectResponse, ContainerSummary)>,
+    networks: &RuntimeNetworks,
     lan_subnets: &[Subnet],
 ) -> (
     Vec<LanContainer>,
@@ -123,7 +126,7 @@ pub fn partition_lan_containers(
     let mut lan_containers = Vec::new();
     let mut on_host = Vec::new();
     for (container, summary) in containers {
-        match container_lan_network_type(&container, lan_subnets) {
+        match container_lan_network_type(&container, networks, lan_subnets) {
             Some(network_type) => lan_containers.push(LanContainer {
                 container,
                 summary,
@@ -250,6 +253,7 @@ impl ContainerScanner<'_> {
     pub async fn record_container_hosts(
         &self,
         containers: &[LanContainer],
+        networks: &RuntimeNetworks,
         lan_subnets: &[Subnet],
         bridge_subnets: &[Subnet],
         placement_subnets: &[Subnet],
@@ -282,6 +286,7 @@ impl ContainerScanner<'_> {
                 self.runtime,
                 container,
                 *network_type,
+                networks,
                 lan_subnets,
                 bridge_subnets,
                 placement_subnets,
@@ -533,6 +538,7 @@ mod tests {
                     runtime,
                     &web,
                     network_type,
+                    &RuntimeNetworks::default(),
                     std::slice::from_ref(&lan_network),
                     &[],
                     std::slice::from_ref(&known_lan),
@@ -591,6 +597,7 @@ mod tests {
             ContainerRuntime::Docker,
             &pihole,
             ContainerNetworkType::MacVlan,
+            &RuntimeNetworks::default(),
             std::slice::from_ref(&lan_network),
             &[],
             std::slice::from_ref(&known_lan),
@@ -665,7 +672,8 @@ mod tests {
             member_of("9999888877776666", "web-sidecar", "cccc2222dddd"),
         ];
 
-        let (lan_containers, on_host) = partition_lan_containers(containers, &lan);
+        let (lan_containers, on_host) =
+            partition_lan_containers(containers, &RuntimeNetworks::default(), &lan);
 
         assert_eq!(lan_containers.len(), 1);
         let members: Vec<Option<&str>> = lan_containers[0]
@@ -701,6 +709,7 @@ mod tests {
                 ContainerRuntime::Podman,
                 &c,
                 ContainerNetworkType::MacVlan,
+                &RuntimeNetworks::default(),
                 std::slice::from_ref(&lan_network),
                 std::slice::from_ref(&bridge),
                 &[],
