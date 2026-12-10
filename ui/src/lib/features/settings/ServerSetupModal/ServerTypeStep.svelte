@@ -7,7 +7,8 @@
 	import { periodPriceLabel } from '#lib/features/billing/renewal.ts';
 	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, features } from '#lib/shared/stores/metadata.ts';
+	import { joinList } from '#lib/i18n/list.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import {
@@ -22,6 +23,7 @@
 		settings_serverSetup_compareAllPlans,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_planAlsoIncludes,
 		settings_serverSetup_planTrialStarts,
 		settings_serverSetup_planTrialUntil
 	} from '#lib/paraglide/messages.js';
@@ -72,6 +74,24 @@
 			return formatLongDate(new Date(Date.now() + trial.days * 86_400_000).toISOString());
 		return null;
 	});
+
+	/**
+	 * What `planType` adds over the org's own plan, by name, for a card on a plan the org isn't on.
+	 * The air-gapped feature itself is the card's subject, so it is left out. Empty on the org's plan.
+	 */
+	function addedFeatures(planType: string | null): string[] {
+		if (!planType || !orgPlanType || planType === orgPlanType) return [];
+		return (billingPlans.getMetadata(planType).incremental_features ?? [])
+			.filter(
+				(key) =>
+					key !== 'air_gapped_deployment' && features.getMetadata(key)?.listed_on_plans !== false
+			)
+			.map((key) => features.getName(key));
+	}
+
+	// A card on another plan carries its own comparison link, by its price; otherwise it sits under
+	// the cards.
+	let cardComparesPlans = $derived(addedFeatures(airGappedPlanType).length > 0);
 </script>
 
 {#snippet deploymentCard(
@@ -87,6 +107,7 @@
 	{@const selected = deployment === type}
 	{@const plan = plans.find((option) => option.type === planType) ?? null}
 	{@const trial = plan ? planTrial(plan, org, trialPending) : null}
+	{@const added = addedFeatures(planType)}
 	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
 	<HoverPopover content={why.popover ?? null} class="flex">
 		<div
@@ -123,7 +144,12 @@
 						<div class="text-sm">
 							<span class="font-medium text-primary">{title}</span>
 							{#if plan}
-								<span class="text-secondary">· {periodPriceLabel(plan.base_cents, plan.rate)}</span>
+								<span class="text-secondary"
+									>· {billingPlans.getName(plan.type)} · {periodPriceLabel(
+										plan.base_cents,
+										plan.rate
+									)}</span
+								>
 							{/if}
 						</div>
 						{#if trial}
@@ -131,6 +157,18 @@
 								{trial.type === 'starts'
 									? settings_serverSetup_planTrialStarts({ days: trial.days })
 									: settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) })}
+							</p>
+						{/if}
+						{#if plan && added.length > 0}
+							<!-- What the price difference buys, with the full comparison beside it. -->
+							<p class="mt-1 text-xs text-secondary">
+								{settings_serverSetup_planAlsoIncludes({
+									plan: billingPlans.getName(plan.type),
+									features: joinList(added, 'conjunction')
+								})}
+								<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
+									{settings_serverSetup_compareAllPlans()}
+								</button>
 							</p>
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
@@ -206,7 +244,9 @@
 			airGappedDetails
 		)}
 	</div>
-	<button type="button" class="text-sm text-link hover:underline" onclick={onChangePlan}>
-		{settings_serverSetup_compareAllPlans()}
-	</button>
+	{#if !cardComparesPlans}
+		<button type="button" class="text-sm text-link hover:underline" onclick={onChangePlan}>
+			{settings_serverSetup_compareAllPlans()}
+		</button>
+	{/if}
 </div>
