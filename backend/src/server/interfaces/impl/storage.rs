@@ -543,7 +543,9 @@ mod tests {
 
     #[test]
     fn preserve_immutable_fields_copies_created_at() {
-        let existing = make_interface(5, Some("eth0"), None);
+        let mut existing = make_interface(5, Some("eth0"), None);
+        // Timestamps are microsecond-precise, so two built back to back can be equal.
+        existing.created_at -= chrono::Duration::days(1);
         let mut incoming = make_interface(5, Some("eth0"), None);
         // Incoming has a fresh created_at; after preservation it should match the
         // existing row's created_at so the row's age is not reset on every scan.
