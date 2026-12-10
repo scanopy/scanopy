@@ -26,7 +26,7 @@ impl Email for AirgapExpiring<'_> {
 
     fn preview(&self) -> String {
         format!(
-            "Your subscription renews on {} for {}. Copy the renewed key then.",
+            "Your subscription renews on {} for {} plus applicable taxes. Copy the renewed key then.",
             self.renews_at, self.amount
         )
     }
@@ -46,7 +46,7 @@ impl Email for AirgapExpiring<'_> {
             .heading("Your license key expires soon")
             .paragraph("Hi there,")
             .paragraph(&format!(
-                "The air-gapped key on your server stops working on <strong>{}</strong>. Your {} subscription renews on {} for {}, and a renewed key is ready to copy from Settings once it does.",
+                "The air-gapped key on your server stops working on <strong>{}</strong>. Your {} subscription renews on {} for {} plus applicable taxes, and a renewed key is ready to copy from Settings once it does.",
                 self.key_expires, self.plan_name, self.renews_at, self.amount
             ))
             .paragraph(&format!(

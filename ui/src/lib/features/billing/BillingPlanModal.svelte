@@ -1,22 +1,12 @@
 <script lang="ts">
 	import { usePreloadStripe } from '#lib/features/billing/stripe.svelte.ts';
-	import billingPlansJson from '#lib/data/billing-plans.json';
-	import featuresJson from '#lib/data/features.json';
-	import productAreasJson from '#lib/data/product-areas.json';
-	import credentialIntegrationsJson from '#lib/data/credential-integrations.json';
-	import planLimitsJson from '#lib/data/plan-limits.json';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
 	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
 	import { renewalSummary } from '#lib/features/billing/renewal.ts';
 	import { common_back, common_confirm, common_processing } from '#lib/paraglide/messages.js';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
-	import {
-		createStaticHelpers,
-		type BillingPlanMetadata,
-		type CredentialIntegrationMetadata,
-		type FeatureMetadata
-	} from '#lib/shared/stores/metadata.ts';
+	import { planPickerHelpers } from '#lib/features/billing/plan-features.ts';
 	import { useCheckoutMutation } from '#lib/features/billing/queries.ts';
 	import { onboardingStore } from '#lib/features/auth/stores/onboarding.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -48,18 +38,13 @@
 		name?: string;
 	} = $props();
 
-	// Create helpers from static fixtures (no API calls needed)
-	const billingPlanHelpers = createStaticHelpers<BillingPlanMetadata>(
-		'billing_plans',
-		billingPlansJson
-	);
-	const featureHelpers = createStaticHelpers<FeatureMetadata>('features', featuresJson);
-	const productAreaHelpers = createStaticHelpers<object>('product_areas', productAreasJson);
-	const integrationHelpers = createStaticHelpers<CredentialIntegrationMetadata>(
-		'credential_integrations',
-		credentialIntegrationsJson
-	);
-	const limitHelpers = createStaticHelpers<object>('plan_limits', planLimitsJson);
+	const {
+		billingPlanHelpers,
+		featureHelpers,
+		productAreaHelpers,
+		integrationHelpers,
+		limitHelpers
+	} = planPickerHelpers;
 
 	const plansData = purchasablePlans;
 

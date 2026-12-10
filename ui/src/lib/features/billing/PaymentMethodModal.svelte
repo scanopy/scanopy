@@ -241,12 +241,12 @@
 	onClose={closeAndReturn}
 	onOpen={handleOpen}
 >
-	<!-- Two panes when the card commits a charge: the form, and beside it what renews. Stacked
+	<!-- Two equal panes when the card commits a charge: the form, and beside it what renews. Stacked
 	     on a narrow screen, with the summary first. -->
 	<div class="flex min-h-0 flex-1 flex-col md:flex-row">
 		{#if summary}
 			<aside
-				class="shrink-0 border-b border-gray-200 p-6 md:order-last md:w-96 md:border-b-0 md:border-l dark:border-gray-700"
+				class="shrink-0 border-b border-gray-200 p-6 md:order-last md:w-1/2 md:overflow-y-auto md:border-b-0 md:border-l dark:border-gray-700"
 			>
 				<RenewalSummary {summary} />
 			</aside>
