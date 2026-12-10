@@ -110,13 +110,13 @@
 	let actions = $derived.by<ModalAction[]>(() => {
 		if (notice === 'commercial') {
 			return [
-				{ role: 'cancel', label: common_back(), onClick: backToOptions },
+				{ role: 'secondary', label: common_back(), shortcut: 'B', onClick: backToOptions },
 				{ role: 'primary', label: onboarding_understandContinue(), onClick: goOn }
 			];
 		}
 		if (notice === 'cloud_business_only') {
 			return [
-				{ role: 'cancel', label: common_back(), onClick: backToOptions },
+				{ role: 'secondary', label: common_back(), shortcut: 'B', onClick: backToOptions },
 				{ role: 'primary', label: onboarding_useCommunity(), onClick: goToCommunity }
 			];
 		}
