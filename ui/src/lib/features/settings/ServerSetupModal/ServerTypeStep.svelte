@@ -3,9 +3,8 @@
 	import { Cloud, CloudOff } from '@lucide/svelte';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
-	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
-	import { periodPriceLabel, renewalSummary } from '#lib/features/billing/renewal.ts';
+	import { periodPriceLabel } from '#lib/features/billing/renewal.ts';
 	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
@@ -17,6 +16,7 @@
 		settings_billing_license_onlineLockedUntil,
 		settings_serverSetup_airGappedCommitment,
 		settings_serverSetup_airGappedSwitchesPlan,
+		settings_serverSetup_airGappedSwitchesPlanTerms,
 		settings_serverSetup_airGappedTrialCommitment,
 		settings_serverSetup_compareAllPlans,
 		settings_serverSetup_deploymentAirGappedDescription,
@@ -61,6 +61,16 @@
 	let airGappedPlanType = $derived(
 		access.airGappedIncluded ? orgPlanType : (access.airGappedPlan?.type ?? null)
 	);
+	// A plan switch happens only on a trial, and the air-gapped key holds the org to the new plan
+	// until the trial ends: the running trial's end, or a trial still to start, its full length.
+	let switchTrialEnd = $derived.by(() => {
+		const plan = access.airGappedPlan;
+		const trial = plan ? planTrial(plan, org, trialPending) : null;
+		if (trial?.type === 'until') return formatLongDate(trial.date);
+		if (trial?.type === 'starts')
+			return formatLongDate(new Date(Date.now() + trial.days * 86_400_000).toISOString());
+		return null;
+	});
 </script>
 
 {#snippet deploymentCard(
@@ -147,19 +157,23 @@
      trial ends. -->
 {#snippet airGappedDetails()}
 	{#if airGapped && heldKeyType !== 'Offline' && access.available}
-		{#if access.switchesPlan && access.airGappedPlan}
+		{#if access.switchesPlan && access.airGappedPlan && orgPlanType && switchTrialEnd}
 			<InlineInfo
 				title={settings_serverSetup_airGappedSwitchesPlan({
 					plan: billingPlans.getName(access.airGappedPlan.type)
 				})}
+				body={settings_serverSetup_airGappedSwitchesPlanTerms({
+					current: billingPlans.getName(orgPlanType),
+					date: switchTrialEnd
+				})}
 			/>
-			<RenewalSummary summary={renewalSummary(access.airGappedPlan, org)} />
+		{:else}
+			<p class="text-sm text-tertiary">
+				{access.isTrialing || trialPending
+					? settings_serverSetup_airGappedTrialCommitment()
+					: settings_serverSetup_airGappedCommitment()}
+			</p>
 		{/if}
-		<p class="text-sm text-tertiary">
-			{access.isTrialing || trialPending
-				? settings_serverSetup_airGappedTrialCommitment()
-				: settings_serverSetup_airGappedCommitment()}
-		</p>
 	{/if}
 {/snippet}
 
