@@ -14725,7 +14725,7 @@ Used by:
   - inventory 0.3.21 (https://github.com/dtolnay/inventory)
   - itoa 1.0.15 (https://github.com/dtolnay/itoa)
   - kem 0.3.0 (https://github.com/RustCrypto/traits)
-  - libc 0.2.189 (https://github.com/rust-lang/libc)
+  - libc 0.2.191 (https://github.com/rust-lang/libc)
   - litrs 1.0.0 (https://github.com/LukasKalbertodt/litrs)
   - mac 0.1.1 (https://github.com/reem/rust-mac.git)
   - md5 0.8.1 (https://github.com/stainless-steel/md5)
@@ -19474,7 +19474,7 @@ SOFTWARE.
 MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
-  - rlimit 0.11.0 (https://github.com/Nugine/rlimit/)
+  - rlimit 0.12.0 (https://github.com/Nugine/rlimit/)
 
 MIT License
 
@@ -19813,7 +19813,7 @@ SOFTWARE.
 MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
-  - cidr 0.3.1 (https://github.com/stbuehler/rust-cidr)
+  - cidr 0.3.2 (https://github.com/stbuehler/rust-cidr)
 
 The MIT License
 
