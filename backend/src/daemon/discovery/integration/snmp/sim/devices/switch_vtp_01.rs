@@ -1,6 +1,8 @@
 use std::net::Ipv4Addr;
 
-use crate::daemon::discovery::integration::snmp::sim::mibs::{BridgeTable, VtpTable};
+use crate::daemon::discovery::integration::snmp::sim::mibs::{
+    BridgeTable, StpPort, StpTable, VtpTable,
+};
 use crate::daemon::discovery::integration::snmp::sim::tables::{IfRow, IfTable};
 use crate::daemon::discovery::integration::snmp::sim::transport::Handler;
 use crate::daemon::discovery::integration::snmp::sim::{Purpose, SimDevice, Tables};
@@ -16,7 +18,7 @@ pub fn device() -> SimDevice {
         name: "switch-vtp-01",
         ip: Ipv4Addr::UNSPECIFIED,
         purpose: Purpose::Control {
-            role: "a Cisco switch whose VLAN names come from CISCO-VTP-MIB with none in Q-BRIDGE; the only device that answers the VTP fallback, and one the TP-Link VLAN walk must never reach",
+            role: "a Cisco switch whose VLAN names come from CISCO-VTP-MIB with none in Q-BRIDGE; the only device that answers the VTP fallback, and one the TP-Link VLAN walk must never reach. Also the lab's PVST+ switch: its default view serves VLAN 1's tree, where nobody set a root priority and it elected itself, and `netdefault@10` serves VLAN 10's, whose configured root is elsewhere",
         },
         credential: CredentialType::SnmpCommunity {
             community: inline("netdefault"),
@@ -38,8 +40,9 @@ pub fn device() -> SimDevice {
         },
         tables: Tables {
             if_table: Some(if_table()),
-            bridge: BridgeTable::derived(),
+            bridge: BridgeTable::derived().stp(vlan1_tree()),
             vtp: vtp_table(),
+            vlan_bridges: vec![(10, BridgeTable::derived().stp(vlan10_tree()))],
             ..Default::default()
         },
         arp_handler: Handler::Normal,
@@ -69,6 +72,32 @@ pub fn if_table() -> IfTable {
         )
         .name("Gi0/1"),
     ])
+}
+
+const BRIDGE_ADDRESS: &str = "00:1a:2b:00:56:00";
+
+/// VLAN 1: no configured priority anywhere, and this switch has the lowest MAC on it.
+fn vlan1_tree() -> StpTable {
+    StpTable::root(BRIDGE_ADDRESS.parse().unwrap(), 32768, &[1, 2, 3])
+}
+
+/// VLAN 10: the root is a distribution switch at 4096, reached through Gi0/1; Fa0/2 is a second
+/// path to it, blocked.
+pub fn vlan10_tree() -> StpTable {
+    let own = (32778, BRIDGE_ADDRESS.parse().unwrap());
+    let root = (4106, "00:1a:2b:00:99:00".parse().unwrap());
+    StpTable {
+        bridge_address: own.1,
+        priority: own.0,
+        designated_root: root,
+        root_cost: 4,
+        root_port: 3,
+        ports: vec![
+            StpPort::forwarding(1, own),
+            StpPort::blocking(2, root),
+            StpPort::forwarding(3, root),
+        ],
+    }
 }
 
 pub fn vtp_table() -> VtpTable {
@@ -104,6 +133,63 @@ mod tests {
                 .iter()
                 .any(|r| r.is_under(vlan::tplink::TPLINK_DOT1Q_VLAN_MIB)),
             "a Cisco agent was asked for TP-Link's VLAN tables"
+        );
+    }
+}
+
+#[cfg(test)]
+mod spanning_tree_tests {
+    use std::net::IpAddr;
+
+    use crate::daemon::discovery::integration::snmp::queries::query_spanning_tree;
+    use crate::daemon::discovery::integration::snmp::query_bridge_port_mapping;
+    use crate::daemon::discovery::integration::snmp::session::SnmpContext;
+    use crate::daemon::discovery::integration::snmp::sim;
+    use crate::daemon::discovery::integration::snmp::sim::udp::UdpAgent;
+    use crate::server::hosts::r#impl::spanning_tree::SpanningTreePortRole;
+
+    /// PVST+: the default view answers with VLAN 1's tree, and `community@10` with VLAN 10's,
+    /// whose root is another switch and whose second path to it is an alternate port.
+    #[tokio::test]
+    async fn each_vlan_view_serves_its_own_tree() {
+        let device = sim::device("switch-vtp-01");
+        let agent = UdpAgent::start(&device).await;
+        let ip: IpAddr = agent.ip();
+
+        let mut default = agent.session(&device.credential).await;
+        let ports = query_bridge_port_mapping(&mut default, ip).await.unwrap();
+        let vlan1 = query_spanning_tree(&mut default, ip, &ports, None)
+            .await
+            .unwrap();
+        let vlan1_tree = vlan1.records.instance.expect("VLAN 1's tree");
+        assert_eq!(
+            vlan1_tree.designated_root.address,
+            vlan1.records.bridge_address.unwrap(),
+            "VLAN 1's root is the switch itself"
+        );
+
+        let mut vlan10 = agent
+            .session_in(&device.credential, SnmpContext::Vlan(10))
+            .await;
+        let ports = query_bridge_port_mapping(&mut vlan10, ip).await.unwrap();
+        let read = query_spanning_tree(&mut vlan10, ip, &ports, Some(10))
+            .await
+            .unwrap();
+        assert!(read.complete);
+        let tree = read.records.instance.expect("VLAN 10's tree");
+        assert_eq!(tree.vlan, Some(10));
+        assert_eq!(tree.designated_root.address, "00:1a:2b:00:99:00");
+        assert_eq!(tree.designated_root.priority, 4106);
+        assert_eq!(tree.root_port_if_index, Some(10101));
+        let roles: Vec<(i32, SpanningTreePortRole)> =
+            tree.ports.iter().map(|p| (p.if_index, p.role)).collect();
+        assert_eq!(
+            roles,
+            vec![
+                (10001, SpanningTreePortRole::Designated),
+                (10002, SpanningTreePortRole::Alternate),
+                (10101, SpanningTreePortRole::Root),
+            ]
         );
     }
 }

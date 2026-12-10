@@ -8,6 +8,7 @@
 use crate::attributed_value;
 use crate::server::hosts::r#impl::device_type::DeviceType;
 use crate::server::hosts::r#impl::os::HostOs;
+use crate::server::hosts::r#impl::spanning_tree::SpanningTree;
 use crate::server::shared::attribution::string_schema;
 
 /// Blank means absent, for every string-valued attribute: a rung with nothing to attribute is not
@@ -261,5 +262,24 @@ attributed_value! {
         refreshable: true,
         blank: |d: &DeviceType| *d == DeviceType::Unidentified,
         schema: <DeviceType as ::utoipa::PartialSchema>::schema(),
+    }
+}
+
+attributed_value! {
+    /// The bridge's spanning tree state: its bridge address, and per tree its priority, the root
+    /// it sees and its port roles. Read by SNMP from BRIDGE-MIB `dot1dStp`, once per VLAN on a
+    /// Cisco PVST+ switch.
+    ///
+    /// Refreshable: a re-read after a topology change is the tree moving, not flapping.
+    pub struct HostSpanningTreeValue(SpanningTree) as HostSpanningTreeAttributed {
+        key: "spanning_tree",
+        source_key: "spanning_tree_source",
+        schema_name: "HostSpanningTree",
+        refreshable: true,
+        blank: |tree: &SpanningTree| tree.instances.is_empty(),
+        schema: <SpanningTree as ::utoipa::PartialSchema>::schema(),
+        // The schema inlines `SpanningTree` but refers to its instances, ports and bridge ids by
+        // `$ref`; register them.
+        value_schemas: <SpanningTree as ::utoipa::ToSchema>::schemas,
     }
 }

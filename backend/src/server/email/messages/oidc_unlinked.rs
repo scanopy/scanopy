@@ -15,6 +15,13 @@ impl Email for OidcUnlinked<'_> {
         format!("{} Login Disconnected", self.provider_name)
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "You can no longer sign in with {}. If you didn't do this, check your security settings.",
+            self.provider_name
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Auth
     }

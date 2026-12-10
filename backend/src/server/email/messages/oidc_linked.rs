@@ -15,6 +15,13 @@ impl Email for OidcLinked<'_> {
         format!("{} Login Connected", self.provider_name)
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "You can now sign in with {}. If you didn't link it, unlink it in Settings.",
+            self.provider_name
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Auth
     }

@@ -28,6 +28,7 @@
 	// Images load from scanopy.net, which gets no referrer naming this server.
 	function sanitize(html: string): string {
 		const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+		if (!fragment) return '';
 		fragment.querySelectorAll('a').forEach((a) => {
 			a.setAttribute('target', '_blank');
 			a.setAttribute('rel', 'noopener noreferrer');

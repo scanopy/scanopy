@@ -43,7 +43,7 @@
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
-		useKeyTypeSwitch,
+		usePlanSwitch,
 		type LicenseKeyType
 	} from '../license-key-type.svelte.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
@@ -61,14 +61,19 @@
 	} from '#lib/shared/components/forms/validators.ts';
 	import { closeModal, modalState, openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
-	import { entities } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, entities } from '#lib/shared/stores/metadata.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
-	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
+	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
+	import { isLicenseTrialPending } from '#lib/features/organizations/types.ts';
+	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import { ApiError } from '#lib/api/client.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 	import {
+		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
 		useEmailServerInstallCommandMutation,
 		useServerInstallCommandQuery,
@@ -103,7 +108,12 @@
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_serverTypeStep,
 		settings_serverSetup_airGappedCommitment,
-		settings_serverSetup_airGappedTrialCharge,
+		settings_serverSetup_airGappedTrialCommitment,
+		settings_serverSetup_generateKeyStartTrial,
+		settings_serverSetup_generateKey,
+		settings_serverSetup_planSwitchPending,
+		settings_serverSetup_airGappedSwitchesPlan,
+		settings_serverSetup_trialStarted,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedBinaryExistingDbDescription,
@@ -148,6 +158,7 @@
 		settings_serverSetup_featureDaemonPollTitle,
 		settings_serverSetup_featureDaemonPollWithout,
 		settings_serverSetup_featureDownloadGatewayDescription,
+		settings_serverSetup_featureDownloadGatewayLinkText,
 		settings_serverSetup_featureDownloadGatewayTitle,
 		settings_serverSetup_featureDownloadGatewayWithout,
 		settings_serverSetup_featureEmailDescription,
@@ -195,6 +206,7 @@
 		settings_serverSetup_openServer,
 		settings_serverSetup_serverAddressUnknown,
 		settings_serverSetup_publicUrlHelp,
+		settings_serverSetup_publicUrlBlank,
 		daemons_config_serverUrl,
 		settings_serverSetup_publicUrlTitle,
 		settings_serverSetup_publicUrlUseDaemonPoll,
@@ -307,19 +319,37 @@
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	const organizationQuery = useOrganizationQuery();
 	let checkedIn = $derived(organizationQuery.data?.license_checkin_at != null);
-	const keyQuery = useCurrentLicenseKeyQuery(() => isOpen);
-	let airGapped = $derived(keyQuery.data?.key_type === 'Offline');
+	// The first key an org is issued starts its trial, so while the trial is pending the key is
+	// never read: the install step's button mints it, and the mint fills this query's cache. Reading
+	// it alongside the mint would start the trial from two requests at once.
+	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
+	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
+	const keyQuery = useCurrentLicenseKeyQuery(
+		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
+	);
+	// The trial's length, which the button that starts it names.
+	let trialDays = $derived(
+		billingPlans.getMetadata(organizationQuery.data?.plan?.type ?? null).trial_days ?? 0
+	);
+	// The type of the key the org holds, if any.
+	let heldKeyType = $derived(keyQuery.data?.key_type ?? null);
 	const access = useKeyTypeAccess(
 		() => organizationQuery.data,
-		() => keyQuery.data?.key_type ?? 'Online'
+		() => heldKeyType ?? 'Online'
 	);
-	const keySwitch = useKeyTypeSwitch();
-	// The key type chosen for this server. Leaving the server type step switches the org's key to
-	// it, so the features and the command are for that key.
+	const createKeyMutation = useCreateLicenseKeyMutation();
+	const planSwitch = usePlanSwitch();
+	let generating = $state(false);
+	// Why the last key request failed, said beside the button: the trial couldn't start (the
+	// button retries), or the plan change didn't come through.
+	let generateError = $state<string | null>(null);
+	// The key type chosen for this server. The install step issues a key of this type.
 	let deployment = $state<LicenseKeyType>('Online');
-	let chosenAirGapped = $derived(deployment === 'Offline');
+	let airGapped = $derived(deployment === 'Offline');
+	// The org holds a key of the chosen type, so the install step shows its command.
+	let keyMatches = $derived(heldKeyType === deployment);
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
-	let deploymentBlocked = $derived(chosenAirGapped && !airGapped && !access.available);
+	let deploymentBlocked = $derived(airGapped && heldKeyType !== 'Offline' && !access.available);
 	// An air-gapped server can't reach GitHub, so the command turns the release check off.
 	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
@@ -411,7 +441,8 @@
 
 	let command = $derived.by(() => {
 		const artifacts = commandQuery.data;
-		if (!artifacts || !keyQuery.data?.key || !choicesComplete || method == null) return null;
+		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
+			return null;
 		const { prepare, install } = artifacts[method];
 		return { prepare: prepare ?? null, install: withSecrets(install) };
 	});
@@ -524,12 +555,13 @@
 			...(includedOrgs == null ? (['admin_contact'] as const) : []),
 			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
 			// of internet host doesn't apply to them.
-			...(chosenAirGapped ? (['disable_download_gateway'] as const) : [])
+			...(airGapped ? (['disable_download_gateway'] as const) : [])
 		])
 	);
 
 	let needsPublicUrl = $derived(values.invites || values.daemon_poll || values.send_email);
-	// The address field is shared, so its help names the chosen features that need it.
+	let publicUrlBlank = $derived(needsPublicUrl && !values.public_url.trim());
+	// The address field is shared, so a blank address's warning names the chosen features that need it.
 	let publicUrlUses = $derived(
 		joinList(
 			[
@@ -674,7 +706,11 @@
 			Icon: Download as IconComponent,
 			title: () => settings_serverSetup_featureDownloadGatewayTitle(),
 			description: () => settings_serverSetup_featureDownloadGatewayDescription(),
-			without: () => settings_serverSetup_featureDownloadGatewayWithout()
+			without: () => settings_serverSetup_featureDownloadGatewayWithout(),
+			docs: {
+				path: '/docs/reference/outbound-connections/',
+				linkText: () => settings_serverSetup_featureDownloadGatewayLinkText()
+			}
 		}
 	];
 
@@ -690,7 +726,7 @@
 				? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
 				: undefined,
 			lockedReason:
-				chosenAirGapped && ON_FOR_AIR_GAPPED.has(feature.field)
+				airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
 					? settings_serverSetup_lockedAirGapped()
 					: undefined
 		};
@@ -723,7 +759,7 @@
 	const featureByField = new Map(FEATURES.map((feature) => [feature.field, feature]));
 	let visibleFields = $derived(FEATURE_ORDER.filter((field) => !hiddenFeatures.has(field)));
 	let startsOn = (field: FeatureField) =>
-		DEFAULT_ON.has(field) || (chosenAirGapped && ON_FOR_AIR_GAPPED.has(field));
+		DEFAULT_ON.has(field) || (airGapped && ON_FOR_AIR_GAPPED.has(field));
 	let onFeatures = $derived(
 		visibleFields.filter(startsOn).flatMap((field) => featureByField.get(field) ?? [])
 	);
@@ -760,7 +796,14 @@
 			airGappedRequested = false;
 			return;
 		}
-		if (deploymentApplied || keyQuery.data == null) return;
+		if (deploymentApplied) return;
+		// No key until the trial starts: the choice stays at its default, and the key the install
+		// step issues is the one the user picks.
+		if (trialPending) {
+			deploymentApplied = true;
+			return;
+		}
+		if (keyQuery.data == null) return;
 		deploymentApplied = true;
 		deployment = keyQuery.data.key_type;
 	});
@@ -808,13 +851,9 @@
 		});
 	}
 
-	// The key the org holds. Features opens once the chosen server type matches it, since leaving
-	// the server type step is what switches the key.
-	let keyMatchesDeployment = $derived(deployment === (keyQuery.data?.key_type ?? 'Online'));
-
 	let tabs = $derived<ModalTab[]>([
 		{ id: 'deployment', label: settings_serverSetup_serverTypeStep() },
-		{ id: 'features', label: common_features(), disabled: !keyMatchesDeployment },
+		{ id: 'features', label: common_features(), disabled: deploymentBlocked },
 		// Shown only when a chosen feature needs details; otherwise Features leads to Install.
 		...(needsSettings ? [{ id: 'configure', label: common_configure() }] : []),
 		{ id: 'install', label: common_install(), disabled: settings == null }
@@ -828,7 +867,7 @@
 	function handleTabChange(id: string) {
 		if (
 			id === 'deployment' ||
-			(id === 'features' && keyMatchesDeployment) ||
+			(id === 'features' && !deploymentBlocked) ||
 			(id === 'configure' && needsSettings) ||
 			(id === 'install' && settings != null)
 		) {
@@ -850,24 +889,53 @@
 		}
 	});
 
-	// Leaving the server type step switches the key when the type chosen isn't the one held, so
-	// the features and the command that follow are for that key.
-	async function handleDeploymentNext() {
-		if (deploymentBlocked || keySwitch.switching) return;
-		const keySwitched = !keyMatchesDeployment;
-		if (
-			keySwitched &&
-			!(await keySwitch.switchKeyType(deployment, {
-				isTrialing: access.isTrialing,
-				source: 'server_setup'
-			}))
-		) {
-			return;
+	// Issues a key of the chosen type, which starts the trial when it hasn't started. An air-gapped
+	// key on a plan without it first moves the org to the plan with it, as the card said. A failure
+	// stays on the install step, where the error shows and the button retries.
+	async function generateKey() {
+		if (generating || !choicesComplete) return;
+		const startsTrial = trialPending;
+		const switchesPlan = airGapped && access.switchesPlan ? access.airGappedPlan : null;
+		generating = true;
+		generateError = null;
+		try {
+			if (switchesPlan && !(await planSwitch.switchPlan(switchesPlan))) {
+				generateError = settings_serverSetup_planSwitchPending();
+				return;
+			}
+			try {
+				await createKeyMutation.mutateAsync(deployment);
+			} catch (error) {
+				// The API client toasts every other failure.
+				if (error instanceof ApiError && error.code === 'billing_trial_start_failed')
+					generateError = error.message;
+				return;
+			}
+			trackEvent('server_setup_key_generated', {
+				key_type: deployment,
+				started_trial: startsTrial,
+				switched_plan: switchesPlan?.type ?? null
+			});
+			const org = (await organizationQuery.refetch()).data;
+			if (startsTrial && org?.trial_end_date) {
+				pushSuccess(
+					settings_serverSetup_trialStarted({
+						days: trialDays,
+						date: formatLongDate(org.trial_end_date)
+					})
+				);
+			}
+		} finally {
+			generating = false;
 		}
+	}
+
+	// The server type only picks the key the install step issues, so nothing is sent here.
+	function handleDeploymentNext() {
+		if (deploymentBlocked) return;
 		trackEvent('server_setup_step_completed', {
 			step: 'deployment',
-			deployment: chosenAirGapped ? 'air_gapped' : 'online',
-			key_switched: keySwitched
+			deployment: airGapped ? 'air_gapped' : 'online'
 		});
 		activeTab = 'features';
 	}
@@ -884,7 +952,7 @@
 			invite_only: values.disable_registration,
 			admin_contact: values.admin_contact,
 			retention: values.retention,
-			skip_update_check: values.disable_update_check || chosenAirGapped,
+			skip_update_check: values.disable_update_check || airGapped,
 			github_downloads:
 				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway')
 		};
@@ -983,6 +1051,7 @@
 
 	function handleOpen() {
 		activeTab = 'deployment';
+		generateError = null;
 		method = null;
 		arch = null;
 		distro = null;
@@ -1008,8 +1077,7 @@
 					role: 'primary',
 					label: common_next(),
 					onClick: handleDeploymentNext,
-					busy: keySwitch.switching,
-					disabled: keySwitch.switching || deploymentBlocked
+					disabled: deploymentBlocked
 				}
 			];
 		}
@@ -1072,6 +1140,21 @@
 					onClick: resetProgress
 				},
 				{ role: 'cancel', label: common_close(), onClick: handleClose }
+			];
+		}
+		// No key of the chosen type yet: issuing it is the step's one action, once every choice is
+		// made. While the trial is pending, the button says it starts the trial.
+		if (!keyMatches) {
+			return [
+				{
+					role: 'primary',
+					label: trialPending
+						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
+						: settings_serverSetup_generateKey(),
+					onClick: generateKey,
+					busy: generating,
+					disabled: generating || !choicesComplete
+				}
 			];
 		}
 		return [
@@ -1258,17 +1341,26 @@
 	{/if}
 {/snippet}
 
-<!-- On a trial, what choosing air-gapped charges, said before Next makes the charge. -->
+<!-- What an air-gapped key commits the org to. On a trial, the key runs until the trial ends. -->
 {#snippet airGappedDetails()}
+	{#if access.switchesPlan && access.airGappedPlan}
+		<InlineInfo
+			title={settings_serverSetup_airGappedSwitchesPlan({
+				plan: billingPlans.getName(access.airGappedPlan.type)
+			})}
+		/>
+	{/if}
 	<p class="text-sm text-tertiary">
-		{access.isTrialing && access.chargeAmount != null
-			? settings_serverSetup_airGappedTrialCharge({ amount: access.chargeAmount })
+		{access.isTrialing || trialPending
+			? settings_serverSetup_airGappedTrialCommitment()
 			: settings_serverSetup_airGappedCommitment()}
 	</p>
 	<!-- Before committing, the user can still pick another plan, such as back to Standard. -->
-	<button type="button" class="text-sm text-link hover:underline" onclick={changePlan}>
-		{settings_billing_changePlan()}
-	</button>
+	{#if !access.switchesPlan}
+		<button type="button" class="text-sm text-link hover:underline" onclick={changePlan}>
+			{settings_billing_changePlan()}
+		</button>
+	{/if}
 {/snippet}
 
 <!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
@@ -1292,9 +1384,9 @@
 			CloudOff as IconComponent,
 			common_airGapped(),
 			settings_serverSetup_deploymentAirGappedDescription(),
-			!airGapped && access.blocker != null,
-			{ popover: !airGapped && access.blocker ? airGappedPopover : undefined },
-			chosenAirGapped && !airGapped && access.available ? airGappedDetails : null
+			heldKeyType !== 'Offline' && access.blocker != null,
+			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
+			airGapped && heldKeyType !== 'Offline' && access.available ? airGappedDetails : null
 		)}
 	</div>
 {/snippet}
@@ -1379,21 +1471,22 @@
 				{#if needsPublicUrl}
 					<section class="card-static card space-y-3 p-4">
 						{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
-						<form.Field
-							name="public_url"
-							validators={rules(() => needsPublicUrl, required, serverUrl)}
-						>
+						<form.Field name="public_url" validators={rules(() => needsPublicUrl, serverUrl)}>
 							{#snippet children(field)}
 								<TextInput
 									label={daemons_config_serverUrl()}
 									id="server-setup-public-url"
 									placeholder="http://your-server:60072"
-									helpText={settings_serverSetup_publicUrlHelp({ features: publicUrlUses })}
-									required
+									helpText={settings_serverSetup_publicUrlHelp()}
 									{field}
 								/>
 							{/snippet}
 						</form.Field>
+						{#if publicUrlBlank}
+							<InlineInfo
+								title={settings_serverSetup_publicUrlBlank({ features: publicUrlUses })}
+							/>
+						{/if}
 					</section>
 				{/if}
 
@@ -1779,8 +1872,14 @@
 						onCopy={onCopied}
 						preventSelect={true}
 					/>
-				{:else if pickHint}
-					<p class="text-sm text-secondary">{pickHint}</p>
+				{:else}
+					{#if pickHint}
+						<p class="text-sm text-secondary">{pickHint}</p>
+					{/if}
+					<!-- The key is issued here, by the footer's button, so why it failed shows beside it. -->
+					{#if !keyMatches && generateError}
+						<InlineDanger title={generateError} />
+					{/if}
 				{/if}
 			{/if}
 		</form>

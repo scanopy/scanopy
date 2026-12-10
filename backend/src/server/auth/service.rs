@@ -28,6 +28,7 @@ use crate::server::{
         storage::{filter::StorableFilter, traits::Storable},
     },
     site_assignments::r#impl::base::Principal,
+    terms_acceptances::r#impl::base::{TermsAcceptanceMethod, TermsAcceptanceRequest},
     users::{
         r#impl::{
             base::{User, UserBase},
@@ -172,12 +173,6 @@ impl AuthService {
             return Err(anyhow!("Email address already taken"));
         }
 
-        let terms_accepted_at = if request.terms_accepted {
-            Some(crate::server::shared::clock::now())
-        } else {
-            None
-        };
-
         // When the address isn't proven, leave `email_verified = false` and emit a
         // verification email.
         let auto_verify = self.verified_at_sign_up(&request.email, false, invited_as.as_ref());
@@ -193,7 +188,7 @@ impl AuthService {
                 provision_org,
                 permissions,
                 site_assignments,
-                terms_accepted_at,
+                terms_accepted: request.terms_accepted,
                 deployment_type,
                 ip_address: ip,
                 user_agent: user_agent.clone(),
@@ -250,11 +245,18 @@ impl AuthService {
             email_verified,
             permissions,
             site_assignments,
-            terms_accepted_at,
+            terms_accepted,
             deployment_type,
             ip_address,
             user_agent,
         } = params;
+
+        // Acceptance is collected, and recorded, only on Cloud: a self-hosted server ignores the
+        // checkbox even when a client sends it.
+        let terms_method =
+            (terms_accepted && deployment_type.requires_terms_acceptance()).then(|| {
+                TermsAcceptanceMethod::sign_up(oidc_provider.clone(), provision_org.is_existing())
+            });
 
         // Plan at org creation time — surfaced on the OrgCreated auth
         // event for downstream PostHog identify.
@@ -270,7 +272,8 @@ impl AuthService {
                 ref site,
                 answers,
             }) => {
-                // Self-hosted org count is capped by the licensed plan's
+                // Self-hosted org count is capped by the license's plan (the
+                // last one granted, while locked) through its
                 // `included_orgs` (Community/Standard/Plus = 1,
                 // Commercial/Enterprise = unlimited). `None` = unlimited = no
                 // cap. Cloud stays multi-tenant regardless.
@@ -296,8 +299,8 @@ impl AuthService {
                 }
 
                 // Self-hosted: the license-resolved plan. Cloud: Free for a signup that names a
-                // site, and Self-Hosted Standard for a license buyer (no site), whose trial the
-                // billing subscriber starts off `OrgCreated` below. `plan_status` stays empty
+                // site, and Self-Hosted Standard for a license buyer (no site), whose trial starts
+                // when server setup first issues them a license key. `plan_status` stays empty
                 // until a subscription exists.
                 let plan = if deployment_type.is_self_hosted() {
                     license_plan
@@ -352,11 +355,28 @@ impl AuthService {
             }
         };
 
+        // The record keeps the organization's name, read the same way for a new org and an invite.
+        let terms_acceptance = match terms_method {
+            Some(method) => {
+                let organization = self
+                    .organization_service
+                    .get_by_id(&organization_id)
+                    .await?
+                    .ok_or_else(|| anyhow!("Organization {organization_id} not found"))?;
+                Some(TermsAcceptanceRequest {
+                    method,
+                    ip_address,
+                    organization_name: organization.base.name,
+                })
+            }
+            None => None,
+        };
+
         // Create user based on auth method
         let user = if let Some(hash) = password_hash {
             Ok(self
                 .user_service
-                .create(
+                .create_accepting_terms(
                     User::new(UserBase::new_password(
                         email,
                         email_verified,
@@ -364,15 +384,15 @@ impl AuthService {
                         organization_id,
                         permissions,
                         Vec::new(),
-                        terms_accepted_at,
                     )),
+                    terms_acceptance,
                     AuthenticatedEntity::System,
                 )
                 .await?)
         } else if let Some(oidc_subject) = oidc_subject {
             Ok(self
                 .user_service
-                .create(
+                .create_accepting_terms(
                     User::new(UserBase::new_oidc(
                         email,
                         email_verified,
@@ -381,8 +401,8 @@ impl AuthService {
                         organization_id,
                         permissions,
                         Vec::new(),
-                        terms_accepted_at,
                     )),
+                    terms_acceptance,
                     AuthenticatedEntity::System,
                 )
                 .await?)
@@ -491,8 +511,15 @@ impl AuthService {
         }
     }
 
-    /// Publish `LoginSuccess` for a password login whose session is saved.
-    pub async fn publish_login_success(&self, user: &User, ip: IpAddr, user_agent: Option<String>) {
+    /// Publish `LoginSuccess` for a password login whose session is saved: a sign-in, or a
+    /// sign-up (`via_register_flow`), which leaves the new user signed in.
+    pub async fn publish_login_success(
+        &self,
+        user: &User,
+        via_register_flow: bool,
+        ip: IpAddr,
+        user_agent: Option<String>,
+    ) {
         self.event_bus
             .publish(Event::new(
                 AuthScope {
@@ -503,7 +530,7 @@ impl AuthService {
                 },
                 AuthOperation::LoginSuccess {
                     method: AuthMethod::Password,
-                    via_register_flow: false,
+                    via_register_flow,
                 },
                 user.clone().into(),
             ))

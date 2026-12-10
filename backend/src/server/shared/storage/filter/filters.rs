@@ -578,6 +578,15 @@ impl<T: Storable> StorableFilter<T> {
         self
     }
 
+    /// Users who signed in at or after `timestamp`.
+    pub fn last_login_since(mut self, timestamp: DateTime<Utc>) -> Self {
+        let col = self.qualify_column("last_login_at");
+        self.conditions
+            .push(format!("{} >= ${}", col, self.values.len() + 1));
+        self.values.push(SqlValue::Timestamp(timestamp));
+        self
+    }
+
     /// Organizations whose online license key last checked in before
     /// `timestamp`. Never-checked-in rows (NULL) don't match.
     pub fn license_checkin_before(mut self, timestamp: DateTime<Utc>) -> Self {
@@ -657,6 +666,29 @@ impl<T: Storable> StorableFilter<T> {
         let comparison = if unconfirmed { "=" } else { "<>" };
         self.conditions
             .push(format!("{source_col}->>'type' {comparison} '{inferred}'"));
+        self
+    }
+
+    /// Rows whose user was deleted and cleared by `ON DELETE SET NULL` (`user_id IS NULL`).
+    pub fn user_id_null(mut self) -> Self {
+        let col = self.qualify_column("user_id");
+        self.conditions.push(format!("{col} IS NULL"));
+        self
+    }
+
+    /// Rows not yet stamped with their user's deletion (`user_deleted_at IS NULL`).
+    pub fn user_deleted_at_null(mut self) -> Self {
+        let col = self.qualify_column("user_deleted_at");
+        self.conditions.push(format!("{col} IS NULL"));
+        self
+    }
+
+    /// Rows whose user's deletion was stamped before `timestamp`.
+    pub fn user_deleted_before(mut self, timestamp: DateTime<Utc>) -> Self {
+        let col = self.qualify_column("user_deleted_at");
+        self.conditions
+            .push(format!("{} < ${}", col, self.values.len() + 1));
+        self.values.push(SqlValue::Timestamp(timestamp));
         self
     }
 

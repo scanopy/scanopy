@@ -741,7 +741,7 @@ fn service_summary(
     status: EntityFreshness,
     is_fresh: bool,
 ) -> ServiceSummary {
-    let logo_url = s.base.service_definition.logo().map(|logo| logo.url());
+    let logo = s.base.service_definition.logo();
     // Any container runtime, not just Docker: matching one variant left Podman containers
     // uncounted in the digest.
     let is_container = s.base.virtualization_metadata.is_some();
@@ -750,7 +750,7 @@ fn service_summary(
         host_id: s.base.host_id,
         name: s.base.name.clone(),
         is_container,
-        logo_url,
+        logo,
         status,
         is_fresh,
     }

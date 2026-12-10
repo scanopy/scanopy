@@ -92,7 +92,7 @@ impl UnifiClient {
     ) -> Result<Self, Error> {
         let mut builder = TrustedCaBundle::apply(
             trusted_ca,
-            Client::builder()
+            crate::server::shared::outbound::local_client()
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(REQUEST_TIMEOUT)
                 .danger_accept_invalid_certs(accept_invalid_certs)

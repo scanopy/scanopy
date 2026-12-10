@@ -62,6 +62,7 @@ fn get_entity_deserializers() -> HashMap<&'static str, TableReader> {
     let mut map: HashMap<&'static str, TableReader> = HashMap::new();
 
     register::<SiteAssignment>(&mut map);
+    register::<crate::server::terms_acceptances::r#impl::base::TermsAcceptance>(&mut map);
 
     register::<DaemonApiKey>(&mut map);
 
@@ -480,6 +481,11 @@ pub async fn test_entity_columns_match_live_schema() {
     check_entity::<EntityTag>(&pool, &mut failures).await;
     check_entity::<DependencyMemberRecord>(&pool, &mut failures).await;
     check_entity::<DiscoveryWarningRecord>(&pool, &mut failures).await;
+    check_entity::<crate::server::terms_acceptances::r#impl::base::TermsAcceptance>(
+        &pool,
+        &mut failures,
+    )
+    .await;
     check_entity::<SubnetVlanRecord>(&pool, &mut failures).await;
 
     if !failures.is_empty() {

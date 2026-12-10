@@ -193,7 +193,7 @@ pub(crate) async fn register(
                 provision_org: provision_org.clone(),
                 permissions,
                 ip,
-                user_agent,
+                user_agent: user_agent.clone(),
                 site_assignments,
                 invited_as,
             },
@@ -201,14 +201,16 @@ pub(crate) async fn register(
         )
         .await?;
 
-    session
-        .insert("session_epoch", user.base.session_epoch)
+    sign_in(&state, &session, &user)
         .await
         .map_err(|e| ApiError::internal_error(&format!("Failed to save session: {}", e)))?;
-    session
-        .insert("user_id", user.id)
-        .await
-        .map_err(|e| ApiError::internal_error(&format!("Failed to save session: {}", e)))?;
+
+    // The new user is signed in, so the sign-up is also their first login, as on the OIDC path.
+    state
+        .services
+        .auth_service
+        .publish_login_success(&user, true, ip, user_agent)
+        .await;
 
     // A new org's pending setup was applied in `provision_user`.
     if matches!(provision_org, ProvisionOrg::New(_)) {

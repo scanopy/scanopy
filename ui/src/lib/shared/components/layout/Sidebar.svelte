@@ -2,7 +2,11 @@
 	import daemonVersionGates from '#lib/data/daemon-version-gates.json';
 	import { useCan, type Resource } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { isBillingPlanActive, isPlanLapsed } from '#lib/features/organizations/types.ts';
+	import {
+		isBillingPlanActive,
+		isPlanLapsed,
+		sidebarEntryOpens
+	} from '#lib/features/organizations/types.ts';
 	import SettingsModal from '#lib/features/settings/SettingsModal.svelte';
 	import {
 		billingPlans,
@@ -81,7 +85,7 @@
 		mainAppAvailable = false,
 		homeTabsAvailable = false,
 		licensedPlanPending = false,
-		showLockedMainNav = false
+		homeTabs = null
 	}: {
 		activeTab?: string;
 		collapsed?: boolean;
@@ -111,9 +115,9 @@
 		/** Passed through to the Settings modal, which shows the License tab on it
 		 * while the just-picked licensed plan is still in flight. */
 		licensedPlanPending?: boolean;
-		/** A locked org whose main navigation still shows: a licensed self-hosted
-		 * plan, where each page says it needs a cloud plan. */
-		showLockedMainNav?: boolean;
+		/** The tabs the org opens on Scanopy Cloud (`licenseHomeTabs`): a license-plan org sees only
+		 * these and Settings. Null shows every entry. */
+		homeTabs?: readonly string[] | null;
 	} = $props();
 
 	// TanStack Query for current user and organization
@@ -462,6 +466,7 @@
 	// Helper to check if item should be visible
 	function isItemVisible(item: NavItem): boolean {
 		return (
+			sidebarEntryOpens(item.id, homeTabs) &&
 			(!item.requires || can(item.requires, 'Read')) &&
 			meetsBillingRequirement(item) &&
 			isHomeTabVisible(item.id)
@@ -539,7 +544,7 @@
 	}
 
 	let mainNavItems = $derived(
-		mainAppLocked && !showLockedMainNav ? [] : filterByPosition(navConfig, 'main')
+		mainAppLocked && homeTabs == null ? [] : filterByPosition(navConfig, 'main')
 	);
 	let bottomNavItems = $derived(
 		filterByPosition(navConfig, 'bottom').filter((item): item is NavItem => !isSection(item))

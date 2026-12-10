@@ -206,6 +206,7 @@ const HOST: &[F] = &[
         .metadata(Fx::GuestStates)
         .detail(),
     F::internal("matched_device_type").source("matched_device_type_source"),
+    F::internal("spanning_tree").source("spanning_tree_source"),
     F::internal("credential_assignments").entity(&[
         Hop::embedded("credential_assignments"),
         Hop::parent(R::CREDENTIAL_ID),
@@ -515,6 +516,7 @@ const TAG_GROUP: &[F] = &[
     F::new("entity_types", "Applies To", G::Configuration).many(),
     ORGANIZATION_ID,
     F::internal("scope_computed"),
+    F::internal("tag_order_fixed"),
     F::column("ordered", "Tag order", G::Configuration),
     CREATED_AT,
     UPDATED_AT,
@@ -803,6 +805,9 @@ const USER: &[F] = &[
     F::internal("terms_notice_version")
         .unserialized()
         .server_owned(pin!(User, base.terms_notice_version)),
+    F::internal("last_login_at")
+        .unserialized()
+        .server_owned(pin!(User, base.last_login_at)),
     // The User list table is the members list (`users/members.rs`): users and the invites waiting
     // to become users, so its invite columns are declared here.
     F::column("oidc_linked_at", "Provider linked", G::Access)

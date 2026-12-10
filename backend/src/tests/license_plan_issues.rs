@@ -75,7 +75,9 @@ async fn trialing_org(state: &AppState, plan: BillingPlan, trial_left: Duration)
 
 /// The status and the Issue types the summary lists for `key`.
 async fn summary_types(addr: SocketAddr, key: &str) -> (u16, Vec<String>) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .get(format!("http://{addr}/api/v1/issues/summary"))
         .bearer_auth(key)
         .send()
@@ -108,7 +110,9 @@ async fn a_license_plan_org_reads_only_its_billing_issues() {
         (200, vec!["TrialEndingWithoutPayment".to_string()])
     );
 
-    let client = reqwest::Client::new();
+    let client = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let list = client
         .get(format!("http://{addr}/api/v1/issues"))
         .bearer_auth(&key)
@@ -326,7 +330,9 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
         .await
         .unwrap();
 
-    let setup = reqwest::Client::new()
+    let setup = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .get(format!("http://{addr}/api/v1/setup"))
         .bearer_auth(&key)
         .send()
@@ -396,7 +402,9 @@ async fn a_license_plan_orgs_server_is_its_setup_step_and_its_silence_an_issue()
         "{types:?}"
     );
     // No instance recorded the entitlement it holds, so the Issue is due on the org's lockout date.
-    let summary: serde_json::Value = reqwest::Client::new()
+    let summary: serde_json::Value = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .get(format!("http://{addr}/api/v1/issues/summary"))
         .bearer_auth(&key)
         .send()

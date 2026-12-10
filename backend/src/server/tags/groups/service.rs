@@ -250,7 +250,7 @@ impl TagGroupService {
         let existing = self.get_for_org(&organization_id).await?;
         let mut missing: Vec<TagGroupBase> = TagGroupType::system()
             .filter(|t| !existing.iter().any(|g| g.base.group_type == *t))
-            .map(|t| TagGroupBase::new(organization_id, t.to_string(), t))
+            .map(|t| TagGroupBase::new(organization_id, t.default_name(), t))
             .collect();
         missing.extend(
             custom
@@ -321,6 +321,13 @@ impl TagGroupService {
         if !group.base.ordered {
             return Err(ValidationError::new(format!(
                 "The \"{}\" group lists its tags by name; it has no order to set",
+                group.base.name
+            ))
+            .into());
+        }
+        if group.base.group_type.has_fixed_tag_order() {
+            return Err(ValidationError::new(format!(
+                "The \"{}\" group's tag order is fixed",
                 group.base.name
             ))
             .into());

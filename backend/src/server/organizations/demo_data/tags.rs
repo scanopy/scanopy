@@ -24,7 +24,7 @@ const BACKUP_SCHEDULE: &str = "Backup Schedule";
 /// group limited to hosts.
 pub(super) fn generate_tag_groups(organization_id: Uuid, now: DateTime<Utc>) -> Vec<TagGroup> {
     let system =
-        TagGroupType::system().map(|t| TagGroupBase::new(organization_id, t.to_string(), t));
+        TagGroupType::system().map(|t| TagGroupBase::new(organization_id, t.default_name(), t));
     let starter = starter_custom_group_names()
         .into_iter()
         .map(|name| TagGroupBase {

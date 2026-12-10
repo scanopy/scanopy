@@ -18,7 +18,7 @@
 use serde_json::json;
 
 use super::{DiscoveryWarningCode, SnmpCheck, SnmpWalkGroup, WarningRemedy};
-use crate::server::issues::types::IssueCategory;
+use crate::server::issues::types::IssueOverrides;
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -408,103 +408,6 @@ impl DiscoveryWarningCode {
     pub fn is_setup_issue(&self) -> bool {
         self.issue_category().is_some()
     }
-
-    /// Where a daemon's latest run carrying this code groups on the Setup list, or `None` when it
-    /// is no Issue there: an Issue is a scan that left data missing that a person can act on.
-    ///
-    /// Exhaustive, so a new code has to say whether it belongs on Home, and under what.
-    pub fn issue_category(&self) -> Option<IssueCategory> {
-        Some(match self {
-            Self::CredentialNeedsNewerDaemon
-            | Self::DaemonInDesktopVm
-            | Self::DeepScanConcurrencyReduced
-            | Self::PortScanDescriptorsExhausted
-            | Self::InterfaceFilterMatchedNothing
-            | Self::ArpSweepUnavailable
-            | Self::IcmpSweepUnavailable => IssueCategory::Daemons,
-
-            Self::CredentialTargetNotScanned
-            | Self::CredentialTargetNotResponding
-            | Self::CredentialDaemonOsMismatch
-            | Self::CredentialLoginUnavailable
-            | Self::CredentialGateClosed
-            | Self::CredentialRejected
-            | Self::CredentialMalformed
-            | Self::CredentialTlsFailed
-            | Self::CredentialNotThisService
-            | Self::CredentialCollectionFailed
-            | Self::CredentialUnreachable
-            | Self::CredentialTimedOut => IssueCategory::Credentials,
-
-            // Not actionable by its remedy, but a silent SNMP device has no interfaces or
-            // neighbours, and the issue leads to its credential.
-            Self::SnmpWalkNoAnswer
-            | Self::SnmpWalkFailed
-            | Self::ClaimedCountUnderRead
-            | Self::ClaimedCapabilityEmpty
-            // A device a person set that the switch's scan no longer sees on its port, or that
-            // discovery now reports there too.
-            | Self::ConnectedDevicePortDown
-            | Self::ConnectedDeviceNotLearned
-            | Self::ConnectedDeviceDiscovered
-            | Self::SnmpCollectedNothing => IssueCategory::Devices,
-
-            Self::GuestOutsideScan
-            | Self::GuestBehindHypervisor
-            | Self::GuestIsolated
-            | Self::ConnectionsWithoutProtocolResponse
-            | Self::ScanTimeLimit
-            | Self::ScanTimeLimitWithEstimate
-            | Self::ArpSweepTruncated
-            | Self::IcmpSweepTruncated
-            | Self::SubnetProbedWithoutInterface
-            | Self::ContainerSubnetScanned => IssueCategory::Scans,
-
-            // Live Setup items cover these: TargetlessCredential, UncoveredIntegration,
-            // ReviewUnconfirmed and the daemon's Outdated health.
-            Self::CredentialWithoutTarget
-            | Self::IntegrationWithoutCredential
-            | Self::ProvisionalSubnetInferred
-            | Self::UnconfirmedHostInferred
-            | Self::OutdatedDaemonFormat
-            // Duplicates to merge and the report's own length: no data is missing.
-            | Self::LldpNeighbourAmbiguous
-            | Self::WarningsTruncated
-            // Each clears on the next scan or needs no action.
-            | Self::CredentialCollectionTimedOut
-            | Self::InterfaceSetCutShort
-            | Self::InterfaceDetailsCutShort
-            | Self::SnmpWalkEntryCap
-            | Self::SnmpWalkUnsupported
-            | Self::SnmpWalkDesynchronised
-            | Self::SnmpWalkPartialDiscarded
-            | Self::SnmpWalkPartialRecorded
-            | Self::SnmpWalkBridgeMibAbsent
-            | Self::ClaimedCountReadCutShort
-            | Self::ClaimedCapabilityReadCutShort
-            | Self::LldpLocalPortDropped
-            | Self::LldpLocalPortDroppedReadCutShort
-            | Self::LldpLocalPortMisplaced
-            | Self::MalformedNeighboursWalkCutShort
-            | Self::MalformedNeighboursGhostRows
-            | Self::MalformedNeighboursIncompleteRecords
-            | Self::MalformedNeighboursUnexpectedType
-            | Self::MalformedNeighboursUnreadableIndex
-            | Self::VlanRecordingFailed
-            | Self::VlanPortsUnresolved
-            | Self::EqualReachIntegrationsMerged
-            | Self::DcpSweepTimedOut
-            | Self::IcmpSweepTimedOut
-            | Self::ReverseDnsTimedOut
-            | Self::NeighbourResolutionIncomplete
-            | Self::FdbResolutionIncomplete
-            | Self::LldpNeighbourNotFound
-            | Self::LldpPortNoStrategy
-            | Self::LldpPortNotFound
-            | Self::LldpPortAmbiguous
-            | Self::Unknown => return None,
-        })
-    }
 }
 
 impl HasId for DiscoveryWarningCode {
@@ -859,16 +762,18 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
         self.remedy().id()
     }
 
+    /// Plus the code's [`IssueOverrides`]: the run report reads `issue_fix` for its row's button.
     fn metadata(&self) -> serde_json::Value {
-        json!({
-            "slots": self.slots(),
-            "concerns_credential": self.concerns_credential(),
-            "is_setup_issue": self.is_setup_issue(),
-            "issue_category": self.issue_category().map(|c| c.id()),
-            "snmp_check": self.snmp_check(),
-            "snmp_check_group": self.snmp_check_group(),
-            "docs_path": self.docs_path(),
-        })
+        let mut map = self.issue_metadata();
+        map.insert("slots".into(), json!(self.slots()));
+        map.insert(
+            "concerns_credential".into(),
+            json!(self.concerns_credential()),
+        );
+        map.insert("snmp_check".into(), json!(self.snmp_check()));
+        map.insert("snmp_check_group".into(), json!(self.snmp_check_group()));
+        map.insert("docs_path".into(), json!(self.docs_path()));
+        serde_json::Value::Object(map)
     }
 }
 

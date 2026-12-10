@@ -17,6 +17,13 @@ impl Email for TrialStarted<'_> {
         "Welcome to Scanopy! Your Trial Has Started".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "{} days of {} with no card required.",
+            self.trial_days, self.plan_name
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::TrialAndUsage
     }

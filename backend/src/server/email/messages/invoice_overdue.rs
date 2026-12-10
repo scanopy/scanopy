@@ -30,6 +30,13 @@ impl Email for InvoiceOverdue<'_> {
         format!("Your Scanopy invoice of {} is overdue", self.amount)
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Your license key stops working on {} unless it's paid.",
+            self.key_expires
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

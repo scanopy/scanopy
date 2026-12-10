@@ -266,19 +266,51 @@ function switchUplinksInput(): ElkLayoutInput {
 		topology: { ...input.topology, nodes, edges }
 	};
 }
-
-/** Edge pairs whose endpoints are in opposite vertical order at each end. */
-function chordCrossings(input: ElkLayoutInput, positions: Map<string, { x: number; y: number }>) {
-	const byId = new Map(input.nodes.map((n) => [n.id, n]));
-	const sizeOf = (id: string) => input.elementNodeSizes?.get(id)?.y ?? 0;
-	const absoluteY = (id: string): number => {
-		const node = byId.get(id) as Record<string, unknown> | undefined;
-		const parent = (node?.container_id ?? node?.parent_container_id) as string | undefined;
-		return (positions.get(id)?.y ?? 0) + (parent ? absoluteY(parent) : 0);
+/**
+ * The input with the switch in the top row and every other host one row under it, as the server
+ * places them. Host containers name their host by `entity_id`, as the server's do.
+ */
+function underSwitch(input: ElkLayoutInput): ElkLayoutInput {
+	const nodes = input.nodes.map((n) =>
+		(n as Record<string, unknown>).container_type === 'Host' ? { ...n, entity_id: n.id } : n
+	) as TopologyNode[];
+	const hosts = nodes.filter((n) => (n as Record<string, unknown>).container_type === 'Host');
+	const host_tiers = Object.fromEntries(
+		hosts.map((n) => [
+			n.id,
+			n.id === 'switch'
+				? { rank: 0, parent_host_id: null, source: { type: 'LinkDistance' }, tag_id: null }
+				: { rank: 1, parent_host_id: 'switch', source: { type: 'LinkDistance' }, tag_id: null }
+		])
+	);
+	return {
+		...input,
+		nodes,
+		parentIndex: buildTopologyParentIndex(nodes),
+		topology: { ...input.topology, nodes, host_tiers } as unknown as ElkLayoutInput['topology']
 	};
+}
+
+/** Absolute x of a node's centre, from its own and its ancestors' relative positions. */
+function centreX(
+	input: ElkLayoutInput,
+	positions: Map<string, { x: number; y: number }>,
+	id: string
+): number {
+	const byId = new Map(input.nodes.map((n) => [n.id, n]));
+	const left = (current: string): number => {
+		const node = byId.get(current) as Record<string, unknown> | undefined;
+		const parent = (node?.container_id ?? node?.parent_container_id) as string | undefined;
+		return (positions.get(current)?.x ?? 0) + (parent ? left(parent) : 0);
+	};
+	return left(id) + (input.elementNodeSizes?.get(id)?.x ?? 0) / 2;
+}
+
+/** Edge pairs whose endpoints are in opposite horizontal order at each end. */
+function chordCrossings(input: ElkLayoutInput, positions: Map<string, { x: number; y: number }>) {
 	const ends = input.edges.map((e) => [
-		absoluteY(e.source) + sizeOf(e.source) / 2,
-		absoluteY(e.target) + sizeOf(e.target) / 2
+		centreX(input, positions, e.source),
+		centreX(input, positions, e.target)
 	]);
 	let crossings = 0;
 	for (let i = 0; i < ends.length; i++) {
@@ -336,18 +368,23 @@ function collapsedGroupsInput(): ElkLayoutInput {
 
 describe('L2 Physical edge crossings', () => {
 	it('orders hosts by the switch ports they link to', async () => {
-		const input = switchUplinksInput();
+		const input = underSwitch(switchUplinksInput());
 		const result = await computeElkLayout(input);
 		expect(chordCrossings(input, result.nodePositions)).toBe(0);
 	});
 
 	it('orders hosts by the closed port group they link to', async () => {
-		const input = collapsedGroupsInput();
+		const input = underSwitch(collapsedGroupsInput());
 		const result = await computeElkLayout(input);
+		const x = (id: string) => centreX(input, result.nodePositions, id);
 		const y = (id: string) => result.nodePositions.get(id)!.y;
-		// Trunk is above VLAN 20 inside the switch, so docker's host goes below both Trunk hosts.
-		expect(y('switch-a-trunk')).toBeLessThan(y('switch-b-vlan'));
-		expect(y('docker')).toBeGreaterThan(Math.max(y('ap'), y('fw')));
+		// docker links to VLAN 20 and comes first in the model; it lands on VLAN 20's side of the
+		// Trunk hosts. Groups stacked in one column order top to bottom.
+		const [vlan, trunk] = ['switch-b-vlan', 'switch-a-trunk'];
+		const vlanRight = x(vlan) > x(trunk) || (x(vlan) === x(trunk) && y(vlan) > y(trunk));
+		const dockerRight = x('docker') > Math.max(x('ap'), x('fw'));
+		const dockerLeft = x('docker') < Math.min(x('ap'), x('fw'));
+		expect(vlanRight ? dockerRight : dockerLeft).toBe(true);
 	});
 });
 

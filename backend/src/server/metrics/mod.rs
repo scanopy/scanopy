@@ -11,7 +11,7 @@ use metrics_exporter_prometheus::{Matcher, PrometheusBuilder};
 /// Prometheus histogram rather than the exporter's default summary. Summaries can't be aggregated
 /// across servers or time ranges; buckets can.
 pub fn prometheus_builder() -> PrometheusBuilder {
-    let buckets: [(&str, &[f64]); 8] = [
+    let buckets: [(&str, &[f64]); 9] = [
         // 30s to the 6h default scan ceiling and past it.
         (
             "scanopy_discovery_session_duration_seconds",
@@ -35,6 +35,7 @@ pub fn prometheus_builder() -> PrometheusBuilder {
         ("scanopy_db_pool_acquire_seconds", &WAIT_SECONDS_BUCKETS),
         // Up to the 30s default lock timeout.
         ("scanopy_lock_wait_seconds", &WAIT_SECONDS_BUCKETS),
+        ("scanopy_lock_hold_seconds", &WAIT_SECONDS_BUCKETS),
         (
             "scanopy_dependency_request_duration_seconds",
             &[0.1, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0],
@@ -111,6 +112,16 @@ pub fn describe_metrics() {
         "scanopy_lock_wait_seconds",
         Unit::Seconds,
         "Time to take an advisory lock, by lock and caller (request, link_resolution: the post-scan link resolution pass, other)"
+    );
+    describe_histogram!(
+        "scanopy_lock_hold_seconds",
+        Unit::Seconds,
+        "Time an advisory lock taken with session_lock was held, by lock"
+    );
+    describe_counter!(
+        "scanopy_lock_polls_total",
+        Unit::Count,
+        "Times a session_lock wait asked Postgres for its lock, by lock and caller. Each try takes a pool connection for three statements"
     );
     describe_gauge!(
         "scanopy_runtime_workers",
@@ -227,6 +238,7 @@ mod tests {
             metrics::histogram!("scanopy_db_pool_acquire_seconds", "scope" => "request")
                 .record(0.002);
             metrics::histogram!("scanopy_lock_wait_seconds", "lock" => "host").record(0.3);
+            metrics::histogram!("scanopy_lock_hold_seconds", "lock" => "host").record(0.02);
             metrics::histogram!(
                 "scanopy_dependency_request_duration_seconds",
                 "dependency" => "stripe"
@@ -240,6 +252,7 @@ mod tests {
             "http_response_size_bytes",
             "scanopy_db_pool_acquire_seconds",
             "scanopy_lock_wait_seconds",
+            "scanopy_lock_hold_seconds",
             "scanopy_dependency_request_duration_seconds",
         ] {
             assert!(

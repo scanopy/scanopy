@@ -27,7 +27,9 @@ async fn test_startup_clears_standby_and_grants_grace(
     ))?;
     println!("  ✓ Marked daemon as standby via SQL");
 
-    let client = reqwest::Client::new();
+    let client = scanopy::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let response = client
         .post(format!("{}/api/daemons/{}/startup", BASE_URL, daemon_id))
         .header("X-Daemon-ID", daemon_id.to_string())

@@ -678,6 +678,16 @@ async fn email_change_applies_at_once_without_an_email_transport() {
 // License keys
 // ============================================================================
 
+/// [`test_state`] with a license signing key, which rotating mints the new key with.
+async fn license_state(email_log_dir: Option<PathBuf>) -> (Arc<AppState>, TestDb) {
+    let (state, container) = test_state(email_log_dir).await;
+    let mut state = Arc::try_unwrap(state)
+        .ok()
+        .expect("state is not shared yet");
+    state.license_issuer = Some(Arc::new(crate::server::license::mint::tests::test_issuer()));
+    (Arc::new(state), container)
+}
+
 /// Status and body of `POST /keys/rotate` for an Owner whose email is or isn't verified.
 async fn rotate_license_key_as_owner(state: &Arc<AppState>, verified: bool) -> (u16, String) {
     // Only a license plan has a key to rotate.
@@ -704,7 +714,9 @@ async fn rotate_license_key_as_owner(state: &Arc<AppState>, verified: bool) -> (
         session_entity(&owner, vec![]),
     )
     .await;
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .post(format!("http://{addr}/keys/rotate"))
         .send()
         .await
@@ -714,7 +726,8 @@ async fn rotate_license_key_as_owner(state: &Arc<AppState>, verified: bool) -> (
 
 #[tokio::test]
 async fn license_keys_require_a_verified_owner() {
-    let (state, _container, _dir) = state_with_email().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = license_state(Some(dir.path().to_path_buf())).await;
 
     let (status, body) = rotate_license_key_as_owner(&state, false).await;
     assert_eq!(status, 403, "{body}");
@@ -729,7 +742,7 @@ async fn license_keys_require_a_verified_owner() {
 
 #[tokio::test]
 async fn license_key_gate_is_lifted_without_an_email_transport() {
-    let (state, _container) = test_state(None).await;
+    let (state, _container) = license_state(None).await;
     let (status, body) = rotate_license_key_as_owner(&state, false).await;
     assert_eq!(status, 200, "{body}");
 }
@@ -763,7 +776,9 @@ async fn serve_routes(
 }
 
 async fn post_email_command(addr: SocketAddr, body: serde_json::Value) -> (u16, String) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .post(format!("http://{addr}/email-install-command"))
         .json(&body)
         .send()

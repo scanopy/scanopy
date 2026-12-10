@@ -39,7 +39,9 @@ fn session(user: &User) -> AuthenticatedEntity {
 }
 
 async fn status(addr: std::net::SocketAddr, method: reqwest::Method, path: &str) -> (u16, String) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .request(method, format!("http://{addr}{path}"))
         .send()
         .await
@@ -153,7 +155,11 @@ async fn a_user_who_accepted_earlier_terms_is_refused_until_they_accept_again() 
     let accepted = state
         .services
         .user_service
-        .accept_terms(stale)
+        .accept_terms(
+            stale,
+            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+            org.base.name.clone(),
+        )
         .await
         .unwrap();
     let accepted_at = accepted.base.terms_accepted_at.unwrap();

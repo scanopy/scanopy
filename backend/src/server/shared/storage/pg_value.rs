@@ -223,6 +223,7 @@ impl SqlValue {
             Self::UserOrgPermissions(v) => Bound::Text(PgText::new(v.as_str())),
             Self::EdgeStyle(v) => Bound::Text(PgText::owned(v.to_string())),
             Self::DiscoveryWarningCode(v) => Bound::Text(PgText::new(v.as_ref())),
+            Self::TermsAcceptanceMethod(v) => Bound::Text(PgText::new(v.as_ref())),
             Self::StringArray(v) => Bound::TextArray(v.iter().map(|s| PgText::new(s)).collect()),
             Self::OptionalStringArray(v) => Bound::OptTextArray(
                 v.as_ref()
@@ -320,6 +321,12 @@ impl SqlValue {
             Self::OptionalHostOs(v) => Bound::OptJson(
                 v.as_ref()
                     .map(|os| serde_json::to_value(os).map(PgJson::new))
+                    .transpose()?,
+            ),
+            // jsonb, `NULL` when the host reports no spanning tree.
+            Self::OptionalSpanningTree(v) => Bound::OptJson(
+                v.as_ref()
+                    .map(|tree| serde_json::to_value(tree).map(PgJson::new))
                     .transpose()?,
             ),
             Self::OptionalLldpChassisId(v) => Bound::OptJson(

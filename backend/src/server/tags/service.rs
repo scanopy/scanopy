@@ -212,6 +212,25 @@ impl TagService {
             .map(|g| g.id))
     }
 
+    /// The organization's Network Tier group and its live tags. The group is `None`, and the tags
+    /// empty, only for an organization that predates the group and was never seeded.
+    pub async fn network_tier_tags(
+        &self,
+        organization_id: &Uuid,
+    ) -> Result<(Option<Uuid>, Vec<Tag>)> {
+        let Some(group) = self
+            .tag_group_service
+            .system_group(organization_id, TagGroupType::NetworkTier)
+            .await?
+        else {
+            return Ok((None, vec![]));
+        };
+        let tags = self
+            .get_all(StorableFilter::<Tag>::new_from_uuid_column("tag_group_id", &group.id).live())
+            .await?;
+        Ok((Some(group.id), tags))
+    }
+
     /// The live tags of the organization's Visibility group. A host holding any of them is left out
     /// of topology.
     pub async fn hiding_tag_ids(&self, organization_id: &Uuid) -> Result<Vec<Uuid>> {

@@ -31,6 +31,7 @@ mod bridge;
 mod cdp;
 mod entity;
 mod lldp;
+mod stp;
 mod system;
 mod tplink;
 mod walk;
@@ -45,6 +46,7 @@ pub use lldp::{
     CLASSIC_LLDP_MIB, LldpMibProfile, V2_LLDP_MIB, query_lldp_local, query_lldp_local_ports,
     query_lldp_neighbors, query_lldp_neighbors_for,
 };
+pub use stp::{SpanningTreeReading, query_spanning_tree};
 pub use system::{query_ip_addr_table, query_system_info, walk_if_table};
 pub use tplink::{TplinkPortItem, TplinkPortList, is_tplink_agent};
 pub use walk::{AgentErrorStatus, MAX_TRANSPORT_RETRIES, RequestTimedOut, cause_of};

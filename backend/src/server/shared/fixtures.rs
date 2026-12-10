@@ -155,6 +155,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     }
     write_fixture(&entries, output_dir, "logos.json");
 
+    // The logos the emails embed, which `ui/scripts/generate-email-icons.js` renders to PNGs.
+    write_fixture(
+        &crate::server::email::logos::email_logo_entries(),
+        output_dir,
+        "email-logos.json",
+    );
+
     // The website's OIDC guide lists these from identity-provider-logos.json, as paths oidc.toml
     // can name for a provider's logo.
     let identity_provider_logo_paths: Vec<serde_json::Value> = IdentityProviderLogo::iter()
@@ -377,6 +384,18 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .map(|a| a.to_metadata())
             .collect();
     write_fixture(&issue_actions, output_dir, "issue-actions.json");
+    // The sentences that name one Issue's dates, counts and versions, by `IssueDetail` id.
+    let issue_details: Vec<TypeMetadata> = crate::server::issues::types::IssueDetail::iter()
+        .map(|d| d.to_metadata())
+        .collect();
+    write_fixture(&issue_details, output_dir, "issue-details.json");
+    // One Issue of every shape each type lists, with the English its email card shows. The UI
+    // renders each in English and checks its row shows the same, and that its fix path opens.
+    write_fixture(
+        &crate::server::issues::types::IssueSample::all(),
+        output_dir,
+        "issue-samples.json",
+    );
 
     // A port's ifOperStatus, keyed by `IfOperStatus`: the inspector's status tag colour.
     let if_oper_statuses: Vec<TypeMetadata> =
@@ -491,6 +510,15 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     // CLI and config. Rendered by the website's server configuration reference.
     let server_config_fields = crate::server::config::ServerConfig::docs_fields();
     write_fixture(&server_config_fields, output_dir, "server-config.json");
+
+    // Every connection to a host outside the operator's network, with the setting that controls
+    // it. Rendered by the website's outbound connections reference.
+    let outbound_connections = crate::server::shared::outbound::docs_rows();
+    write_fixture(
+        &outbound_connections,
+        output_dir,
+        "outbound-connections.json",
+    );
 
     // SNMP versions, v3 protocols, ports, limits and every MIB object the daemon requests, from
     // the daemon's own constants. Rendered by the website's SNMP reference.
@@ -687,8 +715,14 @@ pub(crate) fn logo_ext(url: &str) -> &str {
     url.rsplit('.')
         .next()
         .and_then(|e| e.split('?').next())
-        .filter(|e| matches!(*e, "svg" | "png" | "webp"))
+        .filter(|e| matches!(*e, "svg" | "png"))
         .unwrap_or("svg")
+}
+
+/// Whether `bytes` are a WebP image. The catalog holds only SVG and PNG: the email logos are
+/// rendered from it, and the renderer can't decode WebP.
+fn is_webp(bytes: &[u8]) -> bool {
+    bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
 }
 
 /// Record of the URL each logo file in a directory was downloaded from, kept beside the logos.
@@ -797,11 +831,15 @@ fn sync_logos(logos: &[(String, String)], dir: &Path, sync: LogoSync) {
 }
 
 /// Every logo in `logos` has its file in `dir`, downloaded from its current URL, and `dir` holds
-/// no other file. Otherwise the error names each file to fetch or remove.
+/// no other file and no WebP. Otherwise the error names each file to fetch or remove.
 fn verify_logo_catalog(logos: &[(String, &str)], dir: &Path) -> Result<(), String> {
     let (cache, files) = read_logo_dir(dir);
+    let webp: Vec<&String> = files
+        .iter()
+        .filter(|f| fs::read(dir.join(f)).is_ok_and(|bytes| is_webp(&bytes)))
+        .collect();
     let plan = plan_logos(logos, cache, &files, false);
-    if plan.download.is_empty() && plan.prune.is_empty() {
+    if plan.download.is_empty() && plan.prune.is_empty() && webp.is_empty() {
         return Ok(());
     }
     let mut lines = vec![format!(
@@ -819,6 +857,11 @@ fn verify_logo_catalog(logos: &[(String, &str)], dir: &Path) -> Result<(), Strin
             .iter()
             .map(|file| format!("  no logo maps to: {file}")),
     );
+    lines.extend(webp.iter().map(|file| {
+        format!(
+            "  is WebP, which the email renderer can't draw: {file}. Give it a PNG or SVG source."
+        )
+    }));
     Err(lines.join("\n"))
 }
 
@@ -848,8 +891,15 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
     let mut failed = Vec::new();
 
     if !download.is_empty() {
-        let client = reqwest::blocking::Client::builder()
+        // Some sites serve WebP at a `.png` path unless the request rules it out.
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(
+            reqwest::header::ACCEPT,
+            reqwest::header::HeaderValue::from_static("image/svg+xml, image/png"),
+        );
+        let client = crate::server::shared::outbound::build_time_blocking_client()
             .user_agent(LOGO_FETCH_USER_AGENT)
+            .default_headers(headers)
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .expect("Failed to create HTTP client");
@@ -871,6 +921,11 @@ fn download_logos(logos: &[(String, &str)], static_dir: &Path, force: bool) {
                 result = fetch(&url);
             }
             match result {
+                Ok(bytes) if is_webp(&bytes) => {
+                    eprintln!("  ⚠ {filename} — {url} served WebP. Give it a PNG or SVG source.");
+                    cache.remove(&filename);
+                    failed.push(filename);
+                }
                 Ok(bytes) => {
                     fs::write(static_dir.join(&filename), &bytes)
                         .unwrap_or_else(|_| panic!("Failed to write logo {filename}"));
@@ -1011,6 +1066,26 @@ mod tests {
         assert_eq!(downloads(&plan), ["plex.png"]);
         assert_eq!(plan.prune, ["gone.svg", "plex.svg"]);
         assert!(plan.cache.is_empty());
+    }
+
+    /// A catalog file holding WebP fails verification even under a `.png` name and with its
+    /// current URL, and the same file as PNG passes.
+    #[test]
+    fn a_webp_logo_fails_catalog_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let logos = vec![("plex".to_string(), PLEX)];
+        fs::write(
+            dir.path().join(LOGO_CACHE_FILE),
+            serde_json::to_string(&cache(&[("plex.png", PLEX)])).unwrap(),
+        )
+        .unwrap();
+
+        fs::write(dir.path().join("plex.png"), b"RIFF\0\0\0\0WEBPVP8 ").unwrap();
+        let err = verify_logo_catalog(&logos, dir.path()).unwrap_err();
+        assert!(err.contains("plex.png"), "{err}");
+
+        fs::write(dir.path().join("plex.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        assert!(verify_logo_catalog(&logos, dir.path()).is_ok());
     }
 
     #[test]

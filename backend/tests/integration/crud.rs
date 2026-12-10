@@ -590,7 +590,9 @@ async fn test_user_api_key_authentication(ctx: &TestContext) -> Result<(), Strin
     println!("  ✓ Created API key for authentication test");
 
     // Create a new HTTP client without cookies (to test API key auth separately)
-    let api_key_client = reqwest::Client::new();
+    let api_key_client = scanopy::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     // Test: Access GET /api/v1/subnets with Bearer token (should work - Viewer permission)
     let response = api_key_client
@@ -773,7 +775,9 @@ async fn test_user_api_key_rotation(ctx: &TestContext) -> Result<(), String> {
     println!("  ✓ Key rotation returns new key with correct prefix");
 
     // Verify old key no longer works
-    let api_key_client = reqwest::Client::new();
+    let api_key_client = scanopy::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let response = api_key_client
         .get(format!("{}/api/v1/subnets", BASE_URL))
         .header("Authorization", format!("Bearer {}", original_key))
@@ -837,7 +841,9 @@ async fn test_user_api_key_expired_disabled(ctx: &TestContext) -> Result<(), Str
     let key_id = created.api_key.id;
 
     // Verify key works initially
-    let api_key_client = reqwest::Client::new();
+    let api_key_client = scanopy::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
     let response = api_key_client
         .get(format!("{}/api/v1/subnets", BASE_URL))
         .header("Authorization", format!("Bearer {}", plaintext_key))
@@ -961,7 +967,9 @@ async fn test_user_api_key_site_access(ctx: &TestContext) -> Result<(), String> 
     let key_id = created.api_key.id;
     println!("  ✓ Created API key with limited site access");
 
-    let api_key_client = reqwest::Client::new();
+    let api_key_client = scanopy::server::shared::outbound::local_client()
+        .build()
+        .unwrap();
 
     // Verify key can access subnets on assigned site
     let response = api_key_client

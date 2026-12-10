@@ -65,7 +65,11 @@ impl BillingService {
         Self {
             stripe: RateLimitedStripe::new(&stripe_secret),
             stripe_secret,
-            files_http: reqwest::Client::new(),
+            files_http: crate::server::shared::outbound::client(
+                crate::server::shared::outbound::OutboundConnection::Stripe,
+            )
+            .build()
+            .expect("Failed to create HTTP client"),
             webhook_secret,
             organization_service,
             site_service,

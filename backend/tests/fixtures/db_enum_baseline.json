@@ -41,7 +41,8 @@
     "FtpBannerMatch",
     "TelnetBannerMatch",
     "RtspServerMatch",
-    "TcpStackMatch"
+    "TcpStackMatch",
+    "ClientPort"
   ],
   "AuthenticatedEntity": [
     "User",
@@ -285,7 +286,10 @@
     "InterfaceFilterMatchedNothing",
     "ArpSweepUnavailable",
     "IcmpSweepUnavailable",
-    "DaemonInDesktopVm"
+    "DaemonInDesktopVm",
+    "ConnectedDevicePortDown",
+    "ConnectedDeviceNotLearned",
+    "ConnectedDeviceDiscovered"
   ],
   "EdgeStyle": [
     "Straight",
@@ -476,6 +480,15 @@
     "MultiSite",
     "ApiKeys",
     "Share",
+    "UnconfirmedHosts",
+    "UnconfirmedSubnets",
+    "ExploreViews",
+    "DependencyTutorial"
+  ],
+  "SetupItemKey": [
+    "Org",
+    "Entity",
+    "RunWarning"
     "ExploreViews",
     "DependencyTutorial",
     "InstallServer"
@@ -491,7 +504,29 @@
     "DeviceInventory",
     "IpAddresses",
     "LldpLocalPorts",
-    "VlanNames"
+    "VlanNames",
+    "SpanningTree"
+  ],
+  "SpanningTreePortRole": [
+    "Root",
+    "Designated",
+    "Alternate",
+    "Disabled"
+  ],
+  "SpanningTreePortState": [
+    "Disabled",
+    "Blocking",
+    "Listening",
+    "Learning",
+    "Forwarding",
+    "Broken"
+  ],
+  "TermsAcceptanceMethodDiscriminants": [
+    "PasswordSignUp",
+    "PasswordInviteSignUp",
+    "OidcSignUp",
+    "OidcInviteSignUp",
+    "Reacceptance"
   ],
   "TopologyView": [
     "L2Physical",

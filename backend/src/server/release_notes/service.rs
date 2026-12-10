@@ -692,6 +692,11 @@ mod tests {
                     storage.site_assignments.clone(),
                 ),
             ),
+            Arc::new(
+                crate::server::terms_acceptances::service::TermsAcceptanceService::new(
+                    storage.terms_acceptances.clone(),
+                ),
+            ),
             event_bus.clone(),
         ));
         let organization_service = cloud.then(|| {
@@ -938,7 +943,6 @@ mod tests {
             uuid::Uuid::new_v4(),
             crate::server::users::r#impl::permissions::UserOrgPermissions::Member,
             vec![],
-            None,
         ));
         let seen =
             Version::parse(user.base.release_notes_seen_version.as_deref().unwrap()).unwrap();

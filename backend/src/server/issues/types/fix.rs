@@ -37,9 +37,87 @@ pub enum IssueAction {
     /// Move the credential off the daemon's own host, onto the hosts that run the integration.
     #[schema(title = "ReassignCredential")]
     ReassignCredential,
-    /// The fix the warning code names in the UI's per-code table.
-    #[schema(title = "FixWarning")]
-    FixWarning,
+    /// Open the scan run that raised the warning, whose report says what to check on the device.
+    #[schema(title = "TroubleshootDevice")]
+    TroubleshootDevice,
+    /// Open the scan run that raised the warning.
+    #[schema(title = "OpenScanRun")]
+    OpenScanRun,
+    /// Resolve the address range a scan assumed.
+    #[schema(title = "ResolveAssumedRange")]
+    ResolveAssumedRange,
+    /// Confirm or dismiss the host only another device reported.
+    #[schema(title = "ResolveUnconfirmedHost")]
+    ResolveUnconfirmedHost,
+    /// Merge the host records a neighbour's identifier matched.
+    #[schema(title = "MergeDuplicateHosts")]
+    MergeDuplicateHosts,
+    /// Install a daemon on the hypervisor its guests sit behind.
+    #[schema(title = "InstallDaemonOnHypervisor")]
+    InstallDaemonOnHypervisor,
+    /// Install a daemon on a guest attached to the isolated bridge.
+    #[schema(title = "InstallDaemonOnBridge")]
+    InstallDaemonOnBridge,
+    /// Install the daemon on the machine itself, outside the desktop VM.
+    #[schema(title = "InstallDaemonOnHost")]
+    InstallDaemonOnHost,
+    /// Install a daemon with an interface on the subnet.
+    #[schema(title = "InstallDaemonOnSubnet")]
+    InstallDaemonOnSubnet,
+    /// Lower ARP Scan Cutoff on the scan's Performance tab.
+    #[schema(title = "LowerArpCutoff")]
+    LowerArpCutoff,
+    /// Add the guests' subnet to the scan's targets.
+    #[schema(title = "AddSubnetToScan")]
+    AddSubnetToScan,
+    /// Narrow the scan's target to the part that holds hosts.
+    #[schema(title = "NarrowScan")]
+    NarrowScan,
+    /// Remove the subnet from the scan's targets.
+    #[schema(title = "RemoveSubnetFromScan")]
+    RemoveSubnetFromScan,
+    /// A fault in Scanopy with no setting to change: report it.
+    #[schema(title = "ReportBug")]
+    ReportBug,
+    /// Raise the daemon's file-descriptor limit, with the guide.
+    #[schema(title = "RaiseFdLimit")]
+    RaiseFdLimit,
+    /// Change the daemon's own configuration, with the reference.
+    #[schema(title = "OpenDaemonConfigGuide")]
+    OpenDaemonConfigGuide,
+    /// Point the credential at a host the scan reaches.
+    #[schema(title = "ChangeCredentialTarget")]
+    ChangeCredentialTarget,
+    /// Check the address the credential targets.
+    #[schema(title = "CheckCredentialTarget")]
+    CheckCredentialTarget,
+    /// Check the address and port on the credential.
+    #[schema(title = "CheckCredentialAddress")]
+    CheckCredentialAddress,
+    /// Check the port configured on the credential.
+    #[schema(title = "CheckCredentialPort")]
+    CheckCredentialPort,
+    /// Update the credential's username, password or community string.
+    #[schema(title = "UpdateCredentialSecret")]
+    UpdateCredentialSecret,
+    /// Enter the credential again.
+    #[schema(title = "ReenterCredential")]
+    ReenterCredential,
+    /// Set the daemon OS the credential reads files on.
+    #[schema(title = "SetCredentialDaemonOs")]
+    SetCredentialDaemonOs,
+    /// Choose the SSH login the credential runs over.
+    #[schema(title = "ChooseSshLogin")]
+    ChooseSshLogin,
+    /// Check the SNMP credential the device answered.
+    #[schema(title = "CheckSnmpCredential")]
+    CheckSnmpCredential,
+    /// Open the credential, whose fix only the warning's detail names.
+    #[schema(title = "OpenCredential")]
+    OpenCredential,
+    /// Open the switch port a person set a connected device on.
+    #[schema(title = "OpenConnectedPort")]
+    OpenConnectedPort,
     /// Run the scans again. Only a run that finishes clears a failed scan.
     #[schema(title = "RetryScan")]
     RetryScan,
@@ -137,6 +215,13 @@ pub mod docs {
         "https://scanopy.net/docs/reference/server-configuration/#secure-cookies";
     pub const REVERSE_PROXY: &str =
         "https://scanopy.net/docs/reference/server-configuration/#reverse-proxy";
+    pub const FD_LIMIT: &str =
+        "https://scanopy.net/docs/troubleshooting/daemon-setup/#too-many-open-files-error";
+    pub const DAEMON_CONFIGURATION: &str =
+        "https://scanopy.net/docs/reference/daemon-configuration/";
+    /// Not docs: where a fault in Scanopy with no setting to change is reported.
+    pub const BUG_REPORT: &str =
+        "https://github.com/scanopy/scanopy/issues/new?template=bug_report.md";
 }
 
 impl HasId for IssueActionDiscriminants {
@@ -161,7 +246,30 @@ impl EntityMetadataProvider for IssueActionDiscriminants {
             Self::CreateCredential | Self::AssignCredentialTargets | Self::ReassignCredential => {
                 EntityDiscriminants::Credential.icon()
             }
-            Self::FixWarning => Icon::Wrench,
+            Self::TroubleshootDevice | Self::OpenScanRun => EntityDiscriminants::Discovery.icon(),
+            Self::ResolveAssumedRange | Self::ResolveUnconfirmedHost => Icon::CircleDashedCheck,
+            Self::MergeDuplicateHosts => Icon::Replace,
+            Self::InstallDaemonOnHypervisor
+            | Self::InstallDaemonOnBridge
+            | Self::InstallDaemonOnHost
+            | Self::InstallDaemonOnSubnet => EntityDiscriminants::Daemon.icon(),
+            Self::LowerArpCutoff
+            | Self::AddSubnetToScan
+            | Self::NarrowScan
+            | Self::RemoveSubnetFromScan => Icon::SlidersHorizontal,
+            Self::ReportBug => Icon::Bug,
+            Self::RaiseFdLimit | Self::OpenDaemonConfigGuide => Icon::BookOpen,
+            Self::ChangeCredentialTarget
+            | Self::CheckCredentialTarget
+            | Self::CheckCredentialAddress
+            | Self::CheckCredentialPort
+            | Self::UpdateCredentialSecret
+            | Self::ReenterCredential
+            | Self::SetCredentialDaemonOs
+            | Self::ChooseSshLogin
+            | Self::CheckSnmpCredential
+            | Self::OpenCredential => Icon::KeyRound,
+            Self::OpenConnectedPort => EntityDiscriminants::Interface.icon(),
             Self::RetryScan => Icon::RotateCcw,
             Self::RescheduleScan => Icon::Clock,
             Self::RaiseMaxDuration => Icon::Hourglass,
@@ -190,7 +298,33 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::CreateCredential => "Create {integration} credential",
             Self::AssignCredentialTargets => "Add target",
             Self::ReassignCredential => "Reassign credential",
-            Self::FixWarning => "Fix the warning",
+            Self::TroubleshootDevice => "Troubleshoot",
+            Self::OpenScanRun => "Open the scan that found it",
+            Self::ResolveAssumedRange => "Resolve assumed range",
+            Self::ResolveUnconfirmedHost => "Resolve unconfirmed host",
+            Self::MergeDuplicateHosts => "Merge duplicate hosts",
+            Self::InstallDaemonOnHypervisor => "Install a daemon on the hypervisor",
+            Self::InstallDaemonOnBridge => "Install a daemon on the bridge",
+            Self::InstallDaemonOnHost => "Install the daemon on the host",
+            Self::InstallDaemonOnSubnet => "Install a daemon on the subnet",
+            Self::LowerArpCutoff => "Lower the ARP Scan Cutoff",
+            Self::AddSubnetToScan => "Add the subnet to the scan",
+            Self::NarrowScan => "Narrow the scan",
+            Self::RemoveSubnetFromScan => "Remove the subnet from the scan",
+            Self::ReportBug => "Report a bug",
+            Self::RaiseFdLimit => "How to raise the limit",
+            Self::OpenDaemonConfigGuide => "Open the daemon configuration guide",
+            Self::ChangeCredentialTarget => "Change the credential's target",
+            Self::CheckCredentialTarget => "Check the credential's target",
+            Self::CheckCredentialAddress => "Check the address and port",
+            Self::CheckCredentialPort => "Check the credential's port",
+            Self::UpdateCredentialSecret => "Update the secret",
+            Self::ReenterCredential => "Re-enter the credential",
+            Self::SetCredentialDaemonOs => "Set the credential's daemon OS",
+            Self::ChooseSshLogin => "Choose an SSH login",
+            Self::CheckSnmpCredential => "Check the SNMP credential",
+            Self::OpenCredential => "Open the credential",
+            Self::OpenConnectedPort => "Open the port",
             Self::RetryScan => "Run scan again",
             Self::RescheduleScan => "Change schedule",
             Self::RaiseMaxDuration => "Raise max duration",
@@ -208,10 +342,21 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
     }
 }
 
+impl Issue {
+    /// The fix button's label: the action's name, with the Issue's integration filled into the
+    /// slot a name carries (`Create {integration} credential`). The row fills it the same way
+    /// (`issueActionLabel`).
+    pub fn fix_label(&self) -> String {
+        fill(
+            IssueActionDiscriminants::from(&self.fix().action).name(),
+            &self.title_params(),
+        )
+    }
+}
+
 impl IssueDiscriminants {
-    /// What clears an Issue of this type. A DaemonHealth row takes its status's fix
-    /// ([`DaemonHealth::issue_fix`]) and a FailedScans row its reason's
-    /// ([`DiscoveryTerminalReason::issue_fix`]); the type's own value is their fallback.
+    /// What clears an Issue of this type, unless the Issue's driver names its own fix
+    /// ([`Issue::driver`]): a daemon's health, a scan's terminal reason or a warning's code.
     pub fn fix(self) -> IssueFix {
         use IssueAction as A;
         match self {
@@ -220,7 +365,7 @@ impl IssueDiscriminants {
             Self::TargetlessCredential => IssueFix::new(A::AssignCredentialTargets),
             Self::CredentialUnansweredOnDaemonHost => IssueFix::new(A::ReassignCredential),
             Self::SiteWithoutDaemon => IssueFix::new(A::InstallDaemonOnSite),
-            Self::RunWarnings => IssueFix::new(A::FixWarning),
+            Self::RunWarnings => IssueFix::new(A::OpenScanRun),
             Self::FailedScans => IssueFix::new(A::RetryScan),
             Self::UnconfirmedHosts => IssueFix::new(A::ReviewUnconfirmedHosts),
             Self::UnconfirmedSubnets => IssueFix::new(A::ReviewUnconfirmedSubnets),

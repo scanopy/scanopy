@@ -23,9 +23,15 @@ pub enum IssueKey {
     #[schema(title = "Entity")]
     Entity {
         issue_type: IssueDiscriminants,
-        /// The daemon, credential or site the Issue concerns. For an uncovered integration, its
-        /// first host.
+        /// The daemon, credential or site the Issue concerns.
         entity_id: Uuid,
+    },
+    /// An integration found on hosts with no credential of it. There is one per integration,
+    /// whichever hosts it was found on.
+    #[schema(title = "UncoveredIntegration")]
+    UncoveredIntegration {
+        /// The integration a credential would add.
+        integration: CredentialIntegration,
     },
     /// One warning code from a daemon's latest runs.
     #[schema(title = "RunWarning")]
@@ -52,6 +58,7 @@ impl IssueKey {
     pub fn issue_type(&self) -> IssueDiscriminants {
         match self {
             Self::Entity { issue_type, .. } | Self::Org { issue_type } => *issue_type,
+            Self::UncoveredIntegration { .. } => IssueDiscriminants::UncoveredIntegration,
             Self::RunWarning { .. } => IssueDiscriminants::RunWarnings,
             Self::FailedScans { .. } => IssueDiscriminants::FailedScans,
         }
@@ -69,15 +76,32 @@ pub struct IssueEntry {
     /// The date something stops working unless the Issue is fixed. Set exactly for a Deadline
     /// Issue ([`Issue::deadline`]).
     pub deadline: Option<DateTime<Utc>>,
+    /// Where the Issue's fix button leads, which the Issue emails link to as well
+    /// ([`Issue::fix_target`]).
+    pub fix_target: IssueFixTarget,
+    /// The values of the `{named}` slots the Issue's name carries ([`Issue::title`]).
+    pub title_params: IssueParams,
+    /// What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
+    /// through its translated metadata; the email joins their English.
+    pub sentence_parts: Vec<IssueSentencePart>,
+    /// The entities the Issue names, which the row and the email show as chips
+    /// ([`Issue::subjects`]).
+    pub subjects: Vec<IssueSubject>,
     pub item: Issue,
 }
 
 impl IssueEntry {
-    pub fn new(item: Issue) -> Self {
+    /// `item` as the list serves it. `cloud`: this server is Scanopy Cloud ([`Issue::fix_target`]).
+    /// `names`: the hosts and credentials the Issue may name ([`Issue::subjects`]).
+    pub fn new(item: Issue, cloud: bool, names: &SubjectNames) -> Self {
         Self {
             key: item.key(),
             site_ids: item.site_ids(),
             deadline: item.deadline(),
+            fix_target: item.fix_target(cloud),
+            title_params: item.title_params(),
+            sentence_parts: item.sentence_parts(),
+            subjects: item.subjects(names),
             item,
         }
     }

@@ -4,6 +4,7 @@ use crate::server::auth::r#impl::api::CurrentUser;
 use crate::server::auth::{terms_gate, verification_gate};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::openapi::tags as api_tags;
+use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::types::api::ApiJson;
 
 /// Log in
@@ -68,19 +69,14 @@ pub(crate) async fn login(
         .await
         .map_err(|e| ApiError::internal_error(&format!("Failed to cycle session: {}", e)))?;
 
-    session
-        .insert("session_epoch", user.base.session_epoch)
-        .await
-        .map_err(|e| ApiError::internal_error(&format!("Failed to save session: {}", e)))?;
-    session
-        .insert("user_id", user.id)
+    sign_in(&state, &session, &user)
         .await
         .map_err(|e| ApiError::internal_error(&format!("Failed to save session: {}", e)))?;
 
     state
         .services
         .auth_service
-        .publish_login_success(&user, ip, user_agent)
+        .publish_login_success(&user, false, ip, user_agent)
         .await;
 
     Ok(Json(ApiResponse::success(user)))
@@ -149,15 +145,32 @@ pub(crate) async fn get_current_user(
     tags = [api_tags::INTERNAL],
     responses(
         (status = 200, description = "Terms accepted", body = ApiResponse<User>),
+        (status = 400, description = "This server doesn't collect terms acceptance", body = ApiErrorResponse),
         (status = 401, description = "Not authenticated", body = ApiErrorResponse),
     )
 )]
 pub(crate) async fn accept_terms(
     State(state): State<Arc<AppState>>,
+    ClientIp(ip): ClientIp,
     session: Session,
 ) -> ApiResult<Json<ApiResponse<User>>> {
+    if !get_deployment_type(&state.config).requires_terms_acceptance() {
+        return Err(ApiError::bad_request(
+            "This server doesn't collect terms acceptance",
+        ));
+    }
     let user = session_user(&state, &session).await?;
-    let user = state.services.user_service.accept_terms(user).await?;
+    let organization = state
+        .services
+        .organization_service
+        .get_by_id(&user.base.organization_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Organization>(user.base.organization_id))?;
+    let user = state
+        .services
+        .user_service
+        .accept_terms(user, ip, organization.base.name)
+        .await?;
     let user = with_org_session_gates(&state, user).await?;
     Ok(Json(ApiResponse::success(user)))
 }

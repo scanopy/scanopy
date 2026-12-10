@@ -303,15 +303,14 @@
         "show_service_network_detail": true
       },
       "layout": {
-        "algorithm": "layered_right",
-        "align_layers_top": true,
+        "algorithm": "tiered",
         "element_order": "oper_status",
         "force_overview": false,
         "handle_strategy": "horizontal",
         "pack_components": true,
         "repack_disconnected": false,
         "ring_detection": true,
-        "root_edges": true,
+        "root_edges": false,
         "root_order": "input"
       },
       "slug": "l2"
@@ -790,7 +789,6 @@
       },
       "layout": {
         "algorithm": "default",
-        "align_layers_top": false,
         "element_order": "automatic",
         "force_overview": true,
         "handle_strategy": "optimal",
@@ -1363,7 +1361,6 @@
       },
       "layout": {
         "algorithm": "workloads",
-        "align_layers_top": false,
         "element_order": "automatic",
         "force_overview": false,
         "handle_strategy": "optimal",
@@ -1813,7 +1810,6 @@
       },
       "layout": {
         "algorithm": "rect_packing",
-        "align_layers_top": false,
         "element_order": "automatic",
         "force_overview": true,
         "handle_strategy": "optimal",

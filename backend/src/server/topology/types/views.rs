@@ -746,9 +746,10 @@ pub struct ViewInspectorConfig {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewLayoutAlgorithm {
-    /// Layered left to right, with port-to-port edges between columns of containers and
-    /// layered (rather than box-packed) children.
-    LayeredRight,
+    /// Rows top to bottom by each host's tier (`TopologyData::host_tiers`), each host's children
+    /// in a block under it, and rows wrapped to the screen's aspect. Containers are laid out
+    /// inside; the rows are placed without a layered pass over the root.
+    Tiered,
     /// Layered top to bottom in model order, so the root order decides placement.
     Workloads,
     /// Rectangle packing: tiles mostly independent containers into a compact rectangle.
@@ -801,8 +802,6 @@ pub struct ViewLayoutConfig {
     /// Whether root containers with no cross-container edges are moved beside the connected
     /// ones after layout.
     pub repack_disconnected: bool,
-    /// Whether each column of root containers is aligned to the same top edge after layout.
-    pub align_layers_top: bool,
     /// Whether the view switches to a force-directed overview when every root container is
     /// collapsed.
     pub force_overview: bool,
@@ -1299,8 +1298,8 @@ impl TopologyView {
 
     /// How the UI lays out this view.
     ///
-    /// L2 runs left to right so port-to-port links read across columns of switches and hosts,
-    /// and keeps its column structure when fully collapsed. Workloads puts the busiest hosts
+    /// L2 runs top to bottom by tier, core first, with each switch's block of hosts beneath it,
+    /// and keeps its rows when fully collapsed. Workloads puts the busiest hosts
     /// first and also keeps its layout when collapsed. Application tiles its mostly unconnected
     /// groups, so root edges and the disconnected repack would only pull them apart.
     pub fn layout_config(&self) -> ViewLayoutConfig {
@@ -1309,13 +1308,12 @@ impl TopologyView {
         use ViewRootOrder::*;
         match self {
             Self::L2Physical => ViewLayoutConfig {
-                algorithm: ViewLayoutAlgorithm::LayeredRight,
+                algorithm: ViewLayoutAlgorithm::Tiered,
                 handle_strategy: Horizontal,
                 element_order: OperStatus,
                 root_order: Input,
-                root_edges: true,
+                root_edges: false,
                 repack_disconnected: false,
-                align_layers_top: true,
                 force_overview: false,
                 ring_detection: true,
                 pack_components: true,
@@ -1327,7 +1325,6 @@ impl TopologyView {
                 root_order: Input,
                 root_edges: true,
                 repack_disconnected: true,
-                align_layers_top: false,
                 force_overview: true,
                 ring_detection: false,
                 pack_components: false,
@@ -1339,7 +1336,6 @@ impl TopologyView {
                 root_order: WorkloadCount,
                 root_edges: true,
                 repack_disconnected: false,
-                align_layers_top: false,
                 force_overview: false,
                 ring_detection: false,
                 pack_components: false,
@@ -1351,7 +1347,6 @@ impl TopologyView {
                 root_order: Input,
                 root_edges: false,
                 repack_disconnected: false,
-                align_layers_top: false,
                 force_overview: true,
                 ring_detection: false,
                 pack_components: false,

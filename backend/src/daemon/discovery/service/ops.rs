@@ -51,12 +51,13 @@ use crate::{
                 HostHostnameAttributed, HostHostnameValue, HostManagementUrlValue,
                 HostManufacturerValue, HostMatchedDeviceTypeValue, HostModelValue,
                 HostOsAttributed, HostOsValue, HostSerialNumberValue, HostSoftwareRevisionValue,
-                HostSysContactValue, HostSysDescrValue, HostSysLocationValue, HostSysNameValue,
-                HostSysObjectIdValue,
+                HostSpanningTreeValue, HostSysContactValue, HostSysDescrValue,
+                HostSysLocationValue, HostSysNameValue, HostSysObjectIdValue,
             },
             base::{Host, HostBase},
             name::{HostName, HostNameSources},
             os::{HostOs, recog::RecogMatch},
+            spanning_tree::SpanningTree,
             virtualization::{HostVirtualization, undeclared_virtualization},
         },
         interfaces::{
@@ -140,6 +141,69 @@ async fn reserve_submit_slot(
     let at = (*next).max(tokio::time::Instant::now());
     *next = at + interval;
     at
+}
+
+/// Run `post` once a submission permit is free and its start slot on `gate` comes up. The permit
+/// is held only while `post` runs, so a retry's backoff holds none.
+async fn submit_bounded<T, Fut>(
+    permits: &tokio::sync::Semaphore,
+    gate: &tokio::sync::Mutex<tokio::time::Instant>,
+    cancel: &CancellationToken,
+    post: impl FnOnce() -> Fut,
+) -> Result<T, Error>
+where
+    Fut: std::future::Future<Output = Result<T, Error>>,
+{
+    let _permit = tokio::select! {
+        permit = permits.acquire() => permit.map_err(|_| anyhow!("Host submissions are closed"))?,
+        _ = cancel.cancelled() => {
+            return Err(anyhow!("Discovery cancelled while waiting to submit a host"));
+        }
+    };
+    let scheduled = reserve_submit_slot(gate, MIN_HOST_SUBMIT_INTERVAL).await;
+    tokio::time::sleep_until(scheduled).await;
+    post().await
+}
+
+/// Posts this daemon's discovered hosts to the server (DaemonPoll), at most
+/// [`CONCURRENT_HOST_SUBMISSIONS`] at once and starting [`MIN_HOST_SUBMIT_INTERVAL`] apart.
+/// Early stubs, deep-scan results and integration hosts share the one cap. A sweep used to post
+/// an early stub per live address with no cap, about 230 at once on a /24, and the server's
+/// per-site `HostDedup` lock queued them past the client's 30 s timeout (2026-12-03).
+///
+/// [`CONCURRENT_HOST_SUBMISSIONS`]: crate::daemon::discovery::integration::controller::CONCURRENT_HOST_SUBMISSIONS
+#[derive(Clone)]
+pub struct HostSubmitter {
+    permits: Arc<tokio::sync::Semaphore>,
+    /// The earliest instant the next submission may start; each one reserves and advances it.
+    gate: Arc<tokio::sync::Mutex<tokio::time::Instant>>,
+}
+
+impl Default for HostSubmitter {
+    fn default() -> Self {
+        Self {
+            permits: Arc::new(tokio::sync::Semaphore::new(
+                crate::daemon::discovery::integration::controller::CONCURRENT_HOST_SUBMISSIONS,
+            )),
+            gate: Arc::new(tokio::sync::Mutex::new(tokio::time::Instant::now())),
+        }
+    }
+}
+
+impl HostSubmitter {
+    /// Post one host, once this daemon has a submission free.
+    pub async fn post(
+        &self,
+        api_client: &DaemonApiClient,
+        request: &DiscoveryHostRequest,
+        context: &str,
+        cancel: &CancellationToken,
+    ) -> Result<HostResponse, Error> {
+        submit_bounded(&self.permits, &self.gate, cancel, || {
+            api_client.post("/api/v1/hosts/discovery", request, context)
+        })
+        .await
+    }
 }
 
 /// Drop every address the server could place nowhere: a nil subnet id, which asks the server to
@@ -377,6 +441,14 @@ impl HostData {
         Attributed::apply(
             &mut self.host.base.chassis_id,
             Attributed::new(HostChassisIdValue(v), source),
+        );
+        self
+    }
+
+    pub fn with_spanning_tree(&mut self, tree: SpanningTree, source: AttributeSource) -> &mut Self {
+        Attributed::apply(
+            &mut self.host.base.spanning_tree,
+            Attributed::new(HostSpanningTreeValue(tree), source),
         );
         self
     }
@@ -848,9 +920,8 @@ pub struct DiscoveryOps {
     /// between polls, we need to retain the terminal state so the server can receive it.
     /// This is cleared when a new session starts.
     pub terminal_payload: Arc<RwLock<Option<DiscoveryUpdatePayload>>>,
-    /// Shared with `DaemonDiscoveryService`: staggers DaemonPoll host-create
-    /// request starts. See `create_host`.
-    host_submit_gate: Arc<tokio::sync::Mutex<tokio::time::Instant>>,
+    /// Shared with `DaemonDiscoveryService`: caps and staggers DaemonPoll host posts.
+    pub host_submitter: HostSubmitter,
 }
 
 impl DiscoveryOps {
@@ -862,7 +933,7 @@ impl DiscoveryOps {
             discovery_type,
             session: service.current_session.clone(),
             terminal_payload: service.terminal_payload.clone(),
-            host_submit_gate: service.host_submit_gate.clone(),
+            host_submitter: service.host_submitter.clone(),
         }
     }
 
@@ -1749,16 +1820,10 @@ impl DiscoveryOps {
 
         match &self.api_client {
             Some(api_client) => {
-                // Stagger request starts so a burst of near-simultaneous deep-scan
-                // completions doesn't hammer the host-create endpoint (where they
-                // serialize on the server's per-site `HostDedup` lock).
-                let scheduled =
-                    reserve_submit_slot(&self.host_submit_gate, MIN_HOST_SUBMIT_INTERVAL).await;
-                tokio::time::sleep_until(scheduled).await;
-
+                // Each attempt waits for a submission of its own: see `HostSubmitter`.
                 let response: HostResponse = (|| async {
-                    api_client
-                        .post("/api/v1/hosts/discovery", &request, "Failed to create host")
+                    self.host_submitter
+                        .post(api_client, &request, "Failed to create host", cancel)
                         .await
                 })
                 .retry(
@@ -1768,7 +1833,8 @@ impl DiscoveryOps {
                         .with_max_times(ENTITY_CREATION_MAX_RETRIES),
                 )
                 .when(|e| {
-                    e.downcast_ref::<ApiErrorResponse>().is_none()
+                    !cancel.is_cancelled()
+                        && e.downcast_ref::<ApiErrorResponse>().is_none()
                         && !ServerResponseError::is_rejection(e)
                 })
                 .notify(|e, dur| tracing::warn!("Retrying host creation after {:?}: {}", dur, e))
@@ -2092,6 +2158,7 @@ impl DiscoveryOps {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         });
 
@@ -2756,6 +2823,61 @@ mod tests {
         // The reserved slot is "now", not the stale past value — no artificial
         // wait is imposed on the first request after an idle period.
         assert!(slot >= before);
+    }
+
+    /// A burst of host posts, the way a sweep's early stubs arrive, never has more in flight than
+    /// the permits allow, and every one goes out.
+    #[tokio::test]
+    async fn submit_bounded_caps_posts_in_flight() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let permits = Arc::new(tokio::sync::Semaphore::new(3));
+        let gate = Arc::new(Mutex::new(Instant::now()));
+        let cancel = CancellationToken::new();
+        let (in_flight, most, posted) = (
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(AtomicUsize::new(0)),
+        );
+        let posts: Vec<_> = (0..50)
+            .map(|_| {
+                let (permits, gate, cancel) = (permits.clone(), gate.clone(), cancel.clone());
+                let (in_flight, most, posted) = (in_flight.clone(), most.clone(), posted.clone());
+                tokio::spawn(async move {
+                    submit_bounded(&permits, &gate, &cancel, || async {
+                        let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                        most.fetch_max(now, Ordering::SeqCst);
+                        // A server slower than the stagger, so posts pile up.
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        in_flight.fetch_sub(1, Ordering::SeqCst);
+                        posted.fetch_add(1, Ordering::SeqCst);
+                        Ok::<_, Error>(())
+                    })
+                    .await
+                })
+            })
+            .collect();
+        for post in posts {
+            post.await.unwrap().unwrap();
+        }
+        assert_eq!(most.load(Ordering::SeqCst), 3);
+        assert_eq!(posted.load(Ordering::SeqCst), 50);
+    }
+
+    /// A post still waiting for a permit when its session is cancelled gives up without posting.
+    #[tokio::test]
+    async fn submit_bounded_gives_up_on_cancel_while_waiting() {
+        let permits = tokio::sync::Semaphore::new(1);
+        let held = permits.acquire().await.unwrap();
+        let gate = Mutex::new(Instant::now());
+        let cancel = CancellationToken::new();
+        let waiting = submit_bounded(&permits, &gate, &cancel, || async {
+            panic!("a cancelled post must not go out")
+        });
+        cancel.cancel();
+        let result: Result<(), Error> = waiting.await;
+        assert!(result.is_err());
+        drop(held);
     }
 
     /// A nil subnet on a global address is dropped before submission, along with any interface's

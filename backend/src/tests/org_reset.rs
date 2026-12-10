@@ -20,7 +20,7 @@ use crate::server::{
         base::{Credential, CredentialBase},
         types::{CredentialType, SecretValue},
     },
-    organizations::{handlers::reset_organization, r#impl::base::UseCase},
+    organizations::r#impl::base::UseCase,
     shared::{
         events::types::UpdateReason,
         services::traits::CrudService,
@@ -163,7 +163,7 @@ async fn sign_up(state: &AppState, site: Option<PendingSiteSetup>) -> Uuid {
             }),
             permissions: None,
             site_assignments: Vec::new(),
-            terms_accepted_at: None,
+            terms_accepted: false,
             email_verified: true,
             deployment_type: get_deployment_type(&state.config),
             ip_address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
@@ -232,7 +232,10 @@ async fn assert_reset_restores(state: &Arc<AppState>, organization_id: Uuid, fre
     use_org(state, organization_id).await;
     assert_ne!(&setup_data(state, organization_id).await, fresh);
 
-    reset_organization(state, organization_id, AuthenticatedEntity::System)
+    state
+        .services
+        .organization_lifecycle_service
+        .reset_organization(organization_id, AuthenticatedEntity::System)
         .await
         .unwrap();
     state.services.event_bus.flush().await;

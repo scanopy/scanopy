@@ -45,6 +45,7 @@ import issueTypesJson from '#lib/data/issue-types.json';
 import issueCategoriesJson from '#lib/data/issue-categories.json';
 import issuePrioritiesJson from '#lib/data/issue-priorities.json';
 import issueActionsJson from '#lib/data/issue-actions.json';
+import issueDetailsJson from '#lib/data/issue-details.json';
 import deviceTypesJson from '#lib/data/device-types.json';
 import {
 	createColorHelper,
@@ -173,6 +174,7 @@ export interface MetadataRegistry {
 	issue_categories: TypeMetadata[];
 	issue_priorities: TypeMetadata[];
 	issue_actions: TypeMetadata[];
+	issue_details: TypeMetadata[];
 	device_types: TypeMetadata[];
 }
 
@@ -210,10 +212,16 @@ export interface BillingPlanMetadata {
 	purchase_flow: string;
 	/** License tier minted for this plan; non-null only for licensed self-hosted plans. */
 	license_plan: string | null;
+	/** The app tabs a license-plan org opens on Scanopy Cloud; null opens the whole app. */
+	license_home_tabs: components['schemas']['LicenseHomeTab'][] | null;
+	/** The org scopes people to sites. False on a license plan on Scanopy Cloud, which has none. */
+	has_sites: boolean;
 	/** Production servers one online key covers; null is no cap. */
 	included_instances: number | null;
 	/** Servers started with SCANOPY_NON_PRODUCTION one online key covers; null is no cap. */
 	included_non_production_instances: number | null;
+	/** Days of free trial a new subscription to this plan starts with. */
+	trial_days: number;
 }
 
 export interface HostVirtualizationMetadata {
@@ -354,34 +362,40 @@ export interface DiscoveryPhaseMetadata {
 	is_terminal: boolean;
 }
 
-export interface DiscoveryTerminalReasonMetadata {
+/**
+ * How a value that drives an Issue (a daemon's health, a scan's ending, a warning's code) reads on
+ * the Issue, each overriding its type's own value. Absent where it doesn't override it, and on a
+ * value that raises no Issue. The server reads the same (`IssueOverrides`).
+ */
+export interface IssueOverridesMetadata {
+	issue_name?: string;
+	issue_sentence?: string;
+	issue_priority?: components['schemas']['IssuePriority'];
+	/** An `IssueCategory` id. */
+	issue_category?: string;
+	issue_fix?: components['schemas']['IssueFix'];
+}
+
+export interface DiscoveryTerminalReasonMetadata extends IssueOverridesMetadata {
 	/** The run stopped making progress rather than failing outright. */
 	is_stall: boolean;
 	/** The daemon's own log lines for the run say what happened. */
 	explained_by_daemon_logs: boolean;
-	/** What clears the FailedScans Issue for runs that ended this way, overriding the type's own
-	 *  `fix`. `null` for a run that finished or that someone stopped. */
-	issue_fix: components['schemas']['IssueFix'] | null;
 }
 
 /** What `IssueDiscriminants` metadata carries. */
 export interface IssueTypeMetadata {
-	/** How urgent an Issue of this type is. A DaemonHealth row takes its status's instead. */
+	/** How urgent an Issue of this type is, unless the value that drives it says otherwise. */
 	priority: components['schemas']['IssuePriority'];
-	/** What clears an Issue of this type. DaemonHealth and FailedScans rows take their status's
-	 *  or reason's `issue_fix` instead. */
+	/** What clears an Issue of this type, unless the value that drives it names its own
+	 *  (`IssueOverridesMetadata`). */
 	fix: components['schemas']['IssueFix'];
 	/** Whether the sweep emails an Issue of this type once it crosses its priority's threshold. */
 	emails: boolean;
 }
 
-/** What `DaemonHealth` metadata carries: the title, priority and fix of the Issue the status
- *  raises. Absent for Healthy. */
-export interface DaemonHealthMetadata {
-	issue_name?: string;
-	issue_priority?: components['schemas']['IssuePriority'];
-	issue_fix?: components['schemas']['IssueFix'];
-}
+/** What `DaemonHealth` metadata carries: how the Issue the status raises reads. */
+export type DaemonHealthMetadata = IssueOverridesMetadata;
 
 export interface ContainerTypeMetadata {
 	title_style: 'External' | 'Inline';
@@ -442,6 +456,7 @@ export const metadata = writable<MetadataRegistry>({
 	issue_categories: issueCategoriesJson,
 	issue_priorities: issuePrioritiesJson,
 	issue_actions: issueActionsJson,
+	issue_details: issueDetailsJson,
 	device_types: deviceTypesJson
 } as unknown as MetadataRegistry);
 
@@ -732,6 +747,8 @@ export const issuePriorities = createTypeMetadataHelpers<'issue_priorities', obj
 );
 /** What clears an Issue: each action's button label (name), keyed by `IssueAction`'s `type`. */
 export const issueActions = createTypeMetadataHelpers<'issue_actions', object>('issue_actions');
+/** The sentences that name one Issue's dates, counts and versions, keyed by `IssueDetail`. */
+export const issueDetails = createTypeMetadataHelpers<'issue_details', object>('issue_details');
 export const deviceTypes = createTypeMetadataHelpers<'device_types', object>('device_types');
 export const discoveryTypes = createTypeMetadataHelpers<'discovery_types', DiscoveryTypeMetadata>(
 	'discovery_types'

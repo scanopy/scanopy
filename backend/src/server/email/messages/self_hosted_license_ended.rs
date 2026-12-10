@@ -42,6 +42,27 @@ impl Email for SelfHostedLicenseEnded<'_> {
         }
     }
 
+    fn preview(&self) -> String {
+        if self.defaulted {
+            "Your invoice went unpaid, so your server goes read-only at its next check-in."
+                .to_string()
+        } else if self.air_gapped {
+            "Your air-gapped key works until the expiry date it carries.".to_string()
+        } else if self.was_trial && !self.server_connected {
+            "No payment method was on file when the trial ended.".to_string()
+        } else if self.was_trial {
+            format!(
+                "No payment method was on file. Your key works until {}.",
+                self.key_expires
+            )
+        } else {
+            format!(
+                "Your key works until {}, then your server goes read-only.",
+                self.key_expires
+            )
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

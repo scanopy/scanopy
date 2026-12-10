@@ -145,9 +145,7 @@ pub(super) fn add_estate_site(
             updated_at: now,
             base: DiscoveryBase {
                 discovery_type: unified_with((!routed.is_empty()).then_some(routed)),
-                run_type: RunType::AdHoc {
-                    last_run: Some(started),
-                },
+                run_type: super::discoveries::weekly_schedule(started),
                 name: "Discovery".to_string(),
                 daemon_id: daemon.id,
                 site_id: site.id,

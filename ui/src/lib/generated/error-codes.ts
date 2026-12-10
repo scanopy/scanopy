@@ -133,6 +133,8 @@ export const ERROR_CODES = {
 		'Your air-gapped key is still valid. You can switch back to an online key once the current license period ends.',
 	billing_air_gapped_plan_change_blocked:
 		'Your air-gapped key covers the plan you have until {date}. You can cancel or move to a cloud plan now, or change license plan from that date.',
+	billing_trial_start_failed: "Couldn't start your trial. Try again.",
+	billing_role_needs_all_sites: 'Your plan has no sites, so people you add are Owners or Admins.',
 	rate_limit_exceeded: 'Too many requests, please try again later',
 	external_service_error: 'Error from {service}: {reason}',
 	database_error: 'A database error occurred',
@@ -244,6 +246,8 @@ export interface ErrorParams {
 	billing_plan_required: Record<string, never>;
 	billing_air_gapped_key_still_current: Record<string, never>;
 	billing_air_gapped_plan_change_blocked: { date: string | number };
+	billing_trial_start_failed: Record<string, never>;
+	billing_role_needs_all_sites: Record<string, never>;
 	rate_limit_exceeded: Record<string, never>;
 	external_service_error: { service: string | number; reason: string | number };
 	database_error: Record<string, never>;

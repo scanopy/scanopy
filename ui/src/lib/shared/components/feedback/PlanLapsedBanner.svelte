@@ -35,12 +35,10 @@
 	let isOwner = $derived(can('Billing', 'Write'));
 	let shouldShow = $derived(isCloudDeployment && org != null && isPlanLapsed(org));
 	let plan = $derived(billingPlans.getName(org?.plan?.type ?? null));
-	// A write-off takes the paid-through date back to the start of the period
-	// it covered, so a date already past means the invoice went unpaid rather
-	// than that the plan simply ended.
-	let unpaid = $derived(
-		org?.license_paid_through != null && Date.parse(org.license_paid_through) <= Date.now()
-	);
+	// The plan ended because an invoice was written off, not because a trial or
+	// a cancelled subscription ran out. Every lapse leaves the paid-through date
+	// in the past, so only the invoice itself tells them apart.
+	let unpaid = $derived(writtenOffInvoice.current != null);
 	let message = $derived.by(() => {
 		if (org == null || !hasLicensedPlan(org)) return billing_lapsedBannerBody({ plan });
 		return unpaid

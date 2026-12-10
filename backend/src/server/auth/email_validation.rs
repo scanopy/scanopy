@@ -21,6 +21,7 @@ use serde::Deserialize;
 
 use crate::server::config::ServerConfig;
 use crate::server::metrics::dependency::{Dependency, DependencyOutcome, observe_http, record};
+use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
 use crate::server::shared::types::error_codes::ErrorCode;
 
 /// Whole-call timeout. Matches the DNS check so registration never stalls on SES.
@@ -91,7 +92,7 @@ impl MailboxValidation {
 
 /// Client for `GetEmailAddressInsights`. Present only when region and IAM keys are configured.
 pub struct SesEmailValidator {
-    http: reqwest::Client,
+    http: outbound::Client,
     region: String,
     identity: Identity,
     endpoint: String,
@@ -110,9 +111,9 @@ impl SesEmailValidator {
         ) else {
             return Ok(None);
         };
-        let http = reqwest::Client::builder()
-            .timeout(SES_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
+        let http = outbound::client(OutboundConnection::EmailValidation)
+            .with(|b| b.timeout(SES_TIMEOUT))
+            .redirects(Redirects::None)
             .build()?;
         let endpoint =
             format!("https://email.{region}.amazonaws.com/v2/email/email-address-insights/");

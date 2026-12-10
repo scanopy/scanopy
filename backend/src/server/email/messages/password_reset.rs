@@ -16,6 +16,10 @@ impl Email for PasswordReset<'_> {
         "Password Reset".to_string()
     }
 
+    fn preview(&self) -> String {
+        "Use the link inside to set a new password. It expires in 24 hours.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Auth
     }

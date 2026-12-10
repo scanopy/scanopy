@@ -6,7 +6,7 @@
 	 * and expandable full comparison grid. Responsive: 1 col mobile, 2 col tablet,
 	 * auto-fit desktop.
 	 */
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { Check, X, ChevronDown, ChevronUp, Info, Loader2 } from '@lucide/svelte';
 	import {
@@ -29,7 +29,6 @@
 		billing_hideFeatures,
 		billing_betaFeatureTooltip,
 		billing_startDayFreeTrial,
-		billing_startTrialNoCreditCard,
 		billing_switchPlan,
 		billing_trialContinues,
 		billing_viewOnGithub,
@@ -104,7 +103,6 @@
 		/** Explains each counted limit on the cards (`plan-limits.json`). */
 		limitHelpers: MetadataHelpers<object>;
 		onPlanSelect: (plan: BillingPlan) => void | Promise<void>;
-		showGithubStars?: boolean;
 		/** Show the Cloud / Self-Hosted toggle (and hosting tags on each card). */
 		showHosting?: boolean;
 		/** The plan the org's signup intents call for on each hosting tab, with why. */
@@ -135,7 +133,6 @@
 		integrationHelpers,
 		limitHelpers,
 		onPlanSelect,
-		showGithubStars = true,
 		class: className = '',
 		showHosting = false,
 		initialHosting = 'cloud',
@@ -161,6 +158,15 @@
 
 	let loadingPlanType = $state<string | null>(null);
 	let showFullComparison = $state(false);
+	let comparisonTable: HTMLDivElement | undefined = $state();
+
+	// Opening the table scrolls it into view, since it renders below the plan cards.
+	async function toggleFullComparison() {
+		showFullComparison = !showFullComparison;
+		if (!showFullComparison) return;
+		await tick();
+		comparisonTable?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
 
 	type BillingPeriod = 'monthly' | 'yearly';
 	let billingPeriod = $state<BillingPeriod>('yearly');
@@ -653,10 +659,6 @@
 <div class="flex min-h-0 flex-1 flex-col {className}">
 	<!-- Header with Toggles (fixed, does not scroll) -->
 	<div class="flex shrink-0 flex-wrap items-center justify-center gap-2 px-4 py-1 lg:px-6">
-		{#if showGithubStars}
-			<!-- <GithubStars /> -->
-		{/if}
-
 		{#if showHosting}
 			<ToggleGroup
 				options={hostingOptions}
@@ -795,10 +797,7 @@
 											{billing_switchPlan()}
 										{:else if !trial}
 											{common_getStarted()}
-										{:else if getHosting(plan) === 'SelfHosted'}
-											{billing_startTrialNoCreditCard()}
 										{:else}
-											<!-- A cloud trial collects a card first. -->
 											{billing_startDayFreeTrial({ days: plan.trial_days })}
 										{/if}
 									</button>
@@ -991,7 +990,7 @@
 			<button
 				type="button"
 				class="btn-primary flex items-center gap-2 text-sm"
-				onclick={() => (showFullComparison = !showFullComparison)}
+				onclick={toggleFullComparison}
 			>
 				{showFullComparison ? common_hide() : billing_compareAllFeatures()}
 				{#if showFullComparison}
@@ -1004,7 +1003,7 @@
 
 		<!-- Full Comparison Grid (expandable) -->
 		{#if showFullComparison}
-			<div class="card mx-4 overflow-auto p-0 lg:mx-10">
+			<div bind:this={comparisonTable} class="card mx-4 overflow-auto p-0 lg:mx-10">
 				<!-- Plan Name Headers -->
 				<div
 					class="comparison-row comparison-header-row"

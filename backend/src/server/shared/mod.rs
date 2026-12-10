@@ -12,6 +12,7 @@ pub mod handlers;
 pub mod legacy;
 pub mod logos;
 pub mod oui;
+pub mod outbound;
 pub mod position;
 pub mod product_area;
 pub mod relations;

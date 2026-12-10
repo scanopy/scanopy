@@ -35,6 +35,8 @@ export interface UserColumnsContext {
 	/** Every user and invite the caller may see: the filter options come from these. */
 	members: () => UserOrInvite[];
 	sites: () => Site[];
+	/** The org scopes people to sites. A plan without sites shows no site column. */
+	hasSites: () => boolean;
 	/** The invite's accept link. */
 	inviteUrl: (invite: OrganizationInvite) => string;
 }
@@ -250,5 +252,5 @@ export function userColumns(ctx: UserColumnsContext) {
 		// Each row wraps a user or an invite in `data`. An invite has none of the user-only fields,
 		// so its cells for them stay empty.
 		{ root: (item) => item.data }
-	);
+	).filter((field) => ctx.hasSites() || !('key' in field && field.key === 'site_ids'));
 }

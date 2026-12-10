@@ -14,7 +14,6 @@ const FALLBACK_LAYOUT: ViewLayoutConfig = {
 	root_order: 'input',
 	root_edges: true,
 	repack_disconnected: true,
-	align_layers_top: false,
 	force_overview: true,
 	ring_detection: false,
 	pack_components: false

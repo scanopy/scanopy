@@ -15,6 +15,13 @@ impl Email for PaymentRecovered<'_> {
         "Your Payment is Back On Track".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Your payment of {} went through. No action needed.",
+            self.amount
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

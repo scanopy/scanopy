@@ -21,6 +21,15 @@ impl Email for SelfHostedPlanChanged<'_> {
         format!("Your Scanopy license is now {}", self.plan_name)
     }
 
+    fn preview(&self) -> String {
+        if self.air_gapped {
+            "Copy the new key from Settings and set it on your server.".to_string()
+        } else {
+            "Your server picks up the new plan at its next check-in. The key stays the same."
+                .to_string()
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

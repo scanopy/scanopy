@@ -9,6 +9,11 @@ export interface LayoutInput {
 	topology: RenderableTopology;
 	/** Active view being rendered — drives per-view layout (L2 vertical, Workloads sort). */
 	view: TopologyView;
+	/**
+	 * Width over height of the pane the layout is drawn in. Root containers are packed, and tiered
+	 * rows wrapped, to fill it. Unset, a 16:10 screen is assumed.
+	 */
+	aspect?: number;
 	parentIndex?: TopologyParentIndex;
 	collapsedContainers?: Set<string>;
 	expandedContainerSizes?: Map<string, { width: number; height: number }>;

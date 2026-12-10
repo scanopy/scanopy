@@ -1,7 +1,6 @@
 use std::{
     collections::HashSet,
     net::SocketAddr,
-    str::FromStr,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -14,10 +13,10 @@ use axum::{
     http::{HeaderValue, Method},
     middleware,
 };
-use axum_client_ip::ClientIpSource;
 use clap::Parser;
 use reqwest::header::{self, HeaderName};
 use scanopy::server::metrics::db::DbTimingLayer;
+use scanopy::server::shared::outbound::{CspDirective, csp_sources};
 use scanopy::server::{
     auth::middleware::{
         demo_mode::demo_mode_middleware, logging::request_logging_middleware,
@@ -70,7 +69,7 @@ async fn run() -> anyhow::Result<()> {
     let config = ServerConfig::load(cli)?;
     let listen_addr = format!("0.0.0.0:{}", &config.server_port);
     let web_external_path = config.web_external_path.clone();
-    let client_ip_source = config.client_ip_source.clone();
+    let client_ip_source = config.client_ip_source()?;
     let public_url = config.public_url.clone();
     let log_level = config.log_level.clone();
 
@@ -247,9 +246,10 @@ async fn run() -> anyhow::Result<()> {
         release_notes.announce_running_version().await;
     });
 
-    // Snapshot retention sweep (daily). Deletes snapshots past the per-plan
+    // Retention sweeps (daily). Snapshots: deletes snapshots past the per-plan
     // retention window; the FK cascade reaps closed entity rows + topology
-    // rows tied to each deleted snapshot.
+    // rows tied to each deleted snapshot. Terms acceptance records: stamps the
+    // ones whose user was deleted and deletes them 6 years later.
     let retention_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
@@ -263,23 +263,43 @@ async fn run() -> anyhow::Result<()> {
             {
                 tracing::error!(error = %e, "Snapshot retention sweep failed");
             }
+            if let Err(e) = retention_state
+                .services
+                .terms_acceptance_service
+                .run_retention(scanopy::server::shared::clock::now())
+                .await
+            {
+                tracing::error!(error = %e, "Terms acceptance retention sweep failed");
+            }
         }
     });
 
     // Online license keys that stopped checking in (daily). Check-ins only
     // reach Scanopy Cloud, so the sweep runs there. Ratcheted per silence, so
     // each stop is reported once.
+    //
+    // Organizations none of whose users signed in for 24 months are warned and then deleted, and
+    // a license's check-ins are deleted 12 months after it ends. A self-hosted server never
+    // deletes organizations on its own.
     if deployment_type == DeploymentType::Cloud {
         let silence_organizations = state.services.organization_service.clone();
+        let lifecycle = state.services.organization_lifecycle_service.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
             loop {
                 interval.tick().await;
+                let now = scanopy::server::shared::clock::now();
                 if let Err(e) = silence_organizations
-                    .report_silent_license_check_ins(scanopy::server::shared::clock::now())
+                    .report_silent_license_check_ins(now)
                     .await
                 {
                     tracing::error!(error = %e, "License check-in silence sweep failed");
+                }
+                if let Err(e) = lifecycle.sweep_inactive_organizations(now).await {
+                    tracing::error!(error = %e, "Inactive organization sweep failed");
+                }
+                if let Err(e) = lifecycle.expire_license_check_ins(now).await {
+                    tracing::error!(error = %e, "License check-in retention sweep failed");
                 }
             }
         });
@@ -421,10 +441,6 @@ async fn run() -> anyhow::Result<()> {
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE]);
 
-    let client_ip_source = client_ip_source
-        .map(|s| ClientIpSource::from_str(&s))
-        .unwrap_or(Ok(ClientIpSource::ConnectInfo))?;
-
     let cache_headers = SetResponseHeaderLayer::if_not_present(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-cache, must-revalidate, private"),
@@ -443,17 +459,23 @@ async fn run() -> anyhow::Result<()> {
 
     let oidc_logo_sources = oidc_domains.iter().cloned().collect::<Vec<_>>().join(" ");
 
+    // Every outside host the browser may reach comes from the browser's outbound connections,
+    // so a host with no docs row is refused.
     let csp_value = format!(
         "default-src 'self'; \
-        script-src 'self' 'unsafe-inline' https://ph.scanopy.net https://js.stripe.com; \
+        script-src 'self' 'unsafe-inline' {script}; \
         style-src 'self' 'unsafe-inline'; \
-        img-src 'self' data: blob: https://scanopy.net {oidc_logo_sources}; \
+        img-src 'self' data: blob: {img} {oidc_logo_sources}; \
         font-src 'self'; \
-        connect-src 'self' https://ph.scanopy.net https://api.stripe.com; \
-        frame-src 'self' https://demo.scanopy.net https://js.stripe.com https://hooks.stripe.com; \
+        connect-src 'self' {connect}; \
+        frame-src 'self' {frame}; \
         frame-ancestors 'self'; \
         base-uri 'self'; \
         form-action 'self'",
+        script = csp_sources(CspDirective::Script),
+        img = csp_sources(CspDirective::Img),
+        connect = csp_sources(CspDirective::Connect),
+        frame = csp_sources(CspDirective::Frame),
         oidc_logo_sources = oidc_logo_sources
     );
 

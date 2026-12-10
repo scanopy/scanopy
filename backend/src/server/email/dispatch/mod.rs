@@ -352,14 +352,15 @@ mod tests {
     #[test]
     fn every_scheduled_email_states_its_own_variant() {
         let line = |priority| IssueLine {
-            name: "Daemon needs attention",
+            name: "Daemon needs attention".to_string(),
             about: Some("edge-01".to_string()),
             sentence: String::new(),
             deadline: None,
             priority,
+            category: crate::server::issues::types::IssueCategory::Daemons,
             chips: Vec::new(),
             action: "Fix".to_string(),
-            link: links::APP_ISSUES,
+            link: links::APP_ISSUES.to_string(),
             tile: None,
         };
         let critical = [line(IssuePriority::Critical)];
@@ -370,7 +371,7 @@ mod tests {
             name: "Install a daemon",
             description: "Scans your network.",
             action: "Install a daemon",
-            link: links::setup_item("#daemons"),
+            link: links::app_path("#daemons"),
             tile: None,
         }];
         for scheduled in ScheduledEmail::iter() {

@@ -27,6 +27,7 @@ use crate::server::shared::handlers::query::{
 use crate::server::shared::handlers::traits::{
     CrudHandlers, ListScope, base_list_filter, update_handler,
 };
+use crate::server::shared::outbound::{self, OutboundConnection, Redirects};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::{Junction, StorableFilter};
 use crate::server::shared::storage::traits::{Entity, Storable};
@@ -566,7 +567,12 @@ pub async fn get_windows_msi(
     let bytes = match cache.get::<bytes::Bytes>(WINDOWS_MSI_CACHE_KEY).await {
         Some(cached) => cached,
         None => {
-            let response = observe_http(Dependency::Github, reqwest::get(WINDOWS_MSI_URL))
+            let client = outbound::client(OutboundConnection::WindowsInstallerDownload)
+                .build()
+                .map_err(|e| {
+                    ApiError::bad_gateway(format!("Failed to build the GitHub client: {e}"))
+                })?;
+            let response = observe_http(Dependency::Github, client.get(WINDOWS_MSI_URL).send())
                 .await
                 .map_err(|e| {
                     ApiError::bad_gateway(format!("Failed to fetch MSI from GitHub: {e}"))
@@ -611,13 +617,12 @@ pub async fn get_windows_msi(
 /// [`DownloadSource`] is Scarf.
 fn count_msi_download(state: &AppState, client_ip: std::net::IpAddr) {
     // No default-client fallback: it follows redirects and would fetch the whole MSI.
-    let Ok(client) = TrustedCaBundle::apply(
-        state.services.trusted_ca.as_deref(),
-        reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(5))
-            .redirect(reqwest::redirect::Policy::none()),
-    )
-    .build() else {
+    let Ok(client) = outbound::client(OutboundConnection::WindowsInstallerDownloadCount)
+        .trusted_ca(state.services.trusted_ca.as_deref())
+        .with(|b| b.timeout(std::time::Duration::from_secs(5)))
+        .redirects(Redirects::None)
+        .build()
+    else {
         return;
     };
 
@@ -1592,7 +1597,7 @@ async fn check_reachability(
         // SSRF check above and to an internal IP for this request.
         let client = TrustedCaBundle::apply(
             state.services.trusted_ca.as_deref(),
-            reqwest::Client::builder()
+            outbound::local_client()
                 .timeout(std::time::Duration::from_secs(5))
                 .redirect(reqwest::redirect::Policy::none())
                 .resolve(host, addrs[0]),

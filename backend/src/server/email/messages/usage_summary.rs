@@ -27,6 +27,10 @@ impl Email for UsageSummary<'_> {
         format!("Your {} Invoice", self.period)
     }
 
+    fn preview(&self) -> String {
+        format!("You were charged {} on {}.", self.total, self.invoice_date)
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

@@ -372,27 +372,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/billing/end-trial": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End trial and charge card on file
-         * @description Offered to customers who want an air-gapped license key, which needs a paid
-         *     subscription because it validates offline and cannot be revoked.
-         */
-        post: operations["end_trial"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/billing/extend-trial": {
         parameters: {
             query?: never;
@@ -894,29 +873,6 @@ export interface paths {
          *     tokens exist. The request body is ignored.
          */
         post: operations["unsubscribe"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/github-stars": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get GitHub star count
-         * @deprecated
-         * @description Returns the current star count for the Scanopy GitHub repository.
-         *     Deprecated: nothing in the UI calls it. Both `GithubStars` mounts are
-         *     commented out, and the route stays so they can come back.
-         */
-        get: operations["get_stars"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2741,6 +2697,8 @@ export interface paths {
          * @description Returns whichever key type the organization has issued, minted from its
          *     current state. Online keys are deterministic, so this returns the same
          *     string every time until the key is regenerated or the type is switched.
+         *     An org on a license plan with no subscription yet starts its trial here, before the key is
+         *     minted.
          */
         get: operations["get_current_license_key"];
         put?: never;
@@ -2763,7 +2721,7 @@ export interface paths {
         /**
          * Rotate this organization's license key
          * @description Retires every key issued so far: a server still using an online key gets
-         *     403 from the entitlement endpoint and needs the new key.
+         *     403 from the entitlement endpoint and needs the new key, which this returns.
          */
         post: operations["rotate_license_key"];
         delete?: never;
@@ -4491,7 +4449,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.1"
+         *       "server_version": "0.20.3"
          *     }
          */
         ApiMeta: {
@@ -4502,7 +4460,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.1
+             * @example 0.20.3
              */
             server_version: string;
         };
@@ -4531,19 +4489,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-03T19:01:33.421894Z",
+             *       "created_at": "2026-12-09T17:45:00.906380Z",
              *       "first_discovery_id": null,
-             *       "id": "5514c206-8373-4348-b81a-77340732c7b2",
+             *       "id": "55507460-a286-4edf-ab75-cd05777f3340",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-03T19:01:33.421894Z",
+             *       "last_seen_at": "2026-12-09T17:45:00.906380Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-03T19:01:33.421894Z",
-             *       "valid_from": "2026-12-03T19:01:33.421894Z",
+             *       "updated_at": "2026-12-09T17:45:00.906380Z",
+             *       "valid_from": "2026-12-09T17:45:00.906380Z",
              *       "valid_to": null
              *     }
              */
@@ -5314,7 +5272,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Camera",
+             *       "device_type": "Industrial",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5447,19 +5405,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-03T19:01:33.382582Z",
+             *               "created_at": "2026-12-09T17:45:00.865478Z",
              *               "first_discovery_id": null,
-             *               "id": "f75ff38e-56dc-4e40-9baa-79f9e2ad3d11",
+             *               "id": "e15ec510-450a-464b-af2a-b787d3cd509f",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-03T19:01:33.382582Z",
+             *               "last_seen_at": "2026-12-09T17:45:00.865478Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-03T19:01:33.382582Z",
-             *               "valid_from": "2026-12-03T19:01:33.382582Z",
+             *               "updated_at": "2026-12-09T17:45:00.865478Z",
+             *               "valid_from": "2026-12-09T17:45:00.865478Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5472,7 +5430,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "RTSP Camera",
+             *           "service_definition": "EPICS IOC",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6611,19 +6569,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-03T19:01:33.416068Z",
+             *           "created_at": "2026-12-09T17:45:00.900148Z",
              *           "first_discovery_id": null,
-             *           "id": "1734e3fd-29f0-4ae0-af80-01ffe9b74c32",
+             *           "id": "5df03c72-3e5c-474f-88d8-3b50de60bca6",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-03T19:01:33.416068Z",
+             *           "last_seen_at": "2026-12-09T17:45:00.900148Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-03T19:01:33.416068Z",
-             *           "valid_from": "2026-12-03T19:01:33.416068Z",
+             *           "updated_at": "2026-12-09T17:45:00.900148Z",
+             *           "valid_from": "2026-12-09T17:45:00.900148Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6636,7 +6594,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "RTSP Camera",
+             *       "service_definition": "EPICS IOC",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -7182,6 +7140,7 @@ export interface components {
              *       "ordered": true,
              *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
              *       "scope_computed": false,
+             *       "tag_order_fixed": false,
              *       "updated_at": "2026-01-15T10:30:00Z"
              *     }
              */
@@ -7341,6 +7300,13 @@ export interface components {
                         [key: string]: number;
                     };
                 };
+                /**
+                 * @description The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
+                 *     Physical view, and empty when that view isn't built.
+                 */
+                host_tiers?: {
+                    [key: string]: components["schemas"]["HostTier"];
+                };
                 /** @description Hosts included in this topology, each carrying the title the map and the host list share. */
                 hosts: components["schemas"]["TopologyHost"][];
                 /** @description Interfaces included in this topology, each carrying its metadata filter values. */
@@ -7353,6 +7319,12 @@ export interface components {
                  *     `Interface.neighbor` scalar now that a port can anchor several links.
                  */
                 neighbours?: components["schemas"]["InterfaceNeighborRow"][];
+                /**
+                 * Format: uuid
+                 * @description The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and
+                 *     are in `tags` whether or not any host holds one, so the map can name every row.
+                 */
+                network_tier_group_id: string | null;
                 /**
                  * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
                  *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -8586,26 +8558,6 @@ export interface components {
             success: boolean;
         };
         /**
-         * @description Envelope for a successful response. Failures are sent with a non-2xx status
-         *     and an `ApiErrorResponse` body instead.
-         */
-        ApiResponse_u32: {
-            /**
-             * Format: int32
-             * @description The result payload. Omitted on failure.
-             */
-            data?: number;
-            /**
-             * @description Not sent on a successful response. Failure messages arrive in an
-             *     `ApiErrorResponse`.
-             */
-            error?: string | null;
-            /** @description API and server version metadata. */
-            meta: components["schemas"]["ApiMeta"];
-            /** @description Always `true` on a successful response. */
-            success: boolean;
-        };
-        /**
          * @description How a discovered value reached us.
          *
          *     Every variant here has something that writes it. Sources with no producer are deliberately
@@ -8693,19 +8645,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-03T19:01:33.383510Z",
+         *       "created_at": "2026-12-09T17:45:00.866224Z",
          *       "first_discovery_id": null,
-         *       "id": "243b1a98-6535-4ab6-a7f5-6f93e6ff8904",
+         *       "id": "c968cba7-1e7b-4ec7-ae13-777c4357c269",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-03T19:01:33.383510Z",
+         *       "last_seen_at": "2026-12-09T17:45:00.866224Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-03T19:01:33.383510Z",
-         *       "valid_from": "2026-12-03T19:01:33.383510Z",
+         *       "updated_at": "2026-12-09T17:45:00.866224Z",
+         *       "valid_from": "2026-12-09T17:45:00.866224Z",
          *       "valid_to": null
          *     }
          */
@@ -8841,6 +8793,17 @@ export interface components {
             port_id: string;
             /** @enum {string} */
             type: "Port";
+        };
+        /** @description A bridge identifier: priority, then MAC. The 8-octet `BridgeId` of RFC 4188. */
+        BridgeId: {
+            /** @description The last six octets, as a colon-separated lowercase MAC. */
+            address: string;
+            /**
+             * Format: int32
+             * @description The first two octets: the bridge priority, including the VLAN number a PVST+ or MSTP
+             *     bridge adds to it.
+             */
+            priority: number;
         };
         BulkDeleteResponse: {
             /** @description How many records were actually deleted. */
@@ -9176,7 +9139,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "RTSP Camera",
+         *           "service_definition": "EPICS IOC",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12322,7 +12285,7 @@ export interface components {
          *     Child entities (ip_addresses, ports, services) are stored in their own tables
          *     and queried by `host_id`. They are NOT stored on the host.
          */
-        HostBase: components["schemas"]["HostName"] & components["schemas"]["HostHostname"] & components["schemas"]["HostSysDescr"] & components["schemas"]["HostSysObjectId"] & components["schemas"]["HostSysLocation"] & components["schemas"]["HostSysContact"] & components["schemas"]["HostManagementUrl"] & components["schemas"]["HostChassisId"] & components["schemas"]["HostSysName"] & components["schemas"]["HostManufacturer"] & components["schemas"]["HostModel"] & components["schemas"]["HostSerialNumber"] & components["schemas"]["HostAssetTag"] & components["schemas"]["HostFirmwareRevision"] & components["schemas"]["HostSoftwareRevision"] & components["schemas"]["HostOperatingSystem"] & components["schemas"]["HostMatchedDeviceType"] & {
+        HostBase: components["schemas"]["HostName"] & components["schemas"]["HostHostname"] & components["schemas"]["HostSysDescr"] & components["schemas"]["HostSysObjectId"] & components["schemas"]["HostSysLocation"] & components["schemas"]["HostSysContact"] & components["schemas"]["HostManagementUrl"] & components["schemas"]["HostChassisId"] & components["schemas"]["HostSysName"] & components["schemas"]["HostManufacturer"] & components["schemas"]["HostModel"] & components["schemas"]["HostSerialNumber"] & components["schemas"]["HostAssetTag"] & components["schemas"]["HostFirmwareRevision"] & components["schemas"]["HostSoftwareRevision"] & components["schemas"]["HostOperatingSystem"] & components["schemas"]["HostMatchedDeviceType"] & components["schemas"]["HostSpanningTree"] & {
             /** @description Credential assignments for this host (hydrated from junction table). */
             credential_assignments: components["schemas"]["CredentialAssignment"][];
             /** @description Free-text notes about the host. */
@@ -12526,7 +12489,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Camera",
+         *       "device_type": "Industrial",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -12659,19 +12622,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-03T19:01:33.381579Z",
+         *               "created_at": "2026-12-09T17:45:00.864592Z",
          *               "first_discovery_id": null,
-         *               "id": "3fa017bd-21f8-4551-9bf2-6989bdf00aa3",
+         *               "id": "475d4a8e-ea40-46db-98f7-eeeb4aae3b19",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-03T19:01:33.381579Z",
+         *               "last_seen_at": "2026-12-09T17:45:00.864592Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-03T19:01:33.381579Z",
-         *               "valid_from": "2026-12-03T19:01:33.381579Z",
+         *               "updated_at": "2026-12-09T17:45:00.864592Z",
+         *               "valid_from": "2026-12-09T17:45:00.864592Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12684,7 +12647,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "RTSP Camera",
+         *           "service_definition": "EPICS IOC",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -12936,6 +12899,22 @@ export interface components {
             software_revision?: string;
             software_revision_source?: components["schemas"]["AttributeSource"];
         };
+        HostSpanningTree: {
+            /** @description A bridge's spanning tree state: its own address and one entry per tree it takes part in. */
+            spanning_tree?: {
+                /**
+                 * @description `dot1dBaseBridgeAddress`: the MAC the bridge identifies itself by in spanning tree. Other
+                 *     bridges name the root by it.
+                 */
+                bridge_address: string;
+                /**
+                 * @description One per spanning tree instance read. A switch running one tree (802.1D, RSTP, or the CIST
+                 *     of MSTP) has one, with no VLAN. A Cisco switch running PVST+ has one per VLAN it carries.
+                 */
+                instances: components["schemas"]["SpanningTreeInstance"][];
+            };
+            spanning_tree_source?: components["schemas"]["AttributeSource"];
+        };
         HostSysContact: {
             /** @description SNMP sysContact.0 - admin contact info */
             sys_contact?: string;
@@ -12960,6 +12939,28 @@ export interface components {
             /** @description SNMP sysObjectID.0 - vendor OID for device identification */
             sys_object_id?: string;
             sys_object_id_source?: components["schemas"]["AttributeSource"];
+        };
+        /** @description Where a host sits in the L2 map's top-down hierarchy. See `topology::service::tiers`. */
+        HostTier: {
+            /**
+             * Format: uuid
+             * @description The host this one hangs under: the far end of its spanning tree root port, or the
+             *     neighbor link distance reached it from. `None` on a top row.
+             */
+            parent_host_id?: string | null;
+            /**
+             * Format: int32
+             * @description The row the host is drawn in, 0 at the top.
+             */
+            rank: number;
+            /** @description Which rule set the row. */
+            source: components["schemas"]["TierSource"];
+            /**
+             * Format: uuid
+             * @description The Network Tier tag that names the row: the host's own tag when a tag placed it, otherwise
+             *     the group's tag at this rank. `None` when the group has fewer tags than rows.
+             */
+            tag_id?: string | null;
         };
         /** HostVirtualization */
         HostVirtualization: {
@@ -14188,7 +14189,85 @@ export interface components {
             type: "ReassignCredential";
         } | {
             /** @enum {string} */
-            type: "FixWarning";
+            type: "TroubleshootDevice";
+        } | {
+            /** @enum {string} */
+            type: "OpenScanRun";
+        } | {
+            /** @enum {string} */
+            type: "ResolveAssumedRange";
+        } | {
+            /** @enum {string} */
+            type: "ResolveUnconfirmedHost";
+        } | {
+            /** @enum {string} */
+            type: "MergeDuplicateHosts";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnHypervisor";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnBridge";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnHost";
+        } | {
+            /** @enum {string} */
+            type: "InstallDaemonOnSubnet";
+        } | {
+            /** @enum {string} */
+            type: "LowerArpCutoff";
+        } | {
+            /** @enum {string} */
+            type: "AddSubnetToScan";
+        } | {
+            /** @enum {string} */
+            type: "NarrowScan";
+        } | {
+            /** @enum {string} */
+            type: "RemoveSubnetFromScan";
+        } | {
+            /** @enum {string} */
+            type: "ReportBug";
+        } | {
+            /** @enum {string} */
+            type: "RaiseFdLimit";
+        } | {
+            /** @enum {string} */
+            type: "OpenDaemonConfigGuide";
+        } | {
+            /** @enum {string} */
+            type: "ChangeCredentialTarget";
+        } | {
+            /** @enum {string} */
+            type: "CheckCredentialTarget";
+        } | {
+            /** @enum {string} */
+            type: "CheckCredentialAddress";
+        } | {
+            /** @enum {string} */
+            type: "CheckCredentialPort";
+        } | {
+            /** @enum {string} */
+            type: "UpdateCredentialSecret";
+        } | {
+            /** @enum {string} */
+            type: "ReenterCredential";
+        } | {
+            /** @enum {string} */
+            type: "SetCredentialDaemonOs";
+        } | {
+            /** @enum {string} */
+            type: "ChooseSshLogin";
+        } | {
+            /** @enum {string} */
+            type: "CheckSnmpCredential";
+        } | {
+            /** @enum {string} */
+            type: "OpenCredential";
+        } | {
+            /** @enum {string} */
+            type: "OpenConnectedPort";
         } | {
             /** @enum {string} */
             type: "RetryScan";
@@ -14236,6 +14315,13 @@ export interface components {
          * @enum {string}
          */
         IssueCategory: "Daemons" | "Credentials" | "Devices" | "Scans" | "Review" | "Account" | "Server";
+        /**
+         * @description A sentence that names one Issue's dates, counts or versions, after or in place of the
+         *     sentence its type or driver says. The name is the template; `{named}` slots take the Issue's
+         *     own values ([`IssueSentencePart::Detail`]).
+         * @enum {string}
+         */
+        IssueDetail: "SupportEndsOn" | "NextRunFull" | "OtherHostsRunIntegration" | "UnconfirmedHostCount" | "UnconfirmedSubnetCount" | "TrialEndsOn" | "RenewsOn" | "LicenseRanOut" | "LicenseRunsOut" | "LicenseInstanceCounts" | "ServerLastCheckIn" | "ServerLastCheckInIp" | "ServerLastCheckInVersion" | "ServerLastCheckInVersionIp" | "AirGappedKeyEnds" | "UpgradeAvailableVersions" | "EmailError" | "PublicUrlPointsAt";
         /** @enum {string} */
         IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
@@ -14246,14 +14332,31 @@ export interface components {
              *     Issue ([`Issue::deadline`]).
              */
             deadline?: string | null;
+            /**
+             * @description Where the Issue's fix button leads, which the Issue emails link to as well
+             *     ([`Issue::fix_target`]).
+             */
+            fix_target: components["schemas"]["IssueFixTarget"];
             item: components["schemas"]["Issue"];
             /** @description The Issue's identity: the same Issue on the next load has the same key. */
             key: components["schemas"]["IssueKey"];
+            /**
+             * @description What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
+             *     through its translated metadata; the email joins their English.
+             */
+            sentence_parts: components["schemas"]["IssueSentencePart"][];
             /**
              * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
              *     the whole org, which shows whatever sites are picked.
              */
             site_ids: string[];
+            /**
+             * @description The entities the Issue names, which the row and the email show as chips
+             *     ([`Issue::subjects`]).
+             */
+            subjects: components["schemas"]["IssueSubject"][];
+            /** @description The values of the `{named}` slots the Issue's name carries ([`Issue::title`]). */
+            title_params: components["schemas"]["IssueParams"];
         };
         /** @description The action that clears an Issue, and the docs section that explains it. */
         IssueFix: {
@@ -14261,17 +14364,37 @@ export interface components {
             /** @description A docs section for a fix the action can't make on its own. */
             docs_url?: string | null;
         };
+        /** @description Where an Issue's fix button leads. */
+        IssueFixTarget: {
+            /** @enum {string} */
+            type: "App";
+            /**
+             * @description An app-relative path: the fragment names the tab, `modal` the dialog to open over it, and
+             *     the rest its list or prefill params (`?modal=credential-editor&id=…#credentials`). The row
+             *     follows it with `followAppPath`, and the email prefixes the server's address.
+             */
+            url: string;
+        } | {
+            /** @enum {string} */
+            type: "External";
+            /** @description A page outside the app: a docs section, the license portal or the bug tracker. */
+            url: string;
+        };
         /** @description One Issue's identity across sweeps and page loads. */
         IssueKey: {
             /**
              * Format: uuid
-             * @description The daemon, credential or site the Issue concerns. For an uncovered integration, its
-             *     first host.
+             * @description The daemon, credential or site the Issue concerns.
              */
             entity_id: string;
             issue_type: components["schemas"]["IssueDiscriminants"];
             /** @enum {string} */
             type: "Entity";
+        } | {
+            /** @description The integration a credential would add. */
+            integration: components["schemas"]["CredentialIntegration"];
+            /** @enum {string} */
+            type: "UncoveredIntegration";
         } | {
             code: components["schemas"]["DiscoveryWarningCode"];
             /**
@@ -14300,6 +14423,33 @@ export interface components {
          * @enum {string}
          */
         IssueOrderField: "priority" | "category" | "type";
+        /** @description A value a detail's slot takes. */
+        IssueParam: {
+            /** @enum {string} */
+            type: "Text";
+            /** @description Text, read as written. */
+            value: string;
+        } | {
+            /** @enum {string} */
+            type: "Count";
+            /**
+             * Format: int64
+             * @description A count, read as a number.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            type: "Date";
+            /**
+             * Format: date-time
+             * @description Read as a long date: "December 4, 2026", in UTC.
+             */
+            value: string;
+        };
+        /** @description The values of a name's or a detail's `{named}` slots. */
+        IssueParams: {
+            [key: string]: components["schemas"]["IssueParam"];
+        };
         /**
          * @description How urgent an Issue is, most urgent first.
          * @enum {string}
@@ -14313,6 +14463,38 @@ export interface components {
              */
             count: number;
             priority: components["schemas"]["IssuePriority"];
+        };
+        /**
+         * @description One part of what an Issue says, in order. The list serves them on each entry, and the row
+         *     renders each through its translated metadata.
+         */
+        IssueSentencePart: {
+            /** @enum {string} */
+            type: "Main";
+        } | {
+            /** @enum {string} */
+            type: "TypeDescription";
+        } | {
+            detail: components["schemas"]["IssueDetail"];
+            params: components["schemas"]["IssueParams"];
+            /** @enum {string} */
+            type: "Detail";
+        } | {
+            /** @description The reported text, as the daemon or server sent it. */
+            text: string;
+            /** @enum {string} */
+            type: "Reported";
+        };
+        /** @description An entity an Issue names, with what to call it. */
+        IssueSubject: {
+            entity: components["schemas"]["EntityDiscriminants"];
+            /**
+             * Format: uuid
+             * @description The entity's id.
+             */
+            id: string;
+            /** @description The name the chip shows for the entity. */
+            label: string;
         };
         /** @description The Issues the caller sees, counted by priority, with each one's key and the entities it names. */
         IssueSummary: {
@@ -14358,6 +14540,14 @@ export interface components {
             /** @description Domain name as configured in libvirt. */
             vm_name?: string | null;
         };
+        /**
+         * @description The app tabs an org on a self-hosted license plan opens on Scanopy Cloud, besides the Settings
+         *     modal. Each tab names the routes it reads and writes, so the routes the billing middleware
+         *     opens and the tabs the app shows (`BillingPlan::license_home_tabs`, sent in the plan metadata)
+         *     come from this one declaration.
+         * @enum {string}
+         */
+        LicenseHomeTab: "setup" | "issues" | "users";
         /**
          * @description A server instance that has checked in with an organization's online key,
          *     as the cloud records it.
@@ -15161,7 +15351,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.1"
+         *       "server_version": "0.20.3"
          *     }
          */
         PaginatedApiMeta: {
@@ -15174,7 +15364,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.1
+             * @example 0.20.3
              */
             server_version: string;
         };
@@ -15570,14 +15760,31 @@ export interface components {
                  *     Issue ([`Issue::deadline`]).
                  */
                 deadline?: string | null;
+                /**
+                 * @description Where the Issue's fix button leads, which the Issue emails link to as well
+                 *     ([`Issue::fix_target`]).
+                 */
+                fix_target: components["schemas"]["IssueFixTarget"];
                 item: components["schemas"]["Issue"];
                 /** @description The Issue's identity: the same Issue on the next load has the same key. */
                 key: components["schemas"]["IssueKey"];
+                /**
+                 * @description What the Issue says, in order ([`Issue::sentence_parts`]). The row renders each part
+                 *     through its translated metadata; the email joins their English.
+                 */
+                sentence_parts: components["schemas"]["IssueSentencePart"][];
                 /**
                  * @description The sites the Issue is about, which the list can be narrowed to. Empty for an Issue about
                  *     the whole org, which shows whatever sites are picked.
                  */
                 site_ids: string[];
+                /**
+                 * @description The entities the Issue names, which the row and the email show as chips
+                 *     ([`Issue::subjects`]).
+                 */
+                subjects: components["schemas"]["IssueSubject"][];
+                /** @description The values of the `{named}` slots the Issue's name carries ([`Issue::title`]). */
+                title_params: components["schemas"]["IssueParams"];
             }[];
             /** @description Human-readable failure message. Omitted on success. */
             error?: string | null;
@@ -17098,19 +17305,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-03T19:01:33.383148Z",
+         *           "created_at": "2026-12-09T17:45:00.865918Z",
          *           "first_discovery_id": null,
-         *           "id": "a2b37d51-b9ec-4793-a2aa-e6f34e3f1c47",
+         *           "id": "27634ecf-0d83-4e25-b2d0-00cb2d9cb902",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-03T19:01:33.383148Z",
+         *           "last_seen_at": "2026-12-09T17:45:00.865918Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-03T19:01:33.383148Z",
-         *           "valid_from": "2026-12-03T19:01:33.383148Z",
+         *           "updated_at": "2026-12-09T17:45:00.865918Z",
+         *           "valid_from": "2026-12-09T17:45:00.865918Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17123,7 +17330,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "RTSP Camera",
+         *       "service_definition": "EPICS IOC",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -17772,7 +17979,67 @@ export interface components {
          *     choosing.
          * @enum {string}
          */
-        SnmpWalkGroup: "Lldp" | "Cdp" | "Interfaces" | "BridgePortNumbering" | "BridgeForwarding" | "VlanMembership" | "ArpTable" | "DeviceInventory" | "IpAddresses" | "LldpLocalPorts" | "VlanNames";
+        SnmpWalkGroup: "Lldp" | "Cdp" | "Interfaces" | "BridgePortNumbering" | "BridgeForwarding" | "VlanMembership" | "ArpTable" | "DeviceInventory" | "IpAddresses" | "LldpLocalPorts" | "VlanNames" | "SpanningTree";
+        /** @description One spanning tree as one bridge sees it. */
+        SpanningTreeInstance: {
+            /** @description `dot1dStpDesignatedRoot`: the bridge this one believes is the root. */
+            designated_root: components["schemas"]["BridgeId"];
+            /** @description The bridge's ports in this tree, by ifIndex. */
+            ports?: components["schemas"]["SpanningTreePort"][];
+            /**
+             * Format: int32
+             * @description `dot1dStpPriority`: this bridge's priority in this tree. Lower wins the root election.
+             */
+            priority: number;
+            /**
+             * Format: int32
+             * @description `dot1dStpRootCost`: path cost from this bridge to the root.
+             */
+            root_cost: number;
+            /**
+             * Format: int32
+             * @description The ifIndex of `dot1dStpRootPort`, the port that leads toward the root. `None` on the root
+             *     itself, and when the root port maps to no interface.
+             */
+            root_port_if_index?: number | null;
+            /**
+             * Format: int32
+             * @description The VLAN this tree serves, for a per-VLAN tree (PVST+). `None` for the bridge's single
+             *     tree, or the CIST on an MSTP bridge.
+             */
+            vlan?: number | null;
+        };
+        /** @description One port of a bridge in one spanning tree. */
+        SpanningTreePort: {
+            /**
+             * Format: int32
+             * @description The port's ifIndex, mapped from its bridge port number.
+             */
+            if_index: number;
+            /**
+             * Format: int32
+             * @description `dot1dStpPortPathCost32`, or `dot1dStpPortPathCost` where the 32-bit column is absent.
+             */
+            path_cost: number;
+            /** @description What the port does in the tree, worked out from the root port and the designated bridge. */
+            role: components["schemas"]["SpanningTreePortRole"];
+            /** @description `dot1dStpPortState`. */
+            state: components["schemas"]["SpanningTreePortState"];
+        };
+        /**
+         * @description What a port does in a spanning tree.
+         *
+         *     BRIDGE-MIB has no role column, but these three follow from what it does report: the root port
+         *     is named by `dot1dStpRootPort`, a designated port is one whose designated bridge is this
+         *     bridge, and any other enabled port is an alternate path held in reserve.
+         * @enum {string}
+         */
+        SpanningTreePortRole: "Root" | "Designated" | "Alternate" | "Disabled";
+        /**
+         * @description `dot1dStpPortState` (RFC 4188).
+         * @enum {string}
+         */
+        SpanningTreePortState: "Disabled" | "Blocking" | "Listening" | "Learning" | "Forwarding" | "Broken";
         /**
          * @description How one script run ended.
          * @enum {string}
@@ -18092,6 +18359,7 @@ export interface components {
          *       "ordered": true,
          *       "organization_id": "550e8400-e29b-41d4-a716-446655440001",
          *       "scope_computed": false,
+         *       "tag_order_fixed": false,
          *       "updated_at": "2026-01-15T10:30:00Z"
          *     }
          */
@@ -18143,6 +18411,11 @@ export interface components {
              *     by the organization. A computed scope is read-only and never stored.
              */
             readonly scope_computed: boolean;
+            /**
+             * @description Whether the group's tag order is fixed by its type rather than set by the organization:
+             *     Network Tier's tags are the L2 map's rows, top to bottom. Read-only and never stored.
+             */
+            readonly tag_order_fixed: boolean;
         };
         /**
          * @description Fields the tag groups list can be ordered and grouped by.
@@ -18152,14 +18425,15 @@ export interface components {
         /**
          * @description What kind of tag group this is.
          *
-         *     `Application`, `Status` and `Visibility` are system groups: every organization has exactly one
-         *     of each, and they can't be renamed, deleted or recreated. Application tags drive the
-         *     application view. Status tags track where an asset is on its way from planned to
+         *     `Application`, `Status`, `Visibility` and `NetworkTier` are system groups: every organization
+         *     has exactly one of each, and they can't be renamed, deleted or recreated. Application tags
+         *     drive the application view. Status tags track where an asset is on its way from planned to
          *     decommissioned, on entities that have no status of their own. A host holding a Visibility tag
-         *     is left out of topology. `Custom` groups are named by the organization.
+         *     is left out of topology. A Network Tier tag puts a host in a row of the L2 map, overriding the
+         *     row spanning tree or link distance gives it. `Custom` groups are named by the organization.
          * @enum {string}
          */
-        TagGroupType: "Application" | "Status" | "Visibility" | "Custom";
+        TagGroupType: "Application" | "Status" | "Visibility" | "NetworkTier" | "Custom";
         /**
          * @description A lucide icon a person chose for a tag.
          *
@@ -18194,6 +18468,32 @@ export interface components {
             health?: boolean | null;
             /** @description Whether the TCP connection succeeded */
             reachable: boolean;
+        };
+        /** @description Which rule placed a host, first match wins. */
+        TierSource: {
+            /**
+             * Format: int32
+             * @description The row spanning tree would have given the host, when it differs from the tag's.
+             */
+            spanning_tree_rank?: number | null;
+            /** @enum {string} */
+            type: "Tag";
+        } | {
+            /**
+             * Format: uuid
+             * @description The root bridge's host, when it was discovered.
+             */
+            root_host_id?: string | null;
+            /** @enum {string} */
+            type: "SpanningTree";
+            /**
+             * Format: int32
+             * @description The VLAN whose tree set the rows, on per-VLAN spanning tree. `None` for a single tree.
+             */
+            vlan?: number | null;
+        } | {
+            /** @enum {string} */
+            type: "LinkDistance";
         };
         /** @enum {string} */
         TimestampStyle: "relative" | "absolute";
@@ -18296,6 +18596,13 @@ export interface components {
                     [key: string]: number;
                 };
             };
+            /**
+             * @description The L2 map's row for each host with a neighbor link, keyed by host id. Built with the L2
+             *     Physical view, and empty when that view isn't built.
+             */
+            host_tiers?: {
+                [key: string]: components["schemas"]["HostTier"];
+            };
             /** @description Hosts included in this topology, each carrying the title the map and the host list share. */
             hosts: components["schemas"]["TopologyHost"][];
             /** @description Interfaces included in this topology, each carrying its metadata filter values. */
@@ -18308,6 +18615,12 @@ export interface components {
              *     `Interface.neighbor` scalar now that a port can anchor several links.
              */
             neighbours?: components["schemas"]["InterfaceNeighborRow"][];
+            /**
+             * Format: uuid
+             * @description The organization's Network Tier tag group. Its tags set a host's row in the L2 map, and
+             *     are in `tags` whether or not any host holds one, so the map can name every row.
+             */
+            network_tier_group_id: string | null;
             /**
              * @description Per view, the entities each node stands for beyond its own `entity_id`, keyed by node id:
              *     the addresses reached through an L2 port, the services bound to all of a host's addresses
@@ -18465,7 +18778,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "c2f40775-ff10-44bb-a509-4919a820b006",
+             *           "id": "77709e06-a40d-4bdc-a834-2db44839bf45",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18475,23 +18788,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+             *           "id": "36342c68-7623-4d8e-bb61-e7b271099447",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "ef7f46cc-07d0-4d7c-9ff9-9b5d0ad8cded",
+             *           "id": "46b8f970-78bc-4d63-8f3c-f8c7cfceec3c",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "44fa5fdf-496f-4160-8c61-cbc40b836dad",
+             *           "id": "3d3824b5-621c-4e3f-864b-da69d88d4da7",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "51e39874-85f0-49d6-9af4-bc37dd02fe97",
+             *           "id": "36342c68-7623-4d8e-bb61-e7b271099447",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18505,19 +18818,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "def05fde-6c7c-4c18-a05e-b232e78fe7fd",
+             *         "id": "32fb2f08-7ebe-48c8-8a8a-b7dc2053c76c",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "4fd18520-0439-452c-bb17-77005ab4da4f",
+             *         "id": "1bc69a33-3d28-40e7-a98d-f5172b2c469d",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8d422b17-7adf-41dd-8ae9-35175f724c7a",
+             *         "id": "35d15aa4-783b-44bc-9dc3-515b49652661",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "9d99495c-4fcf-4dd4-8f29-39620725a399",
+             *         "id": "b25a71a0-166a-4082-b9bc-47330e4dedbf",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18538,7 +18851,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "647cb1a4-e5a8-4ed0-a128-293997d3e602",
+             *         "id": "caac852e-48d3-461a-a9f7-aa4da1e4962a",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18547,19 +18860,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "2bfca0bb-5e74-4f3d-8efc-f40ba463af76",
+             *         "id": "80561b8a-6ce2-4506-ad9d-2f83b141f4ff",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "a79e9a30-3b53-442d-90fd-04cc41c9dfa0",
+             *         "id": "217d6582-7f0c-4274-b57b-38ecd7db1ece",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "afb9ddc9-920d-47b0-b99b-e79954977bdb",
+             *         "id": "56cf4ba4-1db8-47e5-a45a-25bf16a36036",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "51829c86-714f-4e60-859b-6816700ff2a7",
+             *         "id": "ee3b239b-9dbd-4a0a-8819-35ef1dec7580",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -19220,15 +19533,13 @@ export interface components {
          * @description Root-level layout algorithm for a view.
          * @enum {string}
          */
-        ViewLayoutAlgorithm: "layered_right" | "workloads" | "rect_packing" | "default";
+        ViewLayoutAlgorithm: "tiered" | "workloads" | "rect_packing" | "default";
         /**
          * @description How the UI lays out a view. Read by the topology layout pipeline in place of branching on
          *     the view id.
          */
         ViewLayoutConfig: {
             algorithm: components["schemas"]["ViewLayoutAlgorithm"];
-            /** @description Whether each column of root containers is aligned to the same top edge after layout. */
-            align_layers_top: boolean;
             element_order: components["schemas"]["ViewElementOrder"];
             /**
              * @description Whether the view switches to a force-directed overview when every root container is
@@ -19424,6 +19735,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_User"];
+                };
+            };
+            /** @description This server doesn't collect terms acceptance */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
             /** @description Not authenticated */
@@ -20096,35 +20416,6 @@ export interface operations {
                 };
             };
             /** @description Invalid plan or billing not enabled */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    end_trial: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Trial ended and subscription charged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_String"];
-                };
-            };
-            /** @description Not trialing, no payment method, or billing not enabled */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20942,26 +21233,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    get_stars: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description GitHub star count */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_u32"];
                 };
             };
         };
@@ -25756,8 +26027,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_LicenseKeyResponse"];
                 };
             };
+            /** @description The organization has used its trial and has no subscription */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Not an owner, the plan has no license key, or the plan does not include this key type */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The license trial could not start; retry */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25785,8 +26074,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_LicenseKeyResponse"];
                 };
             };
+            /** @description The organization has used its trial and has no subscription */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Not an owner, or the plan has no license key */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The license trial could not start; retry */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25805,13 +26112,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Key rotated */
+            /** @description Key rotated, returns the new key */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse"];
+                    "application/json": components["schemas"]["ApiResponse_LicenseKeyResponse"];
                 };
             };
             /** @description Not an owner, or the plan has no license key */

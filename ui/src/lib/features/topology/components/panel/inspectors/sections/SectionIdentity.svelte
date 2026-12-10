@@ -12,7 +12,12 @@
 	} from '#lib/features/topology/resolvers.ts';
 	import type { EntityType } from '#lib/shared/entity-fields/index.ts';
 	import type { Interface } from '#lib/features/hosts/types/base.ts';
-	import { common_utilization } from '#lib/paraglide/messages.js';
+	import {
+		common_networkTier,
+		common_upstream,
+		common_utilization,
+		topology_tier_rootBridge
+	} from '#lib/paraglide/messages.js';
 	import { views } from '#lib/shared/stores/metadata.ts';
 	import { activeView } from '#lib/features/topology/queries.ts';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
@@ -24,6 +29,9 @@
 	import SelectionBlock from '../shared/SelectionBlock.svelte';
 	import { ALL_FIELDS_TYPES } from '../shared/selection-layout';
 	import { getInspectorConfig } from '../view-config';
+	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import FocusHostButton from '../shared/FocusHostButton.svelte';
+	import { tierField } from './tier-field';
 
 	/**
 	 * The selection, drawn the same way in every view and for every entity type: the entity it
@@ -93,10 +101,33 @@
 		Subnet: { before: nestedSubnets, after: subnetUtilization }
 	};
 	let extras = $derived(subject ? EXTRAS[subject.entityType] : undefined);
+
+	// A host's row in a view laid out by tier, first among its fields.
+	let tier = $derived(
+		subject?.entityType === 'Host' ? tierField(subject.entity.id, topology) : null
+	);
 </script>
 
 {#snippet interfaceRelationRows(entity: NodeEntity)}
 	<InterfaceRelationRows {...interfaceRelations(entity as unknown as Interface, topology)} />
+{/snippet}
+
+{#snippet tierRows()}
+	{#if tier}
+		<InfoRow label={common_networkTier()}>
+			<Tag {...tier.chip} />
+		</InfoRow>
+		{#if tier.upstream}
+			<InfoRow label={common_upstream()}>
+				<FocusHostButton hostId={tier.upstream.id} name={tier.upstream.name} {topology} />
+			</InfoRow>
+		{/if}
+		{#if tier.rootBridge}
+			<InfoRow label={topology_tier_rootBridge()}>
+				<FocusHostButton hostId={tier.rootBridge.id} name={tier.rootBridge.name} {topology} />
+			</InfoRow>
+		{/if}
+	{/if}
 {/snippet}
 
 {#snippet nestedSubnets()}
@@ -133,6 +164,8 @@
 			{topology}
 			{sections}
 			allFields={ALL_FIELDS_TYPES.has(subject.entityType)}
+			leading={tier ? tierRows : undefined}
+			leadingLabels={tier?.tagged ? [tier.chip.label] : []}
 		>
 			{@render extras?.after?.(subject.entity)}
 		</EntityDetailRows>

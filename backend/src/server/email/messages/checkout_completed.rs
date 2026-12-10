@@ -15,6 +15,10 @@ impl Email for CheckoutCompleted<'_> {
         format!("Welcome to Scanopy {}", self.plan_name)
     }
 
+    fn preview(&self) -> String {
+        format!("Your {} subscription is active.", self.plan_name)
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

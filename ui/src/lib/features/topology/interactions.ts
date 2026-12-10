@@ -28,6 +28,8 @@ import { entityFreshness, type FreshnessSubject } from '#lib/shared/utils/freshn
 import { isUnconfirmed, type ConfirmationSubject } from '#lib/shared/utils/confirmation.ts';
 import { buildFullParentMap, resolveCollapsedAncestor } from './collapse';
 import { formatEntityLabelTitle } from './labels';
+import { createColorHelper } from '#lib/shared/utils/styling.ts';
+import { getViewLayout } from './layout/view-layout';
 import { declaredMetadataFilters, hiddenValuesFor } from './view-filters';
 import { sameGroup } from './pipeline/reload-guard';
 import * as perf from './perf';
@@ -359,6 +361,33 @@ export function matchesHoveredMetadata(
 	return filterValueOf(entity, hovered.filterType, site) === hovered.valueId;
 }
 
+/** The color a type-wide hover (no tag) marks every node of the hovered type with. */
+export const TYPE_HOVER_COLOR = 'rgb(156, 163, 175)';
+
+/**
+ * The color a node of `entityType` holding `tagIds` is marked with while a tag chip is hovered,
+ * or null when the hover doesn't concern it: the tag's color when the node holds the tag (or holds
+ * none, for Untagged), gray for a type-wide hover. `rowTagId` is the Network Tier tag naming a
+ * host's row in a tiered view: it matches the way the tag filter matches it, and doesn't count as
+ * one of the host's own tags for Untagged.
+ */
+export function hoveredTagColor(
+	hovered: HoveredTag | null,
+	entityType: string | null | undefined,
+	tagIds: readonly string[],
+	rowTagId?: string | null
+): string | null {
+	if (!hovered || !entityType || hovered.entityType !== entityType) return null;
+	const { tagId, color } = hovered;
+	if (tagId === null) return TYPE_HOVER_COLOR;
+	const holds =
+		tagId === UNTAGGED_SENTINEL
+			? tagIds.length === 0
+			: tagIds.includes(tagId) || (!!rowTagId && rowTagId === tagId);
+	if (!holds || !color) return null;
+	return createColorHelper(color as Parameters<typeof createColorHelper>[0]).rgb;
+}
+
 /**
  * Which filter values are actually represented in the current topology, keyed
  * `[entityType][filterType]`.
@@ -561,6 +590,7 @@ export function updateTagFilter(
 
 	// Tag filter: an entity is hidden when it carries a hidden tag of its type, or carries no tags
 	// and its type's list holds UNTAGGED_SENTINEL.
+	const tiered = !!view && getViewLayout(view).algorithm === 'tiered';
 	for (const [entityType, hiddenTagIds] of Object.entries(tagFilter?.hidden_tag_ids ?? {})) {
 		const applyHide = tagHideEffects[entityType];
 		if (!applyHide || !hiddenTagIds?.length) continue;
@@ -571,7 +601,16 @@ export function updateTagFilter(
 			tags: string[];
 		}>) {
 			const isUntagged = entity.tags.length === 0;
-			if (entity.tags.some((t) => hiddenTagIds.includes(t)) || (isUntagged && hideUntagged)) {
+			// In a view laid out by tier, a host matches the Network Tier tag naming its row too,
+			// whatever placed it there, so hiding Access hides every host the inspector calls Access.
+			// Untagged still means holding no tag of its own.
+			const tierTag =
+				entityType === 'Host' && tiered ? topology.host_tiers?.[entity.id]?.tag_id : undefined;
+			if (
+				entity.tags.some((t) => hiddenTagIds.includes(t)) ||
+				(!!tierTag && hiddenTagIds.includes(tierTag)) ||
+				(isUntagged && hideUntagged)
+			) {
 				matched.add(entity.id);
 			}
 		}

@@ -139,24 +139,40 @@ impl BillingService {
             .await
     }
 
-    /// Start the trial of the license plan a self-hosted license buyer signed up on, so they
-    /// get their key without picking a plan. Returns `Ok(None)` when the org is not on a
-    /// license plan, or its subscription has already started. A repeat before the
-    /// subscription lands reaches Stripe with the same per-org idempotency key and gets the
-    /// first subscription back.
-    pub async fn start_default_trial(
+    /// Start a license buyer's trial before they are handed a license key, so the key passes
+    /// its first check-in: the entitlement needs the paid-through date the trial sets. Called
+    /// by every route that issues a key, so server setup, the License tab and the API follow
+    /// one rule.
+    ///
+    /// Does nothing when the org is not on a license plan or already has a subscription
+    /// status. An org with no status that has already trialed must choose a plan
+    /// ([`ApiError::subscription_required`]). A Stripe or mirror failure is
+    /// [`ApiError::trial_start_failed`], and no key is issued. A repeat is safe: a landed
+    /// trial sets the status, and a concurrent first call reaches Stripe with the same per-org
+    /// idempotency key and gets the first subscription back.
+    pub async fn ensure_license_trial(
         &self,
-        organization_id: Uuid,
+        organization: &Organization,
         authentication: AuthenticatedEntity,
-    ) -> Result<Option<String>, Error> {
-        let organization = self.get_organization(organization_id).await?;
+    ) -> Result<(), ApiError> {
         let plan = organization.base.plan;
         if plan.license_plan().is_none() || organization.base.plan_status.is_some() {
-            return Ok(None);
+            return Ok(());
         }
-        self.start_trial(organization_id, plan, authentication, true)
+        if organization.base.trial_end_date.is_some() {
+            return Err(ApiError::subscription_required());
+        }
+        self.start_trial(organization.id, plan, authentication, true)
             .await
-            .map(Some)
+            .map(|_| ())
+            .map_err(|e| {
+                tracing::warn!(
+                    organization_id = %organization.id,
+                    error = %e,
+                    "Could not start the license trial; no key issued"
+                );
+                ApiError::trial_start_failed()
+            })
     }
 
     async fn start_trial(
@@ -192,31 +208,44 @@ impl BillingService {
             .await?
             .ok_or_else(|| anyhow!("Could not find base price for selected plan"))?;
 
-        let subscription = CreateSubscription::new()
-            .customer(customer_id)
-            .items(vec![CreateSubscriptionItems {
-                price: Some(base_price.id.to_string()),
-                quantity: Some(1),
-                ..Default::default()
-            }])
-            .trial_period_days(plan.current_trial_days())
-            .trial_settings(CreateSubscriptionTrialSettings::new(
-                CreateSubscriptionTrialSettingsEndBehavior::new(
-                    CreateSubscriptionTrialSettingsEndBehaviorMissingPaymentMethod::Cancel,
-                ),
-            ))
-            .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe())
-            // A trial is allowed once per org, so the key is the org: a retried
-            // or concurrent request returns the first subscription instead of
-            // opening a second trial before `trial_end_date` lands on the org.
-            .customize()
-            .request_strategy(RequestStrategy::Idempotent(
-                IdempotencyKey::new(format!("trial-subscription-{organization_id}"))
-                    .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?,
-            ))
-            .send(&self.stripe)
-            .await
-            .map_err(|e| anyhow!(e.to_string()))?;
+        // A trial is allowed once per org, so the key is the org: a retried or
+        // concurrent request returns the first subscription instead of opening a
+        // second trial before `trial_end_date` lands on the org. While the first
+        // request is still in flight Stripe refuses the second with
+        // `idempotency_key_in_use`, so that one waits and asks again, and gets the
+        // first subscription back once it lands.
+        let idempotency_key = format!("trial-subscription-{organization_id}");
+        let mut attempt = 0;
+        let subscription = loop {
+            attempt += 1;
+            let result = CreateSubscription::new()
+                .customer(customer_id.clone())
+                .items(vec![CreateSubscriptionItems {
+                    price: Some(base_price.id.to_string()),
+                    quantity: Some(1),
+                    ..Default::default()
+                }])
+                .trial_period_days(plan.current_trial_days())
+                .trial_settings(CreateSubscriptionTrialSettings::new(
+                    CreateSubscriptionTrialSettingsEndBehavior::new(
+                        CreateSubscriptionTrialSettingsEndBehaviorMissingPaymentMethod::Cancel,
+                    ),
+                ))
+                .metadata(StripeSubscriptionMetadata::identity(organization_id, plan).to_stripe())
+                .customize()
+                .request_strategy(RequestStrategy::Idempotent(
+                    IdempotencyKey::new(idempotency_key.clone())
+                        .map_err(|e| anyhow!("Invalid idempotency key: {e:?}"))?,
+                ))
+                .send(&self.stripe)
+                .await;
+            match result {
+                Err(e) if attempt < TRIAL_START_ATTEMPTS && is_idempotent_request_in_flight(&e) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(500 * attempt)).await;
+                }
+                other => break other.map_err(|e| anyhow!(e.to_string()))?,
+            }
+        };
 
         // Publish checkout_started event for email automation
         self.event_bus
@@ -234,24 +263,18 @@ impl BillingService {
             .await;
 
         // Write the trial onto the org now, through the handler the
-        // subscription webhook runs, so the app unlocks when this returns
-        // rather than when the webhook arrives. The webhook then finds the org
-        // already trialing and announces nothing twice. If this fails, the
-        // webhook still lands the plan.
-        if let Err(e) = self
-            .handle_subscription_update(
-                subscription,
-                false,
-                crate::server::shared::clock::now().timestamp(),
-            )
-            .await
-        {
-            tracing::warn!(
-                organization_id = %organization_id,
-                error = %e,
-                "Could not record the new trial ahead of its webhook"
-            );
-        }
+        // subscription webhook runs, so the app unlocks and a license key
+        // passes check-in when this returns rather than when the webhook
+        // arrives. The webhook then finds the org already trialing and
+        // announces nothing twice. A failure is returned: the caller retries,
+        // and the idempotency key above hands back the same subscription.
+        self.handle_subscription_update(
+            subscription,
+            false,
+            crate::server::shared::clock::now().timestamp(),
+        )
+        .await
+        .map_err(|e| anyhow!("Could not record the new trial: {e}"))?;
 
         Ok(format!("Your {} trial has started!", plan.name()))
     }
@@ -575,5 +598,45 @@ impl BillingService {
             .send(&self.stripe)
             .await?;
         Ok(())
+    }
+}
+
+/// How many times a trial start asks Stripe while another request for the same trial is in flight.
+const TRIAL_START_ATTEMPTS: u64 = 4;
+
+/// Stripe refused the request because another one with the same idempotency key hasn't finished.
+/// Asking again once it has returns that request's result.
+fn is_idempotent_request_in_flight(error: &stripe::StripeError) -> bool {
+    matches!(
+        error,
+        stripe::StripeError::Stripe(errors, _)
+            if errors.code == Some(stripe_shared::ApiErrorsCode::IdempotencyKeyInUse)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stripe_error(code: stripe_shared::ApiErrorsCode) -> stripe::StripeError {
+        let errors: stripe_shared::ApiErrors = serde_json::from_value(serde_json::json!({
+            "type": "invalid_request_error",
+            "code": code.as_str(),
+        }))
+        .unwrap();
+        stripe::StripeError::Stripe(Box::new(errors), 409)
+    }
+
+    #[test]
+    fn a_trial_start_asks_again_only_while_the_same_request_is_in_flight() {
+        assert!(is_idempotent_request_in_flight(&stripe_error(
+            stripe_shared::ApiErrorsCode::IdempotencyKeyInUse
+        )));
+        assert!(!is_idempotent_request_in_flight(&stripe_error(
+            stripe_shared::ApiErrorsCode::ResourceMissing
+        )));
+        assert!(!is_idempotent_request_in_flight(
+            &stripe::StripeError::Timeout
+        ));
     }
 }

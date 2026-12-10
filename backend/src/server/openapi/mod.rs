@@ -15,6 +15,7 @@ use utoipa::openapi::{Components, OpenApi, PathItem};
 
 use crate::daemon::discovery::types::warnings::SnmpCheck;
 use crate::server::auth::access::DisplayAction;
+use crate::server::auth::middleware::billing::LicenseHomeTab;
 use crate::server::bindings::r#impl::base::Binding;
 use crate::server::credentials::handlers::CredentialOrderField;
 use crate::server::credentials::r#impl::base::Credential;
@@ -176,6 +177,9 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         // `Stability`, and keys `credential-integrations.json`; the picker types its
         // grouping key from here.
         CredentialIntegration,
+        // The tabs a license-plan org opens on Scanopy Cloud. Travels inside the billing plans
+        // fixture's untyped `TypeMetadata.metadata`; the sidebar types its tab list from here.
+        LicenseHomeTab,
         // Which credential fields depend on which declared OS. Travels inside `TypeMetadata.metadata`
         // like `CredentialIntegration`; the form types its picker placement from here.
         CredentialOsFields,

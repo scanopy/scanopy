@@ -565,7 +565,7 @@ jobs:
 
       - name: Sign daemon exe (standalone binary, OSSign)
         if: matrix.target == 'x86_64-pc-windows-msvc' && steps.signing.outputs.enabled == 'true'
-        uses: ossign/ossign@ea2c20939861de6438d5c8740b69c40d81d75786 # 1.4.1
+        uses: ossign/ossign@65e079a3e080a7bf5b6efc46c69575a81b24c86b # 1.4.2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config: ${{ secrets.OSSIGN_CONFIG }}
@@ -595,7 +595,7 @@ jobs:
       # Sign the .exe BEFORE it is embedded in the MSI so the binary inside is trusted too.
       - name: Sign daemon exe (WiX-staged, OSSign)
         if: matrix.target == 'x86_64-pc-windows-msvc' && steps.signing.outputs.enabled == 'true'
-        uses: ossign/ossign@ea2c20939861de6438d5c8740b69c40d81d75786 # 1.4.1
+        uses: ossign/ossign@65e079a3e080a7bf5b6efc46c69575a81b24c86b # 1.4.2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config: ${{ secrets.OSSIGN_CONFIG }}
@@ -619,7 +619,7 @@ jobs:
 
       - name: Sign MSI (OSSign)
         if: matrix.target == 'x86_64-pc-windows-msvc' && steps.signing.outputs.enabled == 'true'
-        uses: ossign/ossign@ea2c20939861de6438d5c8740b69c40d81d75786 # 1.4.1
+        uses: ossign/ossign@65e079a3e080a7bf5b6efc46c69575a81b24c86b # 1.4.2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config: ${{ secrets.OSSIGN_CONFIG }}

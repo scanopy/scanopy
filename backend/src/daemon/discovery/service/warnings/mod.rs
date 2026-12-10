@@ -388,6 +388,7 @@ pub struct SnmpCollectionOutcome {
     pub ip_addresses: SnmpGroupOutcome,
     pub lldp_local_ports: SnmpGroupOutcome,
     pub vlan_names: SnmpGroupOutcome,
+    pub spanning_tree: SnmpGroupOutcome,
 }
 
 impl SnmpCollectionOutcome {
@@ -463,6 +464,11 @@ pub fn snmp_walk_shortfalls(ip: IpAddr, outcome: SnmpCollectionOutcome) -> Vec<I
             true,
         ),
         (SnmpWalkGroup::VlanNames, outcome.vlan_names, true),
+        (
+            SnmpWalkGroup::SpanningTree,
+            outcome.spanning_tree,
+            !root_failed,
+        ),
     ]
     .into_iter()
     .filter(|(group, outcome, report)| *report && outcome.walk_fell_short(*group))
@@ -831,6 +837,7 @@ mod tests {
             ip_addresses: clean,
             lldp_local_ports: clean,
             vlan_names: clean,
+            spanning_tree: clean,
         }
     }
 
@@ -894,6 +901,7 @@ mod tests {
             ip_addresses: empty,
             lldp_local_ports: empty,
             vlan_names: empty,
+            spanning_tree: empty,
         };
 
         let (shortfalls, summary) = snmp_device_findings(ip("10.91.16.1"), None, None, outcome);

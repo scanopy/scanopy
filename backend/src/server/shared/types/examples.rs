@@ -163,6 +163,7 @@ pub fn host() -> Host {
             software_revision: None,
             os: None,
             matched_device_type: None,
+            spanning_tree: None,
             credential_assignments: vec![],
         },
     }
@@ -342,6 +343,7 @@ pub fn tag_group() -> TagGroup {
             entity_types: None,
             ordered: true,
             scope_computed: false,
+            tag_order_fixed: false,
         },
     }
 }
@@ -424,6 +426,7 @@ pub fn user() -> User {
             session_epoch: 0,
             release_notes_seen_version: None,
             terms_notice_version: None,
+            last_login_at: example_timestamp(),
         },
     }
 }

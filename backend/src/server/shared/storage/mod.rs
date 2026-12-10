@@ -10,3 +10,4 @@ pub mod seed_data;
 pub mod snapshot;
 pub mod tests;
 pub mod traits;
+pub mod transaction;

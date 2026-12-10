@@ -277,6 +277,33 @@ pub const REQUESTED_MIBS: &[SnmpMib] = &[
                 "dot1dTpFdbStatus",
                 oids::bridge::fdb_entry::DOT1D_TP_FDB_STATUS,
             ),
+            get(
+                "dot1dBaseBridgeAddress",
+                oids::bridge::DOT1D_BASE_BRIDGE_ADDRESS,
+            ),
+            get("dot1dStpPriority", oids::bridge::stp::DOT1D_STP_PRIORITY),
+            get(
+                "dot1dStpDesignatedRoot",
+                oids::bridge::stp::DOT1D_STP_DESIGNATED_ROOT,
+            ),
+            get("dot1dStpRootCost", oids::bridge::stp::DOT1D_STP_ROOT_COST),
+            get("dot1dStpRootPort", oids::bridge::stp::DOT1D_STP_ROOT_PORT),
+            walk(
+                "dot1dStpPortState",
+                oids::bridge::stp::port_entry::DOT1D_STP_PORT_STATE,
+            ),
+            walk(
+                "dot1dStpPortPathCost",
+                oids::bridge::stp::port_entry::DOT1D_STP_PORT_PATH_COST,
+            ),
+            walk(
+                "dot1dStpPortDesignatedBridge",
+                oids::bridge::stp::port_entry::DOT1D_STP_PORT_DESIGNATED_BRIDGE,
+            ),
+            walk(
+                "dot1dStpPortPathCost32",
+                oids::bridge::stp::port_entry::DOT1D_STP_PORT_PATH_COST_32,
+            ),
         ],
     },
     SnmpMib {
@@ -459,6 +486,7 @@ mod tests {
             let sys_object_id = device.system.sys_object_id.as_deref();
             let _ = query_vlan_table(bridge, ip, sys_object_id).await;
             let _ = query_port_vlan_membership(bridge, ip, &ports, sys_object_id).await;
+            let _ = query_spanning_tree(bridge, ip, &ports, None).await;
 
             let _ = query_lldp_local(&mut session, ip).await;
 

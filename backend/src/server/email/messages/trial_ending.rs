@@ -26,6 +26,20 @@ impl Email for TrialEnding<'_> {
         "Your Trial Ends in 3 Days".to_string()
     }
 
+    fn preview(&self) -> String {
+        if self.has_payment {
+            format!(
+                "Your {} {} subscription starts then, billed to your payment method on file.",
+                self.plan_name, self.billing_period
+            )
+        } else {
+            format!(
+                "Add a payment method to keep {}. Without one you move to Free.",
+                self.plan_name
+            )
+        }
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::TrialAndUsage
     }

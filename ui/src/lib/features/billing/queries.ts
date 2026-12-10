@@ -309,30 +309,18 @@ export function useCreateLicenseKeyMutation() {
 }
 
 /**
- * Mutation hook that ends a trial immediately and charges the card on file.
- * No onError: the API client already toasts, and a handler here double-toasts.
- */
-export function useEndTrialMutation() {
-	return createMutation(() => ({
-		mutationFn: async () => {
-			return unwrapData(await apiClient.POST('/api/billing/end-trial', {}));
-		}
-	}));
-}
-
-/**
  * Mutation hook that retires every online key issued so far. Servers still on an
  * old key stop receiving entitlements until they're given a newly copied one.
  */
 export function useRotateLicenseKeyMutation() {
 	return createMutation(() => ({
-		mutationFn: async () => {
-			requireSuccess(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
-			return true;
+		mutationFn: async (): Promise<LicenseKeyResponse> => {
+			return unwrapData(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
 		},
-		onSuccess: () => {
+		// The response is the new key, so the tab shows it without a second round trip.
+		onSuccess: (data: LicenseKeyResponse) => {
+			queryClient.setQueryData(queryKeys.licenses.currentKey(), data);
 			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
-			queryClient.invalidateQueries({ queryKey: queryKeys.licenses.currentKey() });
 		}
 	}));
 }

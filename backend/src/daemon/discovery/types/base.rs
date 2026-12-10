@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::discovery::r#impl::types::DiscoveryType;
-use crate::server::issues::types::{IssueAction, IssueFix, docs};
+use crate::server::issues::types::{IssueAction, IssueFix, IssueOverrides, docs};
 use crate::server::shared::types::metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider};
 use crate::server::shared::types::{Color, Icon};
 
@@ -279,27 +279,6 @@ impl DiscoveryTerminalReason {
         })
     }
 
-    /// What clears the FailedScans Issue for runs that ended this way. `None` for a run that
-    /// finished or that someone stopped, which is no Issue.
-    pub fn issue_fix(self) -> Option<IssueFix> {
-        use IssueAction as A;
-        Some(match self {
-            Self::Completed | Self::UserCancelled => return None,
-            // Only a run that finishes clears it. The run's error, which the row links beside the
-            // button, says what to change first when the cause is still there.
-            Self::DaemonReportedFailure | Self::SessionStoppedAdvancing => {
-                IssueFix::new(A::RetryScan)
-            }
-            Self::WatchdogTimeout => IssueFix::with_docs(A::RaiseMaxDuration, docs::SPLIT_SCANS),
-            Self::StalledNoUpdates
-            | Self::DaemonOffline
-            | Self::DaemonUnreachable
-            | Self::SessionSilent => IssueFix::new(A::TroubleshootConnection),
-            Self::DaemonRestarted | Self::DaemonDroppedSession => IssueFix::new(A::RetryScan),
-            Self::DaemonBusy => IssueFix::new(A::RescheduleScan),
-        })
-    }
-
     /// A one-off the next run of the scan usually gets past: another scan held the daemon, or the
     /// daemon restarted or lost the session. An Issue waits for a second failure in a row, unless
     /// no schedule will run the scan again.
@@ -317,6 +296,34 @@ impl DiscoveryTerminalReason {
             self,
             Self::StalledNoUpdates | Self::DaemonOffline | Self::DaemonUnreachable
         )
+    }
+}
+
+/// How a scan's run ended fixes the FailedScans Issue it raises. A run that finished or that
+/// someone stopped raises none.
+impl IssueOverrides for DiscoveryTerminalReason {
+    /// The reason's description, for every reason that raises an Issue.
+    fn issue_sentence(&self) -> Option<&'static str> {
+        self.issue_fix().map(|_| self.description())
+    }
+
+    fn issue_fix(&self) -> Option<IssueFix> {
+        use IssueAction as A;
+        Some(match self {
+            Self::Completed | Self::UserCancelled => return None,
+            // Only a run that finishes clears it. The run's error, which the row links beside the
+            // button, says what to change first when the cause is still there.
+            Self::DaemonReportedFailure | Self::SessionStoppedAdvancing => {
+                IssueFix::new(A::RetryScan)
+            }
+            Self::WatchdogTimeout => IssueFix::with_docs(A::RaiseMaxDuration, docs::SPLIT_SCANS),
+            Self::StalledNoUpdates
+            | Self::DaemonOffline
+            | Self::DaemonUnreachable
+            | Self::SessionSilent => IssueFix::new(A::TroubleshootConnection),
+            Self::DaemonRestarted | Self::DaemonDroppedSession => IssueFix::new(A::RetryScan),
+            Self::DaemonBusy => IssueFix::new(A::RescheduleScan),
+        })
     }
 }
 
@@ -432,12 +439,15 @@ impl TypeMetadataProvider for DiscoveryTerminalReason {
         }
     }
 
+    /// Plus the [`IssueOverrides`] of the FailedScans Issue a run ending this way raises.
     fn metadata(&self) -> serde_json::Value {
-        serde_json::json!({
-            "is_stall": self.is_stall(),
-            "explained_by_daemon_logs": self.explained_by_daemon_logs(),
-            "issue_fix": self.issue_fix(),
-        })
+        let mut map = self.issue_metadata();
+        map.insert("is_stall".into(), self.is_stall().into());
+        map.insert(
+            "explained_by_daemon_logs".into(),
+            self.explained_by_daemon_logs().into(),
+        );
+        serde_json::Value::Object(map)
     }
 }
 

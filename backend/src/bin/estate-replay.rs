@@ -435,7 +435,7 @@ async fn run_pass(daemon: &Daemon, estate: &LargeEstate, pass: u32) -> Result<Uu
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let client = reqwest::Client::builder()
+    let client = scanopy::server::shared::outbound::local_client()
         .timeout(Duration::from_secs(300))
         .build()?;
     let base = args.server_url.trim_end_matches('/').to_string();

@@ -12,6 +12,10 @@ impl Email for PaymentMethodRemoved {
         "Payment Method Removed".to_string()
     }
 
+    fn preview(&self) -> String {
+        "If this wasn't you, add one back and review your active sessions.".to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Billing
     }

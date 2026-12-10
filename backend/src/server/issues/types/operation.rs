@@ -70,18 +70,24 @@ impl IssueOperation {
                 owner_email.as_ref(),
             ),
         };
-        let (entity_id, daemon_id, warning_code, reason) = match key {
-            IssueKey::Entity { entity_id, .. } => (Some(*entity_id), None, None, None),
-            IssueKey::RunWarning { daemon_id, code } => (None, Some(*daemon_id), Some(*code), None),
-            IssueKey::FailedScans { daemon_id, reason } => {
-                (None, Some(*daemon_id), None, Some(*reason))
+        let (entity_id, integration, daemon_id, warning_code, reason) = match key {
+            IssueKey::Entity { entity_id, .. } => (Some(*entity_id), None, None, None, None),
+            IssueKey::UncoveredIntegration { integration } => {
+                (None, Some(*integration), None, None, None)
             }
-            IssueKey::Org { .. } => (None, None, None, None),
+            IssueKey::RunWarning { daemon_id, code } => {
+                (None, None, Some(*daemon_id), Some(*code), None)
+            }
+            IssueKey::FailedScans { daemon_id, reason } => {
+                (None, None, Some(*daemon_id), None, Some(*reason))
+            }
+            IssueKey::Org { .. } => (None, None, None, None, None),
         };
         IssueOperationMetadata {
             operation: self.into(),
             issue_type: key.issue_type(),
             entity_id,
+            integration,
             daemon_id,
             warning_code,
             reason,
@@ -102,6 +108,8 @@ pub struct IssueOperationMetadata<'a> {
     issue_type: IssueDiscriminants,
     #[serde(skip_serializing_if = "Option::is_none")]
     entity_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    integration: Option<CredentialIntegration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     daemon_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]

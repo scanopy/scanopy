@@ -480,12 +480,20 @@ async fn a_cloud_plan_check_in_is_refused_and_not_recorded() {
 }
 
 async fn get_status(addr: SocketAddr, path: &str) -> (u16, String) {
-    let response = reqwest::get(format!("http://{addr}{path}")).await.unwrap();
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .get(format!("http://{addr}{path}"))
+        .send()
+        .await
+        .unwrap();
     (response.status().as_u16(), response.text().await.unwrap())
 }
 
 async fn send_status(addr: SocketAddr, method: reqwest::Method, path: &str) -> (u16, String) {
-    let response = reqwest::Client::new()
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
         .request(method, format!("http://{addr}{path}"))
         .send()
         .await
@@ -602,6 +610,12 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
         )
         .route("/api/v1/organizations/profile", post(|| async { "ok" }))
         .route("/api/v1/organizations/setup", post(|| async { "ok" }))
+        .route("/api/v1/users", get(|| async { "ok" }))
+        .route(
+            "/api/v1/invites",
+            get(|| async { "ok" }).post(|| async { "ok" }),
+        )
+        .route("/api/v1/sites", get(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_billing_for_users,
@@ -623,6 +637,16 @@ async fn billing_middleware_locks_main_app_routes_for_self_hosted_plans() {
     let (status, body) = get_status(addr, "/api/v1/hosts").await;
     assert_eq!(status, 403);
     assert!(body.contains("billing_self_hosted_plan_locked"));
+    // Its members and invites are open, so a team can share the key. It has no sites.
+    assert_eq!(get_status(addr, "/api/v1/users").await.0, 200);
+    assert_eq!(get_status(addr, "/api/v1/invites").await.0, 200);
+    assert_eq!(
+        send_status(addr, reqwest::Method::POST, "/api/v1/invites")
+            .await
+            .0,
+        200
+    );
+    assert_eq!(get_status(addr, "/api/v1/sites").await.0, 403);
     assert_eq!(
         get_status(addr, "/api/v1/organizations/current").await.0,
         200
@@ -1053,7 +1077,10 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
 
     let sent = std::fs::read_dir(dir.path())
         .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .map(|entry| entry.unwrap().path())
+        // The logging transport writes each email's inline logos beside it as PNGs.
+        .filter(|path| path.extension().is_some_and(|ext| ext == "html"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
         .collect::<Vec<_>>()
         .join("\n");
 

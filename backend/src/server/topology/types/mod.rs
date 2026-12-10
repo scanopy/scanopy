@@ -7,4 +7,5 @@ pub mod handlers;
 pub mod layout;
 pub mod nodes;
 pub mod storage;
+pub mod tiers;
 pub mod views;

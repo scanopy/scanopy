@@ -623,6 +623,18 @@ impl Default for ServerConfig {
 }
 
 impl ServerConfig {
+    /// Where `ClientIp` reads the client address from: `SCANOPY_CLIENT_IP_SOURCE`, or the
+    /// connecting address when unset.
+    pub fn client_ip_source(&self) -> anyhow::Result<axum_client_ip::ClientIpSource> {
+        use std::str::FromStr;
+        Ok(self
+            .client_ip_source
+            .as_deref()
+            .map(axum_client_ip::ClientIpSource::from_str)
+            .transpose()?
+            .unwrap_or(axum_client_ip::ClientIpSource::ConnectInfo))
+    }
+
     /// Whether the billing middleware enforces plan limits: always on cloud,
     /// and on a self-hosted server that turned it on for testing.
     pub fn enforces_plan_limits(&self) -> bool {

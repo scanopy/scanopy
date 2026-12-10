@@ -12,6 +12,11 @@ impl Email for OrganizationDeleted {
         "Your Organization Has Been Deleted".to_string()
     }
 
+    fn preview(&self) -> String {
+        "Its data and every user account in it are gone. You can sign up again any time."
+            .to_string()
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Account
     }

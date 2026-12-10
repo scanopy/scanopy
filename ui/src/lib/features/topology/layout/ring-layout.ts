@@ -13,6 +13,8 @@
  * and left of it. Spurs stack inwards, filling the ellipse rather than widening it.
  */
 
+import { DEFAULT_ASPECT } from './box-packing';
+
 export interface RootGraph {
 	/** Node ids in input order, which breaks every tie so the layout is deterministic. */
 	nodes: string[];
@@ -243,8 +245,6 @@ export function loopCycles(ring: RingGroup): string[][] {
 	return ring.loops.map((loop) => [ring.spine[0], ...loop, ...reversedSpine.slice(0, -1)]);
 }
 
-/** Width over height of a drawn ring, the aspect the other views pack their roots to. */
-export const RING_ASPECT = 1.6;
 const ARC_SAMPLES = 512;
 
 /** A point on a sampled arc and the arc length up to it. */
@@ -299,7 +299,7 @@ function spreadAlong(arc: ArcPoint[], count: number, open: boolean): Point[] {
 
 /**
  * Places the components of `graph` that hold a ring: each ring group as an ellipse of
- * `RING_ASPECT`, and every other node of those components in a spur stacked from its nearest ring
+ * `aspect`, and every other node of those components in a spur stacked from its nearest ring
  * node towards the ellipse's centre. Ring groups sit side by side. Nodes of components with no
  * ring get no position. Returns null when the graph has no ring, so the caller keeps its layout.
  */
@@ -311,7 +311,9 @@ export function placeRings(
 	 * Where the link from `from` to `to` leaves `from`'s card, relative to the card's centre, when
 	 * the layout knows it. Orders each spur so its links do not cross.
 	 */
-	attachment?: (from: string, to: string) => Point | undefined
+	attachment?: (from: string, to: string) => Point | undefined,
+	/** Width over height of the screen the layout is drawn on. */
+	aspect: number = DEFAULT_ASPECT
 ): Map<string, Point> | null {
 	if (rings.length === 0) return null;
 	const size = (id: string): Size => sizes.get(id) ?? { width: 0, height: 0 };
@@ -474,10 +476,10 @@ export function placeRings(
 			centres.clear();
 			if (ring.spine.length === 0) {
 				const [loop] = ring.loops;
-				const unit = sampleArc(RING_ASPECT, 1, 2 * Math.PI);
+				const unit = sampleArc(aspect, 1, 2 * Math.PI);
 				const { fractions, length } = fitChain(unit, loop, true);
 				const b = (scale * length) / arcLength(unit);
-				pointsAt(sampleArc(RING_ASPECT * b, b, 2 * Math.PI), fractions).forEach((c, i) =>
+				pointsAt(sampleArc(aspect * b, b, 2 * Math.PI), fractions).forEach((c, i) =>
 					placeNode(loop[i], c, towardCentre(c))
 				);
 			} else {
@@ -485,7 +487,7 @@ export function placeRings(
 				// ellipse from the spine's first node at the top to its last at the bottom.
 				const spine = ring.spine;
 				const sides = [0, 1].map((side) => ring.loops.filter((_, i) => i % 2 === side));
-				const unit = sampleArc(RING_ASPECT, 1, Math.PI);
+				const unit = sampleArc(aspect, 1, Math.PI);
 				const fitted = sides.map((loops) =>
 					loops[0] ? fitChain(unit, [spine[0], ...loops[0], spine[spine.length - 1]], false) : null
 				);
@@ -514,7 +516,7 @@ export function placeRings(
 					loops.forEach((loop, k) => {
 						let points: Point[];
 						if (k === 0) {
-							a = RING_ASPECT * b;
+							a = aspect * b;
 							// The fit includes the two spine ends, which are already placed.
 							points = pointsAt(sampleArc(a, b, Math.PI), fitted[side]!.fractions).slice(1, -1);
 						} else {

@@ -17,6 +17,8 @@ pub use sqlx::postgres::PgConnection;
 
 pub struct GenericPostgresStorage<T: Storable> {
     pool: PgPool,
+    /// Where this storage's `session_lock` waiters queue, so only one per key polls Postgres.
+    lock_queues: super::lock::LockQueues,
     _phantom: PhantomData<T>,
 }
 
@@ -38,6 +40,7 @@ where
     pub fn new(pool: PgPool) -> Self {
         Self {
             pool,
+            lock_queues: Default::default(),
             _phantom: PhantomData,
         }
     }
@@ -395,7 +398,7 @@ where
         key: LockKey,
         timeout: std::time::Duration,
     ) -> Result<SessionLockGuard, LockError> {
-        super::lock::session_lock(&self.pool, key, timeout).await
+        super::lock::session_lock(&self.pool, &self.lock_queues, key, timeout).await
     }
 
     /// Acquire several guard-held DB advisory locks in canonical order.
@@ -404,7 +407,7 @@ where
         keys: &[LockKey],
         timeout: std::time::Duration,
     ) -> Result<Vec<SessionLockGuard>, LockError> {
-        super::lock::session_lock_many(&self.pool, keys, timeout).await
+        super::lock::session_lock_many(&self.pool, &self.lock_queues, keys, timeout).await
     }
 
     /// Begin a bare transaction for work spanning several tables through the static `*_in_tx`
@@ -412,14 +415,14 @@ where
     pub async fn begin_multi_table_transaction(
         &self,
     ) -> Result<sqlx::Transaction<'static, Postgres>, anyhow::Error> {
-        Ok(self.pool.begin().await?)
+        Ok(super::transaction::begin(&self.pool).await?)
     }
 
     /// Begin a new transaction. Use the returned `StorageTransaction` for
     /// transactional operations, then call `commit()` to persist changes.
     /// If dropped without committing, the transaction is automatically rolled back.
     pub async fn begin_transaction(&self) -> Result<StorageTransaction<'_, T>, anyhow::Error> {
-        let tx = self.pool.begin().await?;
+        let tx = super::transaction::begin(&self.pool).await?;
         Ok(StorageTransaction {
             tx,
             _phantom: PhantomData,
@@ -555,7 +558,7 @@ where
         if entities.is_empty() {
             return Ok(());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = super::transaction::begin(&self.pool).await?;
         Self::rewrite_many_in_tx(entities, &mut tx).await?;
         tx.commit().await?;
         Ok(())
@@ -718,7 +721,7 @@ where
         if entities.is_empty() {
             return Ok(vec![]);
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = super::transaction::begin(&self.pool).await?;
         let updated = Self::update_many_in_tx(entities, &mut tx).await?;
         tx.commit().await?;
         tracing::trace!("Bulk updated {} {}s", entities.len(), T::table_name());

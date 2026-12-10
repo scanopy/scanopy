@@ -19,6 +19,7 @@ use crate::server::release_notes::storage::ReleaseAnnouncement;
 use crate::server::site_assignments::r#impl::base::SiteAssignment;
 use crate::server::tags::entity_tags::EntityTag;
 use crate::server::tags::groups::base::TagGroup;
+use crate::server::terms_acceptances::r#impl::base::TermsAcceptance;
 use crate::server::vlans::r#impl::subnet_vlans::SubnetVlanRecord;
 use crate::server::{
     bindings::r#impl::base::Binding, credentials::r#impl::base::Credential,
@@ -78,6 +79,7 @@ pub struct StorageFactory {
     pub interface_neighbor_interfaces: Arc<GenericPostgresStorage<InterfaceNeighborInterface>>,
     pub interface_neighbor_hosts: Arc<GenericPostgresStorage<InterfaceNeighborHost>>,
     pub discovery_warnings: Arc<GenericPostgresStorage<DiscoveryWarningRecord>>,
+    pub terms_acceptances: Arc<GenericPostgresStorage<TermsAcceptance>>,
 }
 
 pub async fn create_session_store(
@@ -115,12 +117,37 @@ pub(crate) fn connect_options(database_url: &str) -> Result<PgConnectOptions> {
 
 impl StorageFactory {
     pub async fn new(database_url: &str, use_secure_session_cookies: bool) -> Result<Self> {
+        Self::with_pool_options(
+            database_url,
+            use_secure_session_cookies,
+            PgPoolOptions::new(),
+        )
+        .await
+    }
+
+    /// A factory whose pool holds at most `max_connections`, for tests that measure how pool
+    /// size changes contention.
+    #[cfg(test)]
+    pub async fn with_max_connections(database_url: &str, max_connections: u32) -> Result<Self> {
+        Self::with_pool_options(
+            database_url,
+            false,
+            PgPoolOptions::new().max_connections(max_connections),
+        )
+        .await
+    }
+
+    async fn with_pool_options(
+        database_url: &str,
+        use_secure_session_cookies: bool,
+        pool_options: PgPoolOptions,
+    ) -> Result<Self> {
         let connect_options = connect_options(database_url)?;
         // `acquire_time_level` only makes sqlx emit an event per acquire, which
         // `metrics::db::DbTimingLayer` turns into the acquire-time metrics. Pool size and
         // timeouts stay at sqlx's defaults. It takes sqlx's `log::LevelFilter`, which the
         // parse names without adding `log` as a dependency.
-        let pool = PgPoolOptions::new()
+        let pool = pool_options
             .acquire_time_level("trace".parse().expect("trace is a log level"))
             .connect_with(connect_options)
             .await?;
@@ -170,6 +197,7 @@ impl StorageFactory {
             interface_neighbor_interfaces: Arc::new(GenericPostgresStorage::new(pool.clone())),
             interface_neighbor_hosts: Arc::new(GenericPostgresStorage::new(pool.clone())),
             discovery_warnings: Arc::new(GenericPostgresStorage::new(pool.clone())),
+            terms_acceptances: Arc::new(GenericPostgresStorage::new(pool.clone())),
         })
     }
 }

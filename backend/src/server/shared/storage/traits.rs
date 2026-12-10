@@ -22,6 +22,7 @@ use crate::server::shared::product_area::ProductArea;
 use crate::server::shares::r#impl::base::ShareOptions;
 use crate::server::subnets::r#impl::base::Subnet;
 use crate::server::tags::r#impl::base::Tag;
+use crate::server::terms_acceptances::r#impl::base::TermsAcceptanceMethodDiscriminants;
 use crate::server::topology::types::views::TopologyView;
 use crate::server::vlans::r#impl::base::Vlan;
 use crate::server::{
@@ -32,6 +33,7 @@ use crate::server::{
     hosts::r#impl::{
         base::Host,
         os::{HostOs, HostOsFamily},
+        spanning_tree::{SpanningTree, SpanningTreePortRole, SpanningTreePortState},
         virtualization::{ContainerNetworkType, HostVirtualization, ProxmoxGuestType},
     },
     interfaces::r#impl::base::Interface,
@@ -429,6 +431,7 @@ pub enum SqlValue {
     OptionalOsFamily(Option<OsFamily>),
     OptionalDaemonOs(Option<DaemonOs>),
     OptionalHostOs(Option<HostOs>),
+    OptionalSpanningTree(Option<SpanningTree>),
     Nodes(std::collections::HashMap<TopologyView, Vec<Node>>),
     Edges(std::collections::HashMap<TopologyView, Vec<Edge>>),
     TopologyOptions(TopologyOptions),
@@ -459,6 +462,7 @@ pub enum SqlValue {
     IntegrationTargets(Vec<IntegrationTarget>),
     DiscoveryWarningCode(DiscoveryWarningCode),
     DiscoveryWarningDetails(DiscoveryWarning),
+    TermsAcceptanceMethod(TermsAcceptanceMethodDiscriminants),
 }
 
 // ============================================================================
@@ -630,6 +634,7 @@ impl DbEnumContributor for HostVirtualization {
 }
 
 impl_db_enum_contributor_via_variant_names!(ProxmoxGuestType);
+impl_db_enum_contributor_via_variant_names!(TermsAcceptanceMethodDiscriminants);
 impl_db_enum_contributor_via_variant_names!(ContainerNetworkType);
 
 /// `DisplaySettings` holds nested enums that nothing else reaches, but they stay out of the
@@ -701,6 +706,8 @@ impl_db_enum_contributor_via_variant_names!(
     OsFamily,
     DaemonOs,
     HostOsFamily,
+    SpanningTreePortState,
+    SpanningTreePortRole,
     CredentialType,
     LldpChassisId,
     LldpPortId,
@@ -891,6 +898,10 @@ impl SqlValue {
             SqlValueDiscriminants::OptionalOsFamily => OsFamily::contribute(out),
             SqlValueDiscriminants::OptionalDaemonOs => DaemonOs::contribute(out),
             SqlValueDiscriminants::OptionalHostOs => HostOsFamily::contribute(out),
+            SqlValueDiscriminants::OptionalSpanningTree => {
+                SpanningTreePortState::contribute(out);
+                SpanningTreePortRole::contribute(out);
+            }
             SqlValueDiscriminants::Nodes => Node::contribute(out),
             SqlValueDiscriminants::Edges => Edge::contribute(out),
             SqlValueDiscriminants::TopologyOptions => TopologyOptions::contribute(out),
@@ -912,6 +923,9 @@ impl SqlValue {
             SqlValueDiscriminants::IntegrationTargets => IntegrationTarget::contribute(out),
             SqlValueDiscriminants::DiscoveryWarningCode => DiscoveryWarningCode::contribute(out),
             SqlValueDiscriminants::DiscoveryWarningDetails => DiscoveryWarning::contribute(out),
+            SqlValueDiscriminants::TermsAcceptanceMethod => {
+                TermsAcceptanceMethodDiscriminants::contribute(out)
+            }
         }
     }
 

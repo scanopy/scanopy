@@ -20,10 +20,14 @@ export type SetTagsRequest = components['schemas']['SetTagsRequest'];
 /**
  * Query hook for fetching all tags
  */
-export function useTagsQuery(atGetter?: () => string | undefined) {
+export function useTagsQuery(
+	atGetter?: () => string | undefined,
+	options?: { enabled?: () => boolean }
+) {
 	return createQuery(() => {
 		const at = atGetter?.();
 		return {
+			enabled: options?.enabled?.() ?? true,
 			queryKey: at ? [...queryKeys.tags.all, 'asOf', at] : queryKeys.tags.all,
 			queryFn: async () => {
 				return unwrapData(
@@ -131,8 +135,9 @@ export function useBulkDeleteTagsMutation() {
 // ============================================================================
 
 /** Every tag group of the organization: system groups first, then by name. */
-export function useTagGroupsQuery() {
+export function useTagGroupsQuery(options?: { enabled?: () => boolean }) {
 	return createQuery(() => ({
+		enabled: options?.enabled?.() ?? true,
 		queryKey: queryKeys.tagGroups.all,
 		// Every group: pickers, labels and the table toolbar read the whole set.
 		queryFn: async () =>

@@ -274,7 +274,6 @@
 		<OnboardingProgress
 			current={currentStepNumber}
 			total={totalSteps}
-			showNoCreditCard={!!onboardingConfigData && isCloud(onboardingConfigData)}
 			onBack={handleBack}
 			bind:height={progressHeight}
 		/>

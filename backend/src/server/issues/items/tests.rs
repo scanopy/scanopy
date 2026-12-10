@@ -8,7 +8,7 @@ use crate::server::credentials::r#impl::{
 use crate::server::{
     billing::types::base::PlanStatus,
     config::ServerConfig,
-    issues::types::IssueCategory,
+    issues::types::{IssueCategory, IssueEntry, IssueOverrides, IssuePriority},
     license::{
         instances::ServerInstanceFacts,
         online::InstanceUsage,
@@ -47,6 +47,7 @@ fn ctx() -> IssueContext {
         failed_scans: Vec::new(),
         unconfirmed_hosts: Vec::new(),
         unconfirmed_subnets: Vec::new(),
+        subject_names: Default::default(),
         install_daemon_recorded: true,
         can_write: Some(Resource::iter().collect()),
         billing: BillingFacts::default(),
@@ -995,4 +996,108 @@ fn request_facts_older_than_30_days_raise_nothing() {
         [T::PublicUrlNotSet, T::ClientIpSourceNotSet]
     );
     assert!(types_recorded_at(now - chrono::Duration::days(31)).is_empty());
+}
+
+/// The demo org's Issue digest lists the Issues its Issues tab does, each under the name its row
+/// shows and its priority's heading, in the tab's order: most urgent first, then by category. Its digest
+/// once named a credential warning "Scan left data missing", the generic type's name, where the
+/// tab named it "Credential target did not respond".
+#[test]
+fn the_demo_digest_lists_what_the_demo_issues_tab_does() {
+    use crate::server::discovery::r#impl::types::RunType;
+    use crate::server::discovery::service::{daemon_run_warnings, runs_for_setup};
+    use crate::server::email::messages::{Email, IssueDigest, IssueLine};
+    use crate::server::issues::{email::issue_line, service::IssueService};
+    use crate::server::organizations::demo_data::DemoData;
+    use crate::server::organizations::r#impl::base::UseCase;
+    use crate::server::shared::types::metadata::HasId;
+    use crate::server::shared::types::metadata::TypeMetadataProvider;
+
+    let demo = DemoData::generate(Uuid::new_v4(), Uuid::new_v4(), UseCase::default());
+    let mut ctx = ctx();
+    ctx.sites = demo
+        .sites
+        .iter()
+        .map(|s| IssueSite {
+            id: s.id,
+            name: s.base.name.clone(),
+        })
+        .collect();
+    ctx.daemons = demo
+        .daemons
+        .iter()
+        .map(|d| IssueDaemon {
+            id: d.id,
+            name: d.base.name.clone(),
+            site_id: d.base.site_id,
+            health: DaemonHealth::Healthy,
+            version: None,
+        })
+        .collect();
+    for daemon in &demo.daemons {
+        // Newest first, as the service reads them.
+        let mut runs: Vec<_> = demo
+            .discoveries
+            .iter()
+            .filter(|d| {
+                d.base.daemon_id == daemon.id
+                    && matches!(d.base.run_type, RunType::Historical { .. })
+            })
+            .cloned()
+            .collect();
+        runs.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        ctx.run_warnings
+            .extend(daemon_run_warnings(daemon.id, runs_for_setup(runs)));
+    }
+
+    let entries = IssueService::list(&ctx);
+    assert!(
+        entries
+            .iter()
+            .any(|e| matches!(e.item, Issue::RunWarnings { .. })),
+        "the demo raises run warning Issues"
+    );
+    let lines: Vec<IssueLine> = entries.iter().map(|e| issue_line(e, &ctx.sites)).collect();
+    let html = IssueDigest {
+        attention: &[],
+        issues: &lines,
+    }
+    .body_html();
+    let escaped = |text: &str| text.replace('&', "&amp;").replace('\'', "&#39;");
+
+    // The tab's default order, with ties kept in list order.
+    let mut ordered: Vec<&IssueEntry> = entries.iter().collect();
+    ordered.sort_by_key(|e| {
+        let position = |t: &str, all: Vec<String>| all.iter().position(|a| a == t);
+        (
+            position(
+                e.item.priority().id(),
+                IssuePriority::iter().map(|p| p.id().to_string()).collect(),
+            ),
+            position(
+                e.item.issue_category().id(),
+                IssueCategory::iter().map(|c| c.id().to_string()).collect(),
+            ),
+        )
+    });
+    let mut cursor = 0;
+    for entry in ordered {
+        let name = escaped(&entry.item.title());
+        let found = html[cursor..]
+            .find(&name)
+            .unwrap_or_else(|| panic!("{name} missing or out of the tab's order"));
+        let heading = format!("{} &middot;", entry.item.priority().name());
+        let under = html
+            .find(&heading)
+            .expect("a heading for each listed priority");
+        assert!(
+            under < cursor + found,
+            "{name} isn't under its {heading} heading"
+        );
+        cursor += found + name.len();
+    }
+    assert!(
+        !html.contains(&escaped(T::RunWarnings.name())),
+        "a run warning card fell back to its type's name"
+    );
 }

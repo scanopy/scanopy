@@ -86,7 +86,10 @@ async fn as_session(
     path: &str,
     body: Option<&Value>,
 ) -> (u16, Value) {
-    let mut request = reqwest::Client::new().request(method, format!("http://{addr}{path}"));
+    let mut request = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .request(method, format!("http://{addr}{path}"));
     if let Some(body) = body {
         request = request.json(body);
     }

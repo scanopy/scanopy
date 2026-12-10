@@ -972,6 +972,29 @@ async fn tag_groups_write_their_tags() {
         "a new Visibility group starts with one tag"
     );
 
+    // Network Tier's tags are the L2 map's rows, so their order is fixed: any order is refused,
+    // the current one included.
+    let tiers = all
+        .iter()
+        .find(|g| g.base.group_type == TagGroupType::NetworkTier)
+        .expect("seed_groups creates the Network Tier group");
+    assert!(tiers.base.tag_order_fixed);
+    let mut tier_ids = Vec::new();
+    for (name, position) in [("Core", 1), ("Access", 2)] {
+        let t = Tag::new(TagBase {
+            name: name.to_string(),
+            organization_id: org_id,
+            tag_group_id: Some(tiers.id),
+            position: Some(position),
+            ..Default::default()
+        });
+        storage.tags.create(&t).await.unwrap();
+        tier_ids.push(t.id);
+    }
+    assert!(groups.reorder_tags(tiers, &tier_ids).await.is_err());
+    tier_ids.reverse();
+    assert!(groups.reorder_tags(tiers, &tier_ids).await.is_err());
+
     let mut base = TagGroupBase::new(org_id, "Racks".to_string(), TagGroupType::Custom);
     base.ordered = true;
     let mut group = groups

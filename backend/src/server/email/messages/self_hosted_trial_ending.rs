@@ -18,6 +18,9 @@ pub struct SelfHostedTrialEnding<'a> {
     /// A server has checked in with the org's key, or the key is air-gapped and can't. When no
     /// server has, the email points to the install in place of what happens to the server.
     pub server_connected: bool,
+    /// The org runs an air-gapped key, which covers the trial and no more: after the first
+    /// payment the server needs a new key, downloaded from Scanopy Cloud.
+    pub air_gapped: bool,
 }
 
 impl Email for SelfHostedTrialEnding<'_> {
@@ -27,6 +30,22 @@ impl Email for SelfHostedTrialEnding<'_> {
 
     fn subject(&self) -> String {
         "Your Scanopy license trial ends in 3 days".to_string()
+    }
+
+    fn preview(&self) -> String {
+        if !self.server_connected {
+            "No server has connected with your key yet.".to_string()
+        } else if self.has_payment {
+            format!(
+                "Your {} subscription starts then, billed to your payment method on file.",
+                self.plan_name
+            )
+        } else {
+            format!(
+                "Add a payment method before {} to keep your key working.",
+                self.key_expires
+            )
+        }
     }
 
     fn category(&self) -> EmailCategory {
@@ -76,9 +95,11 @@ impl Email for SelfHostedTrialEnding<'_> {
                         "Your {0} {1} trial ends in 3 days. Your {0} {1} subscription starts then, billed to the payment method on file.",
                         self.plan_name, self.billing_period
                     ))
-                    .paragraph(
-                        "Your license key keeps working through the change. There is nothing to update on your server.",
-                    ),
+                    .paragraph(if self.air_gapped {
+                        "Your air-gapped key covers the trial. After your first payment, download a new key from Settings > License in Scanopy Cloud and load it on your server."
+                    } else {
+                        "Your license key keeps working through the change. There is nothing to update on your server."
+                    }),
                 links::SETTINGS_LICENSE,
                 "View your license",
             )
@@ -89,10 +110,17 @@ impl Email for SelfHostedTrialEnding<'_> {
                         "Your {} {} trial ends in 3 days, and there is no payment method on file.",
                         self.plan_name, self.billing_period
                     ))
-                    .paragraph(&format!(
-                        "When the trial ends your license lapses. Your key keeps working until {}, then your server stops accepting it and goes read-only. Add a payment method in Settings before then to keep the same key working.",
-                        self.key_expires
-                    )),
+                    .paragraph(&if self.air_gapped {
+                        format!(
+                            "When the trial ends your license lapses. Your air-gapped key keeps working until {}, then your server goes read-only. Add a payment method in Settings before then. After your first payment, download a new key from Settings > License and load it on your server.",
+                            self.key_expires
+                        )
+                    } else {
+                        format!(
+                            "When the trial ends your license lapses. Your key keeps working until {}, then your server stops accepting it and goes read-only. Add a payment method in Settings before then to keep the same key working.",
+                            self.key_expires
+                        )
+                    }),
                 links::ADD_PAYMENT_METHOD,
                 "Add payment method",
             )

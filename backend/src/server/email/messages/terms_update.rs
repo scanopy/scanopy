@@ -48,6 +48,13 @@ impl Email for TermsUpdate<'_> {
         )
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "If you keep using Scanopy after {}, the new versions apply.",
+            self.effective()
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Legal
     }

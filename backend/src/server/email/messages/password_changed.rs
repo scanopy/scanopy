@@ -14,6 +14,13 @@ impl Email for PasswordChanged<'_> {
         "Your Password Was Changed".to_string()
     }
 
+    fn preview(&self) -> String {
+        format!(
+            "Changed on {}. If this wasn't you, reset it now.",
+            self.timestamp
+        )
+    }
+
     fn category(&self) -> EmailCategory {
         EmailCategory::Auth
     }

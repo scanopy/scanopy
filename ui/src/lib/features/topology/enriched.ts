@@ -60,6 +60,10 @@ export interface EntityBundle {
 	entity_tags: Tag[];
 	/** The organization's Application tag group: its tags place entities in applications. */
 	application_group_id: string | null;
+	/** The organization's Network Tier tag group: its tags put hosts in rows of the L2 map. */
+	network_tier_group_id: string | null;
+	/** Each linked host's row in the tiered L2 layout — see `TopologyData.host_tiers`. */
+	host_tiers: NonNullable<TopologyData['host_tiers']>;
 	/** Per view, the Visibility-hidden entities it would draw — see `TopologyData.hidden_by_tag`. */
 	hidden_by_tag?: TopologyData['hidden_by_tag'];
 	/** Per-view graph built on request by the backend (keyed by view). */
@@ -82,7 +86,9 @@ export const EMPTY_ENTITY_BUNDLE: EntityBundle = {
 	dependencies: [],
 	vlans: [],
 	entity_tags: [],
-	application_group_id: null
+	application_group_id: null,
+	network_tier_group_id: null,
+	host_tiers: {}
 };
 
 /**
@@ -102,7 +108,9 @@ export function entityBundleFrom(data: TopologyData): EntityBundle {
 		neighbours: neighbours ?? [],
 		filtered_out: filtered_out ?? {},
 		entity_tags: tags,
-		application_group_id: data.application_group_id ?? null
+		application_group_id: data.application_group_id ?? null,
+		network_tier_group_id: data.network_tier_group_id ?? null,
+		host_tiers: data.host_tiers ?? {}
 	};
 }
 
@@ -164,7 +172,11 @@ export function toRenderableTopology(
 				for (const t of r.rule.ByApplication.tag_ids ?? []) referencedTagIds.add(t);
 		}
 	}
-	const entityTags = bundle.entity_tags.filter((t) => referencedTagIds.has(t.id));
+	// The Network Tier group's tags also name the rows of hosts no tag placed (`HostTier.tag_id`).
+	const tierGroup = bundle.network_tier_group_id;
+	const entityTags = bundle.entity_tags.filter(
+		(t) => referencedTagIds.has(t.id) || (tierGroup !== null && t.tag_group_id === tierGroup)
+	);
 
 	return {
 		...topology,
@@ -187,6 +199,8 @@ export function toRenderableTopology(
 		vlans,
 		entity_tags: entityTags,
 		application_group_id: bundle.application_group_id,
+		network_tier_group_id: bundle.network_tier_group_id,
+		host_tiers: bundle.host_tiers,
 		name
 	};
 }

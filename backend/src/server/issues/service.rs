@@ -15,9 +15,12 @@ use super::items::{
     LicenseFacts, ServerFacts, ServerState, TargetlessCredential, UncoveredIntegration,
 };
 use super::types::{
-    IssueCategory, IssueDiscriminants, IssueEntry, IssueFilterQuery, IssueOrderField, IssuePriority,
+    IssueCategory, IssueDiscriminants, IssueEntry, IssueFilterQuery, IssueOrderField,
+    IssuePriority, SubjectNames,
 };
+use crate::server::hosts::r#impl::{base::Host, name_ladder::UNNAMED_HOST};
 use crate::server::openapi::SERVER_VERSION;
+use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::{
     handlers::{
         cache::AppCache,
@@ -269,7 +272,7 @@ impl IssueService {
             .unconfirmed_count_by_site(&subnet_sites)
             .await?;
 
-        Ok(IssueContext {
+        let mut ctx = IssueContext {
             daemons,
             sites,
             targetless_credentials,
@@ -279,6 +282,7 @@ impl IssueService {
             failed_scans,
             unconfirmed_hosts,
             unconfirmed_subnets,
+            subject_names: Default::default(),
             install_daemon_recorded: org.has_setup(SetupItemDiscriminants::InstallDaemon),
             can_write: entity.map(|e| {
                 Resource::iter()
@@ -291,14 +295,65 @@ impl IssueService {
             server,
             cloud_license: None,
             now,
-        })
+        };
+        ctx.subject_names = self.subject_names(&ctx, &org_id, &site_ids).await?;
+        Ok(ctx)
+    }
+
+    /// The names of the hosts and credentials `ctx`'s Issues name ([`Issue::subject_refs`]).
+    /// Read within the org and its sites, so a warning naming another org's entity names nothing.
+    async fn subject_names(
+        &self,
+        ctx: &IssueContext,
+        org_id: &Uuid,
+        site_ids: &[Uuid],
+    ) -> Result<SubjectNames> {
+        let (mut host_ids, mut credential_ids) = (Vec::new(), Vec::new());
+        for (entity, id, label) in IssueDiscriminants::iter()
+            .flat_map(|t| t.items(ctx))
+            .flat_map(|item| item.subject_refs())
+        {
+            match (entity, label) {
+                (EntityDiscriminants::Host, None) => host_ids.push(id),
+                (EntityDiscriminants::Credential, None) => credential_ids.push(id),
+                _ => {}
+            }
+        }
+        let mut names = SubjectNames::new();
+        if !host_ids.is_empty() {
+            let hosts = self
+                .host_service
+                .get_all(
+                    StorableFilter::<Host>::new_from_site_ids(site_ids)
+                        .entity_ids(&host_ids)
+                        .live(),
+                )
+                .await?;
+            for host in self.host_service.host_responses(hosts, None, false).await? {
+                let name = host
+                    .display_name
+                    .unwrap_or_else(|| UNNAMED_HOST.to_string());
+                names.insert(host.id, name);
+            }
+        }
+        if !credential_ids.is_empty() {
+            let credentials = self
+                .credential_service
+                .get_all(
+                    StorableFilter::<Credential>::new_from_org_id(org_id)
+                        .entity_ids(&credential_ids),
+                )
+                .await?;
+            names.extend(credentials.into_iter().map(|c| (c.id, c.base.name)));
+        }
+        Ok(names)
     }
 
     /// Every type's Issues in declaration order.
     pub fn list(ctx: &IssueContext) -> Vec<IssueEntry> {
         IssueDiscriminants::iter()
             .flat_map(|t| t.items(ctx))
-            .map(IssueEntry::new)
+            .map(|item| IssueEntry::new(item, ctx.billing.cloud, &ctx.subject_names))
             .collect()
     }
 
@@ -545,6 +600,34 @@ mod tests {
     };
     use email_address::EmailAddress;
 
+    /// GH #902: SNMP and Docker found on the same host are two Issues, and the Issues list and
+    /// the sweep tell them apart by key.
+    #[test]
+    fn integrations_found_on_one_host_have_distinct_keys() {
+        let (host_id, site_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let found = |integration| FoundIntegration {
+            host_id,
+            site_id,
+            integration,
+        };
+        let keys: Vec<_> = group_by_integration(vec![
+            found(CredentialIntegration::Snmp),
+            found(CredentialIntegration::Docker),
+        ])
+        .into_iter()
+        .map(|u| {
+            Issue::UncoveredIntegration {
+                integration: u.integration,
+                host_ids: u.host_ids,
+                site_ids: u.site_ids,
+            }
+            .key()
+        })
+        .collect();
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0], keys[1]);
+    }
+
     fn member_on(site_ids: &[Uuid]) -> AuthenticatedEntity {
         user_on(UserOrgPermissions::Member, site_ids)
     }
@@ -562,7 +645,7 @@ mod tests {
     }
 
     fn entry(item: Issue) -> IssueEntry {
-        IssueEntry::new(item)
+        IssueEntry::new(item, true, &SubjectNames::new())
     }
 
     fn daemon_issue(site_id: Uuid, health: DaemonHealth) -> Issue {

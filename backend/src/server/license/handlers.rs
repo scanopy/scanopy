@@ -131,6 +131,29 @@ async fn load_licensed_organization(
     Ok(organization)
 }
 
+/// Load the caller's organization for a request that hands out a license key, starting a
+/// license buyer's trial first. The key's first check-in needs the paid-through date the trial
+/// sets, so no route issues a key that would be refused. A trial that can't start refuses the key
+/// with a retryable error. Without a billing service (a server with no Stripe) no trial can start
+/// and the org is returned as it is.
+async fn load_keyed_organization(
+    state: &AppState,
+    authentication: &AuthenticatedEntity,
+    organization_id: Uuid,
+) -> Result<Organization, ApiError> {
+    let organization = load_licensed_organization(state, organization_id).await?;
+    let Some(billing) = state.services.billing_service.as_ref() else {
+        return Ok(organization);
+    };
+    if organization.base.plan_status.is_some() {
+        return Ok(organization);
+    }
+    billing
+        .ensure_license_trial(&organization, authentication.clone())
+        .await?;
+    load_licensed_organization(state, organization_id).await
+}
+
 fn switch_error(error: SwitchKeyTypeError) -> ApiError {
     match error {
         // The request is well formed and the caller is entitled to make it;
@@ -279,6 +302,8 @@ pub async fn get_entitlement(
     responses(
         (status = 200, description = "Signed license key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, the plan has no license key, or the plan does not include this key type", body = ApiErrorResponse),
+        (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
+        (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
@@ -288,7 +313,7 @@ pub async fn create_license_key(
     ApiJson(request): ApiJson<CreateLicenseKeyRequest>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
-    let organization = load_licensed_organization(&state, organization_id).await?;
+    let organization = load_keyed_organization(&state, &auth.entity, organization_id).await?;
     let issuer = license_issuer(&state)?;
     // Read from Stripe once, for both the check under the lock and the key
     // minted after it. A second read cost a full Stripe round trip.
@@ -355,12 +380,16 @@ pub async fn create_license_key(
 /// Returns whichever key type the organization has issued, minted from its
 /// current state. Online keys are deterministic, so this returns the same
 /// string every time until the key is regenerated or the type is switched.
+/// An org on a license plan with no subscription yet starts its trial here, before the key is
+/// minted.
 #[utoipa::path(
     get,
     path = "/keys/current",
     tags = [api_tags::INTERNAL],
     responses(
         (status = 200, description = "The organization's current license key", body = ApiResponse<LicenseKeyResponse>),
+        (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
+        (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -381,7 +410,7 @@ async fn current_license_key(
     authentication: &AuthenticatedEntity,
     organization_id: Uuid,
 ) -> Result<LicenseKeyResponse, ApiError> {
-    let organization = load_licensed_organization(state, organization_id).await?;
+    let organization = load_keyed_organization(state, authentication, organization_id).await?;
     let issuer = license_issuer(state)?;
 
     let key_type = organization.base.license_key_type.unwrap_or_default();
@@ -577,13 +606,13 @@ async fn mint_key(
 /// Rotate this organization's license key
 ///
 /// Retires every key issued so far: a server still using an online key gets
-/// 403 from the entitlement endpoint and needs the new key.
+/// 403 from the entitlement endpoint and needs the new key, which this returns.
 #[utoipa::path(
     post,
     path = "/keys/rotate",
     tags = [api_tags::INTERNAL],
     responses(
-        (status = 200, description = "Key rotated", body = EmptyApiResponse),
+        (status = 200, description = "Key rotated, returns the new key", body = ApiResponse<LicenseKeyResponse>),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
@@ -591,8 +620,10 @@ async fn mint_key(
 pub async fn rotate_license_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<License, Write>>>,
-) -> ApiResult<Json<EmptyApiResponse>> {
+) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
+    // Checked before rotating, so a server that can't mint refuses without retiring the key.
+    let issuer = license_issuer(&state)?;
     load_licensed_organization(&state, organization_id).await?;
     state
         .services
@@ -600,7 +631,15 @@ pub async fn rotate_license_key(
         .rotate_license_key(organization_id, auth.entity.clone())
         .await?;
 
-    Ok(Json(ApiResponse::success(())))
+    // Minted from the rotated org directly. `current_license_key` would start a trial for an org
+    // with no plan status, which rotating a key never should.
+    let organization = load_licensed_organization(&state, organization_id).await?;
+    let key_type = organization.base.license_key_type.unwrap_or_default();
+    let key = mint_key(&state, &auth.entity, issuer, &organization, key_type).await?;
+    Ok(Json(ApiResponse::success(LicenseKeyResponse {
+        key,
+        key_type,
+    })))
 }
 
 /// The server instances an organization's online key is running on.

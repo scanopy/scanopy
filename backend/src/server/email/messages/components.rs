@@ -2,7 +2,8 @@
 //! and cards. Each takes plain values and returns inline-styled HTML, since mail clients drop
 //! stylesheets.
 
-use super::compose::html_escape;
+use super::{InlineImage, compose::html_escape};
+use crate::server::email::logos::LogoSize;
 use crate::server::{digest::payload::EntityFreshness, shared::types::Color};
 
 /// Inline tag bags expand at 10 items.
@@ -16,9 +17,8 @@ pub(super) struct TagItem {
     pub color: Color,
     pub status: EntityFreshness,
     pub href: Option<String>,
-    /// Already-absolute URL (relative `/logos/...` paths rewritten by the
-    /// caller against `public_url`).
-    pub logo_url: Option<String>,
+    /// The logo ahead of the label, sent with the message as an inline image.
+    pub logo: Option<InlineImage>,
 }
 
 /// Render a single tag chip. Background/text color come from the entity
@@ -35,15 +35,14 @@ pub(super) fn render_tag(tag: &TagItem) -> String {
         EntityFreshness::Stale => ("◷ ", "font-style: italic;"),
         EntityFreshness::Current => ("", ""),
     };
-    let logo = tag.logo_url.as_deref().filter(|u| !u.is_empty()).map_or_else(
-        String::new,
-        |u| {
-            format!(
-                r#"<img src="{src}" alt="" width="14" height="14" style="vertical-align: middle; margin-right: 4px; border: 0;">"#,
-                src = html_escape(u),
-            )
-        },
-    );
+    // The span carries the alignment and gap: some clients drop an `<img>`'s style but keep a
+    // span's, and the logo then sits on the baseline against the label.
+    let logo = tag.logo.as_ref().map_or_else(String::new, |image| {
+        format!(
+            r#"<span style="display: inline-block; vertical-align: middle; margin-right: 4px; line-height: 0;">{}</span>"#,
+            image.logo_html(LogoSize::Tag, "", "")
+        )
+    });
     let chip = format!(
         r#"<span style="display: inline-block; padding: 3px 10px; margin: 2px 4px 2px 0; border-radius: 12px; background-color: {bg}; color: {fg}; font-size: 13px; line-height: 1.4; white-space: nowrap;">{prefix}{logo}<span style="{label_style}">{label}</span></span>"#,
         bg = bg,
@@ -100,13 +99,12 @@ pub(super) fn render_section(heading: &str, body_html: &str) -> String {
     )
 }
 
-/// A status tag: a priority, a freshness. Square-cornered like the app's status `Tag`, so it
-/// reads apart from an entity chip ([`render_tag`]), which is rounded like the app's `EntityTag`
-/// and opens the entity.
-pub(super) fn render_status_tag(label: &str, color: Color) -> String {
-    let (bg, fg) = color.email_tag_hex();
+/// A group's heading, in its color over a rule of that color, with how many it holds: the
+/// cards under it, up to the next heading, belong to it.
+pub(super) fn render_group_heading(label: &str, count: usize, color: Color) -> String {
+    let accent = color.email_accent_hex();
     format!(
-        r#"<span style="display: inline-block; padding: 2px 8px; border-radius: 3px; background-color: {bg}; color: {fg}; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; vertical-align: middle;">{}</span>"#,
+        r#"<div style="margin: 24px 0 12px 0; padding: 0 0 6px 0; border-bottom: 2px solid {accent}; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: {accent};">{} &middot; {count}</div>"#,
         html_escape(label),
     )
 }

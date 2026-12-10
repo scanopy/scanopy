@@ -299,9 +299,12 @@ mod tests {
 
         let file = write_bundle(CA_A);
         let bundle = TrustedCaBundle::load(file.path()).unwrap();
-        let trusting = TrustedCaBundle::apply(Some(&bundle), reqwest::Client::builder())
-            .build()
-            .unwrap();
+        let trusting = TrustedCaBundle::apply(
+            Some(&bundle),
+            crate::server::shared::outbound::local_client(),
+        )
+        .build()
+        .unwrap();
         let body = trusting
             .get(&url)
             .send()
@@ -312,7 +315,7 @@ mod tests {
             .unwrap();
         assert_eq!(body, "ok");
 
-        let default = TrustedCaBundle::apply(None, reqwest::Client::builder())
+        let default = TrustedCaBundle::apply(None, crate::server::shared::outbound::local_client())
             .build()
             .unwrap();
         assert!(default.get(&url).send().await.is_err());
@@ -323,7 +326,9 @@ mod tests {
     #[tokio::test]
     async fn detects_untrusted_certificates_and_nothing_else() {
         let port = serve_test_tls().await;
-        let client = reqwest::Client::new();
+        let client = crate::server::shared::outbound::local_client()
+            .build()
+            .unwrap();
 
         let untrusted = client
             .get(format!("https://localhost:{port}/"))

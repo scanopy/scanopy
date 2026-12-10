@@ -11,7 +11,6 @@ use crate::server::{
     sites::service::SiteService,
 };
 use backon::{ExponentialBuilder, Retryable};
-use posthog_rs::ClientOptions;
 use serde::Serialize;
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
@@ -22,9 +21,8 @@ pub struct PosthogService {
 }
 
 impl PosthogService {
-    pub async fn new(api_key: String, api_host: String, site_service: Arc<SiteService>) -> Self {
-        let options = ClientOptions::from((api_key.as_str(), api_host.as_str()));
-        let client = posthog_rs::client(options).await;
+    pub async fn new(api_key: String, site_service: Arc<SiteService>) -> Self {
+        let client = crate::server::shared::outbound::posthog_client(&api_key).await;
         Self {
             client,
             site_service,
@@ -69,8 +67,9 @@ impl PosthogService {
         Some((distinct_id, result))
     }
 
-    /// Deliver `event`, retrying twice. Counted once, with the final outcome.
+    /// Deliver `event` without a location, retrying twice. Counted once, with the final outcome.
     async fn send(&self, event: posthog_rs::Event) -> Result<(), posthog_rs::Error> {
+        let event = without_location(event)?;
         let attempts = (|| async { self.client.capture(event.clone()).await }).retry(
             ExponentialBuilder::default()
                 .with_min_delay(Duration::from_millis(100))
@@ -101,9 +100,7 @@ impl PosthogService {
         distinct_id: &str,
         properties: &impl Serialize,
     ) -> anyhow::Result<()> {
-        let mut event = posthog_rs::Event::new("$identify", distinct_id);
-        event
-            .insert_prop("$set", properties)
+        let event = identify_event(distinct_id, properties)
             .map_err(|e| anyhow::anyhow!("PostHog $identify: {e}"))?;
 
         self.send(event)
@@ -119,12 +116,7 @@ impl PosthogService {
         properties: &impl Serialize,
     ) -> anyhow::Result<()> {
         let context = || format!("PostHog $groupidentify {group_type}:{group_key}");
-        let distinct_id = format!("group:{group_key}");
-        let mut event = posthog_rs::Event::new("$groupidentify", &distinct_id);
-        event
-            .insert_prop("$group_type", group_type)
-            .and_then(|()| event.insert_prop("$group_key", group_key))
-            .and_then(|()| event.insert_prop("$group_set", properties))
+        let event = group_identify_event(group_type, group_key, properties)
             .map_err(|e| anyhow::anyhow!("{}: {e}", context()))?;
 
         self.send(event)
@@ -163,6 +155,43 @@ impl SubscriberFailureReporter for PosthogService {
             );
         }
     }
+}
+
+/// `event` with no IP and no GeoIP lookup. Without an explicit `$ip`, PostHog records the
+/// server's own address and derives `$geoip_*` event and person properties from it, which place
+/// every user at the datacenter. posthog-rs 0.4's `ClientOptionsBuilder::disable_geoip` can't be
+/// used: `build()` skips the endpoint setup that reads `host`, so events would go to the default
+/// host.
+pub(crate) fn without_location(
+    mut event: posthog_rs::Event,
+) -> Result<posthog_rs::Event, posthog_rs::Error> {
+    event.insert_prop("$ip", serde_json::Value::Null)?;
+    event.insert_prop("$geoip_disable", true)?;
+    Ok(event)
+}
+
+/// A `$identify` setting `properties` on the person `distinct_id`.
+pub(crate) fn identify_event(
+    distinct_id: &str,
+    properties: &impl Serialize,
+) -> Result<posthog_rs::Event, posthog_rs::Error> {
+    let mut event = posthog_rs::Event::new("$identify", distinct_id);
+    event.insert_prop("$set", properties)?;
+    Ok(event)
+}
+
+/// A `$groupidentify` setting `properties` on the group `group_type:group_key`.
+pub(crate) fn group_identify_event(
+    group_type: &str,
+    group_key: &str,
+    properties: &impl Serialize,
+) -> Result<posthog_rs::Event, posthog_rs::Error> {
+    let distinct_id = format!("group:{group_key}");
+    let mut event = posthog_rs::Event::new("$groupidentify", &distinct_id);
+    event.insert_prop("$group_type", group_type)?;
+    event.insert_prop("$group_key", group_key)?;
+    event.insert_prop("$group_set", properties)?;
+    Ok(event)
 }
 
 /// A subscriber failure as a PostHog `$exception`. Issues group by subscriber and reason, so
@@ -245,4 +274,61 @@ pub(crate) fn to_posthog_event<M: Serialize>(
         event.add_group("organization", &organization_id.to_string());
     }
     Ok(event)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::shared::events::{
+        dispatch::{SubscriberErrorOutcome, SubscriberErrorReason},
+        operations::tests::samples,
+    };
+    use serde_json::{Value, json};
+
+    /// Every kind of event the server sends reaches PostHog with no IP and GeoIP off, so none
+    /// places its user at the datacenter.
+    #[test]
+    fn every_sent_event_carries_no_location() {
+        let organization_id = Uuid::new_v4();
+        let sample = samples(organization_id)
+            .into_iter()
+            .next()
+            .expect("a sample event");
+        let failure = SubscriberFailure {
+            subscriber: "posthog_subscriber:auth",
+            outcome: SubscriberErrorOutcome::Exhausted,
+            reason: SubscriberErrorReason::Other,
+            attempts: 3,
+            organizations: vec![ScopeOrganization::Org(organization_id)],
+            operations: vec!["login".into()],
+            error: "boom".to_string(),
+        };
+        let person = json!({ "email": "someone@example.com" });
+
+        let events = [
+            to_posthog_event(&sample.name, "someone", &sample.properties).expect("capture"),
+            identify_event("someone", &person).expect("$identify"),
+            group_identify_event("organization", &organization_id.to_string(), &person)
+                .expect("$groupidentify"),
+            subscriber_failure_event(&failure, Some(organization_id)).expect("org $exception"),
+            subscriber_failure_event(&failure, None).expect("anonymous $exception"),
+        ];
+
+        for event in events {
+            let sent: Value =
+                serde_json::to_value(without_location(event).expect("scrubs")).expect("serializes");
+            let name = &sent["event"];
+            let properties = sent["properties"].as_object().expect("properties object");
+            assert_eq!(
+                properties.get("$ip"),
+                Some(&Value::Null),
+                "{name} sends an IP"
+            );
+            assert_eq!(
+                properties.get("$geoip_disable"),
+                Some(&json!(true)),
+                "{name} allows GeoIP"
+            );
+        }
+    }
 }

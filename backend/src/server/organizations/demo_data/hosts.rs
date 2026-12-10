@@ -1047,6 +1047,7 @@ pub(super) fn generate_hosts_and_services(
                 software_revision: None,
                 os: docker_engine_host_os(),
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: docker_proxy_cred
                     .into_iter()
                     .map(|id| CredentialAssignment {
@@ -2092,6 +2093,7 @@ pub(super) fn generate_hosts_and_services(
                 software_revision: None,
                 os: None,
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: vec![],
             },
         };
@@ -2935,6 +2937,7 @@ pub(super) fn generate_hosts_and_services(
                 software_revision: None,
                 os: docker_engine_host_os(),
                 matched_device_type: None,
+                spanning_tree: None,
                 credential_assignments: docker_proxy_cred
                     .into_iter()
                     .map(|id| CredentialAssignment {

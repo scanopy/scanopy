@@ -98,6 +98,7 @@ impl Storable for Host {
                     software_revision,
                     os,
                     matched_device_type,
+                    spanning_tree,
                     credential_assignments: _, // Stored in host_credentials junction table
                 },
         } = self.clone();
@@ -127,6 +128,8 @@ impl Storable for Host {
         let [os_value, os_source] = attributed::optional_params(&os);
         let [matched_device_type_value, matched_device_type_source] =
             attributed::optional_params(&matched_device_type);
+        let [spanning_tree_value, spanning_tree_source] =
+            attributed::optional_params(&spanning_tree);
 
         Ok((
             vec![
@@ -173,6 +176,8 @@ impl Storable for Host {
                 "os_source",
                 "matched_device_type",
                 "matched_device_type_source",
+                "spanning_tree",
+                "spanning_tree_source",
                 "valid_from",
                 "valid_to",
                 "lineage_id",
@@ -225,6 +230,8 @@ impl Storable for Host {
                 os_source,
                 matched_device_type_value,
                 matched_device_type_source,
+                spanning_tree_value,
+                spanning_tree_source,
                 SqlValue::Timestamp(valid_from),
                 SqlValue::OptionTimestamp(valid_to),
                 SqlValue::OptionalUuid(lineage_id),
@@ -295,6 +302,7 @@ impl Storable for Host {
                 software_revision: attributed::read_optional(row)?,
                 os: attributed::read_optional(row)?,
                 matched_device_type: attributed::read_optional(row)?,
+                spanning_tree: attributed::read_optional(row)?,
                 credential_assignments: Vec::new(), // Hydrated from host_credentials junction table
             },
         })

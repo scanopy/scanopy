@@ -32,7 +32,8 @@
 		onboarding_somethingElseLabel,
 		onboarding_somethingElsePlaceholder,
 		onboarding_understandContinue,
-		onboarding_useCommunity
+		onboarding_useCommunity,
+		settings_billing_license_trialStartsAtSetup
 	} from '#lib/paraglide/messages.js';
 
 	let {
@@ -53,6 +54,9 @@
 
 	/** Community's seat and site limits, read from the plan fixture so the notice follows them. */
 	const community = billingPlansJson.find((plan) => plan.id === 'Community')?.metadata;
+	/** The license trial's length, which starts at server setup, not at sign-up. */
+	const licenseTrialDays =
+		billingPlansJson.find((plan) => plan.id === 'SelfHostedStandard')?.metadata.trial_days ?? null;
 
 	const configQuery = useConfigQuery();
 	let configData = $derived(configQuery.data);
@@ -215,6 +219,11 @@
 								sites: community?.included_sites ?? 1
 							})}
 						/>
+						{#if licenseTrialDays}
+							<p class="text-sm text-secondary">
+								{settings_billing_license_trialStartsAtSetup({ days: licenseTrialDays })}
+							</p>
+						{/if}
 					{/if}
 				</div>
 			{:else}

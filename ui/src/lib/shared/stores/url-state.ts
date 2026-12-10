@@ -12,7 +12,7 @@
  * query string sent to the endpoint returns what the page shows.
  */
 
-export type UrlScope = 'modal' | 'topology' | 'search' | 'list';
+export type UrlScope = 'modal' | 'topology' | 'issues' | 'search' | 'list';
 
 interface ScopeRule {
 	/** The scope's fixed keys. A list adds the keys its fields declare, through `UrlOwner.keys`. */
@@ -50,6 +50,9 @@ export const URL_SCOPES: Record<UrlScope, ScopeRule> = {
 		keys: ['topologyId', 'view', 'view_switcher_hint', 'dependency_tutorial'],
 		tab: 'topology'
 	},
+	// `retry_scans` is read once from a FailedScans Issue's fix path and never written: the Issues tab
+	// starts the scans still failing as it reads it.
+	issues: { keys: ['retry_scans'], tab: 'issues' },
 	// The palette's params are the search endpoint's, and a list may use the same names
 	// (`tag_ids`), so the list steps out while the palette is open and comes back on close. `q` is
 	// always written while it's open, even empty, so a loaded URL says which of the two it carries.

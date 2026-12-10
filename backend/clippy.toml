@@ -2,4 +2,17 @@ allow-private-module-inception = true
 disallowed-methods = [
     { path = "chrono::Utc::now", reason = "Postgres stores microseconds and Utc::now returns nanoseconds; use server::shared::clock::now" },
     { path = "tokio::net::TcpStream::connect", reason = "application probes connect through ProbeContext::connect, so a container's relay carries them" },
+    { path = "reqwest::Client::new", reason = "build clients through server::shared::outbound (client for an outside host, local_client for the operator's network), so every outbound connection is cataloged" },
+    { path = "reqwest::Client::builder", reason = "build clients through server::shared::outbound (client for an outside host, local_client for the operator's network), so every outbound connection is cataloged" },
+    { path = "reqwest::ClientBuilder::new", reason = "build clients through server::shared::outbound, so every outbound connection is cataloged" },
+    { path = "reqwest::get", reason = "build clients through server::shared::outbound, so every outbound connection is cataloged" },
+    { path = "reqwest::blocking::Client::new", reason = "build clients through server::shared::outbound, so every outbound connection is cataloged" },
+    { path = "reqwest::blocking::Client::builder", reason = "build clients through server::shared::outbound, so every outbound connection is cataloged" },
+    { path = "reqwest::blocking::get", reason = "build clients through server::shared::outbound, so every outbound connection is cataloged" },
+    { path = "lettre::AsyncSmtpTransport::relay", reason = "use server::shared::outbound::smtp_relay, so every outbound connection is cataloged" },
+    { path = "lettre::AsyncSmtpTransport::starttls_relay", reason = "use server::shared::outbound::smtp_relay, so every outbound connection is cataloged" },
+    { path = "lettre::AsyncSmtpTransport::builder_dangerous", reason = "use server::shared::outbound::smtp_relay, so every outbound connection is cataloged" },
+    { path = "stripe::Client::new", reason = "use server::shared::outbound::stripe_client, so every outbound connection is cataloged" },
+    { path = "stripe::ClientBuilder::new", reason = "use server::shared::outbound::stripe_client, so every outbound connection is cataloged" },
+    { path = "posthog_rs::client", reason = "use server::shared::outbound::posthog_client, so every outbound connection is cataloged" },
 ]

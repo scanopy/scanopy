@@ -19,6 +19,7 @@
 //!   address it failed at.
 
 pub mod entity_ids;
+mod issue;
 pub mod metadata;
 pub mod remedy;
 pub mod summary;
