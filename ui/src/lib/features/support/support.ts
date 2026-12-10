@@ -7,6 +7,9 @@ export const BOOK_CALL_URL = 'https://cal.com/mferrandiz/scanopy-demo';
 export const BUG_REPORT_URL =
 	'https://github.com/scanopy/scanopy/issues/new?template=bug_report.md';
 
+/** Where plans with email support send a bug report instead of opening a GitHub issue. */
+export const BUG_REPORT_EMAIL = 'bugs@scanopy.net';
+
 /** A mailto link to billing@ with the subject and body filled in. */
 export function billingMailto(subject: string, body: string): string {
 	return `mailto:billing@scanopy.net?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;

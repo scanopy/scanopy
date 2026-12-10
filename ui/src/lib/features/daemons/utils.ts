@@ -312,22 +312,58 @@ export function daemonLogCommand(
 ): string {
 	if (opts.docker) return `docker logs ${opts.daemonName || 'scanopy-daemon'} --tail 50`;
 	const path = daemonLogPath(os, opts.daemonName, opts.logFilePath);
-	return os === 'windows' ? `Get-Content "${path}" -Tail 50` : `tail -50 ${path}`;
+	// PowerShell expands `$env:ProgramData`, not cmd's `%ProgramData%` that the shown path uses.
+	return os === 'windows'
+		? `Get-Content "${path.replace('%ProgramData%', '$env:ProgramData')}" -Tail 50`
+		: `tail -50 ${path}`;
+}
+
+/** What the bug report's log command prints once it has run. */
+export interface LogCopyMessages {
+	/** Printed when the log reached the clipboard. */
+	copied: string;
+	/** Printed when the host has no clipboard, naming the file the log is saved in. */
+	saved: (path: string) => string;
+}
+
+/**
+ * Wraps a command that prints a log so it saves the output to a file in the user's home, copies
+ * it to the clipboard, and prints `messages.copied`. A host with no clipboard (a server with no
+ * desktop, or a remote session) keeps the file and prints `messages.saved` with its path.
+ */
+export function copyLogCommand(os: DaemonOS, command: string, messages: LogCopyMessages): string {
+	if (os === 'windows') {
+		const file = '$HOME\\scanopy-bug-report.log';
+		const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
+		return (
+			`${command} | Out-File -Encoding utf8 "${file}"; ` +
+			`try { Get-Content "${file}" -Raw | Set-Clipboard -ErrorAction Stop; Write-Host ${quote(messages.copied)} } ` +
+			`catch { Write-Host ${quote(messages.saved(file))} }`
+		);
+	}
+	const file = '~/scanopy-bug-report.log';
+	const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+	const target = file.replace('~', '"$HOME"');
+	return (
+		`${command} > ${target}; ` +
+		`if { pbcopy < ${target} || wl-copy < ${target} || xclip -selection clipboard < ${target}; } 2>/dev/null; ` +
+		`then echo ${quote(messages.copied)}; else echo ${quote(messages.saved(file))}; fi`
+	);
 }
 
 /**
  * The command a bug report's log comes from: the run's own lines when the daemon can print them
- * ({@link sessionLogCommand}), else the end of the daemon's log. A daemon that hasn't said its OS
- * is taken to run Linux, as the troubleshooting checklist does.
+ * ({@link sessionLogCommand}), else the end of the daemon's log, wrapped by {@link copyLogCommand}
+ * so it lands on the clipboard. A daemon that hasn't said its OS is taken to run Linux, as the
+ * troubleshooting checklist does.
  */
 export function bugReportLogCommand(
 	daemon: { os?: DaemonOS | null; name: string } | null | undefined,
-	run: { session_id: string; daemon_version?: string | null } | null | undefined
+	run: { session_id: string; daemon_version?: string | null } | null | undefined,
+	messages: LogCopyMessages
 ): { command: string; runScoped: boolean } {
+	const os = daemon?.os ?? 'linux';
 	const scoped = run ? sessionLogCommand(daemon?.os, run.session_id, run.daemon_version) : null;
-	if (scoped) return { command: scoped, runScoped: true };
-	return {
-		command: daemonLogCommand(daemon?.os ?? 'linux', { daemonName: daemon?.name ?? '' }),
-		runScoped: false
-	};
+	const print = scoped ?? daemonLogCommand(os, { daemonName: daemon?.name ?? '' });
+	return { command: copyLogCommand(os, print, messages), runScoped: scoped != null };
 }
