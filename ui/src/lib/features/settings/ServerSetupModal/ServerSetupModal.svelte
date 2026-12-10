@@ -236,8 +236,6 @@
 		settings_serverSetup_waitingTitle,
 		settings_serverSetup_airGappedWindowsDescription,
 		settings_serverSetup_airGappedWindowsExistingDbDescription,
-		settings_serverSetup_osLinuxDescription,
-		settings_serverSetup_osWindowsDescription,
 		settings_serverSetup_windowsDescription,
 		settings_serverSetup_windowsExistingDbDescription,
 		settings_serverSetup_windowsNoCompose
@@ -391,16 +389,18 @@
 	// runs on another machine, so it can't detect them.
 	let arch = $state<ServerArch | null>(null);
 	let distro = $state<ServerDistro | null>(null);
+	// The OS the server runs on, picked on the install step: it picks the commands' shell and
+	// service manager.
+	let os = $state<ServerOs>('linux');
 	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
 	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
 	let requestSettings = $derived(
-		settings && { ...settings, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
+		settings && { ...settings, os, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
 	);
 	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
 	let existingDatabase = $derived(settings?.external_database != null);
-	// Windows has one install method and one architecture, so the install step asks neither. Read
-	// from the submitted settings, so the step always matches the command fetched for them.
-	let windows = $derived(settings?.os === 'windows');
+	// Windows has one install method and one architecture, so the install step asks neither.
+	let windows = $derived(os === 'windows');
 	let asksArch = $derived(airGapped && !windows);
 	let asksOs = $derived(asksArch && method === 'binary' && !existingDatabase);
 	let choicesComplete = $derived(
@@ -409,7 +409,7 @@
 	// The OS, and the air-gapped platform picks, for the install events. An online install picks
 	// neither.
 	let platform = $derived({
-		os: settings?.os,
+		os,
 		...(asksArch ? { arch, distro: asksOs ? distro : null } : {})
 	});
 	// Names the choices still missing, where the commands will appear once they are made.
@@ -483,8 +483,6 @@
 
 	const form = createForm(() => ({
 		defaultValues: {
-			// The OS the server runs on, which picks the commands' shell and service manager.
-			os: 'linux' as ServerOs,
 			// On unless the user unchecks it, so a first scan starts without installing a daemon.
 			integrated_daemon: true,
 			// On by default, since they ask for the same server address: a team server needs both.
@@ -558,7 +556,6 @@
 				disable_download_gateway:
 					value.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
 				air_gapped: airGapped,
-				os: value.os,
 				integrated_daemon: value.integrated_daemon,
 				// The lock decides it whatever the field holds, so the command can't ask for a production
 				// server the key has no room for.
@@ -1122,7 +1119,8 @@
 	function handleOpen() {
 		activeTab = 'deployment';
 		generateError = null;
-		method = values.os === 'windows' ? 'binary' : null;
+		os = 'linux';
+		method = null;
 		arch = null;
 		distro = null;
 		advancing = false;
@@ -1290,14 +1288,13 @@
 	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
 	// Windows offers the binary only, so picking it settles the method. Linux asks again.
-	function selectOs(os: ServerOs) {
-		// The command was built for the other OS, so the settings are submitted again.
-		settings = null;
-		method = os === 'windows' ? 'binary' : null;
+	function selectOs(value: ServerOs) {
+		os = value;
+		method = value === 'windows' ? 'binary' : null;
 		arch = null;
 		distro = null;
 		resetCopied();
-		trackEvent('server_setup_os_selected', { os });
+		trackEvent('server_setup_os_selected', { os: value });
 	}
 
 	let methodDescription = $derived(
@@ -1423,25 +1420,6 @@
 					onAddCardForAirGapped={addCardForAirGapped}
 					onChangePlan={changePlan}
 				/>
-				<form.Field name="os">
-					{#snippet children(field)}
-						<OsSelector
-							osOptions={SERVER_OSES}
-							selectedOS={values.os}
-							onOsSelect={(os) => {
-								field.handleChange(os as ServerOs);
-								selectOs(os as ServerOs);
-							}}
-							showMethods={false}
-						>
-							<p class="text-sm text-secondary">
-								{values.os === 'windows'
-									? settings_serverSetup_osWindowsDescription()
-									: settings_serverSetup_osLinuxDescription()}
-							</p>
-						</OsSelector>
-					{/snippet}
-				</form.Field>
 			{:else if activeTab === 'features'}
 				{#if allServersTaken}
 					<InlineWarning title={settings_serverSetup_allServerSlotsTaken()} />
@@ -1722,7 +1700,7 @@
 						{settings_serverSetup_verifyTroubleTitle()}
 					</h3>
 				</div>
-				{#if method}<ServerTroubleshootingChecklist {method} os={values.os} airGapped={true} />{/if}
+				{#if method}<ServerTroubleshootingChecklist {method} {os} airGapped={true} />{/if}
 			{:else if verifyResult === 'asking'}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
@@ -1735,7 +1713,7 @@
 					expandable={false}
 					maxHeight=""
 					showLineNumbers={false}
-					code={verifyCommand(values.os)}
+					code={verifyCommand(os)}
 				/>
 			{:else if status !== 'idle'}
 				<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} onTimeout={handleTimeout}>
@@ -1772,14 +1750,16 @@
 								{settings_serverSetup_troubleTitle()}
 							</h3>
 						</div>
-						{#if method}<ServerTroubleshootingChecklist
-								{method}
-								os={values.os}
-								airGapped={false}
-							/>{/if}
+						{#if method}<ServerTroubleshootingChecklist {method} {os} airGapped={false} />{/if}
 					{/snippet}
 				</ConnectionWait>
 			{:else}
+				<OsSelector
+					osOptions={SERVER_OSES}
+					selectedOS={os}
+					onOsSelect={(value) => selectOs(value as ServerOs)}
+					showMethods={false}
+				/>
 				{#if windows}
 					<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
 				{:else}
