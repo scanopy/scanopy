@@ -252,15 +252,22 @@ impl ServerDistro {
     }
 }
 
-/// How the server is installed.
+/// How a server or a daemon is installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum ServerInstallMethod {
-    /// Docker Compose with the commercial compose file.
+pub enum InstallMethod {
+    /// Docker Compose. A server runs the commercial compose file.
     Compose,
-    /// The binary as a service: under systemd with PostgreSQL from the distribution on Linux, or
-    /// as a Windows service with PostgreSQL from its Windows installer.
+    /// The binary as a service. A server installs under systemd with PostgreSQL from the
+    /// distribution on Linux, or as a Windows service with PostgreSQL from its Windows installer.
     Binary,
+}
+
+impl InstallMethod {
+    /// A daemon's method, from the `docker` flag its install requests carry.
+    pub fn from_docker(docker: bool) -> Self {
+        if docker { Self::Compose } else { Self::Binary }
+    }
 }
 
 /// One method's command. An air-gapped install has a download step to run first.
@@ -285,10 +292,10 @@ pub struct ServerInstallArtifacts {
 
 impl ServerInstallArtifacts {
     /// The method's command, or `None` when the server's OS doesn't offer the method.
-    pub fn command(&self, method: ServerInstallMethod) -> Option<&ServerInstallCommand> {
+    pub fn command(&self, method: InstallMethod) -> Option<&ServerInstallCommand> {
         match method {
-            ServerInstallMethod::Compose => self.compose.as_ref(),
-            ServerInstallMethod::Binary => Some(&self.binary),
+            InstallMethod::Compose => self.compose.as_ref(),
+            InstallMethod::Binary => Some(&self.binary),
         }
     }
 }

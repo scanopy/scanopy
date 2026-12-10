@@ -983,9 +983,10 @@ impl DaemonService {
                 Err(e) => {
                     host_failures += 1;
 
+                    let host_limit = e.to_string().contains("Host limit reached");
                     // Emit billing event once when host limit is hit
                     if !limit_event_emitted
-                        && e.to_string().contains("Host limit reached")
+                        && host_limit
                         && let Some(ctx) = &limit_ctx
                     {
                         limit_event_emitted = true;
@@ -1007,12 +1008,22 @@ impl DaemonService {
                             .await;
                     }
 
-                    tracing::warn!(
-                        pending_id = %pending_id,
-                        host_name = %host_name,
-                        error = %e,
-                        "Failed to process discovered host - skipping"
-                    );
+                    // `FeatureLimitHit` reports the limit once per batch, so each refused host is
+                    // detail; any other failure is a fault to look at.
+                    if host_limit {
+                        tracing::debug!(
+                            pending_id = %pending_id,
+                            host_name = %host_name,
+                            "Host limit reached - skipping discovered host"
+                        );
+                    } else {
+                        tracing::warn!(
+                            pending_id = %pending_id,
+                            host_name = %host_name,
+                            error = %e,
+                            "Failed to process discovered host - skipping"
+                        );
+                    }
 
                     // Retain the first failure so the synchronous single-host
                     // discovery handler can answer with its real cause and status: a

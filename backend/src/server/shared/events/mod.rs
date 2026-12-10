@@ -1,5 +1,6 @@
 pub mod bus;
 pub mod dispatch;
+pub mod install_command;
 pub mod log;
 pub mod operations;
 pub mod registry;

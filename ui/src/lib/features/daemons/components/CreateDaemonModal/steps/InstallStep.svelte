@@ -257,8 +257,7 @@
 		}
 	}
 
-	function handleCopy(context: string) {
-		trackEvent('daemon_install_command_copied', { os: selectedOS, context });
+	function handleCopy() {
 		onCopied?.();
 	}
 
@@ -452,7 +451,7 @@
 							expandable={false}
 							maxHeight=""
 							code={command}
-							onCopy={() => handleCopy('combined-install')}
+							onCopy={() => handleCopy()}
 							preventSelect={true}
 						/>
 					{:else if linuxMethod === 'docker'}
@@ -469,7 +468,7 @@
 							expandable={false}
 							maxHeight=""
 							code={command}
-							onCopy={() => handleCopy('docker-compose')}
+							onCopy={() => handleCopy()}
 							preventSelect={true}
 						/>
 					{/if}
@@ -483,7 +482,7 @@
 						expandable={false}
 						maxHeight=""
 						code={command}
-						onCopy={() => handleCopy('combined-install')}
+						onCopy={() => handleCopy()}
 						preventSelect={true}
 					/>
 				{:else if selectedOS === 'windows'}
@@ -504,7 +503,7 @@
 							expandable={false}
 							maxHeight=""
 							code={command}
-							onCopy={() => handleCopy('combined-install')}
+							onCopy={() => handleCopy()}
 							preventSelect={true}
 						/>
 					{:else if artifacts?.msi.filename}
@@ -548,7 +547,7 @@
 						expandable={false}
 						maxHeight=""
 						code={command}
-						onCopy={() => handleCopy('combined-install')}
+						onCopy={() => handleCopy()}
 						preventSelect={true}
 					/>
 				{/if}

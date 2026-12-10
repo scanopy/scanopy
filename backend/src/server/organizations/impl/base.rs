@@ -16,12 +16,12 @@ use crate::server::{
             service::{CheckIn, RecordedCheckIn},
         },
         online::InstanceUsage,
+        operation::LicenseOperation,
     },
     organizations::r#impl::intent::SignupIntent,
     setup::types::SetupItemDiscriminants,
     shared::{
         entities::ChangeTriggersTopologyStaleness,
-        events::types::BillingOperation,
         types::{
             Color, Icon,
             metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -477,6 +477,16 @@ impl Organization {
             || (!deployment_type.is_self_hosted() && self.base.plan.license_plan().is_some())
     }
 
+    /// The org has been issued a license key. Every issue since 2026-09-16 sets the stamp (the
+    /// first online mint, a switch of key type, a rotation). Keys minted before then left no
+    /// stamp, so a stored key type, a rotated version or a check-in also shows one was issued.
+    pub fn has_issued_license_key(&self) -> bool {
+        self.base.license_key_issued_at.is_some()
+            || self.base.license_key_type.is_some()
+            || self.base.license_key_version > 0
+            || self.base.license_checkin_at.is_some()
+    }
+
     /// The date an air-gapped key stays current until, when the org holds one.
     ///
     /// An air-gapped key validates offline and carries its own expiry, so
@@ -529,14 +539,14 @@ impl Organization {
         &mut self,
         at: DateTime<Utc>,
         server_version: Option<Version>,
-    ) -> Vec<BillingOperation> {
+    ) -> Vec<LicenseOperation> {
         let previous = self.base.license_checkin_at;
         let mut events = Vec::new();
 
         if let Some(previous) = previous
             && self.base.notifications.license_silence_reported_for == Some(previous)
         {
-            events.push(BillingOperation::LicenseCheckInsResumed {
+            events.push(LicenseOperation::LicenseCheckInsResumed {
                 silent_days: (at - previous).num_days(),
             });
         }
@@ -547,7 +557,7 @@ impl Organization {
             (Some(_), None) => false,
         };
         if activated {
-            events.push(BillingOperation::LicenseActivated {
+            events.push(LicenseOperation::LicenseActivated {
                 plan: Some(self.base.plan),
                 server_version: server_version.clone(),
             });
@@ -562,7 +572,7 @@ impl Organization {
         {
             let from = self.base.license_server_version.replace(version.clone());
             if from.is_some() || !activated {
-                events.push(BillingOperation::LicenseServerUpgraded { from, to: version });
+                events.push(LicenseOperation::LicenseServerUpgraded { from, to: version });
             }
         }
 
@@ -575,14 +585,14 @@ impl Organization {
     /// ([`Self::license_silent_since`]), marking it reported so the daily sweep
     /// sends it once per silence. `None` when no silence is due or it was
     /// already reported.
-    pub fn report_license_silence(&mut self, now: DateTime<Utc>) -> Option<BillingOperation> {
+    pub fn report_license_silence(&mut self, now: DateTime<Utc>) -> Option<LicenseOperation> {
         let last_check_in_at = self.license_silent_since(now)?;
         if self.base.notifications.license_silence_reported_for == Some(last_check_in_at) {
             return None;
         }
 
         self.base.notifications.license_silence_reported_for = Some(last_check_in_at);
-        Some(BillingOperation::LicenseCheckInsStopped {
+        Some(LicenseOperation::LicenseCheckInsStopped {
             last_check_in_at,
             server_version: self.base.license_server_version.clone(),
         })
@@ -676,14 +686,14 @@ impl Organization {
         &mut self,
         check_in: &CheckIn,
         recorded: RecordedCheckIn,
-    ) -> Vec<BillingOperation> {
+    ) -> Vec<LicenseOperation> {
         let mut events: Vec<_> = self
             .record_license_instance_usage(recorded.usage)
             .into_iter()
             .collect();
         let non_production = check_in.non_production.unwrap_or(false);
         let (active, limit) = recorded.usage.for_class(non_production);
-        events.push(BillingOperation::LicenseCheckedIn {
+        events.push(LicenseOperation::LicenseCheckedIn {
             instance_id: check_in.instance_id,
             server_version: check_in.server_version.clone(),
             non_production,
@@ -697,7 +707,7 @@ impl Organization {
     /// Record the instance counts a check-in found, returning
     /// `LicenseInstanceLimitExceeded` when it is the first check-in of an
     /// overrun. Back within the limits re-arms the report.
-    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<BillingOperation> {
+    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<LicenseOperation> {
         let was_over = self.base.notifications.license_over_instance_limit;
         let over = usage.is_over();
         self.base.notifications.license_over_instance_limit = over;
@@ -709,7 +719,7 @@ impl Organization {
             Some(limit) if usage.active > limit => (usage.active, limit),
             _ => (usage.non_production_active, usage.non_production_limit?),
         };
-        Some(BillingOperation::LicenseInstanceLimitExceeded { active, limit })
+        Some(LicenseOperation::LicenseInstanceLimitExceeded { active, limit })
     }
 }
 
@@ -745,6 +755,7 @@ impl ChangeTriggersTopologyStaleness<Organization> for Organization {
 mod tests {
     use super::*;
     use crate::server::license::types::LicenseKeyType;
+    use crate::server::shared::events::types::BillingOperation;
     use strum::IntoEnumIterator;
 
     fn org(key_type: Option<LicenseKeyType>, paid_through: Option<DateTime<Utc>>) -> Organization {
@@ -928,7 +939,7 @@ mod tests {
         DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap() + chrono::Duration::days(day)
     }
 
-    fn names(events: &[BillingOperation]) -> Vec<String> {
+    fn names(events: &[LicenseOperation]) -> Vec<String> {
         events.iter().map(|e| e.to_string()).collect()
     }
 
@@ -948,7 +959,7 @@ mod tests {
         let first = org.record_license_check_in(at(1), Some(v.clone()));
         assert_eq!(
             first,
-            vec![BillingOperation::LicenseActivated {
+            vec![LicenseOperation::LicenseActivated {
                 plan: Some(org.base.plan),
                 server_version: Some(Version::new(0, 17, 20))
             }],
@@ -977,7 +988,7 @@ mod tests {
 
         assert_eq!(
             org.record_license_check_in(at(2), Some(Version::new(0, 17, 21))),
-            vec![BillingOperation::LicenseServerUpgraded {
+            vec![LicenseOperation::LicenseServerUpgraded {
                 from: Some(Version::new(0, 17, 20)),
                 to: Version::new(0, 17, 21),
             }]
@@ -1006,7 +1017,7 @@ mod tests {
 
         assert_eq!(
             org.record_license_check_in(at(2), Some(Version::new(0, 17, 21))),
-            vec![BillingOperation::LicenseServerUpgraded {
+            vec![LicenseOperation::LicenseServerUpgraded {
                 from: None,
                 to: Version::new(0, 17, 21),
             }]
@@ -1037,7 +1048,7 @@ mod tests {
 
         assert_eq!(
             org.report_license_silence(at(8)),
-            Some(BillingOperation::LicenseCheckInsStopped {
+            Some(LicenseOperation::LicenseCheckInsStopped {
                 last_check_in_at: at(1),
                 server_version: Some(Version::new(0, 17, 20)),
             })
@@ -1046,7 +1057,7 @@ mod tests {
 
         assert_eq!(
             org.record_license_check_in(at(11), None),
-            vec![BillingOperation::LicenseCheckInsResumed { silent_days: 10 }]
+            vec![LicenseOperation::LicenseCheckInsResumed { silent_days: 10 }]
         );
 
         // The next silence is a new one.
@@ -1227,7 +1238,7 @@ mod tests {
         assert_eq!(org.record_license_instance_usage(within), None);
         assert_eq!(
             org.record_license_instance_usage(over),
-            Some(BillingOperation::LicenseInstanceLimitExceeded {
+            Some(LicenseOperation::LicenseInstanceLimitExceeded {
                 active: 2,
                 limit: 1
             })
@@ -1271,7 +1282,7 @@ mod tests {
                     refused: false
                 }
             ),
-            vec![BillingOperation::LicenseCheckedIn {
+            vec![LicenseOperation::LicenseCheckedIn {
                 instance_id: check_in.instance_id,
                 server_version: check_in.server_version.clone(),
                 non_production: false,
@@ -1297,7 +1308,7 @@ mod tests {
             refused: true,
         };
         let check_in = check_in(Some(true));
-        let checked_in = BillingOperation::LicenseCheckedIn {
+        let checked_in = LicenseOperation::LicenseCheckedIn {
             instance_id: check_in.instance_id,
             server_version: check_in.server_version.clone(),
             non_production: true,
@@ -1310,7 +1321,7 @@ mod tests {
         assert_eq!(
             org.record_license_instance_check_in(&check_in, recorded),
             vec![
-                BillingOperation::LicenseInstanceLimitExceeded {
+                LicenseOperation::LicenseInstanceLimitExceeded {
                     active: 3,
                     limit: 2
                 },
@@ -1346,7 +1357,7 @@ mod tests {
         org.base.plan = get_self_hosted_plus_plan();
         assert_eq!(
             org.record_license_instance_usage(usage_on(&org)),
-            Some(BillingOperation::LicenseInstanceLimitExceeded {
+            Some(LicenseOperation::LicenseInstanceLimitExceeded {
                 active: 3,
                 limit: 2
             })

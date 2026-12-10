@@ -11,6 +11,7 @@ use crate::daemon::discovery::types::base::{DiscoveryPhase, DiscoveryTerminalRea
 use crate::server::{
     discovery::r#impl::types::DiscoveryType,
     issues::types::{IssueOperation, IssueOperationDiscriminants},
+    license::operation::{LicenseOperation, LicenseOperationDiscriminants},
     setup::types::{SetupOperation, SetupOperationDiscriminants},
     shared::{
         events::{
@@ -21,9 +22,10 @@ use crate::server::{
                 EntityScope, EventFilter, EventFlags, Operation, OrgScope,
             },
             types::{
-                AnalyticsOperation, AnalyticsOperationDiscriminants, AuthOperation,
-                AuthOperationDiscriminants, BillingOperation, BillingOperationDiscriminants,
-                EntityOperation, EntityOperationDiscriminants, EventLogLevel, LabelColor,
+                AnalyticsOperation, AnalyticsOperationDiscriminants, ApiKeyAuthFailureReason,
+                AuthOperation, AuthOperationDiscriminants, BillingOperation,
+                BillingOperationDiscriminants, EntityOperation, EntityOperationDiscriminants,
+                EventLogLevel, LabelColor,
             },
         },
         types::metadata::HasId,
@@ -35,12 +37,19 @@ impl Operation for BillingOperation {
     type Flags = EventFlags;
     type Filter = EventFilter<BillingOperation>;
     /// `Error` for an invoice Stripe could not finalize: nothing was sent, and the customer gets
-    /// no license period until someone fixes the billing details. `Debug` for a license
-    /// check-in, which every self-hosted instance sends every 6 hours.
+    /// no license period until someone fixes the billing details. `Warn` for money owed and not
+    /// collected: a failed or unauthorized charge, an overdue or voided invoice, and a
+    /// subscription that ended for non-payment.
     fn log_level(&self) -> EventLogLevel {
         match self {
             BillingOperation::InvoiceFinalizationFailed { .. } => EventLogLevel::Error,
-            BillingOperation::LicenseCheckedIn { .. } => EventLogLevel::Debug,
+            BillingOperation::PaymentFailed { .. }
+            | BillingOperation::PaymentActionRequired { .. }
+            | BillingOperation::InvoiceOverdue { .. }
+            | BillingOperation::InvoiceVoided { .. }
+            | BillingOperation::SubscriptionCancelled {
+                defaulted: true, ..
+            } => EventLogLevel::Warn,
             _ => EventLogLevel::Info,
         }
     }
@@ -50,6 +59,35 @@ impl Operation for BillingOperation {
     }
 
     /// The Stripe ids kept out of PostHog, on a line at the event's level.
+    fn log(&self, _scope: &OrgScope) -> EventLog {
+        match self.describe_log_only_fields() {
+            Some(detail) => EventLog::default().with_line(self.log_level(), detail),
+            None => EventLog::default(),
+        }
+    }
+}
+
+impl Operation for LicenseOperation {
+    type Scope = OrgScope;
+    type Flags = EventFlags;
+    type Filter = EventFilter<LicenseOperation>;
+    /// `Warn` for a server that went silent and a key running on more servers than it covers.
+    /// A check-in is `Debug`, since every instance sends one every 6 hours, unless it was
+    /// refused: that instance went read-only.
+    fn log_level(&self) -> EventLogLevel {
+        match self {
+            LicenseOperation::LicenseCheckInsStopped { .. }
+            | LicenseOperation::LicenseInstanceLimitExceeded { .. } => EventLogLevel::Warn,
+            LicenseOperation::LicenseCheckedIn { refused: false, .. } => EventLogLevel::Debug,
+            _ => EventLogLevel::Info,
+        }
+    }
+
+    fn event_name(&self, _scope: &OrgScope) -> Cow<'static, str> {
+        self.to_string().into()
+    }
+
+    /// The fields kept out of PostHog, on a line at the event's level.
     fn log(&self, _scope: &OrgScope) -> EventLog {
         match self.describe_log_only_fields() {
             Some(detail) => EventLog::default().with_line(self.log_level(), detail),
@@ -106,8 +144,20 @@ impl Operation for AnalyticsOperation {
     type Scope = OrgScope;
     type Flags = EventFlags;
     type Filter = EventFilter<AnalyticsOperation>;
+    /// `Info` for the warnings that an inactive organization is about to be deleted, and for
+    /// calling a deletion off: both decide whether an org's data survives. Everything else is
+    /// telemetry.
     fn log_level(&self) -> EventLogLevel {
-        EventLogLevel::Debug
+        match self {
+            Self::InactiveOrganizationNoticeSent { .. }
+            | Self::InactiveOrganizationDeletionCancelled { .. } => EventLogLevel::Info,
+            Self::TopologyShareViewed { .. }
+            | Self::TopologyEmbedViewed { .. }
+            | Self::EmailSent { .. }
+            | Self::InstallCommandCopied { .. }
+            | Self::InstallCommandEmailed { .. }
+            | Self::ServerSetupVerified { .. } => EventLogLevel::Debug,
+        }
     }
 
     fn event_name(&self, _scope: &OrgScope) -> Cow<'static, str> {
@@ -115,7 +165,8 @@ impl Operation for AnalyticsOperation {
     }
 
     /// An email goes to one user, so its send lands on the same person as their click; a share
-    /// view has no viewer identity and belongs to the org.
+    /// view has no viewer identity and belongs to the org. Onboarding steps land on the user who
+    /// took them.
     fn attribution(&self, _scope: &OrgScope) -> Attribution {
         match self {
             Self::EmailSent { user_id, .. } => Attribution::User(*user_id),
@@ -123,6 +174,9 @@ impl Operation for AnalyticsOperation {
             | Self::TopologyEmbedViewed { .. }
             | Self::InactiveOrganizationNoticeSent { .. }
             | Self::InactiveOrganizationDeletionCancelled { .. } => Attribution::Organization,
+            Self::InstallCommandCopied { .. }
+            | Self::InstallCommandEmailed { .. }
+            | Self::ServerSetupVerified { .. } => Attribution::Actor,
         }
     }
 }
@@ -131,11 +185,19 @@ impl Operation for AuthOperation {
     type Scope = AuthScope;
     type Flags = EventFlags;
     type Filter = EventFilter<AuthOperation>;
+    /// `Warn` for a locked-out login, a key that matches nothing, and a daemon presenting
+    /// another daemon's key: each is worth a look. A mistyped password, and a revoked key whose
+    /// daemon still retries, are routine.
     fn log_level(&self) -> EventLogLevel {
         match self {
-            AuthOperation::LoginFailed { .. } | AuthOperation::ApiKeyAuthFailed { .. } => {
-                EventLogLevel::Warn
+            AuthOperation::LoginFailed {
+                locked_out: true, ..
             }
+            | AuthOperation::ApiKeyAuthFailed {
+                reason:
+                    ApiKeyAuthFailureReason::InvalidKey | ApiKeyAuthFailureReason::DaemonMismatch,
+                ..
+            } => EventLogLevel::Warn,
             _ => EventLogLevel::Info,
         }
     }
@@ -300,6 +362,7 @@ impl Operation for DiscoveryPhase {
 pub type BillingDiscriminant = BillingOperationDiscriminants;
 pub type SetupDiscriminant = SetupOperationDiscriminants;
 pub type IssueDiscriminant = IssueOperationDiscriminants;
+pub type LicenseDiscriminant = LicenseOperationDiscriminants;
 pub type AnalyticsDiscriminant = AnalyticsOperationDiscriminants;
 pub type AuthDiscriminant = AuthOperationDiscriminants;
 pub type EntityDiscriminant = EntityOperationDiscriminants;
@@ -409,7 +472,7 @@ pub(crate) mod tests {
             sample(
                 Event::new(
                     OrgScope { organization_id },
-                    BillingOperation::LicenseActivated {
+                    LicenseOperation::LicenseActivated {
                         plan: Some(get_commercial_self_hosted_plan()),
                         server_version: Some(semver::Version::new(0, 17, 20)),
                     },

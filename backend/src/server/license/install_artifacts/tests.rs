@@ -67,8 +67,8 @@ fn the_server_loads_every_chosen_setting_from_the_env_file() {
     };
     let artifacts = build_server_install_artifacts(&settings, DownloadSource::Scarf);
     for (method, daemon_url) in [
-        (ServerInstallMethod::Compose, COMPOSE_DAEMON_URL),
-        (ServerInstallMethod::Binary, NATIVE_DAEMON_URL),
+        (InstallMethod::Compose, COMPOSE_DAEMON_URL),
+        (InstallMethod::Binary, NATIVE_DAEMON_URL),
     ] {
         let env: Vec<_> = heredoc_env(&artifacts.command(method).unwrap().install)
             .into_iter()
@@ -114,7 +114,7 @@ fn an_air_gapped_server_always_skips_release_checks() {
         },
         DownloadSource::Scarf,
     );
-    for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let env: Vec<_> = heredoc_env(&artifacts.command(method).unwrap().install)
             .into_iter()
             .filter(|(key, _)| key != POSTGRES_PASSWORD_VAR)
@@ -137,7 +137,7 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
         },
         DownloadSource::Scarf,
     );
-    for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
         let tag = prepare.find("TAG=").expect("the latest tag is resolved");
         let bundle = prepare
@@ -222,7 +222,7 @@ fn an_existing_database_replaces_the_local_one() {
             },
             DownloadSource::Scarf,
         );
-        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+        for method in [InstallMethod::Compose, InstallMethod::Binary] {
             let command = artifacts.command(method).unwrap();
             let env = heredoc_env(&command.install);
             assert!(env.iter().all(|(key, _)| key != POSTGRES_PASSWORD_VAR));
@@ -358,7 +358,7 @@ fn an_air_gapped_install_outside_the_copied_folder_stops_first() {
             .unwrap();
         std::os::unix::fs::symlink(path, bin.path().join(tool)).unwrap();
     }
-    for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let command = artifacts.command(method).unwrap();
         let empty = tempfile::tempdir().unwrap();
         let output = std::process::Command::new("/bin/bash")
@@ -405,7 +405,7 @@ fn an_air_gapped_install_downloads_first_and_installs_offline() {
         },
         DownloadSource::Scarf,
     );
-    for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let command = artifacts.command(method).unwrap();
         let install = &command.install;
         // The wait and verify lines read the local server only.
@@ -458,7 +458,7 @@ fn a_non_production_cloud_points_online_servers_at_itself() {
         DownloadSource::Scarf,
         Some(url),
     );
-    for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let env = heredoc_env(&online.command(method).unwrap().install);
         let config = load_server_config(&env);
         assert_eq!(
@@ -475,7 +475,7 @@ fn a_non_production_cloud_points_online_servers_at_itself() {
         DownloadSource::Scarf,
         Some(url),
     );
-    for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
         assert!(
             !air_gapped.command(method).unwrap().install.contains(url),
             "{method:?}"
@@ -496,7 +496,7 @@ fn every_step_runs_in_bash_from_any_shell() {
             },
             DownloadSource::Scarf,
         );
-        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+        for method in [InstallMethod::Compose, InstallMethod::Binary] {
             let command = artifacts.command(method).unwrap();
             for step in command.prepare.iter().chain([&command.install]) {
                 let lines: Vec<_> = step.lines().collect();
@@ -536,7 +536,7 @@ fn the_integrated_daemon_is_opt_in() {
             },
             DownloadSource::Scarf,
         );
-        for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
+        for method in [InstallMethod::Compose, InstallMethod::Binary] {
             // The daemon bundle names daemon files whatever the choice; it is for other hosts.
             let off_text = all_text(off.command(method).unwrap()).replace(&daemon_bundle(), "");
             let on_text = all_text(on.command(method).unwrap());
@@ -866,7 +866,7 @@ fn a_windows_server_on_an_existing_database_installs_no_postgresql() {
 #[test]
 fn windows_offers_the_binary_on_amd64_only() {
     let artifacts = build_server_install_artifacts(&windows(settings()), DownloadSource::Scarf);
-    assert!(artifacts.command(ServerInstallMethod::Compose).is_none());
+    assert!(artifacts.command(InstallMethod::Compose).is_none());
     assert!(windows(settings()).validate().is_ok());
     let arm = windows(ServerInstallSettings {
         arch: ServerArch::Arm64,

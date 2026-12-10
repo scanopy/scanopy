@@ -242,22 +242,23 @@ export function useApplyDiscountSaveOfferMutation() {
 }
 
 /**
- * Query hook for the key this org has issued right now, with its type. The
- * License tab reads the key through this instead of minting on mount, so
- * opening Settings neither issues a key nor 403s before the plan lands.
+ * Query hook for the key this org has issued right now, with its type, or `null` before it has
+ * one. Reading never issues a key or starts a trial: the server setup's install step does.
  */
 export function useCurrentLicenseKeyQuery(enabled: () => boolean = () => true) {
 	return createQuery(() => ({
 		queryKey: queryKeys.licenses.currentKey(),
 		enabled: enabled(),
-		queryFn: async (): Promise<LicenseKeyResponse> => {
-			return unwrapData(await apiClient.GET('/api/v1/licenses/keys/current', {}));
+		queryFn: async (): Promise<LicenseKeyResponse | null> => {
+			const result = await apiClient.GET('/api/v1/licenses/keys/current', {});
+			requireSuccess(result);
+			return result.data?.data ?? null;
 		}
 	}));
 }
 
 export type ServerInstallSettings = components['schemas']['ServerInstallSettings'];
-export type ServerInstallMethod = components['schemas']['ServerInstallMethod'];
+export type InstallMethod = components['schemas']['InstallMethod'];
 export type ServerArch = components['schemas']['ServerArch'];
 export type ServerDistro = components['schemas']['ServerDistro'];
 export type ServerOs = components['schemas']['ServerOs'];
@@ -293,6 +294,30 @@ export function useEmailServerInstallCommandMutation() {
 	}));
 }
 
+/** Records that the user copied one of the server setup's commands. Telemetry only. */
+export function useServerInstallCommandCopiedMutation() {
+	return createMutation(() => ({
+		mutationFn: async (
+			request: components['schemas']['ServerInstallCommandCopiedRequest']
+		): Promise<void> => {
+			requireSuccess(
+				await apiClient.POST('/api/v1/licenses/install-command-copied', { body: request })
+			);
+		}
+	}));
+}
+
+/** Records whether the user says their air-gapped server is running. Telemetry only. */
+export function useServerSetupVerifiedMutation() {
+	return createMutation(() => ({
+		mutationFn: async (
+			request: components['schemas']['ServerSetupVerifiedRequest']
+		): Promise<void> => {
+			requireSuccess(await apiClient.POST('/api/v1/licenses/server-verified', { body: request }));
+		}
+	}));
+}
+
 /**
  * Mutation hook that sets which key type this org uses. A different type retires
  * the previous key and mints the new one; the same type returns the current key.
@@ -307,6 +332,9 @@ export function useCreateLicenseKeyMutation() {
 				})
 			);
 		},
+		// A read still in flight would land after the response and put back the key from
+		// before the request.
+		onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.licenses.currentKey() }),
 		// The response is the org's current key, so the tab shows the new key
 		// without a second round trip.
 		onSuccess: (data: LicenseKeyResponse) => {
@@ -324,6 +352,8 @@ export function useRotateLicenseKeyMutation() {
 		mutationFn: async (): Promise<LicenseKeyResponse> => {
 			return unwrapData(await apiClient.POST('/api/v1/licenses/keys/rotate', {}));
 		},
+		// As for a new key: a read in flight would put back the retired one.
+		onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.licenses.currentKey() }),
 		// The response is the new key, so the tab shows it without a second round trip.
 		onSuccess: (data: LicenseKeyResponse) => {
 			queryClient.setQueryData(queryKeys.licenses.currentKey(), data);

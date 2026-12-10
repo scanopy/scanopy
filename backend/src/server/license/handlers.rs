@@ -18,7 +18,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::install_artifacts::{
-    LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallMethod, ServerInstallSettings,
+    InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings,
     build_server_install_artifacts_with_license_server,
 };
 use super::instances::LicenseInstance;
@@ -39,6 +39,9 @@ use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
+use crate::server::shared::events::install_command::{InstallCommandStep, ServerInstallChoices};
+use crate::server::shared::events::traits::{Event, OrgScope};
+use crate::server::shared::events::types::AnalyticsOperation;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
@@ -51,6 +54,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_current_license_key))
         .routes(routes!(build_server_install_command))
         .routes(routes!(email_server_install_command))
+        .routes(routes!(server_install_command_copied))
+        .routes(routes!(server_setup_verified))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
         .routes(routes!(list_license_instances))
@@ -378,16 +383,16 @@ pub async fn create_license_key(
 /// Read this organization's current license key
 ///
 /// Returns whichever key type the organization has issued, minted from its
-/// current state. Online keys are deterministic, so this returns the same
-/// string every time until the key is regenerated or the type is switched.
-/// An org on a license plan with no subscription yet starts its trial here, before the key is
-/// minted.
+/// current state, or `null` when it has none yet. Online keys are
+/// deterministic, so this returns the same string every time until the key is
+/// regenerated or the type is switched. Reading never issues a key: an org
+/// with no key gets one from `POST /keys`, of the type it asks for.
 #[utoipa::path(
     get,
     path = "/keys/current",
     tags = [api_tags::INTERNAL],
     responses(
-        (status = 200, description = "The organization's current license key", body = ApiResponse<LicenseKeyResponse>),
+        (status = 200, description = "The organization's current license key, or null when it has none yet", body = ApiResponse<Option<LicenseKeyResponse>>),
         (status = 402, description = "The organization has used its trial and has no subscription", body = ApiErrorResponse),
         (status = 500, description = "The license trial could not start; retry", body = ApiErrorResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
@@ -397,19 +402,26 @@ pub async fn create_license_key(
 pub async fn get_current_license_key(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<License, Read>>>,
-) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
+) -> ApiResult<Json<ApiResponse<Option<LicenseKeyResponse>>>> {
     let organization_id = auth.require_organization_id()?;
     let current = current_license_key(&state, &auth.entity, organization_id).await?;
     Ok(Json(ApiResponse::success(current)))
 }
 
-/// The organization's current license key, minted from its current state. `authentication` is the
-/// user asking, whom the org's first issue is attributed to.
+/// The organization's current license key, minted from its current state, or `None` when it has
+/// never been issued one. Defaulting the type here would issue a key the org never chose, so a
+/// read leaves that to `POST /keys`.
 async fn current_license_key(
     state: &AppState,
     authentication: &AuthenticatedEntity,
     organization_id: Uuid,
-) -> Result<LicenseKeyResponse, ApiError> {
+) -> Result<Option<LicenseKeyResponse>, ApiError> {
+    if !load_licensed_organization(state, organization_id)
+        .await?
+        .has_issued_license_key()
+    {
+        return Ok(None);
+    }
     let organization = load_keyed_organization(state, authentication, organization_id).await?;
     let issuer = license_issuer(state)?;
 
@@ -444,15 +456,15 @@ async fn current_license_key(
             LicenseKeyType::Online,
         )
         .await?;
-        return Ok(LicenseKeyResponse {
+        return Ok(Some(LicenseKeyResponse {
             key,
             key_type: LicenseKeyType::Online,
-        });
+        }));
     }
 
     let key = mint_key(state, authentication, issuer, &organization, key_type).await?;
 
-    Ok(LicenseKeyResponse { key, key_type })
+    Ok(Some(LicenseKeyResponse { key, key_type }))
 }
 
 /// Build self-hosted server install commands
@@ -494,7 +506,7 @@ pub async fn build_server_install_command(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct EmailServerInstallCommandRequest {
     pub settings: ServerInstallSettings,
-    pub method: ServerInstallMethod,
+    pub method: InstallMethod,
 }
 
 /// Email server install command to the current user
@@ -510,6 +522,7 @@ pub struct EmailServerInstallCommandRequest {
     responses(
         (status = 200, description = "Email sent", body = EmptyApiResponse),
         (status = 400, description = "Email service not configured, or a setting the command can't carry", body = ApiErrorResponse),
+        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
         (status = 403, description = "User session, verified email or license plan required", body = ApiErrorResponse),
     ),
     security(("session" = []))
@@ -532,7 +545,9 @@ pub async fn email_server_install_command(
     let organization_id = auth.require_organization_id()?;
     request.settings.validate()?;
 
-    let current = current_license_key(&state, &auth.entity, organization_id).await?;
+    let current = current_license_key(&state, &auth.entity, organization_id)
+        .await?
+        .ok_or_else(ApiError::license_key_not_issued)?;
     let artifacts = build_server_install_artifacts_with_license_server(
         &request.settings,
         DownloadSource::for_server(&state).await,
@@ -559,6 +574,143 @@ pub async fn email_server_install_command(
         )
         .await?;
 
+    let organization = load_licensed_organization(&state, organization_id).await?;
+    publish_onboarding_event(
+        &state,
+        &auth.entity,
+        organization_id,
+        AnalyticsOperation::InstallCommandEmailed {
+            plan: organization.base.plan,
+            target: ServerInstallChoices::from_settings(&request.settings, request.method)
+                .target(current.key_type),
+        },
+    )
+    .await;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+/// Publish an onboarding step as the user who took it.
+async fn publish_onboarding_event(
+    state: &AppState,
+    authentication: &AuthenticatedEntity,
+    organization_id: Uuid,
+    operation: AnalyticsOperation,
+) {
+    state
+        .services
+        .event_bus
+        .publish(Event::new(
+            OrgScope { organization_id },
+            operation,
+            authentication.clone(),
+        ))
+        .await;
+}
+
+/// The organization's key type, for an event about a command that carries its key. A command
+/// carries a key only once one is issued.
+async fn issued_key_type(
+    state: &AppState,
+    organization_id: Uuid,
+) -> Result<(Organization, LicenseKeyType), ApiError> {
+    let organization = load_licensed_organization(state, organization_id).await?;
+    if !organization.has_issued_license_key() {
+        return Err(ApiError::license_key_not_issued());
+    }
+    let key_type = organization.base.license_key_type.unwrap_or_default();
+    Ok((organization, key_type))
+}
+
+/// Request for [`server_install_command_copied`].
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ServerInstallCommandCopiedRequest {
+    pub step: InstallCommandStep,
+    #[serde(flatten)]
+    pub choices: ServerInstallChoices,
+}
+
+/// Record a copied server install command
+///
+/// Telemetry: the user copied one of the server setup's commands. Publishes
+/// `install_command_copied` with the org's plan and key type.
+#[utoipa::path(
+    post,
+    path = "/install-command-copied",
+    tags = [api_tags::INTERNAL],
+    request_body = ServerInstallCommandCopiedRequest,
+    responses(
+        (status = 200, description = "Recorded", body = EmptyApiResponse),
+        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
+    ),
+    security(("session" = []))
+)]
+pub async fn server_install_command_copied(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<And<IsUser, Can<License, Read>>>,
+    ApiJson(request): ApiJson<ServerInstallCommandCopiedRequest>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    let organization_id = auth.require_organization_id()?;
+    let (organization, key_type) = issued_key_type(&state, organization_id).await?;
+    publish_onboarding_event(
+        &state,
+        &auth.entity,
+        organization_id,
+        AnalyticsOperation::InstallCommandCopied {
+            plan: organization.base.plan,
+            step: request.step,
+            target: request.choices.target(key_type),
+        },
+    )
+    .await;
+    Ok(Json(ApiResponse::success(())))
+}
+
+/// Request for [`server_setup_verified`].
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ServerSetupVerifiedRequest {
+    /// The user's answer: the server is running, or they need troubleshooting.
+    pub running: bool,
+    #[serde(flatten)]
+    pub choices: ServerInstallChoices,
+}
+
+/// Record whether an air-gapped server is running
+///
+/// Telemetry: after running an air-gapped server's install command, the user
+/// said whether it runs. An air-gapped server never contacts Scanopy, so this
+/// is the only sign it started. Publishes `server_setup_verified`.
+#[utoipa::path(
+    post,
+    path = "/server-verified",
+    tags = [api_tags::INTERNAL],
+    request_body = ServerSetupVerifiedRequest,
+    responses(
+        (status = 200, description = "Recorded", body = EmptyApiResponse),
+        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
+    ),
+    security(("session" = []))
+)]
+pub async fn server_setup_verified(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<And<IsUser, Can<License, Read>>>,
+    ApiJson(request): ApiJson<ServerSetupVerifiedRequest>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    let organization_id = auth.require_organization_id()?;
+    let (organization, key_type) = issued_key_type(&state, organization_id).await?;
+    publish_onboarding_event(
+        &state,
+        &auth.entity,
+        organization_id,
+        AnalyticsOperation::ServerSetupVerified {
+            plan: organization.base.plan,
+            running: request.running,
+            target: request.choices.target(key_type),
+        },
+    )
+    .await;
     Ok(Json(ApiResponse::success(())))
 }
 

@@ -29,13 +29,16 @@ use crate::server::billing::types::base::{
     PlanStatus,
 };
 use crate::server::config::{AppState, ServerConfig};
-use crate::server::license::handlers::{get_current_license_key, get_entitlement};
+use crate::server::license::handlers::{
+    create_license_key, get_current_license_key, get_entitlement,
+};
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::{test_decoding_key, test_issuer};
 use crate::server::license::mint::{MintError, PAID_THROUGH_BUFFER_DAYS};
 use crate::server::license::online::{
     ENTITLEMENT_PATH, EntitlementRequest, EntitlementResponse, InstanceUsage,
 };
+use crate::server::license::operation::LicenseOperation;
 use crate::server::license::types::{LicenseKeyType, LicenseStatus};
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
@@ -1496,4 +1499,163 @@ async fn the_annual_renewal_reminder_goes_out_once_per_renewal() {
     pass().await.unwrap();
     assert_eq!(reminded(annual.id).await, Some(next_year));
     assert_eq!(reminders(dir.path()), 2);
+}
+
+/// Collects the license key issues published on the bus.
+/// The recorder saw exactly one `license_key_issued`, for `key_type`.
+fn assert_issued_once(issued: &std::sync::Mutex<Vec<LicenseOperation>>, key_type: LicenseKeyType) {
+    let issued = issued.lock().unwrap();
+    assert!(
+        matches!(
+            issued.as_slice(),
+            [LicenseOperation::LicenseKeyIssued { key_type: issued_type, .. }] if *issued_type == key_type
+        ),
+        "{issued:?}"
+    );
+}
+
+struct IssueRecorder {
+    issued: Arc<std::sync::Mutex<Vec<LicenseOperation>>>,
+}
+
+#[async_trait::async_trait]
+impl Subscriber<LicenseOperation> for IssueRecorder {
+    fn filter(&self) -> crate::server::shared::events::traits::EventFilter<LicenseOperation> {
+        crate::server::shared::events::traits::EventFilter::all()
+    }
+    async fn handle(&self, events: Vec<Event<LicenseOperation>>) -> anyhow::Result<()> {
+        self.issued.lock().unwrap().extend(
+            events
+                .into_iter()
+                .map(|event| event.operation)
+                .filter(|operation| matches!(operation, LicenseOperation::LicenseKeyIssued { .. })),
+        );
+        Ok(())
+    }
+}
+
+/// A Plus trial with no key yet, the key routes served as its owner, and the key issues
+/// published from here on.
+async fn keyless_plus_trial() -> (
+    Arc<AppState>,
+    TestDb,
+    Uuid,
+    String,
+    Arc<std::sync::Mutex<Vec<LicenseOperation>>>,
+) {
+    let (state, container) = test_state().await;
+    let trial_end = whole_seconds_from_now(30);
+    let org = create_org(&state, get_self_hosted_plus_plan(), Some(trial_end)).await;
+    let mut trialing = reload(&state, org.id).await;
+    trialing.base.trial_end_date = Some(trial_end);
+    state
+        .services
+        .organization_service
+        .update(
+            &mut trialing,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+
+    let issued = Arc::new(std::sync::Mutex::new(Vec::new()));
+    state
+        .services
+        .event_bus
+        .register(
+            Arc::new(IssueRecorder {
+                issued: issued.clone(),
+            }),
+            "issue_recorder:billing_operation",
+        )
+        .await;
+
+    let owner = AuthenticatedEntity::User {
+        user_id: Uuid::new_v4(),
+        organization_id: org.id,
+        permissions: UserOrgPermissions::Owner,
+        access: crate::tests::access_on(UserOrgPermissions::Owner, &[]),
+        email: EmailAddress::new_unchecked("owner@example.com"),
+        email_verified: true,
+        terms_accepted_at: None,
+    };
+    let app = Router::new()
+        .route("/keys", post(create_license_key))
+        .route("/keys/current", get(get_current_license_key))
+        .layer(middleware::from_fn(
+            move |mut request: Request<Body>, next: Next| {
+                let owner = owner.clone();
+                async move {
+                    request.extensions_mut().insert(owner);
+                    next.run(request).await
+                }
+            },
+        ))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (state, container, org.id, format!("http://{addr}"), issued)
+}
+
+async fn request_key(base: &str, key_type: LicenseKeyType) -> (u16, String) {
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .post(format!("{base}/keys"))
+        .json(&serde_json::json!({ "key_type": key_type }))
+        .send()
+        .await
+        .unwrap();
+    (response.status().as_u16(), response.text().await.unwrap())
+}
+
+async fn read_key(base: &str) -> (u16, String) {
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .get(format!("{base}/keys/current"))
+        .send()
+        .await
+        .unwrap();
+    (response.status().as_u16(), response.text().await.unwrap())
+}
+
+/// The setup wizard reads the current key as the trial starts, then asks for an air-gapped
+/// one. The read must not issue the org an online key it never chose.
+#[tokio::test]
+async fn reading_the_key_before_choosing_air_gapped_issues_no_online_key() {
+    let (state, _container, org_id, base, issued) = keyless_plus_trial().await;
+
+    let (status, body) = read_key(&base).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        reload(&state, org_id).await.base.license_key_issued_at,
+        None,
+        "reading the key issued one"
+    );
+
+    let (status, body) = request_key(&base, LicenseKeyType::Offline).await;
+    assert_eq!(status, 200, "{body}");
+    state.services.event_bus.flush().await;
+
+    assert_issued_once(&issued, LicenseKeyType::Offline);
+}
+
+/// An online key is announced on its first issue only: reading or asking for it again is a
+/// re-read.
+#[tokio::test]
+async fn an_online_key_is_announced_once() {
+    let (state, _container, _org_id, base, issued) = keyless_plus_trial().await;
+
+    for _ in 0..2 {
+        let (status, body) = request_key(&base, LicenseKeyType::Online).await;
+        assert_eq!(status, 200, "{body}");
+        let (status, body) = read_key(&base).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    state.services.event_bus.flush().await;
+
+    assert_issued_once(&issued, LicenseKeyType::Online);
 }

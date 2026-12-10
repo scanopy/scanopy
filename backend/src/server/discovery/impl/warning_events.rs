@@ -18,6 +18,7 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::daemon::discovery::types::warnings::metadata::Severity;
 use crate::daemon::discovery::types::warnings::{DiscoveryWarning, DiscoveryWarningCode};
 use crate::server::credentials::r#impl::mapping::CredentialQueryPayloadDiscriminants;
 use crate::server::shared::events::EventFlags;
@@ -69,10 +70,14 @@ impl Operation for DiscoveryWarningCode {
     type Flags = EventFlags;
     type Filter = EventFilter<DiscoveryWarningCode>;
 
+    /// From the warning's severity, the same one its icon shows: data the scan lost or got only
+    /// in part warns, and a fact about the device that needs no fix is info. None is an error: a
+    /// fatal finding sets `error` on the payload and fails the run instead.
     fn log_level(&self) -> EventLogLevel {
-        // Every one of these is a non-fatal finding by construction — a fatal one sets `error` on
-        // the payload and fails the run instead.
-        EventLogLevel::Warn
+        match self.severity() {
+            Severity::Lost | Severity::Degraded => EventLogLevel::Warn,
+            Severity::Informational => EventLogLevel::Info,
+        }
     }
 
     fn event_name(&self, _scope: &DiscoveryWarningScope) -> Cow<'static, str> {

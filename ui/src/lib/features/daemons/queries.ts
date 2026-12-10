@@ -277,6 +277,19 @@ export function useTestReachabilityMutation() {
 /**
  * Mutation to email the install command to the current user
  */
+/** Records that the user copied a daemon install command. Telemetry only. */
+export function useDaemonInstallCommandCopiedMutation() {
+	return createMutation(() => ({
+		mutationFn: async (
+			request: components['schemas']['DaemonInstallCommandCopiedRequest']
+		): Promise<void> => {
+			requireSuccess(
+				await apiClient.POST('/api/v1/daemons/install-command-copied', { body: request })
+			);
+		}
+	}));
+}
+
 export function useEmailInstallCommandMutation() {
 	const queryClient = useQueryClient();
 

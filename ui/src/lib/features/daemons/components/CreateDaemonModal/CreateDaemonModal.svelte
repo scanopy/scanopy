@@ -31,6 +31,7 @@
 		useProvisionDaemonMutation,
 		useDaemonQuery,
 		useDaemonInstallCommandQuery,
+		useDaemonInstallCommandCopiedMutation,
 		useEmailInstallCommandMutation,
 		useProvisionEligibilityQuery,
 		type InstallCommandParams
@@ -213,6 +214,11 @@
 	let linuxMethod = $state<'binary' | 'docker'>('binary');
 	let windowsMethod = $state<'exe' | 'msi'>('exe');
 	let isDockerInstall = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
+
+	const copiedMutation = useDaemonInstallCommandCopiedMutation();
+	function recordCopy() {
+		copiedMutation.mutate({ os: selectedOS, method: isDockerInstall ? 'compose' : 'binary' });
+	}
 	let installCtaLabel = $derived(
 		isDockerInstall ? daemons_installIveStartedDocker() : daemons_installIveRunCommand()
 	);
@@ -652,7 +658,7 @@
 		try {
 			await copyText(currentInstallCommand);
 			hasCopied = true;
-			trackEvent('daemon_install_command_copied', { os: selectedOS, context: 'footer-cta' });
+			recordCopy();
 			pushSuccess(getCopiedToastMessage());
 		} catch (error) {
 			pushWarning(common_failedToCopy({ error: String(error) }));
@@ -1028,6 +1034,7 @@
 							onEnableSelfSigned={handleEnableSelfSigned}
 							onCopied={() => {
 								hasCopied = true;
+								recordCopy();
 								pushSuccess(getCopiedToastMessage());
 							}}
 						/>

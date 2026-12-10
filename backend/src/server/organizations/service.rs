@@ -2,6 +2,7 @@ use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::license::instances::service::{CheckIn, RecordedCheckIn};
 use crate::server::license::mint::MintError;
+use crate::server::license::operation::LicenseOperation;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
@@ -218,7 +219,7 @@ impl OrganizationService {
     }
 
     /// Record that a self-hosted server checked in. Publishes no entity event:
-    /// check-ins are frequent and change nothing a user edits. The billing
+    /// check-ins are frequent and change nothing a user edits. The license
     /// events it can produce here (activation, upgrade, resume) fire at most
     /// once per key, version or silence; see
     /// [`Organization::record_license_check_in`]. The `LicenseCheckedIn` every
@@ -277,7 +278,7 @@ impl OrganizationService {
     async fn publish_license_event(
         &self,
         organization_id: Uuid,
-        operation: BillingOperation,
+        operation: LicenseOperation,
         authentication: AuthenticatedEntity,
     ) {
         self.event_bus()
@@ -349,8 +350,9 @@ impl OrganizationService {
                 let issued_at = whole_second(crate::server::shared::clock::now());
                 locked.org.base.license_key_issued_at = Some(issued_at);
                 let organization = locked.save_quietly().await?;
-                let issued = BillingOperation::LicenseKeyIssued {
+                let issued = LicenseOperation::LicenseKeyIssued {
                     plan: Some(organization.base.plan),
+                    key_type: LicenseKeyType::Online,
                     key_version: organization.base.license_key_version,
                 };
                 (issued_at, Some(issued))
@@ -379,6 +381,10 @@ impl OrganizationService {
     /// abandons the switch: the version bump retires the previous key and
     /// cannot be undone, so persisting a type the org cannot mint would leave
     /// it with no usable key and no way back.
+    ///
+    /// An org that held no key is being issued its first, so the switch
+    /// publishes `LicenseKeyIssued` as `authentication`. A switch away from a
+    /// key the org held is a different action and publishes nothing.
     pub async fn switch_license_key_type(
         &self,
         organization_id: Uuid,
@@ -408,6 +414,7 @@ impl OrganizationService {
             return Err(SwitchKeyTypeError::AirGappedStillCurrent { paid_through });
         }
 
+        let first_issue = !locked.org.has_issued_license_key();
         locked.org.base.license_key_type = Some(key_type);
         locked.org.base.license_key_version = locked
             .org
@@ -434,8 +441,24 @@ impl OrganizationService {
         }
 
         let updated = locked
-            .save(authentication, UpdateReason::OrganizationLicenseKeyChanged)
+            .save(
+                authentication.clone(),
+                UpdateReason::OrganizationLicenseKeyChanged,
+            )
             .await?;
+
+        if first_issue {
+            self.publish_license_event(
+                organization_id,
+                LicenseOperation::LicenseKeyIssued {
+                    plan: Some(updated.base.plan),
+                    key_type,
+                    key_version: updated.base.license_key_version,
+                },
+                authentication,
+            )
+            .await;
+        }
 
         Ok(updated)
     }
