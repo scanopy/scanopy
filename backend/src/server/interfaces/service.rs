@@ -10,16 +10,13 @@ use crate::server::ip_addresses::r#impl::base::mac_of;
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     interface_neighbors::service::InterfaceNeighborService,
-    interfaces::r#impl::base::{Interface, InterfaceDataComplete},
+    interfaces::r#impl::base::{Interface, InterfaceDataComplete, if_type},
     ip_addresses::service::IPAddressService,
+    services::r#impl::patterns::ClientProbe,
     shared::{
         events::{bus::EventBus, types::UpdateReason},
         services::traits::{CrudService, EventBusService},
-        storage::{
-            filter::StorableFilter,
-            generic::GenericPostgresStorage,
-            traits::{Entity, Storage},
-        },
+        storage::{filter::StorableFilter, generic::GenericPostgresStorage, traits::Storage},
     },
     tags::entity_tags::EntityTagService,
 };
@@ -201,6 +198,7 @@ impl InterfaceService {
         &self,
         entry: Interface,
         claimed: &HashSet<Uuid>,
+        index_ties: &IndexTies,
         collected: InterfaceDataComplete,
         authentication: AuthenticatedEntity,
     ) -> Result<Interface> {
@@ -212,13 +210,14 @@ impl InterfaceService {
         // submitted for this port, independent of which branch persists the interface itself.
         let submitted_candidates = std::mem::take(&mut entry.base.neighbor_candidates);
 
-        let existing = self.find_matching_existing(&entry, claimed).await?;
+        let existing = self
+            .find_matching_existing(&entry, claimed, index_ties)
+            .await?;
 
         let persisted = if let Some(existing_entry) = existing {
             let mut updated = entry;
             updated.id = existing_entry.id;
-            updated.preserve_immutable_fields(&existing_entry);
-            updated.preserve_uncollected_data(&existing_entry, collected);
+            updated.merge_discovered(&existing_entry, collected);
             self.update(
                 &mut updated,
                 authentication,
@@ -258,6 +257,7 @@ impl InterfaceService {
         &self,
         entry: &Interface,
         claimed: &HashSet<Uuid>,
+        index_ties: &IndexTies,
     ) -> Result<Option<Interface>> {
         let host_id = entry.base.host_id;
 
@@ -266,7 +266,7 @@ impl InterfaceService {
         // identity (chassis MAC, NULL if_name) can't collapse onto one row.
         let existing = self.get_for_host(&host_id).await?;
 
-        let matched_id = match_existing_interface(entry, &existing, claimed);
+        let matched_id = match_existing_interface(entry, &existing, claimed, index_ties);
 
         Ok(matched_id.and_then(|id| existing.into_iter().find(|e| e.id == id)))
     }
@@ -293,6 +293,7 @@ pub(crate) fn match_existing_interface(
     entry: &Interface,
     existing: &[Interface],
     claimed: &HashSet<Uuid>,
+    index_ties: &IndexTies,
 ) -> Option<Uuid> {
     let available = |e: &&Interface| !claimed.contains(&e.id);
 
@@ -313,11 +314,14 @@ pub(crate) fn match_existing_interface(
     // every such port on a host would match the first other index-less row and overwrite it.
     // That is GH #614's collapse (a whole ifTable folding onto one row) reintroduced by a
     // comparison that still compiles.
+    //
+    // Two probes number a device's ports in their own namespaces, so the tier only ties rows
+    // `index_ties` says share one (GH #890).
     if let Some(if_index) = entry.base.if_index
         && let Some(found) = existing
             .iter()
             .filter(available)
-            .find(|e| e.base.if_index == Some(if_index))
+            .find(|e| e.base.if_index == Some(if_index) && index_ties.allow(entry, e))
     {
         return Some(found.id);
     }
@@ -339,6 +343,73 @@ pub(crate) fn match_existing_interface(
     }
 
     None
+}
+
+/// Which stored rows the index tier of [`match_existing_interface`] may tie an incoming row to.
+///
+/// An index means something only within the namespace of the probe that read it. A UniFi
+/// controller numbers a device's ports by `port_idx` (the front-panel label), SNMP by ifIndex.
+/// On a USW Pro Max the two agree. On a USG-Pro-4 ifIndex 1 is `lo` and the controller's port 1
+/// is `lan`, so tying by index merged a loopback into a LAN port (GH #890).
+///
+/// Rows read by the same probe, and rows with no probe (unattributed, inferred or entered by a
+/// person), tie by index as before. Rows read by a different probe tie only when the device shows
+/// the two numberings agree: the incoming batch's set of port indexes equals that probe's set of
+/// port indexes on the stored rows. One port out of place breaks the agreement, and those rows
+/// then tie only by name or by MAC.
+#[derive(Debug, Default)]
+pub struct IndexTies {
+    agreeing: HashSet<ClientProbe>,
+}
+
+impl IndexTies {
+    /// Compare the numbering of the incoming batch with each other probe's rows on the device.
+    pub fn between(incoming: &[Interface], existing: &[Interface]) -> Self {
+        let incoming_ports = port_indexes(incoming.iter());
+        let incoming_probes: HashSet<ClientProbe> = incoming
+            .iter()
+            .filter_map(|i| i.base.interface_source.probe())
+            .collect();
+        let stored_probes: HashSet<ClientProbe> = existing
+            .iter()
+            .filter_map(|i| i.base.interface_source.probe())
+            .filter(|probe| !incoming_probes.contains(probe))
+            .collect();
+        let agreeing = stored_probes
+            .into_iter()
+            .filter(|probe| {
+                let stored_ports = port_indexes(
+                    existing
+                        .iter()
+                        .filter(|i| i.base.interface_source.probe() == Some(*probe)),
+                );
+                !stored_ports.is_empty() && stored_ports == incoming_ports
+            })
+            .collect();
+        Self { agreeing }
+    }
+
+    fn allow(&self, incoming: &Interface, stored: &Interface) -> bool {
+        match (
+            incoming.base.interface_source.probe(),
+            stored.base.interface_source.probe(),
+        ) {
+            (Some(a), Some(b)) => a == b || self.agreeing.contains(&b),
+            _ => true,
+        }
+    }
+}
+
+/// The indexes of the rows that are ports: a known ifType outside the virtual families.
+fn port_indexes<'a>(interfaces: impl Iterator<Item = &'a Interface>) -> HashSet<i32> {
+    interfaces
+        .filter(|i| {
+            i.base
+                .if_type
+                .is_some_and(|t| !if_type::EXCLUDED_IF_TYPES.contains(&t))
+        })
+        .filter_map(|i| i.base.if_index)
+        .collect()
 }
 
 /// Group `interfaces` under each of `vlan_ids` they serve, as native VLAN or member VLAN, keeping
@@ -369,6 +440,7 @@ mod tests {
     use crate::server::ip_addresses::r#impl::base::{MacEvidence, MacEvidenceValue};
     use crate::server::services::r#impl::patterns::ClientProbe;
     use crate::server::shared::attribution::AttributeSource;
+    use crate::server::shared::storage::traits::Entity;
 
     /// What a credentialed SNMP walk claims for a MAC it read off the device itself.
     const SNMP_MAC: AttributeSource = AttributeSource::Probe(ClientProbe::Snmp);
@@ -412,7 +484,7 @@ mod tests {
         for mut entry in incoming {
             entry.normalize_blank_identity();
             let claim_set = if batch_aware { &claimed } else { &empty };
-            match match_existing_interface(&entry, &persisted, claim_set) {
+            match match_existing_interface(&entry, &persisted, claim_set, &IndexTies::default()) {
                 Some(id) => {
                     let pos = persisted.iter().position(|e| e.id == id).unwrap();
                     let mut updated = entry;
@@ -539,7 +611,12 @@ mod tests {
         ];
         let incoming = make_iface(12, None, Some(mac));
         assert_eq!(
-            match_existing_interface(&incoming, &persisted, &HashSet::new()),
+            match_existing_interface(
+                &incoming,
+                &persisted,
+                &HashSet::new(),
+                &IndexTies::default()
+            ),
             None,
             "ambiguous shared MAC must not collapse onto a sibling"
         );
@@ -649,5 +726,236 @@ mod tests {
         assert_eq!(grouped.get(&vlan_a), Some(&vec![trunk.id]));
         assert_eq!(grouped.get(&vlan_b), Some(&vec![trunk.id, access.id]));
         assert!(!grouped.contains_key(&unrequested));
+    }
+
+    /// GH #890: two probes reporting one device, replayed scan by scan.
+    mod two_probes {
+        use super::*;
+        use crate::server::interfaces::r#impl::base::{FdbMacs, FdbMacsValue, if_type};
+
+        const SNMP: AttributeSource = AttributeSource::Probe(ClientProbe::Snmp);
+        const UNIFI: AttributeSource = AttributeSource::Probe(ClientProbe::UnifiController);
+        const CLIENT_PORT: AttributeSource =
+            AttributeSource::ClientPort(ClientProbe::UnifiController);
+
+        /// One scan through the matcher and the discovery merge, as `create_with_children` runs
+        /// it: index ties settled once for the batch, then each row matched and merged.
+        fn scan(mut stored: Vec<Interface>, incoming: Vec<Interface>) -> Vec<Interface> {
+            let ties = IndexTies::between(&incoming, &stored);
+            let mut claimed = HashSet::new();
+            for mut entry in incoming {
+                entry.normalize_blank_identity();
+                match match_existing_interface(&entry, &stored, &claimed, &ties) {
+                    Some(id) => {
+                        let pos = stored.iter().position(|e| e.id == id).unwrap();
+                        entry.id = id;
+                        entry.merge_discovered(&stored[pos], InterfaceDataComplete::default());
+                        stored[pos] = entry;
+                        claimed.insert(id);
+                    }
+                    None => {
+                        claimed.insert(entry.id);
+                        stored.push(entry);
+                    }
+                }
+            }
+            stored
+        }
+
+        fn row(
+            source: AttributeSource,
+            if_index: i32,
+            if_name: &str,
+            if_descr: &str,
+            if_type: i32,
+        ) -> Interface {
+            Interface::new(InterfaceBase {
+                if_index: Some(if_index),
+                if_name: Some(if_name.to_string()),
+                if_descr: Some(if_descr.to_string()),
+                if_type: Some(if_type),
+                interface_source: source,
+                vlan_membership_source: source,
+                ..Default::default()
+            })
+        }
+
+        fn mac(row: Interface, mac: &str, source: AttributeSource) -> Interface {
+            let mut row = row;
+            row.base.mac_address = Some(MacEvidence::new(
+                MacEvidenceValue(mac.parse::<MacAddress>().unwrap()),
+                source,
+            ));
+            row
+        }
+
+        fn named<'a>(rows: &'a [Interface], if_name: &str) -> &'a Interface {
+            rows.iter()
+                .find(|r| r.base.if_name.as_deref() == Some(if_name))
+                .unwrap_or_else(|| panic!("no row named {if_name}"))
+        }
+
+        /// The USG-Pro-4's ifTable: `lo` at ifIndex 1, then eth0 to eth3.
+        fn usg_snmp() -> Vec<Interface> {
+            let mut rows = vec![row(SNMP, 1, "lo", "lo", if_type::SOFTWARE_LOOPBACK)];
+            for n in 0..4 {
+                let name = format!("eth{n}");
+                rows.push(mac(
+                    row(SNMP, n + 2, &name, &name, if_type::ETHERNET_CSMA_CD),
+                    &format!("02:00:00:00:00:0{n}"),
+                    SNMP,
+                ));
+            }
+            rows
+        }
+
+        /// The controller's `port_table` for the same gateway, as `port_to_interface` maps it:
+        /// `port_idx` 1 to 4, labels in `if_alias`, and the kernel name as `if_name` when the
+        /// controller sends `ifname`.
+        fn usg_unifi(with_ifname: bool) -> Vec<Interface> {
+            ["lan", "lan2", "wan", "wan2"]
+                .into_iter()
+                .zip(0..)
+                .map(|(label, n)| {
+                    let ifname = format!("eth{n}");
+                    let if_name = if with_ifname { ifname.as_str() } else { label };
+                    let mut port = mac(
+                        row(UNIFI, n + 1, if_name, label, if_type::ETHERNET_CSMA_CD),
+                        &format!("02:00:00:00:00:0{n}"),
+                        UNIFI,
+                    );
+                    port.base.if_alias = Some(label.to_string());
+                    port
+                })
+                .collect()
+        }
+
+        fn assert_usg_ports_pair_by_name(rows: &[Interface]) {
+            assert_eq!(
+                rows.len(),
+                5,
+                "lo and four ports, nothing merged or duplicated"
+            );
+            let lo = named(rows, "lo");
+            assert_eq!(
+                lo.base.if_alias, None,
+                "the loopback took no controller label"
+            );
+            assert_eq!(lo.base.if_type, Some(if_type::SOFTWARE_LOOPBACK));
+            for (label, n) in ["lan", "lan2", "wan", "wan2"].into_iter().zip(0..) {
+                let port = named(rows, &format!("eth{n}"));
+                assert_eq!(port.base.if_alias.as_deref(), Some(label));
+                assert_eq!(port.base.if_index, Some(n + 2), "SNMP's ifIndex stands");
+            }
+        }
+
+        #[test]
+        fn a_gateways_controller_ports_pair_with_its_kernel_interfaces_in_either_order() {
+            let snmp_first = scan(scan(scan(vec![], usg_snmp()), usg_unifi(true)), usg_snmp());
+            assert_usg_ports_pair_by_name(&scan(snmp_first, usg_unifi(true)));
+
+            let unifi_first = scan(scan(vec![], usg_unifi(true)), usg_snmp());
+            assert_usg_ports_pair_by_name(&scan(unifi_first, usg_unifi(true)));
+        }
+
+        /// A controller that sends no `ifname` still sends each gateway port's own MAC, which
+        /// the device's ifPhysAddress carries too.
+        #[test]
+        fn without_a_kernel_name_gateway_ports_pair_by_mac_and_never_by_index() {
+            let rows = scan(scan(vec![], usg_snmp()), usg_unifi(false));
+            assert_eq!(rows.len(), 5);
+            assert_eq!(named(&rows, "lo").base.if_alias, None);
+            assert_eq!(named(&rows, "eth0").base.if_alias.as_deref(), Some("lan"));
+        }
+
+        /// The USW Pro Max: ifIndex N is front-panel port N, `0/N` by ifName and `Port N` by
+        /// ifDescr. The controller numbers the same ports 1 to 18 and names port 9 `NAS`.
+        fn usw_snmp() -> Vec<Interface> {
+            (1..=18)
+                .map(|n| {
+                    row(
+                        SNMP,
+                        n,
+                        &format!("0/{n}"),
+                        &format!("Port {n}"),
+                        if_type::ETHERNET_CSMA_CD,
+                    )
+                })
+                .collect()
+        }
+
+        fn usw_unifi(native_vlan: Uuid) -> Vec<Interface> {
+            (1..=18)
+                .map(|n| {
+                    let label = if n == 9 {
+                        "NAS".to_string()
+                    } else {
+                        format!("Port {n}")
+                    };
+                    let mut port = row(UNIFI, n, &label, &label, if_type::ETHERNET_CSMA_CD);
+                    port.base.if_alias = Some(label);
+                    port.base.native_vlan_id = Some(native_vlan);
+                    port
+                })
+                .collect()
+        }
+
+        #[test]
+        fn a_switch_port_keeps_its_name_and_vlan_whichever_probe_ran_last() {
+            let native = Uuid::new_v4();
+            let mut rows = scan(vec![], usw_snmp());
+            for _ in 0..2 {
+                rows = scan(rows, usw_unifi(native));
+                rows = scan(rows, usw_snmp());
+                assert_eq!(rows.len(), 18, "one row per port");
+                let port = named(&rows, "0/9");
+                assert_eq!(port.base.if_descr.as_deref(), Some("Port 9"));
+                assert_eq!(port.base.if_alias.as_deref(), Some("NAS"));
+                assert_eq!(port.base.native_vlan_id, Some(native));
+                assert_eq!(port.base.vlan_membership_source, UNIFI);
+                assert_eq!(port.base.interface_source, SNMP);
+            }
+        }
+
+        #[test]
+        fn a_probe_clears_vlan_membership_it_recorded_itself() {
+            let native = Uuid::new_v4();
+            let rows = scan(scan(vec![], usw_snmp()), usw_unifi(native));
+            let untagged = usw_unifi(native)
+                .into_iter()
+                .map(|mut p| {
+                    p.base.native_vlan_id = None;
+                    p
+                })
+                .collect();
+            let rows = scan(rows, untagged);
+            assert_eq!(named(&rows, "0/9").base.native_vlan_id, None);
+        }
+
+        /// GH #889: the controller lists the server on port 9. An SNMP scan of the same switch
+        /// that places no forwarding entry on the port must not clear that list.
+        #[test]
+        fn a_controllers_client_list_survives_a_walk_with_nothing_on_the_port() {
+            let server_mac = "02:00:00:00:00:99".to_string();
+            let with_client = usw_unifi(Uuid::new_v4())
+                .into_iter()
+                .map(|mut p| {
+                    if p.base.if_index == Some(9) {
+                        p.base.fdb_macs = Some(FdbMacs::new(
+                            FdbMacsValue(vec![server_mac.clone()]),
+                            CLIENT_PORT,
+                        ));
+                    }
+                    p
+                })
+                .collect();
+            let rows = scan(scan(scan(vec![], usw_snmp()), with_client), usw_snmp());
+            let port = named(&rows, "0/9");
+            assert_eq!(port.base.fdb_macs(), Some([server_mac].as_slice()));
+            assert_eq!(
+                port.base.fdb_macs.as_ref().map(|f| f.source()),
+                Some(CLIENT_PORT)
+            );
+        }
     }
 }

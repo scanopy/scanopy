@@ -1,6 +1,6 @@
 //! IP/MAC-based host matching, locking, upsert, and merging.
 use super::*;
-use crate::server::interfaces::service::match_existing_interface;
+use crate::server::interfaces::service::{IndexTies, match_existing_interface};
 use crate::server::ip_addresses::r#impl::base::MacEvidence;
 
 use super::recreated_containers::{ContainerGuest, stored_container_host};
@@ -476,9 +476,12 @@ impl HostService {
             .interface_service
             .get_for_host(&destination_host.id)
             .await?;
+        let other_interfaces = self.interface_service.get_for_host(&other_host.id).await?;
+        let index_ties = IndexTies::between(&other_interfaces, &dest_link_interfaces);
         let mut claimed: HashSet<Uuid> = HashSet::new();
-        for other_if in self.interface_service.get_for_host(&other_host.id).await? {
-            match match_existing_interface(&other_if, &dest_link_interfaces, &claimed) {
+        for other_if in other_interfaces {
+            match match_existing_interface(&other_if, &dest_link_interfaces, &claimed, &index_ties)
+            {
                 Some(dest_if_id) => {
                     claimed.insert(dest_if_id);
                     self.interface_neighbor_service

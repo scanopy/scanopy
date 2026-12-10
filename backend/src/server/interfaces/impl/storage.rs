@@ -8,7 +8,7 @@ use crate::server::shared::attribution::{AttributeSource, Attributed};
 use crate::server::shared::storage::attributed;
 use crate::server::{
     interfaces::r#impl::base::{
-        FdbMacsValue, IfAdminStatus, IfOperStatus, Interface, InterfaceBase,
+        FdbMacsValue, IfAdminStatus, IfOperStatus, Interface, InterfaceBase, InterfaceDataComplete,
     },
     shared::{
         entities::EntityDiscriminants,
@@ -282,6 +282,18 @@ impl Interface {
             Attributed::apply(&mut merged, incoming);
         }
         self.base.mac_address = merged;
+    }
+
+    /// Settle a discovered reading of a port against the stored row it matched: the registry's
+    /// field rules, then the groups this scan did not read in full, then source precedence.
+    ///
+    /// Discovery only. An API update goes through the registry rules alone, so a person's edit is
+    /// never weighed against a probe's rank.
+    pub(crate) fn merge_discovered(&mut self, existing: &Self, collected: InterfaceDataComplete) {
+        let incoming_source = self.base.interface_source;
+        self.preserve_immutable_fields(existing);
+        self.preserve_uncollected_data(existing, collected);
+        self.defer_to_owning_source(existing, incoming_source);
     }
 
     pub(crate) fn merge_interface_source(&mut self, existing: &Self) {
