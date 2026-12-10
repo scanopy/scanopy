@@ -286,6 +286,7 @@ impl DiscoveryRunner {
             .utils
             .get_subnets_from_docker_networks(site_id, client, runtime, Uuid::nil())
             .await
+            .map(|(subnets, _)| subnets)
             .unwrap_or_else(|e| {
                 // Said here because nothing downstream will.
                 tracing::warn!(

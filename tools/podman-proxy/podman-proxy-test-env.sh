@@ -8,13 +8,20 @@ set -euo pipefail
 # to find.
 #
 # Usage: tools/podman-proxy/podman-proxy-test-env.sh up [--tls] [--port PORT]
+#                                                       [--read-only] [--upstream HOST:PORT]
 #        tools/podman-proxy/podman-proxy-test-env.sh down [--clean]
 #        tools/podman-proxy/podman-proxy-test-env.sh status
 #        tools/podman-proxy/podman-proxy-test-env.sh workload [up|down]
+#        tools/podman-proxy/podman-proxy-test-env.sh lab [up [--podman-version TAG]|down|capture DIR]
 #
 # macOS note: Podman runs inside a VM (`podman machine`). The script resolves the
 # host-side socket from `podman machine inspect`; start the machine first with
 # `podman machine init && podman machine start`.
+#
+# `lab` runs a pinned, rootful Podman inside Docker Desktop instead of the machine, seeded
+# with the GH #901 layout (three containers on Podman's default network, two on a
+# user-defined `scanopy` network, two on host networking). Put the read-only proxy in
+# front of it with `up --read-only --upstream 127.0.0.1:2379`.
 
 WORK_DIR=/tmp/podman-proxy-test-env
 PID_FILE="$WORK_DIR/nginx.pid"
@@ -23,6 +30,12 @@ CERT_DIR="$WORK_DIR/certs"
 STATE_FILE="$WORK_DIR/state"
 # Distinct from docker-proxy's 2376 so both harnesses can run side by side.
 DEFAULT_PORT=2378
+
+LAB_CONTAINER=scanopy-podman-lab
+LAB_PORT=2379
+# The GH #901 reporter's version. v5.2.5 reports endpoint NetworkID as the network name.
+LAB_DEFAULT_VERSION=v5.8.9
+LAB_IMAGE=docker.io/library/alpine:3.20
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -79,6 +92,12 @@ check_deps() {
             esac
         done
         exit 1
+    fi
+
+    # A TCP upstream (the lab) needs no local socket.
+    if [ -n "${1:-}" ]; then
+        PODMAN_SOCK_RESOLVED=""
+        return
     fi
 
     PODMAN_SOCK_RESOLVED=$(resolve_podman_sock)
@@ -151,6 +170,11 @@ generate_nginx_conf() {
     local port="$1"
     local tls="$2"
     local sock="$3"
+    local upstream="$4"
+    local read_only="$5"
+
+    local server="unix:$sock"
+    [ -n "$upstream" ] && server="$upstream"
 
     cat > "$CONF_FILE" <<EOF
 worker_processes 1;
@@ -165,7 +189,7 @@ http {
     access_log $WORK_DIR/access.log;
 
     upstream podman {
-        server unix:$sock;
+        server $server;
     }
 
     server {
@@ -183,6 +207,28 @@ EOF
         ssl_protocols TLSv1.2 TLSv1.3;
         ssl_ciphers HIGH:!aNULL:!MD5;
 EOF
+    fi
+
+    # Read-only mode mirrors a locked-down proxy (GH #901): GET on the Docker-compatible
+    # listing and inspect endpoints only. /info, the libpod API and exec are refused.
+    if [ "$read_only" = "true" ]; then
+        cat >> "$CONF_FILE" <<EOF
+
+        location ~ ^(/v[0-9.]+)?/(_ping|version|networks|containers/json|containers/[^/]+/json)\$ {
+            limit_except GET HEAD { deny all; }
+            proxy_pass http://podman;
+            proxy_set_header Host \$host;
+            proxy_read_timeout 300;
+            proxy_connect_timeout 10;
+        }
+
+        location / {
+            return 403;
+        }
+    }
+}
+EOF
+        return
     fi
 
     cat >> "$CONF_FILE" <<EOF
@@ -223,16 +269,20 @@ print_pem_contents() {
 cmd_up() {
     local port="$DEFAULT_PORT"
     local tls=false
+    local read_only=false
+    local upstream=""
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --tls) tls=true; shift ;;
             --port) port="$2"; shift 2 ;;
+            --read-only) read_only=true; shift ;;
+            --upstream) upstream="$2"; shift 2 ;;
             *) echo "Unknown option: $1"; exit 1 ;;
         esac
     done
 
-    check_deps
+    check_deps "$upstream"
 
     # Check if already running
     if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
@@ -246,7 +296,8 @@ cmd_up() {
     echo ""
     printf "${BOLD}Podman Proxy Test Environment${NC}\n"
     echo "=============================="
-    printf "Podman socket: %s\n" "$PODMAN_SOCK_RESOLVED"
+    printf "Podman upstream: %s\n" "${upstream:-$PODMAN_SOCK_RESOLVED}"
+    [ "$read_only" = true ] && printf "Read-only: GET on /networks, /containers/json, /containers/*/json\n"
 
     # Generate TLS certs if needed
     if [ "$tls" = true ]; then
@@ -255,7 +306,7 @@ cmd_up() {
     fi
 
     # Generate nginx config
-    generate_nginx_conf "$port" "$tls" "$PODMAN_SOCK_RESOLVED"
+    generate_nginx_conf "$port" "$tls" "$PODMAN_SOCK_RESOLVED" "$upstream" "$read_only"
 
     # Start nginx
     echo "Starting nginx proxy..."
@@ -277,7 +328,8 @@ cmd_up() {
     # Save state for status command
     echo "port=$port" > "$STATE_FILE"
     echo "tls=$tls" >> "$STATE_FILE"
-    echo "sock=$PODMAN_SOCK_RESOLVED" >> "$STATE_FILE"
+    echo "sock=${upstream:-$PODMAN_SOCK_RESOLVED}" >> "$STATE_FILE"
+    echo "read_only=$read_only" >> "$STATE_FILE"
 
     # Print summary
     local scheme="http"
@@ -433,10 +485,134 @@ cmd_workload() {
     esac
 }
 
+# Pinned rootful Podman in Docker Desktop, serving its API on 127.0.0.1:$LAB_PORT, seeded
+# with the GH #901 layout. Containers are alpine `sleep` processes: only their network
+# attachments matter.
+cmd_lab() {
+    if ! command -v docker &>/dev/null; then
+        printf "${RED}docker CLI not found${NC} (the lab runs Podman inside Docker Desktop)\n"
+        exit 1
+    fi
+
+    local action="${1:-up}"
+    shift || true
+
+    case "$action" in
+        up)
+            local version="$LAB_DEFAULT_VERSION"
+            while [[ $# -gt 0 ]]; do
+                case "$1" in
+                    --podman-version) version="$2"; shift 2 ;;
+                    *) echo "Unknown option: $1"; exit 1 ;;
+                esac
+            done
+
+            if docker ps -a --format '{{.Names}}' | grep -qx "$LAB_CONTAINER"; then
+                printf "${YELLOW}Lab already exists${NC}. Run '$0 lab down' first.\n"
+                exit 1
+            fi
+
+            # The image's own containers.conf puts every container in the host's namespaces
+            # (it targets nested builds), so this one restores a host's defaults: containers
+            # on Podman's default bridge network. Docker Desktop's kernel refuses netavark's
+            # firewall rules, and nothing here needs NAT, so the firewall driver is off.
+            # Nested overlay storage makes every exec fail with EINVAL, hence vfs on a volume.
+            mkdir -p "$WORK_DIR"
+            cat > "$WORK_DIR/lab-containers.conf" <<EOF
+[containers]
+netns="bridge"
+ipcns="private"
+utsns="private"
+cgroupns="private"
+cgroups="enabled"
+log_driver="k8s-file"
+[engine]
+cgroup_manager="cgroupfs"
+events_logger="file"
+runtime="crun"
+[network]
+firewall_driver="none"
+EOF
+
+            echo "Starting rootful Podman $version in Docker..."
+            docker run -d --privileged --name "$LAB_CONTAINER" \
+                -p "127.0.0.1:$LAB_PORT:8080" \
+                -e STORAGE_DRIVER=vfs \
+                -v /var/lib/containers \
+                -v "$WORK_DIR/lab-containers.conf:/etc/containers/containers.conf:ro" \
+                "quay.io/podman/stable:$version" \
+                podman system service --time=0 tcp://0.0.0.0:8080 >/dev/null
+
+            local i
+            for i in $(seq 1 30); do
+                curl -fsS "http://127.0.0.1:$LAB_PORT/_ping" >/dev/null 2>&1 && break
+                sleep 1
+            done
+            if ! curl -fsS "http://127.0.0.1:$LAB_PORT/_ping" >/dev/null 2>&1; then
+                printf "${RED}Podman API did not come up${NC}. Logs: docker logs $LAB_CONTAINER\n"
+                exit 1
+            fi
+
+            local p="docker exec $LAB_CONTAINER podman"
+            $p pull -q "$LAB_IMAGE" >/dev/null
+            $p network create --subnet 172.31.0.0/26 --gateway 172.31.0.1 scanopy >/dev/null
+            local name
+            for name in checkmk portainer_agent dozzle-agent-root; do
+                $p run -d --name "$name" "$LAB_IMAGE" sleep infinity >/dev/null
+            done
+            for name in scanopy-db scanopy-server; do
+                $p run -d --name "$name" --network scanopy "$LAB_IMAGE" sleep infinity >/dev/null
+            done
+            for name in scanopy-podman-proxy scanopy-daemon; do
+                $p run -d --name "$name" --network host "$LAB_IMAGE" sleep infinity >/dev/null
+            done
+
+            echo ""
+            printf "  ${GREEN}✓${NC} Podman %s API on http://127.0.0.1:%s\n" \
+                "$($p version --format '{{.Server.Version}}')" "$LAB_PORT"
+            $p ps --format "table {{.Names}}\t{{.Networks}}"
+            echo ""
+            echo "Put the read-only proxy in front of it:"
+            echo "  $0 up --read-only --upstream 127.0.0.1:$LAB_PORT"
+            ;;
+        down)
+            docker rm -f -v "$LAB_CONTAINER" >/dev/null 2>&1 || true
+            rm -f "$WORK_DIR/lab-containers.conf"
+            rmdir "$WORK_DIR" 2>/dev/null || true
+            printf "  ${GREEN}✓${NC} lab removed\n"
+            ;;
+        capture)
+            # Save what a read-only client sees: the Docker-compatible network listing and
+            # every container's inspect response, through the running proxy.
+            local dir="${1:?Usage: $0 lab capture DIR}"
+            local base="http://127.0.0.1:$DEFAULT_PORT"
+            if [ -f "$STATE_FILE" ]; then
+                # shellcheck source=/dev/null
+                source "$STATE_FILE"
+                base="http://127.0.0.1:$port"
+            fi
+            mkdir -p "$dir"
+            curl -fsS "$base/networks" | jq . > "$dir/networks.json"
+            curl -fsS "$base/containers/json?all=true" | jq -r '.[].Id' \
+                | while read -r id; do curl -fsS "$base/containers/$id/json"; done \
+                | jq -s 'sort_by(.Name)' > "$dir/containers.json"
+            printf "  ${GREEN}✓${NC} %s/networks.json, %s/containers.json\n" "$dir" "$dir"
+            ;;
+        *)
+            echo "Usage: $0 lab {up [--podman-version TAG]|down|capture DIR}"
+            exit 1
+            ;;
+    esac
+}
+
 case "${1:-}" in
     up)
         shift
         cmd_up "$@"
+        ;;
+    lab)
+        shift
+        cmd_lab "$@"
         ;;
     down)
         shift
@@ -456,6 +632,9 @@ case "${1:-}" in
         echo "  down [--clean]            — Stop proxy (--clean removes certs too)"
         echo "  status                    — Show current proxy state"
         echo "  workload [up|down]        — Create/remove a discoverable pod + containers"
+        echo "  lab up [--podman-version TAG] — Rootful pinned Podman in Docker, GH #901 layout"
+        echo "  lab down | lab capture DIR    — Remove the lab / save its API responses"
+        echo "  up --read-only --upstream 127.0.0.1:$LAB_PORT — Read-only proxy for the lab"
         echo ""
         echo "Examples:"
         echo "  $0 up                     # HTTP proxy on port $DEFAULT_PORT"

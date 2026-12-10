@@ -1,0 +1,99 @@
+[
+  {
+    "Name": "scanopy",
+    "Id": "e7b131b68aa231720844da7d9621c4bf2cba16ca3b495e50a780d128ed61f314",
+    "Created": "2026-12-10T00:16:23.936886422Z",
+    "Scope": "local",
+    "Driver": "bridge",
+    "EnableIPv6": false,
+    "IPAM": {
+      "Driver": "default",
+      "Options": {
+        "driver": "host-local"
+      },
+      "Config": [
+        {
+          "Subnet": "172.31.0.0/26",
+          "Gateway": "172.31.0.1"
+        }
+      ]
+    },
+    "Internal": false,
+    "Attachable": false,
+    "Ingress": false,
+    "ConfigFrom": {
+      "Network": ""
+    },
+    "ConfigOnly": false,
+    "Containers": {
+      "72b48788d9b213c2b7de10724276154e604b7cc197cf7a94d8b9d3d7421080f6": {
+        "Name": "scanopy-db",
+        "EndpointID": "",
+        "MacAddress": "4a:32:f3:29:39:39",
+        "IPv4Address": "172.31.0.2/26",
+        "IPv6Address": ""
+      },
+      "a1fffcb818f2af47a9f2cd08a6d519457e4983f0076399144c43eac0f1d19d2c": {
+        "Name": "scanopy-server",
+        "EndpointID": "",
+        "MacAddress": "a2:7a:1a:7f:76:e7",
+        "IPv4Address": "172.31.0.3/26",
+        "IPv6Address": ""
+      }
+    },
+    "Options": {},
+    "Labels": {}
+  },
+  {
+    "Name": "bridge",
+    "Id": "2f259bab93aaaaa2542ba43ef33eb990d0999ee1b9924b557b7be53c0b7a1bb9",
+    "Created": "2026-12-10T00:16:27.546560632Z",
+    "Scope": "local",
+    "Driver": "bridge",
+    "EnableIPv6": false,
+    "IPAM": {
+      "Driver": "default",
+      "Options": {
+        "driver": "host-local"
+      },
+      "Config": [
+        {
+          "Subnet": "10.88.0.0/16",
+          "Gateway": "10.88.0.1"
+        }
+      ]
+    },
+    "Internal": false,
+    "Attachable": false,
+    "Ingress": false,
+    "ConfigFrom": {
+      "Network": ""
+    },
+    "ConfigOnly": false,
+    "Containers": {
+      "3144a716282ece950413b3c6646e7345d138d8cda96fa4b46a7ecd4b7b2f1030": {
+        "Name": "portainer_agent",
+        "EndpointID": "",
+        "MacAddress": "ca:a2:e7:a3:75:d2",
+        "IPv4Address": "10.88.0.3/16",
+        "IPv6Address": ""
+      },
+      "6826027e95195cf13cb0a565ff1dc3b8d8200b29205571015203981afadbfb8b": {
+        "Name": "dozzle-agent-root",
+        "EndpointID": "",
+        "MacAddress": "fa:6f:88:05:b8:c1",
+        "IPv4Address": "10.88.0.4/16",
+        "IPv6Address": ""
+      },
+      "8f50b0efbb384f19543f792381a6d0e63d3548fe6d041a2880262807a9c1b3e3": {
+        "Name": "checkmk",
+        "EndpointID": "",
+        "MacAddress": "3e:fa:c6:35:e3:05",
+        "IPv4Address": "10.88.0.2/16",
+        "IPv6Address": ""
+      }
+    },
+    "Options": {},
+    "Labels": {}
+  }
+]
