@@ -20,6 +20,7 @@
 		billing_nonProductionCount,
 		billing_rateMonthly,
 		billing_rateMonthlyEquivalent,
+		billing_rateMonthlyEquivalentApprox,
 		billing_rateYearly,
 		billing_hostingCloudTooltip,
 		billing_hostingSelfHostedTooltip,
@@ -178,7 +179,7 @@
 	}
 
 	type BillingPeriod = 'monthly' | 'yearly';
-	let billingPeriod = $state<BillingPeriod>('yearly');
+	let billingPeriod = $state<BillingPeriod>('monthly');
 
 	const billingPeriodOptions = [
 		{ value: 'monthly', label: common_monthly() },
@@ -351,6 +352,15 @@
 	function isAnnual(plan: BillingPlan): boolean {
 		const metadata = billingPlanHelpers.getMetadata(plan.type);
 		return !metadata?.custom_price && plan.rate === 'Year' && plan.base_cents > 0;
+	}
+
+	/** "that's $80/mo" under a yearly total; "about" only when the yearly total doesn't divide by 12. */
+	function monthlyEquivalent(plan: BillingPlan): string {
+		if (!isAnnual(plan)) return '';
+		const amount = formatCents(plan.base_cents / 12);
+		return plan.base_cents % 12 === 0
+			? billing_rateMonthlyEquivalent({ amount })
+			: billing_rateMonthlyEquivalentApprox({ amount });
 	}
 
 	// Every card gets the monthly-equivalent row when any card shows a yearly total, so rows align.
@@ -575,9 +585,7 @@
 								<div
 									class={`text-center text-xs text-tertiary ${isAnnual(plan) ? 'opacity-100' : 'opacity-0'}`}
 								>
-									{billing_rateMonthlyEquivalent({
-										amount: isAnnual(plan) ? formatCents(plan.base_cents / 12) : ''
-									})}
+									{monthlyEquivalent(plan)}
 								</div>
 							{/if}
 							<div
