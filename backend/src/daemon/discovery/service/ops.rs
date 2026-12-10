@@ -2341,8 +2341,8 @@ pub enum DiscoveryAbort {
     /// The session kept running after it was aborted, so the daemon exits for its supervisor to
     /// restart it.
     #[error(
-        "The scan stopped responding during {phase} and kept running {stuck_secs}s after it was \
-         stopped. The daemon restarted to recover."
+        "The scan stopped responding during {phase} and did not stop within {stuck_secs}s. The \
+         daemon restarted to recover."
     )]
     Stuck {
         phase: &'static str,

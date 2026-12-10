@@ -10,6 +10,7 @@ import {
 import { openTab } from '#lib/shared/stores/url-state.ts';
 import {
 	credentialIntegrations,
+	discoveryTerminalReasons,
 	issueActions,
 	type IssueOverridesMetadata
 } from '#lib/shared/stores/metadata.ts';
@@ -18,6 +19,7 @@ import { openCredentialCreate } from '#lib/features/credentials/utils/prefill.ts
 import type { IconComponent } from '#lib/shared/utils/types.ts';
 import { credentialIdsOf, type DiscoveryWarningCode, type WarningEntry } from './warnings';
 import type { CredentialLookup } from './snmpCheck';
+import type { DiscoveryUpdatePayload } from '../types/api';
 
 type CredentialIntegration = components['schemas']['CredentialIntegration'];
 type IssueFix = components['schemas']['IssueFix'];
@@ -284,10 +286,8 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 				}
 			};
 
-		case 'ReportBug': {
-			const reportBug = run.reportBug;
-			return reportBug ? { label, icon, run: reportBug } : null;
-		}
+		case 'ReportBug':
+			return reportBugAction(run);
 
 		case 'RaiseFdLimit':
 		case 'OpenDaemonConfigGuide': {
@@ -304,6 +304,31 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 		default:
 			return null;
 	}
+}
+
+/** Opens the bug report dialog over the run. None when the view mounts no dialog. */
+function reportBugAction(run: WarningRunContext): WarningAction | null {
+	const reportBug = run.reportBug;
+	if (!reportBug) return null;
+	return {
+		label: actionLabel('ReportBug'),
+		icon: issueActions.getIconComponent('ReportBug'),
+		run: reportBug
+	};
+}
+
+/**
+ * The action under a failed run's outcome: Report a bug, for a reason whose fix is a report
+ * (`discovery-terminal-reasons.json` metadata `issue_fix`). The reason's other fixes act on the
+ * scan or the daemon, which the Issue offers.
+ */
+export function outcomeActionFor(
+	reason: DiscoveryUpdatePayload['reason'],
+	run: WarningRunContext
+): WarningAction | null {
+	if (!reason) return null;
+	const fix = discoveryTerminalReasons.getMetadata(reason).issue_fix;
+	return fix?.action.type === 'ReportBug' ? reportBugAction(run) : null;
 }
 
 /** Opens the row's credential, or the credentials list when no id was recorded. */
