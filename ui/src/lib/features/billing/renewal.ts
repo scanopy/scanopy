@@ -24,6 +24,16 @@ export function renewalLabel(org: OrgBase | undefined | null): string | null {
 	return m.billing_nextRenewalOn({ date: formatDate(org.next_renewal_at) });
 }
 
+/** A price in whole dollars, for comparing plans side by side. */
+export function wholeDollarPrice(cents: number): string {
+	return (cents / 100).toLocaleString('en-US', {
+		style: 'currency',
+		currency: 'USD',
+		minimumFractionDigits: 0,
+		maximumFractionDigits: 0
+	});
+}
+
 /** "$4,000.00 per year": the price of one billing period at `rate`. */
 export function periodPriceLabel(cents: number, rate: BillingPlan['rate']): string {
 	const price = (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });

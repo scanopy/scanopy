@@ -4,7 +4,7 @@
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
-	import { periodPriceLabel } from '#lib/features/billing/renewal.ts';
+	import { wholeDollarPrice } from '#lib/features/billing/renewal.ts';
 	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { billingPlans, features } from '#lib/shared/stores/metadata.ts';
@@ -12,6 +12,8 @@
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import {
+		billing_rateMonthly,
+		billing_rateYearly,
 		common_airGapped,
 		common_online,
 		settings_billing_license_onlineLockedUntil,
@@ -26,7 +28,8 @@
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_planAlsoIncludes,
 		settings_serverSetup_planTrialStarts,
-		settings_serverSetup_planTrialUntil
+		settings_serverSetup_planTrialUntil,
+		settings_serverSetup_pricesFootnote
 	} from '#lib/paraglide/messages.js';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
@@ -90,9 +93,27 @@
 			.map((key) => features.getName(key));
 	}
 
-	// A card on another plan carries its own comparison link, by its price; otherwise it sits under
-	// the cards.
+	// A card on another plan carries its own comparison link; otherwise it sits under the cards.
 	let cardComparesPlans = $derived(addedFeatures(airGappedPlanType).length > 0);
+
+	/** The trial `planType` starts or is in, as the cards and the footnote word it. */
+	function trialLabel(planType: string | null): string | null {
+		const plan = plans.find((option) => option.type === planType);
+		const trial = plan ? planTrial(plan, org, trialPending) : null;
+		if (trial?.type === 'starts') return settings_serverSetup_planTrialStarts({ days: trial.days });
+		if (trial?.type === 'until')
+			return settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) });
+		return null;
+	}
+
+	// The same trial on both cards is said once, under them; otherwise each card says its own.
+	let sharedTrial = $derived.by(() => {
+		const online = trialLabel(orgPlanType);
+		return online === trialLabel(airGappedPlanType) ? online : null;
+	});
+	let anyPriced = $derived(
+		plans.some((plan) => plan.type === orgPlanType || plan.type === airGappedPlanType)
+	);
 </script>
 
 {#snippet deploymentCard(
@@ -107,7 +128,7 @@
 )}
 	{@const selected = deployment === type}
 	{@const plan = plans.find((option) => option.type === planType) ?? null}
-	{@const trial = plan ? planTrial(plan, org, trialPending) : null}
+	{@const trial = trialLabel(planType)}
 	{@const added = addedFeatures(planType)}
 	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
 	<HoverPopover content={why.popover ?? null} class="flex">
@@ -140,41 +161,41 @@
 				>
 					<Icon class="h-5 w-5" />
 				</div>
-				<div class="min-w-0 flex-1 space-y-2">
+				<div class="min-w-0 flex-1 space-y-3">
 					<div>
-						<div class="text-sm">
-							<span class="font-medium text-primary">{title}</span>
+						<div class="flex items-baseline justify-between gap-3">
+							<span class="text-sm font-medium text-primary">{title}</span>
 							{#if plan}
-								<span class="text-secondary">· {billingPlans.getName(plan.type)}</span>
+								<span class="text-xs text-tertiary">{billingPlans.getName(plan.type)}</span>
 							{/if}
 						</div>
 						{#if plan}
-							<p class="text-xs text-secondary">
-								{periodPriceLabel(plan.base_cents, plan.rate)}
-								{#if trial}
-									·
-									<span class="text-success">
-										{trial.type === 'starts'
-											? settings_serverSetup_planTrialStarts({ days: trial.days })
-											: settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) })}
-									</span>
-								{/if}
+							<p class="mt-1">
+								<span class="text-base font-medium text-primary"
+									>{wholeDollarPrice(plan.base_cents)}</span
+								><span class="text-sm text-tertiary"
+									>{plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}</span
+								>
 							</p>
+							{#if trial && !sharedTrial}
+								<p class="text-xs text-success">{trial}</p>
+							{/if}
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
 					</div>
 					{@render details?.()}
 					{#if plan && added.length > 0}
-						<!-- What the price difference buys, with the full comparison beside it. -->
-						<p class="text-xs text-secondary">
-							{settings_serverSetup_planAlsoIncludes({
-								plan: billingPlans.getName(plan.type),
-								features: joinList(added, 'conjunction')
-							})}
-							<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
+						<!-- What the price difference buys, with the full comparison under it. -->
+						<div class="border-t pt-3 text-xs" style="border-color: var(--color-border)">
+							<p class="text-secondary">
+								{settings_serverSetup_planAlsoIncludes({
+									features: joinList(added, 'conjunction')
+								})}
+							</p>
+							<button type="button" class="mt-1 text-link hover:underline" onclick={onChangePlan}>
 								{settings_serverSetup_compareFeatures()}
 							</button>
-						</p>
+						</div>
 					{/if}
 				</div>
 			</label>
@@ -246,6 +267,12 @@
 			airGappedDetails
 		)}
 	</div>
+	{#if anyPriced}
+		<p class="text-xs text-tertiary">
+			{settings_serverSetup_pricesFootnote()}
+			{#if sharedTrial}<span class="text-success">{sharedTrial}</span>{/if}
+		</p>
+	{/if}
 	{#if !cardComparesPlans}
 		<button type="button" class="text-sm text-link hover:underline" onclick={onChangePlan}>
 			{settings_serverSetup_compareAllPlans()}
