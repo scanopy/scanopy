@@ -1,19 +1,15 @@
 <script lang="ts">
 	import { AlertTriangle } from '@lucide/svelte';
-	import type { Snippet } from 'svelte';
 	import BaseInlineFeedback from './BaseInlineFeedback.svelte';
 
 	let {
 		title = 'Error',
 		body = null,
-		dismissableKey = null,
-		children
+		dismissableKey = null
 	}: {
 		title?: string;
 		body?: string | null;
 		dismissableKey?: string | null;
-		/** An action that belongs to the message. See `BaseInlineFeedback`. */
-		children?: Snippet;
 	} = $props();
 </script>
 
@@ -21,7 +17,6 @@
 	{title}
 	{body}
 	{dismissableKey}
-	{children}
 	Icon={AlertTriangle}
 	borderColor="border-red-200 dark:border-red-600/30"
 	bgColor="bg-red-50 dark:bg-red-900/20"

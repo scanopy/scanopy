@@ -67,7 +67,7 @@
 		type WarningAffects,
 		type WarningSubject
 	} from '../../utils/warnings';
-	import { actionFor, outcomeActionFor, type WarningRunContext } from '../../utils/warningActions';
+	import { actionFor, type WarningRunContext } from '../../utils/warningActions';
 
 	interface Props {
 		payload: DiscoveryUpdatePayload;
@@ -248,20 +248,7 @@
 
 {#if outcome}
 	{#if payload.phase === 'Failed'}
-		{@const action = outcomeActionFor(payload.reason, run)}
-		<InlineDanger title={outcome.label} body={outcome.body}>
-			{#if action}
-				{@const ActionIcon = action.icon}
-				<button
-					type="button"
-					class="btn-secondary flex items-center gap-1 py-1 text-xs"
-					onclick={action.run}
-				>
-					<ActionIcon class="h-3.5 w-3.5 shrink-0" />
-					{action.label}
-				</button>
-			{/if}
-		</InlineDanger>
+		<InlineDanger title={outcome.label} body={outcome.body} />
 	{:else}
 		<InlineWarning title={outcome.label} body={outcome.body} />
 	{/if}
