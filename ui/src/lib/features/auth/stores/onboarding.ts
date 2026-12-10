@@ -125,7 +125,7 @@ function createOnboardingStore() {
 				hosting: state.hosting // Preserve for billing page
 			})),
 
-		setUseCase: (useCase: OnboardingUseCase) =>
+		setUseCase: (useCase: OnboardingUseCase | null) =>
 			updateAndPersist((state) => ({
 				...state,
 				useCase
