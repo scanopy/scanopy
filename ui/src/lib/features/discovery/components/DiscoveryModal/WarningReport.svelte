@@ -96,7 +96,9 @@
 			// The reason leads here, where the status is already known from the row that was
 			// opened. A run from before reasons existed has only its phase to show.
 			label: reason?.name ?? payload.phase,
-			body: [payload.error, reason?.description].filter(Boolean).join(' ') || null
+			// The run's own error says what happened to this run, which the reason's general
+			// description would only repeat. A run with no error falls back to the description.
+			body: payload.error || reason?.description || null
 		};
 	});
 
