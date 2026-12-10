@@ -16,6 +16,7 @@
 	import { lowercasePreservingAcronyms } from '#lib/shared/utils/formatting.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import type { Unavailable } from '#lib/shared/components/data/types.ts';
+	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 
 	interface Props {
 		// Global
@@ -82,6 +83,9 @@
 		/** Why an item's edit, remove or move action can't run, and whether it still shows. */
 		itemEditUnavailable?: (item: T) => Unavailable | undefined;
 		itemRemoveUnavailable?: (item: T) => Unavailable | undefined;
+		/** Replaces the disabled remove button's tooltip with a popover the pointer can enter,
+		 *  for a reason that carries a link. */
+		itemRemoveUnavailablePopover?: Snippet<[{ item: T }]>;
 		itemReorderUnavailable?: (item: T) => Unavailable | undefined;
 		/** Why an item is in the list but can't be acted on. The row shows dimmed, with this
 		 *  reason on hover. */
@@ -165,6 +169,7 @@
 		itemEditUnavailable = () => undefined,
 		itemRemoveUnavailable = () => undefined,
 		itemReorderUnavailable = () => undefined,
+		itemRemoveUnavailablePopover,
 		getItemDisabledReason = () => null,
 		stickyHeader = false,
 		reorderDisabledTooltip = undefined,
@@ -538,20 +543,30 @@
 						{/if}
 
 						{#if !isItemEditing(item, index) && allowItemRemove && removeUnavailable?.state !== 'hidden'}
-							<span class="flex" data-tooltip={removeUnavailable?.reason} use:tooltip>
-								<button
-									type="button"
-									onclick={(e) => {
-										e.stopPropagation();
-										removeItem(index);
-									}}
-									disabled={!!removeUnavailable}
-									class="btn-icon-danger"
-									title={removeUnavailable ? undefined : common_remove()}
+							{@const removePopover = removeUnavailable ? itemRemoveUnavailablePopover : undefined}
+							{#snippet removeUnavailableContent()}
+								{@render removePopover?.({ item })}
+							{/snippet}
+							<HoverPopover content={removePopover ? removeUnavailableContent : null} class="flex">
+								<span
+									class="flex"
+									data-tooltip={removePopover ? undefined : removeUnavailable?.reason}
+									use:tooltip
 								>
-									<Trash2 size={16} />
-								</button>
-							</span>
+									<button
+										type="button"
+										onclick={(e) => {
+											e.stopPropagation();
+											removeItem(index);
+										}}
+										disabled={!!removeUnavailable}
+										class="btn-icon-danger"
+										title={removeUnavailable ? undefined : common_remove()}
+									>
+										<Trash2 size={16} />
+									</button>
+								</span>
+							</HoverPopover>
 						{/if}
 					</div>
 
