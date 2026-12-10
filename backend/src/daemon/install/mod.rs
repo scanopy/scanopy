@@ -616,7 +616,7 @@ fn remove_retired_binaries(bin_path: &Path) -> Vec<PathBuf> {
 /// executing. Writing to it directly fails there: `ETXTBSY` on Unix, a sharing violation on
 /// Windows. Renaming swaps the directory entry instead, which both platforms allow: the running
 /// daemon keeps the inode it started from and picks the new binary up when it next restarts.
-fn place_binary(dest: &Path) -> Result<()> {
+pub(crate) fn place_binary(dest: &Path) -> Result<()> {
     let src = std::env::current_exe().context("Failed to locate the running executable")?;
 
     if let (Ok(s), Ok(d)) = (src.canonicalize(), dest.canonicalize())

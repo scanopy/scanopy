@@ -19626,17 +19626,23 @@
             "type": "object",
             "description": "The ready-to-paste install command for each method.",
             "required": [
-              "compose",
               "binary"
             ],
             "properties": {
               "binary": {
                 "$ref": "#/components/schemas/ServerInstallCommand",
-                "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+                "description": "Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or\nPowerShell for Windows with PostgreSQL and Windows services."
               },
               "compose": {
-                "$ref": "#/components/schemas/ServerInstallCommand",
-                "description": "Docker Compose install command."
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ServerInstallCommand",
+                    "description": "Docker Compose install command. `None` on Windows, which offers no Compose install."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },
@@ -30780,6 +30786,43 @@
           },
           {
             "type": "object",
+            "title": "SubnetTooLargeToScan",
+            "description": "A subnet in the scan's targets holds more addresses than the daemon walks one by one, so\nthe scan skipped it. An IPv6 /64 is the usual case.",
+            "required": [
+              "subnet_id",
+              "cidr",
+              "addresses",
+              "code"
+            ],
+            "properties": {
+              "addresses": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Addresses the subnet holds, saturated at `u64::MAX`.",
+                "minimum": 0
+              },
+              "cidr": {
+                "type": "string",
+                "description": "The subnet, in CIDR notation."
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SubnetTooLargeToScan"
+                ]
+              },
+              "subnet_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The subnet, so the UI can link it. `None` once that subnet has been deleted."
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "ContainerSubnetScanned",
             "description": "A container bridge network was scanned over the network, which the container runtime's\nown listing makes redundant.",
             "required": [
@@ -30936,6 +30979,34 @@
                 "enum": [
                   "IcmpSweepUnavailable"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SessionStuckDaemonRestarted",
+            "description": "The scan stopped responding and ignored the watchdog's stop, so the daemon restarted to\nrecover.",
+            "required": [
+              "phase",
+              "stuck_secs",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SessionStuckDaemonRestarted"
+                ]
+              },
+              "phase": {
+                "type": "string",
+                "description": "The step the scan was on, such as `icmp_sweep` or `deep_scan`."
+              },
+              "stuck_secs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "How long the scan kept running after it was told to stop, in seconds.",
+                "minimum": 0
               }
             }
           },
@@ -31380,12 +31451,14 @@
           "ArpSweepTruncated",
           "IcmpSweepTruncated",
           "SubnetProbedWithoutInterface",
+          "SubnetTooLargeToScan",
           "ContainerSubnetScanned",
           "DeepScanConcurrencyReduced",
           "PortScanDescriptorsExhausted",
           "InterfaceFilterMatchedNothing",
           "ArpSweepUnavailable",
           "IcmpSweepUnavailable",
+          "SessionStuckDaemonRestarted",
           "LldpNeighbourNotFound",
           "LldpNeighbourAmbiguous",
           "LldpPortNoStrategy",
@@ -44909,17 +44982,23 @@
         "type": "object",
         "description": "The ready-to-paste install command for each method.",
         "required": [
-          "compose",
           "binary"
         ],
         "properties": {
           "binary": {
             "$ref": "#/components/schemas/ServerInstallCommand",
-            "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+            "description": "Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or\nPowerShell for Windows with PostgreSQL and Windows services."
           },
           "compose": {
-            "$ref": "#/components/schemas/ServerInstallCommand",
-            "description": "Docker Compose install command."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerInstallCommand",
+                "description": "Docker Compose install command. `None` on Windows, which offers no Compose install."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -44998,6 +45077,10 @@
             "type": "boolean",
             "description": "The server is for staging, testing or recovery. It takes a non-production slot on the\nlicense key instead of the production one, and shows a banner saying so."
           },
+          "os": {
+            "$ref": "#/components/schemas/ServerOs",
+            "description": "The server's operating system, which picks the commands' shell and service manager."
+          },
           "public_url": {
             "type": [
               "string",
@@ -45056,6 +45139,14 @@
             "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure."
           }
         }
+      },
+      "ServerOs": {
+        "type": "string",
+        "description": "An operating system the server is installed on.",
+        "enum": [
+          "linux",
+          "windows"
+        ]
       },
       "Service": {
         "allOf": [

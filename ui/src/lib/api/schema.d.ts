@@ -6540,10 +6540,12 @@ export interface components {
         ApiResponse_ServerInstallArtifacts: {
             /** @description The ready-to-paste install command for each method. */
             data?: {
-                /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
+                /**
+                 * @description Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or
+                 *     PowerShell for Windows with PostgreSQL and Windows services.
+                 */
                 binary: components["schemas"]["ServerInstallCommand"];
-                /** @description Docker Compose install command. */
-                compose: components["schemas"]["ServerInstallCommand"];
+                compose?: components["schemas"]["ServerInstallCommand"] | null;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -11163,6 +11165,21 @@ export interface components {
              */
             subnet_id: string | null;
         } | {
+            /**
+             * Format: int64
+             * @description Addresses the subnet holds, saturated at `u64::MAX`.
+             */
+            addresses: number;
+            /** @description The subnet, in CIDR notation. */
+            cidr: string;
+            /** @enum {string} */
+            code: "SubnetTooLargeToScan";
+            /**
+             * Format: uuid
+             * @description The subnet, so the UI can link it. `None` once that subnet has been deleted.
+             */
+            subnet_id: string | null;
+        } | {
             /** @description The subnet, in CIDR notation. */
             cidr: string;
             /** @enum {string} */
@@ -11216,6 +11233,16 @@ export interface components {
         } | {
             /** @enum {string} */
             code: "IcmpSweepUnavailable";
+        } | {
+            /** @enum {string} */
+            code: "SessionStuckDaemonRestarted";
+            /** @description The step the scan was on, such as `icmp_sweep` or `deep_scan`. */
+            phase: string;
+            /**
+             * Format: int64
+             * @description How long the scan kept running after it was told to stop, in seconds.
+             */
+            stuck_secs: number;
         } | (components["schemas"]["UnmatchedNeighbour"] & {
             /** @enum {string} */
             code: "LldpNeighbourNotFound";
@@ -11310,7 +11337,7 @@ export interface components {
          *     [`DiscoveryWarning::code`] is an exhaustive match, so the two cannot drift.
          * @enum {string}
          */
-        DiscoveryWarningCode: "InterfaceSetCutShort" | "InterfaceDetailsCutShort" | "SnmpWalkEntryCap" | "SnmpWalkUnsupported" | "SnmpWalkDesynchronised" | "SnmpWalkPartialDiscarded" | "SnmpWalkPartialRecorded" | "SnmpWalkBridgeMibAbsent" | "SnmpWalkNoAnswer" | "SnmpWalkFailed" | "ClaimedCountReadCutShort" | "ClaimedCountUnderRead" | "ClaimedCapabilityReadCutShort" | "ClaimedCapabilityEmpty" | "LldpLocalPortDropped" | "LldpLocalPortDroppedReadCutShort" | "LldpLocalPortMisplaced" | "MalformedNeighboursWalkCutShort" | "MalformedNeighboursGhostRows" | "MalformedNeighboursIncompleteRecords" | "MalformedNeighboursUnexpectedType" | "MalformedNeighboursUnreadableIndex" | "SnmpCollectedNothing" | "VlanRecordingFailed" | "VlanPortsUnresolved" | "EqualReachIntegrationsMerged" | "CredentialTargetNotScanned" | "CredentialTargetNotResponding" | "CredentialDaemonOsMismatch" | "CredentialNeedsNewerDaemon" | "CredentialWithoutTarget" | "CredentialLoginUnavailable" | "CredentialGateClosed" | "CredentialRejected" | "CredentialMalformed" | "CredentialTlsFailed" | "CredentialNotThisService" | "CredentialCollectionFailed" | "CredentialCollectionTimedOut" | "CredentialUnreachable" | "CredentialTimedOut" | "IntegrationWithoutCredential" | "GuestOutsideScan" | "GuestBehindHypervisor" | "GuestIsolated" | "ConnectionsWithoutProtocolResponse" | "ScanTimeLimitWithEstimate" | "ScanTimeLimit" | "DcpSweepTimedOut" | "IcmpSweepTimedOut" | "ReverseDnsTimedOut" | "ArpSweepTruncated" | "IcmpSweepTruncated" | "SubnetProbedWithoutInterface" | "ContainerSubnetScanned" | "DeepScanConcurrencyReduced" | "PortScanDescriptorsExhausted" | "InterfaceFilterMatchedNothing" | "ArpSweepUnavailable" | "IcmpSweepUnavailable" | "LldpNeighbourNotFound" | "LldpNeighbourAmbiguous" | "LldpPortNoStrategy" | "LldpPortNotFound" | "LldpPortAmbiguous" | "ConnectedDevicePortDown" | "ConnectedDeviceNotLearned" | "ConnectedDeviceDiscovered" | "ProvisionalSubnetInferred" | "UnconfirmedHostInferred" | "NeighbourResolutionIncomplete" | "FdbResolutionIncomplete" | "OutdatedDaemonFormat" | "DaemonInDesktopVm" | "WarningsTruncated" | "Unknown";
+        DiscoveryWarningCode: "InterfaceSetCutShort" | "InterfaceDetailsCutShort" | "SnmpWalkEntryCap" | "SnmpWalkUnsupported" | "SnmpWalkDesynchronised" | "SnmpWalkPartialDiscarded" | "SnmpWalkPartialRecorded" | "SnmpWalkBridgeMibAbsent" | "SnmpWalkNoAnswer" | "SnmpWalkFailed" | "ClaimedCountReadCutShort" | "ClaimedCountUnderRead" | "ClaimedCapabilityReadCutShort" | "ClaimedCapabilityEmpty" | "LldpLocalPortDropped" | "LldpLocalPortDroppedReadCutShort" | "LldpLocalPortMisplaced" | "MalformedNeighboursWalkCutShort" | "MalformedNeighboursGhostRows" | "MalformedNeighboursIncompleteRecords" | "MalformedNeighboursUnexpectedType" | "MalformedNeighboursUnreadableIndex" | "SnmpCollectedNothing" | "VlanRecordingFailed" | "VlanPortsUnresolved" | "EqualReachIntegrationsMerged" | "CredentialTargetNotScanned" | "CredentialTargetNotResponding" | "CredentialDaemonOsMismatch" | "CredentialNeedsNewerDaemon" | "CredentialWithoutTarget" | "CredentialLoginUnavailable" | "CredentialGateClosed" | "CredentialRejected" | "CredentialMalformed" | "CredentialTlsFailed" | "CredentialNotThisService" | "CredentialCollectionFailed" | "CredentialCollectionTimedOut" | "CredentialUnreachable" | "CredentialTimedOut" | "IntegrationWithoutCredential" | "GuestOutsideScan" | "GuestBehindHypervisor" | "GuestIsolated" | "ConnectionsWithoutProtocolResponse" | "ScanTimeLimitWithEstimate" | "ScanTimeLimit" | "DcpSweepTimedOut" | "IcmpSweepTimedOut" | "ReverseDnsTimedOut" | "ArpSweepTruncated" | "IcmpSweepTruncated" | "SubnetProbedWithoutInterface" | "SubnetTooLargeToScan" | "ContainerSubnetScanned" | "DeepScanConcurrencyReduced" | "PortScanDescriptorsExhausted" | "InterfaceFilterMatchedNothing" | "ArpSweepUnavailable" | "IcmpSweepUnavailable" | "SessionStuckDaemonRestarted" | "LldpNeighbourNotFound" | "LldpNeighbourAmbiguous" | "LldpPortNoStrategy" | "LldpPortNotFound" | "LldpPortAmbiguous" | "ConnectedDevicePortDown" | "ConnectedDeviceNotLearned" | "ConnectedDeviceDiscovered" | "ProvisionalSubnetInferred" | "UnconfirmedHostInferred" | "NeighbourResolutionIncomplete" | "FdbResolutionIncomplete" | "OutdatedDaemonFormat" | "DaemonInDesktopVm" | "WarningsTruncated" | "Unknown";
         /**
          * @description An action as the role comparison shows it. `Write` is one [`Action`] and reads as Edit, plus
          *     Create on a resource where it adds rows.
@@ -17231,10 +17258,12 @@ export interface components {
         ServerDistro: "debian12" | "debian13" | "ubuntu2204" | "ubuntu2404" | "other";
         /** @description The ready-to-paste install command for each method. */
         ServerInstallArtifacts: {
-            /** @description Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd. */
+            /**
+             * @description Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or
+             *     PowerShell for Windows with PostgreSQL and Windows services.
+             */
             binary: components["schemas"]["ServerInstallCommand"];
-            /** @description Docker Compose install command. */
-            compose: components["schemas"]["ServerInstallCommand"];
+            compose?: components["schemas"]["ServerInstallCommand"] | null;
         };
         /** @description One method's command. An air-gapped install has a download step to run first. */
         ServerInstallCommand: {
@@ -17289,6 +17318,8 @@ export interface components {
              *     license key instead of the production one, and shows a banner saying so.
              */
             non_production?: boolean;
+            /** @description The server's operating system, which picks the commands' shell and service manager. */
+            os?: components["schemas"]["ServerOs"];
             /**
              * @description The address users reach the server at. Invite links, email links and Daemon Poll install
              *     commands are built from it.
@@ -17316,22 +17347,27 @@ export interface components {
             use_secure_session_cookies?: boolean;
         };
         /**
+         * @description An operating system the server is installed on.
+         * @enum {string}
+         */
+        ServerOs: "linux" | "windows";
+        /**
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-10T00:25:00.350115Z",
+         *           "created_at": "2026-12-10T18:46:24.235684Z",
          *           "first_discovery_id": null,
-         *           "id": "f4ba7835-fd89-4f99-8e42-3b0fff1765c8",
+         *           "id": "7ae6a58f-8b05-4513-8165-da380f8d616a",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-10T00:25:00.350115Z",
+         *           "last_seen_at": "2026-12-10T18:46:24.235684Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-10T00:25:00.350115Z",
-         *           "valid_from": "2026-12-10T00:25:00.350115Z",
+         *           "updated_at": "2026-12-10T18:46:24.235684Z",
+         *           "valid_from": "2026-12-10T18:46:24.235684Z",
          *           "valid_to": null
          *         }
          *       ],

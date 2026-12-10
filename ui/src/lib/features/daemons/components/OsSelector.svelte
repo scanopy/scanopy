@@ -37,6 +37,8 @@
 		showMethods?: boolean;
 		/** Grey out the OS buttons, e.g. once credentials were created for the chosen OS. */
 		osDisabled?: boolean;
+		/** The OSes offered, in order. The server setup offers only those the server runs on. */
+		osOptions?: DaemonOS[];
 	}
 
 	let {
@@ -52,10 +54,10 @@
 		children,
 		showOs = true,
 		showMethods = true,
-		osDisabled = false
+		osDisabled = false,
+		osOptions: osOrder = ['linux', 'macos', 'windows', 'freebsd']
 	}: Props = $props();
 
-	const osOrder: DaemonOS[] = ['linux', 'macos', 'windows', 'freebsd'];
 	let osOptions = $derived(osOrder.map((id) => ({ id, label: osLabel(id) })));
 
 	let linuxMethodOptions = $derived([

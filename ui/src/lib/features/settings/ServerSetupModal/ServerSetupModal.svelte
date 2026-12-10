@@ -47,8 +47,10 @@
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import { getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import ServerTroubleshootingChecklist, {
-		VERIFY_COMMAND
+		verifyCommand
 	} from './ServerTroubleshootingChecklist.svelte';
+	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
+	import { SERVER_OSES } from './server-os.ts';
 	import {
 		email as emailFormat,
 		hostnameFormat,
@@ -78,7 +80,8 @@
 		type ServerArch,
 		type ServerDistro,
 		type ServerInstallMethod,
-		type ServerInstallSettings
+		type ServerInstallSettings,
+		type ServerOs
 	} from '#lib/features/billing/queries.ts';
 	import {
 		common_arm64,
@@ -230,7 +233,14 @@
 		settings_serverSetup_verifyTroubleTitle,
 		settings_serverSetup_verifyYes,
 		settings_serverSetup_waitingDesc,
-		settings_serverSetup_waitingTitle
+		settings_serverSetup_waitingTitle,
+		settings_serverSetup_airGappedWindowsDescription,
+		settings_serverSetup_airGappedWindowsExistingDbDescription,
+		settings_serverSetup_osLinuxDescription,
+		settings_serverSetup_osWindowsDescription,
+		settings_serverSetup_windowsDescription,
+		settings_serverSetup_windowsExistingDbDescription,
+		settings_serverSetup_windowsNoCompose
 	} from '#lib/paraglide/messages.js';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 
@@ -388,15 +398,23 @@
 	);
 	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
 	let existingDatabase = $derived(settings?.external_database != null);
-	let asksOs = $derived(airGapped && method === 'binary' && !existingDatabase);
+	// Windows has one install method and one architecture, so the install step asks neither. Read
+	// from the submitted settings, so the step always matches the command fetched for them.
+	let windows = $derived(settings?.os === 'windows');
+	let asksArch = $derived(airGapped && !windows);
+	let asksOs = $derived(asksArch && method === 'binary' && !existingDatabase);
 	let choicesComplete = $derived(
-		method != null && (!airGapped || (arch != null && (!asksOs || distro != null)))
+		method != null && (!asksArch || (arch != null && (!asksOs || distro != null)))
 	);
-	// The air-gapped platform picks, for the install events. An online install picks neither.
-	let platform = $derived(airGapped ? { arch, distro: asksOs ? distro : null } : {});
+	// The OS, and the air-gapped platform picks, for the install events. An online install picks
+	// neither.
+	let platform = $derived({
+		os: settings?.os,
+		...(asksArch ? { arch, distro: asksOs ? distro : null } : {})
+	});
 	// Names the choices still missing, where the commands will appear once they are made.
 	let pickHint = $derived.by(() => {
-		const needArch = airGapped && arch == null;
+		const needArch = asksArch && arch == null;
 		const needOs = asksOs && distro == null;
 		if (method == null)
 			return needArch
@@ -458,12 +476,15 @@
 		const artifacts = commandQuery.data;
 		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
 			return null;
-		const { prepare, install } = artifacts[method];
-		return { prepare: prepare ?? null, install: withSecrets(install) };
+		const chosen = artifacts[method];
+		if (!chosen) return null;
+		return { prepare: chosen.prepare ?? null, install: withSecrets(chosen.install) };
 	});
 
 	const form = createForm(() => ({
 		defaultValues: {
+			// The OS the server runs on, which picks the commands' shell and service manager.
+			os: 'linux' as ServerOs,
 			// On unless the user unchecks it, so a first scan starts without installing a daemon.
 			integrated_daemon: true,
 			// On by default, since they ask for the same server address: a team server needs both.
@@ -537,6 +558,7 @@
 				disable_download_gateway:
 					value.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
 				air_gapped: airGapped,
+				os: value.os,
 				integrated_daemon: value.integrated_daemon,
 				// The lock decides it whatever the field holds, so the command can't ask for a production
 				// server the key has no room for.
@@ -1100,7 +1122,7 @@
 	function handleOpen() {
 		activeTab = 'deployment';
 		generateError = null;
-		method = null;
+		method = values.os === 'windows' ? 'binary' : null;
 		arch = null;
 		distro = null;
 		advancing = false;
@@ -1267,22 +1289,41 @@
 	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
 	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
+	// Windows offers the binary only, so picking it settles the method. Linux asks again.
+	function selectOs(os: ServerOs) {
+		// The command was built for the other OS, so the settings are submitted again.
+		settings = null;
+		method = os === 'windows' ? 'binary' : null;
+		arch = null;
+		distro = null;
+		resetCopied();
+		trackEvent('server_setup_os_selected', { os });
+	}
+
 	let methodDescription = $derived(
-		method === 'compose'
+		windows
 			? airGapped
-				? settings_serverSetup_airGappedComposeDescription()
-				: settings_serverSetup_composeDescription()
-			: method === 'binary'
+				? existingDatabase
+					? settings_serverSetup_airGappedWindowsExistingDbDescription()
+					: settings_serverSetup_airGappedWindowsDescription()
+				: existingDatabase
+					? settings_serverSetup_windowsExistingDbDescription()
+					: settings_serverSetup_windowsDescription()
+			: method === 'compose'
 				? airGapped
-					? existingDatabase
-						? settings_serverSetup_airGappedBinaryExistingDbDescription()
-						: distro === 'other'
-							? settings_serverSetup_airGappedBinaryOtherDescription()
-							: settings_serverSetup_airGappedBinaryDescription()
-					: existingDatabase
-						? settings_serverSetup_binaryExistingDbDescription()
-						: settings_serverSetup_binaryDescription()
-				: null
+					? settings_serverSetup_airGappedComposeDescription()
+					: settings_serverSetup_composeDescription()
+				: method === 'binary'
+					? airGapped
+						? existingDatabase
+							? settings_serverSetup_airGappedBinaryExistingDbDescription()
+							: distro === 'other'
+								? settings_serverSetup_airGappedBinaryOtherDescription()
+								: settings_serverSetup_airGappedBinaryDescription()
+						: existingDatabase
+							? settings_serverSetup_binaryExistingDbDescription()
+							: settings_serverSetup_binaryDescription()
+					: null
 	);
 </script>
 
@@ -1382,6 +1423,25 @@
 					onAddCardForAirGapped={addCardForAirGapped}
 					onChangePlan={changePlan}
 				/>
+				<form.Field name="os">
+					{#snippet children(field)}
+						<OsSelector
+							osOptions={SERVER_OSES}
+							selectedOS={values.os}
+							onOsSelect={(os) => {
+								field.handleChange(os as ServerOs);
+								selectOs(os as ServerOs);
+							}}
+							showMethods={false}
+						>
+							<p class="text-sm text-secondary">
+								{values.os === 'windows'
+									? settings_serverSetup_osWindowsDescription()
+									: settings_serverSetup_osLinuxDescription()}
+							</p>
+						</OsSelector>
+					{/snippet}
+				</form.Field>
 			{:else if activeTab === 'features'}
 				{#if allServersTaken}
 					<InlineWarning title={settings_serverSetup_allServerSlotsTaken()} />
@@ -1662,7 +1722,7 @@
 						{settings_serverSetup_verifyTroubleTitle()}
 					</h3>
 				</div>
-				{#if method}<ServerTroubleshootingChecklist {method} airGapped={true} />{/if}
+				{#if method}<ServerTroubleshootingChecklist {method} os={values.os} airGapped={true} />{/if}
 			{:else if verifyResult === 'asking'}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
@@ -1671,11 +1731,11 @@
 					<p class="mt-1 text-sm text-secondary">{settings_serverSetup_verifyDesc()}</p>
 				</div>
 				<CodeContainer
-					language="bash"
+					language={windows ? 'powershell' : 'bash'}
 					expandable={false}
 					maxHeight=""
 					showLineNumbers={false}
-					code={VERIFY_COMMAND}
+					code={verifyCommand(values.os)}
 				/>
 			{:else if status !== 'idle'}
 				<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} onTimeout={handleTimeout}>
@@ -1712,58 +1772,66 @@
 								{settings_serverSetup_troubleTitle()}
 							</h3>
 						</div>
-						{#if method}<ServerTroubleshootingChecklist {method} airGapped={false} />{/if}
+						{#if method}<ServerTroubleshootingChecklist
+								{method}
+								os={values.os}
+								airGapped={false}
+							/>{/if}
 					{/snippet}
 				</ConnectionWait>
 			{:else}
-				<div class="flex gap-6">
-					<div class="space-y-2">
-						<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
-						<SegmentedControl
-							options={methodOptions}
-							selected={method ?? ''}
-							onchange={(value) => {
-								method = value as ServerInstallMethod;
-								resetCopied();
-								trackEvent('server_setup_method_selected', { method });
-							}}
-							size="md"
-						/>
-					</div>
-					{#if airGapped}
+				{#if windows}
+					<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
+				{:else}
+					<div class="flex gap-6">
 						<div class="space-y-2">
-							<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
+							<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
 							<SegmentedControl
-								options={archOptions}
-								selected={arch ?? ''}
+								options={methodOptions}
+								selected={method ?? ''}
 								onchange={(value) => {
-									arch = value as ServerArch;
+									method = value as ServerInstallMethod;
 									resetCopied();
+									trackEvent('server_setup_method_selected', { method });
 								}}
 								size="md"
 							/>
 						</div>
-						{#if asksOs}
+						{#if airGapped}
 							<div class="space-y-2">
-								<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
+								<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
 								<SegmentedControl
-									options={distroOptions}
-									selected={distro ?? ''}
+									options={archOptions}
+									selected={arch ?? ''}
 									onchange={(value) => {
-										distro = value as ServerDistro;
+										arch = value as ServerArch;
 										resetCopied();
 									}}
 									size="md"
 								/>
 							</div>
+							{#if asksOs}
+								<div class="space-y-2">
+									<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
+									<SegmentedControl
+										options={distroOptions}
+										selected={distro ?? ''}
+										onchange={(value) => {
+											distro = value as ServerDistro;
+											resetCopied();
+										}}
+										size="md"
+									/>
+								</div>
+							{/if}
 						{/if}
+					</div>
+					{#if airGapped}
+						<p class="text-sm text-secondary">
+							{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
+							<CopyableValue variant="inline" value={detectCommand} />
+						</p>
 					{/if}
-				</div>
-				{#if airGapped}
-					<p class="text-sm text-secondary">
-						{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
-						<CopyableValue variant="inline" value={detectCommand} />
-					</p>
 				{/if}
 				{#if command}
 					<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
@@ -1773,7 +1841,11 @@
 							{#if command.prepare}{settings_serverSetup_airGappedDaemonBundle()}{/if}
 							{installDocsParts[0]}<a
 								href={docsUrl(
-									method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
+									windows
+										? `${INSTALL_GUIDE}&server-method=windows`
+										: method === 'binary'
+											? `${INSTALL_GUIDE}&server-method=binary`
+											: INSTALL_GUIDE
 								)}
 								target="_blank"
 								rel="external noopener noreferrer"
@@ -1795,7 +1867,7 @@
 							{settings_serverSetup_airGappedPrepareLabel()}
 						</p>
 						<CodeContainer
-							language="bash"
+							language={windows ? 'powershell' : 'bash'}
 							expandable={false}
 							maxHeight=""
 							showLineNumbers={false}
@@ -1807,7 +1879,7 @@
 						</p>
 					{/if}
 					<CodeContainer
-						language="bash"
+						language={windows ? 'powershell' : 'bash'}
 						expandable={false}
 						maxHeight=""
 						showLineNumbers={false}
