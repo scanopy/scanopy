@@ -16,7 +16,14 @@
 		billing_showFeatures
 	} from '#lib/paraglide/messages.js';
 
-	let { summary }: { summary: RenewalSummary } = $props();
+	let {
+		summary,
+		listsFeatures = true
+	}: {
+		summary: RenewalSummary;
+		/** Offers the plan's feature list. Off where the plan cards already list them. */
+		listsFeatures?: boolean;
+	} = $props();
 
 	const { billingPlanHelpers, featureHelpers, productAreaHelpers, integrationHelpers } =
 		planPickerHelpers;
@@ -55,7 +62,7 @@
 		</p>
 	</div>
 
-	{#if features.length > 0 || integrations.length > 0}
+	{#if listsFeatures && (features.length > 0 || integrations.length > 0)}
 		<div>
 			<button
 				type="button"

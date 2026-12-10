@@ -3687,6 +3687,7 @@
 	"settings_serverSetup_airGappedSwitchesPlanTerms": "You can't move back to {current} or switch to an online server before your trial ends on {date}, and after that before the end of each period you pay for. Your key stops when the trial ends: after your first payment, download a new one from Settings > License and load it on your server.",
 	"settings_serverSetup_airGappedTrialCommitment": "Your air-gapped key runs until your trial ends. After your first payment, download a new key from Settings > License and load it on your server.",
 	"settings_serverSetup_allServerSlotsTaken": "Your plan's production and non-production servers are all in use, so this server starts read-only. To make room, remove a server you no longer run in Settings > License.",
+	"settings_serverSetup_airGappedTrialLock": "You can't move to another self-hosted plan or switch to an online server until your trial ends, and once you pay, until the period you have paid for ends.",
 	"settings_serverSetup_alreadyOnTitle": "Already on",
 	"settings_serverSetup_archLabel": "Server architecture",
 	"settings_serverSetup_binaryDescription": "Paste this into a terminal on the Debian or Ubuntu machine that will run Scanopy, as a user who can run sudo. It installs PostgreSQL, the server and a systemd service, with your license key set.",

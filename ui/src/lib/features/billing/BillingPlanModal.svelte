@@ -265,6 +265,7 @@
 <!-- Stacked over the picker: what renews, confirmed before the plan is bought. -->
 <RenewalConfirmModal
 	summary={confirmingSummary}
+	listsFeatures={false}
 	busy={checkoutMutation.isPending}
 	onConfirm={() => confirming && handlePlanSelect(confirming)}
 	onClose={() => (confirming = null)}
