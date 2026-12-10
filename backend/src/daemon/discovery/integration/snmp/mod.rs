@@ -786,7 +786,7 @@ impl DiscoveryIntegration for SnmpIntegration {
         // result is not authority to clear the ones already stored. It reads as a clean, complete,
         // empty table otherwise — which is how a Catalyst queried without its per-VLAN context
         // came to overwrite a good forwarding database with almost nothing (GH #686).
-        let fdb_authoritative = fdb.complete && !fdb.unsupported;
+        let fdb_authoritative = convert::fdb_is_authoritative(&fdb, &bridge_ports);
         let bridge_fdb = fdb.records;
         let fdb_count = bridge_fdb.len();
         tracing::info!(
@@ -863,6 +863,8 @@ impl DiscoveryIntegration for SnmpIntegration {
             })
             .await;
         let vlan_membership_complete = port_vlan_membership.complete;
+        let vlan_membership_authoritative =
+            convert::vlan_membership_is_authoritative(&port_vlan_membership, &bridge_ports);
         let vlan_membership_reason = port_vlan_membership.reason;
         let port_vlan_membership = port_vlan_membership.records;
         tracing::info!(
@@ -1070,7 +1072,7 @@ impl DiscoveryIntegration for SnmpIntegration {
                 lldp: lldp_authoritative,
                 cdp: cdp_complete,
                 fdb: fdb_authoritative,
-                vlan_membership: vlan_membership_complete,
+                vlan_membership: vlan_membership_authoritative,
             },
         );
 

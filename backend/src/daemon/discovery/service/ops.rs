@@ -62,7 +62,7 @@ use crate::{
         },
         interfaces::{
             r#impl::base::{Interface, InterfaceDataComplete},
-            service::match_existing_interface,
+            service::{IndexTies, match_existing_interface},
         },
         ip_addresses::r#impl::base::{IPAddress, MacEvidence, MacEvidenceValue},
         ports::r#impl::{
@@ -737,11 +737,17 @@ impl HostData {
             // (the server's own #614 guard), but every merged row is a candidate again for the
             // next contributor.
             let mut claimed: HashSet<Uuid> = HashSet::new();
+            let index_ties = IndexTies::between(&contribution.interfaces, &merged);
             for entry in &contribution.interfaces {
-                if let Some(id) = match_existing_interface(entry, &merged, &claimed) {
+                if let Some(id) = match_existing_interface(entry, &merged, &claimed, &index_ties) {
                     // A wider view already described this interface, or an equal one got here
-                    // first. Either way the row that stands is the one already in.
+                    // first. Either way the row that stands is the one already in, and this view
+                    // fills only what it left empty, such as a controller's port label.
                     claimed.insert(id);
+                    if let Some(row) = merged.iter_mut().find(|row| row.id == id) {
+                        let standing = row.base.clone();
+                        row.base.merge_port_fields(&standing, &entry.base);
+                    }
                     continue;
                 }
                 claimed.insert(entry.id);
@@ -2654,6 +2660,60 @@ mod tests {
             None,
             "a controller beside an ifTable reader is the ordinary case, not one to report"
         );
+    }
+
+    /// GH #890, a gateway scanned over SNMP that is also the controller: the controller's port 1
+    /// is `lan` (kernel name eth0), and the walk's ifIndex 1 is `lo`. The controller's ports
+    /// join the walk's rows by name and lend them their labels, and `lo` stays itself.
+    #[test]
+    fn a_controller_port_joins_the_walks_row_by_name_not_by_number() {
+        use crate::server::interfaces::r#impl::base::if_type;
+
+        let probed = |mut row: Interface, probe: ClientProbe| {
+            row.base.interface_source = AttributeSource::Probe(probe);
+            row
+        };
+        let mut lo = port("lo", 1);
+        lo.base.if_type = Some(if_type::SOFTWARE_LOOPBACK);
+        let walk: Vec<Interface> = std::iter::once(lo)
+            .chain((0..4).map(|n| port(&format!("eth{n}"), n + 2)))
+            .map(|row| probed(row, ClientProbe::Snmp))
+            .collect();
+        let controller: Vec<Interface> = ["lan", "lan2", "wan", "wan2"]
+            .into_iter()
+            .zip(0..)
+            .map(|(label, n)| {
+                let mut row = port(&format!("eth{n}"), n + 1);
+                row.base.if_alias = Some(label.to_string());
+                probed(row, ClientProbe::UnifiController)
+            })
+            .collect();
+
+        let mut host_data = empty_host_data();
+        host_data.contribute_interfaces(
+            source(SNMP, InterfaceViewScope::FullIfTable),
+            walk,
+            true,
+            InterfaceDataComplete::default(),
+        );
+        host_data.contribute_interfaces(
+            source(UNIFI, InterfaceViewScope::PhysicalPortsOnly),
+            controller,
+            false,
+            InterfaceDataComplete::default(),
+        );
+
+        assert_eq!(host_data.interfaces.len(), 5);
+        let alias_of = |name: &str| {
+            host_data
+                .interfaces
+                .iter()
+                .find(|i| i.base.if_name.as_deref() == Some(name))
+                .and_then(|i| i.base.if_alias.clone())
+        };
+        assert_eq!(alias_of("lo"), None);
+        assert_eq!(alias_of("eth0").as_deref(), Some("lan"));
+        assert_eq!(alias_of("eth3").as_deref(), Some("wan2"));
     }
 
     /// SNMP and gNMI on one switch: both read the whole ifTable, so a port both describe keeps

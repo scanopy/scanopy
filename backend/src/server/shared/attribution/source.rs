@@ -449,10 +449,17 @@ impl AttributeSource {
     }
 
     fn fill_probe(&self, template: &str) -> String {
-        if let Self::Probe(probe) | Self::Authored(probe) | Self::ClientPort(probe) = self {
-            template.replace("{probe}", TypeMetadataProvider::name(probe))
-        } else {
-            template.to_string()
+        match self.probe() {
+            Some(probe) => template.replace("{probe}", TypeMetadataProvider::name(&probe)),
+            None => template.to_string(),
+        }
+    }
+
+    /// The probe that read the value, for the three sources that carry one.
+    pub fn probe(&self) -> Option<ClientProbe> {
+        match self {
+            Self::Probe(probe) | Self::Authored(probe) | Self::ClientPort(probe) => Some(*probe),
+            _ => None,
         }
     }
 

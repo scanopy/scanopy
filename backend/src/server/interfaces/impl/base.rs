@@ -475,6 +475,34 @@ pub struct InterfaceBase {
 }
 
 impl InterfaceBase {
+    /// Set each ifTable-shaped field (identity, statuses, speed, address) to `preferred`'s value,
+    /// or `fallback`'s where `preferred` has none.
+    ///
+    /// How two sources describing one port combine: the higher-ranked source's reading is
+    /// `preferred`, and the other fills only what it left empty.
+    ///
+    /// The address link is not among them: discovery relinks it by MAC on every scan, so a
+    /// reading without one is not a reading that has nothing to say.
+    pub fn merge_port_fields(&mut self, preferred: &InterfaceBase, fallback: &InterfaceBase) {
+        self.if_index = preferred.if_index.or(fallback.if_index);
+        self.if_name = preferred
+            .if_name
+            .clone()
+            .or_else(|| fallback.if_name.clone());
+        self.if_descr = preferred
+            .if_descr
+            .clone()
+            .or_else(|| fallback.if_descr.clone());
+        self.if_alias = preferred
+            .if_alias
+            .clone()
+            .or_else(|| fallback.if_alias.clone());
+        self.if_type = preferred.if_type.or(fallback.if_type);
+        self.speed_bps = preferred.speed_bps.or(fallback.speed_bps);
+        self.admin_status = preferred.admin_status.or(fallback.admin_status);
+        self.oper_status = preferred.oper_status.or(fallback.oper_status);
+    }
+
     /// The MACs learned on this port, without what read them.
     pub fn fdb_macs(&self) -> Option<&[String]> {
         self.fdb_macs.as_ref().map(|fdb| fdb.value().0.as_slice())
@@ -654,14 +682,65 @@ impl Interface {
     /// report returns: nothing. Overwriting on that is destructive rather than merely stale, so a
     /// group the daemon did *not* finish reading keeps its stored value; a group it *did* read in
     /// full is authoritative in both directions, including clearing a value that is genuinely gone.
+    ///
+    /// A group read in full still yields to a group another source recorded, when
+    /// [`takes_over_group`] says so: when two sources report the same port, the higher-ranked one
+    /// decides, and one that reports nothing never clears what the other recorded (GH #890).
     pub fn preserve_uncollected_data(&mut self, existing: &Self, collected: InterfaceDataComplete) {
-        if !collected.fdb {
+        let fdb_reader = self
+            .base
+            .fdb_macs
+            .as_ref()
+            .map_or(self.base.interface_source, |fdb| fdb.source());
+        let fdb_taken_over = takes_over_group(
+            fdb_reader,
+            self.base.fdb_macs.is_some(),
+            existing.base.fdb_macs.as_ref().map(|fdb| fdb.source()),
+        );
+        if !collected.fdb || !fdb_taken_over {
             self.base.fdb_macs = existing.base.fdb_macs.clone();
         }
-        if !collected.vlan_membership {
+
+        let has_membership =
+            |base: &InterfaceBase| base.native_vlan_id.is_some() || base.vlan_ids.is_some();
+        let vlan_taken_over = takes_over_group(
+            self.base.vlan_membership_source,
+            has_membership(&self.base),
+            has_membership(&existing.base).then_some(existing.base.vlan_membership_source),
+        );
+        if !collected.vlan_membership || !vlan_taken_over {
             self.base.native_vlan_id = existing.base.native_vlan_id;
             self.base.vlan_ids = existing.base.vlan_ids.clone();
             self.base.vlan_membership_source = existing.base.vlan_membership_source;
+        }
+    }
+
+    /// Settle the ifTable-shaped fields between this reading and the stored row by source rank,
+    /// and hand the row to this reading's source when it ranks above the row's owner.
+    ///
+    /// Called on the discovery path after [`Self::preserve_immutable_fields`], with the source
+    /// this reading arrived with. Two sources that describe the same port (an SNMP walk and a
+    /// UniFi controller) used to overwrite each other's name, description and statuses on every
+    /// run (GH #890).
+    /// - A reading from the owner or a higher-ranked source writes the fields it reports. A field
+    ///   it leaves empty keeps the stored value, such as a controller's port label in `if_alias`
+    ///   on a switch whose SNMP agent serves no ifAlias.
+    /// - A reading from a lower-ranked source fills only fields the row has empty, and its
+    ///   address link only when the row has none.
+    pub fn defer_to_owning_source(&mut self, existing: &Self, incoming_source: AttributeSource) {
+        let owner = self.base.interface_source;
+        let reading = self.base.clone();
+        if incoming_source.rank() >= owner.rank() {
+            self.base.merge_port_fields(&reading, &existing.base);
+            if incoming_source.rank() > owner.rank() {
+                self.base.interface_source = incoming_source;
+            }
+            return;
+        }
+        self.base.merge_port_fields(&existing.base, &reading);
+        if existing.base.ip_address_id.is_some() {
+            self.base.ip_address_id = existing.base.ip_address_id;
+            self.base.ip_configured = existing.base.ip_configured;
         }
     }
 
@@ -694,6 +773,33 @@ impl Interface {
             self.base.if_alias = None;
         }
     }
+}
+
+/// Whether a group read in full replaces the group stored on the row, given who read each.
+///
+/// - Nothing stored, or a reading from a daemon too old to say what read it: the reading stands,
+///   as every complete reading did before sources were recorded.
+/// - The same probe read both: the reading stands, including an empty one, so a source can clear
+///   what it recorded itself.
+/// - Another source recorded the group: the reading replaces it only with a value of its own and
+///   only from a source ranked at least as high. An empty reading from a different source says
+///   nothing about what that source recorded.
+fn takes_over_group(
+    reader: AttributeSource,
+    reading_has_value: bool,
+    stored_by: Option<AttributeSource>,
+) -> bool {
+    let Some(stored_by) = stored_by else {
+        return true;
+    };
+    let same_reader = match (reader.probe(), stored_by.probe()) {
+        (Some(a), Some(b)) => a == b,
+        _ => reader == stored_by,
+    };
+    same_reader
+        || reader == AttributeSource::Unspecified
+        || stored_by == AttributeSource::Unspecified
+        || (reading_has_value && reader.rank() >= stored_by.rank())
 }
 
 /// The interface types Scanopy names: one per IANAifType in [`if_type`], carried in its metadata as
