@@ -1,6 +1,4 @@
 import type { Snippet } from 'svelte';
-import daemonVersionGates from '#lib/data/daemon-version-gates.json';
-import { discoveryTypes } from '#lib/shared/stores/metadata.ts';
 import type { Discovery } from '../../types/base';
 import {
 	discoveryFields,
@@ -18,14 +16,7 @@ import type { DiscoveryUpdatePayload } from '../../types/api';
 import type { Daemon } from '#lib/features/daemons/types/base.ts';
 import type { Site } from '#lib/features/sites/types.ts';
 import type { Tag } from '#lib/features/tags/types/base.ts';
-import {
-	common_legacy,
-	common_manual,
-	common_phase,
-	common_tags,
-	discovery_legacyTagTitle,
-	discovery_runType
-} from '#lib/paraglide/messages.js';
+import { common_manual, common_tags, discovery_runType } from '#lib/paraglide/messages.js';
 
 /**
  * How the shared discovery fields sit on this tab. `discovery_type` is the same
@@ -114,32 +105,6 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			getValue: (item) => item.force_full_scan ?? false,
 			display: { hiddenByDefault: true }
 		},
-		legacy: {
-			type: 'boolean',
-			filterable: true,
-			serverFiltered: true,
-			groupable: true,
-			// Legacy-ness comes from the backend's own `is_legacy`, which the server also orders and
-			// filters on — a `!== 'Unified'` check flagged Rescan, which is new rather than frozen.
-			getGroupValue: (item) =>
-				String(discoveryTypes.getMetadata(item.discovery_type.type).is_legacy ?? false),
-			getValue: (item) => discoveryTypes.getMetadata(item.discovery_type.type).is_legacy ?? false,
-			display: {
-				getItems: (item) =>
-					discoveryTypes.getMetadata(item.discovery_type.type).is_legacy
-						? [
-								{
-									id: 'legacy',
-									label: common_legacy(),
-									color: 'Yellow',
-									title: discovery_legacyTagTitle({
-										version: daemonVersionGates.last_without_unified_discovery
-									})
-								}
-							]
-						: []
-			}
-		},
 		run_type: {
 			label: discovery_runType(),
 			type: 'string',
@@ -184,11 +149,11 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			},
 			{
 				key: 'phase',
-				label: common_phase(),
-				// A running scan's phase, beside its progress. Like progress, it belongs to the run.
+				// The Status column, as on the history list: a running scan's phase, beside its
+				// progress. Like progress, it belongs to the run.
 				type: 'string',
 				getValue: (item) => ctx.getActiveSession(item)?.phase ?? '',
-				display: { trailing: true, cell: ctx.phaseCell() }
+				display: { cell: ctx.phaseCell() }
 			},
 			{
 				key: 'progress',
@@ -197,9 +162,8 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 				// shows its tracker in the table.
 				type: 'string',
 				getValue: (item) => ctx.getActiveSession(item)?.phase ?? '',
-				// After the tags column, immediately before the row actions: it is the
-				// row's live state rather than one of its attributes.
-				display: { trailing: true, cell: ctx.progressCell() }
+				// Before the tags column, which sits beside the row actions as on every table.
+				display: { cell: ctx.progressCell() }
 			},
 			{
 				key: 'tags',
@@ -211,6 +175,8 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 						.map((id) => ctx.tags().find((t) => t.id === id)?.name)
 						.filter((name): name is string => !!name)
 			}
-		]
+		],
+		// Legacy-ness shows nowhere; the Status column is the phase.
+		{ omit: ['legacy'] }
 	);
 }

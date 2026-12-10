@@ -464,10 +464,13 @@ export const CONFIG_ONLY_ORDER_FIELDS = [
 	'legacy'
 ] as const satisfies readonly DiscoveryOrderField[];
 
-/** The order fields a scan configuration carries. */
+/**
+ * The order fields the scheduled list shows. Legacy-ness is left out: the table shows no Legacy
+ * tag, and its Status column is a running scan's phase.
+ */
 export type DiscoveryConfigOrderField = Exclude<
 	DiscoveryOrderField,
-	(typeof RUN_RESULT_ORDER_FIELDS)[number]
+	(typeof RUN_RESULT_ORDER_FIELDS)[number] | 'legacy'
 >;
 
 /** The order fields a completed run carries. */

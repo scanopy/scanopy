@@ -314,6 +314,76 @@ impl Default for RunType {
     }
 }
 
+/// How a scan configuration runs, as one status: its run type, whether its schedule is enabled,
+/// and whether the organization's plan runs schedules at all. The Scans table shows it as the run
+/// type's tag. `metadata.upgrade` marks a status a plan change clears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, IntoStaticStr, EnumIter)]
+pub enum RunStatus {
+    /// Runs only when someone starts it.
+    Manual,
+    /// Runs on its schedule.
+    Scheduled,
+    /// Has a schedule that someone turned off.
+    Disabled,
+    /// Has a schedule, but the plan doesn't run scheduled scans.
+    NotOnPlan,
+    /// Has a schedule, but the organization's plan has ended.
+    PlanEnded,
+}
+
+impl HasId for RunStatus {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for RunStatus {
+    fn color(&self) -> Color {
+        match self {
+            Self::Scheduled => Color::Green,
+            Self::Manual | Self::Disabled | Self::NotOnPlan | Self::PlanEnded => Color::Gray,
+        }
+    }
+
+    fn icon(&self) -> Icon {
+        match self {
+            Self::Manual => Icon::Hand,
+            Self::Scheduled => Icon::CalendarClock,
+            Self::Disabled | Self::NotOnPlan | Self::PlanEnded => Icon::CalendarOff,
+        }
+    }
+}
+
+impl TypeMetadataProvider for RunStatus {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Manual => "Manual",
+            Self::Scheduled => "Scheduled",
+            Self::Disabled | Self::NotOnPlan | Self::PlanEnded => "Scheduled, disabled",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Manual => "This scan runs only when someone starts it.",
+            Self::Scheduled => "This scan runs automatically on its schedule.",
+            Self::Disabled => {
+                "This scan has a schedule, but it's disabled. It runs only when someone starts it."
+            }
+            Self::NotOnPlan => {
+                "Scheduled scans aren't on your plan, so this scan runs only when someone starts it. Upgrade to run it on its schedule."
+            }
+            Self::PlanEnded => {
+                "Your organization's plan has ended, so this scan runs only when someone starts it. Choose a plan to run it on its schedule."
+            }
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "upgrade": matches!(self, Self::NotOnPlan | Self::PlanEnded) })
+    }
+}
+
 /// The parts of a `Scheduled` run needed to drive the cron scheduler.
 pub struct ScheduleParts<'a> {
     pub cron_schedule: &'a str,

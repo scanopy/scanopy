@@ -1,7 +1,7 @@
 <script lang="ts">
 	import daemonVersionGates from '#lib/data/daemon-version-gates.json';
 	import CreateButton from '#lib/shared/components/data/controls/CreateButton.svelte';
-	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, runStatuses } from '#lib/shared/stores/metadata.ts';
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
 	import PreDaemonEmptyState from '#lib/shared/components/layout/PreDaemonEmptyState.svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
@@ -10,7 +10,6 @@
 	import type { Discovery } from '../../types/base';
 	import type { DiscoveryConfigOrderField } from '../../queries';
 	import SessionPhaseProgress from '../cards/SessionPhaseProgress.svelte';
-	import PaidCrown from '#lib/shared/components/PaidCrown.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import { upgradeTagProps } from '#lib/features/billing/upgrade-tag.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
@@ -57,14 +56,6 @@
 		common_cancel,
 		common_cancelling,
 		common_delete,
-		common_manual,
-		common_scheduled,
-		discovery_runTypeDisabledHelp,
-		discovery_runTypeManualHelp,
-		discovery_runTypePlanChooseHelp,
-		discovery_runTypePlanUpgradeHelp,
-		discovery_runTypeScheduledDisabled,
-		discovery_runTypeScheduledHelp,
 		common_disable,
 		common_none,
 		common_edit,
@@ -268,16 +259,12 @@
 		await downloadCsv('Discovery', params);
 	}
 
-	/**
-	 * Row actions: Cancel and the schedule toggle (each only in its state), then Edit, Run and
-	 * Delete on every row.
-	 *
-	 * A run in flight blocks the destructive and scheduling actions, and the
-	 * tooltip carries the reason.
-	 */
-	/** Why a schedule doesn't run on this plan, and the step that runs it. */
-	function planHelp(): string {
-		return scheduleLapsed ? discovery_runTypePlanChooseHelp() : discovery_runTypePlanUpgradeHelp();
+	/** How the scan runs, as a `RunStatus` id: the plan's rule wins over the scan's own toggle. */
+	function runStatus(discovery: Discovery): string {
+		if (discovery.run_type.type !== 'Scheduled') return 'Manual';
+		if (scheduleLapsed) return 'PlanEnded';
+		if (schedulePaused) return 'NotOnPlan';
+		return discovery.run_type.enabled ? 'Scheduled' : 'Disabled';
 	}
 
 	function upgradeForSchedules() {
@@ -288,6 +275,13 @@
 		});
 	}
 
+	/**
+	 * Row actions: Cancel and the schedule toggle (each only in its state), then Edit, Run and
+	 * Delete on every row.
+	 *
+	 * A run in flight blocks the destructive and scheduling actions, and the
+	 * tooltip carries the reason.
+	 */
 	function discoveryActions(discovery: Discovery): RowAction[] {
 		if (!can('Discovery', 'Write')) return [];
 
@@ -296,10 +290,7 @@
 		const running = session !== null;
 		const isRescan = discovery.discovery_type.type === 'Rescan';
 		const isScheduled = discovery.run_type.type === 'Scheduled';
-		// A plan without scheduled scans skips every schedule, so each reads as disabled, and
-		// enabling one opens the plans.
-		const isEnabled =
-			discovery.run_type.type === 'Scheduled' && discovery.run_type.enabled && !schedulePaused;
+		const isEnabled = discovery.run_type.type === 'Scheduled' && discovery.run_type.enabled;
 		const whileRescan = disabledWhen(
 			isRescan,
 			discovery_rescanRunsOnce(),
@@ -318,35 +309,19 @@
 					hiddenWhen(!session?.session_id, discovery_notRunning(), discovery_notRunningBulk()) ??
 					writeRefusal
 			},
-			schedulePaused
-				? {
-						label: common_enable(),
-						icon: PaidCrown,
-						shortcut: 'O',
-						onClick: upgradeForSchedules,
-						onBulk: upgradeForSchedules,
-						unavailable: hiddenWhen(
-							!isScheduled,
-							discovery_noSchedule(),
-							discovery_noScheduleBulk()
-						),
-						tooltip: planHelp()
-					}
-				: {
-						label: isEnabled ? common_disable() : common_enable(),
-						icon: Power,
-						tone: isEnabled ? 'success' : undefined,
-						shortcut: 'O',
-						onClick: () => setEnabled(!isEnabled)([discovery.id]),
-						onBulk: setEnabled(!isEnabled),
-						unavailable:
-							hiddenWhen(!isScheduled, discovery_noSchedule(), discovery_noScheduleBulk()) ??
-							writeRefusal ??
-							whileRunning(discovery_cannotToggleWhileRunning()),
-						tooltip: isEnabled
-							? discovery_disableScheduleTooltip()
-							: discovery_enableScheduleTooltip()
-					},
+			{
+				label: isEnabled ? common_disable() : common_enable(),
+				icon: Power,
+				tone: isEnabled ? 'success' : undefined,
+				shortcut: 'O',
+				onClick: () => setEnabled(!isEnabled)([discovery.id]),
+				onBulk: setEnabled(!isEnabled),
+				unavailable:
+					hiddenWhen(!isScheduled, discovery_noSchedule(), discovery_noScheduleBulk()) ??
+					writeRefusal ??
+					whileRunning(discovery_cannotToggleWhileRunning()),
+				tooltip: isEnabled ? discovery_disableScheduleTooltip() : discovery_enableScheduleTooltip()
+			},
 			{
 				label: common_edit(),
 				icon: Edit,
@@ -426,31 +401,23 @@
 {/snippet}
 
 <!--
-	How the scan runs, as one tag: manual, scheduled, or scheduled but disabled. A schedule the plan
-	doesn't run reads as disabled, with the paid-plan crown, and the tag opens the plans.
+	How the scan runs, as one tag from `RunStatus`. A status a plan change clears carries the
+	paid-plan crown, and the tag opens the plans.
 -->
 {#snippet runTypeCell(discovery: Discovery)}
-	{#if discovery.run_type.type === 'Scheduled' && schedulePaused}
+	{@const status = runStatus(discovery)}
+	{@const tag = runStatuses.getTag(status)}
+	{#if runStatuses.getMetadata(status).upgrade}
 		<Tag
-			{...upgradeTagProps(planHelp())}
-			label={discovery_runTypeScheduledDisabled()}
+			{...upgradeTagProps(runStatuses.getDescription(status))}
+			label={tag.label}
 			onclick={(e) => {
 				e.stopPropagation();
 				upgradeForSchedules();
 			}}
 		/>
-	{:else if discovery.run_type.type === 'Scheduled' && !discovery.run_type.enabled}
-		<Tag
-			label={discovery_runTypeScheduledDisabled()}
-			color="Gray"
-			title={discovery_runTypeDisabledHelp()}
-		/>
-	{:else if discovery.run_type.type === 'Scheduled'}
-		<Tag label={common_scheduled()} color="Green" title={discovery_runTypeScheduledHelp()} />
-	{:else if discovery.run_type.type === 'AdHoc'}
-		<Tag label={common_manual()} color="Gray" title={discovery_runTypeManualHelp()} />
 	{:else}
-		<span class="truncate text-tertiary">{discovery.run_type.type}</span>
+		<Tag {...tag} />
 	{/if}
 {/snippet}
 
