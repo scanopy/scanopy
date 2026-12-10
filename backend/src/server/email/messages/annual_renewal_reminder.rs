@@ -24,7 +24,7 @@ impl Email for AnnualRenewalReminder<'_> {
 
     fn preview(&self) -> String {
         format!(
-            "We'll charge {} on {}. Change or cancel your plan in Settings before then.",
+            "We'll charge {} plus applicable taxes on {}. Change or cancel your plan in Settings before then.",
             self.amount, self.renews_at
         )
     }
@@ -43,7 +43,7 @@ impl Email for AnnualRenewalReminder<'_> {
             .heading("Your annual plan renews in 30 days")
             .paragraph("Hi there,")
             .paragraph(&format!(
-                "Your {} subscription renews automatically on <strong>{}</strong>, at its base price of {} for the year.",
+                "Your {} subscription renews automatically on <strong>{}</strong>, at its base price of {} for the year, plus applicable taxes.",
                 self.plan_name, self.renews_at, self.amount
             ))
             .paragraph(&format!(

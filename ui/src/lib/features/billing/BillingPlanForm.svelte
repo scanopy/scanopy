@@ -69,7 +69,17 @@
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { getStabilityTagProps } from '#lib/shared/utils/stability.ts';
-	import { betaProgramUrl } from '#lib/features/support/support.ts';
+	import PlanFeatureList from './PlanFeatureList.svelte';
+	import {
+		DISCOVERY_INTEGRATIONS,
+		SNAPSHOT_RETENTION,
+		featureBetaTag,
+		isComingSoon as isComingSoonFeature,
+		isItemizedAsIntegrations as isItemized,
+		isListed as isListedFeature,
+		snapshotRetentionDays,
+		sortFeaturesByCategory as sortByCategory
+	} from './plan-features';
 
 	const configQuery = useConfigQuery();
 
@@ -243,25 +253,14 @@
 		return features?.[featureKey] ?? null;
 	}
 
-	function isComingSoon(featureKey: string): boolean {
-		return featureHelpers.getMetadata(featureKey)?.is_coming_soon === true;
-	}
+	const isComingSoon = (featureKey: string) => isComingSoonFeature(featureHelpers, featureKey);
 
-	/**
-	 * A beta feature's tag, linking to the beta program sign-up; `null` for a stable feature, and
-	 * for one still coming soon, which carries the Coming Soon tag instead.
-	 */
-	function betaTag(featureKey: string) {
-		if (isComingSoon(featureKey)) return null;
-		const cloud = configQuery.data ? isCloud(configQuery.data) : false;
-		return getStabilityTagProps(
-			featureHelpers.getMetadata(featureKey)?.stability,
-			billing_betaFeatureTooltip(),
-			betaProgramUrl('app_plans', cloud)
+	const betaTag = (featureKey: string) =>
+		featureBetaTag(
+			featureHelpers,
+			featureKey,
+			configQuery.data ? isCloud(configQuery.data) : false
 		);
-	}
-
-	const DISCOVERY_INTEGRATIONS = 'discovery_integrations';
 
 	/** Feature categories in display order; unknown ones sort last. */
 	let categoryOrder = $derived(productAreaHelpers.getIds());
@@ -269,16 +268,7 @@
 	/** The category the integrations sit under, on the cards and in the comparison. */
 	let discoveryCategory = $derived(featureHelpers.getCategory(DISCOVERY_INTEGRATIONS));
 
-	/**
-	 * Features the cards and the comparison show as the itemized integrations instead: the
-	 * general discovery-integrations flag, and each feature that gates one integration.
-	 */
-	function isItemizedAsIntegrations(featureKey: string): boolean {
-		return (
-			featureKey === DISCOVERY_INTEGRATIONS ||
-			featureHelpers.getMetadata(featureKey)?.gates_integration === true
-		);
-	}
+	const isItemizedAsIntegrations = (featureKey: string) => isItemized(featureHelpers, featureKey);
 
 	/**
 	 * Each plan lists its integrations in the Integrations page's order. A merged list sorts by the
@@ -437,12 +427,14 @@
 		return value == null ? common_unlimited() : String(value);
 	}
 
-	const SNAPSHOT_RETENTION = 'snapshot_retention_days';
-
 	/** "30 day retention", beside the Snapshots feature. */
 	function formatSnapshotRetention(planType: string): string {
-		const value = getFeatureValue(planType, SNAPSHOT_RETENTION);
-		return typeof value === 'number' ? billing_dayRetention({ count: value }) : '';
+		const days = snapshotRetentionDays(
+			billingPlanHelpers,
+			planType,
+			configQuery.data?.snapshot_retention_days_override
+		);
+		return days != null ? billing_dayRetention({ count: days }) : '';
 	}
 
 	/**
@@ -473,91 +465,10 @@
 		})
 	);
 
-	/** Whether the cards and the comparison list this feature (`listed_on_plans`). */
-	function isListed(featureKey: string): boolean {
-		return featureHelpers.getMetadata(featureKey)?.listed_on_plans !== false;
-	}
+	const isListed = (featureKey: string) => isListedFeature(featureHelpers, featureKey);
 
-	/** The format a diagram export writes; null for any other feature, CSV export included. */
-	function exportFormat(featureKey: string): string | null {
-		return featureHelpers.getMetadata(featureKey)?.export_format ?? null;
-	}
-
-	/** A category's place in display order; unknown ones sort last. */
-	function categoryRank(category: string): number {
-		const i = categoryOrder.indexOf(category);
-		return i === -1 ? Number.MAX_SAFE_INTEGER : i;
-	}
-
-	/** The feature this one nests under (`parent` in features.json); null for a top-line feature. */
-	function parentOf(featureKey: string): string | null {
-		return featureHelpers.getMetadata(featureKey)?.parent ?? null;
-	}
-
-	type CardEntry =
-		{ type: 'feature'; key: string } | { type: 'group'; key: string; members: string[] };
-
-	/**
-	 * One category's features on a card, in order: a feature on its own, or a parent with the
-	 * features under it that the card lists, indented. A group sits where its first feature would.
-	 */
-	function cardEntries(features: string[]): CardEntry[] {
-		const entries: CardEntry[] = [];
-		const groups: Record<string, Extract<CardEntry, { type: 'group' }>> = {};
-		const parents = new Set(features.map(parentOf).filter((p) => p !== null));
-		for (const key of features) {
-			const parent = parentOf(key) ?? (parents.has(key) ? key : null);
-			if (!parent) {
-				entries.push({ type: 'feature', key });
-				continue;
-			}
-			if (!groups[parent]) {
-				groups[parent] = { type: 'group', key: parent, members: [] };
-				entries.push(groups[parent]);
-			}
-			if (key !== parent) groups[parent].members.push(key);
-		}
-		return entries;
-	}
-
-	/**
-	 * A card's features under their category headings, in display order. The integrations sit in
-	 * the Discovery group, which a card listing no other Discovery feature still gets.
-	 */
-	function groupCardFeatures(
-		features: string[],
-		hasIntegrations: boolean
-	): { category: string; features: string[] }[] {
-		const groups: { category: string; features: string[] }[] = [];
-		for (const key of features) {
-			const category = featureHelpers.getCategory(key);
-			const last = groups[groups.length - 1];
-			if (last?.category === category) last.features.push(key);
-			else groups.push({ category, features: [key] });
-		}
-		if (hasIntegrations && !groups.some((g) => g.category === discoveryCategory)) {
-			const at = groups.findIndex(
-				(g) => categoryRank(g.category) > categoryRank(discoveryCategory)
-			);
-			groups.splice(at === -1 ? groups.length : at, 0, {
-				category: discoveryCategory,
-				features: []
-			});
-		}
-		return groups;
-	}
-
-	function sortFeaturesByCategory(features: string[]): string[] {
-		const order: string[] = categoryOrder;
-		return [...features].sort((a, b) => {
-			const catA = order.indexOf(featureHelpers.getCategory(a));
-			const catB = order.indexOf(featureHelpers.getCategory(b));
-			if (catA !== catB) return (catA === -1 ? 99 : catA) - (catB === -1 ? 99 : catB);
-			// Within a category, coming-soon features sort to the end, the rest in declaration order
-			const soon = (isComingSoon(a) ? 1 : 0) - (isComingSoon(b) ? 1 : 0);
-			return soon !== 0 ? soon : featureOrder.indexOf(a) - featureOrder.indexOf(b);
-		});
-	}
+	const sortFeaturesByCategory = (keys: string[]) =>
+		sortByCategory(featureHelpers, categoryOrder, keys);
 
 	// ============================================================================
 	// Mobile feature list toggle
@@ -575,86 +486,6 @@
 		expandedFeatures = next;
 	}
 </script>
-
-<!-- A card's integrations under the discovery-integrations feature, one row each with its logo. -->
-{#snippet integrationRows(integrations: string[])}
-	<li class="flex items-start gap-2 text-sm">
-		<Check class="mt-0.5 h-4 w-4 shrink-0 text-success" />
-		<div class="flex flex-col gap-1">
-			<span
-				class="explainer self-start text-secondary"
-				data-tooltip={featureHelpers.getDescription(DISCOVERY_INTEGRATIONS)}
-				use:tooltip>{featureHelpers.getName(DISCOVERY_INTEGRATIONS)}</span
-			>
-			<ul class="space-y-1">
-				{#each integrations as integration (integration)}
-					{@const Logo = integrationHelpers.getIconComponent(integration)}
-					<li class="flex items-center gap-2 text-xs text-tertiary">
-						{#if integrationHelpers.getMetadata(integration)?.logo}
-							<!-- A logo draws in its own round frame. -->
-							<Logo size={20} />
-						{:else}
-							<!-- An integration without one gets the same frame around its icon. -->
-							<span
-								class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-gray-300 dark:border-gray-600"
-								style="background: var(--color-topology-node-bg)"
-							>
-								<Logo class="h-3 w-3 {integrationHelpers.getColorHelper(integration).icon}" />
-							</span>
-						{/if}
-						{integrationHelpers.getName(integration)}
-					</li>
-				{/each}
-			</ul>
-		</div>
-	</li>
-{/snippet}
-
-<!-- A parent feature with the features under it that a card lists, one
-     member per row, laid out like the integrations.
-     An export reads as its format, any other feature as its name. -->
-{#snippet subRows(parent: string, features: string[])}
-	<li class="flex items-start gap-2 text-sm">
-		<Check class="mt-0.5 h-4 w-4 shrink-0 text-success" />
-		<div class="flex flex-col gap-1">
-			<span
-				class="explainer self-start text-secondary"
-				data-tooltip={featureHelpers.getDescription(parent)}
-				use:tooltip>{featureHelpers.getName(parent)}</span
-			>
-			<ul class="space-y-1">
-				{#each features as featureKey (featureKey)}
-					{@const beta = betaTag(featureKey)}
-					<!-- pl-7: the integration logo (20px) and its gap, so the names line up -->
-					<li class="flex items-center gap-2 pl-7 text-xs text-tertiary">
-						<span
-							class="explainer"
-							data-tooltip={featureHelpers.getDescription(featureKey)}
-							use:tooltip>{exportFormat(featureKey) ?? featureHelpers.getName(featureKey)}</span
-						>
-						{#if isComingSoon(featureKey)}
-							<Tag label={common_comingSoon()} color="Gray" />
-						{/if}
-						{#if beta}
-							<Tag {...beta} />
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</div>
-	</li>
-{/snippet}
-
-<!-- A feature category's heading on a card: its icon and name. -->
-{#snippet categoryHeading(category: string)}
-	{@const CategoryIcon = productAreaHelpers.getIconComponent(category)}
-	<div
-		class="flex items-center gap-1.5 text-[10px] font-medium tracking-wider text-tertiary uppercase"
-	>
-		<CategoryIcon class="h-3 w-3 shrink-0" />
-		{productAreaHelpers.getName(category)}
-	</div>
-{/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col {className}">
 	<!-- Header with Toggles (fixed, does not scroll) -->
@@ -934,51 +765,16 @@
 								</button>
 							{/if}
 
-							<!-- One block per category, striped like the limits so each group reads as one. The
-							     integrations sit in the Discovery group. -->
-							<ul class="-mx-5 {expandedFeatures.has(plan.type) ? '' : 'hidden sm:block'}">
-								{#each groupCardFeatures(displayFeatures, displayIntegrations.length > 0) as group (group.category)}
-									<li class="space-y-1.5 px-5 py-2 odd:bg-gray-100 dark:odd:bg-gray-700/25">
-										{@render categoryHeading(group.category)}
-										<ul class="space-y-1.5">
-											{#each cardEntries(group.features) as entry (entry.key)}
-												{#if entry.type === 'group'}
-													{@render subRows(entry.key, entry.members)}
-												{:else}
-													{@const featureKey = entry.key}
-													{@const comingSoon = isComingSoon(featureKey)}
-													{@const beta = betaTag(featureKey)}
-													<li class="flex items-start gap-2 text-sm">
-														<Check
-															class="mt-0.5 h-4 w-4 shrink-0 {comingSoon
-																? 'text-gray-500'
-																: 'text-success'}"
-														/>
-														<span
-															class="explainer {comingSoon ? 'text-tertiary' : 'text-secondary'}"
-															data-tooltip={featureHelpers.getDescription(featureKey)}
-															use:tooltip>{featureHelpers.getName(featureKey)}</span
-														>
-														{#if featureKey === SNAPSHOT_RETENTION}
-															<span class="text-tertiary">{formatSnapshotRetention(plan.type)}</span
-															>
-														{/if}
-														{#if comingSoon}
-															<Tag label={common_comingSoon()} color="Gray" />
-														{/if}
-														{#if beta}
-															<Tag {...beta} />
-														{/if}
-													</li>
-												{/if}
-											{/each}
-											{#if group.category === discoveryCategory && displayIntegrations.length > 0}
-												{@render integrationRows(displayIntegrations)}
-											{/if}
-										</ul>
-									</li>
-								{/each}
-							</ul>
+							<PlanFeatureList
+								planType={plan.type}
+								features={displayFeatures}
+								integrations={displayIntegrations}
+								{billingPlanHelpers}
+								{featureHelpers}
+								{productAreaHelpers}
+								{integrationHelpers}
+								class={expandedFeatures.has(plan.type) ? '' : 'hidden sm:block'}
+							/>
 						</div>
 					</div>
 				{/each}
