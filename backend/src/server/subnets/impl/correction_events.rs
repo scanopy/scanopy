@@ -71,11 +71,14 @@ impl Operation for SubnetCorrection {
     type Flags = EventFlags;
     type Filter = EventFilter<SubnetCorrection>;
 
+    /// A promotion or a widening replaced a guess with a reading and displaced nothing, so it is
+    /// `Info`, which the default filter still shows. A narrowing sent addresses back through
+    /// placement because the earlier widening was wrong, so it warns.
     fn log_level(&self) -> EventLogLevel {
-        // Nothing is broken — a guess was replaced by a reading, which is the system working. It is
-        // `Warn` rather than `Info` because it changed a row on its own initiative and an operator
-        // who sees a range move should be able to find out why without turning up the log level.
-        EventLogLevel::Warn
+        match self {
+            Self::Promoted | Self::Widened => EventLogLevel::Info,
+            Self::Narrowed { .. } => EventLogLevel::Warn,
+        }
     }
 
     /// `subnet_promoted`, `subnet_widened` or `subnet_narrowed`: the three mean different things

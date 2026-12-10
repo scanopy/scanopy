@@ -24,6 +24,7 @@ use crate::{
     },
     server::{
         issues::types::IssueOperation,
+        license::operation::LicenseOperation,
         metrics::service::MetricsService,
         setup::types::SetupOperation,
         shared::events::{
@@ -169,6 +170,23 @@ impl Subscriber<IssueOperation> for MetricsService {
     }
 }
 inventory::submit!(SubscriberRegistration::new::<MetricsService, IssueOperation>());
+
+#[async_trait]
+impl Subscriber<LicenseOperation> for MetricsService {
+    fn filter(&self) -> EventFilter<LicenseOperation> {
+        EventFilter::all()
+    }
+    async fn handle(&self, events: Vec<Event<LicenseOperation>>) -> Result<(), Error> {
+        for event in events {
+            record_event("license", event.operation);
+        }
+        Ok(())
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<
+    MetricsService,
+    LicenseOperation,
+>());
 
 #[async_trait]
 impl Subscriber<AnalyticsOperation> for MetricsService {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.3\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.3\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.3)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.4)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -16009,12 +16009,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.3"
+            "example": "0.20.4"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.3"
+          "server_version": "0.20.4"
         }
       },
       "ApiResponse": {
@@ -16146,19 +16146,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-10T00:25:00.495929Z",
+              "created_at": "2026-12-10T23:00:47.937202Z",
               "first_discovery_id": null,
-              "id": "3135ef4c-d831-4a8e-a1e7-7d2295c01deb",
+              "id": "126e19ec-472a-478c-ba3d-8ea677d54f68",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-10T00:25:00.495929Z",
+              "last_seen_at": "2026-12-10T23:00:47.937202Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-10T00:25:00.495929Z",
-              "valid_from": "2026-12-10T00:25:00.495929Z",
+              "updated_at": "2026-12-10T23:00:47.937202Z",
+              "valid_from": "2026-12-10T23:00:47.937202Z",
               "valid_to": null
             }
           },
@@ -17867,9 +17867,11 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Unidentified",
+              "device_type": "Server",
               "device_type_source": {
-                "type": "NoEvidence"
+                "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                "service_name": "nginx",
+                "type": "Service"
               },
               "dismissed_at": null,
               "display_name": "web-server-01",
@@ -17998,19 +18000,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-10T00:25:00.460786Z",
+                      "created_at": "2026-12-10T23:00:47.904512Z",
                       "first_discovery_id": null,
-                      "id": "535e8e80-6ff6-41a2-9e0c-99bd98a09e73",
+                      "id": "1bc9db34-2eaa-4fee-b35f-dd5e51aea98e",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-10T00:25:00.460786Z",
+                      "last_seen_at": "2026-12-10T23:00:47.904512Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-10T00:25:00.460786Z",
-                      "valid_from": "2026-12-10T00:25:00.460786Z",
+                      "updated_at": "2026-12-10T23:00:47.904512Z",
+                      "valid_from": "2026-12-10T23:00:47.904512Z",
                       "valid_to": null
                     }
                   ],
@@ -18023,7 +18025,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Webmin",
+                  "service_definition": "WireGuard",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -18900,6 +18902,56 @@
           }
         }
       },
+      "ApiResponse_Option_LicenseKeyResponse": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "key",
+                  "key_type"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "Signed key to set as `SCANOPY_LICENSE_KEY` on a self-hosted server."
+                  },
+                  "key_type": {
+                    "$ref": "#/components/schemas/LicenseKeyType",
+                    "description": "Which key this is. An organization has one issued at a time."
+                  }
+                }
+              }
+            ],
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_Option_SaveOfferCoupon": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -19250,6 +19302,7 @@
             "type": "object",
             "description": "The result payload. Omitted on failure.",
             "required": [
+              "server_version",
               "server_port",
               "disable_registration",
               "disable_password_login",
@@ -19457,6 +19510,10 @@
                 "format": "int32",
                 "description": "Port this server listens on.",
                 "minimum": 0
+              },
+              "server_version": {
+                "type": "string",
+                "description": "This server's release version, for bug reports."
               },
               "snapshot_retention_days_override": {
                 "type": [
@@ -19757,19 +19814,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-10T00:25:00.490598Z",
+                  "created_at": "2026-12-10T23:00:47.932036Z",
                   "first_discovery_id": null,
-                  "id": "4babbe30-df46-48db-97c3-b2de2392ed2a",
+                  "id": "306d95a3-2089-48a1-a660-ff784a3a79de",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-10T00:25:00.490598Z",
+                  "last_seen_at": "2026-12-10T23:00:47.932036Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-10T00:25:00.490598Z",
-                  "valid_from": "2026-12-10T00:25:00.490598Z",
+                  "updated_at": "2026-12-10T23:00:47.932036Z",
+                  "valid_from": "2026-12-10T23:00:47.932036Z",
                   "valid_to": null
                 }
               ],
@@ -19782,7 +19839,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Webmin",
+              "service_definition": "WireGuard",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23111,9 +23168,11 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Unidentified",
+                "device_type": "Server",
                 "device_type_source": {
-                  "type": "NoEvidence"
+                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                  "service_name": "nginx",
+                  "type": "Service"
                 },
                 "dismissed_at": null,
                 "display_name": "web-server-01",
@@ -23242,19 +23301,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-10T00:25:00.457593Z",
+                        "created_at": "2026-12-10T23:00:47.901502Z",
                         "first_discovery_id": null,
-                        "id": "d8cfcf66-a324-4d18-ab4a-7dbb9f296a7d",
+                        "id": "21d9cdf1-ef5c-4b12-a23d-72197446f084",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-10T00:25:00.457593Z",
+                        "last_seen_at": "2026-12-10T23:00:47.901502Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-10T00:25:00.457593Z",
-                        "valid_from": "2026-12-10T00:25:00.457593Z",
+                        "updated_at": "2026-12-10T23:00:47.901502Z",
+                        "valid_from": "2026-12-10T23:00:47.901502Z",
                         "valid_to": null
                       }
                     ],
@@ -23267,7 +23326,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Webmin",
+                    "service_definition": "WireGuard",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24569,19 +24628,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-10T00:25:00.461500Z",
+          "created_at": "2026-12-10T23:00:47.905198Z",
           "first_discovery_id": null,
-          "id": "b77fe34a-fa4a-49b3-966b-dc8e48b1e64b",
+          "id": "aaad9734-4b0a-4d61-959a-43189b652304",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-10T00:25:00.461500Z",
+          "last_seen_at": "2026-12-10T23:00:47.905198Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-10T00:25:00.461500Z",
-          "valid_from": "2026-12-10T00:25:00.461500Z",
+          "updated_at": "2026-12-10T23:00:47.905198Z",
+          "valid_from": "2026-12-10T23:00:47.905198Z",
           "valid_to": null
         }
       },
@@ -25755,7 +25814,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Webmin",
+              "service_definition": "WireGuard",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27340,6 +27399,22 @@
           }
         }
       },
+      "DaemonInstallCommandCopiedRequest": {
+        "type": "object",
+        "description": "Request for [`daemon_install_command_copied`].",
+        "required": [
+          "os",
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/InstallMethod"
+          },
+          "os": {
+            "$ref": "#/components/schemas/DaemonOs"
+          }
+        }
+      },
       "DaemonMode": {
         "type": "string",
         "description": "Daemon operating mode that determines the communication pattern.\n\n- **DaemonPoll** (formerly \"Pull\"): Daemon makes outbound connections to the server.\n  The daemon registers itself and polls for work. Best for daemons behind NAT/firewall.\n\n- **ServerPoll** (formerly \"Push\"): Server makes connections to the daemon.\n  Server polls daemon for status and discovery results. Best for DMZ deployments\n  where daemon cannot make outbound connections.",
@@ -28394,7 +28469,8 @@
           "DaemonOffline",
           "SessionSilent",
           "DaemonDroppedSession",
-          "SessionStoppedAdvancing"
+          "SessionStoppedAdvancing",
+          "SessionStoppedResponding"
         ]
       },
       "DiscoveryType": {
@@ -28446,7 +28522,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets swept on top of the daemon's interfaced subnets, which every scan\nsweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet\nit swept."
+                "description": "Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced\nsubnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A\nhistorical run lists every subnet it swept."
               },
               "type": {
                 "type": "string",
@@ -28563,7 +28639,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets scanned on top of the daemon's interfaced subnets, which every scan\nscans. `null` scans the interfaced subnets alone. A historical run lists every subnet\nit scanned."
+                "description": "Routed subnets scanned on top of the daemon's interfaced subnets. One inside an\ninterfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets\nalone. A historical run lists every subnet it scanned."
               },
               "type": {
                 "type": "string",
@@ -32342,7 +32418,7 @@
         ],
         "properties": {
           "method": {
-            "$ref": "#/components/schemas/ServerInstallMethod"
+            "$ref": "#/components/schemas/InstallMethod"
           },
           "settings": {
             "$ref": "#/components/schemas/ServerInstallSettings"
@@ -34796,9 +34872,11 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Unidentified",
+          "device_type": "Server",
           "device_type_source": {
-            "type": "NoEvidence"
+            "service_id": "550e8400-e29b-41d4-a716-446655440007",
+            "service_name": "nginx",
+            "type": "Service"
           },
           "dismissed_at": null,
           "display_name": "web-server-01",
@@ -34927,19 +35005,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-10T00:25:00.459920Z",
+                  "created_at": "2026-12-10T23:00:47.903690Z",
                   "first_discovery_id": null,
-                  "id": "c1a30659-456c-42c0-bc1c-443f4eafc0e4",
+                  "id": "262e36c8-2d8f-4082-8e37-8c84f5ad73cb",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-10T00:25:00.459920Z",
+                  "last_seen_at": "2026-12-10T23:00:47.903690Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-10T00:25:00.459920Z",
-                  "valid_from": "2026-12-10T00:25:00.459920Z",
+                  "updated_at": "2026-12-10T23:00:47.903690Z",
+                  "valid_from": "2026-12-10T23:00:47.903690Z",
                   "valid_to": null
                 }
               ],
@@ -34952,7 +35030,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Webmin",
+              "service_definition": "WireGuard",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -35906,6 +35984,14 @@
           }
         }
       },
+      "InstallCommandStep": {
+        "type": "string",
+        "description": "Which of an install's commands. Only an air-gapped server has a download step.",
+        "enum": [
+          "download",
+          "install"
+        ]
+      },
       "InstallCommandType": {
         "type": "string",
         "description": "What the caller wants the command to do — the one axis that actually varies.\n\n`install` brings a new daemon up: it carries the api-key placeholder, fetches the binary, and\nspells out the connectivity + advanced config, and nothing else. `rekey` is the same command\nfor a daemon that already exists on a host (a legacy daemon getting its first bound key), so\nonce that daemon has connected it also names the install to act on. `reconfigure` adjusts an\nalready-installed daemon in place: no key, no fetch, just the server-held connectivity —\n`scanopy-daemon install` layers it over the existing `config.json`.\n\n`install` and `rekey` are separate because the record can't tell them apart: a daemon created\nin the wizard has `last_seen` set as soon as it connects, and the wizard refetches its command\nafter that, which must not change shape.",
@@ -35913,6 +35999,14 @@
           "install",
           "rekey",
           "reconfigure"
+        ]
+      },
+      "InstallMethod": {
+        "type": "string",
+        "description": "How a server or a daemon is installed.",
+        "enum": [
+          "compose",
+          "binary"
         ]
       },
       "InstanceUsage": {
@@ -40885,7 +40979,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.3"
+            "example": "0.20.4"
           }
         },
         "example": {
@@ -40896,7 +40990,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.3"
+          "server_version": "0.20.4"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -41715,9 +41809,11 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Unidentified",
+                "device_type": "Server",
                 "device_type_source": {
-                  "type": "NoEvidence"
+                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                  "service_name": "nginx",
+                  "type": "Service"
                 },
                 "dismissed_at": null,
                 "display_name": "web-server-01",
@@ -41846,19 +41942,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-10T00:25:00.438182Z",
+                        "created_at": "2026-12-10T23:00:47.882875Z",
                         "first_discovery_id": null,
-                        "id": "0c0ee2db-c7d9-4f18-80e8-2eec886f0bb4",
+                        "id": "1423f436-8f4f-4add-8abd-9287493fcbc8",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-10T00:25:00.438182Z",
+                        "last_seen_at": "2026-12-10T23:00:47.882875Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-10T00:25:00.438182Z",
-                        "valid_from": "2026-12-10T00:25:00.438182Z",
+                        "updated_at": "2026-12-10T23:00:47.882875Z",
+                        "valid_from": "2026-12-10T23:00:47.882875Z",
                         "valid_to": null
                       }
                     ],
@@ -41871,7 +41967,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Webmin",
+                    "service_definition": "WireGuard",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -42208,19 +42304,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-10T00:25:00.489670Z",
+                    "created_at": "2026-12-10T23:00:47.931135Z",
                     "first_discovery_id": null,
-                    "id": "7866df80-7613-4065-9d0c-432dd6b406b6",
+                    "id": "e04bec8f-5afa-4bd0-8d1b-e6aa7418b342",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-10T00:25:00.489670Z",
+                    "last_seen_at": "2026-12-10T23:00:47.931135Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-10T00:25:00.489670Z",
-                    "valid_from": "2026-12-10T00:25:00.489670Z",
+                    "updated_at": "2026-12-10T23:00:47.931135Z",
+                    "valid_from": "2026-12-10T23:00:47.931135Z",
                     "valid_to": null
                   }
                 ],
@@ -42233,7 +42329,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Webmin",
+                "service_definition": "WireGuard",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -43669,6 +43765,7 @@
       "PublicConfigResponse": {
         "type": "object",
         "required": [
+          "server_version",
           "server_port",
           "disable_registration",
           "disable_password_login",
@@ -43876,6 +43973,10 @@
             "format": "int32",
             "description": "Port this server listens on.",
             "minimum": 0
+          },
+          "server_version": {
+            "type": "string",
+            "description": "This server's release version, for bug reports."
           },
           "snapshot_retention_days_override": {
             "type": [
@@ -45002,6 +45103,42 @@
           }
         }
       },
+      "ServerInstallChoices": {
+        "type": "object",
+        "description": "The choices a server install command was built from. The architecture and distribution are\nasked only for an air-gapped server, so they are `None` for an online one.",
+        "required": [
+          "os",
+          "method"
+        ],
+        "properties": {
+          "arch": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerArch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distro": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerDistro"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/InstallMethod"
+          },
+          "os": {
+            "$ref": "#/components/schemas/ServerOs"
+          }
+        }
+      },
       "ServerInstallCommand": {
         "type": "object",
         "description": "One method's command. An air-gapped install has a download step to run first.",
@@ -45022,13 +45159,24 @@
           }
         }
       },
-      "ServerInstallMethod": {
-        "type": "string",
-        "description": "How the server is installed.",
-        "enum": [
-          "compose",
-          "binary"
-        ]
+      "ServerInstallCommandCopiedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServerInstallChoices"
+          },
+          {
+            "type": "object",
+            "required": [
+              "step"
+            ],
+            "properties": {
+              "step": {
+                "$ref": "#/components/schemas/InstallCommandStep"
+              }
+            }
+          }
+        ],
+        "description": "Request for [`server_install_command_copied`]."
       },
       "ServerInstallSettings": {
         "type": "object",
@@ -45148,6 +45296,26 @@
           "windows"
         ]
       },
+      "ServerSetupVerifiedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServerInstallChoices"
+          },
+          {
+            "type": "object",
+            "required": [
+              "running"
+            ],
+            "properties": {
+              "running": {
+                "type": "boolean",
+                "description": "The user's answer: the server is running, or they need troubleshooting."
+              }
+            }
+          }
+        ],
+        "description": "Request for [`server_setup_verified`]."
+      },
       "Service": {
         "allOf": [
           {
@@ -45233,19 +45401,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-10T00:25:00.461221Z",
+              "created_at": "2026-12-10T23:00:47.904933Z",
               "first_discovery_id": null,
-              "id": "f40257aa-6ae6-42f7-8176-ee32b9a322f6",
+              "id": "e038d524-8f4b-4896-bc5d-32964236e78e",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-10T00:25:00.461221Z",
+              "last_seen_at": "2026-12-10T23:00:47.904933Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-10T00:25:00.461221Z",
-              "valid_from": "2026-12-10T00:25:00.461221Z",
+              "updated_at": "2026-12-10T23:00:47.904933Z",
+              "valid_from": "2026-12-10T23:00:47.904933Z",
               "valid_to": null
             }
           ],
@@ -45258,7 +45426,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Webmin",
+          "service_definition": "WireGuard",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48355,7 +48523,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "7f351e1b-ceb0-4d1b-9500-74e57d76fe14",
+                  "id": "00c740e4-8dd3-4d16-b207-e1c4e00a5b1c",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -48365,23 +48533,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "a8c1ebaf-d1be-42f6-9904-fd2ea7ab0bbc",
+                  "id": "cadc6d3d-360e-4814-acda-616bbb986920",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "438f6277-5474-4826-8715-77424c999777",
+                  "id": "db857ce2-d386-410d-af57-ec1579d55876",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "920c88c0-6eab-4ff4-87ca-4c1fbad55ccd",
+                  "id": "fcd11018-0d96-4f64-8d2d-669a310b8b11",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "a8c1ebaf-d1be-42f6-9904-fd2ea7ab0bbc",
+                  "id": "cadc6d3d-360e-4814-acda-616bbb986920",
                   "rule": "ByHost"
                 }
               ]
@@ -48411,19 +48579,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "27a1aa3b-b8a4-41f7-8748-fa7097289541",
+                "id": "5ee8582a-ffd3-42e4-80d5-2b6f09ccd219",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "891a115a-903d-4d06-bc00-21d80ddfbd81",
+                "id": "c32dff6b-50f8-476d-be15-001614744608",
                 "rule": "ByVLAN"
               },
               {
-                "id": "0f00cab3-3a18-4992-9aa4-db4d8d12e47c",
+                "id": "faa4ef42-771e-416b-ad15-ac02e0595e88",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "65fe1a05-d5e2-4201-a726-b494b656018f",
+                "id": "ee91047e-a036-4e64-8403-83ecd7b298b4",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -48444,7 +48612,7 @@
                 }
               },
               {
-                "id": "752d05ff-988d-4898-a5cb-19e3a2b274a5",
+                "id": "c5c64d8e-7161-4d0d-a7b6-de382a55d54a",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -48453,19 +48621,19 @@
                 }
               },
               {
-                "id": "db5bf8cd-a48a-4005-b9cd-1ac53762863d",
+                "id": "50e46b82-54f5-4e56-9a40-9f502b96322c",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "1d28e915-8f90-410d-afdc-9e2b6fa2025d",
+                "id": "829d0abc-ce72-43bc-8192-76de1adcbfd3",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "e98673d6-ff4a-4b7f-aa29-7fa4268e28f0",
+                "id": "fe63b2e1-516f-4ef4-9e26-ca3764f19930",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "3b9d0065-4045-4783-bd78-15f61e19d6ec",
+                "id": "a1555436-9e84-4bde-b2d8-6fc17f8def96",
                 "rule": "ByStack"
               }
             ]

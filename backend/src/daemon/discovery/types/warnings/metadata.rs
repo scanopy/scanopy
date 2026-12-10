@@ -32,7 +32,7 @@ use crate::server::shared::types::{
 /// whose own sentence ends "Rescanning will not change this". [`WarningRemedy`] is the axis that
 /// orders the list; this one stays the glyph on each row, which is what it was written for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Severity {
+pub(crate) enum Severity {
     /// Data is missing or a credential does not work. Acting on it changes the next scan.
     Lost,
     /// Something is incomplete or uncertain, and a later scan may well fix it.
@@ -168,7 +168,7 @@ impl DiscoveryWarningCode {
         }
     }
 
-    fn severity(&self) -> Severity {
+    pub(crate) fn severity(&self) -> Severity {
         match self {
             // Nothing was recorded, or the credential cannot be used as configured.
             Self::SnmpWalkPartialDiscarded
@@ -273,12 +273,14 @@ impl DiscoveryWarningCode {
             // Nothing failed: the scan found something more it could read with a credential.
             // Discovery agrees with a device a person set: nothing is wrong with the map.
             | Self::ConnectedDeviceDiscovered
-            | Self::IntegrationWithoutCredential
-            | Self::Unknown => Severity::Informational,
-            // Links are missing that the device did advertise, which is data loss for this scan
-            // rather than something for the operator to confirm.
+            | Self::IntegrationWithoutCredential => Severity::Informational,
+            // Links the device did advertise are missing from this scan, and the next scan runs
+            // the match again.
             Self::NeighbourResolutionIncomplete
             | Self::FdbResolutionIncomplete => Severity::Degraded,
+            // Unrecognised text can describe any failure (a time limit, a refused credential), so
+            // it is treated as uncertain rather than as a fact needing no fix.
+            Self::Unknown => Severity::Degraded,
         }
     }
 

@@ -76,10 +76,12 @@
 		useCurrentLicenseKeyQuery,
 		useLicenseInstancesQuery,
 		useEmailServerInstallCommandMutation,
+		useServerInstallCommandCopiedMutation,
+		useServerSetupVerifiedMutation,
 		useServerInstallCommandQuery,
 		type ServerArch,
 		type ServerDistro,
-		type ServerInstallMethod,
+		type InstallMethod,
 		type ServerInstallSettings,
 		type ServerOs
 	} from '#lib/features/billing/queries.ts';
@@ -337,13 +339,12 @@
 	const instancesQuery = useLicenseInstancesQuery(() => isOpen && addingServer === true);
 	let instances = $derived(instancesQuery.data?.instances ?? []);
 	let instanceUsage = $derived(instancesQuery.data?.usage ?? null);
-	// The first key an org is issued starts its trial, so while the trial is pending the key is
-	// never read: the install step's button mints it, and the mint fills this query's cache. Reading
-	// it alongside the mint would start the trial from two requests at once.
+	// The first key an org is issued starts its trial. Reading the key issues nothing, so the
+	// install step's button is what starts it, and the mint fills this query's cache.
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
 	const keyQuery = useCurrentLicenseKeyQuery(
-		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
+		() => isOpen && configQuery.data != null && organizationQuery.data != null
 	);
 	// The trial's length, which the button that starts it names.
 	let trialDays = $derived(
@@ -378,12 +379,14 @@
 	// An air-gapped server can't reach GitHub, so the command turns the release check off.
 	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
+	const copiedMutation = useServerInstallCommandCopiedMutation();
+	const verifiedMutation = useServerSetupVerifiedMutation();
 
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
 	// the user picks every one before the command shows.
-	let method = $state<ServerInstallMethod | null>(null);
+	let method = $state<InstallMethod | null>(null);
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
@@ -441,7 +444,7 @@
 
 	function answerVerify(running: boolean) {
 		verifyResult = running ? 'running' : 'trouble';
-		trackEvent('server_setup_verified', { running, method, ...platform });
+		if (method != null) verifiedMutation.mutate({ running, method, ...platform });
 	}
 
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
@@ -843,7 +846,8 @@
 		}
 	});
 
-	// The deployment starts at the org's key type.
+	// The deployment starts at the org's key type. An org with no key keeps the default, and the
+	// key the install step issues is the one the user picks.
 	let deploymentApplied = $state(false);
 	$effect(() => {
 		if (!isOpen) {
@@ -851,16 +855,9 @@
 			airGappedRequested = false;
 			return;
 		}
-		if (deploymentApplied) return;
-		// No key until the trial starts: the choice stays at its default, and the key the install
-		// step issues is the one the user picks.
-		if (trialPending) {
-			deploymentApplied = true;
-			return;
-		}
-		if (keyQuery.data == null) return;
+		if (deploymentApplied || !keyQuery.isSuccess) return;
 		deploymentApplied = true;
-		deployment = keyQuery.data.key_type;
+		if (keyQuery.data) deployment = keyQuery.data.key_type;
 	});
 
 	function chooseDeployment(type: LicenseKeyType) {
@@ -1046,20 +1043,14 @@
 	function onPrepareCopied() {
 		copiedPrepare = true;
 		pushSuccess(common_copied());
-		trackEvent('server_setup_download_copied', { method, ...platform });
+		if (method != null) copiedMutation.mutate({ step: 'download', method, ...platform });
 	}
 
 	// The install command carries the key, so a copy of it is a copy of the key.
 	function onCopied() {
 		hasCopied = true;
 		pushSuccess(common_copied());
-		trackEvent('license_key_copied', {
-			key_type: keyQuery.data?.key_type ?? null,
-			license_paid_through: organizationQuery.data?.license_paid_through ?? null,
-			source: 'server_setup',
-			method,
-			...platform
-		});
+		if (method != null) copiedMutation.mutate({ step: 'install', method, ...platform });
 	}
 
 	function handleEmail() {
@@ -1071,11 +1062,6 @@
 					// The commands are in their inbox, so the footer moves on as it does after a copy.
 					hasCopied = true;
 					pushSuccess(daemons_installCommandEmailed());
-					trackEvent('server_setup_command_emailed', {
-						method,
-						air_gapped: airGapped,
-						...platform
-					});
 				}
 			}
 		);
@@ -1268,7 +1254,7 @@
 	});
 
 	// Values are the generated enum, so a renamed backend variant fails `npm run check`.
-	const methodOptions: { value: ServerInstallMethod; label: string }[] = [
+	const methodOptions: { value: InstallMethod; label: string }[] = [
 		{ value: 'compose', label: settings_serverSetup_dockerCompose() },
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
@@ -1773,7 +1759,7 @@
 								options={methodOptions}
 								selected={method ?? ''}
 								onchange={(value) => {
-									method = value as ServerInstallMethod;
+									method = value as InstallMethod;
 									resetCopied();
 									trackEvent('server_setup_method_selected', { method });
 								}}

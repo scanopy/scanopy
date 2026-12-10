@@ -111,6 +111,8 @@ pub enum ErrorCode {
     LicenseInstanceLimitReached { active: u32, limit: u32 },
     /// The organization's plan is not a self-hosted license plan, so it has no key
     LicensePlanHasNoKey,
+    /// The organization has not been issued a license key yet
+    LicenseKeyNotIssued,
     /// The presented key was rotated or changed type, so it is retired
     LicenseKeyRegenerated,
     /// The organization the presented key names no longer exists
@@ -362,6 +364,9 @@ impl ErrorCode {
             Self::LicensePlanHasNoKey => {
                 "This organization's plan has no license key. License keys come with the Self-Hosted Standard and Plus plans."
             }
+            Self::LicenseKeyNotIssued => {
+                "This organization has no license key yet. Set up a server under License to generate one."
+            }
             Self::LicenseKeyRegenerated => {
                 "This license key was regenerated. Copy the current key from Scanopy Cloud."
             }
@@ -579,6 +584,7 @@ impl ErrorCode {
             | Self::AuthDemoMode
             | Self::LicenseLocked
             | Self::LicensePlanHasNoKey
+            | Self::LicenseKeyNotIssued
             | Self::LicenseKeyRegenerated
             | Self::LicenseOrganizationMissing
             | Self::AuthPasswordLoginDisabled

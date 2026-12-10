@@ -30,7 +30,7 @@
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
-	import type { ServerInstallMethod } from '#lib/features/billing/queries.ts';
+	import type { InstallMethod } from '#lib/features/billing/queries.ts';
 	import {
 		common_error,
 		common_fix,
@@ -60,7 +60,7 @@
 	 * check-in hit, which the table below explains.
 	 */
 	// An air-gapped server never checks in and can't reach Scanopy Cloud, so that check is left out.
-	let { method, os, airGapped }: { method: ServerInstallMethod; os: ServerOs; airGapped: boolean } =
+	let { method, os, airGapped }: { method: InstallMethod; os: ServerOs; airGapped: boolean } =
 		$props();
 
 	const COMPOSE = 'docker compose -f docker-compose.commercial.yml';

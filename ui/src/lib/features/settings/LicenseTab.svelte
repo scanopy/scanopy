@@ -82,19 +82,17 @@
 
 	const rotateMutation = useRotateLicenseKeyMutation();
 
-	// Wait for the real org to carry the plan: minting before the checkout webhook
-	// lands returns 403 NotLicensed. The tab opens on a provisional signal from the
-	// plan picker, so this can be false for the first second or two.
-	//
-	// The first key issued starts the trial, so a pending trial waits for server setup, which
-	// says so before it asks for the key. Opening this tab never starts one.
+	// Wait for the real org to carry the plan: reading before the checkout webhook lands returns
+	// 403 NotLicensed. The tab opens on a provisional signal from the plan picker, so this can be
+	// false for the first second or two. Reading issues no key and starts no trial: server setup
+	// does both, and says so first.
 	let trialPending = $derived(isLicenseTrialPending(org, isCloudDeployment));
-	const keyQuery = useCurrentLicenseKeyQuery(
-		() => org != null && hasLicensedPlan(org) && !trialPending
-	);
+	const keyQuery = useCurrentLicenseKeyQuery(() => org != null && hasLicensedPlan(org));
 	// A disabled query keeps its last data, and AppShell drops it only after this
 	// renders, so a key left over from a license plan is never read off a cloud plan.
 	let keyData = $derived(org != null && hasLicensedPlan(org) ? keyQuery.data : undefined);
+	// The org has no key yet (`null`), so the tab offers server setup, which issues one.
+	let noKey = $derived(keyData === null);
 	let currentKey = $derived(keyData?.key ?? null);
 	let keyType = $derived<LicenseKeyType>(keyData?.key_type ?? 'Online');
 	// An org on a cloud plan sees the tab as a preview of what a self-hosted plan
@@ -373,8 +371,9 @@
 										{billing_lapsedBannerCta()}
 									</button>
 								{/if}
-							{:else if trialPending}
-								<!-- The server setup starts the trial, and says so before it does. -->
+							{:else if trialPending || noKey}
+								<!-- The server setup issues the first key, and starts the trial when it has not started,
+								     saying so before it does. -->
 								<div class="flex flex-wrap items-center gap-2">
 									<button
 										type="button"

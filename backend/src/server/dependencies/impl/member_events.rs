@@ -2,9 +2,9 @@
 //!
 //! A dependency's members outlive what they name: when a member's binding changes hands or its
 //! service is deleted, the member stays and names an id that no longer resolves, and the user
-//! decides what replaces it. This says it happened, in the same warning category as
-//! [`SubnetCorrection`]: a row changed on its own initiative, and an operator who sees a
-//! dependency come up short should find out why without turning up the log level.
+//! decides what replaces it. This says it happened. Like [`SubnetCorrection`], a change the
+//! system made on its own warns, so an operator who sees a dependency come up short can find out
+//! why; a deletion the user asked for logs at info.
 //!
 //! Published by the dependency service's subscriber on a binding's or a service's `Deleted`, read
 //! from the reason it carries, one per affected member.
@@ -37,7 +37,11 @@ pub enum DependencyMemberChange {
     /// The member's binding was released: nothing answered on its port past the stale window.
     MemberReleased,
     /// The member's service was deleted, or the service its binding belonged to.
-    MemberDeleted,
+    MemberDeleted {
+        /// A person or an API key deleted the service, rather than discovery or a cascade.
+        #[serde(default)]
+        requested: bool,
+    },
 }
 
 /// The dependency and the member that changed.
@@ -56,8 +60,15 @@ impl Operation for DependencyMemberChange {
     type Flags = EventFlags;
     type Filter = EventFilter<DependencyMemberChange>;
 
+    /// `Info` when the user deleted the service themselves: they know why the member went.
+    /// Every other change happened on the system's own initiative, so it warns.
     fn log_level(&self) -> EventLogLevel {
-        EventLogLevel::Warn
+        match self {
+            Self::MemberDeleted { requested: true } => EventLogLevel::Info,
+            Self::MemberMoved { .. }
+            | Self::MemberReleased
+            | Self::MemberDeleted { requested: false } => EventLogLevel::Warn,
+        }
     }
 
     /// `dependency_member_moved`, `dependency_member_released` or `dependency_member_deleted`.

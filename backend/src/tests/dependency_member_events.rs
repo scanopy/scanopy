@@ -306,9 +306,13 @@ async fn a_deleted_service_is_heard_by_both_member_types_and_its_members_stay() 
             (
                 by_binding.id,
                 Some(binding_id),
-                DependencyMemberChange::MemberDeleted
+                DependencyMemberChange::MemberDeleted { requested: true }
             ),
-            (by_service.id, None, DependencyMemberChange::MemberDeleted),
+            (
+                by_service.id,
+                None,
+                DependencyMemberChange::MemberDeleted { requested: true }
+            ),
         ]
     );
     assert_eq!(

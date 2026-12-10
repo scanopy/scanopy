@@ -477,6 +477,8 @@ impl DeploymentType {
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct PublicConfigResponse {
+    /// This server's release version, for bug reports.
+    pub server_version: String,
     /// Port this server listens on.
     pub server_port: u16,
     /// Whether self-service sign-up is turned off on this deployment.
@@ -1116,6 +1118,7 @@ pub async fn get_public_config(
     (
         [(CACHE_CONTROL, "no-store, no-cache, must-revalidate")],
         Json(ApiResponse::success(PublicConfigResponse {
+            server_version: env!("CARGO_PKG_VERSION").to_string(),
             server_port: state.config.server_port,
             disable_registration: state.config.disable_registration,
             disable_password_login: state.config.disable_password_login,

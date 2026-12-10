@@ -541,6 +541,12 @@ impl ApiError {
         Self::coded(StatusCode::FORBIDDEN, ErrorCode::LicensePlanHasNoKey)
     }
 
+    /// Conflict (409) - the organization has not been issued a license key yet, so there is no
+    /// key to send. Server setup issues the first one.
+    pub fn license_key_not_issued() -> Self {
+        Self::coded(StatusCode::CONFLICT, ErrorCode::LicenseKeyNotIssued)
+    }
+
     /// The presented online key was rotated or changed type.
     pub fn license_key_regenerated() -> Self {
         Self::coded(StatusCode::FORBIDDEN, ErrorCode::LicenseKeyRegenerated)

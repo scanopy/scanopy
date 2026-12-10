@@ -9,7 +9,7 @@
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import ServerTroubleshootingChecklist from './ServerTroubleshootingChecklist.svelte';
 	import { SERVER_OSES } from './server-os.ts';
-	import type { ServerInstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
+	import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 	import {
 		settings_serverSetup_dockerCompose,
 		settings_serverSetup_linuxBinary,
@@ -19,12 +19,12 @@
 
 	let { isOpen = false, onClose }: { isOpen?: boolean; onClose: () => void } = $props();
 
-	const methodOptions: { value: ServerInstallMethod; label: string }[] = [
+	const methodOptions: { value: InstallMethod; label: string }[] = [
 		{ value: 'compose', label: settings_serverSetup_dockerCompose() },
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
 	let os = $state<ServerOs>('linux');
-	let method = $state<ServerInstallMethod>('compose');
+	let method = $state<InstallMethod>('compose');
 </script>
 
 <GenericModal title={settings_serverSetup_troubleshootingTitle()} {isOpen} {onClose} size="xl">
@@ -42,7 +42,7 @@
 				<SegmentedControl
 					options={methodOptions}
 					selected={method}
-					onchange={(value) => (method = value as ServerInstallMethod)}
+					onchange={(value) => (method = value as InstallMethod)}
 					size="md"
 				/>
 			</div>

@@ -1370,6 +1370,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/daemons/install-command-copied": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a copied daemon install command
+         * @description Telemetry: the user copied a daemon's install command. Publishes
+         *     `install_command_copied` with the org's plan.
+         */
+        post: operations["daemon_install_command_copied"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/daemons/provision": {
         parameters: {
             query?: never;
@@ -2619,6 +2640,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licenses/install-command-copied": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a copied server install command
+         * @description Telemetry: the user copied one of the server setup's commands. Publishes
+         *     `install_command_copied` with the org's plan and key type.
+         */
+        post: operations["server_install_command_copied"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licenses/instances": {
         parameters: {
             query?: never;
@@ -2695,10 +2737,10 @@ export interface paths {
         /**
          * Read this organization's current license key
          * @description Returns whichever key type the organization has issued, minted from its
-         *     current state. Online keys are deterministic, so this returns the same
-         *     string every time until the key is regenerated or the type is switched.
-         *     An org on a license plan with no subscription yet starts its trial here, before the key is
-         *     minted.
+         *     current state, or `null` when it has none yet. Online keys are
+         *     deterministic, so this returns the same string every time until the key is
+         *     regenerated or the type is switched. Reading never issues a key: an org
+         *     with no key gets one from `POST /keys`, of the type it asks for.
          */
         get: operations["get_current_license_key"];
         put?: never;
@@ -2724,6 +2766,28 @@ export interface paths {
          *     403 from the entitlement endpoint and needs the new key, which this returns.
          */
         post: operations["rotate_license_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/server-verified": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record whether an air-gapped server is running
+         * @description Telemetry: after running an air-gapped server's install command, the user
+         *     said whether it runs. An air-gapped server never contacts Scanopy, so this
+         *     is the only sign it started. Publishes `server_setup_verified`.
+         */
+        post: operations["server_setup_verified"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4449,7 +4513,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.3"
+         *       "server_version": "0.20.4"
          *     }
          */
         ApiMeta: {
@@ -4460,7 +4524,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.3
+             * @example 0.20.4
              */
             server_version: string;
         };
@@ -4489,19 +4553,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-10T00:25:00.388151Z",
+             *       "created_at": "2026-12-10T23:00:47.833632Z",
              *       "first_discovery_id": null,
-             *       "id": "72806137-18a8-49d3-865d-ce1e449b27c5",
+             *       "id": "89863b95-ca8f-4e7b-a2b8-45e63444de78",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-10T00:25:00.388151Z",
+             *       "last_seen_at": "2026-12-10T23:00:47.833632Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-10T00:25:00.388151Z",
-             *       "valid_from": "2026-12-10T00:25:00.388151Z",
+             *       "updated_at": "2026-12-10T23:00:47.833632Z",
+             *       "valid_from": "2026-12-10T23:00:47.833632Z",
              *       "valid_to": null
              *     }
              */
@@ -5272,9 +5336,11 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Unidentified",
+             *       "device_type": "Server",
              *       "device_type_source": {
-             *         "type": "NoEvidence"
+             *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
+             *         "service_name": "nginx",
+             *         "type": "Service"
              *       },
              *       "dismissed_at": null,
              *       "display_name": "web-server-01",
@@ -5403,19 +5469,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-10T00:25:00.349667Z",
+             *               "created_at": "2026-12-10T23:00:47.796310Z",
              *               "first_discovery_id": null,
-             *               "id": "049ce18a-7b54-4c9a-84a6-ed41ffb65594",
+             *               "id": "a4baefe4-b6e5-4d29-85dc-f85f84901d01",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-10T00:25:00.349667Z",
+             *               "last_seen_at": "2026-12-10T23:00:47.796310Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-10T00:25:00.349667Z",
-             *               "valid_from": "2026-12-10T00:25:00.349667Z",
+             *               "updated_at": "2026-12-10T23:00:47.796310Z",
+             *               "valid_from": "2026-12-10T23:00:47.796310Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5428,7 +5494,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Webmin",
+             *           "service_definition": "WireGuard",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6106,6 +6172,28 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Option_LicenseKeyResponse: {
+            /** @description The result payload. Omitted on failure. */
+            data?: null | {
+                /** @description Signed key to set as `SCANOPY_LICENSE_KEY` on a self-hosted server. */
+                key: string;
+                /** @description Which key this is. An organization has one issued at a time. */
+                key_type: components["schemas"]["LicenseKeyType"];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Option_SaveOfferCoupon: {
             /** @description The result payload. Omitted on failure. */
             data?: null | {
@@ -6440,6 +6528,8 @@ export interface components {
                  * @description Port this server listens on.
                  */
                 server_port: number;
+                /** @description This server's release version, for bug reports. */
+                server_version: string;
                 /**
                  * Format: int32
                  * @description `SCANOPY_SNAPSHOT_RETENTION_DAYS_OVERRIDE` if set on this instance.
@@ -6567,19 +6657,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-10T00:25:00.382106Z",
+             *           "created_at": "2026-12-10T23:00:47.827883Z",
              *           "first_discovery_id": null,
-             *           "id": "e70803af-7763-4148-8e8c-11c7a5d874b1",
+             *           "id": "f8cd48ca-4dbd-4318-8ab0-a4bc2560eed4",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-10T00:25:00.382106Z",
+             *           "last_seen_at": "2026-12-10T23:00:47.827883Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-10T00:25:00.382106Z",
-             *           "valid_from": "2026-12-10T00:25:00.382106Z",
+             *           "updated_at": "2026-12-10T23:00:47.827883Z",
+             *           "valid_from": "2026-12-10T23:00:47.827883Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6592,7 +6682,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Webmin",
+             *       "service_definition": "WireGuard",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8643,19 +8733,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-10T00:25:00.350394Z",
+         *       "created_at": "2026-12-10T23:00:47.797027Z",
          *       "first_discovery_id": null,
-         *       "id": "cc7a7cbc-e630-4b79-9d28-9c6f7371aeb3",
+         *       "id": "f3625612-c51a-491a-ab66-2d3eb5cc6bf7",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-10T00:25:00.350394Z",
+         *       "last_seen_at": "2026-12-10T23:00:47.797027Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-10T00:25:00.350394Z",
-         *       "valid_from": "2026-12-10T00:25:00.350394Z",
+         *       "updated_at": "2026-12-10T23:00:47.797027Z",
+         *       "valid_from": "2026-12-10T23:00:47.797027Z",
          *       "valid_to": null
          *     }
          */
@@ -9147,7 +9237,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Webmin",
+         *           "service_definition": "WireGuard",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9847,6 +9937,11 @@ export interface components {
             /** @description URL the daemon is reachable at, as it sees itself. */
             url: string;
         };
+        /** @description Request for [`daemon_install_command_copied`]. */
+        DaemonInstallCommandCopiedRequest: {
+            method: components["schemas"]["InstallMethod"];
+            os: components["schemas"]["DaemonOs"];
+        };
         /**
          * @description Daemon operating mode that determines the communication pattern.
          *
@@ -10369,7 +10464,7 @@ export interface components {
          *     [`Self::daemon_assigned`]. Absent on runs recorded before this field existed.
          * @enum {string}
          */
-        DiscoveryTerminalReason: "Completed" | "UserCancelled" | "DaemonReportedFailure" | "StalledNoUpdates" | "DaemonRestarted" | "DaemonUnreachable" | "DaemonBusy" | "WatchdogTimeout" | "DaemonOffline" | "SessionSilent" | "DaemonDroppedSession" | "SessionStoppedAdvancing";
+        DiscoveryTerminalReason: "Completed" | "UserCancelled" | "DaemonReportedFailure" | "StalledNoUpdates" | "DaemonRestarted" | "DaemonUnreachable" | "DaemonBusy" | "WatchdogTimeout" | "DaemonOffline" | "SessionSilent" | "DaemonDroppedSession" | "SessionStoppedAdvancing" | "SessionStoppedResponding";
         DiscoveryType: {
             /**
              * Format: uuid
@@ -10387,9 +10482,9 @@ export interface components {
              */
             snmp_credentials?: Record<string, never>;
             /**
-             * @description Routed subnets swept on top of the daemon's interfaced subnets, which every scan
-             *     sweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet
-             *     it swept.
+             * @description Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced
+             *     subnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A
+             *     historical run lists every subnet it swept.
              */
             subnet_ids: string[] | null;
             /** @enum {string} */
@@ -10439,9 +10534,9 @@ export interface components {
             /** @description Per-discovery scan performance settings */
             scan_settings?: components["schemas"]["ScanSettings"];
             /**
-             * @description Routed subnets scanned on top of the daemon's interfaced subnets, which every scan
-             *     scans. `null` scans the interfaced subnets alone. A historical run lists every subnet
-             *     it scanned.
+             * @description Routed subnets scanned on top of the daemon's interfaced subnets. One inside an
+             *     interfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets
+             *     alone. A historical run lists every subnet it scanned.
              */
             subnet_ids: string[] | null;
             /** @enum {string} */
@@ -11762,7 +11857,7 @@ export interface components {
         };
         /** @description Request for [`email_server_install_command`]. */
         EmailServerInstallCommandRequest: {
-            method: components["schemas"]["ServerInstallMethod"];
+            method: components["schemas"]["InstallMethod"];
             settings: components["schemas"]["ServerInstallSettings"];
         };
         /**
@@ -12524,9 +12619,11 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Unidentified",
+         *       "device_type": "Server",
          *       "device_type_source": {
-         *         "type": "NoEvidence"
+         *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
+         *         "service_name": "nginx",
+         *         "type": "Service"
          *       },
          *       "dismissed_at": null,
          *       "display_name": "web-server-01",
@@ -12655,19 +12752,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-10T00:25:00.348805Z",
+         *               "created_at": "2026-12-10T23:00:47.795460Z",
          *               "first_discovery_id": null,
-         *               "id": "e682309f-d34e-46f0-9937-84bba980f43e",
+         *               "id": "f46a3bd5-7fe7-48e7-9588-a2a861ea081c",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-10T00:25:00.348805Z",
+         *               "last_seen_at": "2026-12-10T23:00:47.795460Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-10T00:25:00.348805Z",
-         *               "valid_from": "2026-12-10T00:25:00.348805Z",
+         *               "updated_at": "2026-12-10T23:00:47.795460Z",
+         *               "valid_from": "2026-12-10T23:00:47.795460Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12680,7 +12777,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Webmin",
+         *           "service_definition": "WireGuard",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13332,6 +13429,11 @@ export interface components {
             purpose: components["schemas"]["InstallCommandType"];
         };
         /**
+         * @description Which of an install's commands. Only an air-gapped server has a download step.
+         * @enum {string}
+         */
+        InstallCommandStep: "download" | "install";
+        /**
          * @description What the caller wants the command to do — the one axis that actually varies.
          *
          *     `install` brings a new daemon up: it carries the api-key placeholder, fetches the binary, and
@@ -13347,6 +13449,11 @@ export interface components {
          * @enum {string}
          */
         InstallCommandType: "install" | "rekey" | "reconfigure";
+        /**
+         * @description How a server or a daemon is installed.
+         * @enum {string}
+         */
+        InstallMethod: "compose" | "binary";
         /**
          * @description Server instances an online key has checked in from within the last
          *     `LICENSE_SILENCE_THRESHOLD_DAYS`, and how many the organization's licence
@@ -15387,7 +15494,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.3"
+         *       "server_version": "0.20.4"
          *     }
          */
         PaginatedApiMeta: {
@@ -15400,7 +15507,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.3
+             * @example 0.20.4
              */
             server_version: string;
         };
@@ -16757,6 +16864,8 @@ export interface components {
              * @description Port this server listens on.
              */
             server_port: number;
+            /** @description This server's release version, for bug reports. */
+            server_version: string;
             /**
              * Format: int32
              * @description `SCANOPY_SNAPSHOT_RETENTION_DAYS_OVERRIDE` if set on this instance.
@@ -17265,6 +17374,16 @@ export interface components {
             binary: components["schemas"]["ServerInstallCommand"];
             compose?: components["schemas"]["ServerInstallCommand"] | null;
         };
+        /**
+         * @description The choices a server install command was built from. The architecture and distribution are
+         *     asked only for an air-gapped server, so they are `None` for an online one.
+         */
+        ServerInstallChoices: {
+            arch?: components["schemas"]["ServerArch"] | null;
+            distro?: components["schemas"]["ServerDistro"] | null;
+            method: components["schemas"]["InstallMethod"];
+            os: components["schemas"]["ServerOs"];
+        };
         /** @description One method's command. An air-gapped install has a download step to run first. */
         ServerInstallCommand: {
             /** @description Run on the server. */
@@ -17275,11 +17394,10 @@ export interface components {
              */
             prepare?: string | null;
         };
-        /**
-         * @description How the server is installed.
-         * @enum {string}
-         */
-        ServerInstallMethod: "compose" | "binary";
+        /** @description Request for [`server_install_command_copied`]. */
+        ServerInstallCommandCopiedRequest: components["schemas"]["ServerInstallChoices"] & {
+            step: components["schemas"]["InstallCommandStep"];
+        };
         /**
          * @description The settings the server starts with. Each server setting is named after the `ServerCli` flag
          *     it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
@@ -17351,23 +17469,28 @@ export interface components {
          * @enum {string}
          */
         ServerOs: "linux" | "windows";
+        /** @description Request for [`server_setup_verified`]. */
+        ServerSetupVerifiedRequest: components["schemas"]["ServerInstallChoices"] & {
+            /** @description The user's answer: the server is running, or they need troubleshooting. */
+            running: boolean;
+        };
         /**
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-10T18:46:24.235684Z",
+         *           "created_at": "2026-12-10T23:00:47.796744Z",
          *           "first_discovery_id": null,
-         *           "id": "7ae6a58f-8b05-4513-8165-da380f8d616a",
+         *           "id": "cb729794-4fef-4535-ad7c-3ba9a363dcb0",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-10T18:46:24.235684Z",
+         *           "last_seen_at": "2026-12-10T23:00:47.796744Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-10T18:46:24.235684Z",
-         *           "valid_from": "2026-12-10T18:46:24.235684Z",
+         *           "updated_at": "2026-12-10T23:00:47.796744Z",
+         *           "valid_from": "2026-12-10T23:00:47.796744Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17380,7 +17503,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Webmin",
+         *       "service_definition": "WireGuard",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18828,7 +18951,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "9872f496-8bca-4475-b7eb-b47d1b571c4f",
+             *           "id": "e25f2a6e-b721-44c3-b1cb-1319b4f83e1c",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18838,23 +18961,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "b73f91f7-d1df-426a-97c4-3470ed2ffa04",
+             *           "id": "f57d93fe-ec1f-4d40-b6e1-f5f02fce4821",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "c94f613a-ac71-4fc4-b980-d7954b991df7",
+             *           "id": "d3b1f4d1-4378-4d62-acf6-345083a7c64c",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "ba777c6a-e8a3-4978-a16c-1d6a5bcfb801",
+             *           "id": "3d296b59-e359-429d-888c-e5ef2e364f0d",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "b73f91f7-d1df-426a-97c4-3470ed2ffa04",
+             *           "id": "f57d93fe-ec1f-4d40-b6e1-f5f02fce4821",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18868,19 +18991,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "8c9ba31f-2e25-4062-9acf-c515b32afe3d",
+             *         "id": "4e842e4b-7ae3-48f8-aeee-3a23dd30c740",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "ff839a07-47a3-46d4-ad64-d5a7d4710274",
+             *         "id": "135d146c-e79e-4aad-9d16-00f8e8e082fd",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "8276da9a-6211-4362-ac6c-b16e87eb8cb5",
+             *         "id": "16e81b21-794c-46a3-ae70-368273bad9ce",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "b470c91c-949b-494b-bf65-44553d19ee90",
+             *         "id": "e294c477-d1ce-431b-805c-3250ef094feb",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18901,7 +19024,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "14fb687a-8248-4e81-995b-e715d618d319",
+             *         "id": "79768895-3911-4b3b-84ab-5c2847d60255",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18910,19 +19033,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "44fb3c3f-59b2-4305-a96a-3b4c15a771cd",
+             *         "id": "f7516b37-c372-4f15-88a2-3646de909902",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "40b7649a-8109-4c4a-a618-5e4cd6fd4e36",
+             *         "id": "38e56ca6-6fba-486a-a9a7-02cc164f8eda",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "a663ae59-67b5-485d-bc1a-93ec95ca14b7",
+             *         "id": "111cac07-3e5a-45b4-8d01-ac282a72253e",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "181f23fc-06fc-4e86-8504-8ff4e9631a77",
+             *         "id": "adfa863d-dead-4ea3-8a63-3921148a76a8",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -22700,6 +22823,39 @@ export interface operations {
             };
         };
     };
+    daemon_install_command_copied: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DaemonInstallCommandCopiedRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description User session required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     provision_daemon: {
         parameters: {
             query?: never;
@@ -25890,6 +26046,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description The organization has no license key yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
     get_entitlement: {
@@ -25976,6 +26141,48 @@ export interface operations {
             };
             /** @description Not an owner, or the plan has no license key */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    server_install_command_copied: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerInstallCommandCopiedRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Not an owner, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The organization has no license key yet */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26115,13 +26322,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The organization's current license key */
+            /** @description The organization's current license key, or null when it has none yet */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_LicenseKeyResponse"];
+                    "application/json": components["schemas"]["ApiResponse_Option_LicenseKeyResponse"];
                 };
             };
             /** @description The organization has used its trial and has no subscription */
@@ -26173,6 +26380,48 @@ export interface operations {
             };
             /** @description Not an owner, or the plan has no license key */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    server_setup_verified: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerSetupVerifiedRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Not an owner, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description The organization has no license key yet */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

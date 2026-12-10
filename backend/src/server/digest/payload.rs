@@ -238,8 +238,9 @@ impl Operation for DiscoveryDigestOperation {
     type Flags = EventFlags;
     type Filter = EventFilter<DiscoveryDigestOperation>;
 
+    /// One per finished scan with something to report: routine telemetry.
     fn log_level(&self) -> EventLogLevel {
-        EventLogLevel::Info
+        EventLogLevel::Debug
     }
 
     fn event_name(&self, _scope: &DiscoveryDigestScope) -> Cow<'static, str> {

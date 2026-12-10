@@ -373,6 +373,7 @@ impl OidcService {
                     method: AuthMethod::Oidc(provider.into()),
                     attempted_email,
                     reason,
+                    locked_out: false,
                 },
                 AuthenticatedEntity::Anonymous,
             ))

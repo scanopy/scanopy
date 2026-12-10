@@ -12,7 +12,7 @@ use crate::server::{
         api_key_common::{ApiKeyCommon, ApiKeyType, check_key_validity, hash_api_key},
         events::{
             traits::{AuthScope, Event},
-            types::{AuthOperation, UpdateReason},
+            types::{ApiKeyAuthFailureReason, AuthOperation, UpdateReason},
         },
         services::{factory::ServiceFactory, traits::CrudService},
         storage::{filter::StorableFilter, traits::Unique},
@@ -571,9 +571,9 @@ impl AuthenticatedEntity {
                         // Check validity using shared trait
                         if let Err(e) = check_key_validity(&user_api_key) {
                             let reason = if user_api_key.is_expired() {
-                                "expired"
+                                ApiKeyAuthFailureReason::Expired
                             } else {
-                                "disabled"
+                                ApiKeyAuthFailureReason::Disabled
                             };
                             publish_api_key_auth_failed(
                                 app_state,
@@ -652,7 +652,7 @@ impl AuthenticatedEntity {
                         ip,
                         user_agent.clone(),
                         key_type,
-                        "invalid_key",
+                        ApiKeyAuthFailureReason::InvalidKey,
                         key_prefix,
                     )
                     .await;
@@ -775,9 +775,9 @@ impl AuthenticatedEntity {
                         // Check validity using shared trait
                         if let Err(e) = check_key_validity(&api_key) {
                             let reason = if api_key.is_expired() {
-                                "expired"
+                                ApiKeyAuthFailureReason::Expired
                             } else {
-                                "disabled"
+                                ApiKeyAuthFailureReason::Disabled
                             };
                             publish_api_key_auth_failed(
                                 app_state,
@@ -872,7 +872,7 @@ impl AuthenticatedEntity {
                         ip,
                         user_agent.clone(),
                         key_type,
-                        "invalid_key",
+                        ApiKeyAuthFailureReason::InvalidKey,
                         key_prefix,
                     )
                     .await;
@@ -1034,7 +1034,7 @@ async fn resolve_daemon_identity(
                 ip,
                 user_agent,
                 key_type,
-                "daemon_mismatch",
+                ApiKeyAuthFailureReason::DaemonMismatch,
                 key_prefix,
             )
             .await;
@@ -1051,7 +1051,7 @@ async fn publish_api_key_auth_failed(
     ip: IpAddr,
     user_agent: Option<String>,
     key_type: ApiKeyType,
-    reason: &str,
+    reason: ApiKeyAuthFailureReason,
     key_prefix: Option<&str>,
 ) {
     let event = Event::new(
@@ -1063,7 +1063,7 @@ async fn publish_api_key_auth_failed(
         },
         AuthOperation::ApiKeyAuthFailed {
             key_type,
-            reason: reason.to_string(),
+            reason,
             key_prefix: key_prefix.map(|s| s.to_string()).unwrap_or_default(),
         },
         AuthenticatedEntity::Anonymous,

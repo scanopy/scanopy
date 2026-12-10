@@ -13,7 +13,9 @@ use crate::{
     daemon::discovery::types::{base::DiscoveryPhase, warnings::DiscoveryWarningCode},
     server::{
         dependencies::r#impl::member_events::DependencyMemberChange,
+        digest::payload::DiscoveryDigestOperation,
         issues::types::IssueOperation,
+        license::operation::LicenseOperation,
         logging::service::LoggingService,
         setup::types::SetupOperation,
         shared::events::{
@@ -118,6 +120,24 @@ impl Subscriber<IssueOperation> for LoggingService {
 inventory::submit!(SubscriberRegistration::new::<LoggingService, IssueOperation>());
 
 #[async_trait]
+impl Subscriber<LicenseOperation> for LoggingService {
+    fn filter(&self) -> EventFilter<LicenseOperation> {
+        EventFilter::all()
+    }
+
+    async fn handle(&self, events: Vec<Event<LicenseOperation>>) -> Result<(), Error> {
+        for event in events {
+            log_event(&event);
+        }
+        Ok(())
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<
+    LoggingService,
+    LicenseOperation,
+>());
+
+#[async_trait]
 impl Subscriber<AnalyticsOperation> for LoggingService {
     fn filter(&self) -> EventFilter<AnalyticsOperation> {
         EventFilter::all()
@@ -186,7 +206,8 @@ impl Subscriber<DiscoveryWarningCode> for LoggingService {
         EventFilter::all()
     }
 
-    /// One line per warning, at `Warn`, with the occurrence's own evidence in it.
+    /// One line per warning, at the level its severity sets, with the occurrence's own evidence
+    /// in it.
     ///
     /// This is what replaced the hand-written `tracing::warn!` calls the LLDP resolver used to
     /// carry: those said the same thing as the warning beside them, and the per-neighbour detail
@@ -210,7 +231,7 @@ impl Subscriber<SubnetCorrection> for LoggingService {
         EventFilter::all()
     }
 
-    /// One line per corrected range, at `Warn`, carrying the range it used to be.
+    /// One line per corrected range, carrying the range it used to be.
     ///
     /// Subnet rows are updated in place rather than versioned, so once the correction is written
     /// nothing else remembers the old range. This line is the record.
@@ -232,7 +253,7 @@ impl Subscriber<DependencyMemberChange> for LoggingService {
         EventFilter::all()
     }
 
-    /// One line per member at `Warn`: the dependency is short a member until the user replaces it.
+    /// One line per member: the dependency is short a member until the user replaces it.
     async fn handle(&self, events: Vec<Event<DependencyMemberChange>>) -> Result<(), Error> {
         for event in events {
             log_event(&event);
@@ -243,6 +264,24 @@ impl Subscriber<DependencyMemberChange> for LoggingService {
 inventory::submit!(SubscriberRegistration::new::<
     LoggingService,
     DependencyMemberChange,
+>());
+
+#[async_trait]
+impl Subscriber<DiscoveryDigestOperation> for LoggingService {
+    fn filter(&self) -> EventFilter<DiscoveryDigestOperation> {
+        EventFilter::all()
+    }
+
+    async fn handle(&self, events: Vec<Event<DiscoveryDigestOperation>>) -> Result<(), Error> {
+        for event in events {
+            log_event(&event);
+        }
+        Ok(())
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<
+    LoggingService,
+    DiscoveryDigestOperation,
 >());
 
 #[cfg(test)]
@@ -383,6 +422,7 @@ mod tests {
                 method: AuthMethod::Password,
                 attempted_email: None,
                 reason: "no-account-marker".to_string(),
+                locked_out: false,
             },
             AuthenticatedEntity::Anonymous,
         );
@@ -390,7 +430,7 @@ mod tests {
         let lines = lines_for(&event);
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert!(!lines[0].1.contains("no-account-marker"), "{}", lines[0].1);
-        assert_eq!(lines[1].0, Level::WARN);
+        assert_eq!(lines[1].0, Level::INFO);
         assert!(lines[1].1.contains("no-account-marker"), "{}", lines[1].1);
     }
 

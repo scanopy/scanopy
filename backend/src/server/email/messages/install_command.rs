@@ -1,6 +1,6 @@
 use super::{Body, Content, Email, EmailCategory, compose::html_escape, links};
 use crate::server::license::install_artifacts::{
-    SMTP_PASSWORD_PLACEHOLDER, ServerInstallMethod, ServerOs,
+    InstallMethod, SMTP_PASSWORD_PLACEHOLDER, ServerOs,
 };
 
 const SERVER_INSTALL_DOCS_URL: &str =
@@ -14,7 +14,7 @@ pub enum InstallTarget<'a> {
     /// A self-hosted server, by the chosen method on the chosen OS. An air-gapped install has a
     /// download step, `prepare`, to run on a machine with internet access first.
     Server {
-        method: ServerInstallMethod,
+        method: InstallMethod,
         os: ServerOs,
         prepare: Option<&'a str>,
     },
@@ -88,9 +88,9 @@ impl Email for InstallCommand<'_> {
                 prepare,
             } => {
                 let host = match (method, os) {
-                    (ServerInstallMethod::Compose, _) => "the Docker host",
-                    (ServerInstallMethod::Binary, ServerOs::Linux) => "your Debian or Ubuntu host",
-                    (ServerInstallMethod::Binary, ServerOs::Windows) => {
+                    (InstallMethod::Compose, _) => "the Docker host",
+                    (InstallMethod::Binary, ServerOs::Linux) => "your Debian or Ubuntu host",
+                    (InstallMethod::Binary, ServerOs::Windows) => {
                         "your Windows server, in PowerShell opened with Run as administrator"
                     }
                 };

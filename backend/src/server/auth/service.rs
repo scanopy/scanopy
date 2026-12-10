@@ -466,8 +466,29 @@ impl AuthService {
             .validate()
             .map_err(|e| anyhow!("Validation failed: {}", e))?;
 
+        let publish_failure = |reason: String, locked_out: bool| {
+            self.event_bus.publish(Event::new(
+                AuthScope {
+                    user_id: None,
+                    organization_id: None,
+                    ip_address: ip,
+                    user_agent: user_agent.clone(),
+                },
+                AuthOperation::LoginFailed {
+                    method: AuthMethod::Password,
+                    attempted_email: Some(request.email.clone()),
+                    reason,
+                    locked_out,
+                },
+                AuthenticatedEntity::Anonymous,
+            ))
+        };
+
         // Check if account is locked due to too many failed attempts
-        self.check_login_lockout(&request.email).await?;
+        if let Err(e) = self.check_login_lockout(&request.email).await {
+            publish_failure(e.to_string(), true).await;
+            return Err(e);
+        }
 
         // Attempt login
         let result = self.try_login(&request).await;
@@ -481,23 +502,7 @@ impl AuthService {
             }
             Err(e) => {
                 // Failure - increment attempts
-
-                self.event_bus
-                    .publish(Event::new(
-                        AuthScope {
-                            user_id: None,
-                            organization_id: None,
-                            ip_address: ip,
-                            user_agent,
-                        },
-                        AuthOperation::LoginFailed {
-                            method: AuthMethod::Password,
-                            attempted_email: Some(request.email.clone()),
-                            reason: e.to_string(),
-                        },
-                        AuthenticatedEntity::Anonymous,
-                    ))
-                    .await;
+                publish_failure(e.to_string(), false).await;
 
                 let mut attempts = self.login_attempts.write().await;
                 let entry = attempts

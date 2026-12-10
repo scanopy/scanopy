@@ -1,7 +1,8 @@
 use crate::daemon::runtime::state::DaemonStatus;
 use crate::daemon::shared::config::{DaemonArgs, parse_integration_target_tokens};
 use crate::server::auth::middleware::permissions::{
-    And, Authorized, Can, Delete, InOrganization, IsDaemon, IsUser, Read, RequireVerified, Write,
+    And, Authorized, Can, Delete, InOrganization, IsDaemon, IsUser, PermissionRequirement, Read,
+    RequireVerified, Write,
 };
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemon_api_keys::r#impl::base::DaemonApiKey;
@@ -11,10 +12,15 @@ use crate::server::daemons::r#impl::api::{
     TestReachabilityResponse,
 };
 use crate::server::daemons::r#impl::base::DaemonOs;
+use crate::server::license::install_artifacts::InstallMethod;
 use crate::server::metrics::dependency::{Dependency, observe_http};
 use crate::server::openapi::tags as api_tags;
+use crate::server::organizations::r#impl::base::Organization;
 use crate::server::shared::api_key_common::hash_api_key;
 use crate::server::shared::entities::EntityDiscriminants;
+use crate::server::shared::events::install_command::{InstallCommandStep, InstallCommandTarget};
+use crate::server::shared::events::traits::{Event, OrgScope};
+use crate::server::shared::events::types::AnalyticsOperation;
 use crate::server::shared::extractors::Query;
 use crate::server::shared::handlers::list::list_page;
 use crate::server::shared::handlers::ordering::OrderField;
@@ -830,6 +836,83 @@ async fn email_install_command(
         )
         .await?;
 
+    publish_daemon_install_event(
+        &state,
+        &auth,
+        DaemonInstallCommandCopiedRequest {
+            os: request.os,
+            method: InstallMethod::from_docker(request.docker),
+        },
+        None,
+    )
+    .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+/// Request for [`daemon_install_command_copied`].
+#[derive(Debug, Clone, Copy, Deserialize, utoipa::ToSchema)]
+pub struct DaemonInstallCommandCopiedRequest {
+    pub os: DaemonOs,
+    pub method: InstallMethod,
+}
+
+/// Publish a daemon install command copy (`step` set) or email (`step` unset) as the caller.
+async fn publish_daemon_install_event<P: PermissionRequirement>(
+    state: &AppState,
+    auth: &Authorized<P>,
+    request: DaemonInstallCommandCopiedRequest,
+    step: Option<InstallCommandStep>,
+) -> Result<(), ApiError> {
+    let organization_id = auth.require_organization_id()?;
+    let organization = state
+        .services
+        .organization_service
+        .get_by_id(&organization_id)
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Organization>(organization_id))?;
+    let plan = organization.base.plan;
+    let target = InstallCommandTarget::Daemon {
+        os: request.os,
+        method: request.method,
+    };
+    let operation = match step {
+        Some(step) => AnalyticsOperation::InstallCommandCopied { plan, step, target },
+        None => AnalyticsOperation::InstallCommandEmailed { plan, target },
+    };
+    state
+        .services
+        .event_bus
+        .publish(Event::new(
+            OrgScope { organization_id },
+            operation,
+            auth.entity.clone(),
+        ))
+        .await;
+    Ok(())
+}
+
+/// Record a copied daemon install command
+///
+/// Telemetry: the user copied a daemon's install command. Publishes
+/// `install_command_copied` with the org's plan.
+#[utoipa::path(
+    post,
+    path = "/install-command-copied",
+    tags = [api_tags::INTERNAL],
+    request_body = DaemonInstallCommandCopiedRequest,
+    responses(
+        (status = 200, description = "Recorded", body = EmptyApiResponse),
+        (status = 403, description = "User session required", body = ApiErrorResponse),
+    ),
+    security(("session" = []))
+)]
+async fn daemon_install_command_copied(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<And<IsUser, Can<DaemonApiKey, Read>>>,
+    ApiJson(request): ApiJson<DaemonInstallCommandCopiedRequest>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    publish_daemon_install_event(&state, &auth, request, Some(InstallCommandStep::Install)).await?;
     Ok(Json(ApiResponse::success(())))
 }
 
@@ -849,6 +932,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .merge(super::retry::create_router())
         .routes(routes!(test_reachability))
         .routes(routes!(email_install_command))
+        .routes(routes!(daemon_install_command_copied))
 }
 
 /// Daemon-internal endpoints (unversioned at /api/daemon)
