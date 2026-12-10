@@ -90,11 +90,17 @@ fn nests(subnet: &Subnet) -> bool {
     !subnet.is_organizational_subnet() && subnet.base.virtualization_service_id.is_none()
 }
 
+/// Whether `outer` contains `inner` or is the same range. Ranges of different IP families never
+/// contain each other.
+pub(crate) fn covers(outer: &IpCidr, inner: &IpCidr) -> bool {
+    outer.family() == inner.family()
+        && outer.network_length() <= inner.network_length()
+        && outer.contains(&inner.first_address())
+}
+
 /// Whether `outer` strictly contains `inner`.
 fn strictly_contains(outer: &IpCidr, inner: &IpCidr) -> bool {
-    outer.family() == inner.family()
-        && outer.network_length() < inner.network_length()
-        && outer.contains(&inner.first_address())
+    outer.network_length() < inner.network_length() && covers(outer, inner)
 }
 
 /// Each subnet's parent: the most specific other subnet on its site that strictly contains it.

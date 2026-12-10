@@ -42,9 +42,9 @@ pub enum DiscoveryType {
     },
     #[schema(title = "Network")]
     Network {
-        /// Routed subnets swept on top of the daemon's interfaced subnets, which every scan
-        /// sweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet
-        /// it swept.
+        /// Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced
+        /// subnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A
+        /// historical run lists every subnet it swept.
         #[schema(required)]
         subnet_ids: Option<Vec<Uuid>>,
         /// What to name a host by when reverse DNS gives nothing.
@@ -101,9 +101,9 @@ pub enum DiscoveryType {
     Unified {
         /// ID of the host that the daemon is running on
         host_id: Uuid,
-        /// Routed subnets scanned on top of the daemon's interfaced subnets, which every scan
-        /// scans. `null` scans the interfaced subnets alone. A historical run lists every subnet
-        /// it scanned.
+        /// Routed subnets scanned on top of the daemon's interfaced subnets. One inside an
+        /// interfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets
+        /// alone. A historical run lists every subnet it scanned.
         #[schema(required)]
         subnet_ids: Option<Vec<Uuid>>,
         /// Fallback strategy for naming discovered hosts

@@ -1,25 +1,33 @@
 //! A scan's subnet targets: written as `discovery_subnets` rows when the scan is saved, and read
 //! back onto `discovery_type`'s `subnet_ids` wherever a scan is read through this service.
 //!
-//! A scan always sweeps its daemon's interfaced subnets. The rows hold only the routed subnets
-//! added on top of them, so a configuration's `subnet_ids` lists those, and `None` means the
-//! interfaced subnets alone. Dispatch sends the daemon the union (see
-//! [`resolve_scan_targets`]). A run's rows hold every subnet it swept (see
+//! A scan sweeps its daemon's interfaced subnets. The rows hold only the routed subnets listed on
+//! top of them, so a configuration's `subnet_ids` lists those, and `None` means the interfaced
+//! subnets alone. A listed range that sits inside one of the daemon's interfaced subnets replaces
+//! that subnet for the scan, and the daemon's other interfaced subnets stay in. Dispatch sends the
+//! daemon the result (see [`resolve_scan_targets`]). A run's rows hold every subnet it swept (see
 //! [`swept_subnet_ids`]), and a deleted subnet leaves the runs that swept it. See
 //! [`DiscoverySubnet`].
 use super::*;
 use crate::server::shared::relations as R;
+use crate::server::subnets::r#impl::nesting::covers;
+use cidr::IpCidr;
 
 /// The `subnet_ids` a session is dispatched with: `None` when the scan has no routed targets,
-/// so the daemon sweeps the networks its interfaces are on as it finds them at session start,
-/// and otherwise the daemon's interfaced subnets plus the routed ones.
+/// so the daemon sweeps the networks its interfaces are on as it finds them at session start.
+/// Otherwise the daemon's interfaced subnets, less each one that contains a routed target of the
+/// same IP family, followed by the routed ones, each once.
 pub(crate) fn resolve_scan_targets(
-    routed: Option<&[Uuid]>,
-    interfaced: &[Uuid],
+    routed: Option<&[(Uuid, IpCidr)]>,
+    interfaced: &[(Uuid, IpCidr)],
 ) -> Option<Vec<Uuid>> {
-    let routed = routed.filter(|ids| !ids.is_empty())?;
-    let mut ids: Vec<Uuid> = interfaced.to_vec();
-    for id in routed {
+    let routed = routed.filter(|targets| !targets.is_empty())?;
+    let mut ids: Vec<Uuid> = interfaced
+        .iter()
+        .filter(|(_, network)| !routed.iter().any(|(_, target)| covers(network, target)))
+        .map(|(id, _)| *id)
+        .collect();
+    for (id, _) in routed {
         if !ids.contains(id) {
             ids.push(*id);
         }
@@ -61,7 +69,7 @@ pub(crate) fn run_subnet_targets(recorded: Option<&[Uuid]>, rows: Vec<Uuid>) -> 
 
 impl DiscoveryService {
     /// Replace `discovery`'s rows with the subnets its type names. A scan's daemon's interfaced
-    /// subnets are left out, because every scan sweeps them. A historical run keeps every subnet
+    /// subnets are left out, because a scan sweeps them without a row. A historical run keeps every subnet
     /// it swept, interfaced ones included, except any deleted since the run was dispatched.
     pub async fn save_subnet_targets(&self, discovery: &Discovery) -> Result<()> {
         let mut discovery_type = discovery.base.discovery_type.clone();
@@ -175,7 +183,23 @@ impl DiscoveryService {
         let interfaced = daemon_service
             .scan_interfaced_subnet_ids(&daemon_id, site_id)
             .await?;
-        *targets = resolve_scan_targets(targets.as_deref(), &interfaced);
+        let listed: Vec<Uuid> = targets.iter().flatten().copied().collect();
+        let filter = StorableFilter::<Subnet>::new_from_site_ids(&[site_id])
+            .entity_ids(&listed)
+            .live();
+        let cidrs: HashMap<Uuid, IpCidr> = self
+            .subnet_service
+            .get_all(filter)
+            .await?
+            .into_iter()
+            .map(|s| (s.id, *s.base.cidr))
+            .collect();
+        // In the order the scan lists them. A subnet deleted since the scan was saved is dropped.
+        let routed: Vec<(Uuid, IpCidr)> = listed
+            .iter()
+            .filter_map(|id| cidrs.get(id).map(|cidr| (*id, *cidr)))
+            .collect();
+        *targets = resolve_scan_targets(Some(&routed), &interfaced);
         Ok(())
     }
 }
@@ -188,24 +212,65 @@ mod tests {
         (0..n).map(|_| Uuid::new_v4()).collect()
     }
 
+    fn subnet(cidr: &str) -> (Uuid, IpCidr) {
+        (Uuid::new_v4(), cidr.parse().unwrap())
+    }
+
     /// A scan with no routed targets leaves the daemon to sweep its interfaces as it finds them;
-    /// one with routed targets sweeps those and the daemon's interfaced subnets, once each.
+    /// one with routed targets outside the daemon's networks sweeps those and every interfaced
+    /// subnet, once each.
     #[test]
     fn a_scan_sweeps_its_daemons_networks_and_its_routed_ones() {
-        let interfaced = ids(2);
-        let routed = ids(1);
+        let lan = subnet("192.168.1.0/24");
+        let mgmt = subnet("10.9.0.0/24");
+        let remote = subnet("172.16.5.0/24");
+        let interfaced = [lan, mgmt];
 
         assert_eq!(resolve_scan_targets(None, &interfaced), None);
         assert_eq!(resolve_scan_targets(Some(&[]), &interfaced), None);
 
-        let with_overlap = [routed[0], interfaced[1]];
-        let swept = resolve_scan_targets(Some(&with_overlap), &interfaced).unwrap();
-        assert_eq!(swept.len(), 3);
-        assert!(
-            interfaced
-                .iter()
-                .chain(&routed)
-                .all(|id| swept.contains(id))
+        let swept = resolve_scan_targets(Some(&[remote, mgmt]), &interfaced).unwrap();
+        assert_eq!(swept, vec![lan.0, remote.0, mgmt.0]);
+    }
+
+    /// A routed target inside an interfaced subnet replaces it for the scan; the daemon's other
+    /// networks stay in.
+    #[test]
+    fn a_target_inside_a_daemon_network_replaces_that_network() {
+        let campus = subnet("10.1.0.0/16");
+        let lan = subnet("192.168.1.0/24");
+        let clients = subnet("10.1.2.0/23");
+
+        let swept = resolve_scan_targets(Some(&[clients]), &[campus, lan]).unwrap();
+        assert_eq!(swept, vec![lan.0, clients.0]);
+    }
+
+    /// A target with the same range as a daemon network replaces it, so the range is swept once.
+    #[test]
+    fn a_target_with_a_daemon_networks_range_is_swept_once() {
+        let lan = subnet("192.168.1.0/24");
+        let same_range = subnet("192.168.1.0/24");
+
+        assert_eq!(
+            resolve_scan_targets(Some(&[same_range]), &[lan]).unwrap(),
+            vec![same_range.0]
+        );
+        assert_eq!(
+            resolve_scan_targets(Some(&[lan]), &[lan]).unwrap(),
+            vec![lan.0]
+        );
+    }
+
+    /// Containment holds within one IP family: an IPv6 target never replaces an IPv4 network,
+    /// even one whose bits would cover it.
+    #[test]
+    fn a_target_of_another_family_replaces_nothing() {
+        let everything_v4 = subnet("0.0.0.0/1");
+        let v6 = subnet("::/64");
+
+        assert_eq!(
+            resolve_scan_targets(Some(&[v6]), &[everything_v4]).unwrap(),
+            vec![everything_v4.0, v6.0]
         );
     }
 
