@@ -40,6 +40,8 @@ pub enum ScheduledEmail {
     UrgentIssueAlert,
     TermsUpdate,
     AirGapKeyExpiring,
+    /// 30 days before an annual subscription or license renews.
+    AnnualRenewalReminder,
     /// An alert listing Degraded Issues, and Deadline Issues whose date is Approaching, only.
     IssueAlert,
     PlanLimitReached,
@@ -116,6 +118,8 @@ pub enum Covers {
     TermsVersion(NaiveDate),
     /// `airgap_expiry_notified_through`.
     PaidThrough(DateTime<Utc>),
+    /// `renewal_reminder_sent_for`: the renewal date the reminder named.
+    RenewalDate(DateTime<Utc>),
     /// One of `hosts`, `sites` or `seats`.
     PlanLimit(LimitResource, LimitNotificationLevel),
 }
@@ -194,8 +198,8 @@ mod tests {
     use super::*;
     use crate::server::{
         email::messages::{
-            AirgapExpiring, Email, IssueAlert, IssueDigest, IssueLine, PlanLimitApproaching,
-            PlanLimitReached, SetupDigest, SetupLine, TermsUpdate, links,
+            AirgapExpiring, AnnualRenewalReminder, Email, IssueAlert, IssueDigest, IssueLine,
+            PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate, links,
         },
         issues::{
             sweep::{record_stuck, stuck, sweep},
@@ -223,6 +227,9 @@ mod tests {
             }
             ScheduledEmail::AirGapKeyExpiring => {
                 Covers::PaidThrough(crate::server::shared::clock::now())
+            }
+            ScheduledEmail::AnnualRenewalReminder => {
+                Covers::RenewalDate(crate::server::shared::clock::now())
             }
             ScheduledEmail::PlanLimitReached => {
                 Covers::PlanLimit(LimitResource::Hosts, LimitNotificationLevel::Reached)
@@ -387,6 +394,12 @@ mod tests {
                 ScheduledEmail::AirGapKeyExpiring => AirgapExpiring {
                     plan_name: "Plus",
                     key_expires: "",
+                    renews_at: "",
+                    amount: "",
+                }
+                .delivery(),
+                ScheduledEmail::AnnualRenewalReminder => AnnualRenewalReminder {
+                    plan_name: "Standard",
                     renews_at: "",
                     amount: "",
                 }

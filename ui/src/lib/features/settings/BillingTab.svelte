@@ -30,7 +30,12 @@
 	import CancelSubscriptionModal from '#lib/features/billing/CancelSubscriptionModal.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
 	import InvoiceBillingCard from '#lib/features/billing/InvoiceBillingCard.svelte';
-	import { renewalLabel } from '#lib/features/billing/renewal.ts';
+	import {
+		renewalLabel,
+		renewalSummary,
+		type RenewalSummary as RenewalSummaryData
+	} from '#lib/features/billing/renewal.ts';
+	import RenewalConfirmModal from '#lib/features/billing/RenewalConfirmModal.svelte';
 	import { discountedPrice, saveOfferDiscount } from '#lib/features/billing/pricing.ts';
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import ProcurementDocumentsRequest from '#lib/features/billing/ProcurementDocumentsRequest.svelte';
@@ -587,22 +592,33 @@
 	// backend creates the subscription in place and the org is polled until the
 	// webhook lands it; without one the payment dialog collects the card and
 	// buys the plan on success.
-	async function handleContinueOnPlan() {
+	// The card on file pays: the renewal terms show first, and Confirm buys.
+	let continueSummary = $state<RenewalSummaryData | null>(null);
+
+	function handleContinueOnPlan() {
 		const plan = org?.plan;
 		if (!org || !plan) return;
 		if (!canPay(org)) {
 			startSetupPayment({ org, plan, source: 'billing_tab', trialDaysLeft });
 			return;
 		}
+		continueSummary = renewalSummary(plan, org);
+	}
+
+	async function confirmContinueOnPlan() {
+		const plan = org?.plan;
+		if (!plan) return;
 		try {
 			const result = await checkoutMutation.mutateAsync(plan);
 			if (result.startsWith('http')) {
 				window.location.href = result;
 				return;
 			}
+			continueSummary = null;
 			await waitForOrgUpdate((o) => o.plan_status === 'active', { intervalMs: 500 });
 		} catch {
 			// The mutation toasts the failure.
+			continueSummary = null;
 		}
 	}
 
@@ -851,6 +867,13 @@
 	planRate={org?.plan?.rate ?? null}
 	nextRenewalAt={org?.next_renewal_at ?? null}
 	onSubscriptionChanged={() => organizationQuery.refetch()}
+/>
+
+<RenewalConfirmModal
+	summary={continueSummary}
+	busy={checkoutMutation.isPending}
+	onConfirm={confirmContinueOnPlan}
+	onClose={() => (continueSummary = null)}
 />
 
 <ConfirmationDialog

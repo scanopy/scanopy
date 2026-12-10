@@ -621,8 +621,13 @@ export const subnetTypes = createTypeMetadataHelpers<'subnet_types', SubnetTypeM
 export const subnetCreatePurposes = createTypeMetadataHelpers<'subnet_create_purposes', object>(
 	'subnet_create_purposes'
 );
+/** What `UseCase` metadata carries. */
+export interface UseCaseMetadata {
+	/** A sign-up can pick it. Orgs that stored one that isn't still show it. */
+	offered: boolean;
+}
 /** The signup's first question: whose network the org documents. */
-export const useCases = createTypeMetadataHelpers<'use_cases', object>('use_cases');
+export const useCases = createTypeMetadataHelpers<'use_cases', UseCaseMetadata>('use_cases');
 export interface SignupIntentMetadata {
 	/** The credential categories (`credential-types.json` `category`) the daemon wizard lists first. */
 	credential_categories: string[];

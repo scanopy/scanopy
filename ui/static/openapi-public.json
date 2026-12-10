@@ -16146,19 +16146,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-09T17:45:01.013481Z",
+              "created_at": "2026-12-10T00:25:00.495929Z",
               "first_discovery_id": null,
-              "id": "3a996989-9090-4d3c-94e9-a3b785042748",
+              "id": "3135ef4c-d831-4a8e-a1e7-7d2295c01deb",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T17:45:01.013481Z",
+              "last_seen_at": "2026-12-10T00:25:00.495929Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T17:45:01.013481Z",
-              "valid_from": "2026-12-09T17:45:01.013481Z",
+              "updated_at": "2026-12-10T00:25:00.495929Z",
+              "valid_from": "2026-12-10T00:25:00.495929Z",
               "valid_to": null
             }
           },
@@ -17867,11 +17867,9 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Industrial",
+              "device_type": "Unidentified",
               "device_type_source": {
-                "service_id": "550e8400-e29b-41d4-a716-446655440007",
-                "service_name": "nginx",
-                "type": "Service"
+                "type": "NoEvidence"
               },
               "dismissed_at": null,
               "display_name": "web-server-01",
@@ -18000,19 +17998,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-09T17:45:00.979168Z",
+                      "created_at": "2026-12-10T00:25:00.460786Z",
                       "first_discovery_id": null,
-                      "id": "3fc7788f-024b-4715-a1c4-dd7a92346652",
+                      "id": "535e8e80-6ff6-41a2-9e0c-99bd98a09e73",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-09T17:45:00.979168Z",
+                      "last_seen_at": "2026-12-10T00:25:00.460786Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-09T17:45:00.979168Z",
-                      "valid_from": "2026-12-09T17:45:00.979168Z",
+                      "updated_at": "2026-12-10T00:25:00.460786Z",
+                      "valid_from": "2026-12-10T00:25:00.460786Z",
                       "valid_to": null
                     }
                   ],
@@ -18025,7 +18023,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "EPICS IOC",
+                  "service_definition": "Webmin",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -18815,20 +18813,13 @@
               "use_case": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/UseCase",
-                    "description": "Use case selection (homelab, company, msp)"
+                    "$ref": "#/components/schemas/OnboardingUseCase",
+                    "description": "Use case selection"
                   },
                   {
                     "type": "null"
                   }
                 ]
-              },
-              "use_case_other": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The text typed for \"Something else\" as the use case."
               }
             }
           },
@@ -19760,19 +19751,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T17:45:01.008149Z",
+                  "created_at": "2026-12-10T00:25:00.490598Z",
                   "first_discovery_id": null,
-                  "id": "6ce6ca83-202a-43ce-8576-5da2364f5f18",
+                  "id": "4babbe30-df46-48db-97c3-b2de2392ed2a",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T17:45:01.008149Z",
+                  "last_seen_at": "2026-12-10T00:25:00.490598Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T17:45:01.008149Z",
-                  "valid_from": "2026-12-09T17:45:01.008149Z",
+                  "updated_at": "2026-12-10T00:25:00.490598Z",
+                  "valid_from": "2026-12-10T00:25:00.490598Z",
                   "valid_to": null
                 }
               ],
@@ -19785,7 +19776,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "Webmin",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23114,11 +23105,9 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Industrial",
+                "device_type": "Unidentified",
                 "device_type_source": {
-                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
-                  "service_name": "nginx",
-                  "type": "Service"
+                  "type": "NoEvidence"
                 },
                 "dismissed_at": null,
                 "display_name": "web-server-01",
@@ -23247,19 +23236,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T17:45:00.975949Z",
+                        "created_at": "2026-12-10T00:25:00.457593Z",
                         "first_discovery_id": null,
-                        "id": "48e5fcad-b170-4fc9-955d-0e7a0e22fb63",
+                        "id": "d8cfcf66-a324-4d18-ab4a-7dbb9f296a7d",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T17:45:00.975949Z",
+                        "last_seen_at": "2026-12-10T00:25:00.457593Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T17:45:00.975949Z",
-                        "valid_from": "2026-12-09T17:45:00.975949Z",
+                        "updated_at": "2026-12-10T00:25:00.457593Z",
+                        "valid_from": "2026-12-10T00:25:00.457593Z",
                         "valid_to": null
                       }
                     ],
@@ -23272,7 +23261,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "EPICS IOC",
+                    "service_definition": "Webmin",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24574,19 +24563,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-09T17:45:00.979889Z",
+          "created_at": "2026-12-10T00:25:00.461500Z",
           "first_discovery_id": null,
-          "id": "998ca16f-4391-4fe9-b1b5-1c7de004952d",
+          "id": "b77fe34a-fa4a-49b3-966b-dc8e48b1e64b",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-09T17:45:00.979889Z",
+          "last_seen_at": "2026-12-10T00:25:00.461500Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-09T17:45:00.979889Z",
-          "valid_from": "2026-12-09T17:45:00.979889Z",
+          "updated_at": "2026-12-10T00:25:00.461500Z",
+          "valid_from": "2026-12-10T00:25:00.461500Z",
           "valid_to": null
         }
       },
@@ -24973,6 +24962,34 @@
           }
         ],
         "description": "What a daemon missed of one credential because it is too old for part of it."
+      },
+      "CardBillingDetails": {
+        "type": "object",
+        "description": "The billing name, address and tax ID collected with a card. Written to the Stripe customer,\nso invoices and receipts carry them.",
+        "required": [
+          "name",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/InvoiceBillingAddress"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the person or organization paying."
+          },
+          "tax_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceBillingTaxId",
+                "description": "`None` where Stripe collects no tax ID for the billing country."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "ChangePlanPreview": {
         "type": "object",
@@ -25732,7 +25749,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "Webmin",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -33198,9 +33215,14 @@
         "type": "object",
         "description": "Request to finalize a client-confirmed SetupIntent (set the collected card\nas the customer's default payment method).",
         "required": [
-          "setup_intent_id"
+          "setup_intent_id",
+          "billing_details"
         ],
         "properties": {
+          "billing_details": {
+            "$ref": "#/components/schemas/CardBillingDetails",
+            "description": "Who pays, from the Address and Tax ID Elements beside the card."
+          },
           "setup_intent_id": {
             "type": "string",
             "description": "Stripe SetupIntent to attach as the organization's payment method."
@@ -34701,11 +34723,9 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Industrial",
+          "device_type": "Unidentified",
           "device_type_source": {
-            "service_id": "550e8400-e29b-41d4-a716-446655440007",
-            "service_name": "nginx",
-            "type": "Service"
+            "type": "NoEvidence"
           },
           "dismissed_at": null,
           "display_name": "web-server-01",
@@ -34834,19 +34854,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T17:45:00.978257Z",
+                  "created_at": "2026-12-10T00:25:00.459920Z",
                   "first_discovery_id": null,
-                  "id": "bd2f0046-156f-46ea-8803-d763151da764",
+                  "id": "c1a30659-456c-42c0-bc1c-443f4eafc0e4",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T17:45:00.978257Z",
+                  "last_seen_at": "2026-12-10T00:25:00.459920Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T17:45:00.978257Z",
-                  "valid_from": "2026-12-09T17:45:00.978257Z",
+                  "updated_at": "2026-12-10T00:25:00.459920Z",
+                  "valid_from": "2026-12-10T00:25:00.459920Z",
                   "valid_to": null
                 }
               ],
@@ -34859,7 +34879,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "Webmin",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -40399,20 +40419,13 @@
           "use_case": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UseCase",
-                "description": "Use case selection (homelab, company, msp)"
+                "$ref": "#/components/schemas/OnboardingUseCase",
+                "description": "Use case selection"
               },
               {
                 "type": "null"
               }
             ]
-          },
-          "use_case_other": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The text typed for \"Something else\" as the use case."
           }
         }
       },
@@ -40447,22 +40460,24 @@
           "use_case": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UseCase",
-                "description": "Use case selection (homelab, company, msp)"
+                "$ref": "#/components/schemas/OnboardingUseCase",
+                "description": "Use case selection. On cloud, `homelab` is refused: Scanopy Cloud is for businesses."
               },
               {
                 "type": "null"
               }
             ]
-          },
-          "use_case_other": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The text typed for \"Something else\" as the use case: 3 to 200 characters once trimmed."
           }
         }
+      },
+      "OnboardingUseCase": {
+        "type": "string",
+        "description": "The use cases a signup can pick. `UseCase::Other` is no longer offered, but orgs that stored it\nkeep it, so `UseCase` still holds it and this type leaves it out: a signup request naming\n\"other\" fails to deserialize.",
+        "enum": [
+          "internal_it",
+          "msp",
+          "homelab"
+        ]
       },
       "OpenIssueSummary": {
         "type": "object",
@@ -41627,11 +41642,9 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Industrial",
+                "device_type": "Unidentified",
                 "device_type_source": {
-                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
-                  "service_name": "nginx",
-                  "type": "Service"
+                  "type": "NoEvidence"
                 },
                 "dismissed_at": null,
                 "display_name": "web-server-01",
@@ -41760,19 +41773,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T17:45:00.956214Z",
+                        "created_at": "2026-12-10T00:25:00.438182Z",
                         "first_discovery_id": null,
-                        "id": "681bb589-2d96-4759-a0bd-60821a6470ff",
+                        "id": "0c0ee2db-c7d9-4f18-80e8-2eec886f0bb4",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T17:45:00.956214Z",
+                        "last_seen_at": "2026-12-10T00:25:00.438182Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T17:45:00.956214Z",
-                        "valid_from": "2026-12-09T17:45:00.956214Z",
+                        "updated_at": "2026-12-10T00:25:00.438182Z",
+                        "valid_from": "2026-12-10T00:25:00.438182Z",
                         "valid_to": null
                       }
                     ],
@@ -41785,7 +41798,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "EPICS IOC",
+                    "service_definition": "Webmin",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -42122,19 +42135,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-09T17:45:01.007204Z",
+                    "created_at": "2026-12-10T00:25:00.489670Z",
                     "first_discovery_id": null,
-                    "id": "63a1c114-46d1-41d3-a305-29c363326766",
+                    "id": "7866df80-7613-4065-9d0c-432dd6b406b6",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-09T17:45:01.007204Z",
+                    "last_seen_at": "2026-12-10T00:25:00.489670Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-09T17:45:01.007204Z",
-                    "valid_from": "2026-12-09T17:45:01.007204Z",
+                    "updated_at": "2026-12-10T00:25:00.489670Z",
+                    "valid_from": "2026-12-10T00:25:00.489670Z",
                     "valid_to": null
                   }
                 ],
@@ -42147,7 +42160,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "EPICS IOC",
+                "service_definition": "Webmin",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45125,19 +45138,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-09T17:45:00.979604Z",
+              "created_at": "2026-12-10T00:25:00.461221Z",
               "first_discovery_id": null,
-              "id": "746fd4c5-b9ac-4c93-a8fc-2cb59abc8e18",
+              "id": "f40257aa-6ae6-42f7-8176-ee32b9a322f6",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T17:45:00.979604Z",
+              "last_seen_at": "2026-12-10T00:25:00.461221Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T17:45:00.979604Z",
-              "valid_from": "2026-12-09T17:45:00.979604Z",
+              "updated_at": "2026-12-10T00:25:00.461221Z",
+              "valid_from": "2026-12-10T00:25:00.461221Z",
               "valid_to": null
             }
           ],
@@ -45150,7 +45163,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "EPICS IOC",
+          "service_definition": "Webmin",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48247,7 +48260,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "895d1935-bd1a-49dc-a95a-75fdb3c4c322",
+                  "id": "7f351e1b-ceb0-4d1b-9500-74e57d76fe14",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -48257,23 +48270,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "c415eba6-d3e3-4bfa-87fb-edd35446d919",
+                  "id": "a8c1ebaf-d1be-42f6-9904-fd2ea7ab0bbc",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "4089aa60-bbf2-437d-878d-4d58a74a5359",
+                  "id": "438f6277-5474-4826-8715-77424c999777",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "11c78090-0724-4f8b-be5b-6fd8dbf5013b",
+                  "id": "920c88c0-6eab-4ff4-87ca-4c1fbad55ccd",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "c415eba6-d3e3-4bfa-87fb-edd35446d919",
+                  "id": "a8c1ebaf-d1be-42f6-9904-fd2ea7ab0bbc",
                   "rule": "ByHost"
                 }
               ]
@@ -48303,19 +48316,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "d21de70e-f21d-4d2b-8a46-6fcc6bce4035",
+                "id": "27a1aa3b-b8a4-41f7-8748-fa7097289541",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "b092742d-c931-47d7-a64e-e3eeddc8369b",
+                "id": "891a115a-903d-4d06-bc00-21d80ddfbd81",
                 "rule": "ByVLAN"
               },
               {
-                "id": "1979e471-d9cd-4522-b278-dcd56bda7269",
+                "id": "0f00cab3-3a18-4992-9aa4-db4d8d12e47c",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "1d6b3a4a-03cc-4699-b6e4-804a98c555b1",
+                "id": "65fe1a05-d5e2-4201-a726-b494b656018f",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -48336,7 +48349,7 @@
                 }
               },
               {
-                "id": "3f889736-f7bd-4a3d-b89d-01ba6dc88d1a",
+                "id": "752d05ff-988d-4898-a5cb-19e3a2b274a5",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -48345,19 +48358,19 @@
                 }
               },
               {
-                "id": "8b39d976-1f1e-4c1c-9e35-66075fe493be",
+                "id": "db5bf8cd-a48a-4005-b9cd-1ac53762863d",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "78aac28b-ef8e-4a6a-9558-e8cdaa72d0f4",
+                "id": "1d28e915-8f90-410d-afdc-9e2b6fa2025d",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "49fa45ed-9882-40d5-be04-04f599a3d53b",
+                "id": "e98673d6-ff4a-4b7f-aa29-7fa4268e28f0",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "4a2bc9a2-dfa3-49e3-a486-4df9f3f31252",
+                "id": "3b9d0065-4045-4783-bd78-15f61e19d6ec",
                 "rule": "ByStack"
               }
             ]

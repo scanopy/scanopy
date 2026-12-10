@@ -4,8 +4,8 @@
 use super::LimitResource;
 use crate::server::{
     email::messages::{
-        AirgapExpiring, Email, EmailCategory, IssueAlert, IssueDigest, IssueLine,
-        PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate,
+        AirgapExpiring, AnnualRenewalReminder, Email, EmailCategory, IssueAlert, IssueDigest,
+        IssueLine, PlanLimitApproaching, PlanLimitReached, SetupDigest, SetupLine, TermsUpdate,
     },
     issues::types::Issue,
     release_notes::terms::TermsUpdate as Update,
@@ -30,6 +30,11 @@ pub(super) enum Rendered<'a> {
     AirGap {
         plan_name: &'static str,
         key_expires: String,
+        amount: String,
+    },
+    Renewal {
+        plan_name: &'static str,
+        renews_at: String,
         amount: String,
     },
     Limit {
@@ -119,6 +124,15 @@ impl Rendered<'_> {
                 plan_name,
                 key_expires,
                 renews_at: key_expires,
+                amount,
+            }),
+            Self::Renewal {
+                plan_name,
+                renews_at,
+                amount,
+            } => Box::new(AnnualRenewalReminder {
+                plan_name,
+                renews_at,
                 amount,
             }),
             Self::Limit {

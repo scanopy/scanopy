@@ -2,7 +2,8 @@
 //! invoices, quotes, and the purchase order number printed on them.
 use super::*;
 use crate::server::billing::types::api::{
-    InvoiceBillingDetails, InvoiceBillingMode, InvoiceBillingStatus, InvoiceSummary, PendingQuote,
+    CardBillingDetails, InvoiceBillingAddress, InvoiceBillingDetails, InvoiceBillingMode,
+    InvoiceBillingStatus, InvoiceBillingTaxId, InvoiceSummary, PendingQuote,
 };
 use crate::server::billing::types::base::{InvoiceCollection, PO_NUMBER_FIELD};
 use crate::server::metrics::dependency::{Dependency, observe_http};
@@ -788,14 +789,6 @@ impl BillingService {
         customer_id: &CustomerId,
         details: &InvoiceBillingDetails,
     ) -> Result<(), Error> {
-        let mut address = OptionalFieldsCustomerAddress::new();
-        address.line1 = Some(details.address.line1.clone());
-        address.line2 = details.address.line2.clone();
-        address.city = Some(details.address.city.clone());
-        address.state = details.address.state.clone();
-        address.postal_code = Some(details.address.postal_code.clone());
-        address.country = Some(details.address.country.clone());
-
         let mut invoice_settings = UpdateCustomerInvoiceSettings::new();
         invoice_settings.custom_fields = Some(
             self.custom_fields_with_po(customer_id, details.po_number.clone())
@@ -805,12 +798,37 @@ impl BillingService {
         UpdateCustomer::new(customer_id.clone())
             .name(details.entity_name.clone())
             .email(details.billing_email.clone())
-            .address(address)
+            .address(customer_address(&details.address))
             .invoice_settings(invoice_settings)
             .send(&self.stripe)
             .await?;
 
-        if let Some(tax_id) = &details.tax_id {
+        self.add_customer_tax_id(customer_id, details.tax_id.as_ref())
+            .await
+    }
+
+    /// Record the name, address and tax ID collected beside a card on the Stripe customer.
+    pub(crate) async fn apply_card_billing_details(
+        &self,
+        customer_id: &CustomerId,
+        details: &CardBillingDetails,
+    ) -> Result<(), Error> {
+        UpdateCustomer::new(customer_id.clone())
+            .name(details.name.clone())
+            .address(customer_address(&details.address))
+            .send(&self.stripe)
+            .await?;
+        self.add_customer_tax_id(customer_id, details.tax_id.as_ref())
+            .await
+    }
+
+    /// Add `tax_id` to the customer unless it already holds that number.
+    async fn add_customer_tax_id(
+        &self,
+        customer_id: &CustomerId,
+        tax_id: Option<&InvoiceBillingTaxId>,
+    ) -> Result<(), Error> {
+        if let Some(tax_id) = tax_id {
             let existing = ListCustomerTaxId::new(customer_id.clone())
                 .send(&self.stripe)
                 .await?;
@@ -1046,6 +1064,18 @@ fn plan_to_invoice(
 /// A request the buyer can correct, returned as 400 rather than 500.
 fn refused(message: impl Into<String>) -> Error {
     ValidationError::new(message).into()
+}
+
+/// The Stripe customer address for a billing address from the Address Element.
+fn customer_address(address: &InvoiceBillingAddress) -> OptionalFieldsCustomerAddress {
+    let mut customer = OptionalFieldsCustomerAddress::new();
+    customer.line1 = Some(address.line1.clone());
+    customer.line2 = address.line2.clone();
+    customer.city = Some(address.city.clone());
+    customer.state = address.state.clone();
+    customer.postal_code = Some(address.postal_code.clone());
+    customer.country = Some(address.country.clone());
+    customer
 }
 
 #[cfg(test)]

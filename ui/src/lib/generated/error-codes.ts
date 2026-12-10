@@ -35,6 +35,8 @@ export const ERROR_CODES = {
 		'This daemon must be provisioned before it can register. Provision it in the Scanopy UI and re-run the install command.',
 	auth_demo_mode: 'This action is disabled in demo mode',
 	auth_password_login_disabled: 'Password login is disabled',
+	auth_cloud_signup_business_only:
+		'Scanopy Cloud is for businesses. For a home network, run Scanopy Community, the free self-hosted edition.',
 	auth_registration_disabled: 'User registration is disabled',
 	auth_org_limit_reached:
 		'This server has reached its maximum number of organizations. Ask an admin to invite you to an existing organization.',
@@ -172,6 +174,7 @@ export interface ErrorParams {
 	auth_daemon_not_provisioned: Record<string, never>;
 	auth_demo_mode: Record<string, never>;
 	auth_password_login_disabled: Record<string, never>;
+	auth_cloud_signup_business_only: Record<string, never>;
 	auth_registration_disabled: Record<string, never>;
 	auth_org_limit_reached: Record<string, never>;
 	auth_email_verification_required: Record<string, never>;

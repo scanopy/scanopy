@@ -59,6 +59,7 @@ use stripe_checkout::checkout_session::CreateCheckoutSessionPaymentMethodCollect
 use stripe_checkout::checkout_session::CreateCheckoutSessionSubscriptionData;
 use stripe_checkout::checkout_session::{
     CreateCheckoutSession, CreateCheckoutSessionLineItems, CreateCheckoutSessionTaxIdCollection,
+    CreateCheckoutSessionTaxIdCollectionRequired,
 };
 use stripe_checkout::{
     CheckoutSession, CheckoutSessionBillingAddressCollection, CheckoutSessionMode,

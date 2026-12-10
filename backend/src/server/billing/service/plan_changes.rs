@@ -1,5 +1,6 @@
 //! Payment-method & portal sessions, subscription status, plan changes, and invoice-payment failure handling.
 use super::*;
+use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
 use crate::server::shared::types::api::ValidationError;
 use strum::IntoDiscriminant;
@@ -53,6 +54,7 @@ impl BillingService {
         &self,
         organization_id: Uuid,
         setup_intent_id: String,
+        billing_details: CardBillingDetails,
         authentication: AuthenticatedEntity,
     ) -> Result<(), Error> {
         let setup_intent = RetrieveSetupIntent::new(setup_intent_id.clone())
@@ -86,6 +88,12 @@ impl BillingService {
                 organization_id
             ));
         }
+
+        // The billing name, address and tax ID collected beside the card. Stripe rejects a tax
+        // ID it can't parse, and the card isn't made the default then, so the buyer corrects it
+        // and submits again.
+        self.apply_card_billing_details(&customer_id, &billing_details)
+            .await?;
 
         // Set as default payment method for future invoices (matches the
         // webhook path in webhooks.rs::handle_payment_method_attached).

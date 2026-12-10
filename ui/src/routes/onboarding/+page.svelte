@@ -141,7 +141,7 @@
 
 			// Restore the answers
 			if (stateData.use_case) {
-				onboardingStore.setUseCase(stateData.use_case, stateData.use_case_other ?? null);
+				onboardingStore.setUseCase(stateData.use_case);
 			}
 			if (stateData.intents) {
 				onboardingStore.setIntents(stateData.intents, stateData.intent_other ?? null);
@@ -187,7 +187,6 @@
 			onboardingStepMutation.mutate({
 				step: currentStep,
 				use_case: answers.useCase ?? undefined,
-				use_case_other: answers.useCaseOther ?? undefined,
 				intents: answers.intents ?? undefined,
 				intent_other: answers.intentOther ?? undefined
 			});

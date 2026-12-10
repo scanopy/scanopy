@@ -1,39 +1,30 @@
 <script lang="ts">
-	import { createForm } from '@tanstack/svelte-form';
-	import { type UseCase, getUseCases } from '../../types/base';
+	import { type OnboardingUseCase, getUseCases } from '../../types/base';
 	import { useConfigQuery, isCommunity, isCloud } from '#lib/shared/stores/config-query.ts';
-	import { asksForSite, onboardingStore } from '../../stores/onboarding';
+	import { offeredUseCases, onboardingStore } from '../../stores/onboarding';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useCases } from '#lib/shared/stores/metadata.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
-	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
-	import TextInput from '#lib/shared/components/forms/input/TextInput.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import MessageWithLinks from '#lib/shared/components/data/MessageWithLinks.svelte';
 	import { slot } from '#lib/shared/components/data/MessageWithSlots.svelte';
 	import { PRICING_URL } from '#lib/shared/utils/site-links.ts';
-	import { otherAnswer } from './otherAnswer';
 	import billingPlansJson from '#lib/data/billing-plans.json';
 	import {
 		auth_scanopyLogo,
 		common_back,
-		common_continue,
 		onboarding_alreadyHaveAccount,
+		onboarding_cloudBusinessOnlyBody,
+		onboarding_cloudBusinessOnlyTitle,
 		onboarding_commercialNoticeBody,
 		onboarding_commercialOfferingLinkText,
 		onboarding_commercialNoticeTitle,
-		onboarding_continueLicenseTrial,
-		onboarding_homelabLicenseNoticeBody,
-		onboarding_homelabLicenseNoticeTitle,
 		onboarding_howWillYouUse,
 		onboarding_logInHere,
-		onboarding_somethingElseLabel,
-		onboarding_somethingElsePlaceholder,
 		onboarding_understandContinue,
-		onboarding_useCommunity,
-		settings_billing_license_trialStartsAtSetup
+		onboarding_useCommunity
 	} from '#lib/paraglide/messages.js';
 
 	let {
@@ -54,63 +45,52 @@
 
 	/** Community's seat and site limits, read from the plan fixture so the notice follows them. */
 	const community = billingPlansJson.find((plan) => plan.id === 'Community')?.metadata;
-	/** The license trial's length, which starts at server setup, not at sign-up. */
-	const licenseTrialDays =
-		billingPlansJson.find((plan) => plan.id === 'SelfHostedStandard')?.metadata.trial_days ?? null;
 
 	const configQuery = useConfigQuery();
 	let configData = $derived(configQuery.data);
 
-	const useCaseIds = useCases.getItems().map((item) => item.id as UseCase);
+	const useCaseIds = offeredUseCases();
 
-	let selectedUseCase = $state<UseCase | null>($onboardingStore.useCase);
+	let selectedUseCase = $state<OnboardingUseCase | null>($onboardingStore.useCase);
 
-	/** A notice that stands between the choice and the next step, in place of the options. */
-	type Notice = 'commercial' | 'homelab_license';
+	/**
+	 * What stands between the choice and the next step, in place of the options. A Community
+	 * server's commercial notice can be passed. Cloud is for businesses, so a home network ends the
+	 * sign-up there.
+	 */
+	type Notice = 'commercial' | 'cloud_business_only';
 	let notice = $state<Notice | null>(null);
 	/** The choice the notice is about, sent once the user goes on. */
-	let pending = $state<{ useCase: UseCase; other: string | null } | null>(null);
-
-	const form = createForm(() => ({
-		defaultValues: { use_case_other: $onboardingStore.useCaseOther ?? '' },
-		onSubmit: ({ value }) => choose('other', value.use_case_other.trim() || null)
-	}));
+	let pending = $state<OnboardingUseCase | null>(null);
 
 	/** The notice a choice needs before the next step, if any. */
-	function noticeFor(useCase: UseCase): Notice | null {
+	function noticeFor(useCase: OnboardingUseCase): Notice | null {
 		if (!configData) return null;
 		// Scanopy Community is licensed for home use; anyone else is pointed at the license.
 		if (isCommunity(configData) && useCase !== 'homelab') return 'commercial';
-		// A license buyer on cloud documenting their own network: Community is free for that.
-		const licenseSignup = !asksForSite($onboardingStore.hosting, isCloud(configData));
-		if (licenseSignup && useCase === 'homelab') return 'homelab_license';
+		if (isCloud(configData) && useCase === 'homelab') return 'cloud_business_only';
 		return null;
 	}
 
-	function choose(useCase: UseCase, other: string | null = null) {
+	function selectUseCase(useCase: OnboardingUseCase) {
+		selectedUseCase = useCase;
 		const needed = noticeFor(useCase);
 		if (needed) {
-			pending = { useCase, other };
+			pending = useCase;
 			notice = needed;
 			return;
 		}
-		proceed(useCase, other);
+		proceed(useCase);
 	}
 
-	function proceed(useCase: UseCase, other: string | null) {
+	function proceed(useCase: OnboardingUseCase) {
 		trackEvent('onboarding_use_case_selected', {
 			use_case: useCase,
 			// Plan-picker tab the signup link asked for (`?hosting=`), or null.
 			hosting: onboardingStore.getState().hosting
 		});
-		onboardingStore.setUseCase(useCase, other);
+		onboardingStore.setUseCase(useCase);
 		onNext();
-	}
-
-	function selectUseCase(useCase: UseCase) {
-		selectedUseCase = useCase;
-		// "Something else" waits for its text; every other choice goes on at once.
-		if (useCase !== 'other') choose(useCase);
 	}
 
 	function backToOptions() {
@@ -119,15 +99,11 @@
 	}
 
 	function goOn() {
-		if (!pending) return;
-		if (notice === 'homelab_license') {
-			trackEvent('onboarding_homelab_license_notice', { action: 'continued_trial' });
-		}
-		proceed(pending.useCase, pending.other);
+		if (pending) proceed(pending);
 	}
 
 	function goToCommunity() {
-		trackEvent('onboarding_homelab_license_notice', { action: 'went_to_community' });
+		trackEvent('onboarding_cloud_business_only', { action: 'went_to_community' });
 		window.open(COMMUNITY_INSTALL_URL, '_blank', 'noopener');
 	}
 
@@ -138,20 +114,14 @@
 				{ role: 'primary', label: onboarding_understandContinue(), onClick: goOn }
 			];
 		}
-		if (notice === 'homelab_license') {
+		if (notice === 'cloud_business_only') {
 			return [
 				{ role: 'cancel', label: common_back(), onClick: backToOptions },
-				{ role: 'secondary', label: onboarding_continueLicenseTrial(), onClick: goOn },
 				{ role: 'primary', label: onboarding_useCommunity(), onClick: goToCommunity }
 			];
 		}
-		if (selectedUseCase === 'other') {
-			return [{ role: 'primary', label: common_continue(), onClick: () => submitForm(form) }];
-		}
 		return [];
 	});
-
-	let pendingUseCase = $derived(pending?.useCase ?? null);
 </script>
 
 <GenericModal
@@ -187,10 +157,10 @@
 
 	<div class="flex min-h-0 flex-1 flex-col">
 		<div class="flex-1 overflow-y-auto p-4 sm:p-6">
-			{#if notice && pendingUseCase}
+			{#if notice && pending}
 				<!-- The choice, then what it means. The buttons sit in the footer. -->
-				{@const colors = getUseCases()[pendingUseCase].colors}
-				{@const Icon = useCases.getIconComponent(pendingUseCase)}
+				{@const colors = getUseCases()[pending].colors}
+				{@const Icon = useCases.getIconComponent(pending)}
 				<div class="space-y-4">
 					<div class="card-static card flex items-center gap-4 p-4 ring-2 {colors.ring}">
 						<div
@@ -198,7 +168,7 @@
 						>
 							<Icon class="h-5 w-5" />
 						</div>
-						<div class="font-medium text-primary">{useCases.getName(pendingUseCase)}</div>
+						<div class="font-medium text-primary">{useCases.getName(pending)}</div>
 					</div>
 					{#if notice === 'commercial'}
 						<InlineWarning title={onboarding_commercialNoticeTitle()}>
@@ -213,17 +183,12 @@
 						</InlineWarning>
 					{:else}
 						<InlineInfo
-							title={onboarding_homelabLicenseNoticeTitle()}
-							body={onboarding_homelabLicenseNoticeBody({
+							title={onboarding_cloudBusinessOnlyTitle()}
+							body={onboarding_cloudBusinessOnlyBody({
 								seats: community?.included_seats ?? 1,
 								sites: community?.included_sites ?? 1
 							})}
 						/>
-						{#if licenseTrialDays}
-							<p class="text-sm text-secondary">
-								{settings_billing_license_trialStartsAtSetup({ days: licenseTrialDays })}
-							</p>
-						{/if}
 					{/if}
 				</div>
 			{:else}
@@ -255,29 +220,6 @@
 									{/if}
 								</div>
 							</button>
-							{#if isSelected && useCaseId === 'other'}
-								<!-- The answer opens inside the card the user clicked. -->
-								<form
-									class="px-4 pb-4"
-									onsubmit={(e) => {
-										e.preventDefault();
-										e.stopPropagation();
-										submitForm(form);
-									}}
-								>
-									<form.Field name="use_case_other" validators={{ onSubmit: otherAnswer }}>
-										{#snippet children(field)}
-											<TextInput
-												label={onboarding_somethingElseLabel()}
-												id="use-case-other"
-												{field}
-												placeholder={onboarding_somethingElsePlaceholder()}
-												autofocus
-											/>
-										{/snippet}
-									</form.Field>
-								</form>
-							{/if}
 						</div>
 					{/each}
 				</div>

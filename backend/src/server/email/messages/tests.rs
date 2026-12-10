@@ -534,6 +534,14 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         },
     );
     f(
+        "annual_renewal_reminder",
+        &AnnualRenewalReminder {
+            plan_name: "Self-Hosted Standard",
+            renews_at: "October 1, 2026",
+            amount: "$4,000.00",
+        },
+    );
+    f(
         "self_hosted_payment_failed_airgapped",
         &SelfHostedPaymentFailed {
             key_expires: "October 1, 2026",

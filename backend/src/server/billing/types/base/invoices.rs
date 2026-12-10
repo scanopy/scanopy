@@ -125,6 +125,24 @@ impl BillingInvoice {
         self.licensed_lines().map(|line| line.period_end).max()
     }
 
+    /// End of the latest service period this invoice pays for on any plan, cloud or self-hosted:
+    /// the subscription's next renewal once the invoice is paid. `None` when no line is for a
+    /// plan.
+    pub fn plan_paid_through(&self) -> Option<DateTime<Utc>> {
+        let plan_products: Vec<String> = BillingPlan::iter()
+            .map(|plan| plan.stripe_product_id())
+            .collect();
+        self.line_items
+            .iter()
+            .filter(|line| {
+                line.product
+                    .as_ref()
+                    .is_some_and(|product| plan_products.contains(product))
+            })
+            .map(|line| line.period_end)
+            .max()
+    }
+
     /// How long a sent, unpaid invoice for a self-hosted license keeps that
     /// license valid: its due date plus [`INVOICE_PAYMENT_GRACE_DAYS`]. `None`
     /// for invoices charged automatically, invoices with no due date, and

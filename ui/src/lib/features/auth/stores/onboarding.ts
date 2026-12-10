@@ -1,11 +1,10 @@
 import { writable, get } from 'svelte/store';
-import type { UseCase, SiteSetup, SignupIntent } from '../types/base';
+import type { OnboardingUseCase, SiteSetup, SignupIntent } from '../types/base';
 import type { PlanPickerHosting } from '#lib/features/billing/types.ts';
+import { useCases } from '#lib/shared/stores/metadata.ts';
 
 export interface OnboardingState {
-	useCase: UseCase | null;
-	/** The text typed for "Something else" as the use case. */
-	useCaseOther: string | null;
+	useCase: OnboardingUseCase | null;
 	/** What the signup wants Scanopy to do. `null` until answered, empty when skipped. */
 	intents: SignupIntent[] | null;
 	/** The text typed for "Something else" as an intent. */
@@ -40,9 +39,22 @@ export function onboardingSteps(asksHosting: boolean): OnboardingStep[] {
 	return ONBOARDING_STEPS.filter((step) => asksHosting || step !== 'hosting');
 }
 
+/** The use cases a sign-up can pick, from the `offered` flag the server derives. */
+export function offeredUseCases(): OnboardingUseCase[] {
+	return useCases
+		.getItems()
+		.filter((item) => useCases.getMetadata(item.id).offered === true)
+		.map((item) => item.id as OnboardingUseCase);
+}
+
+/** `value` when a sign-up can pick it, otherwise null. */
+export function offeredUseCase(value: unknown): OnboardingUseCase | null {
+	return offeredUseCases().find((id) => id === value) ?? null;
+}
+
 // Fields to persist to localStorage (for billing page autofill)
 interface PersistedState {
-	useCase: UseCase | null;
+	useCase: OnboardingUseCase | null;
 	hosting: PlanPickerHosting | null;
 }
 
@@ -55,7 +67,8 @@ function loadPersistedState(): PersistedState {
 		if (stored) {
 			const parsed = JSON.parse(stored);
 			return {
-				useCase: parsed.useCase ?? null,
+				// A use case saved before it stopped being offered reads as unanswered.
+				useCase: offeredUseCase(parsed.useCase),
 				hosting: parsed.hosting ?? null
 			};
 		}
@@ -78,7 +91,6 @@ const persisted = loadPersistedState();
 
 const initialState: OnboardingState = {
 	useCase: persisted.useCase,
-	useCaseOther: null,
 	intents: null,
 	intentOther: null,
 	hosting: persisted.hosting,
@@ -113,12 +125,10 @@ function createOnboardingStore() {
 				hosting: state.hosting // Preserve for billing page
 			})),
 
-		/** The use case, and its "Something else" text (`null` for any other use case). */
-		setUseCase: (useCase: UseCase, useCaseOther: string | null = null) =>
+		setUseCase: (useCase: OnboardingUseCase) =>
 			updateAndPersist((state) => ({
 				...state,
-				useCase,
-				useCaseOther
+				useCase
 			})),
 
 		/** The intents, and the "Something else" text. An empty list records a skip. */

@@ -69,9 +69,14 @@ impl BillingService {
                 },
                 shipping: None,
             })
-            .tax_id_collection(CreateCheckoutSessionTaxIdCollection::new(
-                plan.is_commercial(),
-            ))
+            // Required where Stripe collects a tax ID for the billing country, and not asked
+            // elsewhere.
+            .tax_id_collection(CreateCheckoutSessionTaxIdCollection {
+                enabled: plan.is_commercial(),
+                required: plan
+                    .is_commercial()
+                    .then_some(CreateCheckoutSessionTaxIdCollectionRequired::IfSupported),
+            })
             .line_items(vec![CreateCheckoutSessionLineItems {
                 price: Some(base_price.id.to_string()),
                 quantity: Some(1),
