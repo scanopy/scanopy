@@ -12,12 +12,15 @@
 	let {
 		summary,
 		busy = false,
+		listsFeatures = true,
 		onConfirm,
 		onClose
 	}: {
 		/** The purchase to confirm. Null keeps the dialog closed. */
 		summary: Summary | null;
 		busy?: boolean;
+		/** Offers the plan's feature list. Off over the plan picker, whose cards list them. */
+		listsFeatures?: boolean;
 		onConfirm: () => void;
 		onClose: () => void;
 	} = $props();
@@ -40,7 +43,7 @@
 >
 	{#if summary}
 		<div class="p-6">
-			<RenewalSummary {summary} />
+			<RenewalSummary {summary} {listsFeatures} />
 		</div>
 	{/if}
 </GenericModal>
