@@ -10,6 +10,7 @@
 	import type { Discovery } from '../../types/base';
 	import type { DiscoveryConfigOrderField } from '../../queries';
 	import SessionPhaseProgress from '../cards/SessionPhaseProgress.svelte';
+	import PaidCrown from '#lib/shared/components/PaidCrown.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import { upgradeTagProps } from '#lib/features/billing/upgrade-tag.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
@@ -56,9 +57,14 @@
 		common_cancel,
 		common_cancelling,
 		common_delete,
-		common_paused,
-		discovery_scheduledScansChoosePlan,
-		discovery_scheduledScansUpgrade,
+		common_manual,
+		common_scheduled,
+		discovery_runTypeDisabledHelp,
+		discovery_runTypeManualHelp,
+		discovery_runTypePlanChooseHelp,
+		discovery_runTypePlanUpgradeHelp,
+		discovery_runTypeScheduledDisabled,
+		discovery_runTypeScheduledHelp,
 		common_disable,
 		common_none,
 		common_edit,
@@ -269,6 +275,19 @@
 	 * A run in flight blocks the destructive and scheduling actions, and the
 	 * tooltip carries the reason.
 	 */
+	/** Why a schedule doesn't run on this plan, and the step that runs it. */
+	function planHelp(): string {
+		return scheduleLapsed ? discovery_runTypePlanChooseHelp() : discovery_runTypePlanUpgradeHelp();
+	}
+
+	function upgradeForSchedules() {
+		triggerUpgrade({
+			feature: 'scheduled_discovery',
+			source: 'discovery_scheduled_tab',
+			surface: 'discovery_tab'
+		});
+	}
+
 	function discoveryActions(discovery: Discovery): RowAction[] {
 		if (!can('Discovery', 'Write')) return [];
 
@@ -277,7 +296,10 @@
 		const running = session !== null;
 		const isRescan = discovery.discovery_type.type === 'Rescan';
 		const isScheduled = discovery.run_type.type === 'Scheduled';
-		const isEnabled = discovery.run_type.type === 'Scheduled' && discovery.run_type.enabled;
+		// A plan without scheduled scans skips every schedule, so each reads as disabled, and
+		// enabling one opens the plans.
+		const isEnabled =
+			discovery.run_type.type === 'Scheduled' && discovery.run_type.enabled && !schedulePaused;
 		const whileRescan = disabledWhen(
 			isRescan,
 			discovery_rescanRunsOnce(),
@@ -296,19 +318,35 @@
 					hiddenWhen(!session?.session_id, discovery_notRunning(), discovery_notRunningBulk()) ??
 					writeRefusal
 			},
-			{
-				label: isEnabled ? common_disable() : common_enable(),
-				icon: Power,
-				tone: isEnabled ? 'success' : undefined,
-				shortcut: 'O',
-				onClick: () => setEnabled(!isEnabled)([discovery.id]),
-				onBulk: setEnabled(!isEnabled),
-				unavailable:
-					hiddenWhen(!isScheduled, discovery_noSchedule(), discovery_noScheduleBulk()) ??
-					writeRefusal ??
-					whileRunning(discovery_cannotToggleWhileRunning()),
-				tooltip: isEnabled ? discovery_disableScheduleTooltip() : discovery_enableScheduleTooltip()
-			},
+			schedulePaused
+				? {
+						label: common_enable(),
+						icon: PaidCrown,
+						shortcut: 'O',
+						onClick: upgradeForSchedules,
+						onBulk: upgradeForSchedules,
+						unavailable: hiddenWhen(
+							!isScheduled,
+							discovery_noSchedule(),
+							discovery_noScheduleBulk()
+						),
+						tooltip: planHelp()
+					}
+				: {
+						label: isEnabled ? common_disable() : common_enable(),
+						icon: Power,
+						tone: isEnabled ? 'success' : undefined,
+						shortcut: 'O',
+						onClick: () => setEnabled(!isEnabled)([discovery.id]),
+						onBulk: setEnabled(!isEnabled),
+						unavailable:
+							hiddenWhen(!isScheduled, discovery_noSchedule(), discovery_noScheduleBulk()) ??
+							writeRefusal ??
+							whileRunning(discovery_cannotToggleWhileRunning()),
+						tooltip: isEnabled
+							? discovery_disableScheduleTooltip()
+							: discovery_enableScheduleTooltip()
+					},
 			{
 				label: common_edit(),
 				icon: Edit,
@@ -367,8 +405,6 @@
 			daemons: () => daemonsData,
 			sites: () => sitesData,
 			tags: () => tagsData,
-			scheduleLapsed: () => scheduleLapsed,
-			schedulePaused: () => schedulePaused,
 			getActiveSession,
 			progressCell: () => progressCell,
 			phaseCell: () => phaseCell,
@@ -389,6 +425,35 @@
 	<span class="sr-only">{common_none()}</span>
 {/snippet}
 
+<!--
+	How the scan runs, as one tag: manual, scheduled, or scheduled but disabled. A schedule the plan
+	doesn't run reads as disabled, with the paid-plan crown, and the tag opens the plans.
+-->
+{#snippet runTypeCell(discovery: Discovery)}
+	{#if discovery.run_type.type === 'Scheduled' && schedulePaused}
+		<Tag
+			{...upgradeTagProps(planHelp())}
+			label={discovery_runTypeScheduledDisabled()}
+			onclick={(e) => {
+				e.stopPropagation();
+				upgradeForSchedules();
+			}}
+		/>
+	{:else if discovery.run_type.type === 'Scheduled' && !discovery.run_type.enabled}
+		<Tag
+			label={discovery_runTypeScheduledDisabled()}
+			color="Gray"
+			title={discovery_runTypeDisabledHelp()}
+		/>
+	{:else if discovery.run_type.type === 'Scheduled'}
+		<Tag label={common_scheduled()} color="Green" title={discovery_runTypeScheduledHelp()} />
+	{:else if discovery.run_type.type === 'AdHoc'}
+		<Tag label={common_manual()} color="Gray" title={discovery_runTypeManualHelp()} />
+	{:else}
+		<span class="truncate text-tertiary">{discovery.run_type.type}</span>
+	{/if}
+{/snippet}
+
 {#snippet phaseCell(discovery: Discovery)}
 	{@const session = getActiveSession(discovery)}
 	{#if session}
@@ -407,29 +472,6 @@
 	{:else}
 		{@render emptyCell()}
 	{/if}
-{/snippet}
-
-<!-- A schedule the plan doesn't run reads as paused, with the paid-plan badge that opens the plans. -->
-{#snippet runTypeCell(discovery: Discovery)}
-	{@const paused = discovery.run_type.type === 'Scheduled' && schedulePaused}
-	<span class="flex min-w-0 items-center gap-1.5">
-		<span class="truncate text-tertiary">{paused ? common_paused() : discovery.run_type.type}</span>
-		{#if paused}
-			<Tag
-				{...upgradeTagProps(
-					scheduleLapsed ? discovery_scheduledScansChoosePlan() : discovery_scheduledScansUpgrade()
-				)}
-				onclick={(e) => {
-					e.stopPropagation();
-					triggerUpgrade({
-						feature: 'scheduled_discovery',
-						source: 'discovery_scheduled_tab',
-						surface: 'discovery_tab'
-					});
-				}}
-			/>
-		{/if}
-	</span>
 {/snippet}
 
 <!-- The page's own actions, last in the table toolbar beside the filter and columns. -->

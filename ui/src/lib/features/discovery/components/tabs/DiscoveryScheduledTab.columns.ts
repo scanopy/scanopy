@@ -22,8 +22,6 @@ import {
 	common_legacy,
 	common_manual,
 	common_phase,
-	discovery_schedulePausedFreePlan,
-	discovery_schedulePausedLapsed,
 	common_tags,
 	discovery_legacyTagTitle,
 	discovery_runType
@@ -63,8 +61,6 @@ export interface DiscoveryScheduledColumnsContext {
 	daemons: () => Daemon[];
 	sites: () => Site[];
 	tags: () => Tag[];
-	scheduleLapsed: () => boolean;
-	schedulePaused: () => boolean;
 	getActiveSession: (discovery: Discovery) => DiscoveryUpdatePayload | null;
 	progressCell: () => Snippet<[Discovery, string]>;
 	phaseCell: () => Snippet<[Discovery, string]>;
@@ -154,7 +150,7 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			filterOptions: fieldValueOptions(ctx.runTypeValues()),
 			getFilterValue: (item) => item.run_type.type,
 			getGroupValue: (item) => item.run_type.type,
-			// The cell adds the paid-plan badge to a schedule the plan doesn't run.
+			// One tag for how the scan runs, including whether its schedule is enabled.
 			display: { order: 1, cell: ctx.runTypeCell() }
 		},
 		last_run: {
@@ -178,14 +174,12 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			{
 				key: 'schedule',
 				type: 'string',
+				// The schedule as set. Whether it runs is the row's Enable action, which a plan without
+				// scheduled scans shows as off.
 				getValue: (item) =>
 					item.run_type.type !== 'Scheduled'
 						? common_manual()
-						: ctx.scheduleLapsed()
-							? discovery_schedulePausedLapsed()
-							: ctx.schedulePaused()
-								? discovery_schedulePausedFreePlan()
-								: formatScheduleDisplay(item.run_type.cron_schedule, item.run_type.timezone),
+						: formatScheduleDisplay(item.run_type.cron_schedule, item.run_type.timezone),
 				display: { hiddenByDefault: true }
 			},
 			{
