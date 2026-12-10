@@ -794,6 +794,15 @@ pub enum DiscoveryWarning {
     /// The daemon could not send pings, so hosts that answer only to ping were not found.
     #[schema(title = "IcmpSweepUnavailable")]
     IcmpSweepUnavailable,
+    /// The scan stopped responding and ignored the watchdog's stop, so the daemon restarted to
+    /// recover.
+    #[schema(title = "SessionStuckDaemonRestarted")]
+    SessionStuckDaemonRestarted {
+        /// The step the scan was on, such as `icmp_sweep` or `deep_scan`.
+        phase: String,
+        /// How long the scan kept running after it was told to stop, in seconds.
+        stuck_secs: u64,
+    },
 
     // ---- Server-side LLDP/CDP resolution ---------------------------------
     /// The advertised identifier matches no host on this site.
@@ -1175,6 +1184,7 @@ pub enum DiscoveryWarningCode {
     InterfaceFilterMatchedNothing,
     ArpSweepUnavailable,
     IcmpSweepUnavailable,
+    SessionStuckDaemonRestarted,
     LldpNeighbourNotFound,
     LldpNeighbourAmbiguous,
     LldpPortNoStrategy,
@@ -1304,6 +1314,9 @@ impl DiscoveryWarning {
             }
             Self::ArpSweepUnavailable => DiscoveryWarningCode::ArpSweepUnavailable,
             Self::IcmpSweepUnavailable => DiscoveryWarningCode::IcmpSweepUnavailable,
+            Self::SessionStuckDaemonRestarted { .. } => {
+                DiscoveryWarningCode::SessionStuckDaemonRestarted
+            }
             Self::LldpNeighbourNotFound(_) => DiscoveryWarningCode::LldpNeighbourNotFound,
             Self::LldpNeighbourAmbiguous(_) => DiscoveryWarningCode::LldpNeighbourAmbiguous,
             Self::LldpPortNoStrategy(_) => DiscoveryWarningCode::LldpPortNoStrategy,
@@ -1416,6 +1429,7 @@ impl DiscoveryWarning {
             | Self::InterfaceFilterMatchedNothing { .. }
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted { .. }
             | Self::LldpNeighbourNotFound(_)
             | Self::LldpNeighbourAmbiguous(_)
             | Self::LldpPortNoStrategy(_)
@@ -1504,6 +1518,7 @@ impl DiscoveryWarning {
             | Self::InterfaceFilterMatchedNothing { .. }
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted { .. }
             | Self::LldpNeighbourNotFound(_)
             | Self::LldpNeighbourAmbiguous(_)
             | Self::LldpPortNoStrategy(_)

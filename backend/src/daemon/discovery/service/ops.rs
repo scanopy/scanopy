@@ -993,6 +993,7 @@ impl DiscoveryOps {
         let mut terminal_payload = self.terminal_payload.write().await;
         *terminal_payload = None;
         drop(terminal_payload);
+        super::pending_terminal::remove(self.config_store.dir());
 
         let mut current_session = self.session.write().await;
         *current_session = Some(session);
@@ -1045,6 +1046,32 @@ impl DiscoveryOps {
         &self,
         discovery_result: Result<(), Error>,
         cancel: CancellationToken,
+    ) -> Result<(), Error> {
+        self.finish(discovery_result, cancel, TerminalDelivery::Report)
+            .await
+    }
+
+    /// Finish a session the daemon is about to exit over. The terminal payload goes to the
+    /// pending file before anything else, so the restarted daemon can deliver it if this process
+    /// can't, and a DaemonPoll report gets one bounded attempt instead of minutes of retries.
+    pub async fn finish_session_before_restart(
+        &self,
+        discovery_result: Result<(), Error>,
+        cancel: CancellationToken,
+    ) -> Result<(), Error> {
+        self.finish(
+            discovery_result,
+            cancel,
+            TerminalDelivery::PersistThenReport,
+        )
+        .await
+    }
+
+    async fn finish(
+        &self,
+        discovery_result: Result<(), Error>,
+        cancel: CancellationToken,
+        delivery: TerminalDelivery,
     ) -> Result<(), Error> {
         let session = self.get_session().await?;
         let session_id = session.info.session_id;
@@ -1172,19 +1199,31 @@ impl DiscoveryOps {
         // `EntityOperation::Created` event for the historical Discovery row.
         let scanned = self.entity_buffer.get_scanned_ids().await;
 
-        // Report the terminal update (in DaemonPoll mode, this POSTs to server)
-        self.report_discovery_update_with_scanned(terminal_update.clone(), Some(scanned.clone()))
-            .await?;
+        let terminal_payload = match delivery {
+            TerminalDelivery::Report => {
+                // Report the terminal update (in DaemonPoll mode, this POSTs to server)
+                self.report_discovery_update_with_scanned(
+                    terminal_update.clone(),
+                    Some(scanned.clone()),
+                )
+                .await?;
+                let mut terminal_payload = DiscoveryUpdatePayload::from_state_and_update(
+                    self.discovery_type.clone(),
+                    session.info.clone(),
+                    terminal_update,
+                );
+                terminal_payload.scanned = Some(scanned);
+                terminal_payload
+            }
+            TerminalDelivery::PersistThenReport => {
+                self.persist_and_report(&session, terminal_update, scanned)
+                    .await
+            }
+        };
 
         // Store terminal payload for ServerPoll mode - the server polls for progress
         // and needs to receive the terminal state even after current_session is cleared.
         // This payload persists until a new session starts.
-        let mut terminal_payload = DiscoveryUpdatePayload::from_state_and_update(
-            self.discovery_type.clone(),
-            session.info.clone(),
-            terminal_update,
-        );
-        terminal_payload.scanned = Some(scanned);
         let mut stored_terminal = self.terminal_payload.write().await;
         *stored_terminal = Some(terminal_payload);
         drop(stored_terminal);
@@ -1233,23 +1272,7 @@ impl DiscoveryOps {
             update
         };
 
-        let mut payload = DiscoveryUpdatePayload::from_state_and_update(
-            self.discovery_type.clone(),
-            session.info.clone(),
-            update,
-        );
-        payload.scanned = scanned;
-        payload.last_activity_at = Some(session.last_activity_at());
-
-        // Populate estimation fields from session atomics
-        let hosts = session.hosts_discovered.load(Ordering::Relaxed);
-        if hosts > 0 {
-            payload.hosts_discovered = Some(hosts);
-        }
-        let estimate = session.estimated_remaining_secs.load(Ordering::Relaxed);
-        if estimate != u32::MAX {
-            payload.estimated_remaining_secs = Some(estimate);
-        }
+        let payload = self.wire_payload(&session, update, scanned);
 
         // A ServerPoll server collects updates by polling: the session atomics while it runs,
         // then `terminal_payload`.
@@ -1281,6 +1304,36 @@ impl DiscoveryOps {
         }
 
         Ok(())
+    }
+
+    /// The update as the server receives it: the session's identity, what the scan found, and when
+    /// it last advanced.
+    pub(super) fn wire_payload(
+        &self,
+        session: &super::base::DiscoverySession,
+        update: DiscoverySessionUpdate,
+        scanned: Option<crate::server::daemons::r#impl::api::ScannedEntityIds>,
+    ) -> DiscoveryUpdatePayload {
+        use std::sync::atomic::Ordering;
+
+        let mut payload = DiscoveryUpdatePayload::from_state_and_update(
+            self.discovery_type.clone(),
+            session.info.clone(),
+            update,
+        );
+        payload.scanned = scanned;
+        payload.last_activity_at = Some(session.last_activity_at());
+
+        // Populate estimation fields from session atomics
+        let hosts = session.hosts_discovered.load(Ordering::Relaxed);
+        if hosts > 0 {
+            payload.hosts_discovered = Some(hosts);
+        }
+        let estimate = session.estimated_remaining_secs.load(Ordering::Relaxed);
+        if estimate != u32::MAX {
+            payload.estimated_remaining_secs = Some(estimate);
+        }
+        payload
     }
 
     /// Record a credential attempt that did not succeed, if it is worth telling the operator.
@@ -1641,7 +1694,7 @@ impl DiscoveryOps {
 
     /// POST a session update, counting failures in a row so the log shows a daemon losing touch
     /// with the server before the server gives up on the session.
-    async fn post_session_update(
+    pub(super) async fn post_session_update(
         &self,
         api_client: &DaemonApiClient,
         session: &super::base::DiscoverySession,
@@ -2273,6 +2326,25 @@ pub enum DiscoveryAbort {
         /// The addresses being deep-scanned when it was stopped.
         in_flight: Vec<IpAddr>,
     },
+    /// The session kept running after it was aborted, so the daemon exits for its supervisor to
+    /// restart it.
+    #[error(
+        "The scan stopped responding during {phase} and kept running {stuck_secs}s after it was \
+         stopped. The daemon restarted to recover."
+    )]
+    Stuck {
+        phase: &'static str,
+        stuck_secs: u64,
+    },
+}
+
+/// How [`DiscoveryOps::finish_session`] delivers the terminal update.
+enum TerminalDelivery {
+    /// Report it, retrying for minutes in DaemonPoll mode.
+    Report,
+    /// Write it to the pending file, then make one bounded report attempt. For a daemon about to
+    /// exit.
+    PersistThenReport,
 }
 
 fn in_flight_sentence(in_flight: &[IpAddr]) -> String {
@@ -2310,6 +2382,13 @@ fn terminal_update(
                 progress,
                 Some(abort.to_string()),
                 Some(DiscoveryTerminalReason::SessionStoppedAdvancing),
+            ),
+            // The server records it as a daemon-reported failure, whose log explains it.
+            Some(abort @ DiscoveryAbort::Stuck { .. }) => (
+                DiscoveryPhase::Failed,
+                progress,
+                Some(abort.to_string()),
+                None,
             ),
             None if cancelled => (DiscoveryPhase::Cancelled, progress, None, None),
             None => {

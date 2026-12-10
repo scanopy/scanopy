@@ -10,6 +10,7 @@ use super::scope::{
     split_by_size,
 };
 use crate::daemon::discovery::service::ops::DiscoveryOps;
+use crate::daemon::discovery::service::phase::ScanPhase;
 use crate::daemon::discovery::service::warnings::{
     AttemptOutcome, CredentialIssue, CredentialIssueReason,
 };
@@ -278,6 +279,7 @@ impl NetworkScan {
         // Link-local by construction, so this only ever sees the daemon's own broadcast domains.
         // A routed subnet gets nothing from it however live its hosts are — stated here because
         // an empty result on such a subnet is correct behaviour, not a fault.
+        ops.enter_phase(ScanPhase::Mdns).await;
         let browse = self.browse_mdns(&own_addresses, &scanned_subnets, target_ips.as_ref());
         let mdns_hosts = Arc::new(match before_deadline(browse, deadline, &cancel).await {
             PreLoop::Done(hosts) => hosts,
@@ -353,6 +355,7 @@ impl NetworkScan {
         // forwarder emits one message per reply and nothing else (GH #678). It is purely
         // additive — it never filters what the other paths would have found, because plenty of
         // hosts answer ARP while dropping ICMP (Windows blocks echo by default).
+        ops.enter_phase(ScanPhase::IcmpSweep).await;
         if cancel.is_cancelled() {
             return Err(Error::msg("Discovery session was cancelled"));
         }
@@ -398,6 +401,7 @@ impl NetworkScan {
         // would lose the MAC only ARP carries.
         let mut arp_forwarders: Vec<std::thread::JoinHandle<()>> = Vec::new();
 
+        ops.enter_phase(ScanPhase::ArpSweep).await;
         if !stopped_before_main_loop && !arp_swept_subnets.is_empty() {
             let mut subnet_to_ips: HashMap<IpCidr, (Subnet, Vec<std::net::Ipv4Addr>)> =
                 HashMap::new();
@@ -882,6 +886,7 @@ impl NetworkScan {
             tokio::task::JoinHandle<Result<Uuid, Error>>,
         > = HashMap::new();
 
+        ops.enter_phase(ScanPhase::DeepScan).await;
         loop {
             tokio::select! {
                 // Try to receive new hosts from the channel

@@ -4489,19 +4489,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-10T02:12:44.927803Z",
+             *       "created_at": "2026-12-10T02:43:54.862722Z",
              *       "first_discovery_id": null,
-             *       "id": "3216c2df-797c-4af2-b534-38aae94219ce",
+             *       "id": "5242078e-63ad-45cf-9214-4b85cb2cde20",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-10T02:12:44.927803Z",
+             *       "last_seen_at": "2026-12-10T02:43:54.862722Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-10T02:12:44.927803Z",
-             *       "valid_from": "2026-12-10T02:12:44.927803Z",
+             *       "updated_at": "2026-12-10T02:43:54.862722Z",
+             *       "valid_from": "2026-12-10T02:43:54.862722Z",
              *       "valid_to": null
              *     }
              */
@@ -5272,11 +5272,9 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "Firewall",
+             *       "device_type": "Unidentified",
              *       "device_type_source": {
-             *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
-             *         "service_name": "nginx",
-             *         "type": "Service"
+             *         "type": "NoEvidence"
              *       },
              *       "dismissed_at": null,
              *       "display_name": "web-server-01",
@@ -5405,19 +5403,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-10T02:12:44.889339Z",
+             *               "created_at": "2026-12-10T02:43:54.825146Z",
              *               "first_discovery_id": null,
-             *               "id": "89a7d518-4e22-4a08-8d76-5cd953dec165",
+             *               "id": "92f48f1a-93ca-4341-a6e2-5402b572c2ba",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-10T02:12:44.889339Z",
+             *               "last_seen_at": "2026-12-10T02:43:54.825146Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-10T02:12:44.889339Z",
-             *               "valid_from": "2026-12-10T02:12:44.889339Z",
+             *               "updated_at": "2026-12-10T02:43:54.825146Z",
+             *               "valid_from": "2026-12-10T02:43:54.825146Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5430,7 +5428,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "WatchGuard Fireware",
+             *           "service_definition": "Oracle Secure Global Desktop",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6569,19 +6567,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-10T02:12:44.921983Z",
+             *           "created_at": "2026-12-10T02:43:54.856905Z",
              *           "first_discovery_id": null,
-             *           "id": "a07dee95-2818-4778-95f8-474cb1fd0c7d",
+             *           "id": "6c39d1d7-b8eb-4fc9-ba52-864d0910abe1",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-10T02:12:44.921983Z",
+             *           "last_seen_at": "2026-12-10T02:43:54.856905Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-10T02:12:44.921983Z",
-             *           "valid_from": "2026-12-10T02:12:44.921983Z",
+             *           "updated_at": "2026-12-10T02:43:54.856905Z",
+             *           "valid_from": "2026-12-10T02:43:54.856905Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6594,7 +6592,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "WatchGuard Fireware",
+             *       "service_definition": "Oracle Secure Global Desktop",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8645,19 +8643,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-10T02:12:44.890146Z",
+         *       "created_at": "2026-12-10T02:43:54.825844Z",
          *       "first_discovery_id": null,
-         *       "id": "5d441a60-c75d-43d2-9bf0-2f547f9e28b9",
+         *       "id": "452aa82e-371e-4a08-a3fb-69a7a917ebc9",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-10T02:12:44.890146Z",
+         *       "last_seen_at": "2026-12-10T02:43:54.825844Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-10T02:12:44.890146Z",
-         *       "valid_from": "2026-12-10T02:12:44.890146Z",
+         *       "updated_at": "2026-12-10T02:43:54.825844Z",
+         *       "valid_from": "2026-12-10T02:43:54.825844Z",
          *       "valid_to": null
          *     }
          */
@@ -9139,7 +9137,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "WatchGuard Fireware",
+         *           "service_definition": "Oracle Secure Global Desktop",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -11225,6 +11223,16 @@ export interface components {
         } | {
             /** @enum {string} */
             code: "IcmpSweepUnavailable";
+        } | {
+            /** @enum {string} */
+            code: "SessionStuckDaemonRestarted";
+            /** @description The step the scan was on, such as `icmp_sweep` or `deep_scan`. */
+            phase: string;
+            /**
+             * Format: int64
+             * @description How long the scan kept running after it was told to stop, in seconds.
+             */
+            stuck_secs: number;
         } | (components["schemas"]["UnmatchedNeighbour"] & {
             /** @enum {string} */
             code: "LldpNeighbourNotFound";
@@ -11319,7 +11327,7 @@ export interface components {
          *     [`DiscoveryWarning::code`] is an exhaustive match, so the two cannot drift.
          * @enum {string}
          */
-        DiscoveryWarningCode: "InterfaceSetCutShort" | "InterfaceDetailsCutShort" | "SnmpWalkEntryCap" | "SnmpWalkUnsupported" | "SnmpWalkDesynchronised" | "SnmpWalkPartialDiscarded" | "SnmpWalkPartialRecorded" | "SnmpWalkBridgeMibAbsent" | "SnmpWalkNoAnswer" | "SnmpWalkFailed" | "ClaimedCountReadCutShort" | "ClaimedCountUnderRead" | "ClaimedCapabilityReadCutShort" | "ClaimedCapabilityEmpty" | "LldpLocalPortDropped" | "LldpLocalPortDroppedReadCutShort" | "LldpLocalPortMisplaced" | "MalformedNeighboursWalkCutShort" | "MalformedNeighboursGhostRows" | "MalformedNeighboursIncompleteRecords" | "MalformedNeighboursUnexpectedType" | "MalformedNeighboursUnreadableIndex" | "SnmpCollectedNothing" | "VlanRecordingFailed" | "VlanPortsUnresolved" | "EqualReachIntegrationsMerged" | "CredentialTargetNotScanned" | "CredentialTargetNotResponding" | "CredentialDaemonOsMismatch" | "CredentialNeedsNewerDaemon" | "CredentialWithoutTarget" | "CredentialLoginUnavailable" | "CredentialGateClosed" | "CredentialRejected" | "CredentialMalformed" | "CredentialTlsFailed" | "CredentialNotThisService" | "CredentialCollectionFailed" | "CredentialCollectionTimedOut" | "CredentialUnreachable" | "CredentialTimedOut" | "IntegrationWithoutCredential" | "GuestOutsideScan" | "GuestBehindHypervisor" | "GuestIsolated" | "ConnectionsWithoutProtocolResponse" | "ScanTimeLimitWithEstimate" | "ScanTimeLimit" | "DcpSweepTimedOut" | "IcmpSweepTimedOut" | "ReverseDnsTimedOut" | "ArpSweepTruncated" | "IcmpSweepTruncated" | "SubnetProbedWithoutInterface" | "SubnetTooLargeToScan" | "ContainerSubnetScanned" | "DeepScanConcurrencyReduced" | "PortScanDescriptorsExhausted" | "InterfaceFilterMatchedNothing" | "ArpSweepUnavailable" | "IcmpSweepUnavailable" | "LldpNeighbourNotFound" | "LldpNeighbourAmbiguous" | "LldpPortNoStrategy" | "LldpPortNotFound" | "LldpPortAmbiguous" | "ConnectedDevicePortDown" | "ConnectedDeviceNotLearned" | "ConnectedDeviceDiscovered" | "ProvisionalSubnetInferred" | "UnconfirmedHostInferred" | "NeighbourResolutionIncomplete" | "FdbResolutionIncomplete" | "OutdatedDaemonFormat" | "DaemonInDesktopVm" | "WarningsTruncated" | "Unknown";
+        DiscoveryWarningCode: "InterfaceSetCutShort" | "InterfaceDetailsCutShort" | "SnmpWalkEntryCap" | "SnmpWalkUnsupported" | "SnmpWalkDesynchronised" | "SnmpWalkPartialDiscarded" | "SnmpWalkPartialRecorded" | "SnmpWalkBridgeMibAbsent" | "SnmpWalkNoAnswer" | "SnmpWalkFailed" | "ClaimedCountReadCutShort" | "ClaimedCountUnderRead" | "ClaimedCapabilityReadCutShort" | "ClaimedCapabilityEmpty" | "LldpLocalPortDropped" | "LldpLocalPortDroppedReadCutShort" | "LldpLocalPortMisplaced" | "MalformedNeighboursWalkCutShort" | "MalformedNeighboursGhostRows" | "MalformedNeighboursIncompleteRecords" | "MalformedNeighboursUnexpectedType" | "MalformedNeighboursUnreadableIndex" | "SnmpCollectedNothing" | "VlanRecordingFailed" | "VlanPortsUnresolved" | "EqualReachIntegrationsMerged" | "CredentialTargetNotScanned" | "CredentialTargetNotResponding" | "CredentialDaemonOsMismatch" | "CredentialNeedsNewerDaemon" | "CredentialWithoutTarget" | "CredentialLoginUnavailable" | "CredentialGateClosed" | "CredentialRejected" | "CredentialMalformed" | "CredentialTlsFailed" | "CredentialNotThisService" | "CredentialCollectionFailed" | "CredentialCollectionTimedOut" | "CredentialUnreachable" | "CredentialTimedOut" | "IntegrationWithoutCredential" | "GuestOutsideScan" | "GuestBehindHypervisor" | "GuestIsolated" | "ConnectionsWithoutProtocolResponse" | "ScanTimeLimitWithEstimate" | "ScanTimeLimit" | "DcpSweepTimedOut" | "IcmpSweepTimedOut" | "ReverseDnsTimedOut" | "ArpSweepTruncated" | "IcmpSweepTruncated" | "SubnetProbedWithoutInterface" | "SubnetTooLargeToScan" | "ContainerSubnetScanned" | "DeepScanConcurrencyReduced" | "PortScanDescriptorsExhausted" | "InterfaceFilterMatchedNothing" | "ArpSweepUnavailable" | "IcmpSweepUnavailable" | "SessionStuckDaemonRestarted" | "LldpNeighbourNotFound" | "LldpNeighbourAmbiguous" | "LldpPortNoStrategy" | "LldpPortNotFound" | "LldpPortAmbiguous" | "ConnectedDevicePortDown" | "ConnectedDeviceNotLearned" | "ConnectedDeviceDiscovered" | "ProvisionalSubnetInferred" | "UnconfirmedHostInferred" | "NeighbourResolutionIncomplete" | "FdbResolutionIncomplete" | "OutdatedDaemonFormat" | "DaemonInDesktopVm" | "WarningsTruncated" | "Unknown";
         /**
          * @description An action as the role comparison shows it. `Write` is one [`Action`] and reads as Edit, plus
          *     Create on a resource where it adds rows.
@@ -12504,11 +12512,9 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "Firewall",
+         *       "device_type": "Unidentified",
          *       "device_type_source": {
-         *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
-         *         "service_name": "nginx",
-         *         "type": "Service"
+         *         "type": "NoEvidence"
          *       },
          *       "dismissed_at": null,
          *       "display_name": "web-server-01",
@@ -12637,19 +12643,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-10T02:12:44.888372Z",
+         *               "created_at": "2026-12-10T02:43:54.824306Z",
          *               "first_discovery_id": null,
-         *               "id": "51685ad6-caee-4bfd-9d3b-82c978ab26fe",
+         *               "id": "e1f645d4-4174-4f31-9890-6a1846790395",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-10T02:12:44.888372Z",
+         *               "last_seen_at": "2026-12-10T02:43:54.824306Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-10T02:12:44.888372Z",
-         *               "valid_from": "2026-12-10T02:12:44.888372Z",
+         *               "updated_at": "2026-12-10T02:43:54.824306Z",
+         *               "valid_from": "2026-12-10T02:43:54.824306Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12662,7 +12668,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "WatchGuard Fireware",
+         *           "service_definition": "Oracle Secure Global Desktop",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -17320,19 +17326,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-10T02:12:44.889830Z",
+         *           "created_at": "2026-12-10T02:43:54.825572Z",
          *           "first_discovery_id": null,
-         *           "id": "a2aa2ad8-b7a7-4ab8-9307-8e503bfe612c",
+         *           "id": "0f82b4ba-c105-4475-947d-1ed8c0ed95e5",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-10T02:12:44.889830Z",
+         *           "last_seen_at": "2026-12-10T02:43:54.825572Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-10T02:12:44.889830Z",
-         *           "valid_from": "2026-12-10T02:12:44.889830Z",
+         *           "updated_at": "2026-12-10T02:43:54.825572Z",
+         *           "valid_from": "2026-12-10T02:43:54.825572Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17345,7 +17351,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "WatchGuard Fireware",
+         *       "service_definition": "Oracle Secure Global Desktop",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18793,7 +18799,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "2f1754c2-42af-4ca5-b8bc-e80517fed7c0",
+             *           "id": "669ea1af-51a1-4212-ba5f-1189072526b2",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18803,23 +18809,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "29a5c76e-3f5a-4a11-ae92-b72f8df266fb",
+             *           "id": "da6663c7-6a4c-498c-bfbb-452e78bf3865",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "a1ee7f19-17e4-4156-ab97-f59327978e2a",
+             *           "id": "fd06f696-5ea1-4678-a095-e5f0785d5d92",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "c183be4d-29e4-43d3-acd1-3277e54aa05c",
+             *           "id": "8899fb85-7a36-49b9-8511-f6b86f5db52f",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "29a5c76e-3f5a-4a11-ae92-b72f8df266fb",
+             *           "id": "da6663c7-6a4c-498c-bfbb-452e78bf3865",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18833,19 +18839,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "f0f55b3c-f106-48bb-a952-6574be6ace17",
+             *         "id": "0e5d0e0f-2726-42b2-81f7-f4bc73dd74ec",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "81d181cc-45e5-4454-ad54-62ae75a9574d",
+             *         "id": "34f8ef51-e3a8-47bf-a4bb-3084a1a61a01",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "f9a7f945-55bb-451d-832f-26f6306d7a3b",
+             *         "id": "548bd2bf-b5b0-498f-84f6-715d6119b0fe",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "35e548c3-7f50-4b11-b909-57f55a1d3859",
+             *         "id": "8312493b-863a-42e4-bae5-54dac612f841",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -18866,7 +18872,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "e023c471-f724-4bc0-a306-5102489c843b",
+             *         "id": "cbde3ffd-29c8-4955-9d1e-9f1d30ada89f",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -18875,19 +18881,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "56b12737-daaf-4c42-b772-d8260a599dad",
+             *         "id": "44a11f62-c3f3-446c-bab1-fc88eb6e4996",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "59d0ba1e-2ee7-49ed-a92d-793654c3e8c7",
+             *         "id": "dd55350f-e096-42aa-8106-5cfdddf8ac0e",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "46cb2354-a966-4a16-9e10-590ffbac66c6",
+             *         "id": "a1cc1b59-4f55-46ad-8271-f049972b5db2",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "f16fee68-1d6b-403c-97e4-93ea5f929a4c",
+             *         "id": "07fd3d12-17ee-4690-a0d6-d723401a1fd7",
              *         "rule": "ByStack"
              *       }
              *     ]

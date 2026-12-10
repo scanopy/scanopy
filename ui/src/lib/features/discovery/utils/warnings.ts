@@ -546,6 +546,7 @@ const WARNING_PARAMS = {
 		minutes: w[0].minutes
 	}),
 	SubnetTooLargeToScan: (w) => ({ cidr: w[0].cidr, addresses: w[0].addresses }),
+	SessionStuckDaemonRestarted: (w) => ({ phase: w[0].phase }),
 	ContainerSubnetScanned: (w) => ({ cidr: w[0].cidr }),
 	// The next five are raised once per run by the daemon that ran it, so its name is the session's.
 	DeepScanConcurrencyReduced: (w, { daemonName }) => ({

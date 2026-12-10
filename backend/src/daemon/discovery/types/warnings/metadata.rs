@@ -142,6 +142,7 @@ impl DiscoveryWarningCode {
             Self::PortScanDescriptorsExhausted => &["reductions", "lowest_batch_size"],
             Self::InterfaceFilterMatchedNothing => &["daemon", "filters", "interfaces"],
             Self::ArpSweepUnavailable | Self::IcmpSweepUnavailable => &["daemon"],
+            Self::SessionStuckDaemonRestarted => &["phase"],
 
             // No `examples` slot: the pairs these name are a list, and the UI renders them as one
             // under the sentence rather than joining eight of them into its last clause.
@@ -211,6 +212,8 @@ impl DiscoveryWarningCode {
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
+            // The scan stopped partway, so whatever it had not reached yet is missing.
+            | Self::SessionStuckDaemonRestarted
             | Self::PortScanDescriptorsExhausted => Severity::Lost,
 
             // The host is still recorded; it is only missing a name DNS would have given it.
@@ -383,7 +386,10 @@ impl DiscoveryWarningCode {
             // second, so no scan setting moves it. The next scan runs it again, and a repeat is a
             // fault to report.
             | Self::NeighbourResolutionIncomplete
-            | Self::FdbResolutionIncomplete => WarningRemedy::ClearsOnTheNextScan,
+            | Self::FdbResolutionIncomplete
+            // The restart recovers the daemon, and the next scan runs from the start. A repeat is a
+            // fault to report.
+            | Self::SessionStuckDaemonRestarted => WarningRemedy::ClearsOnTheNextScan,
 
             // Facts about a device, or about data that arrived malformed and stays that way.
             Self::SnmpWalkUnsupported
@@ -503,6 +509,7 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::InterfaceFilterMatchedNothing => "Interface filter matched no interface",
             Self::ArpSweepUnavailable => "ARP unavailable to the daemon",
             Self::IcmpSweepUnavailable => "Ping unavailable to the daemon",
+            Self::SessionStuckDaemonRestarted => "Scan stopped responding",
             Self::LldpNeighbourNotFound => "Neighbour device not discovered",
             Self::LldpNeighbourAmbiguous => "Neighbour device identifier not unique",
             Self::LldpPortNoStrategy => "No lookup for the advertised port id",
@@ -709,6 +716,9 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::IcmpSweepUnavailable => {
                 "{daemon} could not open a raw ICMP socket, which takes root or the NET_RAW capability, so hosts that answer only to ping were not found."
             }
+            Self::SessionStuckDaemonRestarted => {
+                "The scan stopped responding during {phase}. The daemon restarted to recover. Report this on GitHub with the daemon log."
+            }
             Self::LldpNeighbourNotFound => {
                 "LLDP/CDP neighbours name devices this site has not discovered ({count} in total), so they draw no links. This is expected where the far end is an endpoint or unmanaged device; a device that should have been scanned means the identifier it advertises is not one this site holds."
             }
@@ -903,7 +913,8 @@ impl DiscoveryWarningCode {
             | Self::PortScanDescriptorsExhausted
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
-            | Self::IcmpSweepUnavailable => false,
+            | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted => false,
         }
     }
 
@@ -995,7 +1006,8 @@ impl DiscoveryWarningCode {
             | Self::PortScanDescriptorsExhausted
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
-            | Self::IcmpSweepUnavailable => None,
+            | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted => None,
         }
     }
 

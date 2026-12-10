@@ -127,6 +127,7 @@ impl DiscoveryWarning {
             | Self::InterfaceFilterMatchedNothing { .. }
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted { .. }
             | Self::NeighbourResolutionIncomplete { .. }
             | Self::FdbResolutionIncomplete { .. }
             | Self::OutdatedDaemonFormat { .. }

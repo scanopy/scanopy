@@ -50,9 +50,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     // Foreground/console: run the daemon, shutting down on Ctrl+C.
-    build_runtime()?.block_on(run_daemon(cli.run_args, async {
+    run_on_runtimes(cli.run_args, async {
         let _ = tokio::signal::ctrl_c().await;
-    }))
+    })
 }
 
 /// Raise the process open-file-descriptor soft limit toward its hard limit so discovery
@@ -132,10 +132,36 @@ fn build_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
         .build()?)
 }
 
+/// The runtime discovery sessions run on. Kept apart from the control runtime, which serves the
+/// API, polls the server and runs the session watchdog, so a session stuck in synchronous code
+/// holds only these workers.
+fn build_scan_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(4 * 1024 * 1024) // 4MB stack for deep async scanning
+        .thread_name("scanopy-scan")
+        .enable_all()
+        .build()?)
+}
+
+/// Run the daemon on the control runtime, with sessions on the scan runtime, until `shutdown`
+/// resolves.
+fn run_on_runtimes<F: std::future::Future<Output = ()>>(
+    run_args: DaemonArgs,
+    shutdown: F,
+) -> anyhow::Result<()> {
+    let control = build_runtime()?;
+    let scan = build_scan_runtime()?;
+    let result = control.block_on(run_daemon(run_args, scan.handle().clone(), shutdown));
+    // A session stuck in synchronous code never yields its worker, so exit without waiting on it.
+    scan.shutdown_background();
+    result
+}
+
 /// Run the daemon until `shutdown` resolves. The foreground path passes Ctrl+C; the Windows
 /// service path passes the SCM stop signal.
 async fn run_daemon<F: std::future::Future<Output = ()>>(
     run_args: DaemonArgs,
+    scan_runtime: tokio::runtime::Handle,
     shutdown: F,
 ) -> anyhow::Result<()> {
     // Load config from the daemon run flags
@@ -263,7 +289,14 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
     }
     tracing::info!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
-    let state = DaemonAppState::new(config_store.clone(), utils).await?;
+    let state = DaemonAppState::new(config_store.clone(), utils, scan_runtime).await?;
+    // Before the HTTP server and the DaemonPoll startup announcement: a scan result saved by a
+    // process that exited over a stuck scan reaches the server while it still has the scan running.
+    state
+        .services
+        .discovery_service
+        .deliver_pending_terminal()
+        .await;
     let runtime_service = state.services.runtime_service.clone();
 
     // Create HTTP server with config values
@@ -545,7 +578,7 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
 /// when `daemon install` registered it as a service and the SCM launched the binary.
 #[cfg(windows)]
 mod win_service {
-    use super::{DaemonArgs, build_runtime, run_daemon};
+    use super::{DaemonArgs, run_on_runtimes};
     use clap::Parser;
     use scanopy::daemon::shared::config::DaemonCli;
     use std::{
@@ -645,9 +678,9 @@ mod win_service {
         let cli = DaemonCli::parse();
         let run_args: DaemonArgs = cli.run_args;
 
-        let result = build_runtime()?.block_on(run_daemon(run_args, async move {
+        let result = run_on_runtimes(run_args, async move {
             let _ = shutdown_rx.await;
-        }));
+        });
 
         // Always report STOPPED so the SCM doesn't leave the service stuck in STOP_PENDING.
         let stopped_status = ServiceStatus {

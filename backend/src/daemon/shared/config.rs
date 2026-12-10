@@ -1089,6 +1089,11 @@ impl ConfigStore {
         }
     }
 
+    /// The folder holding the config file, where the daemon keeps its other state files.
+    pub fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or_else(|| Path::new("."))
+    }
+
     pub async fn initialize(&self) -> Result<()> {
         // Ensure parent directory exists
         if let Some(parent) = self.path.parent() {

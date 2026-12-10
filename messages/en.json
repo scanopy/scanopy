@@ -3385,6 +3385,8 @@
 	"meta_warning_codes_ScanTimeLimit_description": "Scan hit its time limit ({hours}h) — {hosts_not_scanned} host(s) not scanned. Raise Max Discovery Duration on the scan's Performance tab.",
 	"meta_warning_codes_ScanTimeLimit_issueSentence": "The scan hit its time limit before it scanned every host.",
 	"meta_warning_codes_ScanTimeLimit_name": "Scan hit its time limit",
+	"meta_warning_codes_SessionStuckDaemonRestarted_description": "The scan stopped responding during {phase}. The daemon restarted to recover. Report this on GitHub with the daemon log.",
+	"meta_warning_codes_SessionStuckDaemonRestarted_name": "Scan stopped responding",
 	"meta_warning_codes_SnmpCollectedNothing_description": "{addresses} answered the SNMP probe but returned no interfaces, neighbours, addresses or forwarding data at all. {failures}",
 	"meta_warning_codes_SnmpCollectedNothing_issueSentence": "A device answered SNMP but returned no interfaces, neighbors, addresses or forwarding data.",
 	"meta_warning_codes_SnmpCollectedNothing_name": "SNMP answered but returned nothing",

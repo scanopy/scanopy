@@ -75,6 +75,19 @@ pub fn register_service(spec: &ServiceSpec) -> Result<()> {
             &spec.display_name,
         ],
     )?;
+    // Restart the service 10s after it exits without reporting STOPPED. The daemon exits that way
+    // when a scan wedges its discovery runtime, and the restart is how it recovers.
+    run(
+        "sc",
+        &[
+            "failure",
+            &spec.service_id,
+            "reset=",
+            "86400",
+            "actions=",
+            "restart/10000",
+        ],
+    )?;
     run("sc", &["start", &spec.service_id])?;
     Ok(())
 }

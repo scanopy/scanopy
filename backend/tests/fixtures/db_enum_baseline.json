@@ -290,7 +290,8 @@
     "ConnectedDevicePortDown",
     "ConnectedDeviceNotLearned",
     "ConnectedDeviceDiscovered",
-    "SubnetTooLargeToScan"
+    "SubnetTooLargeToScan",
+    "SessionStuckDaemonRestarted"
   ],
   "EdgeStyle": [
     "Straight",
