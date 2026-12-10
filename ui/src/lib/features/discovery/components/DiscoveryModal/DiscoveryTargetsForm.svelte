@@ -5,10 +5,12 @@
 	import type { Discovery } from '../../types/base';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import { subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
+	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
+	import MessageWithSlots, { slot } from '#lib/shared/components/data/MessageWithSlots.svelte';
 	import type { Daemon } from '#lib/features/daemons/types/base.ts';
 	import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
-	import { hiddenWhen } from '#lib/shared/components/data/types.ts';
+	import { disabledWhen, entityRef } from '#lib/shared/components/data/types.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { replacedDaemonNetworks, withRoutedTarget } from '../../utils/targets';
 	import {
@@ -67,16 +69,6 @@
 	);
 
 	let replaced = $derived(replacedDaemonNetworks(daemonNetworks, routedSubnets));
-
-	function replacedReason(s: { id: string }): string | null {
-		const inside = replaced.get(s.id);
-		if (!inside) return null;
-		return discovery_daemonNetworkReplaced({ subnets: inside.map((t) => t.cidr).join(', ') });
-	}
-
-	function daemonNetworkReason(s: { id: string }): string {
-		return replacedReason(s) ?? discovery_daemonNetworkAlwaysScanned();
-	}
 
 	let items = $derived([...daemonNetworks, ...routedSubnets]);
 
@@ -168,24 +160,42 @@
 			{items}
 			optionDisplayComponent={SubnetDisplay}
 			itemDisplayComponent={SubnetDisplay}
-			getItemDisabledReason={(s) => (isDaemonNetwork(s) ? daemonNetworkReason(s) : null)}
-			itemRemoveUnavailable={(s) => hiddenWhen(isDaemonNetwork(s), daemonNetworkReason(s))}
+			itemRemoveUnavailable={(s) =>
+				disabledWhen(isDaemonNetwork(s), discovery_daemonNetworkAlwaysScanned())}
 			onAdd={(id) => (formData = withRoutedTarget(formData, id))}
 			onRemove={handleRemove}
 		>
+			<!-- Why a daemon network can't be removed, with the docs on leaving it out. -->
+			{#snippet itemRemoveUnavailablePopover()}
+				<div class="max-w-xs space-y-1 px-3 py-2">
+					<p class="text-xs text-secondary">{discovery_daemonNetworkAlwaysScanned()}</p>
+					<DocsHint
+						text={discovery_leaveOutNetwork()}
+						href={docsUrl('/docs/using-scanopy/discovery/#scan-subnets')}
+						linkText={discovery_leaveOutNetworkLinkText()}
+					/>
+				</div>
+			{/snippet}
+			<!-- A daemon network replaced by a subnet inside it says what this scan sweeps instead. -->
 			{#snippet itemExpandedSnippet({ item })}
-				{#if isDaemonNetwork(item)}
-					{@const reason = replacedReason(item)}
-					<div class="w-full space-y-1">
-						{#if reason}
-							<p class="text-xs text-secondary">{reason}</p>
-						{/if}
-						<DocsHint
-							text={discovery_leaveOutNetwork()}
-							href={docsUrl('/docs/using-scanopy/discovery/#scan-subnets')}
-							linkText={discovery_leaveOutNetworkLinkText()}
-						/>
-					</div>
+				{@const inside = isDaemonNetwork(item) ? replaced.get(item.id) : undefined}
+				{#if inside}
+					<p class="w-full text-xs leading-6 text-secondary">
+						<MessageWithSlots text={discovery_daemonNetworkReplaced({ subnets: slot('subnets') })}>
+							{#snippet part()}
+								<span class="inline-flex flex-wrap gap-1 align-middle">
+									{#each inside as subnet (subnet.id)}
+										<EntityTag
+											entityRef={entityRef('Subnet', subnet.id, subnet)}
+											label={subnet.name}
+											icon={entities.getIconComponent('Subnet')}
+											color={entities.getColorHelper('Subnet').color}
+										/>
+									{/each}
+								</span>
+							{/snippet}
+						</MessageWithSlots>
+					</p>
 				{/if}
 			{/snippet}
 		</ListManager>
