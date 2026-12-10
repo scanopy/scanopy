@@ -2389,14 +2389,15 @@ fn terminal_update(
                 Some(abort.to_string()),
                 Some(DiscoveryTerminalReason::SessionStoppedAdvancing),
             ),
-            // The server records it as a daemon-reported failure, whose log explains it.
+            // A fault the watchdog recovered by restarting the daemon. Its own reason raises a
+            // FailedScans Issue that asks for a bug report with the daemon's log.
             Some(
                 abort @ (DiscoveryAbort::Stuck { .. } | DiscoveryAbort::HeartbeatStopped { .. }),
             ) => (
                 DiscoveryPhase::Failed,
                 progress,
                 Some(abort.to_string()),
-                None,
+                Some(DiscoveryTerminalReason::SessionStoppedResponding),
             ),
             None if cancelled => (DiscoveryPhase::Cancelled, progress, None, None),
             None => {

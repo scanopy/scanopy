@@ -2,6 +2,7 @@ import { coerce, gt } from 'semver';
 import { fieldDefs } from './config';
 import type { components } from '#lib/api/schema';
 import daemonOsMetadata from '#lib/data/daemon-os.json';
+import daemonVersionGates from '#lib/data/daemon-version-gates.json';
 import osFamilies from '#lib/data/os-families.json';
 import type { Daemon } from './types/base';
 import type { FormValue } from '#lib/shared/components/forms/validators.ts';
@@ -262,4 +263,71 @@ export function runLogCommand(os: DaemonOS, sessionId: string): string | null {
 	const metadata = daemonOsMetadata.find((entry) => entry.id === os)?.metadata;
 	if (!metadata) return null;
 	return metadata.log_command.replaceAll(metadata.log_command_session_placeholder, sessionId);
+}
+
+/**
+ * The command that prints one run's log lines, when the daemon tagged its lines with the session
+ * (newer than `last_without_session_log_lines`) and has said which OS it runs on. `null`
+ * otherwise, since the command would print nothing.
+ */
+export function sessionLogCommand(
+	os: DaemonOS | null | undefined,
+	sessionId: string,
+	daemonVersion: string | null | undefined
+): string | null {
+	if (!os || !daemonVersion) return null;
+	if (daemonVersionAtOrBelow(daemonVersionGates.last_without_session_log_lines, daemonVersion)) {
+		return null;
+	}
+	return runLogCommand(os, sessionId);
+}
+
+/**
+ * Where a daemon writes its log: `logFilePath` when one is set (a directory gets the daemon's
+ * file name), else the OS's default directory.
+ */
+export function daemonLogPath(os: DaemonOS, daemonName: string, logFilePath = ''): string {
+	const name = daemonName || 'scanopy-daemon';
+	if (logFilePath && logFilePath !== 'none') {
+		const endsWithSeparator = logFilePath.endsWith('/') || logFilePath.endsWith('\\');
+		if (endsWithSeparator || !logFilePath.includes('.')) {
+			return `${logFilePath}${endsWithSeparator ? '' : '/'}${name}.log`;
+		}
+		return logFilePath;
+	}
+	switch (os) {
+		case 'macos':
+			return `~/Library/Logs/scanopy/${name}.log`;
+		case 'windows':
+			return `%ProgramData%\\scanopy\\${name}.log`;
+		default:
+			return `/var/log/scanopy/${name}.log`;
+	}
+}
+
+/** The command that prints the end of a daemon's log on its host. */
+export function daemonLogCommand(
+	os: DaemonOS,
+	opts: { daemonName: string; logFilePath?: string; docker?: boolean }
+): string {
+	if (opts.docker) return `docker logs ${opts.daemonName || 'scanopy-daemon'} --tail 50`;
+	const path = daemonLogPath(os, opts.daemonName, opts.logFilePath);
+	return os === 'windows' ? `Get-Content "${path}" -Tail 50` : `tail -50 ${path}`;
+}
+
+/**
+ * The command a bug report's log comes from: the run's own lines when the daemon can print them
+ * ({@link sessionLogCommand}), else the end of the daemon's log. A daemon that hasn't said its OS
+ * is taken to run Linux, as the troubleshooting checklist does.
+ */
+export function bugReportLogCommand(
+	daemon: { os?: DaemonOS | null; name: string } | null | undefined,
+	run: { session_id: string; daemon_version?: string | null } | null | undefined
+): { command: string; runScoped: boolean } {
+	const scoped = run ? sessionLogCommand(daemon?.os, run.session_id, run.daemon_version) : null;
+	if (scoped) return { command: scoped, runScoped: true };
+	return {
+		command: daemonLogCommand(daemon?.os ?? 'linux', { daemonName: daemon?.name ?? '' }),
+		runScoped: false
+	};
 }

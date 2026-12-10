@@ -28367,7 +28367,8 @@
           "DaemonOffline",
           "SessionSilent",
           "DaemonDroppedSession",
-          "SessionStoppedAdvancing"
+          "SessionStoppedAdvancing",
+          "SessionStoppedResponding"
         ]
       },
       "DiscoveryType": {

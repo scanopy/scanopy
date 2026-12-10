@@ -225,6 +225,9 @@ pub enum DiscoveryTerminalReason {
     /// The daemon's watchdog ended a session that kept running without advancing: no progress, no
     /// host created and no deep scan or integration finished for the activity limit.
     SessionStoppedAdvancing,
+    /// The daemon's watchdog found the scan stopped responding (it stopped yielding, or its
+    /// heartbeat stopped) and restarted the daemon to recover. A fault in the daemon to report.
+    SessionStoppedResponding,
 }
 
 impl DiscoveryTerminalReason {
@@ -236,6 +239,7 @@ impl DiscoveryTerminalReason {
             DiscoveryTerminalReason::DaemonBusy
                 | DiscoveryTerminalReason::WatchdogTimeout
                 | DiscoveryTerminalReason::SessionStoppedAdvancing
+                | DiscoveryTerminalReason::SessionStoppedResponding
         )
     }
 
@@ -265,6 +269,7 @@ impl DiscoveryTerminalReason {
                 | DiscoveryTerminalReason::DaemonDroppedSession
                 | DiscoveryTerminalReason::StalledNoUpdates
                 | DiscoveryTerminalReason::SessionStoppedAdvancing
+                | DiscoveryTerminalReason::SessionStoppedResponding
         )
     }
 
@@ -323,6 +328,9 @@ impl IssueOverrides for DiscoveryTerminalReason {
             | Self::SessionSilent => IssueFix::new(A::TroubleshootConnection),
             Self::DaemonRestarted | Self::DaemonDroppedSession => IssueFix::new(A::RetryScan),
             Self::DaemonBusy => IssueFix::new(A::RescheduleScan),
+            // A fault in the daemon that no setting clears. The daemon's log for the run is what a
+            // report needs.
+            Self::SessionStoppedResponding => IssueFix::new(A::ReportBug),
         })
     }
 }
@@ -342,6 +350,7 @@ impl HasId for DiscoveryTerminalReason {
             DiscoveryTerminalReason::SessionSilent => "SessionSilent",
             DiscoveryTerminalReason::DaemonDroppedSession => "DaemonDroppedSession",
             DiscoveryTerminalReason::SessionStoppedAdvancing => "SessionStoppedAdvancing",
+            DiscoveryTerminalReason::SessionStoppedResponding => "SessionStoppedResponding",
         }
     }
 }
@@ -361,6 +370,7 @@ impl EntityMetadataProvider for DiscoveryTerminalReason {
             DiscoveryTerminalReason::SessionSilent => Color::Amber,
             DiscoveryTerminalReason::DaemonDroppedSession => Color::Orange,
             DiscoveryTerminalReason::SessionStoppedAdvancing => Color::Amber,
+            DiscoveryTerminalReason::SessionStoppedResponding => Color::Red,
         }
     }
 
@@ -378,6 +388,7 @@ impl EntityMetadataProvider for DiscoveryTerminalReason {
             DiscoveryTerminalReason::SessionSilent => Icon::MessageCircleOff,
             DiscoveryTerminalReason::DaemonDroppedSession => Icon::CircleQuestionMark,
             DiscoveryTerminalReason::SessionStoppedAdvancing => Icon::CirclePause,
+            DiscoveryTerminalReason::SessionStoppedResponding => Icon::Bug,
         }
     }
 }
@@ -397,6 +408,7 @@ impl TypeMetadataProvider for DiscoveryTerminalReason {
             DiscoveryTerminalReason::SessionSilent => "Scan went silent",
             DiscoveryTerminalReason::DaemonDroppedSession => "Daemon dropped scan",
             DiscoveryTerminalReason::SessionStoppedAdvancing => "Scan stopped advancing",
+            DiscoveryTerminalReason::SessionStoppedResponding => "Scan stopped responding",
         }
     }
 
@@ -435,6 +447,9 @@ impl TypeMetadataProvider for DiscoveryTerminalReason {
             }
             DiscoveryTerminalReason::SessionStoppedAdvancing => {
                 "The scan kept running for 20 minutes without finding a host or finishing a step, so the daemon stopped it. Check the addresses the error names: SNMP collection can take up to 15 minutes per host."
+            }
+            DiscoveryTerminalReason::SessionStoppedResponding => {
+                "The scan stopped responding, so the daemon restarted to recover. Report it as a bug and attach the daemon's log for this scan."
             }
         }
     }
