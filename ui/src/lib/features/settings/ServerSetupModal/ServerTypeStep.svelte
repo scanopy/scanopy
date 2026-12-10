@@ -1,0 +1,179 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { Cloud, CloudOff } from '@lucide/svelte';
+	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
+	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
+	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
+	import { renewalSummary } from '#lib/features/billing/renewal.ts';
+	import type { Organization } from '#lib/features/organizations/types.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import type { IconComponent } from '#lib/shared/utils/types.ts';
+	import {
+		common_airGapped,
+		common_online,
+		settings_billing_license_onlineLockedUntil,
+		settings_serverSetup_airGappedCommitment,
+		settings_serverSetup_airGappedSwitchesPlan,
+		settings_serverSetup_airGappedTrialCommitment,
+		settings_serverSetup_deploymentAirGappedDescription,
+		settings_serverSetup_deploymentOnlineDescription
+	} from '#lib/paraglide/messages.js';
+	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
+	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
+	import PlanPrice from './PlanPrice.svelte';
+
+	/**
+	 * The setup's first step: which key the server runs on, each card with the plan it runs on.
+	 * Air-gapped shows on every plan, disabled with what unlocks it.
+	 */
+	let {
+		deployment = $bindable(),
+		access,
+		heldKeyType,
+		org,
+		trialPending,
+		onUpgradeForAirGapped,
+		onAddCardForAirGapped,
+		onChangePlan
+	}: {
+		deployment: LicenseKeyType;
+		access: ReturnType<typeof useKeyTypeAccess>;
+		heldKeyType: LicenseKeyType | null;
+		org: Organization | undefined;
+		trialPending: boolean;
+		onUpgradeForAirGapped: () => void;
+		onAddCardForAirGapped: () => void;
+		onChangePlan: () => void;
+	} = $props();
+
+	let airGapped = $derived(deployment === 'Offline');
+	let orgPlanType = $derived(org?.plan?.type ?? null);
+	let rate = $derived(org?.plan?.rate ?? 'Year');
+	// The plan an air-gapped key needs: the org's own when it includes one, otherwise the one the
+	// key moves it to.
+	let airGappedPlanType = $derived(
+		access.airGappedIncluded ? orgPlanType : (access.airGappedPlan?.type ?? null)
+	);
+</script>
+
+{#snippet planPrice(planType: string | null)}
+	{#if planType}
+		<PlanPrice {planType} {rate} {org} {trialPending} onComparePlans={onChangePlan} />
+	{/if}
+{/snippet}
+
+{#snippet deploymentCard(
+	type: LicenseKeyType,
+	Icon: IconComponent,
+	title: string,
+	description: string,
+	disabled: boolean,
+	why: { tooltip?: string; popover?: Snippet },
+	details: Snippet
+)}
+	{@const selected = deployment === type}
+	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
+	<HoverPopover content={why.popover ?? null} class="flex">
+		<div
+			class="card-static card flex-1 p-0 {selected ? 'card-selected' : ''} {disabled
+				? 'opacity-60'
+				: ''}"
+			use:tooltip
+			data-tooltip={why.tooltip ?? null}
+		>
+			<label
+				class="flex h-full items-start gap-3 p-4 {disabled
+					? 'cursor-not-allowed'
+					: 'cursor-pointer'}"
+				for="server-setup-deployment-{type}"
+			>
+				<input
+					type="radio"
+					id="server-setup-deployment-{type}"
+					name="server-setup-deployment"
+					class="checkbox-card mt-1 h-4 w-4 shrink-0"
+					checked={selected}
+					{disabled}
+					onchange={() => (deployment = type)}
+				/>
+				<div
+					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {selected
+						? 'bg-blue-500/20 text-blue-400'
+						: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}"
+				>
+					<Icon class="h-5 w-5" />
+				</div>
+				<div class="min-w-0 flex-1 space-y-2">
+					<div>
+						<div class="text-sm font-medium text-primary">{title}</div>
+						<p class="mt-1 text-sm text-secondary">{description}</p>
+					</div>
+					{@render details()}
+				</div>
+			</label>
+		</div>
+	</HoverPopover>
+{/snippet}
+
+<!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
+{#snippet airGappedPopover()}
+	{#if access.blocker}
+		<AirGappedBlockerNotice
+			blocker={access.blocker}
+			openInvoiceUrl={access.openInvoiceUrl}
+			onChangePlan={onUpgradeForAirGapped}
+			onAddPaymentMethod={onAddCardForAirGapped}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet onlineDetails()}
+	{@render planPrice(orgPlanType)}
+{/snippet}
+
+<!-- The plan, then, once picked, what an air-gapped key commits the org to. On a trial, the key
+     runs until the trial ends. -->
+{#snippet airGappedDetails()}
+	{@render planPrice(airGappedPlanType)}
+	{#if airGapped && heldKeyType !== 'Offline' && access.available}
+		{#if access.switchesPlan && access.airGappedPlan}
+			<InlineInfo
+				title={settings_serverSetup_airGappedSwitchesPlan({
+					plan: billingPlans.getName(access.airGappedPlan.type)
+				})}
+			/>
+			<RenewalSummary summary={renewalSummary(access.airGappedPlan, org)} />
+		{/if}
+		<p class="text-sm text-tertiary">
+			{access.isTrialing || trialPending
+				? settings_serverSetup_airGappedTrialCommitment()
+				: settings_serverSetup_airGappedCommitment()}
+		</p>
+	{/if}
+{/snippet}
+
+<div class="grid gap-3 sm:grid-cols-2">
+	{@render deploymentCard(
+		'Online',
+		Cloud as IconComponent,
+		common_online(),
+		settings_serverSetup_deploymentOnlineDescription(),
+		access.switchBackDate != null,
+		{
+			tooltip: access.switchBackDate
+				? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
+				: undefined
+		},
+		onlineDetails
+	)}
+	{@render deploymentCard(
+		'Offline',
+		CloudOff as IconComponent,
+		common_airGapped(),
+		settings_serverSetup_deploymentAirGappedDescription(),
+		heldKeyType !== 'Offline' && access.blocker != null,
+		{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
+		airGappedDetails
+	)}
+</div>

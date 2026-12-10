@@ -49,6 +49,7 @@
 		settings_billing_license_rotated,
 		settings_billing_license_rotatedKeyHelp,
 		settings_billing_license_selfHostedPlanRequired,
+		settings_billing_license_addServer,
 		settings_billing_license_setUpAirGappedServer,
 		settings_billing_license_setUpOnlineServer,
 		settings_billing_license_setUpServer,
@@ -292,9 +293,12 @@
 										onclick={() => openModal('server-setup', { source: 'license_tab' })}
 										disabled={!currentKey}
 									>
+										<!-- An online key that has checked in already runs a server: this one is another. -->
 										{keyType === 'Offline'
 											? settings_billing_license_setUpAirGappedServer()
-											: settings_billing_license_setUpOnlineServer()}
+											: hasCheckedIn
+												? settings_billing_license_addServer()
+												: settings_billing_license_setUpOnlineServer()}
 									</button>
 									{#if hasCheckedIn}
 										<button

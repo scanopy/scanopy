@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::server::config::{ServerCli, env_var};
+use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::{
     DAEMON_BUNDLE_FOLDER, DownloadSource, daemon_bundle_download,
 };
@@ -103,6 +103,10 @@ pub struct ServerInstallSettings {
     /// installed as a systemd service.
     #[serde(default)]
     pub integrated_daemon: bool,
+    /// The server is for staging, testing or recovery. It takes a non-production slot on the
+    /// license key instead of the production one, and shows a banner saying so.
+    #[serde(default)]
+    pub non_production: bool,
     /// A PostgreSQL database the user already runs. The install then sets up none of its own. The
     /// password stays out of the request: the command carries [`DATABASE_PASSWORD_PLACEHOLDER`].
     #[serde(default)]
@@ -370,6 +374,7 @@ impl From<&ServerInstallSettings> for ServerCli {
             disable_update_check: (settings.disable_update_check || settings.air_gapped)
                 .then_some(true),
             disable_download_gateway: settings.disable_download_gateway.then_some(true),
+            non_production: settings.non_production.then_some(true),
             ..Default::default()
         }
     }
@@ -424,12 +429,16 @@ pub fn build_server_install_artifacts_with_license_server(
     source: DownloadSource,
     license_server_url: Option<&str>,
 ) -> ServerInstallArtifacts {
-    let license_server = license_server_url
+    // An air-gapped server never checks in, so its command leaves the address out.
+    let license_server_url = license_server_url
         .filter(|_| !settings.air_gapped)
-        .map(|url| format!("\n{}={url}", env_var("license_server_url")))
-        .unwrap_or_default();
-    let compose_env = env_file(&ServerCli::from(settings)) + &license_server;
+        .map(str::to_string);
+    let compose_env = env_file(&ServerCli {
+        license_server_url: license_server_url.clone(),
+        ..ServerCli::from(settings)
+    });
     let binary_env = env_file(&ServerCli {
+        license_server_url,
         database_url: Some(
             settings
                 .external_database
@@ -440,7 +449,7 @@ pub fn build_server_install_artifacts_with_license_server(
             .integrated_daemon
             .then(|| NATIVE_DAEMON_URL.to_string()),
         ..ServerCli::from(settings)
-    }) + &license_server;
+    });
     let daemon = settings.integrated_daemon;
     let local_db = settings.external_database.is_none();
     let artifacts = if settings.air_gapped {
@@ -841,6 +850,7 @@ mod tests {
             arch: ServerArch::Amd64,
             distro: ServerDistro::Debian12,
             integrated_daemon: false,
+            non_production: true,
             external_database: None,
         }
     }
@@ -916,6 +926,7 @@ mod tests {
             assert!(config.disable_update_check);
             assert!(config.disable_download_gateway);
             assert_eq!(config.integrated_daemon_url.as_deref(), Some(daemon_url));
+            assert!(config.non_production, "{method:?}");
         }
     }
 
@@ -992,6 +1003,7 @@ mod tests {
         assert!(!config.use_secure_session_cookies);
         assert_eq!(config.smtp_relay, None);
         assert!(!config.disable_registration);
+        assert!(!config.non_production);
     }
 
     /// The compose command's database password reaches the server only if the compose file reads
