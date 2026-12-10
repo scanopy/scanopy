@@ -800,7 +800,8 @@ pub enum DiscoveryWarning {
     SessionStuckDaemonRestarted {
         /// The step the scan was on, such as `icmp_sweep` or `deep_scan`.
         phase: String,
-        /// How long the scan kept running after it was told to stop, in seconds.
+        /// How long the scan went without responding before the restart, in seconds: from its last
+        /// heartbeat, or from the stop when that came first.
         stuck_secs: u64,
     },
 

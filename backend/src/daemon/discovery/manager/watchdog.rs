@@ -47,7 +47,8 @@ const STUCK_EXIT_CODE: i32 = 70;
 pub struct StuckSession {
     pub session_id: Uuid,
     pub phase: ScanPhase,
-    /// How long it kept running after it was told to stop.
+    /// How long it went without responding: from its last heartbeat, or from the stop when that
+    /// came first.
     pub stuck_for: Duration,
 }
 
@@ -122,10 +123,18 @@ impl DaemonDiscoverySessionManager {
             let stop_requested = state
                 .cancel_requested_at
                 .map_or(stopped.at, |cancelled| cancelled.min(stopped.at));
+            // A silent heartbeat means the task stopped responding at its last tick, before the
+            // stop: count from there, not only the grace after it.
+            let unresponsive_since = match stopped.expiry {
+                Expiry::HeartbeatStopped { silent } => {
+                    stop_requested.min(stopped.at.checked_sub(silent).unwrap_or(stopped.at))
+                }
+                _ => stop_requested,
+            };
             self.restart_stuck(
                 session_id,
                 state.discovery_type,
-                now.saturating_duration_since(stop_requested),
+                now.saturating_duration_since(unresponsive_since),
             )
             .await;
             return false;
@@ -706,11 +715,14 @@ mod tests {
         let stuck = stuck.lock().unwrap();
         assert_eq!(stuck.len(), 1);
         assert_eq!(stuck[0].phase, ScanPhase::IcmpSweep);
+        // Counted from the last heartbeat, not only the grace after the stop.
+        assert!(stuck[0].stuck_for >= HEARTBEAT_LIMIT + CANCEL_GRACE);
         let terminal = terminal.expect("the failed result was not kept");
         assert_eq!(terminal.phase, DiscoveryPhase::Failed);
         assert!(terminal.warnings.iter().any(|w| matches!(
             w,
-            DiscoveryWarning::SessionStuckDaemonRestarted { phase, .. } if phase == "icmp_sweep"
+            DiscoveryWarning::SessionStuckDaemonRestarted { phase, stuck_secs }
+                if phase == "icmp_sweep" && *stuck_secs >= HEARTBEAT_LIMIT.as_secs()
         )));
     }
 
