@@ -9,6 +9,10 @@
 	// Types only — `/pure` re-exports just the runtime function. `import type` is erased at
 	// compile time, so this never pulls the injecting module into the bundle.
 	import type { Stripe, StripeElements, StripePaymentElement } from '@stripe/stripe-js';
+	import { readBillingDetails, type BillingDetailsElements } from './billing-details';
+	import type { components } from '#lib/api/schema';
+
+	type CardBillingDetails = components['schemas']['CardBillingDetails'];
 	import { buildStripeAppearance } from '#lib/shared/billing/stripe-appearance.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
@@ -33,6 +37,7 @@
 		notice = undefined,
 		active = true,
 		email = undefined,
+		orgName = undefined,
 		submitLabel = common_continue(),
 		onSuccess,
 		onCancel = undefined,
@@ -52,13 +57,16 @@
 		active?: boolean;
 		/** Prefills the Link email so returning users skip re-typing it. */
 		email?: string;
+		/** Prefills the billing name. */
+		orgName?: string;
 		submitLabel?: string;
 		/**
-		 * Called with the confirmed SetupIntent id after the card is collected.
-		 * The caller finalizes the payment method (and proceeds, e.g. to
-		 * checkout). May be async; the form stays disabled until it resolves.
+		 * Called with the confirmed SetupIntent id and the payer's billing details
+		 * after the card is collected. The caller finalizes the payment method (and
+		 * proceeds, e.g. to checkout). May be async; the form stays disabled until it
+		 * resolves.
 		 */
-		onSuccess: (setupIntentId: string) => void | Promise<void>;
+		onSuccess: (setupIntentId: string, billingDetails: CardBillingDetails) => void | Promise<void>;
 		onCancel?: () => void;
 		/**
 		 * Called when Stripe declines or errors on confirming the SetupIntent,
@@ -80,6 +88,9 @@
 	let configLoaded = $derived(configQuery.data != null);
 
 	let container = $state<HTMLDivElement | null>(null);
+	let addressContainer = $state<HTMLDivElement | null>(null);
+	let taxIdContainer = $state<HTMLDivElement | null>(null);
+	let billingFields: BillingDetailsElements | null = null;
 	let stripe: Stripe | null = null;
 	let elements: StripeElements | null = null;
 	let ready = $state(false);
@@ -101,7 +112,7 @@
 	// Mount the Payment Element once we have the publishable key, a client
 	// secret, and the container node. loadStripe + element creation happen once.
 	$effect(() => {
-		if (initialized || !clientSecret || !container) return;
+		if (initialized || !clientSecret || !container || !addressContainer || !taxIdContainer) return;
 
 		// Billing is enabled but no publishable key is configured on this
 		// deployment — Elements can't load. Fail loudly rather than rendering a
@@ -120,6 +131,8 @@
 
 		initialized = true;
 		const node = container;
+		const addressNode = addressContainer;
+		const taxIdNode = taxIdContainer;
 		const key = publishableKey;
 		void (async () => {
 			stripe = await (preloadStripe(key) ?? Promise.resolve(null));
@@ -129,7 +142,7 @@
 				return;
 			}
 			// Usually built already, while the surface that opened this was showing.
-			const prepared = await preparePaymentForm(key, clientSecret, email);
+			const prepared = await preparePaymentForm(key, clientSecret, email, orgName);
 			if (!prepared) {
 				loadFailed = true;
 				errorMessage = billing_cardLoadError();
@@ -146,6 +159,9 @@
 			// and `empty`/`complete` describe the inputs, which a method
 			// collecting none would never fill.
 			paymentElement.on('change', handleChange);
+			prepared.billingDetails.address.mount(addressNode);
+			prepared.billingDetails.taxId.mount(taxIdNode);
+			billingFields = prepared.billingDetails;
 			paymentElement.mount(node);
 			mountedElement = paymentElement;
 		})();
@@ -165,6 +181,8 @@
 				elements?.update({ appearance: buildStripeAppearance() });
 			} else if (!isActive && wasActive && !confirmedSetupIntentId) {
 				mountedElement?.clear();
+				billingFields?.address.clear();
+				billingFields?.taxId.clear();
 				errorMessage = '';
 				busy = false;
 			}
@@ -184,12 +202,15 @@
 		mountedElement.off('change', handleChange);
 		mountedElement.unmount();
 		mountedElement = null;
+		billingFields?.address.unmount();
+		billingFields?.taxId.unmount();
+		billingFields = null;
 	});
 
 	/** Hand a confirmed SetupIntent to the caller (finalize/checkout). */
-	async function finishSetup(setupIntentId: string) {
+	async function finishSetup(setupIntentId: string, billingDetails: CardBillingDetails) {
 		try {
-			await onSuccess(setupIntentId);
+			await onSuccess(setupIntentId, billingDetails);
 		} catch {
 			// onSuccess surfaces its own toast; re-enable so the user can retry,
 			// which reuses the confirmed intent. On success the caller unmounts
@@ -199,12 +220,21 @@
 	}
 
 	async function handleSubmit() {
-		if (!stripe || !elements || busy) return;
+		if (!stripe || !elements || !billingFields || busy) return;
 		busy = true;
 		errorMessage = '';
 
+		// Checked before the card is confirmed, so an incomplete address or a missing tax ID
+		// saves nothing with Stripe.
+		const read = await readBillingDetails(billingFields);
+		if ('error' in read) {
+			errorMessage = read.error;
+			busy = false;
+			return;
+		}
+
 		if (confirmedSetupIntentId) {
-			await finishSetup(confirmedSetupIntentId);
+			await finishSetup(confirmedSetupIntentId, read.details);
 			return;
 		}
 
@@ -229,7 +259,7 @@
 			// The card is saved with Stripe now; editing it would no longer
 			// change what a retry saves.
 			mountedElement?.update({ readOnly: true });
-			await finishSetup(setupIntent.id);
+			await finishSetup(setupIntent.id, read.details);
 			return;
 		}
 
@@ -285,6 +315,13 @@
 		     loads) but hidden until `ready`, with our native spinner over it once
 		     the wait is long enough to need one — no flash of Stripe's
 		     placeholder cards. -->
+		<!-- The payer's name, address and tax ID. Stripe shows the tax ID field only where it
+		     collects one for the billing country. -->
+		<div class="space-y-4" class:invisible={!ready}>
+			<div bind:this={addressContainer}></div>
+			<div bind:this={taxIdContainer}></div>
+		</div>
+
 		<div class="relative min-h-[8rem]">
 			<div bind:this={container} class:invisible={!ready}></div>
 			{#if showSpinner.current && !loadFailed}

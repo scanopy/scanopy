@@ -6,6 +6,9 @@
 	import credentialIntegrationsJson from '#lib/data/credential-integrations.json';
 	import planLimitsJson from '#lib/data/plan-limits.json';
 	import BillingPlanForm from '#lib/features/billing/BillingPlanForm.svelte';
+	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
+	import { renewalSummary } from '#lib/features/billing/renewal.ts';
+	import { common_back, common_confirm, common_processing } from '#lib/paraglide/messages.js';
 	import type { BillingPlan, PlanPickerHosting } from '#lib/features/billing/types.ts';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import {
@@ -124,6 +127,15 @@
 			: (requestedHosting ?? planHosting ?? $onboardingStore.hosting ?? 'cloud')
 	);
 
+	// A paid plan picked with no payment dialog to follow: the renewal terms, shown before
+	// "Confirm" buys it.
+	let confirming = $state<BillingPlan | null>(null);
+	let confirmingSummary = $derived(confirming ? renewalSummary(confirming, organization) : null);
+	// Reopened, the picker starts on the plans again.
+	$effect(() => {
+		if (!isOpen) confirming = null;
+	});
+
 	async function handlePlanSelect(plan: BillingPlan) {
 		// A paid plan with no trial left and no way to pay on file would otherwise
 		// go to Stripe Checkout. The payment-method dialog collects the card here
@@ -146,6 +158,14 @@
 			});
 			return;
 		}
+
+		// A paid plan is bought from the confirm step, which shows what renews. Free commits no
+		// charge and is applied at once.
+		if (plan.base_cents > 0 && confirming == null) {
+			confirming = plan;
+			return;
+		}
+		confirming = null;
 
 		// Only an immediate-payment selection (paid plan, no trial, no card on file)
 		// redirects to Stripe Checkout; trial signups / Free / plan changes activate
@@ -236,24 +256,49 @@
 	borderless={true}
 	compactPadding={true}
 >
-	<div class="flex min-h-0 flex-1 flex-col">
-		<BillingPlanForm
-			plans={billingPlanHelpers.getMetadata(organization?.plan?.type ?? null)?.is_free
-				? pickablePlans
-				: pickablePlans.filter((p) => billingPlanHelpers.getMetadata(p.type)?.is_free !== true)}
-			{billingPlanHelpers}
-			{featureHelpers}
-			{productAreaHelpers}
-			{integrationHelpers}
-			{limitHelpers}
-			showHosting={signingAvailable}
-			{initialHosting}
-			onPlanSelect={handlePlanSelect}
-			{isReturningCustomer}
-			{isCurrentlyTrialing}
-			{currentPlanType}
-			currentPlanLapsed={organization != null && isPlanLapsed(organization)}
-			recommendation={organization?.plan_recommendation ?? null}
-		/>
-	</div>
+	{#if confirming && confirmingSummary}
+		{@const plan = confirming}
+		<div class="mx-auto flex w-full max-w-md flex-col gap-4 p-6">
+			<RenewalSummary summary={confirmingSummary} />
+			<div class="flex justify-end gap-2">
+				<button
+					type="button"
+					class="btn-secondary"
+					disabled={checkoutMutation.isPending}
+					onclick={() => (confirming = null)}
+				>
+					{common_back()}
+				</button>
+				<button
+					type="button"
+					class="btn-primary"
+					disabled={checkoutMutation.isPending}
+					onclick={() => handlePlanSelect(plan)}
+				>
+					{checkoutMutation.isPending ? common_processing() : common_confirm()}
+				</button>
+			</div>
+		</div>
+	{:else}
+		<div class="flex min-h-0 flex-1 flex-col">
+			<BillingPlanForm
+				plans={billingPlanHelpers.getMetadata(organization?.plan?.type ?? null)?.is_free
+					? pickablePlans
+					: pickablePlans.filter((p) => billingPlanHelpers.getMetadata(p.type)?.is_free !== true)}
+				{billingPlanHelpers}
+				{featureHelpers}
+				{productAreaHelpers}
+				{integrationHelpers}
+				{limitHelpers}
+				showHosting={signingAvailable}
+				{initialHosting}
+				onPlanSelect={handlePlanSelect}
+				{isReturningCustomer}
+				{isCurrentlyTrialing}
+				{currentPlanType}
+				currentPlanLapsed={organization != null && isPlanLapsed(organization)}
+				recommendation={organization?.plan_recommendation ?? null}
+			/>
+		</div>
+	{/if}
 </GenericModal>

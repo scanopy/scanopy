@@ -55,6 +55,48 @@ pub enum UseCase {
     Other,
 }
 
+/// The use cases a signup can pick. `UseCase::Other` is no longer offered, but orgs that stored it
+/// keep it, so `UseCase` still holds it and this type leaves it out: a signup request naming
+/// "other" fails to deserialize.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OnboardingUseCase {
+    #[serde(rename = "internal_it")]
+    InternalIt,
+    Msp,
+    Homelab,
+}
+
+impl From<OnboardingUseCase> for UseCase {
+    fn from(use_case: OnboardingUseCase) -> Self {
+        match use_case {
+            OnboardingUseCase::InternalIt => UseCase::InternalIt,
+            OnboardingUseCase::Msp => UseCase::Msp,
+            OnboardingUseCase::Homelab => UseCase::Homelab,
+        }
+    }
+}
+
+impl TryFrom<UseCase> for OnboardingUseCase {
+    type Error = ();
+
+    fn try_from(use_case: UseCase) -> Result<Self, ()> {
+        match use_case {
+            UseCase::InternalIt => Ok(OnboardingUseCase::InternalIt),
+            UseCase::Msp => Ok(OnboardingUseCase::Msp),
+            UseCase::Homelab => Ok(OnboardingUseCase::Homelab),
+            UseCase::Other => Err(()),
+        }
+    }
+}
+
+impl UseCase {
+    /// Whether the signup step offers this use case.
+    pub fn is_offered(&self) -> bool {
+        OnboardingUseCase::try_from(*self).is_ok()
+    }
+}
+
 impl HasId for UseCase {
     /// The stored value, which the signup step's options are keyed by.
     fn id(&self) -> &'static str {
@@ -106,6 +148,12 @@ impl TypeMetadataProvider for UseCase {
             UseCase::Other => "",
         }
     }
+
+    /// `offered` is false for a use case only stored orgs hold, so the signup step leaves it out
+    /// while an org that has it still displays.
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "offered": self.is_offered() })
+    }
 }
 
 /// Deserialize UseCase from an Option<String>, mapping null to UseCase::Other.
@@ -149,6 +197,10 @@ pub struct OrgNotifications {
     /// first one.
     #[serde(default)]
     pub airgap_expiry_notified_through: Option<DateTime<Utc>>,
+    /// The renewal date the annual renewal reminder last named. It goes out once per renewal; a
+    /// renewal moves `next_renewal_at`, so the next year's reminder sends. `None` until the first.
+    #[serde(default)]
+    pub renewal_reminder_sent_for: Option<DateTime<Utc>>,
     /// The `license_checkin_at` already reported as the last check-in before a
     /// silence. Reported once per silence; the next check-in moves
     /// `license_checkin_at` off it, which re-arms the report and marks the key
@@ -590,6 +642,23 @@ impl Organization {
             && window.contains(&paid_through))
         .then_some(paid_through)
     }
+
+    /// The renewal date of an active annual subscription or license that renews within
+    /// [`RENEWAL_REMINDER_DAYS`] after `now`: the window the renewal reminder goes out in. `None`
+    /// for a monthly plan, a plan with no Stripe subscription, and a subscription that isn't
+    /// active (trialing, cancelled, set to cancel, paused or past due).
+    pub fn annual_renewal_due(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        use crate::server::billing::types::base::BillingRate;
+
+        let renews_at = self.base.next_renewal_at?;
+        let in_window =
+            renews_at > now && renews_at <= now + chrono::Duration::days(RENEWAL_REMINDER_DAYS);
+        (in_window
+            && self.base.plan.is_stripe_managed()
+            && self.base.plan.config().rate == BillingRate::Year
+            && self.base.plan_status == Some(PlanStatus::Active))
+        .then_some(renews_at)
+    }
 }
 
 impl Organization {
@@ -655,6 +724,9 @@ pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
 /// move to another plan, which only becomes possible once the key expires.
 pub const AIRGAP_EXPIRY_WARNING_DAYS: i64 = 14;
 
+/// How far ahead the owner of an annual subscription or license is reminded that it renews.
+pub const RENEWAL_REMINDER_DAYS: i64 = 30;
+
 impl Display for Organization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:?}: {:?}", self.base.name, self.id)
@@ -673,12 +745,34 @@ impl ChangeTriggersTopologyStaleness<Organization> for Organization {
 mod tests {
     use super::*;
     use crate::server::license::types::LicenseKeyType;
+    use strum::IntoEnumIterator;
 
     fn org(key_type: Option<LicenseKeyType>, paid_through: Option<DateTime<Utc>>) -> Organization {
         let mut org = Organization::default();
         org.base.license_key_type = key_type;
         org.base.license_paid_through = paid_through;
         org
+    }
+
+    /// "other" is no longer offered at signup, but an org that stored it still loads with it.
+    #[test]
+    fn a_stored_other_use_case_loads_but_a_signup_cannot_pick_it() {
+        #[derive(Deserialize)]
+        struct Stored {
+            #[serde(deserialize_with = "deserialize_use_case_from_option")]
+            use_case: UseCase,
+        }
+        let stored: Stored = serde_json::from_str(r#"{"use_case":"other"}"#).expect("loads");
+        assert_eq!(stored.use_case, UseCase::Other);
+        assert!(!stored.use_case.is_offered());
+
+        assert!(serde_json::from_str::<OnboardingUseCase>(r#""other""#).is_err());
+        for offered in UseCase::iter().filter(UseCase::is_offered) {
+            let picked = OnboardingUseCase::try_from(offered).expect("offered");
+            let wire = serde_json::to_string(&offered).expect("serializes");
+            assert_eq!(serde_json::to_string(&picked).expect("serializes"), wire);
+            assert_eq!(UseCase::from(picked), offered);
+        }
     }
 
     /// The middleware, the discovery scheduler and daemon work handout all
@@ -997,6 +1091,105 @@ mod tests {
         assert_eq!(org.license_silent_since(at(9)), Some(at(1)));
         org.record_license_check_in(at(10), None);
         assert_eq!(org.license_silent_since(at(11)), None);
+    }
+
+    /// An org on `plan`, active, renewing on day 60.
+    fn renewing(plan: BillingPlan) -> Organization {
+        let mut org = Organization::default();
+        org.base.plan = plan;
+        org.base.plan_status = Some(PlanStatus::Active);
+        org.base.next_renewal_at = Some(at(60));
+        org
+    }
+
+    fn purchasable(rate: crate::server::billing::types::base::BillingRate) -> BillingPlan {
+        crate::server::billing::plans::get_purchasable_plans()
+            .into_iter()
+            .find(|plan| plan.license_plan().is_none() && plan.config().rate == rate)
+            .expect("a cloud plan at this rate")
+    }
+
+    /// The reminder window is the 30 days up to an active annual renewal: not before it, not
+    /// after the date, and never for a monthly plan or a subscription that isn't active.
+    #[test]
+    fn an_annual_renewal_is_due_in_its_last_thirty_days() {
+        use crate::server::billing::{
+            plans::get_self_hosted_standard_plan, types::base::BillingRate,
+        };
+
+        for plan in [
+            purchasable(BillingRate::Year),
+            get_self_hosted_standard_plan(),
+        ] {
+            let org = renewing(plan);
+            assert_eq!(org.annual_renewal_due(at(29)), None, "31 days out");
+            assert_eq!(org.annual_renewal_due(at(30)), Some(at(60)), "30 days out");
+            assert_eq!(org.annual_renewal_due(at(59)), Some(at(60)));
+            assert_eq!(org.annual_renewal_due(at(60)), None, "renewal day");
+        }
+
+        assert_eq!(
+            renewing(purchasable(BillingRate::Month)).annual_renewal_due(at(45)),
+            None
+        );
+
+        for status in [
+            PlanStatus::PendingCancellation,
+            PlanStatus::Cancelled,
+            PlanStatus::Trialing,
+            PlanStatus::Paused,
+            PlanStatus::PastDue,
+        ] {
+            let mut org = renewing(get_self_hosted_standard_plan());
+            org.base.plan_status = Some(status);
+            assert_eq!(org.annual_renewal_due(at(45)), None, "{status:?}");
+        }
+    }
+
+    /// A paid renewal moves the renewal date to the end of the period it paid for, so next
+    /// year's reminder has a date to go out for. A proration invoice inside the period, whose
+    /// line ends earlier, leaves it alone.
+    #[test]
+    fn a_paid_renewal_moves_the_renewal_date_forward_only() {
+        use crate::server::billing::types::base::{
+            BillingInvoice, BillingInvoiceLineItem, BillingRate, BillingReason,
+        };
+
+        let plan = purchasable(BillingRate::Year);
+        let paid = |period_end: DateTime<Utc>| BillingOperation::PaymentSucceeded {
+            invoice: BillingInvoice {
+                stripe_invoice_id: "in_test".to_string(),
+                amount_paid_cents: 100,
+                currency: "usd".to_string(),
+                created_at: at(60),
+                period_start: at(60),
+                period_end: at(60),
+                billing_reason: BillingReason::SubscriptionCycle,
+                line_items: vec![BillingInvoiceLineItem {
+                    description: None,
+                    amount_cents: 100,
+                    period_start: at(60),
+                    period_end,
+                    product: Some(plan.stripe_product_id()),
+                }],
+                invoice_pdf: None,
+                hosted_invoice_url: None,
+                collection: Default::default(),
+                due_date: None,
+                po_number: None,
+                amount_due_cents: 100,
+                total_cents: 100,
+            },
+            previous_license_paid_through: None,
+        };
+
+        let mut org = renewing(plan);
+        paid(at(425)).apply(&mut org, at(60));
+        assert_eq!(org.base.next_renewal_at, Some(at(425)));
+        assert_eq!(org.annual_renewal_due(at(395)), Some(at(425)));
+
+        paid(at(200)).apply(&mut org, at(100));
+        assert_eq!(org.base.next_renewal_at, Some(at(425)));
     }
 
     /// An air-gapped key is expiring in the 14 days before its paid period ends, and not before

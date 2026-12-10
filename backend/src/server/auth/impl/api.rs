@@ -5,7 +5,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::server::auth::access::AccessGrants;
-use crate::server::organizations::r#impl::base::UseCase;
+use crate::server::organizations::r#impl::base::OnboardingUseCase;
 use crate::server::organizations::r#impl::intent::SignupIntent;
 use crate::server::users::r#impl::base::User;
 
@@ -197,12 +197,9 @@ pub struct ResendVerificationRequest {
 pub struct OnboardingStepRequest {
     /// Identifier of the onboarding step the user has reached.
     pub step: String,
-    /// Use case selection (homelab, company, msp)
+    /// Use case selection. On cloud, `homelab` is refused: Scanopy Cloud is for businesses.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub use_case: Option<UseCase>,
-    /// The text typed for "Something else" as the use case: 3 to 200 characters once trimmed.
-    #[serde(default)]
-    pub use_case_other: Option<String>,
+    pub use_case: Option<OnboardingUseCase>,
     /// What the signup wants Scanopy to do. An empty list records a skip.
     #[serde(default)]
     pub intents: Option<Vec<SignupIntent>>,
@@ -225,10 +222,8 @@ pub struct OnboardingSiteState {
 pub struct OnboardingStateResponse {
     /// Current onboarding step (if any)
     pub step: Option<String>,
-    /// Use case selection (homelab, company, msp)
-    pub use_case: Option<UseCase>,
-    /// The text typed for "Something else" as the use case.
-    pub use_case_other: Option<String>,
+    /// Use case selection
+    pub use_case: Option<OnboardingUseCase>,
     /// The intents saved so far. `None` until the intent step is answered.
     pub intents: Option<Vec<SignupIntent>>,
     /// The text typed for "Something else" as an intent.

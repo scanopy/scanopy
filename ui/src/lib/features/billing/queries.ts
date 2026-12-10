@@ -98,10 +98,16 @@ export function useCreateSetupIntentMutation() {
  */
 export function useFinalizePaymentMethodMutation() {
 	return createMutation(() => ({
-		mutationFn: async (setupIntentId: string) => {
+		mutationFn: async ({
+			setupIntentId,
+			billingDetails
+		}: {
+			setupIntentId: string;
+			billingDetails: components['schemas']['CardBillingDetails'];
+		}) => {
 			requireSuccess(
 				await apiClient.POST('/api/billing/finalize-payment-method', {
-					body: { setup_intent_id: setupIntentId }
+					body: { setup_intent_id: setupIntentId, billing_details: billingDetails }
 				})
 			);
 			return true;

@@ -1376,3 +1376,124 @@ async fn the_airgap_expiry_email_warns_once_per_license_period() {
         Some(renewed_through)
     );
 }
+
+/// The annual renewal reminder: who a dispatch pass reminds, and that it goes out once per
+/// renewal and again for the next one.
+#[tokio::test]
+async fn the_annual_renewal_reminder_goes_out_once_per_renewal() {
+    let dir = tempfile::tempdir().unwrap();
+    // Scanopy Cloud sends it: a Stripe secret makes the deployment cloud.
+    let (state, _container) = test_state_from(ServerConfig {
+        stripe_secret: Some("sk_test_unused".to_string()),
+        email_log_dir: Some(dir.path().to_path_buf()),
+        ..ServerConfig::default()
+    })
+    .await;
+    let service = &state.services.organization_service;
+    let dispatch = state.services.email_dispatch_service.clone();
+    let pass = || dispatch.run_pass(crate::server::shared::clock::now());
+
+    async fn renewing(
+        state: &AppState,
+        plan: BillingPlan,
+        status: PlanStatus,
+        renews_at: DateTime<Utc>,
+        email: &str,
+    ) -> Organization {
+        let service = &state.services.organization_service;
+        let org = create_org(state, plan, None).await;
+        let mut org = service.get_by_id(&org.id).await.unwrap().unwrap();
+        org.base.plan_status = Some(status);
+        org.base.next_renewal_at = Some(renews_at);
+        service
+            .update(
+                &mut org,
+                AuthenticatedEntity::System,
+                UpdateReason::EntityRequested,
+            )
+            .await
+            .unwrap();
+        let mut owner = user(&org.id);
+        owner.base.email = EmailAddress::new_unchecked(email);
+        owner.base.permissions = UserOrgPermissions::Owner;
+        owner.base.email_verified = true;
+        state
+            .services
+            .user_service
+            .create(owner, AuthenticatedEntity::System)
+            .await
+            .unwrap();
+        org
+    }
+    let reminded = |id: Uuid| {
+        let state = &state;
+        async move {
+            reload(state, id)
+                .await
+                .base
+                .notifications
+                .renewal_reminder_sent_for
+        }
+    };
+    let reminders = |dir: &std::path::Path| {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_none_or(|ext| ext != "png"))
+            .map(|path| std::fs::read_to_string(path).unwrap())
+            .filter(|body| body.contains("utm_campaign=annual_renewal_reminder"))
+            .count()
+    };
+
+    let soon = whole_seconds_from_now(20);
+    let annual = renewing(
+        &state,
+        get_self_hosted_standard_plan(),
+        PlanStatus::Active,
+        soon,
+        "annual@example.test",
+    )
+    .await;
+    let cancelling = renewing(
+        &state,
+        get_self_hosted_standard_plan(),
+        PlanStatus::PendingCancellation,
+        soon,
+        "cancelling@example.test",
+    )
+    .await;
+    let far_off = renewing(
+        &state,
+        get_self_hosted_standard_plan(),
+        PlanStatus::Active,
+        whole_seconds_from_now(90),
+        "later@example.test",
+    )
+    .await;
+
+    pass().await.unwrap();
+    assert_eq!(reminded(annual.id).await, Some(soon));
+    assert_eq!(reminded(cancelling.id).await, None, "set to cancel");
+    assert_eq!(reminded(far_off.id).await, None, "reminded nearer the time");
+    assert_eq!(reminders(dir.path()), 1);
+
+    // The marker is in the database, so a later pass (or a restarted server) sends nothing more.
+    pass().await.unwrap();
+    assert_eq!(reminders(dir.path()), 1, "once per renewal");
+
+    // Next year's renewal date re-arms the reminder.
+    let next_year = whole_seconds_from_now(25);
+    let mut renewed = reload(&state, annual.id).await;
+    renewed.base.next_renewal_at = Some(next_year);
+    service
+        .update(
+            &mut renewed,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    pass().await.unwrap();
+    assert_eq!(reminded(annual.id).await, Some(next_year));
+    assert_eq!(reminders(dir.path()), 2);
+}

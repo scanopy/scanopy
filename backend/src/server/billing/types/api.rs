@@ -74,6 +74,20 @@ pub struct SetupIntentResponse {
 pub struct FinalizePaymentMethodRequest {
     /// Stripe SetupIntent to attach as the organization's payment method.
     pub setup_intent_id: String,
+    /// Who pays, from the Address and Tax ID Elements beside the card.
+    pub billing_details: CardBillingDetails,
+}
+
+/// The billing name, address and tax ID collected with a card. Written to the Stripe customer,
+/// so invoices and receipts carry them.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CardBillingDetails {
+    /// Name of the person or organization paying.
+    pub name: String,
+    pub address: InvoiceBillingAddress,
+    /// `None` where Stripe collects no tax ID for the billing country.
+    #[serde(default)]
+    pub tax_id: Option<InvoiceBillingTaxId>,
 }
 
 /// Postal address of the billing entity, as Stripe's Address Element returns it.

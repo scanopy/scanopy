@@ -1,12 +1,12 @@
 <script lang="ts">
 	// `/pure` for the same reason as StripeCardForm: importing must not inject Stripe.js.
 	import { loadStripe } from '@stripe/stripe-js/pure';
-	import type {
-		Stripe,
-		StripeAddressElement,
-		StripeElements,
-		StripeTaxIdElement
-	} from '@stripe/stripe-js';
+	import type { Stripe } from '@stripe/stripe-js';
+	import {
+		createBillingDetailsElements,
+		readBillingDetails,
+		type BillingDetailsElements
+	} from './billing-details';
 	import { untrack } from 'svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
@@ -29,7 +29,6 @@
 	import { useModalActions } from '#lib/shared/components/layout/modalActionsContext.svelte.ts';
 	import {
 		billing_cardLoadError,
-		billing_invoice_addressIncomplete,
 		billing_invoice_billingEmail,
 		billing_invoice_billingEmailHelp,
 		billing_invoice_choosePlan,
@@ -110,9 +109,7 @@
 	let addressContainer = $state<HTMLDivElement | null>(null);
 	let taxIdContainer = $state<HTMLDivElement | null>(null);
 	let stripe: Stripe | null = null;
-	let elements: StripeElements | null = null;
-	let addressElement: StripeAddressElement | null = null;
-	let taxIdElement: StripeTaxIdElement | null = null;
+	let fields: BillingDetailsElements | null = null;
 	let ready = $state(false);
 	let loadFailed = $state(false);
 	let errorMessage = $state('');
@@ -141,27 +138,18 @@
 				loadFailed = true;
 				return;
 			}
-			elements = stripe.elements({
+			const elements = stripe.elements({
 				mode: 'setup',
 				currency: 'usd',
 				appearance: buildStripeAppearance(),
 				loader: 'never'
 			});
-			addressElement = elements.create('address', {
-				mode: 'billing',
-				display: { name: 'organization' },
-				// The name the buyer gave at signup is the entity nine times out
-				// of ten; they can still edit it before submitting.
-				defaultValues: orgName ? { name: orgName } : undefined
-			});
-			taxIdElement = elements.create('taxId', {
-				visibility: 'auto',
-				fields: { businessName: 'never' }
-			});
-			addressElement.on('ready', () => (ready = true));
-			addressElement.on('loaderror', () => (loadFailed = true));
-			addressElement.mount(addressNode);
-			taxIdElement.mount(taxIdNode);
+			const created = createBillingDetailsElements(elements, orgName);
+			created.address.on('ready', () => (ready = true));
+			created.address.on('loaderror', () => (loadFailed = true));
+			created.address.mount(addressNode);
+			created.taxId.mount(taxIdNode);
+			fields = created;
 		})();
 	});
 
@@ -173,16 +161,15 @@
 			po_number: ''
 		},
 		onSubmit: async ({ value }) => {
-			if (!addressElement || !taxIdElement) return;
+			if (!fields) return;
 			errorMessage = '';
 
-			const address = await addressElement.getValue();
-			if (!address.complete) {
-				errorMessage = billing_invoice_addressIncomplete();
+			const read = await readBillingDetails(fields);
+			if ('error' in read) {
+				errorMessage = read.error;
 				return;
 			}
-			const taxId = await taxIdElement.getValue();
-			const hasTaxId = taxId.visible && !taxId.empty && taxId.complete;
+			const { name, address, tax_id } = read.details;
 
 			const mode = submitMode;
 			busyMode = mode;
@@ -191,22 +178,10 @@
 					mode,
 					plan: selectedPlan,
 					details: {
-						entity_name: address.value.name,
+						entity_name: name,
 						billing_email: value.billing_email.trim(),
-						address: {
-							line1: address.value.address.line1,
-							line2: address.value.address.line2 || null,
-							city: address.value.address.city,
-							state: address.value.address.state || null,
-							postal_code: address.value.address.postal_code,
-							country: address.value.address.country
-						},
-						tax_id: hasTaxId
-							? {
-									tax_id_type: taxId.value.externalTaxIdType,
-									value: taxId.value.taxId
-								}
-							: null,
+						address,
+						tax_id,
 						po_number: value.po_number.trim() || null
 					}
 				});

@@ -553,7 +553,25 @@ async fn handle_register_flow(
     let provision_org = if let Some(org_id) = org_id {
         ProvisionOrg::Existing(org_id)
     } else if let Ok(Some(mut pending_setup)) = session.get::<PendingSetup>("pending_setup").await {
-        super::registration::apply_onboarding_answers(&session, &mut pending_setup).await;
+        if let Err(e) = super::registration::apply_onboarding_answers(
+            &session,
+            &mut pending_setup,
+            get_deployment_type(&state.config),
+        )
+        .await
+        {
+            let code = e
+                .error_code
+                .as_ref()
+                .map(ErrorCode::code)
+                .unwrap_or_default();
+            return Err(ErrorRedirect::to(&format!(
+                "{}?error={}&error_code={}",
+                return_url,
+                urlencoding::encode(&e.message),
+                code
+            )));
+        }
         ProvisionOrg::New(pending_setup)
     } else {
         return Err(ErrorRedirect::to(&format!(

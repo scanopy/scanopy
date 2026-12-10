@@ -38,6 +38,8 @@
 	import FeatureCard from './FeatureCard.svelte';
 	import FeatureRow from './FeatureRow.svelte';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
+	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
+	import { renewalSummary } from '#lib/features/billing/renewal.ts';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { joinList } from '#lib/i18n/list.ts';
@@ -1349,6 +1351,7 @@
 				plan: billingPlans.getName(access.airGappedPlan.type)
 			})}
 		/>
+		<RenewalSummary summary={renewalSummary(access.airGappedPlan, organizationQuery.data)} />
 	{/if}
 	<p class="text-sm text-tertiary">
 		{access.isTrialing || trialPending

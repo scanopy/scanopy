@@ -481,7 +481,7 @@ for (const vp of VIEWPORTS) {
 		test('cloud signup, each use case to its setup step', async ({ page }) => {
 			await startSignup(page, CLOUD);
 			await page.getByText(en.onboarding_hostingCloudLabel, { exact: true }).click();
-			for (const id of ['internal_it', 'msp', 'homelab']) {
+			for (const id of ['internal_it', 'msp']) {
 				await page.getByText(useCaseName(id), { exact: true }).click();
 				await throughIntents(page);
 				await page.locator('#organizationName').waitFor();
@@ -490,14 +490,16 @@ for (const vp of VIEWPORTS) {
 				await page.getByRole('button', { name: en.common_goBack }).click();
 				await page.getByRole('button', { name: en.common_goBack }).click();
 			}
+			// A home network ends the Cloud sign-up at the Community pointer.
+			await page.getByText(useCaseName('homelab'), { exact: true }).click();
+			await page.getByText(en.onboarding_cloudBusinessOnlyTitle, { exact: true }).waitFor();
+			await audit(page, 'signup-cloud-business-only');
 		});
 
 		test('self-hosted license signup on cloud', async ({ page }) => {
 			await startSignup(page, CLOUD);
 			await page.getByText(en.onboarding_hostingSelfHostedLabel, { exact: true }).click();
-			await page.getByText(useCaseName('homelab'), { exact: true }).click();
-			await audit(page, 'signup-license-homelab-notice');
-			await primary(page, en.onboarding_continueLicenseTrial);
+			await page.getByText(useCaseName('internal_it'), { exact: true }).click();
 			await throughIntents(page);
 			await page.locator('#organizationName').waitFor();
 			await audit(page, 'signup-license-org');

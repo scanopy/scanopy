@@ -299,7 +299,12 @@ async fn finalize_payment_method(
 
     if let Some(billing_service) = state.services.billing_service.clone() {
         billing_service
-            .finalize_payment_method(organization_id, request.setup_intent_id, auth.into_entity())
+            .finalize_payment_method(
+                organization_id,
+                request.setup_intent_id,
+                request.billing_details,
+                auth.into_entity(),
+            )
             .await?;
         Ok(Json(ApiResponse::success(())))
     } else {

@@ -87,6 +87,8 @@ pub enum ErrorCode {
     AuthDemoMode,
     /// Password login is disabled (OIDC-only mode)
     AuthPasswordLoginDisabled,
+    /// A cloud signup picked the homelab use case: Scanopy Cloud is for businesses
+    AuthCloudSignupBusinessOnly,
     /// User registration is disabled
     AuthRegistrationDisabled,
     /// Self-hosted instance already has its single organization; further
@@ -368,6 +370,9 @@ impl ErrorCode {
                 "This license key is in use on {active} servers and your plan covers {limit}, so this server is in read-only mode. Delete a server you no longer run under License in Scanopy Cloud, then restart this one."
             }
             Self::AuthPasswordLoginDisabled => "Password login is disabled",
+            Self::AuthCloudSignupBusinessOnly => {
+                "Scanopy Cloud is for businesses. For a home network, run Scanopy Community, the free self-hosted edition."
+            }
             Self::AuthRegistrationDisabled => "User registration is disabled",
             Self::AuthOrgLimitReached => {
                 "This server has reached its maximum number of organizations. Ask an admin to invite you to an existing organization."
@@ -577,6 +582,7 @@ impl ErrorCode {
             | Self::LicenseKeyRegenerated
             | Self::LicenseOrganizationMissing
             | Self::AuthPasswordLoginDisabled
+            | Self::AuthCloudSignupBusinessOnly
             | Self::AuthRegistrationDisabled
             | Self::AuthOrgLimitReached
             | Self::AuthEmailVerificationRequired

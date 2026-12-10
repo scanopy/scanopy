@@ -157,9 +157,6 @@ pub enum AuthOperation {
         #[serde(default)]
         plan: Option<BillingPlan>,
         use_case: UseCase,
-        /// The text typed for "Something else" as the use case.
-        #[serde(default)]
-        use_case_other: Option<String>,
         /// What the signup wants Scanopy to do. `None` when not asked, empty when skipped.
         #[serde(default)]
         intents: Option<Vec<SignupIntent>>,
