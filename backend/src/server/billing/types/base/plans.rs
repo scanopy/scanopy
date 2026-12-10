@@ -102,14 +102,11 @@ impl BillingPlan {
         let mut yearly_config = self.config();
         yearly_config.rate = BillingRate::Year;
 
-        // Round discounted monthly base to nearest dollar then subtract 1 cent
-        // so yearly prices end in .99 (e.g. $14.99/mo → $11.99/mo billed yearly).
-        // A $0 base stays $0 rather than rounding to -1 cent.
-        if yearly_config.base_cents > 0 {
-            let monthly_base =
-                Self::round_to_99(yearly_config.base_cents as f32 * (1.0 - discount));
-            yearly_config.base_cents = monthly_base * 12;
-        }
+        // Round the discounted monthly base to the whole dollar, like the monthly prices
+        // ($100/mo → $80/mo billed yearly, $960 a year).
+        let monthly_base =
+            Self::round_to_dollar(yearly_config.base_cents as f32 * (1.0 - discount));
+        yearly_config.base_cents = monthly_base * 12;
         yearly_config.seat_cents = yearly_config.seat_cents.map(|c| {
             let monthly = Self::round_to_dollar(c as f32 * (1.0 - discount));
             monthly * 12
@@ -129,11 +126,6 @@ impl BillingPlan {
     }
     fn round_to_dollar(cents: f32) -> i64 {
         ((cents / 100.0).round() * 100.0) as i64
-    }
-
-    /// Round to nearest dollar, then subtract 1 cent so the price ends in .99.
-    fn round_to_99(cents: f32) -> i64 {
-        Self::round_to_dollar(cents) - 1
     }
 
     pub fn billing_period(&self) -> &str {
@@ -1572,7 +1564,45 @@ impl TypeMetadataProvider for BillingPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::billing::plans::{YEARLY_DISCOUNT, get_purchasable_plans};
     use strum::IntoEnumIterator;
+
+    /// Cloud prices are whole dollars, and a yearly plan is the monthly price less 20%, so both
+    /// read as round numbers: Pro $100/mo or $960/yr, Business $250/mo or $2,400/yr.
+    #[test]
+    fn cloud_plans_are_priced_in_whole_dollars_monthly_and_yearly() {
+        let yearly = |id: &str| {
+            get_purchasable_plans()
+                .into_iter()
+                .find(|p| p.id() == id && p.config().rate == BillingRate::Year)
+                .unwrap()
+                .config()
+        };
+        let pro = yearly("Pro");
+        assert_eq!(pro.base_cents, 96_000);
+        assert_eq!(pro.site_cents, Some(24_000));
+        let business = yearly("Business");
+        assert_eq!(business.base_cents, 240_000);
+        assert_eq!(business.seat_cents, Some(14_400));
+        assert_eq!(business.site_cents, Some(14_400));
+
+        for plan in get_purchasable_plans() {
+            let c = plan.config();
+            for cents in [Some(c.base_cents), c.seat_cents, c.site_cents, c.host_cents]
+                .into_iter()
+                .flatten()
+            {
+                assert_eq!(
+                    cents % 100,
+                    0,
+                    "{} {:?} isn't a whole dollar",
+                    plan.id(),
+                    c.rate
+                );
+            }
+        }
+        assert_eq!(YEARLY_DISCOUNT, 0.2);
+    }
 
     /// The topology gates check the three map features together (`includes_topology`), so a plan
     /// that sets them differently would advertise a view its gates refuse, or the reverse.
