@@ -37,8 +37,6 @@
 	import FeatureRow from './FeatureRow.svelte';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import { nonProductionSlotTaken, productionSlotTaken } from './server-setup-plans.ts';
-	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
-	import { renewalSummary } from '#lib/features/billing/renewal.ts';
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
@@ -367,12 +365,6 @@
 		deployment === 'Online' && addingServer === true && productionSlotTaken(instanceUsage)
 	);
 	let allServersTaken = $derived(productionLocked && nonProductionSlotTaken(instanceUsage));
-	// The plan the key is issued on: the air-gapped plan when issuing it switches to that one.
-	let keyPlan = $derived(
-		airGapped && access.switchesPlan && access.airGappedPlan
-			? access.airGappedPlan
-			: (organizationQuery.data?.plan ?? null)
-	);
 	// An air-gapped server can't reach GitHub, so the command turns the release check off.
 	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
@@ -1824,10 +1816,6 @@
 						preventSelect={true}
 					/>
 				{:else}
-					<!-- Issuing the key starts the trial, so what it renews into shows before the button. -->
-					{#if !keyMatches && trialPending && keyPlan}
-						<RenewalSummary summary={renewalSummary(keyPlan, organizationQuery.data)} />
-					{/if}
 					{#if pickHint}
 						<p class="text-sm text-secondary">{pickHint}</p>
 					{/if}
