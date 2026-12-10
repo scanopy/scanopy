@@ -92,7 +92,7 @@
 		</div>
 	{/if}
 
-	<p class="mt-auto text-sm text-secondary">
+	<p class="mt-auto text-xs text-tertiary">
 		{yearly ? billing_renewalAutoYearly() : billing_renewalAutoMonthly()}
 		{billing_renewalCancel()}
 	</p>
