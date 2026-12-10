@@ -3,7 +3,8 @@ import {
 	liveUnifiedScans,
 	replacedDaemonNetworks,
 	scansTargeting,
-	withRoutedTarget
+	withRoutedTarget,
+	withTargetReplaced
 } from '#lib/features/discovery/utils/targets.ts';
 import type { Discovery } from '#lib/features/discovery/types/base.ts';
 
@@ -54,6 +55,16 @@ describe('scan targets', () => {
 
 		expect(again.discovery_type).toMatchObject({ subnet_ids: ['branch'] });
 		expect(second.discovery_type).toMatchObject({ subnet_ids: ['branch', 'annex'] });
+	});
+
+	it('replaces a parent target with the range inside it, keeping the others in order', () => {
+		const replaced = withTargetReplaced(
+			scan('s', ['dmz', 'branch', 'annex']),
+			'branch',
+			'branch-east'
+		);
+
+		expect(replaced.discovery_type).toMatchObject({ subnet_ids: ['dmz', 'branch-east', 'annex'] });
 	});
 });
 

@@ -39,6 +39,19 @@ export function scansTargeting(subnetId: string, discoveries: Discovery[]): Disc
 	);
 }
 
+/** `discovery` with `newId` in place of `oldId` among its routed subnets, the others kept in order.
+ *  Adds `newId` at the end when `oldId` isn't a target, and never lists it twice. */
+export function withTargetReplaced(discovery: Discovery, oldId: string, newId: string): Discovery {
+	const discoveryType = discovery.discovery_type;
+	if (discoveryType.type !== 'Unified' && discoveryType.type !== 'Network') return discovery;
+	const current = discoveryType.subnet_ids ?? [];
+	const kept = current.filter((id) => id !== newId);
+	const subnetIds = kept.includes(oldId)
+		? kept.map((id) => (id === oldId ? newId : id))
+		: [...kept, newId];
+	return { ...discovery, discovery_type: { ...discoveryType, subnet_ids: subnetIds } };
+}
+
 /** `discovery` with `subnetId` added to its routed subnets. */
 export function withRoutedTarget(discovery: Discovery, subnetId: string): Discovery {
 	const discoveryType = discovery.discovery_type;
