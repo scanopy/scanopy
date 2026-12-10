@@ -21,7 +21,6 @@
 		billing_rateMonthly,
 		billing_rateMonthlyEquivalent,
 		billing_rateYearly,
-		billing_rateYearlyBilled,
 		billing_hostingCloudTooltip,
 		billing_hostingSelfHostedTooltip,
 		billing_selfHosted,
@@ -347,13 +346,15 @@
 	// Helper functions
 	// ============================================================================
 
-	// Self-hosted commercial tiers publish a real annual price (custom_price is null,
-	// rate is Year). They're priced annual-first ("$4,000/yr") with a monthly whisper
-	// under it; cloud plans stay monthly-first.
-	function isSelfHostedAnnual(plan: BillingPlan): boolean {
+	// A yearly plan with a price reads annual-first ("$960/yr") with the monthly equivalent under
+	// it, cloud and self-hosted alike. A $0 plan and a custom price have no yearly total to show.
+	function isAnnual(plan: BillingPlan): boolean {
 		const metadata = billingPlanHelpers.getMetadata(plan.type);
-		return metadata?.hosting === 'SelfHosted' && !metadata?.custom_price && plan.rate === 'Year';
+		return !metadata?.custom_price && plan.rate === 'Year' && plan.base_cents > 0;
 	}
+
+	// Every card gets the monthly-equivalent row when any card shows a yearly total, so rows align.
+	let showsAnnual = $derived(filteredPlans.some(isAnnual));
 
 	function formatDollars(cents: number): string {
 		return `$${(cents / 100).toLocaleString('en-US')}`;
@@ -362,16 +363,14 @@
 	function formatBasePricing(plan: BillingPlan): string {
 		const metadata = billingPlanHelpers.getMetadata(plan.type);
 		if (metadata?.custom_price) return metadata.custom_price;
-		if (isSelfHostedAnnual(plan)) return formatDollars(plan.base_cents);
-		if (plan.rate === 'Year') return `$${plan.base_cents / 12 / 100}`;
+		if (isAnnual(plan)) return formatDollars(plan.base_cents);
 		return `$${plan.base_cents / 100}`;
 	}
 
 	function formatRate(plan: BillingPlan): string {
 		const metadata = billingPlanHelpers.getMetadata(plan.type);
 		if (metadata?.custom_price) return '';
-		if (isSelfHostedAnnual(plan)) return billing_rateYearly();
-		if (plan.rate === 'Year') return billing_rateYearlyBilled();
+		if (isAnnual(plan)) return billing_rateYearly();
 		return billing_rateMonthly();
 	}
 
@@ -570,14 +569,14 @@
 									<span class="text-sm text-tertiary">{formatRate(plan)}</span>
 								{/if}
 							</div>
-							{#if selfHostedActive}
+							{#if showsAnnual}
 								<!-- Annual price on the card, monthly equivalent under it. The
 								     invisible copy keeps card rows aligned for plans with no annual price. -->
 								<div
-									class={`text-center text-xs text-tertiary ${isSelfHostedAnnual(plan) ? 'opacity-100' : 'opacity-0'}`}
+									class={`text-center text-xs text-tertiary ${isAnnual(plan) ? 'opacity-100' : 'opacity-0'}`}
 								>
 									{billing_rateMonthlyEquivalent({
-										amount: isSelfHostedAnnual(plan) ? formatCents(plan.base_cents / 12) : ''
+										amount: isAnnual(plan) ? formatCents(plan.base_cents / 12) : ''
 									})}
 								</div>
 							{/if}

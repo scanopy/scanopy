@@ -125,7 +125,6 @@
 	"billing_rateMonthly": "/mo",
 	"billing_rateMonthlyEquivalent": "that's ~{amount}/mo",
 	"billing_rateYearly": "/yr",
-	"billing_rateYearlyBilled": "/mo, billed yearly",
 	"billing_recommendationReason": "You picked “{intent}”. This plan includes {features}.",
 	"billing_remindMeLater": "Remind me later",
 	"billing_renewalAutoMonthly": "Renews automatically every month until you cancel.",
