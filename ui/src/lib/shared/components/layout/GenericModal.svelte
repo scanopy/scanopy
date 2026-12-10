@@ -84,6 +84,7 @@
 		floatingCloseButton = false,
 		fixedHeight = false,
 		compactPadding = false,
+		clipContent = true,
 		tabs = [],
 		activeTab = $bindable(''),
 		tabStyle = 'tabs',
@@ -132,6 +133,11 @@
 		floatingCloseButton?: boolean;
 		fixedHeight?: boolean;
 		compactPadding?: boolean;
+		/**
+		 * False lets the body draw past its bottom edge, over the footer: a third-party overlay
+		 * positioned inside the body (Stripe's address suggestions) that a portal can't move out.
+		 */
+		clipContent?: boolean;
 		tabs?: ModalTab[];
 		activeTab?: string;
 		tabStyle?: 'tabs' | 'stepper';
@@ -839,7 +845,7 @@
 			{/snippet}
 
 			<!-- Content slot -->
-			<div class="modal-content" bind:this={content}>
+			<div class="modal-content {clipContent ? '' : '!overflow-visible'}" bind:this={content}>
 				{@render children?.(instanceKey)}
 			</div>
 
