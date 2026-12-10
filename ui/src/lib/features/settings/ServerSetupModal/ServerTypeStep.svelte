@@ -4,10 +4,12 @@
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
-	import { renewalSummary } from '#lib/features/billing/renewal.ts';
+	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
+	import { periodPriceLabel, renewalSummary } from '#lib/features/billing/renewal.ts';
 	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import {
 		common_airGapped,
@@ -16,15 +18,18 @@
 		settings_serverSetup_airGappedCommitment,
 		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_airGappedTrialCommitment,
+		settings_serverSetup_compareAllPlans,
 		settings_serverSetup_deploymentAirGappedDescription,
-		settings_serverSetup_deploymentOnlineDescription
+		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_planTrialStarts,
+		settings_serverSetup_planTrialUntil
 	} from '#lib/paraglide/messages.js';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
-	import PlanPrice from './PlanPrice.svelte';
+	import { planTrial, selfHostedPlans } from './server-setup-plans.ts';
 
 	/**
-	 * The setup's first step: which key the server runs on, each card with the plan it runs on.
+	 * The setup's first step: which key the server runs on, each card with its plan's price and trial.
 	 * Air-gapped shows on every plan, disabled with what unlocks it.
 	 */
 	let {
@@ -50,18 +55,13 @@
 	let airGapped = $derived(deployment === 'Offline');
 	let orgPlanType = $derived(org?.plan?.type ?? null);
 	let rate = $derived(org?.plan?.rate ?? 'Year');
+	let plans = $derived(selfHostedPlans(purchasablePlans, rate));
 	// The plan an air-gapped key needs: the org's own when it includes one, otherwise the one the
 	// key moves it to.
 	let airGappedPlanType = $derived(
 		access.airGappedIncluded ? orgPlanType : (access.airGappedPlan?.type ?? null)
 	);
 </script>
-
-{#snippet planPrice(planType: string | null)}
-	{#if planType}
-		<PlanPrice {planType} {rate} {org} {trialPending} onComparePlans={onChangePlan} />
-	{/if}
-{/snippet}
 
 {#snippet deploymentCard(
 	type: LicenseKeyType,
@@ -70,9 +70,12 @@
 	description: string,
 	disabled: boolean,
 	why: { tooltip?: string; popover?: Snippet },
-	details: Snippet
+	planType: string | null,
+	details: Snippet | null
 )}
 	{@const selected = deployment === type}
+	{@const plan = plans.find((option) => option.type === planType) ?? null}
+	{@const trial = plan ? planTrial(plan, org, trialPending) : null}
 	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
 	<HoverPopover content={why.popover ?? null} class="flex">
 		<div
@@ -106,10 +109,22 @@
 				</div>
 				<div class="min-w-0 flex-1 space-y-2">
 					<div>
-						<div class="text-sm font-medium text-primary">{title}</div>
+						<div class="text-sm">
+							<span class="font-medium text-primary">{title}</span>
+							{#if plan}
+								<span class="text-secondary">· {periodPriceLabel(plan.base_cents, plan.rate)}</span>
+							{/if}
+						</div>
+						{#if trial}
+							<p class="text-xs text-success">
+								{trial.type === 'starts'
+									? settings_serverSetup_planTrialStarts({ days: trial.days })
+									: settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) })}
+							</p>
+						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
 					</div>
-					{@render details()}
+					{@render details?.()}
 				</div>
 			</label>
 		</div>
@@ -128,14 +143,9 @@
 	{/if}
 {/snippet}
 
-{#snippet onlineDetails()}
-	{@render planPrice(orgPlanType)}
-{/snippet}
-
-<!-- The plan, then, once picked, what an air-gapped key commits the org to. On a trial, the key
-     runs until the trial ends. -->
+<!-- Once picked, what an air-gapped key commits the org to. On a trial, the key runs until the
+     trial ends. -->
 {#snippet airGappedDetails()}
-	{@render planPrice(airGappedPlanType)}
 	{#if airGapped && heldKeyType !== 'Offline' && access.available}
 		{#if access.switchesPlan && access.airGappedPlan}
 			<InlineInfo
@@ -153,27 +163,34 @@
 	{/if}
 {/snippet}
 
-<div class="grid gap-3 sm:grid-cols-2">
-	{@render deploymentCard(
-		'Online',
-		Cloud as IconComponent,
-		common_online(),
-		settings_serverSetup_deploymentOnlineDescription(),
-		access.switchBackDate != null,
-		{
-			tooltip: access.switchBackDate
-				? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
-				: undefined
-		},
-		onlineDetails
-	)}
-	{@render deploymentCard(
-		'Offline',
-		CloudOff as IconComponent,
-		common_airGapped(),
-		settings_serverSetup_deploymentAirGappedDescription(),
-		heldKeyType !== 'Offline' && access.blocker != null,
-		{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
-		airGappedDetails
-	)}
+<div class="space-y-3">
+	<div class="grid gap-3 sm:grid-cols-2">
+		{@render deploymentCard(
+			'Online',
+			Cloud as IconComponent,
+			common_online(),
+			settings_serverSetup_deploymentOnlineDescription(),
+			access.switchBackDate != null,
+			{
+				tooltip: access.switchBackDate
+					? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
+					: undefined
+			},
+			orgPlanType,
+			null
+		)}
+		{@render deploymentCard(
+			'Offline',
+			CloudOff as IconComponent,
+			common_airGapped(),
+			settings_serverSetup_deploymentAirGappedDescription(),
+			heldKeyType !== 'Offline' && access.blocker != null,
+			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
+			airGappedPlanType,
+			airGappedDetails
+		)}
+	</div>
+	<button type="button" class="text-sm text-link hover:underline" onclick={onChangePlan}>
+		{settings_serverSetup_compareAllPlans()}
+	</button>
 </div>
