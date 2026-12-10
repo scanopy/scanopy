@@ -23,6 +23,7 @@
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { useDelayedFlag } from '#lib/shared/utils/delayed-flag.svelte.ts';
 	import type { PaymentFormFailure } from '#lib/shared/billing/setup-payment.ts';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -48,6 +49,7 @@
 		submitLabel = common_continue(),
 		step = $bindable('details'),
 		onDetailsDone = undefined,
+		overflowVisible = $bindable(false),
 		onSuccess,
 		onCancel = undefined,
 		onConfirmFailed = undefined,
@@ -77,6 +79,13 @@
 		/** Called when the billing details pass, before the form moves to the payment step. */
 		onDetailsDone?: () => void;
 		/**
+		 * True while the address field has focus and the details fit their pane: Stripe draws its
+		 * address suggestions in a frame positioned inside the field, so the pane and the modal around
+		 * it stop clipping, and the list draws over the footer. A pane that scrolls keeps clipping,
+		 * since dropping its scroll would move the field.
+		 */
+		overflowVisible?: boolean;
+		/**
 		 * Called with the confirmed SetupIntent id and the payer's billing details
 		 * after the card is collected. The caller finalizes the payment method (and
 		 * proceeds, e.g. to checkout). May be async; the form stays disabled until it
@@ -105,6 +114,8 @@
 
 	let container = $state<HTMLDivElement | null>(null);
 	let addressContainer = $state<HTMLDivElement | null>(null);
+	let pane = $state<HTMLDivElement | null>(null);
+	const wide = new MediaQuery('min-width: 768px');
 	let taxIdContainer = $state<HTMLDivElement | null>(null);
 	let billingFields: BillingDetailsElements | null = null;
 	let stripe: Stripe | null = null;
@@ -176,6 +187,8 @@
 			// collecting none would never fill.
 			paymentElement.on('change', handleChange);
 			prepared.billingDetails.address.mount(addressNode);
+			prepared.billingDetails.address.on('focus', handleAddressFocus);
+			prepared.billingDetails.address.on('blur', handleAddressBlur);
 			prepared.billingDetails.taxId.mount(taxIdNode);
 			billingFields = prepared.billingDetails;
 			paymentElement.mount(node);
@@ -207,6 +220,32 @@
 		wasActive = isActive;
 	});
 
+	function handleAddressFocus() {
+		overflowVisible = wide.current && !!pane && fitsPane(pane);
+	}
+
+	// 4px, plus a pixel for subpixel rounding.
+	const STRIPE_FRAME_BLEED = 5;
+
+	/**
+	 * Whether the pane shows all its fields unscrolled. Measured from its children's boxes, not
+	 * `scrollHeight`, which counts Stripe's positioned suggestions frame whether or not it is open.
+	 */
+	function fitsPane(node: HTMLElement): boolean {
+		if (node.scrollTop > 0) return false;
+		const bottom = Math.max(
+			...[...node.children].map((child) => child.getBoundingClientRect().bottom)
+		);
+		const padding = parseFloat(getComputedStyle(node).paddingBottom);
+		// Stripe sets its frames 4px outside their box (`margin: -4px`), so a pane that fits still
+		// overflows by that much.
+		return bottom + padding <= node.getBoundingClientRect().bottom + STRIPE_FRAME_BLEED;
+	}
+
+	function handleAddressBlur() {
+		overflowVisible = false;
+	}
+
 	function handleChange(event: { collapsed?: boolean }) {
 		methodSelected = !event.collapsed;
 	}
@@ -219,6 +258,8 @@
 		mountedElement.off('change', handleChange);
 		mountedElement.unmount();
 		mountedElement = null;
+		billingFields?.address.off('focus', handleAddressFocus);
+		billingFields?.address.off('blur', handleAddressBlur);
 		billingFields?.address.unmount();
 		billingFields?.taxId.unmount();
 		billingFields = null;
@@ -367,7 +408,12 @@
 	}}
 	class="flex flex-col md:min-h-0 md:flex-1"
 >
-	<div class="space-y-4 p-6 md:min-h-0 md:flex-1 md:overflow-auto">
+	<div
+		bind:this={pane}
+		class="space-y-4 p-6 md:min-h-0 md:flex-1 {overflowVisible
+			? 'md:overflow-visible'
+			: 'md:overflow-auto'}"
+	>
 		{#if notice}
 			<InlineInfo title={notice} />
 		{/if}

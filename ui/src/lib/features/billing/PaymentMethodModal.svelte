@@ -120,6 +120,8 @@
 	// step in the stepper.
 	let cardStep = $state<CardFormStep>('details');
 	let detailsDone = $state(false);
+	// The card form's address suggestions are open over the footer (see StripeCardForm).
+	let cardOverflowVisible = $state(false);
 	// The intent this open is bound to: one fetched on open, or the prefetched
 	// one pinned when its card is saved, so the form keeps it while finalize
 	// runs and the next intent is prefetched.
@@ -261,11 +263,16 @@
 	tabs={cardSteps}
 	activeTab={cardStep}
 	tabStyle="stepper"
+	clipContent={!cardOverflowVisible}
 	onTabChange={(id) => (cardStep = id as CardFormStep)}
 >
 	<!-- Two equal panes when the card commits a charge: the form, and beside it what renews. Stacked
 	     on a narrow screen, with the summary first, and scrolled together as one column. -->
-	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+	<div
+		class="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row {cardOverflowVisible
+			? 'md:overflow-visible'
+			: 'md:overflow-hidden'}"
+	>
 		{#if summary}
 			<aside
 				class="shrink-0 border-b border-gray-200 p-6 md:order-last md:w-1/2 md:overflow-y-auto md:border-b-0 md:border-l dark:border-gray-700"
@@ -302,6 +309,7 @@
 						{clientSecret}
 						bind:step={cardStep}
 						onDetailsDone={() => (detailsDone = true)}
+						bind:overflowVisible={cardOverflowVisible}
 						active={isOpen}
 						email={userEmail}
 						orgName={org?.name}
