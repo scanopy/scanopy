@@ -3710,6 +3710,7 @@
 	"settings_serverSetup_checkReachLabel": "The server can reach Scanopy Cloud",
 	"settings_serverSetup_choicesTitle": "Add what this server needs",
 	"settings_serverSetup_compareAllPlans": "Compare all plans",
+	"settings_serverSetup_compareFeatures": "Compare features",
 	"settings_serverSetup_composeDescription": "Paste this into a terminal on the machine that will run Scanopy, which needs Docker with Compose. It writes the compose file and a .env with your license key into a scanopy folder, and starts the server.",
 	"settings_serverSetup_configLinkText": "server configuration reference",
 	"settings_serverSetup_connectedDesc": "Create an account there. Your Scanopy Cloud login works only on Scanopy Cloud.",

@@ -21,6 +21,7 @@
 		settings_serverSetup_airGappedTrialCommitment,
 		settings_serverSetup_airGappedTrialLock,
 		settings_serverSetup_compareAllPlans,
+		settings_serverSetup_compareFeatures,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_planAlsoIncludes,
@@ -144,36 +145,37 @@
 						<div class="text-sm">
 							<span class="font-medium text-primary">{title}</span>
 							{#if plan}
-								<span class="text-secondary"
-									>· {billingPlans.getName(plan.type)} · {periodPriceLabel(
-										plan.base_cents,
-										plan.rate
-									)}</span
-								>
+								<span class="text-secondary">· {billingPlans.getName(plan.type)}</span>
 							{/if}
 						</div>
-						{#if trial}
-							<p class="text-xs text-success">
-								{trial.type === 'starts'
-									? settings_serverSetup_planTrialStarts({ days: trial.days })
-									: settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) })}
-							</p>
-						{/if}
-						{#if plan && added.length > 0}
-							<!-- What the price difference buys, with the full comparison beside it. -->
-							<p class="mt-1 text-xs text-secondary">
-								{settings_serverSetup_planAlsoIncludes({
-									plan: billingPlans.getName(plan.type),
-									features: joinList(added, 'conjunction')
-								})}
-								<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
-									{settings_serverSetup_compareAllPlans()}
-								</button>
+						{#if plan}
+							<p class="text-xs text-secondary">
+								{periodPriceLabel(plan.base_cents, plan.rate)}
+								{#if trial}
+									·
+									<span class="text-success">
+										{trial.type === 'starts'
+											? settings_serverSetup_planTrialStarts({ days: trial.days })
+											: settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) })}
+									</span>
+								{/if}
 							</p>
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
 					</div>
 					{@render details?.()}
+					{#if plan && added.length > 0}
+						<!-- What the price difference buys, with the full comparison beside it. -->
+						<p class="text-xs text-secondary">
+							{settings_serverSetup_planAlsoIncludes({
+								plan: billingPlans.getName(plan.type),
+								features: joinList(added, 'conjunction')
+							})}
+							<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
+								{settings_serverSetup_compareFeatures()}
+							</button>
+						</p>
+					{/if}
 				</div>
 			</label>
 		</div>
