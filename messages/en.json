@@ -3927,7 +3927,7 @@
 	"subnets_reachInstallHelp": "Finds hosts that answer neither ping nor a probe, with their MAC addresses. The daemon adds this subnet when it starts.",
 	"subnets_reachInterfacedQuestion": "{daemon} has an interface with {parent}, which contains {cidr}. What should its scans sweep?",
 	"subnets_reachKeepParent": "Keep sweeping all of {parent}",
-	"subnets_reachKeepParentHelp": "Creates the subnet only. The sweep of {parent} keeps finding its hosts.",
+	"subnets_reachKeepParentHelp": "Creates the subnet for record keeping only. The sweep of {parent} keeps finding its hosts.",
 	"subnets_reachNoDaemon": "No daemon has an interface with {cidr}. Install one that interfaces with it to find its hosts, including their MAC addresses and hosts that answer neither ping nor a probe. The daemon adds this subnet when it starts.",
 	"subnets_reachQuestion": "No daemon has an interface with {cidr}. How should Scanopy reach it?",
 	"subnets_reachRouted": "Scan it from a daemon that can route to it",
