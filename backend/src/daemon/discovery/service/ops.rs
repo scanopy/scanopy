@@ -2332,6 +2332,12 @@ pub enum DiscoveryAbort {
         /// The addresses being deep-scanned when it was stopped.
         in_flight: Vec<IpAddr>,
     },
+    /// The session's heartbeat loop went `silent_secs` without running: its task stopped
+    /// yielding. Reported when the task ended on its abort; one that kept running is `Stuck`.
+    #[error(
+        "The scan stopped responding and sent no update for {silent_secs}s, so it was stopped."
+    )]
+    HeartbeatStopped { silent_secs: u64 },
     /// The session kept running after it was aborted, so the daemon exits for its supervisor to
     /// restart it.
     #[error(
@@ -2389,12 +2395,15 @@ fn terminal_update(
                 Some(abort.to_string()),
                 Some(DiscoveryTerminalReason::SessionStoppedAdvancing),
             ),
-            // The server records it as a daemon-reported failure, whose log explains it.
-            Some(abort @ DiscoveryAbort::Stuck { .. }) => (
+            // A fault the watchdog recovered by restarting the daemon. Its own reason raises a
+            // FailedScans Issue that asks for a bug report with the daemon's log.
+            Some(
+                abort @ (DiscoveryAbort::Stuck { .. } | DiscoveryAbort::HeartbeatStopped { .. }),
+            ) => (
                 DiscoveryPhase::Failed,
                 progress,
                 Some(abort.to_string()),
-                None,
+                Some(DiscoveryTerminalReason::SessionStoppedResponding),
             ),
             None if cancelled => (DiscoveryPhase::Cancelled, progress, None, None),
             None => {

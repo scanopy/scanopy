@@ -386,10 +386,11 @@ impl DiscoveryWarningCode {
             // second, so no scan setting moves it. The next scan runs it again, and a repeat is a
             // fault to report.
             | Self::NeighbourResolutionIncomplete
-            | Self::FdbResolutionIncomplete
-            // The restart recovers the daemon, and the next scan runs from the start. A repeat is a
-            // fault to report.
-            | Self::SessionStuckDaemonRestarted => WarningRemedy::ClearsOnTheNextScan,
+            | Self::FdbResolutionIncomplete => WarningRemedy::ClearsOnTheNextScan,
+
+            // The scan broke rather than went quiet: the restart recovers the daemon, but the fault
+            // that stopped the scan is still there to report, with the daemon's log.
+            Self::SessionStuckDaemonRestarted => WarningRemedy::ReportABug,
 
             // Facts about a device, or about data that arrived malformed and stays that way.
             Self::SnmpWalkUnsupported

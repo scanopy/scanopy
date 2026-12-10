@@ -189,12 +189,16 @@ daemon-config:
 	open -a "Visual Studio Code" "$(DAEMON_CONFIG_DIR)/config.json"
 
 # Make a debug daemon's next scan spin forever when it reaches PHASE, to test the watchdog's
-# restart: `make daemon-stall PHASE=icmp_sweep`. Phases: self_report,
-# localhost_integrations, network, mdns, icmp_sweep, arp_sweep, deep_scan. The daemon deletes the
-# file when it stalls, so the restarted daemon's next scan runs normally. Release builds ignore it.
+# restart: `make daemon-stall PHASE=icmp_sweep`. Rejects a PHASE outside STALL_PHASES. When the
+# scan starts, its daemon log shows "Debug stall armed" with the phase. The daemon deletes the file
+# when it stalls, so the restarted daemon's next scan runs normally. Release builds ignore it.
+STALL_PHASES := self_report localhost_integrations network mdns icmp_sweep arp_sweep deep_scan
 daemon-stall:
-	@test -n "$(PHASE)" || { echo "Usage: make daemon-stall PHASE=icmp_sweep"; exit 1; }
-	echo "$(PHASE)" | sudo tee "$(DAEMON_CONFIG_DIR)/debug-stall-phase" > /dev/null
+	@case " $(STALL_PHASES) " in *" $(PHASE) "*) test -n "$(PHASE)" ;; *) false ;; esac || { \
+		echo "Usage: make daemon-stall PHASE=<phase>, where <phase> is one of: $(STALL_PHASES)"; \
+		exit 1; }
+	@echo "$(PHASE)" | sudo tee "$(DAEMON_CONFIG_DIR)/debug-stall-phase" > /dev/null
+	@echo "Stall armed at $(PHASE). When the next scan starts, its daemon log shows \"Debug stall armed\"."
 
 # Remove a stall daemon-stall set that no scan has reached yet.
 daemon-stall-clear:

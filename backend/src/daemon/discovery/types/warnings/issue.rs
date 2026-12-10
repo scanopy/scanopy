@@ -327,8 +327,8 @@ impl IssueOverrides for DiscoveryWarningCode {
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
             | Self::LldpPortAmbiguous
-            // It ends the run Failed, so the run's FailedScans Issue carries it. RunWarnings reads
-            // completed runs only.
+            // It ends the run Failed with SessionStoppedResponding, so that reason's FailedScans
+            // Issue carries it. RunWarnings reads completed runs only.
             | Self::SessionStuckDaemonRestarted
             // An IPv6 /64 on the daemon's own host raises it on every run, so it stays in the run's
             // report rather than on Home.

@@ -1,5 +1,5 @@
 //! The session watchdog: ends a session that ignored its cancellation, outlived its maximum
-//! duration or stopped advancing, and exits the daemon for its supervisor to restart when the
+//! duration, stopped advancing or stopped its heartbeat, and exits the daemon for its supervisor to restart when the
 //! session's task survives the abort.
 
 use anyhow::anyhow;
@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::{DaemonDiscoverySessionManager, Stopped, scan_settings_of};
 use crate::daemon::discovery::service::ops::{DiscoveryAbort, DiscoveryOps};
-use crate::daemon::discovery::service::phase::ScanPhase;
+use crate::daemon::discovery::service::phase::{HEARTBEAT_LIMIT, ScanPhase};
 use crate::daemon::discovery::types::warnings::DiscoveryWarning;
 use crate::server::discovery::r#impl::scan_settings::defaults;
 use crate::server::discovery::r#impl::types::DiscoveryType;
@@ -132,22 +132,34 @@ impl DaemonDiscoverySessionManager {
         }
 
         let progress = self.session_progress(session_id).await;
+        let since = |at: DateTime<Utc>| {
+            now_utc
+                .signed_duration_since(at)
+                .to_std()
+                .unwrap_or_default()
+        };
         let watched = Watched {
             started_at: state.started_at,
             network_phase_started: progress.as_ref().and_then(|p| p.network_phase_started),
             cancel_requested_at: state.cancel_requested_at,
-            quiet: progress.as_ref().map(|p| {
-                now_utc
-                    .signed_duration_since(p.last_activity_at)
-                    .to_std()
-                    .unwrap_or_default()
-            }),
+            quiet: progress.as_ref().map(|p| since(p.last_activity_at)),
+            heartbeat_silent: progress
+                .as_ref()
+                .and_then(|p| p.last_heartbeat_at)
+                .map(since),
         };
         let Some(expiry) = expiry_due(now, cap, &watched) else {
             return true;
         };
+        let phase = progress.as_ref().map_or(ScanPhase::Setup, |p| p.phase);
         let in_flight = progress.map(|p| p.in_flight).unwrap_or_default();
-        log_expiry(session_id, expiry, state.started_at.elapsed(), &in_flight);
+        log_expiry(
+            session_id,
+            expiry,
+            state.started_at.elapsed(),
+            phase,
+            &in_flight,
+        );
         let stopped = Stopped {
             at: now,
             expiry,
@@ -169,6 +181,8 @@ impl DaemonDiscoverySessionManager {
             .map(|session| SessionProgress {
                 network_phase_started: session.network_phase_started.get().copied(),
                 last_activity_at: session.last_activity_at(),
+                last_heartbeat_at: session.last_heartbeat_at(),
+                phase: session.current_phase(),
                 in_flight: session.in_flight_deep_scans(),
             })
     }
@@ -200,6 +214,12 @@ impl DaemonDiscoverySessionManager {
                 let abort = DiscoveryAbort::StoppedAdvancing {
                     quiet_secs: quiet.as_secs(),
                     in_flight: stopped.in_flight,
+                };
+                (Err(abort.into()), CancellationToken::new())
+            }
+            Expiry::HeartbeatStopped { silent } => {
+                let abort = DiscoveryAbort::HeartbeatStopped {
+                    silent_secs: silent.as_secs(),
                 };
                 (Err(abort.into()), CancellationToken::new())
             }
@@ -265,8 +285,24 @@ impl DaemonDiscoverySessionManager {
     }
 }
 
-fn log_expiry(session_id: Uuid, expiry: Expiry, elapsed: Duration, in_flight: &[IpAddr]) {
+fn log_expiry(
+    session_id: Uuid,
+    expiry: Expiry,
+    elapsed: Duration,
+    phase: ScanPhase,
+    in_flight: &[IpAddr],
+) {
     match expiry {
+        Expiry::HeartbeatStopped { silent } => tracing::warn!(
+            session_id = %session_id,
+            phase = phase.name(),
+            silent_secs = silent.as_secs(),
+            limit_secs = HEARTBEAT_LIMIT.as_secs(),
+            "Discovery session {session_id} sent no heartbeat for {}s during {}; its task stopped \
+             yielding, so it was stopped",
+            silent.as_secs(),
+            phase.name()
+        ),
         Expiry::CancelIgnored => tracing::warn!(
             session_id = %session_id,
             grace_secs = CANCEL_GRACE.as_secs(),
@@ -291,6 +327,9 @@ fn log_expiry(session_id: Uuid, expiry: Expiry, elapsed: Duration, in_flight: &[
 struct SessionProgress {
     network_phase_started: Option<Instant>,
     last_activity_at: DateTime<Utc>,
+    /// `None` while the session's heartbeat loop is not running.
+    last_heartbeat_at: Option<DateTime<Utc>>,
+    phase: ScanPhase,
     in_flight: Vec<IpAddr>,
 }
 
@@ -302,6 +341,9 @@ struct Watched {
     /// How long since the session last advanced. `None` before the session exists on the daemon
     /// or after it has finished there.
     quiet: Option<Duration>,
+    /// How long since the session's heartbeat loop last ticked. `None` while the loop is not
+    /// running.
+    heartbeat_silent: Option<Duration>,
 }
 
 /// Why the watchdog ends a session.
@@ -313,6 +355,10 @@ pub(super) enum Expiry {
     Cap { cap: Duration },
     /// It went [`SESSION_ACTIVITY_LIMIT`] without advancing.
     StoppedAdvancing { quiet: Duration },
+    /// Its heartbeat loop went [`HEARTBEAT_LIMIT`] without ticking while running. The loop shares
+    /// the session's task, so the task stopped yielding, and the server reaps a session silent for
+    /// 5 minutes long before [`SESSION_ACTIVITY_LIMIT`].
+    HeartbeatStopped { silent: Duration },
 }
 
 /// Whether the watchdog ends the session at `now`, and why. A cancellation the session ignored
@@ -334,6 +380,11 @@ fn expiry_due(now: Instant, cap: Duration, watched: &Watched) -> Option<Expiry> 
     };
     if now >= cap_deadline {
         return Some(Expiry::Cap { cap });
+    }
+    if let Some(silent) = watched.heartbeat_silent
+        && silent >= HEARTBEAT_LIMIT
+    {
+        return Some(Expiry::HeartbeatStopped { silent });
     }
     match watched.quiet {
         Some(quiet) if quiet >= SESSION_ACTIVITY_LIMIT => Some(Expiry::StoppedAdvancing { quiet }),
@@ -600,6 +651,119 @@ mod tests {
         }
     }
 
+    /// A session stuck in synchronous code stops its own heartbeat, and the server reaps it after
+    /// 5 minutes of silence, long before the activity limit. The watchdog ends it once its running
+    /// heartbeat loop has gone the heartbeat limit without ticking, and when the task survives the
+    /// abort, reports the phase it stopped in and restarts the daemon.
+    #[tokio::test]
+    async fn a_session_whose_heartbeat_stopped_is_restarted_naming_its_phase() {
+        let session_id = Uuid::new_v4();
+        let service = DaemonDiscoveryService::running_for_test(session_id).await;
+        let config_dir = service.config_store.dir().to_path_buf();
+        let session = service.get_session().await.unwrap();
+        session.set_phase(ScanPhase::IcmpSweep);
+        let _heartbeat = session.start_heartbeat();
+        let silent_since = crate::server::shared::clock::now()
+            - chrono::Duration::from_std(HEARTBEAT_LIMIT + Duration::from_secs(1)).unwrap();
+        session
+            .last_heartbeat_ms
+            .store(silent_since.timestamp_millis(), Ordering::Relaxed);
+
+        let (hook, stuck) = recording_hook();
+        let mut manager =
+            DaemonDiscoverySessionManager::new(service, tokio::runtime::Handle::current());
+        manager.on_stuck = hook;
+        let manager = Arc::new(manager);
+        // A blocking task, which an abort cannot end: what a task spinning in synchronous code
+        // looks like to the slot.
+        let spinning = Arc::new(AtomicBool::new(true));
+        let spin = spinning.clone();
+        manager
+            .slot
+            .install(session_id, DiscoveryType::default(), |_token| {
+                tokio::task::spawn_blocking(move || {
+                    while spin.load(Ordering::Relaxed) {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                })
+            })
+            .await
+            .ok()
+            .unwrap();
+
+        let cap = watchdog_cap(&DiscoveryType::default());
+        let now_utc = crate::server::shared::clock::now();
+        let stopped_at = Instant::now();
+        assert!(manager.sweep(session_id, cap, stopped_at, now_utc).await);
+        assert!(stuck.lock().unwrap().is_empty());
+        let past_grace = stopped_at + CANCEL_GRACE + Duration::from_secs(1);
+        assert!(!manager.sweep(session_id, cap, past_grace, now_utc).await);
+
+        let terminal = terminal(&manager).await;
+        spinning.store(false, Ordering::Relaxed);
+        let _ = std::fs::remove_dir_all(&config_dir);
+
+        let stuck = stuck.lock().unwrap();
+        assert_eq!(stuck.len(), 1);
+        assert_eq!(stuck[0].phase, ScanPhase::IcmpSweep);
+        let terminal = terminal.expect("the failed result was not kept");
+        assert_eq!(terminal.phase, DiscoveryPhase::Failed);
+        assert!(terminal.warnings.iter().any(|w| matches!(
+            w,
+            DiscoveryWarning::SessionStuckDaemonRestarted { phase, .. } if phase == "icmp_sweep"
+        )));
+    }
+
+    /// The heartbeat limit is far below the activity limit, and a healthy scan goes up to 15
+    /// minutes without advancing. A live heartbeat keeps that quiet stretch running.
+    #[tokio::test]
+    async fn a_quiet_session_with_a_live_heartbeat_keeps_running() {
+        let session_id = Uuid::new_v4();
+        let (manager, stuck) = wedged_manager(session_id).await;
+        let session = manager.discovery_service.get_session().await.unwrap();
+        let _heartbeat = session.start_heartbeat();
+        let quiet_since = crate::server::shared::clock::now() - chrono::Duration::minutes(10);
+        session
+            .last_activity_ms
+            .store(quiet_since.timestamp_millis(), Ordering::Relaxed);
+
+        let cap = watchdog_cap(&DiscoveryType::default());
+        let now_utc = crate::server::shared::clock::now();
+        assert!(
+            manager
+                .sweep(session_id, cap, Instant::now(), now_utc)
+                .await
+        );
+        assert!(manager.slot.running().await.is_some());
+        assert!(stuck.lock().unwrap().is_empty());
+        assert!(terminal(&manager).await.is_none());
+    }
+
+    /// Before the heartbeat loop starts and after it ends, its last tick is old by design: the
+    /// session is starting or finishing, not stuck.
+    #[tokio::test]
+    async fn an_old_heartbeat_does_not_end_a_session_whose_loop_is_not_running() {
+        let session_id = Uuid::new_v4();
+        let (manager, stuck) = wedged_manager(session_id).await;
+        let session = manager.discovery_service.get_session().await.unwrap();
+        drop(session.start_heartbeat());
+        let silent_since = crate::server::shared::clock::now() - chrono::Duration::minutes(10);
+        session
+            .last_heartbeat_ms
+            .store(silent_since.timestamp_millis(), Ordering::Relaxed);
+
+        let cap = watchdog_cap(&DiscoveryType::default());
+        let now_utc = crate::server::shared::clock::now();
+        assert!(
+            manager
+                .sweep(session_id, cap, Instant::now(), now_utc)
+                .await
+        );
+        assert!(manager.slot.running().await.is_some());
+        assert!(stuck.lock().unwrap().is_empty());
+        assert!(terminal(&manager).await.is_none());
+    }
+
     #[test]
     fn a_quiet_stretch_is_allowed_up_to_the_activity_limit() {
         let now = Instant::now();
@@ -608,6 +772,7 @@ mod tests {
             network_phase_started: None,
             cancel_requested_at: None,
             quiet: Some(quiet),
+            heartbeat_silent: None,
         };
         let cap = Duration::from_secs(6 * 3600);
         // One SNMP execute, the longest a healthy scan goes without advancing.

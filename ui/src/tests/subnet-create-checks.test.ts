@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { checkNewCidr } from '#lib/features/subnets/create-checks.ts';
+import { checkNewCidr, parentReach } from '#lib/features/subnets/create-checks.ts';
+import type { Daemon } from '#lib/features/daemons/types/base.ts';
+import type { Discovery } from '#lib/features/discovery/types/base.ts';
 import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
 import type { components } from '#lib/api/schema';
 
@@ -67,5 +69,70 @@ describe('checkNewCidr', () => {
 		const checks = checkNewCidr('0.0.0.0/0', HQ, [internet]);
 
 		expect(checks.sameHere).toBeNull();
+	});
+});
+
+describe('checkNewCidr within', () => {
+	it('lists the settled subnets on this site that hold the range, smallest first', () => {
+		const subnets = [
+			subnet('campus', '10.0.0.0/16'),
+			subnet('lan', '10.0.1.0/24'),
+			subnet('same', '10.0.1.0/26'),
+			subnet('guess', '10.0.1.0/25', HQ, assumed),
+			subnet('dc-lan', '10.0.1.0/24', DC),
+			subnet('beside', '10.0.2.0/24')
+		];
+
+		const checks = checkNewCidr('10.0.1.0/26', HQ, subnets);
+
+		expect(checks.within.map((s) => s.id)).toEqual(['lan', 'campus']);
+	});
+});
+
+describe('parentReach', () => {
+	const daemon = { id: 'gateway', name: 'gateway' } as Daemon;
+	const scanOf = (id: string, daemon_id: string, subnet_ids: string[] | null) =>
+		({
+			id,
+			name: id,
+			site_id: HQ,
+			daemon_id,
+			run_type: { type: 'AdHoc', last_run: null },
+			discovery_type: { type: 'Unified', subnet_ids, host_id: 'host' }
+		}) as unknown as Discovery;
+	const interfaced = {
+		...subnet('lan', '192.168.1.0/24'),
+		cidr_lock: { type: 'DaemonInterface', daemon_id: 'gateway' }
+	} as SubnetResponse;
+	const routed = subnet('branch', '10.20.0.0/16');
+
+	it("offers an interfaced parent's daemon scans, and only that daemon's", () => {
+		const scans = [scanOf('nightly', 'gateway', null), scanOf('other', 'remote', ['branch'])];
+
+		const reach = parentReach(interfaced, [daemon], scans);
+
+		expect(reach.type).toBe('Interfaced');
+		expect(reach.type === 'Interfaced' && reach.scans.map((d) => d.id)).toEqual(['nightly']);
+	});
+
+	it('reaches an interfaced parent with no scans to add the range to', () => {
+		const reach = parentReach(interfaced, [daemon], [scanOf('other', 'remote', null)]);
+
+		expect(reach).toMatchObject({ type: 'Interfaced', scans: [] });
+	});
+
+	it('offers the scans that sweep a routed parent', () => {
+		const scans = [scanOf('sweeps', 'remote', ['branch']), scanOf('elsewhere', 'remote', null)];
+
+		const reach = parentReach(routed, [daemon], scans);
+
+		expect(reach.type === 'Swept' && reach.scans.map((d) => d.id)).toEqual(['sweeps']);
+	});
+
+	it('leaves a parent no scan sweeps, and no parent, unswept', () => {
+		const scans = [scanOf('elsewhere', 'remote', null)];
+
+		expect(parentReach(routed, [daemon], scans).type).toBe('Unswept');
+		expect(parentReach(null, [daemon], scans).type).toBe('Unswept');
 	});
 });
