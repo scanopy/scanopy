@@ -21,6 +21,7 @@ import type { Tag } from '#lib/features/tags/types/base.ts';
 import {
 	common_legacy,
 	common_manual,
+	common_phase,
 	discovery_schedulePausedFreePlan,
 	discovery_schedulePausedLapsed,
 	common_tags,
@@ -66,6 +67,8 @@ export interface DiscoveryScheduledColumnsContext {
 	schedulePaused: () => boolean;
 	getActiveSession: (discovery: Discovery) => DiscoveryUpdatePayload | null;
 	progressCell: () => Snippet<[Discovery, string]>;
+	phaseCell: () => Snippet<[Discovery, string]>;
+	runTypeCell: () => Snippet<[Discovery, string]>;
 	daemonValues: () => FieldValueCount[] | undefined;
 	siteValues: () => FieldValueCount[] | undefined;
 	typeValues: () => FieldValueCount[] | undefined;
@@ -151,7 +154,8 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			filterOptions: fieldValueOptions(ctx.runTypeValues()),
 			getFilterValue: (item) => item.run_type.type,
 			getGroupValue: (item) => item.run_type.type,
-			display: { order: 1 }
+			// The cell adds the paid-plan badge to a schedule the plan doesn't run.
+			display: { order: 1, cell: ctx.runTypeCell() }
 		},
 		last_run: {
 			// A date column so it sorts by time. The ISO string rather than a Date, so the cell
@@ -183,6 +187,14 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 								? discovery_schedulePausedFreePlan()
 								: formatScheduleDisplay(item.run_type.cron_schedule, item.run_type.timezone),
 				display: { hiddenByDefault: true }
+			},
+			{
+				key: 'phase',
+				label: common_phase(),
+				// A running scan's phase, beside its progress. Like progress, it belongs to the run.
+				type: 'string',
+				getValue: (item) => ctx.getActiveSession(item)?.phase ?? '',
+				display: { trailing: true, cell: ctx.phaseCell() }
 			},
 			{
 				key: 'progress',

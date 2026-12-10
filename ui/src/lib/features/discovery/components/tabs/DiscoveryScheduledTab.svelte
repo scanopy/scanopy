@@ -10,6 +10,9 @@
 	import type { Discovery } from '../../types/base';
 	import type { DiscoveryConfigOrderField } from '../../queries';
 	import SessionPhaseProgress from '../cards/SessionPhaseProgress.svelte';
+	import Tag from '#lib/shared/components/data/Tag.svelte';
+	import { upgradeTagProps } from '#lib/features/billing/upgrade-tag.ts';
+	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import DiscoveryEditModal from '../DiscoveryModal/DiscoveryEditModal.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import LoadFailedState from '#lib/shared/components/layout/LoadFailedState.svelte';
@@ -30,7 +33,8 @@
 		useCancelDiscoveryMutation,
 		useBulkStartDiscoveriesMutation,
 		useBulkCancelDiscoveriesMutation,
-		useBulkSetDiscoveriesEnabledMutation
+		useBulkSetDiscoveriesEnabledMutation,
+		cancellingSessions
 	} from '../../queries';
 	import type { DiscoveryUpdatePayload } from '../../types/api';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -50,7 +54,10 @@
 		common_confirmDeleteName,
 		common_create,
 		common_cancel,
+		common_cancelling,
 		common_delete,
+		discovery_schedulePausedFreePlan,
+		discovery_schedulePausedLapsed,
 		common_disable,
 		common_none,
 		common_edit,
@@ -363,6 +370,8 @@
 			schedulePaused: () => schedulePaused,
 			getActiveSession,
 			progressCell: () => progressCell,
+			phaseCell: () => phaseCell,
+			runTypeCell: () => runTypeCell,
 			daemonValues: () => fieldValuesQuery.data?.daemon_id,
 			siteValues: () => fieldValuesQuery.data?.site_id,
 			typeValues: () => fieldValuesQuery.data?.discovery_type,
@@ -374,14 +383,51 @@
 	const issueBadges = useIssueRowBadges();
 </script>
 
+{#snippet emptyCell()}
+	<span class="text-muted" aria-hidden="true">—</span>
+	<span class="sr-only">{common_none()}</span>
+{/snippet}
+
+{#snippet phaseCell(discovery: Discovery)}
+	{@const session = getActiveSession(discovery)}
+	{#if session}
+		<span class="text-sm font-medium text-accent">
+			{$cancellingSessions.get(session.session_id) === true ? common_cancelling() : session.phase}
+		</span>
+	{:else}
+		{@render emptyCell()}
+	{/if}
+{/snippet}
+
 {#snippet progressCell(discovery: Discovery)}
 	{@const session = getActiveSession(discovery)}
 	{#if session}
-		<SessionPhaseProgress {session} />
+		<SessionPhaseProgress {session} showPhase={false} />
 	{:else}
-		<span class="text-muted" aria-hidden="true">—</span>
-		<span class="sr-only">{common_none()}</span>
+		{@render emptyCell()}
 	{/if}
+{/snippet}
+
+<!-- A schedule the plan doesn't run carries the paid-plan badge, which opens the plans. -->
+{#snippet runTypeCell(discovery: Discovery)}
+	<span class="flex min-w-0 items-center gap-1.5">
+		<span class="truncate text-tertiary">{discovery.run_type.type}</span>
+		{#if discovery.run_type.type === 'Scheduled' && schedulePaused}
+			<Tag
+				{...upgradeTagProps(
+					scheduleLapsed ? discovery_schedulePausedLapsed() : discovery_schedulePausedFreePlan()
+				)}
+				onclick={(e) => {
+					e.stopPropagation();
+					triggerUpgrade({
+						feature: 'scheduled_discovery',
+						source: 'discovery_scheduled_tab',
+						surface: 'discovery_tab'
+					});
+				}}
+			/>
+		{/if}
+	</span>
 {/snippet}
 
 <!-- The page's own actions, last in the table toolbar beside the filter and columns. -->
