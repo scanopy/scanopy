@@ -116,6 +116,8 @@ export const COVERED_FIXTURES = [
 	{ file: 'guest-states.json', key: 'guest_states', kind: 'typeMetadata' },
 	// A daemon's health, the most severe status that applies, keyed by `DaemonHealth`.
 	{ file: 'daemon-healths.json', key: 'daemon_healths', kind: 'typeMetadata' },
+	// How a scan configuration runs (the Scans table's run type tag), keyed by `RunStatus`.
+	{ file: 'run-statuses.json', key: 'run_statuses', kind: 'typeMetadata' },
 	// The Setup list's step types, keyed by `SetupItemDiscriminants`.
 	{ file: 'setup-items.json', key: 'setup_items', kind: 'typeMetadata' },
 	// The Issues list: each Issue type, keyed by `IssueDiscriminants`, its category and priority

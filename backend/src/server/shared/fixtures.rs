@@ -338,6 +338,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .collect();
     write_fixture(&guest_states, output_dir, "guest-states.json");
 
+    // How a scan configuration runs (the Scans table's run type tag), keyed by `RunStatus`.
+    let run_statuses: Vec<TypeMetadata> =
+        crate::server::discovery::r#impl::types::RunStatus::iter()
+            .map(|s| s.to_metadata())
+            .collect();
+    write_fixture(&run_statuses, output_dir, "run-statuses.json");
+
     // A daemon's health, the most severe status that applies, keyed by `DaemonHealth`.
     let daemon_healths: Vec<TypeMetadata> =
         crate::server::daemons::r#impl::api::DaemonHealth::iter()

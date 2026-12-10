@@ -459,6 +459,10 @@ pub(crate) fn reap(
         };
         let daemon_id = session.daemon_id;
         let last_update_at = maps.last_updated.get(session_id).copied();
+        // Restamp the tombstone. The old stamp is already past the stall threshold, which is why
+        // the session was reaped, so the next sweep would evict it and the daemon's late terminal
+        // update would be recorded as a second run.
+        maps.last_updated.insert(*session_id, now);
         let previous_phase = session.phase;
 
         session.phase = DiscoveryPhase::Failed;
@@ -863,14 +867,22 @@ mod tests {
             &[stalled_as(&stalled)],
             crate::server::shared::clock::now(),
         );
-
-        let late = apply_update(
-            &mut maps.borrow(),
-            &with_phase(&stalled, DiscoveryPhase::Scanning),
-            crate::server::shared::clock::now(),
+        // The stall sweep's next pass runs before the daemon's late update arrives.
+        evict_tombstones(
+            &maps.sessions,
+            &mut maps.last_updated,
+            crate::server::shared::clock::now() + Duration::minutes(1),
+            threshold(),
         );
 
-        assert!(matches!(late, UpdateOutcome::Ignored));
+        for phase in [DiscoveryPhase::Scanning, DiscoveryPhase::Failed] {
+            let late = apply_update(
+                &mut maps.borrow(),
+                &with_phase(&stalled, phase),
+                crate::server::shared::clock::now() + Duration::minutes(1),
+            );
+            assert!(matches!(late, UpdateOutcome::Ignored));
+        }
         assert!(!maps.sessions.contains_key(&stalled.session_id));
     }
 

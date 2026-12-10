@@ -18,7 +18,11 @@ pub struct DaemonServiceFactory {
 }
 
 impl DaemonServiceFactory {
-    pub async fn new(config: Arc<ConfigStore>) -> Result<Self> {
+    /// `scan_runtime` is the runtime discovery sessions run on, apart from the one serving the API.
+    pub async fn new(
+        config: Arc<ConfigStore>,
+        scan_runtime: tokio::runtime::Handle,
+    ) -> Result<Self> {
         // Initialize services with proper dependencies
 
         // Create entity buffer first - shared between discovery service and daemon state
@@ -33,6 +37,7 @@ impl DaemonServiceFactory {
         ));
         let discovery_manager = Arc::new(DaemonDiscoverySessionManager::new(
             discovery_service.clone(),
+            scan_runtime,
         ));
         let runtime_service = Arc::new(DaemonRuntimeService::new(
             config.clone(),
@@ -84,7 +89,9 @@ mod tests {
         app_config.site_id = Some(site_id);
         app_config.daemon_api_key = Some("key".to_string());
         let config = Arc::new(ConfigStore::new(dir.path().join("config.json"), app_config));
-        let services = DaemonServiceFactory::new(config).await.unwrap();
+        let services = DaemonServiceFactory::new(config, tokio::runtime::Handle::current())
+            .await
+            .unwrap();
 
         let request = DaemonDiscoveryRequest {
             session_id: Uuid::new_v4(),
@@ -138,7 +145,9 @@ mod tests {
         // No NIC matches, so there is nothing to create and nothing waits on the server.
         app_config.interfaces = vec!["scanopy-none0".to_string()];
         let config = Arc::new(ConfigStore::new(dir.path().join("config.json"), app_config));
-        let services = DaemonServiceFactory::new(config).await.unwrap();
+        let services = DaemonServiceFactory::new(config, tokio::runtime::Handle::current())
+            .await
+            .unwrap();
 
         let request = DaemonDiscoveryRequest {
             session_id: Uuid::new_v4(),

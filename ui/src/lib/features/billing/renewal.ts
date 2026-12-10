@@ -24,6 +24,14 @@ export function renewalLabel(org: OrgBase | undefined | null): string | null {
 	return m.billing_nextRenewalOn({ date: formatDate(org.next_renewal_at) });
 }
 
+/** "$4,000.00 per year": the price of one billing period at `rate`. */
+export function periodPriceLabel(cents: number, rate: BillingPlan['rate']): string {
+	const price = (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+	return rate === 'Year'
+		? m.billing_renewalPriceYearly({ price })
+		: m.billing_renewalPriceMonthly({ price });
+}
+
 /** What a purchase renews into: shown before the customer pays. */
 export interface RenewalSummary {
 	plan: BillingPlan;

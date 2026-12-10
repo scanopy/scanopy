@@ -15,10 +15,12 @@ pub mod probe_relay;
 pub mod scanner;
 
 use std::net::IpAddr;
+use std::str::FromStr;
 use std::time::Duration;
 
 use anyhow::{Error, Result};
 use bollard::Docker;
+use bollard::models::Network;
 use cidr::IpCidr;
 use uuid::Uuid;
 
@@ -41,6 +43,7 @@ use crate::server::subnets::r#impl::base::{
     SubnetTypeAttributed, SubnetTypeValue,
 };
 use crate::server::subnets::r#impl::types::SubnetType;
+use interfaces::RuntimeNetworks;
 
 use super::{
     Checkpoint, CollectionShortfall, Completeness, ProbeContext, ProbeFailure, ProbeSuccess,
@@ -124,6 +127,56 @@ impl ContainerRuntime {
             Self::Docker => SubnetType::DockerBridge,
             Self::Podman => SubnetType::PodmanBridge,
         }
+    }
+
+    /// The name the runtime's Docker-compatible network listing gives its default network, when
+    /// a container's endpoint on it carries a different name. Podman lists its default network
+    /// (`podman`) as `bridge`. Docker's default network is `bridge` in both places.
+    pub fn listed_default_network(&self) -> Option<&'static str> {
+        match self {
+            Self::Docker => None,
+            Self::Podman => Some("bridge"),
+        }
+    }
+
+    /// The runtime's network listing as subnets, one per IPAM entry, with the listing's network
+    /// IDs, which bind container endpoints to them.
+    pub fn subnets_from_networks(
+        &self,
+        site_id: Uuid,
+        listing: Vec<Network>,
+        runtime_service_id: Uuid,
+    ) -> (Vec<Subnet>, RuntimeNetworks) {
+        let networks = RuntimeNetworks::new(
+            listing
+                .iter()
+                .filter_map(|n| Some((n.id.clone()?, n.name.clone()?))),
+        );
+        let subnets = listing
+            .into_iter()
+            .filter_map(|n| {
+                let driver = n.driver.unwrap_or_else(|| "bridge".to_string());
+                let network_name = n.name.unwrap_or_else(|| "Unknown Network".to_string());
+                let configs = n.ipam.and_then(|ipam| ipam.config)?;
+                Some((network_name, driver, configs))
+            })
+            .flat_map(|(network_name, driver, configs)| {
+                configs
+                    .iter()
+                    .filter_map(|c| {
+                        let cidr = IpCidr::from_str(c.subnet.as_ref()?).ok()?;
+                        self.subnet_from_network(
+                            site_id,
+                            cidr,
+                            network_name.clone(),
+                            &driver,
+                            runtime_service_id,
+                        )
+                    })
+                    .collect::<Vec<Subnet>>()
+            })
+            .collect();
+        (subnets, networks)
     }
 
     /// Build a subnet from one IPAM entry of a network reported by the runtime's
@@ -494,9 +547,8 @@ pub async fn execute(
     //
     // The macvlan/ipvlan networks are kept apart: they never reach host_data, and only say which
     // containers have an address of their own on the LAN.
-    let (bridge_subnets, lan_subnets): (Vec<Subnet>, Vec<Subnet>) = scanner
-        .create_network_subnets()
-        .await?
+    let (subnets, networks) = scanner.create_network_subnets().await?;
+    let (bridge_subnets, lan_subnets): (Vec<Subnet>, Vec<Subnet>) = subnets
         .into_iter()
         .partition(Subnet::is_container_bridge_subnet);
     ctx.report_progress(10).await;
@@ -512,7 +564,7 @@ pub async fn execute(
     // other container stays a service on the runtime's host, except the members of a LAN
     // container's network namespace, whose services go on its host.
     let (mut lan_containers, containers_on_host) =
-        hosts::partition_lan_containers(containers, &lan_subnets);
+        hosts::partition_lan_containers(containers, &networks, &lan_subnets);
     // A stopped container with its own LAN address has no address to record it by, so it is not
     // submitted. Its stored host stays, and the runtime's guests are not listed in full.
     let stopped_lan_containers = lan_containers
@@ -527,6 +579,7 @@ pub async fn execute(
     let containers_interfaces_and_subnets = interfaces::container_interfaces(
         runtime,
         &containers_on_host,
+        &networks,
         &bridge_subnets,
         ctx.known_subnets,
         &mut host_interfaces,
@@ -559,6 +612,7 @@ pub async fn execute(
                 scanner
                     .record_container_hosts(
                         &lan_containers,
+                        &networks,
                         &lan_subnets,
                         &bridge_subnets,
                         &placement_subnets,

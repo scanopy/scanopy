@@ -62,7 +62,7 @@ use crate::{
         },
         interfaces::{
             r#impl::base::{Interface, InterfaceDataComplete},
-            service::match_existing_interface,
+            service::{IndexTies, match_existing_interface},
         },
         ip_addresses::r#impl::base::{IPAddress, MacEvidence, MacEvidenceValue},
         ports::r#impl::{
@@ -737,11 +737,17 @@ impl HostData {
             // (the server's own #614 guard), but every merged row is a candidate again for the
             // next contributor.
             let mut claimed: HashSet<Uuid> = HashSet::new();
+            let index_ties = IndexTies::between(&contribution.interfaces, &merged);
             for entry in &contribution.interfaces {
-                if let Some(id) = match_existing_interface(entry, &merged, &claimed) {
+                if let Some(id) = match_existing_interface(entry, &merged, &claimed, &index_ties) {
                     // A wider view already described this interface, or an equal one got here
-                    // first. Either way the row that stands is the one already in.
+                    // first. Either way the row that stands is the one already in, and this view
+                    // fills only what it left empty, such as a controller's port label.
                     claimed.insert(id);
+                    if let Some(row) = merged.iter_mut().find(|row| row.id == id) {
+                        let standing = row.base.clone();
+                        row.base.merge_port_fields(&standing, &entry.base);
+                    }
                     continue;
                 }
                 claimed.insert(entry.id);
@@ -993,6 +999,7 @@ impl DiscoveryOps {
         let mut terminal_payload = self.terminal_payload.write().await;
         *terminal_payload = None;
         drop(terminal_payload);
+        super::pending_terminal::remove(self.config_store.dir());
 
         let mut current_session = self.session.write().await;
         *current_session = Some(session);
@@ -1045,6 +1052,32 @@ impl DiscoveryOps {
         &self,
         discovery_result: Result<(), Error>,
         cancel: CancellationToken,
+    ) -> Result<(), Error> {
+        self.finish(discovery_result, cancel, TerminalDelivery::Report)
+            .await
+    }
+
+    /// Finish a session the daemon is about to exit over. The terminal payload goes to the
+    /// pending file before anything else, so the restarted daemon can deliver it if this process
+    /// can't, and a DaemonPoll report gets one bounded attempt instead of minutes of retries.
+    pub async fn finish_session_before_restart(
+        &self,
+        discovery_result: Result<(), Error>,
+        cancel: CancellationToken,
+    ) -> Result<(), Error> {
+        self.finish(
+            discovery_result,
+            cancel,
+            TerminalDelivery::PersistThenReport,
+        )
+        .await
+    }
+
+    async fn finish(
+        &self,
+        discovery_result: Result<(), Error>,
+        cancel: CancellationToken,
+        delivery: TerminalDelivery,
     ) -> Result<(), Error> {
         let session = self.get_session().await?;
         let session_id = session.info.session_id;
@@ -1172,19 +1205,31 @@ impl DiscoveryOps {
         // `EntityOperation::Created` event for the historical Discovery row.
         let scanned = self.entity_buffer.get_scanned_ids().await;
 
-        // Report the terminal update (in DaemonPoll mode, this POSTs to server)
-        self.report_discovery_update_with_scanned(terminal_update.clone(), Some(scanned.clone()))
-            .await?;
+        let terminal_payload = match delivery {
+            TerminalDelivery::Report => {
+                // Report the terminal update (in DaemonPoll mode, this POSTs to server)
+                self.report_discovery_update_with_scanned(
+                    terminal_update.clone(),
+                    Some(scanned.clone()),
+                )
+                .await?;
+                let mut terminal_payload = DiscoveryUpdatePayload::from_state_and_update(
+                    self.discovery_type.clone(),
+                    session.info.clone(),
+                    terminal_update,
+                );
+                terminal_payload.scanned = Some(scanned);
+                terminal_payload
+            }
+            TerminalDelivery::PersistThenReport => {
+                self.persist_and_report(&session, terminal_update, scanned)
+                    .await
+            }
+        };
 
         // Store terminal payload for ServerPoll mode - the server polls for progress
         // and needs to receive the terminal state even after current_session is cleared.
         // This payload persists until a new session starts.
-        let mut terminal_payload = DiscoveryUpdatePayload::from_state_and_update(
-            self.discovery_type.clone(),
-            session.info.clone(),
-            terminal_update,
-        );
-        terminal_payload.scanned = Some(scanned);
         let mut stored_terminal = self.terminal_payload.write().await;
         *stored_terminal = Some(terminal_payload);
         drop(stored_terminal);
@@ -1233,23 +1278,7 @@ impl DiscoveryOps {
             update
         };
 
-        let mut payload = DiscoveryUpdatePayload::from_state_and_update(
-            self.discovery_type.clone(),
-            session.info.clone(),
-            update,
-        );
-        payload.scanned = scanned;
-        payload.last_activity_at = Some(session.last_activity_at());
-
-        // Populate estimation fields from session atomics
-        let hosts = session.hosts_discovered.load(Ordering::Relaxed);
-        if hosts > 0 {
-            payload.hosts_discovered = Some(hosts);
-        }
-        let estimate = session.estimated_remaining_secs.load(Ordering::Relaxed);
-        if estimate != u32::MAX {
-            payload.estimated_remaining_secs = Some(estimate);
-        }
+        let payload = self.wire_payload(&session, update, scanned);
 
         // A ServerPoll server collects updates by polling: the session atomics while it runs,
         // then `terminal_payload`.
@@ -1281,6 +1310,36 @@ impl DiscoveryOps {
         }
 
         Ok(())
+    }
+
+    /// The update as the server receives it: the session's identity, what the scan found, and when
+    /// it last advanced.
+    pub(super) fn wire_payload(
+        &self,
+        session: &super::base::DiscoverySession,
+        update: DiscoverySessionUpdate,
+        scanned: Option<crate::server::daemons::r#impl::api::ScannedEntityIds>,
+    ) -> DiscoveryUpdatePayload {
+        use std::sync::atomic::Ordering;
+
+        let mut payload = DiscoveryUpdatePayload::from_state_and_update(
+            self.discovery_type.clone(),
+            session.info.clone(),
+            update,
+        );
+        payload.scanned = scanned;
+        payload.last_activity_at = Some(session.last_activity_at());
+
+        // Populate estimation fields from session atomics
+        let hosts = session.hosts_discovered.load(Ordering::Relaxed);
+        if hosts > 0 {
+            payload.hosts_discovered = Some(hosts);
+        }
+        let estimate = session.estimated_remaining_secs.load(Ordering::Relaxed);
+        if estimate != u32::MAX {
+            payload.estimated_remaining_secs = Some(estimate);
+        }
+        payload
     }
 
     /// Record a credential attempt that did not succeed, if it is worth telling the operator.
@@ -1641,7 +1700,7 @@ impl DiscoveryOps {
 
     /// POST a session update, counting failures in a row so the log shows a daemon losing touch
     /// with the server before the server gives up on the session.
-    async fn post_session_update(
+    pub(super) async fn post_session_update(
         &self,
         api_client: &DaemonApiClient,
         session: &super::base::DiscoverySession,
@@ -2273,6 +2332,31 @@ pub enum DiscoveryAbort {
         /// The addresses being deep-scanned when it was stopped.
         in_flight: Vec<IpAddr>,
     },
+    /// The session's heartbeat loop went `silent_secs` without running: its task stopped
+    /// yielding. Reported when the task ended on its abort; one that kept running is `Stuck`.
+    #[error(
+        "The scan stopped responding and sent no update for {silent_secs}s, so it was stopped."
+    )]
+    HeartbeatStopped { silent_secs: u64 },
+    /// The session kept running after it was aborted, so the daemon exits for its supervisor to
+    /// restart it.
+    #[error(
+        "The scan stopped responding during {phase} and kept running {stuck_secs}s after it was \
+         stopped. The daemon restarted to recover."
+    )]
+    Stuck {
+        phase: &'static str,
+        stuck_secs: u64,
+    },
+}
+
+/// How [`DiscoveryOps::finish_session`] delivers the terminal update.
+enum TerminalDelivery {
+    /// Report it, retrying for minutes in DaemonPoll mode.
+    Report,
+    /// Write it to the pending file, then make one bounded report attempt. For a daemon about to
+    /// exit.
+    PersistThenReport,
 }
 
 fn in_flight_sentence(in_flight: &[IpAddr]) -> String {
@@ -2310,6 +2394,16 @@ fn terminal_update(
                 progress,
                 Some(abort.to_string()),
                 Some(DiscoveryTerminalReason::SessionStoppedAdvancing),
+            ),
+            // A fault the watchdog recovered by restarting the daemon. Its own reason raises a
+            // FailedScans Issue that asks for a bug report with the daemon's log.
+            Some(
+                abort @ (DiscoveryAbort::Stuck { .. } | DiscoveryAbort::HeartbeatStopped { .. }),
+            ) => (
+                DiscoveryPhase::Failed,
+                progress,
+                Some(abort.to_string()),
+                Some(DiscoveryTerminalReason::SessionStoppedResponding),
             ),
             None if cancelled => (DiscoveryPhase::Cancelled, progress, None, None),
             None => {
@@ -2654,6 +2748,60 @@ mod tests {
             None,
             "a controller beside an ifTable reader is the ordinary case, not one to report"
         );
+    }
+
+    /// GH #890, a gateway scanned over SNMP that is also the controller: the controller's port 1
+    /// is `lan` (kernel name eth0), and the walk's ifIndex 1 is `lo`. The controller's ports
+    /// join the walk's rows by name and lend them their labels, and `lo` stays itself.
+    #[test]
+    fn a_controller_port_joins_the_walks_row_by_name_not_by_number() {
+        use crate::server::interfaces::r#impl::base::if_type;
+
+        let probed = |mut row: Interface, probe: ClientProbe| {
+            row.base.interface_source = AttributeSource::Probe(probe);
+            row
+        };
+        let mut lo = port("lo", 1);
+        lo.base.if_type = Some(if_type::SOFTWARE_LOOPBACK);
+        let walk: Vec<Interface> = std::iter::once(lo)
+            .chain((0..4).map(|n| port(&format!("eth{n}"), n + 2)))
+            .map(|row| probed(row, ClientProbe::Snmp))
+            .collect();
+        let controller: Vec<Interface> = ["lan", "lan2", "wan", "wan2"]
+            .into_iter()
+            .zip(0..)
+            .map(|(label, n)| {
+                let mut row = port(&format!("eth{n}"), n + 1);
+                row.base.if_alias = Some(label.to_string());
+                probed(row, ClientProbe::UnifiController)
+            })
+            .collect();
+
+        let mut host_data = empty_host_data();
+        host_data.contribute_interfaces(
+            source(SNMP, InterfaceViewScope::FullIfTable),
+            walk,
+            true,
+            InterfaceDataComplete::default(),
+        );
+        host_data.contribute_interfaces(
+            source(UNIFI, InterfaceViewScope::PhysicalPortsOnly),
+            controller,
+            false,
+            InterfaceDataComplete::default(),
+        );
+
+        assert_eq!(host_data.interfaces.len(), 5);
+        let alias_of = |name: &str| {
+            host_data
+                .interfaces
+                .iter()
+                .find(|i| i.base.if_name.as_deref() == Some(name))
+                .and_then(|i| i.base.if_alias.clone())
+        };
+        assert_eq!(alias_of("lo"), None);
+        assert_eq!(alias_of("eth0").as_deref(), Some("lan"));
+        assert_eq!(alias_of("eth3").as_deref(), Some("wan2"));
     }
 
     /// SNMP and gNMI on one switch: both read the whole ifTable, so a port both describe keeps

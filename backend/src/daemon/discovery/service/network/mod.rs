@@ -6,6 +6,7 @@ pub mod icmp;
 pub mod mdns;
 mod performance_warnings;
 mod scan;
+mod scope;
 mod subnets;
 pub mod tcp_stack;
 

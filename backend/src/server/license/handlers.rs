@@ -538,7 +538,11 @@ pub async fn email_server_install_command(
         DownloadSource::for_server(&state).await,
         state.config.license_server_url.as_deref(),
     );
-    let command = artifacts.command(request.method);
+    let command = artifacts.command(request.method).ok_or_else(|| {
+        ApiError::bad_request(
+            "Docker Compose isn't offered for a Windows server. Use the binary install.",
+        )
+    })?;
     let install = command
         .install
         .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
@@ -549,6 +553,7 @@ pub async fn email_server_install_command(
             &install,
             InstallTarget::Server {
                 method: request.method,
+                os: request.settings.os,
                 prepare: command.prepare.as_deref(),
             },
         )

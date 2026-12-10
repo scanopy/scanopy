@@ -386,7 +386,7 @@ fn map_interfaces(
     );
 
     apply_downlinks(&mut interfaces, device, by_mac);
-    apply_uplink(&mut interfaces, device);
+    apply_uplink(&mut interfaces, device, by_mac);
     // Last, so it wins: the LLDP table is the highest-fidelity source and the only one that
     // covers non-UniFi neighbors.
     apply_lldp_table(&mut interfaces, device);
@@ -395,13 +395,14 @@ fn map_interfaces(
 
 fn port_to_interface(port: &UnifiPort, site_id: Uuid, device_mac: Option<&str>) -> Interface {
     let if_index = port.port_idx.map(|p| p.as_i32()).unwrap_or(0);
-    let name = port
-        .name
-        .clone()
-        .map(|n| n.trim().to_string())
-        .filter(|n| !n.is_empty())
-        // `if_descr` is validated non-empty, so an unnamed port needs a synthesized label.
-        .unwrap_or_else(|| format!("Port {if_index}"));
+    let label = non_empty(port.name.as_deref());
+    // `if_descr` is validated non-empty, so an unnamed port needs a synthesized label.
+    let name = label.clone().unwrap_or_else(|| format!("Port {if_index}"));
+    // A gateway names its port the way its own SNMP agent does (`eth0`), which ties this row to
+    // the SNMP walk's row by name. `port_idx` is the controller's numbering, and on a USG it is
+    // not the ifIndex (GH #890). The controller's label moves to `if_alias`, the admin-set name,
+    // so a person still sees `lan` or `wan2`.
+    let if_name = non_empty(port.ifname.as_deref()).unwrap_or_else(|| name.clone());
 
     let port_mac = port.mac.as_deref().and_then(canonical_mac);
     // UniFi commonly repeats the chassis MAC on every port. Storing it would make the third
@@ -424,8 +425,9 @@ fn port_to_interface(port: &UnifiPort, site_id: Uuid, device_mac: Option<&str>) 
         host_id: Uuid::nil(),
         site_id,
         if_index: Some(if_index),
-        if_descr: Some(name.clone()),
-        if_name: Some(name),
+        if_descr: Some(name),
+        if_name: Some(if_name),
+        if_alias: label,
         if_type: Some(IF_TYPE_ETHERNET),
         speed_bps: port
             .speed
@@ -531,7 +533,11 @@ fn add_client_macs(interface: &mut Interface, device_mac: &str, listed: &[String
 }
 
 /// Record the parent device on the port that faces it.
-fn apply_uplink(interfaces: &mut [Interface], device: &UnifiDevice) {
+fn apply_uplink(
+    interfaces: &mut [Interface],
+    device: &UnifiDevice,
+    by_mac: &HashMap<String, &UnifiDevice>,
+) {
     let Some(uplink) = &device.uplink else { return };
     let Some(parent_mac) = uplink.uplink_mac.as_deref().and_then(canonical_mac) else {
         return;
@@ -551,15 +557,29 @@ fn apply_uplink(interfaces: &mut [Interface], device: &UnifiDevice) {
     // scalar-overwrite semantics `InterfaceBase.lldp_*` had before GH #701 moved evidence into
     // `neighbor_candidates` — see `apply_lldp_table`'s doc comment ("overwriting any
     // uplink/downlink synthesis").
+    // The parent's port by the device's own name for it, where the controller sends one: a
+    // gateway's ports are stored under the name its SNMP agent reports, and their ifIndex is not
+    // the controller's `port_idx` (GH #890).
+    let parent_port_name = uplink.uplink_remote_port.and_then(|remote| {
+        by_mac
+            .get(&parent_mac)?
+            .port_table
+            .iter()
+            .find(|p| p.port_idx == Some(remote))
+            .and_then(|p| non_empty(p.ifname.as_deref()))
+    });
+
     interface.base.neighbor_candidates = vec![InterfaceNeighborEvidence {
         lldp_chassis_id: Some(LldpChassisId::MacAddress(parent_mac)),
-        // `LocallyAssigned` rather than `InterfaceName`: the resolver tries a name lookup *and
-        // then* parses the value as an ifIndex, and we set the parent's `if_index` from its own
-        // `port_idx`, so the index tier hits. `InterfaceName` would only try the name and
-        // dead-end on a bare number.
-        lldp_port_id: uplink
-            .uplink_remote_port
-            .map(|p| LldpPortId::LocallyAssigned(p.as_i32().to_string())),
+        // Otherwise `LocallyAssigned` rather than `InterfaceName`: the resolver tries a name
+        // lookup *and then* parses the value as an ifIndex, and we set the parent's `if_index`
+        // from its own `port_idx`, so the index tier hits. `InterfaceName` would only try the
+        // name and dead-end on a bare number.
+        lldp_port_id: parent_port_name.map(LldpPortId::InterfaceName).or_else(|| {
+            uplink
+                .uplink_remote_port
+                .map(|p| LldpPortId::LocallyAssigned(p.as_i32().to_string()))
+        }),
         lldp_sys_name: uplink
             .uplink_device_name
             .clone()
@@ -1446,5 +1466,46 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A USG's ports as the legacy `stat/device` sends them, with the values from GH #890:
+    /// `port_idx` 1 to 4 for `lan`, `lan2`, `wan` and `wan2`, whose kernel names are eth0 to
+    /// eth3. A switch hangs off `lan`.
+    const USG: &str = r#"{"data": [
+        {"mac": "02:00:00:00:10:00", "ip": "192.168.20.1", "name": "Gateway", "type": "ugw",
+         "port_table": [
+            {"port_idx": 1, "name": "lan", "ifname": "eth0", "mac": "02:00:00:00:10:01", "up": true},
+            {"port_idx": 2, "name": "lan2", "ifname": "eth1", "mac": "02:00:00:00:10:02"},
+            {"port_idx": 3, "name": "wan", "ifname": "eth2", "mac": "02:00:00:00:10:03", "up": true},
+            {"port_idx": 4, "name": "wan2", "ifname": "eth3", "mac": "02:00:00:00:10:04"}
+         ]},
+        {"mac": "02:00:00:00:20:00", "ip": "192.168.20.2", "name": "Switch", "type": "usw",
+         "uplink": {"port_idx": 1, "uplink_mac": "02:00:00:00:10:00", "uplink_remote_port": 1},
+         "port_table": [{"port_idx": 1, "name": "Port 1", "mac": "02:00:00:00:20:00"}]}
+    ]}"#;
+
+    /// The kernel name is the name the gateway's SNMP agent reports, so the server pairs these
+    /// rows with the walk's by name. The controller's label stays visible as the alias.
+    #[test]
+    fn a_gateway_port_carries_its_kernel_name_and_the_controllers_label() {
+        let devices = map(USG);
+        let gateway = find(&devices, "Gateway");
+        let lan = interface(gateway, 1);
+        assert_eq!(lan.base.if_name.as_deref(), Some("eth0"));
+        assert_eq!(lan.base.if_alias.as_deref(), Some("lan"));
+        assert_eq!(lan.display_name(), "lan");
+        assert_eq!(interface(gateway, 4).base.if_name.as_deref(), Some("eth3"));
+    }
+
+    /// The gateway's port 1 is not its ifIndex 1 (that is `lo`), so a child's uplink names the
+    /// port by kernel name rather than by number.
+    #[test]
+    fn an_uplink_to_a_gateway_port_names_it_by_kernel_name() {
+        let devices = map(USG);
+        let switch = find(&devices, "Switch");
+        assert_eq!(
+            candidate(interface(switch, 1)).and_then(|c| c.lldp_port_id.clone()),
+            Some(LldpPortId::InterfaceName("eth0".to_string()))
+        );
     }
 }

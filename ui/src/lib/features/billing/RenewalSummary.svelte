@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ChevronDown, ChevronUp } from '@lucide/svelte';
-	import type { RenewalSummary } from '#lib/features/billing/renewal.ts';
+	import { periodPriceLabel, type RenewalSummary } from '#lib/features/billing/renewal.ts';
 	import PlanFeatureList from '#lib/features/billing/PlanFeatureList.svelte';
 	import { planFeatureKeys, planPickerHelpers } from '#lib/features/billing/plan-features.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -12,8 +12,6 @@
 		billing_renewalAutoYearly,
 		billing_renewalCancel,
 		billing_renewalFirstCharge,
-		billing_renewalPriceMonthly,
-		billing_renewalPriceYearly,
 		billing_renewalSummaryTitle,
 		billing_showFeatures
 	} from '#lib/paraglide/messages.js';
@@ -33,9 +31,6 @@
 
 	let planType = $derived(summary.plan.type);
 	let PlanIcon = $derived(billingPlanHelpers.getIconComponent(planType));
-	let price = $derived(
-		(summary.periodCents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
-	);
 	let yearly = $derived(summary.rate === 'Year');
 	let date = $derived(formatLongDate(summary.nextChargeAt));
 
@@ -60,7 +55,7 @@
 			<p class="text-lg font-semibold text-primary">{billingPlanHelpers.getName(planType)}</p>
 		</div>
 		<p class="text-sm text-primary">
-			{yearly ? billing_renewalPriceYearly({ price }) : billing_renewalPriceMonthly({ price })}
+			{periodPriceLabel(summary.periodCents, summary.rate)}
 		</p>
 		<p class="text-sm text-secondary">
 			{summary.trialEnds ? billing_renewalFirstCharge({ date }) : billing_nextRenewalOn({ date })}

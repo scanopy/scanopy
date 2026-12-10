@@ -43,16 +43,24 @@ fn main() -> anyhow::Result<()> {
     // foreground run. If the dispatcher unexpectedly reports we're not under the SCM, fall through.
     #[cfg(windows)]
     if cli.service {
-        match win_service::try_dispatch() {
-            win_service::Dispatch::RanAsService(result) => return result,
-            win_service::Dispatch::NotUnderScm => {}
+        use scanopy::server::shared::windows_service::{Dispatch, try_dispatch};
+        // The service binPath carries the daemon flags (--config-dir, --log-file, ...), so the
+        // service re-parses them from the process command line.
+        let dispatch = try_dispatch("scanopy-daemon", |shutdown| {
+            run_on_runtimes(DaemonCli::parse().run_args, async move {
+                let _ = shutdown.await;
+            })
+        });
+        match dispatch {
+            Dispatch::RanAsService(result) => return result,
+            Dispatch::NotUnderScm => {}
         }
     }
 
     // Foreground/console: run the daemon, shutting down on Ctrl+C.
-    build_runtime()?.block_on(run_daemon(cli.run_args, async {
+    run_on_runtimes(cli.run_args, async {
         let _ = tokio::signal::ctrl_c().await;
-    }))
+    })
 }
 
 /// Raise the process open-file-descriptor soft limit toward its hard limit so discovery
@@ -132,10 +140,36 @@ fn build_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
         .build()?)
 }
 
+/// The runtime discovery sessions run on. Kept apart from the control runtime, which serves the
+/// API, polls the server and runs the session watchdog, so a session stuck in synchronous code
+/// holds only these workers.
+fn build_scan_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(4 * 1024 * 1024) // 4MB stack for deep async scanning
+        .thread_name("scanopy-scan")
+        .enable_all()
+        .build()?)
+}
+
+/// Run the daemon on the control runtime, with sessions on the scan runtime, until `shutdown`
+/// resolves.
+fn run_on_runtimes<F: std::future::Future<Output = ()>>(
+    run_args: DaemonArgs,
+    shutdown: F,
+) -> anyhow::Result<()> {
+    let control = build_runtime()?;
+    let scan = build_scan_runtime()?;
+    let result = control.block_on(run_daemon(run_args, scan.handle().clone(), shutdown));
+    // A session stuck in synchronous code never yields its worker, so exit without waiting on it.
+    scan.shutdown_background();
+    result
+}
+
 /// Run the daemon until `shutdown` resolves. The foreground path passes Ctrl+C; the Windows
 /// service path passes the SCM stop signal.
 async fn run_daemon<F: std::future::Future<Output = ()>>(
     run_args: DaemonArgs,
+    scan_runtime: tokio::runtime::Handle,
     shutdown: F,
 ) -> anyhow::Result<()> {
     // Load config from the daemon run flags
@@ -263,7 +297,14 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
     }
     tracing::info!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
-    let state = DaemonAppState::new(config_store.clone(), utils).await?;
+    let state = DaemonAppState::new(config_store.clone(), utils, scan_runtime).await?;
+    // Before the HTTP server and the DaemonPoll startup announcement: a scan result saved by a
+    // process that exited over a stuck scan reaches the server while it still has the scan running.
+    state
+        .services
+        .discovery_service
+        .deliver_pending_terminal()
+        .await;
     let runtime_service = state.services.runtime_service.clone();
 
     // Create HTTP server with config values
@@ -539,128 +580,4 @@ async fn run_daemon<F: std::future::Future<Output = ()>>(
     tracing::info!("Daemon stopped");
 
     Ok(())
-}
-
-/// Windows Service Control Manager integration. Only compiled on Windows; the daemon runs here
-/// when `daemon install` registered it as a service and the SCM launched the binary.
-#[cfg(windows)]
-mod win_service {
-    use super::{DaemonArgs, build_runtime, run_daemon};
-    use clap::Parser;
-    use scanopy::daemon::shared::config::DaemonCli;
-    use std::{
-        ffi::OsString,
-        sync::{Arc, Mutex},
-        time::Duration,
-    };
-    use windows_service::{
-        define_windows_service,
-        service::{
-            ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus,
-            ServiceType,
-        },
-        service_control_handler::{self, ServiceControlHandlerResult},
-        service_dispatcher,
-    };
-
-    /// The service name is only meaningful for shared-process services; ours is OWN_PROCESS, so
-    /// the SCM ignores it, but the API still requires a value.
-    const SERVICE_NAME: &str = "scanopy-daemon";
-    const SERVICE_TYPE: ServiceType = ServiceType::OWN_PROCESS;
-    /// ERROR_FAILED_SERVICE_CONTROLLER_CONNECT — returned by StartServiceCtrlDispatcher when the
-    /// process was not launched by the SCM (i.e. we're running from a normal console).
-    const ERROR_FAILED_SERVICE_CONTROLLER_CONNECT: i32 = 1063;
-
-    pub enum Dispatch {
-        /// The SCM launched us and the service ran to completion (or failed).
-        RanAsService(anyhow::Result<()>),
-        /// Not launched by the SCM — the caller should run the daemon in the foreground.
-        NotUnderScm,
-    }
-
-    /// Attempt to connect to the SCM and run as a service. Blocks until the service stops when it
-    /// is a service; returns `NotUnderScm` immediately when running from a console.
-    pub fn try_dispatch() -> Dispatch {
-        match service_dispatcher::start(SERVICE_NAME, ffi_service_main) {
-            Ok(()) => Dispatch::RanAsService(Ok(())),
-            Err(windows_service::Error::Winapi(io))
-                if io.raw_os_error() == Some(ERROR_FAILED_SERVICE_CONTROLLER_CONNECT) =>
-            {
-                Dispatch::NotUnderScm
-            }
-            Err(e) => Dispatch::RanAsService(Err(e.into())),
-        }
-    }
-
-    define_windows_service!(ffi_service_main, service_main);
-
-    fn service_main(_arguments: Vec<OsString>) {
-        // Errors here can't reach the SCM meaningfully, and stderr is discarded under the SCM, so
-        // log them too: the daemon's file log (via --log-file in the service binPath) is the only
-        // place a service operator can see why it stopped.
-        if let Err(e) = run_service() {
-            tracing::error!("Daemon stopped with an error: {e:#}");
-            eprintln!("scanopy-daemon service error: {e}");
-        }
-    }
-
-    fn run_service() -> anyhow::Result<()> {
-        // Bridge the SCM STOP control (delivered on an SCM thread) to the async shutdown future.
-        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
-        let shutdown_tx = Arc::new(Mutex::new(Some(shutdown_tx)));
-
-        let event_handler = {
-            let shutdown_tx = shutdown_tx.clone();
-            move |control_event| -> ServiceControlHandlerResult {
-                match control_event {
-                    ServiceControl::Stop => {
-                        if let Some(tx) = shutdown_tx.lock().unwrap().take() {
-                            let _ = tx.send(());
-                        }
-                        ServiceControlHandlerResult::NoError
-                    }
-                    ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
-                    _ => ServiceControlHandlerResult::NotImplemented,
-                }
-            }
-        };
-
-        let status_handle = service_control_handler::register(SERVICE_NAME, event_handler)?;
-
-        // Report RUNNING promptly so the SCM start handshake succeeds. The daemon's own
-        // connect/retry loop happens afterwards inside `run_daemon` and must not block this.
-        let running_status = ServiceStatus {
-            service_type: SERVICE_TYPE,
-            current_state: ServiceState::Running,
-            controls_accepted: ServiceControlAccept::STOP,
-            exit_code: ServiceExitCode::Win32(0),
-            checkpoint: 0,
-            wait_hint: Duration::default(),
-            process_id: None,
-        };
-        status_handle.set_service_status(running_status)?;
-
-        // The service binPath carries the daemon flags (--name, --config-dir, --log-file, ...),
-        // so re-parse them from the process command line.
-        let cli = DaemonCli::parse();
-        let run_args: DaemonArgs = cli.run_args;
-
-        let result = build_runtime()?.block_on(run_daemon(run_args, async move {
-            let _ = shutdown_rx.await;
-        }));
-
-        // Always report STOPPED so the SCM doesn't leave the service stuck in STOP_PENDING.
-        let stopped_status = ServiceStatus {
-            service_type: SERVICE_TYPE,
-            current_state: ServiceState::Stopped,
-            controls_accepted: ServiceControlAccept::empty(),
-            exit_code: ServiceExitCode::Win32(if result.is_ok() { 0 } else { 1 }),
-            checkpoint: 0,
-            wait_hint: Duration::default(),
-            process_id: None,
-        };
-        status_handle.set_service_status(stopped_status)?;
-
-        result
-    }
 }

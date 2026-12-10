@@ -6,7 +6,7 @@
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { Loader2 } from '@lucide/svelte';
-	import type { DaemonOS } from '../utils';
+	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
 	import {
 		daemons_troubleshoot_isDaemonRunning,
@@ -134,30 +134,8 @@
 		}
 	});
 
-	// Effective log file path — custom if set, otherwise OS default
 	let hasCustomLogPath = $derived(!!logFilePath && logFilePath !== 'none');
-	let effectiveLogPath = $derived.by(() => {
-		if (hasCustomLogPath) {
-			// If custom path looks like a directory, append daemon filename
-			if (logFilePath.endsWith('/') || logFilePath.endsWith('\\') || !logFilePath.includes('.')) {
-				const name = daemonName || 'scanopy-daemon';
-				const sep = logFilePath.endsWith('/') || logFilePath.endsWith('\\') ? '' : '/';
-				return `${logFilePath}${sep}${name}.log`;
-			}
-			return logFilePath;
-		}
-		const name = daemonName || 'scanopy-daemon';
-		switch (selectedOS) {
-			case 'linux':
-				return `/var/log/scanopy/${name}.log`;
-			case 'macos':
-				return `~/Library/Logs/scanopy/${name}.log`;
-			case 'windows':
-				return `%ProgramData%\\scanopy\\${name}.log`;
-			default:
-				return `/var/log/scanopy/${name}.log`;
-		}
-	});
+	let effectiveLogPath = $derived(daemonLogPath(selectedOS, daemonName, logFilePath));
 
 	// Docker-specific: mounted volume path on host
 	let dockerHostLogPath = $derived.by(() => {
@@ -165,19 +143,9 @@
 		return `/var/log/scanopy/${name}.log`;
 	});
 
-	// OS-specific log commands
-	let logCommand = $derived.by(() => {
-		if (isDocker) return `docker logs ${daemonName || 'scanopy-daemon'} --tail 50`;
-		switch (selectedOS) {
-			case 'linux':
-			case 'macos':
-				return `tail -50 ${effectiveLogPath}`;
-			case 'windows':
-				return `Get-Content "${effectiveLogPath}" -Tail 50`;
-			default:
-				return `tail -50 ${effectiveLogPath}`;
-		}
-	});
+	let logCommand = $derived(
+		daemonLogCommand(selectedOS, { daemonName, logFilePath, docker: isDocker })
+	);
 
 	let journalCommand = $derived(
 		selectedOS === 'linux' && !isDocker ? 'journalctl -u scanopy-daemon -n 50 --no-pager' : ''

@@ -235,6 +235,10 @@ pub struct UnifiPort {
     pub port_idx: Option<FlexInt>,
     /// unpoller: `Port.Name` (e.g. `"Port 1"`, or an admin-set label).
     pub name: Option<String>,
+    /// unpoller: `Port.Ifname`. The device's own kernel name for the port (`eth0`), sent for
+    /// gateway ports. It is the name the device's SNMP agent reports as ifName, where `name`
+    /// (`lan`, `wan2`) is the controller's label.
+    pub ifname: Option<String>,
     /// unpoller: `Port.Up` — link state.
     pub up: Option<FlexBool>,
     /// unpoller: `Port.Enable` — admin state.

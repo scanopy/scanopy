@@ -24,7 +24,7 @@ mod bundle;
 pub use bundle::{
     DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DaemonBundleContents, DaemonBundleFile,
     DaemonBundleStatus, DaemonDownload, daemon_bundle_dir, daemon_bundle_download,
-    serve_bundle_file,
+    daemon_bundle_download_powershell, serve_bundle_file,
 };
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
@@ -124,15 +124,26 @@ impl DownloadSource {
     /// PowerShell that downloads the Windows exe to `out_file`. Through Scarf it falls back to
     /// GitHub. Every request stops on error, so a caller running under
     /// `$ErrorActionPreference = 'Stop'` halts when no source answers.
-    fn windows_exe_download(self, out_file: &str) -> String {
+    pub(crate) fn windows_exe_download(self, out_file: &str) -> String {
+        self.windows_download(WINDOWS_EXE_SCARF_URL, WINDOWS_EXE_GITHUB_URL, out_file)
+    }
+
+    /// PowerShell that downloads a release asset to `out_file`, from `scarf_url` with a fallback
+    /// to `github_url`, or from `github_url` alone.
+    pub(crate) fn windows_download(
+        self,
+        scarf_url: &str,
+        github_url: &str,
+        out_file: &str,
+    ) -> String {
         match self {
             Self::Scarf => format!(
-                "try {{ Invoke-WebRequest -Uri \"{WINDOWS_EXE_SCARF_URL}\" -OutFile \"{out_file}\" -ErrorAction Stop }} \
+                "try {{ Invoke-WebRequest -Uri \"{scarf_url}\" -OutFile \"{out_file}\" -ErrorAction Stop }} \
                  catch {{ Write-Host \"get.scanopy.net unreachable, downloading from GitHub\"; \
-                 Invoke-WebRequest -Uri \"{WINDOWS_EXE_GITHUB_URL}\" -OutFile \"{out_file}\" -ErrorAction Stop }}"
+                 Invoke-WebRequest -Uri \"{github_url}\" -OutFile \"{out_file}\" -ErrorAction Stop }}"
             ),
             Self::Github => format!(
-                "Invoke-WebRequest -Uri \"{WINDOWS_EXE_GITHUB_URL}\" -OutFile \"{out_file}\" -ErrorAction Stop"
+                "Invoke-WebRequest -Uri \"{github_url}\" -OutFile \"{out_file}\" -ErrorAction Stop"
             ),
         }
     }

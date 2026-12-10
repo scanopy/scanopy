@@ -10,12 +10,13 @@
 	import type { SubnetResponse } from '#lib/features/subnets/types/base.ts';
 	import { hiddenWhen } from '#lib/shared/components/data/types.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
-	import { withRoutedTarget } from '../../utils/targets';
+	import { replacedDaemonNetworks, withRoutedTarget } from '../../utils/targets';
 	import {
 		common_subnets,
 		discovery_daemonHostMissing,
 		discovery_daemonHostMissingHelp,
 		discovery_daemonNetworkAlwaysScanned,
+		discovery_daemonNetworkReplaced,
 		discovery_leaveOutNetwork,
 		discovery_leaveOutNetworkLinkText,
 		discovery_planningDaemonsLinkText,
@@ -55,7 +56,8 @@
 		return daemon.interfaced_subnet_ids.includes(s.id);
 	}
 
-	// Every scan sweeps the daemon's own networks, so they lead the list and can't be removed.
+	// The daemon's own networks lead the list and can't be removed. A routed target inside one
+	// replaces it for this scan.
 	let daemonNetworks = $derived(subnetsData.filter((s) => isDaemonNetwork(s) && scanEligible(s)));
 
 	let routedSubnets = $derived(
@@ -63,6 +65,18 @@
 			.map((id) => subnetsData.find((s) => s.id === id))
 			.filter((s): s is SubnetResponse => s !== undefined && !isDaemonNetwork(s))
 	);
+
+	let replaced = $derived(replacedDaemonNetworks(daemonNetworks, routedSubnets));
+
+	function replacedReason(s: { id: string }): string | null {
+		const inside = replaced.get(s.id);
+		if (!inside) return null;
+		return discovery_daemonNetworkReplaced({ subnets: inside.map((t) => t.cidr).join(', ') });
+	}
+
+	function daemonNetworkReason(s: { id: string }): string {
+		return replacedReason(s) ?? discovery_daemonNetworkAlwaysScanned();
+	}
 
 	let items = $derived([...daemonNetworks, ...routedSubnets]);
 
@@ -117,16 +131,8 @@
 </script>
 
 {#snippet targetsHelp()}
-	<!-- One size throughout: DocsHint draws its sentence at text-xs. -->
 	<div class="flex flex-wrap items-baseline gap-x-1 text-xs">
 		<span>{discovery_targetsHelp()}</span>
-		<DocsHint
-			text={discovery_leaveOutNetwork()}
-			href={docsUrl(
-				'/docs/guides/networking/multiple-daemons/#restricting-daemons-to-specific-interfaces'
-			)}
-			linkText={discovery_leaveOutNetworkLinkText()}
-		/>
 		<span>{discovery_targetsRoutedHelp()}</span>
 	</div>
 {/snippet}
@@ -162,12 +168,26 @@
 			{items}
 			optionDisplayComponent={SubnetDisplay}
 			itemDisplayComponent={SubnetDisplay}
-			getItemDisabledReason={(s) =>
-				isDaemonNetwork(s) ? discovery_daemonNetworkAlwaysScanned() : null}
-			itemRemoveUnavailable={(s) =>
-				hiddenWhen(isDaemonNetwork(s), discovery_daemonNetworkAlwaysScanned())}
+			getItemDisabledReason={(s) => (isDaemonNetwork(s) ? daemonNetworkReason(s) : null)}
+			itemRemoveUnavailable={(s) => hiddenWhen(isDaemonNetwork(s), daemonNetworkReason(s))}
 			onAdd={(id) => (formData = withRoutedTarget(formData, id))}
 			onRemove={handleRemove}
-		/>
+		>
+			{#snippet itemExpandedSnippet({ item })}
+				{#if isDaemonNetwork(item)}
+					{@const reason = replacedReason(item)}
+					<div class="w-full space-y-1">
+						{#if reason}
+							<p class="text-xs text-secondary">{reason}</p>
+						{/if}
+						<DocsHint
+							text={discovery_leaveOutNetwork()}
+							href={docsUrl('/docs/using-scanopy/discovery/#scan-subnets')}
+							linkText={discovery_leaveOutNetworkLinkText()}
+						/>
+					</div>
+				{/if}
+			{/snippet}
+		</ListManager>
 	{/if}
 </div>

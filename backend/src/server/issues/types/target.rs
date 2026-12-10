@@ -139,7 +139,7 @@ impl Issue {
             | A::SetServerEnv { .. }
             | A::RaiseFdLimit
             | A::OpenDaemonConfigGuide => docs_page(),
-            A::ReportBug => External(docs::BUG_REPORT.to_string()),
+            A::ReportBug => self.report_bug_target(),
             A::TroubleshootDevice | A::OpenScanRun => self.run_target(),
             A::ResolveAssumedRange => self.resolve_target(),
             A::ResolveUnconfirmedHost => self.resolve_target(),
@@ -171,6 +171,22 @@ impl Issue {
                 None => IssueFixTarget::App("#discovery-history".to_string()),
             },
             _ => IssueFixTarget::App("#discovery-history".to_string()),
+        }
+    }
+
+    /// The bug report dialog over the Issues tab, which shows the command for the run's daemon log
+    /// before it opens the bug tracker. An Issue with no run opens the bug tracker directly.
+    fn report_bug_target(&self) -> IssueFixTarget {
+        let run_id = match self {
+            Self::RunWarnings { discovery_id, .. } => Some(*discovery_id),
+            Self::FailedScans { scans, .. } => scans.first().map(|s| s.run_id),
+            _ => None,
+        };
+        match (self.daemon_id(), run_id) {
+            (Some(daemon_id), Some(run_id)) => IssueFixTarget::App(format!(
+                "?modal=report-bug&daemon={daemon_id}&run={run_id}#issues"
+            )),
+            _ => IssueFixTarget::External(docs::BUG_REPORT.to_string()),
         }
     }
 
@@ -322,4 +338,65 @@ fn review_inferred(tab: &str, site_id: Option<&Uuid>) -> IssueFixTarget {
         Some(site_id) => format!("?sources=Inferred&site_ids={site_id}#{tab}"),
         None => format!("?sources=Inferred#{tab}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every Issue that asks for a bug report opens the report dialog on the run that raised it,
+    /// so the dialog can show the command for that run's daemon log.
+    #[test]
+    fn a_bug_report_target_carries_the_daemon_and_run() {
+        let issues: Vec<Issue> = [
+            IssueDiscriminants::FailedScans,
+            IssueDiscriminants::RunWarnings,
+        ]
+        .into_iter()
+        .flat_map(IssueDiscriminants::sample_issues)
+        .filter(|issue| issue.fix().action == IssueAction::ReportBug)
+        .collect();
+        assert!(
+            issues
+                .iter()
+                .any(|i| matches!(i, Issue::FailedScans { .. }))
+        );
+        for issue in issues {
+            let (daemon_id, run_id) = match &issue {
+                Issue::FailedScans {
+                    daemon_id, scans, ..
+                } => (*daemon_id, scans[0].run_id),
+                Issue::RunWarnings {
+                    daemon_id,
+                    discovery_id,
+                    ..
+                } => (*daemon_id, *discovery_id),
+                other => panic!("unexpected Issue {other:?}"),
+            };
+            assert_eq!(
+                issue.fix_target(true),
+                IssueFixTarget::App(format!(
+                    "?modal=report-bug&daemon={daemon_id}&run={run_id}#issues"
+                )),
+                "{issue:?}"
+            );
+        }
+    }
+
+    /// A FailedScans Issue whose scan list is empty has no run to report on, so it opens the bug
+    /// tracker.
+    #[test]
+    fn a_bug_report_without_a_run_opens_the_bug_tracker() {
+        let issue = Issue::FailedScans {
+            daemon_id: Uuid::new_v4(),
+            daemon_name: "edge-01".to_string(),
+            site_id: Uuid::new_v4(),
+            reason: DiscoveryTerminalReason::SessionStoppedResponding,
+            scans: Vec::new(),
+        };
+        assert_eq!(
+            issue.fix_target(true),
+            IssueFixTarget::External(docs::BUG_REPORT.to_string())
+        );
+    }
 }

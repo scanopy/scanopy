@@ -152,13 +152,16 @@ impl IssueOverrides for DiscoveryWarningCode {
             }
             Self::ArpSweepTruncated | Self::IcmpSweepTruncated => IssueFix::new(A::LowerArpCutoff),
             Self::GuestOutsideScan => IssueFix::new(A::AddSubnetToScan),
-            Self::SubnetProbedWithoutInterface => IssueFix::new(A::NarrowScan),
+            Self::SubnetProbedWithoutInterface | Self::SubnetTooLargeToScan => {
+                IssueFix::new(A::NarrowScan)
+            }
             Self::ContainerSubnetScanned => IssueFix::new(A::RemoveSubnetFromScan),
             Self::NeighbourResolutionIncomplete
             | Self::FdbResolutionIncomplete
             | Self::VlanRecordingFailed
             | Self::DcpSweepTimedOut
-            | Self::IcmpSweepTimedOut => IssueFix::new(A::ReportBug),
+            | Self::IcmpSweepTimedOut
+            | Self::SessionStuckDaemonRestarted => IssueFix::new(A::ReportBug),
             Self::DeepScanConcurrencyReduced | Self::PortScanDescriptorsExhausted => {
                 IssueFix::with_docs(A::RaiseFdLimit, docs::FD_LIMIT)
             }
@@ -324,6 +327,12 @@ impl IssueOverrides for DiscoveryWarningCode {
             | Self::LldpPortNoStrategy
             | Self::LldpPortNotFound
             | Self::LldpPortAmbiguous
+            // It ends the run Failed with SessionStoppedResponding, so that reason's FailedScans
+            // Issue carries it. RunWarnings reads completed runs only.
+            | Self::SessionStuckDaemonRestarted
+            // An IPv6 /64 on the daemon's own host raises it on every run, so it stays in the run's
+            // report rather than on Home.
+            | Self::SubnetTooLargeToScan
             | Self::Unknown => return None,
         })
     }

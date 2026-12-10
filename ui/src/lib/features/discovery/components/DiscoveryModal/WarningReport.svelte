@@ -30,6 +30,7 @@
 	import { hostDisplayName } from '#lib/features/hosts/host-display-name.ts';
 
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
+	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
@@ -60,9 +61,8 @@
 	import type { EntityDiscriminants } from '#lib/api/entities.ts';
 	import type { DiscoveryUpdatePayload } from '../../types/api';
 	import { runOutcomeReason } from '../../utils/outcome';
-	import daemonVersionGates from '#lib/data/daemon-version-gates.json';
 	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
-	import { daemonVersionAtOrBelow, runLogCommand } from '#lib/features/daemons/utils.ts';
+	import { sessionLogCommand } from '#lib/features/daemons/utils.ts';
 	import {
 		buildWarningReport,
 		isCredentialWarning,
@@ -112,18 +112,10 @@
 	 * daemon deleted since simply shows none.
 	 */
 	let logCommand = $derived.by(() => {
-		if (payload.phase !== 'Failed' || !payload.reason || !payload.daemon_version) return null;
+		if (payload.phase !== 'Failed' || !payload.reason) return null;
 		if (!discoveryTerminalReasons.getMetadata(payload.reason).explained_by_daemon_logs) return null;
-		if (
-			daemonVersionAtOrBelow(
-				daemonVersionGates.last_without_session_log_lines,
-				payload.daemon_version
-			)
-		) {
-			return null;
-		}
 		const os = (daemonsQuery.data ?? []).find((d) => d.id === payload.daemon_id)?.os;
-		return os ? runLogCommand(os, payload.session_id) : null;
+		return sessionLogCommand(os, payload.session_id, payload.daemon_version);
 	});
 
 	/**
@@ -236,8 +228,12 @@
 		daemonId: payload.daemon_id,
 		siteId: payload.site_id,
 		scanId: payload.discovery_type.type === 'Rescan' ? null : (payload.discovery_id ?? null),
-		credentialOf
+		credentialOf,
+		reportBug: () => (reportingBug = true)
 	});
+
+	/** The bug report dialog a row's Report a bug action opens over this run. */
+	let reportingBug = $state(false);
 </script>
 
 <!--
@@ -453,3 +449,10 @@
 		{/each}
 	</div>
 {/if}
+
+<ReportBugModal
+	daemonId={payload.daemon_id}
+	{payload}
+	isOpen={reportingBug}
+	onClose={() => (reportingBug = false)}
+/>

@@ -5,7 +5,12 @@ use super::mdns;
 use super::performance_warnings::{
     SubnetProbeTimes, arp_targets, container_subnet_warnings, icmp_targets,
 };
+use super::scope::{
+    EnumerableSubnet, PreLoop, before_deadline, count_scan_ips, interfaced_parent, scan_addresses,
+    split_by_size,
+};
 use crate::daemon::discovery::service::ops::DiscoveryOps;
+use crate::daemon::discovery::service::phase::ScanPhase;
 use crate::daemon::discovery::service::warnings::{
     AttemptOutcome, CredentialIssue, CredentialIssueReason,
 };
@@ -88,14 +93,25 @@ impl NetworkScan {
             .filter(|s| !s.base.subnet_type().is_loopback())
             .collect();
 
-        session.push_warnings(container_subnet_warnings(&subnets));
+        // Before anything walks them: a subnet with more addresses than a scan can visit one by
+        // one (an IPv6 /64) is skipped with a warning. Everything below enumerates only through
+        // what this returns.
+        let (subnets, too_large) = split_by_size(subnets, target_ips.as_ref());
+        session.push_warnings(too_large);
+
+        // Scan scope, kept for the post-scan credential-reachability check: a credential
+        // targeting an address outside these was never contacted, and saying so is the point.
+        let scanned_subnets: Vec<Subnet> = subnets.iter().map(|s| s.subnet().clone()).collect();
+
+        session.push_warnings(container_subnet_warnings(&scanned_subnets));
 
         // Credentials resolve per-IP during the scan of that IP, and the enumeration above is
         // the only source of addresses — `target_ips` narrows it and never adds to it. So a
         // credential assigned to a host outside these subnets is skipped in complete silence,
         // which is exactly how a correctly configured integration can produce no traffic and no
         // error. Say so before the scan starts, while the reason is still knowable.
-        let unreachable = unreachable_credential_targets(&self.credential_mappings, &subnets);
+        let unreachable =
+            unreachable_credential_targets(&self.credential_mappings, &scanned_subnets);
         if !unreachable.is_empty()
             && let Ok(session_state) = ops.get_session().await
             && let Ok(mut issues) = session_state.credential_issues.lock()
@@ -129,19 +145,18 @@ impl NetworkScan {
             session.push_warning(DiscoveryWarning::ArpSweepUnavailable);
         }
 
-        // Scan scope, kept for the post-scan credential-reachability check: a credential
-        // targeting an address outside these was never contacted, and saying so is the point.
-        let scanned_subnets = subnets.clone();
+        // Every subnet the scan walks, for the ping sweep, which covers interfaced and
+        // non-interfaced subnets alike.
+        let enumerable_subnets = subnets.clone();
 
         // Partition subnets (not IPs) into interfaced vs non-interfaced.
         // IPs are generated per-subnet at point of use to avoid allocating a
         // single Vec with every IP across all subnets (which OOMs on bogus CIDRs).
         let (interfaced_subnets, non_interfaced_subnets): (Vec<_>, Vec<_>) = if arp_available {
-            subnets.into_iter().partition(|s: &Subnet| {
-                subnet_cidr_to_mac
-                    .get(&s.base.cidr)
-                    .and_then(|m| *m)
-                    .is_some()
+            // A listed range inside an interfaced network counts as interfaced: it is ARP-swept
+            // through the NIC on the network that contains it.
+            subnets.into_iter().partition(|s: &EnumerableSubnet| {
+                interfaced_parent(&s.base.cidr, &subnet_cidr_to_mac).is_some()
             })
         } else {
             (Vec::new(), subnets)
@@ -161,12 +176,12 @@ impl NetworkScan {
             );
         }
 
-        let count_ips =
-            |subnets: &[Subnet]| -> u64 { count_scan_ips(subnets, target_ips.as_ref()) };
-        let interfaced_ip_count = count_ips(&arp_swept_subnets);
-        let non_interfaced_ip_count =
-            count_ips(&swept_subnets(&non_interfaced_subnets, target_ips.as_ref()));
-        let total_ips = interfaced_ip_count + non_interfaced_ip_count;
+        let interfaced_ip_count = count_scan_ips(&arp_swept_subnets, target_ips.as_ref());
+        let non_interfaced_ip_count = count_scan_ips(
+            &swept_subnets(&non_interfaced_subnets, target_ips.as_ref()),
+            target_ips.as_ref(),
+        );
+        let total_ips = interfaced_ip_count.saturating_add(non_interfaced_ip_count);
 
         // Calculate estimated ARP duration for progress reporting
         let arp_target_count = interfaced_ip_count;
@@ -179,6 +194,22 @@ impl NetworkScan {
         let pipeline_start = Instant::now();
         // The session watchdog counts the scan's time limit from here, as the loop below does.
         let _ = session.network_phase_started.set(pipeline_start);
+
+        // Server-configurable hard ceiling for this run (default = the historical 6h).
+        let max_discovery_duration = Duration::from_secs(
+            self.scan_settings
+                .max_discovery_duration
+                .unwrap_or(defaults::max_discovery_duration()) as u64,
+        );
+        // The same limit as an instant, for the awaits before the main loop. Each one stops at it,
+        // and the phases after it are skipped, so the main loop's own check ends the run with the
+        // time-limit warning and whatever was found so far.
+        let deadline = tokio::time::Instant::from_std(pipeline_start)
+            .checked_add(max_discovery_duration)
+            .unwrap_or_else(|| {
+                tokio::time::Instant::now() + Duration::from_secs(100 * 365 * 86_400)
+            });
+        let mut stopped_before_main_loop = false;
 
         tracing::info!(
             total_ips,
@@ -248,10 +279,16 @@ impl NetworkScan {
         // Link-local by construction, so this only ever sees the daemon's own broadcast domains.
         // A routed subnet gets nothing from it however live its hosts are — stated here because
         // an empty result on such a subnet is correct behaviour, not a fault.
-        let mdns_hosts = Arc::new(
-            self.browse_mdns(&own_addresses, &scanned_subnets, target_ips.as_ref())
-                .await,
-        );
+        ops.enter_phase(ScanPhase::Mdns).await;
+        let browse = self.browse_mdns(&own_addresses, &scanned_subnets, target_ips.as_ref());
+        let mdns_hosts = Arc::new(match before_deadline(browse, deadline, &cancel).await {
+            PreLoop::Done(hosts) => hosts,
+            PreLoop::TimeLimit => {
+                stopped_before_main_loop = true;
+                HashMap::new()
+            }
+            PreLoop::Cancelled => return Err(Error::msg("Discovery session was cancelled")),
+        });
 
         // ---------------------------------------------------------------
         // PROFINET DCP Identify sweep — see network::dcp
@@ -318,8 +355,18 @@ impl NetworkScan {
         // forwarder emits one message per reply and nothing else (GH #678). It is purely
         // additive — it never filters what the other paths would have found, because plenty of
         // hosts answer ARP while dropping ICMP (Windows blocks echo by default).
+        ops.enter_phase(ScanPhase::IcmpSweep).await;
+        if cancel.is_cancelled() {
+            return Err(Error::msg("Discovery session was cancelled"));
+        }
+        if tokio::time::Instant::now() >= deadline {
+            stopped_before_main_loop = true;
+        }
         let icmp_available = icmp::is_available();
-        let icmp_responders = if icmp_available {
+        let icmp_responders = if stopped_before_main_loop {
+            // The time limit passed before the sweeps: neither starts.
+            IcmpSweep::unavailable()
+        } else if icmp_available {
             // One flat target list: ICMP is layer 4 and routed by the kernel, so a single sweep
             // covers interfaced and non-interfaced subnets alike. Capped by the same cutoff ARP
             // uses — this list is materialised, and an uncapped /8 would exhaust memory the way
@@ -328,8 +375,7 @@ impl NetworkScan {
             // The network and broadcast addresses are skipped here and nowhere else: ARP
             // enumerates them harmlessly because nothing owns them and nothing replies.
             let (targets, truncated) = icmp_targets(
-                &swept_subnets(&scanned_subnets, target_ips.as_ref()),
-                target_ips.as_ref(),
+                &swept_subnets(&enumerable_subnets, target_ips.as_ref()),
                 max_arp_targets,
                 arp_cutoff,
             );
@@ -355,7 +401,8 @@ impl NetworkScan {
         // would lose the MAC only ARP carries.
         let mut arp_forwarders: Vec<std::thread::JoinHandle<()>> = Vec::new();
 
-        if !arp_swept_subnets.is_empty() {
+        ops.enter_phase(ScanPhase::ArpSweep).await;
+        if !stopped_before_main_loop && !arp_swept_subnets.is_empty() {
             let mut subnet_to_ips: HashMap<IpCidr, (Subnet, Vec<std::net::Ipv4Addr>)> =
                 HashMap::new();
             for subnet in &arp_swept_subnets {
@@ -365,7 +412,7 @@ impl NetworkScan {
                 let (targets, truncated) =
                     arp_targets(subnet, target_ips.as_ref(), max_arp_targets, arp_cutoff);
                 session.push_warnings(truncated);
-                subnet_to_ips.insert(*subnet.base.cidr, (subnet.clone(), targets));
+                subnet_to_ips.insert(*subnet.base.cidr, (subnet.subnet().clone(), targets));
             }
 
             let actual_arp_targets: usize = subnet_to_ips.values().map(|(_, ips)| ips.len()).sum();
@@ -383,10 +430,18 @@ impl NetworkScan {
                 if cancel.is_cancelled() {
                     return Err(Error::msg("Discovery session was cancelled"));
                 }
+                if tokio::time::Instant::now() >= deadline {
+                    // Subnets already started keep sweeping. The rest are not started.
+                    stopped_before_main_loop = true;
+                    break;
+                }
 
-                let subnet_mac = subnet_cidr_to_mac.get(&cidr).and_then(|m| *m);
-
-                let Some(source_mac) = subnet_mac else {
+                // The interfaced network the range sits in: the range itself, or for a range
+                // listed inside the daemon's LAN, that LAN. The daemon's own address is on the
+                // parent, outside a nested range, so the interface and source address are matched
+                // against the parent.
+                let Some((parent_cidr, source_mac)) = interfaced_parent(&cidr, &subnet_cidr_to_mac)
+                else {
                     tracing::warn!(cidr = %cidr, "No MAC address found for subnet, skipping ARP scan");
                     continue;
                 };
@@ -397,7 +452,7 @@ impl NetworkScan {
                 let pnet_source_mac = pnet::util::MacAddr::from(source_mac.bytes());
                 let interface = datalink::interfaces().into_iter().find(|iface| {
                     iface.mac.unwrap_or_default() == pnet_source_mac
-                        && iface.ips.iter().any(|ip| cidr.contains(&ip.ip()))
+                        && iface.ips.iter().any(|ip| parent_cidr.contains(&ip.ip()))
                 });
 
                 let Some(interface) = interface else {
@@ -413,7 +468,7 @@ impl NetworkScan {
                         IpAddr::V4(ip) => Some(ip),
                         IpAddr::V6(_) => None,
                     })
-                    .find(|ip| cidr.contains(&IpAddr::V4(*ip)))
+                    .find(|ip| parent_cidr.contains(&IpAddr::V4(*ip)))
                     .or_else(|| {
                         interface.ips.iter().find_map(|ip_net| match ip_net.ip() {
                             IpAddr::V4(ip) => Some(ip),
@@ -551,7 +606,10 @@ impl NetworkScan {
         if !interfaced_subnets.is_empty() {
             let host_tx = host_tx.clone();
             let mut icmp = icmp_responders.clone();
-            let release_subnets = interfaced_subnets.clone();
+            let release_subnets: Vec<Subnet> = interfaced_subnets
+                .iter()
+                .map(|s| s.subnet().clone())
+                .collect();
             let browsed = mdns_hosts.clone();
             tokio::spawn(async move {
                 let responders = icmp.responders().await;
@@ -616,7 +674,7 @@ impl NetworkScan {
         // Key insight: ARP filters to responsive hosts before expensive port scanning.
         // For non-interfaced subnets where ARP isn't possible, just deep scan all IPs
         // directly - we're going to port scan them anyway.
-        if !non_interfaced_subnets.is_empty() {
+        if !stopped_before_main_loop && !non_interfaced_subnets.is_empty() {
             tracing::info!(
                 count = non_interfaced_ip_count,
                 "Queuing non-interfaced IPs for deep scan (no ARP available)"
@@ -628,6 +686,7 @@ impl NetworkScan {
             let stream_targets = target_ips.clone();
             let mut icmp = icmp_responders.clone();
             let browsed = mdns_hosts.clone();
+            let stream_cancel = cancel.clone();
             tokio::spawn(async move {
                 // Wait for the ping sweep before streaming, so each address can be tagged with
                 // the evidence that exists for it. An address that answered ICMP is already
@@ -638,7 +697,10 @@ impl NetworkScan {
                 // streams, so a bogus CIDR cannot exhaust memory here.
                 let responders = icmp.responders().await;
                 for subnet in non_interfaced_subnets {
-                    for addr in scan_addresses(&subnet.base.cidr, stream_targets.as_ref()) {
+                    for addr in scan_addresses(subnet.addresses()) {
+                        if stream_cancel.is_cancelled() {
+                            return;
+                        }
                         // Both non-ARP signals are consulted here, not just the ping sweep. When
                         // ARP is unavailable outright every subnet takes this path, the daemon's
                         // own segment included — and that is exactly where a browse has something
@@ -654,7 +716,7 @@ impl NetworkScan {
                             LivenessEvidence::Enumerated
                         };
                         if host_tx
-                            .send((addr, subnet.clone(), evidence))
+                            .send((addr, subnet.subnet().clone(), evidence))
                             .await
                             .is_err()
                         {
@@ -682,13 +744,6 @@ impl NetworkScan {
         let last_activity = Arc::new(std::sync::Mutex::new(Instant::now()));
         let mut results: Vec<(IpAddr, Host, DiscoveredHostData)> = Vec::new();
 
-        // Server-configurable hard ceiling for this run (default = the historical 6h).
-        let max_discovery_duration = Duration::from_secs(
-            self.scan_settings
-                .max_discovery_duration
-                .unwrap_or(defaults::max_discovery_duration()) as u64,
-        );
-
         // Batch-level progress tracking for smoother UX
         // TCP port scanning is the bulk of deep scan work
         let is_full_scan = self.scan_settings.is_full_scan;
@@ -709,7 +764,9 @@ impl NetworkScan {
         // (checked whether or not it responds), so progress/ETA account for draining that
         // range instead of pinning at ~95% while it's still being scanned.
         total_cost.fetch_add(
-            non_interfaced_ip_count as usize * RESPONSIVENESS_COST_CS,
+            usize::try_from(non_interfaced_ip_count)
+                .unwrap_or(usize::MAX)
+                .saturating_mul(RESPONSIVENESS_COST_CS),
             Ordering::Relaxed,
         );
 
@@ -829,6 +886,7 @@ impl NetworkScan {
             tokio::task::JoinHandle<Result<Uuid, Error>>,
         > = HashMap::new();
 
+        ops.enter_phase(ScanPhase::DeepScan).await;
         loop {
             tokio::select! {
                 // Try to receive new hosts from the channel
@@ -1291,7 +1349,9 @@ impl NetworkScan {
                     .len()
                     .saturating_add(pending_hosts.len())
                     .max(discovered.saturating_sub(scanned));
-                if not_scanned > 0 {
+                // A run stopped before its sweeps finished says so even with nothing queued: the
+                // hosts it never reached are not counted anywhere.
+                if not_scanned > 0 || stopped_before_main_loop {
                     // Reuse the estimate already computed this tick to say how much
                     // work was left, without any new estimation plumbing.
                     let remaining = ops
@@ -2100,61 +2160,19 @@ impl NetworkScan {
     }
 }
 
-/// The addresses a scan enumerates in `cidr`: all of them, or for a rescan (`target_ips`) only
-/// the targets inside it, in order. A rescan of one address on a routed /16 would otherwise walk
-/// 65,536 addresses to find it.
-pub(crate) fn scan_addresses<'a>(
-    cidr: &'a IpCidr,
-    target_ips: Option<&HashSet<IpAddr>>,
-) -> Box<dyn Iterator<Item = IpAddr> + Send + 'a> {
-    match target_ips {
-        Some(targets) => {
-            let mut inside: Vec<IpAddr> = targets
-                .iter()
-                .copied()
-                .filter(|ip| cidr.contains(ip))
-                .collect();
-            inside.sort();
-            Box::new(inside.into_iter())
-        }
-        None => Box::new(cidr.iter().map(|a| a.address())),
-    }
-}
-
 /// The subnets whose addresses the ARP and ICMP sweeps (and, without ARP, the enumeration) probe
 /// one by one. A link-local `169.254.0.0/16` is left out of a whole-subnet scan: its 65,536
 /// self-assigned addresses took about an hour per run at the default ARP rate, for hosts mDNS
 /// already finds. A rescan names its addresses, so it sweeps them wherever they are.
-pub(crate) fn swept_subnets(
-    subnets: &[Subnet],
+pub(crate) fn swept_subnets<S: std::borrow::Borrow<Subnet> + Clone>(
+    subnets: &[S],
     target_ips: Option<&HashSet<IpAddr>>,
-) -> Vec<Subnet> {
+) -> Vec<S> {
     subnets
         .iter()
-        .filter(|s| target_ips.is_some() || !s.is_link_local())
+        .filter(|s| target_ips.is_some() || !s.borrow().is_link_local())
         .cloned()
         .collect()
-}
-
-/// Number of addresses a scan will actually probe across `subnets`.
-///
-/// Without a target filter this is the full address space of each CIDR, derived
-/// from the prefix so nothing is materialized. With one — a rescan, which
-/// substitutes its /32 for the real subnet containing it — the prefix says
-/// nothing about the work: counting it would seed the progress budget with a
-/// whole subnet's worth of scanning for a single address, pinning the bar near
-/// zero and reporting an ETA in minutes for a job that takes seconds.
-pub(crate) fn count_scan_ips(subnets: &[Subnet], target_ips: Option<&HashSet<IpAddr>>) -> u64 {
-    match target_ips {
-        Some(targets) => subnets
-            .iter()
-            .map(|s| targets.iter().filter(|ip| s.base.cidr.contains(ip)).count() as u64)
-            .sum(),
-        None => subnets
-            .iter()
-            .map(|s| 1u64 << (32 - s.base.cidr.network_length() as u64))
-            .sum(),
-    }
 }
 
 /// Credentials pinned to an address that this scan will never visit.
@@ -2498,37 +2516,6 @@ mod tests {
                 "{targets} targets × {rounds} rounds at {rate_pps} pps: {lifetime:?} ≤ {sending:?}"
             );
         }
-    }
-
-    #[test]
-    fn unfiltered_count_is_the_whole_address_space() {
-        let subnets = [subnet("10.0.5.0/24"), subnet("10.0.6.0/30")];
-        assert_eq!(count_scan_ips(&subnets, None), 256 + 4);
-    }
-
-    #[test]
-    fn a_rescan_costs_one_address_not_the_subnet_it_sits_in() {
-        // The substituted subnet is the real /24, so an unfiltered count would
-        // budget 256 addresses of work for a single-host rescan.
-        let subnets = [subnet("10.0.5.0/24")];
-        let targets = HashSet::from([ip("10.0.5.7")]);
-        assert_eq!(count_scan_ips(&subnets, Some(&targets)), 1);
-    }
-
-    #[test]
-    fn targets_outside_the_scanned_subnets_are_not_counted() {
-        let subnets = [subnet("10.0.5.0/24")];
-        let targets = HashSet::from([ip("10.0.5.7"), ip("192.168.1.9")]);
-        assert_eq!(count_scan_ips(&subnets, Some(&targets)), 1);
-    }
-
-    #[test]
-    fn multiple_targets_in_one_subnet_each_count() {
-        // A host with several addresses on the same NIC mints one /32 per
-        // address; all substitute to the same parent subnet.
-        let subnets = [subnet("10.0.5.0/24")];
-        let targets = HashSet::from([ip("10.0.5.7"), ip("10.0.5.8")]);
-        assert_eq!(count_scan_ips(&subnets, Some(&targets)), 2);
     }
 
     fn mapping_targeting(addr: &str) -> CredentialMapping<CredentialQueryPayload> {

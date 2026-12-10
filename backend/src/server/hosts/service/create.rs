@@ -3,6 +3,8 @@ use super::open_ports::{held_by_open_ports, port_claim};
 use super::recreated_containers::{ContainerGuest, recreated_container};
 use super::stale_ports::{overlaps, stored_container};
 use super::*;
+use crate::server::interfaces::service::IndexTies;
+use crate::server::services::r#impl::patterns::ClientProbe;
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::storage::lock::SessionLockGuard;
 
@@ -1889,6 +1891,17 @@ impl HostService {
         let mut created_interfaces = Vec::new();
         let mut skipped_interfaces = 0usize;
         let mut claimed: HashSet<Uuid> = HashSet::new();
+        let index_ties = IndexTies::between(
+            &interfaces,
+            &self
+                .interface_service
+                .get_for_host(&created_host.id)
+                .await?,
+        );
+        let incoming_probes: HashSet<ClientProbe> = interfaces
+            .iter()
+            .filter_map(|i| i.base.interface_source.probe())
+            .collect();
         // A native VLAN id comes from the daemon, which learned it from its VLAN batch. One deleted
         // since fails `interfaces_native_vlan_id_fkey`, and one on another site would link this
         // site's subnets to it. Both are cleared.
@@ -1933,6 +1946,7 @@ impl HostService {
                 .create_or_update_from_discovery(
                     entry,
                     &claimed,
+                    &index_ties,
                     interface_data_complete,
                     authentication.clone(),
                 )
@@ -1978,7 +1992,18 @@ impl HostService {
                 .get_for_host(&created_host.id)
                 .await?;
             for iface in existing {
-                if kept_ids.contains(&iface.id) || self.still_learned_by_a_switch(&iface).await? {
+                // A complete ifTable speaks for the rows its own probe read. A row another probe
+                // reported and this walk does not tie to (a controller's per-network interface on
+                // a gateway) is that probe's to keep or drop.
+                let read_by_another_probe = iface
+                    .base
+                    .interface_source
+                    .probe()
+                    .is_some_and(|probe| !incoming_probes.contains(&probe));
+                if kept_ids.contains(&iface.id)
+                    || read_by_another_probe
+                    || self.still_learned_by_a_switch(&iface).await?
+                {
                     continue;
                 }
                 if let Err(e) = self

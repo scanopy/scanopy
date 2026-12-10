@@ -40,6 +40,7 @@ import ifOperStatusesJson from '#lib/data/if-oper-statuses.json';
 import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
+import runStatusesJson from '#lib/data/run-statuses.json';
 import setupItemsJson from '#lib/data/setup-items.json';
 import issueTypesJson from '#lib/data/issue-types.json';
 import issueCategoriesJson from '#lib/data/issue-categories.json';
@@ -169,6 +170,7 @@ export interface MetadataRegistry {
 	interface_types: TypeMetadata[];
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
+	run_statuses: TypeMetadata[];
 	setup_items: TypeMetadata[];
 	issue_types: TypeMetadata[];
 	issue_categories: TypeMetadata[];
@@ -451,6 +453,7 @@ export const metadata = writable<MetadataRegistry>({
 	interface_types: interfaceTypesJson,
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
+	run_statuses: runStatusesJson,
 	setup_items: setupItemsJson,
 	issue_types: issueTypesJson,
 	issue_categories: issueCategoriesJson,
@@ -725,6 +728,14 @@ export const guestStates = createTypeMetadataHelpers<'guest_states', object>('gu
  *  is severity order, most severe first. */
 export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
 	'daemon_healths'
+);
+export interface RunStatusMetadata {
+	/** A plan change clears the status: its tag carries the paid-plan crown and opens the plans. */
+	upgrade: boolean;
+}
+/** How a scan configuration runs (the Scans table's run type tag), keyed by `RunStatus`. */
+export const runStatuses = createTypeMetadataHelpers<'run_statuses', RunStatusMetadata>(
+	'run_statuses'
 );
 export interface SetupItemMetadata {
 	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */

@@ -42,9 +42,9 @@ pub enum DiscoveryType {
     },
     #[schema(title = "Network")]
     Network {
-        /// Routed subnets swept on top of the daemon's interfaced subnets, which every scan
-        /// sweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet
-        /// it swept.
+        /// Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced
+        /// subnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A
+        /// historical run lists every subnet it swept.
         #[schema(required)]
         subnet_ids: Option<Vec<Uuid>>,
         /// What to name a host by when reverse DNS gives nothing.
@@ -101,9 +101,9 @@ pub enum DiscoveryType {
     Unified {
         /// ID of the host that the daemon is running on
         host_id: Uuid,
-        /// Routed subnets scanned on top of the daemon's interfaced subnets, which every scan
-        /// scans. `null` scans the interfaced subnets alone. A historical run lists every subnet
-        /// it scanned.
+        /// Routed subnets scanned on top of the daemon's interfaced subnets. One inside an
+        /// interfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets
+        /// alone. A historical run lists every subnet it scanned.
         #[schema(required)]
         subnet_ids: Option<Vec<Uuid>>,
         /// Fallback strategy for naming discovered hosts
@@ -311,6 +311,76 @@ pub enum RunType {
 impl Default for RunType {
     fn default() -> Self {
         Self::AdHoc { last_run: None }
+    }
+}
+
+/// How a scan configuration runs, as one status: its run type, whether its schedule is enabled,
+/// and whether the organization's plan runs schedules at all. The Scans table shows it as the run
+/// type's tag. `metadata.upgrade` marks a status a plan change clears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, IntoStaticStr, EnumIter)]
+pub enum RunStatus {
+    /// Runs only when someone starts it.
+    Manual,
+    /// Runs on its schedule.
+    Scheduled,
+    /// Has a schedule that someone turned off.
+    Disabled,
+    /// Has a schedule, but the plan doesn't run scheduled scans.
+    NotOnPlan,
+    /// Has a schedule, but the organization's plan has ended.
+    PlanEnded,
+}
+
+impl HasId for RunStatus {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for RunStatus {
+    fn color(&self) -> Color {
+        match self {
+            Self::Scheduled => Color::Green,
+            Self::Manual | Self::Disabled | Self::NotOnPlan | Self::PlanEnded => Color::Gray,
+        }
+    }
+
+    fn icon(&self) -> Icon {
+        match self {
+            Self::Manual => Icon::Hand,
+            Self::Scheduled => Icon::CalendarClock,
+            Self::Disabled | Self::NotOnPlan | Self::PlanEnded => Icon::CalendarOff,
+        }
+    }
+}
+
+impl TypeMetadataProvider for RunStatus {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Manual => "Manual",
+            Self::Scheduled => "Scheduled",
+            Self::Disabled | Self::NotOnPlan | Self::PlanEnded => "Scheduled, disabled",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Manual => "This scan runs only when someone starts it.",
+            Self::Scheduled => "This scan runs automatically on its schedule.",
+            Self::Disabled => {
+                "This scan has a schedule, but it's disabled. It runs only when someone starts it."
+            }
+            Self::NotOnPlan => {
+                "Scheduled scans aren't on your plan, so this scan runs only when someone starts it. Upgrade to run it on its schedule."
+            }
+            Self::PlanEnded => {
+                "Your organization's plan has ended, so this scan runs only when someone starts it. Choose a plan to run it on its schedule."
+            }
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "upgrade": matches!(self, Self::NotOnPlan | Self::PlanEnded) })
     }
 }
 

@@ -308,5 +308,6 @@ mod state;
 mod subnet_targets;
 mod warnings;
 pub use bulk::{StartRefusal, order_for_cancel, set_enabled_refusal, start_refusal};
+pub(crate) use subnet_targets::resolve_scan_targets;
 #[cfg(test)]
 pub(crate) use warnings::{daemon_run_warnings, runs_for_setup};

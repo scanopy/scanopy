@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * A running scan's phase, estimate and progress bar: the Scans tab's
-	 * progress cell, and anywhere else a scan's progress shows the same way.
+	 * A running scan's phase, estimate and progress bar. The Scans table shows the phase in its own
+	 * column, so its progress cell passes `showPhase={false}`.
 	 */
 	import SessionProgress from './SessionProgress.svelte';
 	import DiscoveryEstimation from '../DiscoveryEstimation.svelte';
@@ -10,17 +10,20 @@
 	import type { DiscoveryUpdatePayload } from '../../types/api';
 	import { common_cancelling, common_phase } from '#lib/paraglide/messages.js';
 
-	let { session }: { session: DiscoveryUpdatePayload } = $props();
+	let { session, showPhase = true }: { session: DiscoveryUpdatePayload; showPhase?: boolean } =
+		$props();
 
 	let isCancelling = $derived($cancellingSessions.get(session.session_id) === true);
 	let phase = $derived(isCancelling ? common_cancelling() : session.phase);
 </script>
 
 <div class="min-w-0 space-y-2">
-	<div class="flex flex-wrap items-center gap-x-2">
-		<span class="text-sm font-medium text-secondary">{common_phase()}:</span>
-		<span class="text-sm font-medium text-accent">{phase}</span>
-	</div>
+	{#if showPhase}
+		<div class="flex flex-wrap items-center gap-x-2">
+			<span class="text-sm font-medium text-secondary">{common_phase()}:</span>
+			<span class="text-sm font-medium text-accent">{phase}</span>
+		</div>
+	{/if}
 
 	<DiscoveryEstimation
 		{phase}

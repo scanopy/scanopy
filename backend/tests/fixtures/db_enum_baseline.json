@@ -289,7 +289,9 @@
     "DaemonInDesktopVm",
     "ConnectedDevicePortDown",
     "ConnectedDeviceNotLearned",
-    "ConnectedDeviceDiscovered"
+    "ConnectedDeviceDiscovered",
+    "SubnetTooLargeToScan",
+    "SessionStuckDaemonRestarted"
   ],
   "EdgeStyle": [
     "Straight",
@@ -424,7 +426,8 @@
     "Entity",
     "RunWarning",
     "FailedScans",
-    "Org"
+    "Org",
+    "UncoveredIntegration"
   ],
   "LldpChassisId": [
     "ChassisComponent",
@@ -482,13 +485,6 @@
     "Share",
     "UnconfirmedHosts",
     "UnconfirmedSubnets",
-    "ExploreViews",
-    "DependencyTutorial"
-  ],
-  "SetupItemKey": [
-    "Org",
-    "Entity",
-    "RunWarning"
     "ExploreViews",
     "DependencyTutorial",
     "InstallServer"

@@ -13,7 +13,7 @@
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
-	import { checkNewCidr } from '../../create-checks';
+	import { checkNewCidr, parentReach } from '../../create-checks';
 	import { useSubnetsQuery } from '../../queries';
 	import { awaitingDaemon } from '#lib/features/daemons/utils.ts';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
@@ -55,7 +55,8 @@
 	import {
 		liveUnifiedScans,
 		scansTargeting,
-		withRoutedTarget
+		withRoutedTarget,
+		withTargetReplaced
 	} from '#lib/features/discovery/utils/targets.ts';
 	import { pushError, pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import {
@@ -66,6 +67,18 @@
 		subnets_rangeMoveScans,
 		subnets_reachInstall,
 		subnets_reachInstallHelp,
+		subnets_reachInterfacedQuestion,
+		subnets_reachKeepParent,
+		subnets_reachKeepParentHelp,
+		subnets_reachSweepOnly,
+		subnets_reachSweepOnlyInterfacedHelp,
+		subnets_reachSweepOnlySweptHelp,
+		subnets_reachSweptQuestion,
+		subnets_keepParentNote,
+		subnets_narrowInterfacedNote,
+		subnets_narrowSweptNote,
+		subnets_routedReplaceFailed,
+		subnets_withinParent,
 		subnets_reachQuestion,
 		subnets_reachRouted,
 		subnets_reachRoutedHelp,
@@ -176,7 +189,9 @@
 		scan_id: string;
 	}
 
-	type Reach = 'install' | 'routed';
+	/** `routed` adds the network to a scan, in place of its parent when a scan already sweeps that.
+	 *  `keep` leaves the parent's sweep to find its hosts. */
+	type Reach = 'install' | 'routed' | 'keep';
 
 	function editing(): Subnet {
 		return subnet ?? createEmptySubnetFormData(defaultSiteId);
@@ -220,9 +235,24 @@
 		return { daemonName: (daemonsQuery.data ?? []).find((x) => x.id === d.daemon_id)?.name };
 	}
 
+	// The range typed in the first step, kept as state for the checks below (the form's own value
+	// isn't tracked by `$derived`).
+	let cidrInput = $state('');
+	const subnetsQuery = useSubnetsQuery();
+	let checks = $derived(
+		!isEditing && cidrInput && !cidrNotation(cidrInput)
+			? checkNewCidr(cidrInput.trim(), selectedSiteId, subnetsQuery.data ?? [])
+			: null
+	);
+	// The smallest settled subnet the typed range sits inside, how scans reach it, and the scans the
+	// range can be added to: that subnet's sweepers when it has any, otherwise the site's.
+	let parent = $derived(checks && !checks.sameHere ? (checks.within[0] ?? null) : null);
+	let reachCase = $derived(parentReach(parent, daemonsQuery.data ?? [], siteScans));
+	let reachScans = $derived(reachCase.type === 'Unswept' ? siteScans : reachCase.scans);
+
 	// The create flow's steps. Its first answer decides the rest: a network to scan goes on to how
-	// Scanopy reaches it, and from another daemon's scan to its details; a network to record goes
-	// on to its details. Editing is one page.
+	// Scanopy reaches it, and from a scan, or from the sweep of the subnet it sits inside, to its
+	// details; a network to record goes on to its details. Editing is one page.
 	type Step = 'network' | 'reach' | 'details';
 	let purpose = $state<SubnetCreatePurpose>('Scan');
 	let reach = $state<Reach>('routed');
@@ -230,12 +260,12 @@
 	let steps = $derived<Step[]>(
 		purpose === 'Record'
 			? ['network', 'details']
-			: reach === 'routed' && siteScans.length > 0
+			: reach === 'keep' || (reach === 'routed' && reachScans.length > 0)
 				? ['network', 'reach', 'details']
 				: ['network', 'reach']
 	);
 	let routedToScan = $derived(
-		purpose === 'Scan' && reach === 'routed' ? siteScans.find((d) => d.id === scanId) : undefined
+		purpose === 'Scan' && reach === 'routed' ? reachScans.find((d) => d.id === scanId) : undefined
 	);
 	let activeTab = $state<Step>('network');
 	let furthestReached = $state(0);
@@ -263,10 +293,40 @@
 		}))
 	);
 
-	let reachOptions: { value: Reach; label: string; helpText: string }[] = [
-		{ value: 'routed', label: subnets_reachRouted(), helpText: subnets_reachRoutedHelp() },
-		{ value: 'install', label: subnets_reachInstall(), helpText: subnets_reachInstallHelp() }
-	];
+	/** The reach choices for the new range, by how the subnet it sits inside is swept. */
+	let reachOptions = $derived.by((): { value: Reach; label: string; helpText: string }[] => {
+		const cidr = cidrInput.trim();
+		if (reachCase.type === 'Unswept') {
+			return [
+				{ value: 'routed', label: subnets_reachRouted(), helpText: subnets_reachRoutedHelp() },
+				{ value: 'install', label: subnets_reachInstall(), helpText: subnets_reachInstallHelp() }
+			];
+		}
+		const parent = reachCase.parent.name;
+		const keep = {
+			value: 'keep' as const,
+			label: subnets_reachKeepParent({ parent }),
+			helpText: subnets_reachKeepParentHelp({ parent })
+		};
+		const sweepOnly = {
+			value: 'routed' as const,
+			label: subnets_reachSweepOnly({ cidr }),
+			helpText:
+				reachCase.type === 'Interfaced'
+					? subnets_reachSweepOnlyInterfacedHelp({ daemon: reachCase.daemon.name, parent })
+					: subnets_reachSweepOnlySweptHelp({ parent })
+		};
+		return reachCase.scans.length > 0 ? [sweepOnly, keep] : [keep];
+	});
+
+	/** Open a step. A step past the first starts from a reach the range offers, since the range
+	 *  may have changed since the reach was chosen. */
+	function goToStep(step: Step) {
+		if (step !== 'network' && !reachOptions.some((o) => o.value === reach)) {
+			handleReachChange(reachOptions[0].value);
+		}
+		activeTab = step;
+	}
 
 	function handleInstallDaemon() {
 		const cidr = cidrInput.trim();
@@ -279,7 +339,7 @@
 		const valid = await validateForm(form);
 		if (!valid || checks?.sameHere) return;
 		furthestReached = Math.max(furthestReached, stepIndex + 1);
-		activeTab = steps[stepIndex + 1];
+		goToStep(steps[stepIndex + 1]);
 	}
 
 	function handleBack() {
@@ -350,6 +410,8 @@
 			const { purpose: chosenPurpose, reach: _reach, scan_id: _scanId, ...fields } = value;
 			// Read before `onCreate`, which closes the modal.
 			const scan = routedToScan;
+			// A scan that sweeps the parent as routed sweeps the new range in its place.
+			const replaced = reachCase.type === 'Swept' ? reachCase.parent : null;
 			const subnetData: Subnet = {
 				...editing(),
 				...fields,
@@ -370,10 +432,22 @@
 					if (created && scan) {
 						let added = false;
 						try {
-							await updateDiscoveryMutation.mutateAsync(withRoutedTarget(scan, created.id));
+							await updateDiscoveryMutation.mutateAsync(
+								replaced
+									? withTargetReplaced(scan, replaced.id, created.id)
+									: withRoutedTarget(scan, created.id)
+							);
 							added = true;
 						} catch {
-							pushError(subnets_routedAddFailed({ subnet: created.name, scan: scanLabel(scan) }));
+							pushError(
+								replaced
+									? subnets_routedReplaceFailed({
+											subnet: created.name,
+											parent: replaced.name,
+											scan: scanLabel(scan)
+										})
+									: subnets_routedAddFailed({ subnet: created.name, scan: scanLabel(scan) })
+							);
 						}
 						if (added) await initiateDiscoveryMutation.mutateAsync(scan.id).catch(() => {});
 					}
@@ -401,15 +475,6 @@
 	// The server says which ranges come from the network and can't be moved by hand.
 	let cidrLock = $derived(subnet?.cidr_lock ?? null);
 
-	// The range typed in the first step, kept as state for the checks below (the form's own value
-	// isn't tracked by `$derived`).
-	let cidrInput = $state('');
-	const subnetsQuery = useSubnetsQuery();
-	let checks = $derived(
-		!isEditing && cidrInput && !cidrNotation(cidrInput)
-			? checkNewCidr(cidrInput.trim(), selectedSiteId, subnetsQuery.data ?? [])
-			: null
-	);
 	// The scans that already sweep an existing subnet with the typed range.
 	let existingScans = $derived(
 		checks?.sameHere ? scansTargeting(checks.sameHere.id, allScans) : []
@@ -566,7 +631,10 @@
 				{ role: 'primary', label: common_next(), onClick: handleNext, disabled: !!checks?.sameHere }
 			];
 		}
-		if (reach === 'routed' && siteScans.length > 0) {
+		if (reach === 'keep') {
+			return [{ role: 'primary', label: common_next(), onClick: handleNext }];
+		}
+		if (reach === 'routed' && reachScans.length > 0) {
 			return [
 				{ role: 'primary', label: common_next(), onClick: handleNext, disabled: !routedToScan }
 			];
@@ -608,6 +676,12 @@
 	</p>
 {/snippet}
 
+{#snippet withinParent(parent: SubnetResponse)}
+	{@render sentence(subnets_withinParent({ cidr: cidrInput.trim(), parent: slot('parent') }), {
+		parent: subnetChip(parent)
+	})}
+{/snippet}
+
 {#snippet chips(refs: ChipRef[])}
 	<div class="mt-1.5 flex flex-wrap items-center gap-1.5">
 		{#each refs as ref (ref.id)}
@@ -641,7 +715,7 @@
 	{tabs}
 	{activeTab}
 	tabStyle="stepper"
-	onTabChange={(id) => (activeTab = id as Step)}
+	onTabChange={(id) => goToStep(id as Step)}
 	{actions}
 >
 	{#snippet headerIcon()}
@@ -768,6 +842,11 @@
 							{@render chips(checks.inside.map(subnetChip))}
 						</InlineInfo>
 					{/if}
+					{#if parent}
+						<InlineInfo>
+							{@render withinParent(parent)}
+						</InlineInfo>
+					{/if}
 
 					<form.Field name="purpose">
 						{#snippet children(field)}
@@ -784,11 +863,25 @@
 				</div>
 			{:else if !isEditing && activeTab === 'reach'}
 				<div class="space-y-4">
-					{#if siteScans.length > 0}
+					{#if reachCase.type === 'Unswept' && reachCase.parent}
+						<div class="text-sm text-secondary">
+							{@render withinParent(reachCase.parent)}
+						</div>
+					{/if}
+					{#if reachCase.type !== 'Unswept' || siteScans.length > 0}
+						{@const cidr = cidrInput.trim()}
 						<form.Field name="reach">
 							{#snippet children(field)}
 								<RadioGroup
-									label={subnets_reachQuestion({ cidr: cidrInput.trim() })}
+									label={reachCase.type === 'Interfaced'
+										? subnets_reachInterfacedQuestion({
+												daemon: reachCase.daemon.name,
+												parent: reachCase.parent.name,
+												cidr
+											})
+										: reachCase.type === 'Swept'
+											? subnets_reachSweptQuestion({ parent: reachCase.parent.name, cidr })
+											: subnets_reachQuestion({ cidr })}
 									id="reach"
 									{field}
 									options={reachOptions}
@@ -802,20 +895,20 @@
 							{subnets_reachNoDaemon({ cidr: cidrInput.trim() })}
 						</p>
 					{/if}
-					{#if reach === 'routed' && siteScans.length > 0}
+					{#if reach === 'routed' && reachScans.length > 0}
 						<form.Field name="scan_id">
 							<RichSelect
 								label={common_scan()}
 								placeholder={subnets_selectScan()}
 								selectedValue={scanId}
-								options={siteScans}
+								options={reachScans}
 								displayComponent={DiscoveryDisplay}
 								getOptionContext={scanContext}
 								onSelect={handleScanChange}
 								required
 							/>
 						</form.Field>
-					{:else if pendingDaemon}
+					{:else if pendingDaemon && reachCase.type === 'Unswept'}
 						{@const daemon = pendingDaemon}
 						<InlineWarning title="" body={subnets_finishDaemon()}>
 							{@render chips([{ type: 'Daemon', id: daemon.id, data: daemon, label: daemon.name }])}
@@ -827,10 +920,29 @@
 					<!-- Subnet Details Section -->
 					<div class="space-y-4">
 						{#if !isEditing}
-							{#if routedToScan}
+							{#if routedToScan && reachCase.type !== 'Unswept'}
+								{@const refs = {
+									scan: scanChip(routedToScan),
+									parent: subnetChip(reachCase.parent)
+								}}
+								<InlineInfo>
+									{@render sentence(
+										reachCase.type === 'Interfaced'
+											? subnets_narrowInterfacedNote({ scan: slot('scan'), parent: slot('parent') })
+											: subnets_narrowSweptNote({ scan: slot('scan'), parent: slot('parent') }),
+										refs
+									)}
+								</InlineInfo>
+							{:else if routedToScan}
 								<InlineInfo>
 									{@render sentence(subnets_routedNote({ scan: slot('scan') }), {
 										scan: scanChip(routedToScan)
+									})}
+								</InlineInfo>
+							{:else if purpose === 'Scan' && reach === 'keep' && parent}
+								<InlineInfo>
+									{@render sentence(subnets_keepParentNote({ parent: slot('parent') }), {
+										parent: subnetChip(parent)
 									})}
 								</InlineInfo>
 							{:else}

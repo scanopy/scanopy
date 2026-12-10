@@ -7,10 +7,16 @@
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
 		useCurrentLicenseKeyQuery,
+		useLicenseInstancesQuery,
 		useRotateLicenseKeyMutation,
 		useWrittenOffInvoice
 	} from '#lib/features/billing/queries.ts';
 	import { useKeyTypeAccess } from './license-key-type.svelte.ts';
+	import {
+		nonProductionSlotTaken,
+		productionSlotTaken
+	} from './ServerSetupModal/server-setup-plans.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -49,6 +55,8 @@
 		settings_billing_license_rotated,
 		settings_billing_license_rotatedKeyHelp,
 		settings_billing_license_selfHostedPlanRequired,
+		settings_billing_license_addServer,
+		settings_billing_license_allServerSlotsTaken,
 		settings_billing_license_setUpAirGappedServer,
 		settings_billing_license_setUpOnlineServer,
 		settings_billing_license_setUpServer,
@@ -95,6 +103,16 @@
 	// Until a server has used the key there is nothing to rotate it away from, and
 	// "Last check-in: Never" says nothing the empty server list doesn't.
 	let hasCheckedIn = $derived(org?.license_checkin_at != null);
+	// Every slot on an online key is held, so a new server would be refused at its first check-in.
+	// The Servers card shares this query and is where a slot is freed.
+	const instancesQuery = useLicenseInstancesQuery(
+		() => org != null && hasLicensedPlan(org) && hasCheckedIn
+	);
+	let allServersTaken = $derived(
+		keyType === 'Online' &&
+			productionSlotTaken(instancesQuery.data?.usage) &&
+			nonProductionSlotTaken(instancesQuery.data?.usage)
+	);
 
 	let planType = $derived(org?.plan?.type ?? null);
 	const access = useKeyTypeAccess(
@@ -286,16 +304,27 @@
 							     the lapse banner says why and opens the plans. -->
 							{#if (currentKey || preview) && !isLapsed}
 								<div class="flex flex-wrap items-center gap-2">
-									<button
-										type="button"
-										class="btn-primary"
-										onclick={() => openModal('server-setup', { source: 'license_tab' })}
-										disabled={!currentKey}
+									<!-- A disabled button fires no pointer events, so the tooltip sits on a wrapper. -->
+									<span
+										use:tooltip
+										data-tooltip={allServersTaken
+											? settings_billing_license_allServerSlotsTaken()
+											: null}
 									>
-										{keyType === 'Offline'
-											? settings_billing_license_setUpAirGappedServer()
-											: settings_billing_license_setUpOnlineServer()}
-									</button>
+										<button
+											type="button"
+											class="btn-primary"
+											onclick={() => openModal('server-setup', { source: 'license_tab' })}
+											disabled={!currentKey || allServersTaken}
+										>
+											<!-- An online key that has checked in already runs a server: this one is another. -->
+											{keyType === 'Offline'
+												? settings_billing_license_setUpAirGappedServer()
+												: hasCheckedIn
+													? settings_billing_license_addServer()
+													: settings_billing_license_setUpOnlineServer()}
+										</button>
+									</span>
 									{#if hasCheckedIn}
 										<button
 											type="button"

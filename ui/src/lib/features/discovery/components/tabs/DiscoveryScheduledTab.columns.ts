@@ -1,6 +1,4 @@
 import type { Snippet } from 'svelte';
-import daemonVersionGates from '#lib/data/daemon-version-gates.json';
-import { discoveryTypes } from '#lib/shared/stores/metadata.ts';
 import type { Discovery } from '../../types/base';
 import {
 	discoveryFields,
@@ -18,15 +16,7 @@ import type { DiscoveryUpdatePayload } from '../../types/api';
 import type { Daemon } from '#lib/features/daemons/types/base.ts';
 import type { Site } from '#lib/features/sites/types.ts';
 import type { Tag } from '#lib/features/tags/types/base.ts';
-import {
-	common_legacy,
-	common_manual,
-	discovery_schedulePausedFreePlan,
-	discovery_schedulePausedLapsed,
-	common_tags,
-	discovery_legacyTagTitle,
-	discovery_runType
-} from '#lib/paraglide/messages.js';
+import { common_manual, common_tags, discovery_runType } from '#lib/paraglide/messages.js';
 
 /**
  * How the shared discovery fields sit on this tab. `discovery_type` is the same
@@ -62,10 +52,10 @@ export interface DiscoveryScheduledColumnsContext {
 	daemons: () => Daemon[];
 	sites: () => Site[];
 	tags: () => Tag[];
-	scheduleLapsed: () => boolean;
-	schedulePaused: () => boolean;
 	getActiveSession: (discovery: Discovery) => DiscoveryUpdatePayload | null;
 	progressCell: () => Snippet<[Discovery, string]>;
+	phaseCell: () => Snippet<[Discovery, string]>;
+	runTypeCell: () => Snippet<[Discovery, string]>;
 	daemonValues: () => FieldValueCount[] | undefined;
 	siteValues: () => FieldValueCount[] | undefined;
 	typeValues: () => FieldValueCount[] | undefined;
@@ -115,32 +105,6 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			getValue: (item) => item.force_full_scan ?? false,
 			display: { hiddenByDefault: true }
 		},
-		legacy: {
-			type: 'boolean',
-			filterable: true,
-			serverFiltered: true,
-			groupable: true,
-			// Legacy-ness comes from the backend's own `is_legacy`, which the server also orders and
-			// filters on — a `!== 'Unified'` check flagged Rescan, which is new rather than frozen.
-			getGroupValue: (item) =>
-				String(discoveryTypes.getMetadata(item.discovery_type.type).is_legacy ?? false),
-			getValue: (item) => discoveryTypes.getMetadata(item.discovery_type.type).is_legacy ?? false,
-			display: {
-				getItems: (item) =>
-					discoveryTypes.getMetadata(item.discovery_type.type).is_legacy
-						? [
-								{
-									id: 'legacy',
-									label: common_legacy(),
-									color: 'Yellow',
-									title: discovery_legacyTagTitle({
-										version: daemonVersionGates.last_without_unified_discovery
-									})
-								}
-							]
-						: []
-			}
-		},
 		run_type: {
 			label: discovery_runType(),
 			type: 'string',
@@ -151,7 +115,8 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			filterOptions: fieldValueOptions(ctx.runTypeValues()),
 			getFilterValue: (item) => item.run_type.type,
 			getGroupValue: (item) => item.run_type.type,
-			display: { order: 1 }
+			// One tag for how the scan runs, including whether its schedule is enabled.
+			display: { order: 1, cell: ctx.runTypeCell() }
 		},
 		last_run: {
 			// A date column so it sorts by time. The ISO string rather than a Date, so the cell
@@ -174,15 +139,21 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 			{
 				key: 'schedule',
 				type: 'string',
+				// The schedule as set. Whether it runs is the row's Enable action, which a plan without
+				// scheduled scans shows as off.
 				getValue: (item) =>
 					item.run_type.type !== 'Scheduled'
 						? common_manual()
-						: ctx.scheduleLapsed()
-							? discovery_schedulePausedLapsed()
-							: ctx.schedulePaused()
-								? discovery_schedulePausedFreePlan()
-								: formatScheduleDisplay(item.run_type.cron_schedule, item.run_type.timezone),
+						: formatScheduleDisplay(item.run_type.cron_schedule, item.run_type.timezone),
 				display: { hiddenByDefault: true }
+			},
+			{
+				key: 'phase',
+				// The Status column, as on the history list: a running scan's phase, beside its
+				// progress. Like progress, it belongs to the run.
+				type: 'string',
+				getValue: (item) => ctx.getActiveSession(item)?.phase ?? '',
+				display: { cell: ctx.phaseCell() }
 			},
 			{
 				key: 'progress',
@@ -191,9 +162,8 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 				// shows its tracker in the table.
 				type: 'string',
 				getValue: (item) => ctx.getActiveSession(item)?.phase ?? '',
-				// After the tags column, immediately before the row actions: it is the
-				// row's live state rather than one of its attributes.
-				display: { trailing: true, cell: ctx.progressCell() }
+				// Before the tags column, which sits beside the row actions as on every table.
+				display: { cell: ctx.progressCell() }
 			},
 			{
 				key: 'tags',
@@ -205,6 +175,8 @@ export function discoveryScheduledColumns(ctx: DiscoveryScheduledColumnsContext)
 						.map((id) => ctx.tags().find((t) => t.id === id)?.name)
 						.filter((name): name is string => !!name)
 			}
-		]
+		],
+		// Legacy-ness shows nowhere; the Status column is the phase.
+		{ omit: ['legacy'] }
 	);
 }

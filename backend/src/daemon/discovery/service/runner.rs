@@ -1,6 +1,7 @@
 use crate::daemon::discovery::integration::container::ContainerRuntime;
 use crate::daemon::discovery::service::base::DiscoveryRunner;
 use crate::daemon::discovery::service::ops::DiscoveryOps;
+use crate::daemon::discovery::service::phase::{HEARTBEAT_INTERVAL, ScanPhase};
 use crate::daemon::utils::base::{
     DaemonUtils, filtered_own_nics, interface_filter_warning, interfaces_fingerprint,
     own_addresses_from_nics, session_subnets,
@@ -22,22 +23,29 @@ use uuid::Uuid;
 // Phase 1 (0-5%): Self-report + localhost integrations.
 // Phase 2 (5-100%): Network scan with per-host integration probe + execute.
 
-/// How often a running session resends its progress when nothing else has reported.
-const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
-
 /// Run `work`, resending the session's progress every `HEARTBEAT_INTERVAL` for as long as it runs.
 ///
 /// The server fails a session it hears nothing about for five minutes, and several stretches of a
 /// healthy session report nothing for longer: self-report, integration probes, subnet creation,
 /// subnet resolution, mDNS. The heartbeat loop is a branch of the `select!`, not an arm body, so a
 /// slow heartbeat request runs alongside the work instead of pausing it.
+///
+/// The loop shares the session's task, so work stuck in code that never yields stops it too. Each
+/// tick stamps the session before sending, and the session is marked as running a heartbeat while
+/// this runs, so the watchdog can end a session whose loop stopped before the server reaps it.
 async fn with_heartbeat<T>(ops: &DiscoveryOps, work: impl std::future::Future<Output = T>) -> T {
+    let session = ops.get_session().await.ok();
+    // Cleared on drop, so an aborted task marks the loop stopped too.
+    let _running = session.as_ref().map(|session| session.start_heartbeat());
     let heartbeat = async {
         let mut ticker = tokio::time::interval(HEARTBEAT_INTERVAL);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         ticker.tick().await;
         loop {
             ticker.tick().await;
+            if let Some(session) = &session {
+                session.stamp_heartbeat();
+            }
             let _ = ops.heartbeat().await;
         }
     };
@@ -95,6 +103,8 @@ impl DiscoveryRunner {
             ops.finish_session(Err(e), cancel).await?;
             return Ok(());
         }
+        #[cfg(debug_assertions)]
+        super::phase::warn_if_stall_armed(self.service.config_store.dir());
 
         // A credential whose files or sockets were declared for another OS cannot work on this
         // daemon. Drop it before any phase can try it, and say so once per credential.
@@ -286,6 +296,7 @@ impl DiscoveryRunner {
             .utils
             .get_subnets_from_docker_networks(site_id, client, runtime, Uuid::nil())
             .await
+            .map(|(subnets, _)| subnets)
             .unwrap_or_else(|e| {
                 // Said here because nothing downstream will.
                 tracing::warn!(
@@ -314,6 +325,7 @@ impl DiscoveryRunner {
 
         // Phase 1: Daemon Host (0-5%)
         session.set_progress_range(0, 5);
+        ops.enter_phase(ScanPhase::SelfReport).await;
 
         if is_first_run {
             tracing::info!("Running self-report phase (first run)");
@@ -333,6 +345,7 @@ impl DiscoveryRunner {
             tracing::error!(error = %e, "Daemon-host interface phase failed, continuing");
         }
 
+        ops.enter_phase(ScanPhase::LocalhostIntegrations).await;
         // Run localhost integrations (generic — any integration with localhost credential)
         let bridge_override_ips = match self
             .run_localhost_integrations(ops, created_subnets, cancel)
@@ -624,6 +637,7 @@ impl DiscoveryRunner {
 
         let ops = super::ops::DiscoveryOps::new(&self.service, DiscoveryType::from(self));
         let utils = &self.service.utils;
+        ops.enter_phase(ScanPhase::Network).await;
 
         let resolved = network_discovery.resolve_scan_subnets(&ops, utils).await?;
 

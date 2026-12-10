@@ -25,6 +25,7 @@ function pricingUrlFor(surface: PaywallSurface): string {
 export type PaywallSurface =
 	| 'export_modal'
 	| 'discovery_form'
+	| 'discovery_tab'
 	| 'share_panel'
 	| 'sidebar'
 	| 'billing_tab'

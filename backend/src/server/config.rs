@@ -204,6 +204,12 @@ pub struct ServerCli {
     #[arg(long)]
     pub license_key: Option<String>,
 
+    /// Where an online license key checks in, in place of Scanopy Cloud. A dev or staging Cloud
+    /// writes its own address here in the install commands it builds, so the keys it issues
+    /// check in with it.
+    #[arg(long, hide = true)]
+    pub license_server_url: Option<String>,
+
     /// Mark this server as non-production (staging, testing or disaster recovery). It takes a
     /// non-production slot on the license key and shows a banner saying so.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
@@ -262,6 +268,7 @@ impl ServerCli {
             trusted_ca_bundle: _, // A path on the host, which a compose install also has to mount
             web_external_path: _, // A path on the host; the Docker image sets its own
             license_key,
+            license_server_url,
             non_production,
             server_admin_contact_email,
             snapshot_retention_days_override,
@@ -302,6 +309,7 @@ impl ServerCli {
             client_ip_source,
             oidc_providers,
             metrics_token,
+            license_server_url,
             non_production,
             server_admin_contact_email,
             snapshot_retention_days_override,
@@ -763,6 +771,9 @@ impl ServerConfig {
         if let Some(license_key) = cli_args.license_key {
             figment = figment.merge(("license_key", license_key));
         }
+        if let Some(license_server_url) = cli_args.license_server_url {
+            figment = figment.merge(("license_server_url", license_server_url));
+        }
         if let Some(non_production) = cli_args.non_production {
             figment = figment.merge(("non_production", non_production));
         }
@@ -1164,8 +1175,6 @@ mod tests {
         "enforce_plan_limits_for_testing",
         // Cloud only.
         "license_signing_key",
-        // Points license check-ins at a local server for testing.
-        "license_server_url",
         // A family of `SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS` variables, not one field.
         "external_service_allowed_ips",
     ];
