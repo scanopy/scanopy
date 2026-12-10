@@ -3774,6 +3774,8 @@
 	"settings_serverSetup_generateKey": "Generate license key",
 	"settings_serverSetup_generateKeyStartTrial": "Generate key and start {days}-day trial",
 	"settings_serverSetup_installDocsHint": "Learn what each step of the command does in the %link%.",
+	"settings_serverSetup_sizingDocsHint": "For VM sizing, see the %link%.",
+	"settings_serverSetup_sizingLinkText": "sizing guide",
 	"settings_serverSetup_linuxBinary": "Linux binary",
 	"settings_serverSetup_lockedAirGapped": "Required for air-gapped servers, which can't reach GitHub or Scanopy's download servers.",
 	"settings_serverSetup_methodLabel": "Install method",

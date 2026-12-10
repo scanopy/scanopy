@@ -189,6 +189,8 @@
 		settings_serverSetup_alreadyOnTitle,
 		settings_serverSetup_choicesTitle,
 		settings_serverSetup_installDocsHint,
+		settings_serverSetup_sizingDocsHint,
+		settings_serverSetup_sizingLinkText,
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_osDebian12,
 		settings_serverSetup_osDebian13,
@@ -1285,6 +1287,7 @@
 	// Run on the server to see which architecture and OS to pick.
 	// The install docs sentence, split where the link goes.
 	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
+	const sizingDocsParts = settings_serverSetup_sizingDocsHint().split('%link%');
 	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
 	// Windows offers the binary only, so picking it settles the method. Linux asks again.
@@ -1834,6 +1837,13 @@
 									class="ml-0.5 inline h-3 w-3"
 								/></a
 							>{installDocsParts[1] ?? ''}
+							{sizingDocsParts[0]}<a
+								href={docsUrl(`${INSTALL_GUIDE}#sizing`)}
+								target="_blank"
+								rel="external noopener noreferrer"
+								class="text-link hover:underline"
+								>{settings_serverSetup_sizingLinkText()}<ExternalLink class="ml-0.5 inline h-3 w-3" /></a
+							>{sizingDocsParts[1] ?? ''}
 						</p>
 					{/if}
 					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
