@@ -3551,6 +3551,7 @@
 	"settings_billing_license_airGappedNeedsCard": "An Air-Gapped key needs a payment method on file.",
 	"settings_billing_license_airGappedOpenInvoice": "Pay the current invoice to use an air-gapped key.",
 	"settings_billing_license_airGappedPastDue": "Your last payment failed, and an Air-Gapped key needs one that has gone through. Update your payment method in Billing and try again.",
+	"settings_billing_license_allServerSlotsTaken": "Your plan's production and non-production servers are all in use. To add another, remove one you no longer run under Servers below.",
 	"settings_billing_license_installLinkText": "commercial edition guide",
 	"settings_billing_license_lapsed": "Your {plan} subscription has ended, so your license key has stopped. Choose a paid plan to start it again.",
 	"settings_billing_license_lapsedChoosePlan": "Choose a plan to get a working license key.",
