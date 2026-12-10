@@ -1842,7 +1842,9 @@
 								target="_blank"
 								rel="external noopener noreferrer"
 								class="text-link hover:underline"
-								>{settings_serverSetup_sizingLinkText()}<ExternalLink class="ml-0.5 inline h-3 w-3" /></a
+								>{settings_serverSetup_sizingLinkText()}<ExternalLink
+									class="ml-0.5 inline h-3 w-3"
+								/></a
 							>{sizingDocsParts[1] ?? ''}
 						</p>
 					{/if}
