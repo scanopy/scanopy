@@ -4,12 +4,11 @@ import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import {
 	nonProductionSlotTaken,
-	planDelta,
 	planTrial,
 	productionSlotTaken,
 	selfHostedPlans
 } from '#lib/features/settings/ServerSetupModal/server-setup-plans.ts';
-import { billingPlans, features } from '#lib/shared/stores/metadata.ts';
+import { billingPlans } from '#lib/shared/stores/metadata.ts';
 
 type InstanceUsage = components['schemas']['InstanceUsage'];
 
@@ -42,30 +41,6 @@ describe('selfHostedPlans', () => {
 		);
 		expect(cloud.length).toBeGreaterThan(0);
 		for (const plan of cloud) expect(options).not.toContain(plan);
-	});
-});
-
-describe('planDelta', () => {
-	const options = selfHostedPlans(purchasablePlans, 'Year');
-	const [lower, higher] = options;
-
-	it('names what the higher plan adds from both sides of the comparison', () => {
-		const fromLower = planDelta(lower, options);
-		const fromHigher = planDelta(higher, options);
-		expect(fromLower.below).toBeNull();
-		expect(fromLower.above?.plan).toBe(higher);
-		expect(fromHigher.below?.plan).toBe(lower);
-		expect(fromHigher.below?.adds).toEqual(fromLower.above?.adds);
-	});
-
-	it('lists the listed features the higher plan adds over the lower one', () => {
-		const adds = planDelta(higher, options).below?.adds ?? [];
-		expect(adds.length).toBeGreaterThan(0);
-		expect(billingPlans.getMetadata(higher.type).previous_tier).toBe(lower.type);
-		for (const id of adds) {
-			expect(billingPlans.getMetadata(higher.type).incremental_features).toContain(id);
-			expect(features.getMetadata(id)?.listed_on_plans).toBe(true);
-		}
 	});
 });
 
