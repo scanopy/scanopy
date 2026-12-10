@@ -56,8 +56,9 @@
 		common_cancel,
 		common_cancelling,
 		common_delete,
-		discovery_schedulePausedFreePlan,
-		discovery_schedulePausedLapsed,
+		common_paused,
+		discovery_scheduledScansChoosePlan,
+		discovery_scheduledScansUpgrade,
 		common_disable,
 		common_none,
 		common_edit,
@@ -408,14 +409,15 @@
 	{/if}
 {/snippet}
 
-<!-- A schedule the plan doesn't run carries the paid-plan badge, which opens the plans. -->
+<!-- A schedule the plan doesn't run reads as paused, with the paid-plan badge that opens the plans. -->
 {#snippet runTypeCell(discovery: Discovery)}
+	{@const paused = discovery.run_type.type === 'Scheduled' && schedulePaused}
 	<span class="flex min-w-0 items-center gap-1.5">
-		<span class="truncate text-tertiary">{discovery.run_type.type}</span>
-		{#if discovery.run_type.type === 'Scheduled' && schedulePaused}
+		<span class="truncate text-tertiary">{paused ? common_paused() : discovery.run_type.type}</span>
+		{#if paused}
 			<Tag
 				{...upgradeTagProps(
-					scheduleLapsed ? discovery_schedulePausedLapsed() : discovery_schedulePausedFreePlan()
+					scheduleLapsed ? discovery_scheduledScansChoosePlan() : discovery_scheduledScansUpgrade()
 				)}
 				onclick={(e) => {
 					e.stopPropagation();
