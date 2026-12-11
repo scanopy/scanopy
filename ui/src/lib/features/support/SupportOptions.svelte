@@ -23,6 +23,8 @@
 		action: { url: string } | { run: () => void };
 		color: Color;
 		icon: IconComponent | string;
+		/** Spans the whole row. */
+		wide?: boolean;
 	};
 
 	let {
@@ -48,6 +50,15 @@
 	let options = $derived.by(() => {
 		if (isTroubleshooting) {
 			const items: SupportOption[] = [
+				// Leads the list, across the whole row.
+				{
+					title: support_reportBug(),
+					description: support_reportBugDesc(),
+					action: onReportBug ? { run: onReportBug } : { url: BUG_REPORT_URL },
+					color: 'Red',
+					icon: Bug,
+					wide: true
+				},
 				{
 					title: support_userGuide(),
 					description: guide?.description ?? support_daemonGuideDesc(),
@@ -61,13 +72,6 @@
 					action: { url: 'https://discord.gg/b7ffQr8AcZ' },
 					color: 'Indigo',
 					icon: logoPath('Discord') ?? MessageCircle
-				},
-				{
-					title: support_reportBug(),
-					description: support_reportBugDesc(),
-					action: onReportBug ? { run: onReportBug } : { url: BUG_REPORT_URL },
-					color: 'Red',
-					icon: Bug
 				}
 			];
 
@@ -98,7 +102,10 @@
 	<div class="grid grid-cols-2 gap-3">
 		{#each options as option (option.description)}
 			{@const colors = createColorHelper(option.color)}
-			<button onclick={() => handleCardClick(option.action)} class="card w-full text-left">
+			<button
+				onclick={() => handleCardClick(option.action)}
+				class="card w-full text-left {option.wide ? 'col-span-2' : ''}"
+			>
 				<div class="flex items-center gap-3">
 					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg {colors.bg}">
 						{#if typeof option.icon === 'string'}
