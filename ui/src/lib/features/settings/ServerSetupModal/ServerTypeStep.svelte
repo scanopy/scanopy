@@ -23,7 +23,6 @@
 		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_airGappedSwitchesPlanTerms,
 		settings_serverSetup_airGappedTrialLock,
-		settings_serverSetup_compareAllPlans,
 		settings_serverSetup_compareFeatures,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
@@ -95,9 +94,6 @@
 			)
 			.map((key) => features.getName(key));
 	}
-
-	// A card on another plan carries its own comparison link; otherwise it sits under the cards.
-	let cardComparesPlans = $derived(addedFeatures(airGappedPlanType).length > 0);
 
 	const OUTBOUND_CONNECTIONS_DOCS = '/docs/reference/outbound-connections/';
 	// The Online card's footer sentence, split where the link goes.
@@ -289,9 +285,4 @@
 			null
 		)}
 	</div>
-	{#if !cardComparesPlans}
-		<button type="button" class="text-sm text-link hover:underline" onclick={onChangePlan}>
-			{settings_serverSetup_compareAllPlans()}
-		</button>
-	{/if}
 </div>
