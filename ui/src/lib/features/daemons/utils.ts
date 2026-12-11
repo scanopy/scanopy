@@ -14,8 +14,6 @@ import {
 	common_windows
 } from '#lib/paraglide/messages.js';
 
-export const DAEMON_STATUS_DOCS_URL = 'https://scanopy.net/docs/reference/daemon-status/';
-
 /**
  * The daemon to name when asking someone to finish connecting one: the newest that has never
  * connected, on `siteId` when one is given. Every screen that sends a person to fix a daemon

@@ -12,8 +12,8 @@
 		useEmailVerificationPending,
 		useResendVerificationMutation
 	} from '#lib/features/auth/queries.ts';
-	import { useDeleteDaemonMutation } from '../../queries';
-	import { DAEMON_STATUS_DOCS_URL } from '../../utils';
+	import { useDaemonsQuery, useDeleteDaemonMutation } from '../../queries';
+	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
 	import { daemonHealths, entities } from '#lib/shared/stores/metadata.ts';
 	import {
 		daemons_unconnectedStepPlan,
@@ -53,7 +53,13 @@
 	const awaitingTag = daemonHealths.getTag('awaiting_connection');
 	const awaitingIcon = daemonHealths.getIconComponent('awaiting_connection');
 	const daemonColor = entities.getColorHelper('Daemon').color;
-	const troubleshootUrl = `${DAEMON_STATUS_DOCS_URL}#awaiting-connection`;
+
+	// The troubleshooting modal opens over the wizard, for the daemon whose button was pressed.
+	const daemonsQuery = useDaemonsQuery();
+	let troubleshootId = $state<string | null>(null);
+	let troubleshootDaemon = $derived(
+		troubleshootId ? (daemonsQuery.data ?? []).find((d) => d.id === troubleshootId) : undefined
+	);
 
 	function handleDelete(daemon: UnconnectedDaemon) {
 		if (confirm(common_confirmDeleteName({ name: daemon.name }))) {
@@ -109,9 +115,9 @@
 				<h4 class="text-sm font-semibold text-primary">{daemons_unconnectedFixTitle()}</h4>
 				<p class="flex-1 text-sm text-secondary">{daemons_unconnectedFixBody()}</p>
 				{#each daemons as daemon (daemon.id)}
-					<a class="btn-secondary" href={troubleshootUrl} target="_blank" rel="noopener noreferrer">
+					<button type="button" class="btn-secondary" onclick={() => (troubleshootId = daemon.id)}>
 						{daemons_unconnectedTroubleshoot({ name: daemon.name })}
-					</a>
+					</button>
 				{/each}
 			</div>
 
@@ -169,3 +175,9 @@
 		</div>
 	</div>
 </div>
+
+<DaemonTroubleshootingModal
+	daemon={troubleshootDaemon}
+	isOpen={troubleshootDaemon != null}
+	onClose={() => (troubleshootId = null)}
+/>
