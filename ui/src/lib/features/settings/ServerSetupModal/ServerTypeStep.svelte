@@ -178,17 +178,18 @@
 					</div>
 					{@render details?.()}
 					{#if plan && added.length > 0}
-						<!-- What the price difference buys, with the full comparison under it. -->
-						<div class="border-t pt-3 text-xs" style="border-color: var(--color-border)">
-							<p class="text-secondary">
-								{settings_serverSetup_planAlsoIncludes({
-									features: joinList(added, 'conjunction')
-								})}
-							</p>
-							<button type="button" class="mt-1 text-link hover:underline" onclick={onChangePlan}>
+						<!-- What the price difference buys, with the full comparison beside it. -->
+						<p
+							class="border-t pt-3 text-xs text-secondary"
+							style="border-color: var(--color-border)"
+						>
+							{settings_serverSetup_planAlsoIncludes({
+								features: joinList(added, 'conjunction')
+							})}
+							<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
 								{settings_serverSetup_compareFeatures()}
 							</button>
-						</div>
+						</p>
 					{/if}
 				</div>
 			</label>
