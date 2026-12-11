@@ -314,6 +314,16 @@ impl BillingPlan {
         }
     }
 
+    /// The plan's name where the deployment is already clear, such as among the self-hosted
+    /// plans: "Plus" rather than "Self-Hosted Plus". Other plans keep their full name.
+    pub fn short_name(&self) -> &'static str {
+        match self {
+            BillingPlan::SelfHostedStandard { .. } => "Standard",
+            BillingPlan::SelfHostedPlus { .. } => "Plus",
+            _ => self.name(),
+        }
+    }
+
     pub fn is_commercial(&self) -> bool {
         matches!(
             self,
@@ -1524,6 +1534,7 @@ impl TypeMetadataProvider for BillingPlan {
             .map(|p| p.id());
 
         serde_json::json!({
+            "short_name": self.short_name(),
             // Pricing information
             "base_cents": config.base_cents,
             "rate": config.rate,

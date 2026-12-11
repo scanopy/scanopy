@@ -194,6 +194,8 @@ export type FeatureId = keyof BillingPlanFeatures;
 export type UpgradeFeature = FeatureId | 'seats' | 'sites' | 'hosts' | 'plan_usage' | 'snapshots';
 
 export interface BillingPlanMetadata {
+	/** The name where the deployment is already clear: "Plus" for Self-Hosted Plus. */
+	short_name: string;
 	features: BillingPlanFeatures;
 	/** The plan includes the topology view (all three map features). */
 	includes_topology: boolean;

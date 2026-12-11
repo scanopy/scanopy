@@ -9,7 +9,6 @@
 	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { billingPlans, features } from '#lib/shared/stores/metadata.ts';
-	import { joinList } from '#lib/i18n/list.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
@@ -23,12 +22,12 @@
 		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_airGappedSwitchesPlanTerms,
 		settings_serverSetup_airGappedTrialLock,
-		settings_serverSetup_compareFeatures,
+		settings_serverSetup_planAddsHint,
+		settings_serverSetup_planAddsLinkText,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_outboundConnectionsHint,
 		settings_serverSetup_outboundConnectionsLinkText,
-		settings_serverSetup_planAlsoIncludes,
 		settings_serverSetup_planTrialStarts,
 		settings_serverSetup_planTrialUntil,
 		settings_serverSetup_plusTax
@@ -181,17 +180,20 @@
 					</div>
 					{@render details?.()}
 					{#if plan && added.length > 0}
-						<!-- What the price difference buys, with the full comparison beside it. -->
+						<!-- What the price difference buys is in the plan comparison. -->
+						{@const addsParts = settings_serverSetup_planAddsHint({
+							plan: billingPlans.getMetadata(plan.type).short_name,
+							currentPlan: orgPlanType ? billingPlans.getMetadata(orgPlanType).short_name : ''
+						}).split('%link%')}
 						<p
 							class="border-t pt-3 text-xs text-secondary"
 							style="border-color: var(--color-border)"
 						>
-							{settings_serverSetup_planAlsoIncludes({
-								features: joinList(added, 'conjunction')
-							})}
-							<button type="button" class="text-link hover:underline" onclick={onChangePlan}>
-								{settings_serverSetup_compareFeatures()}
-							</button>
+							{addsParts[0]}<button
+								type="button"
+								class="text-link hover:underline"
+								onclick={onChangePlan}>{settings_serverSetup_planAddsLinkText()}</button
+							>{addsParts[1] ?? ''}
 						</p>
 					{:else if footer}
 						<p
