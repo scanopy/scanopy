@@ -557,19 +557,59 @@ impl ServerInstallCommand {
     /// would do the same in one line, but bash 3.2, the one macOS ships, misparses an apostrophe
     /// or parenthesis inside it.
     fn in_bash(self) -> Self {
+        let run = |script: &str| in_bash(&announce_steps_bash(script));
         Self {
-            prepare: self.prepare.as_deref().map(in_bash),
-            install: in_bash(&self.install),
+            prepare: self.prepare.as_deref().map(run),
+            install: run(&self.install),
         }
     }
 
     /// Each step as one PowerShell script block. See [`in_powershell`].
     fn in_powershell(self) -> Self {
+        let run = |script: &str| in_powershell(&announce_steps_powershell(script));
         Self {
-            prepare: self.prepare.as_deref().map(in_powershell),
-            install: in_powershell(&self.install),
+            prepare: self.prepare.as_deref().map(run),
+            install: run(&self.install),
         }
     }
+}
+
+/// [`announce_steps`] for a bash script.
+pub(super) fn announce_steps_bash(script: &str) -> String {
+    announce_steps(script, |step| {
+        format!("echo '==> {}'", step.replace('\'', r"'\''"))
+    })
+}
+
+/// [`announce_steps`] for a PowerShell script.
+pub(super) fn announce_steps_powershell(script: &str) -> String {
+    announce_steps(script, |step| {
+        format!("Write-Host '==> {}'", step.replace('\'', "''"))
+    })
+}
+
+/// Prints each step as it starts. Every step opens with a `# ` comment at the start of a line, so
+/// each run of those lines becomes one line that prints them, joined, through `print`. A step can
+/// run for minutes with no output of its own, such as a large download or an installer.
+/// No heredoc or here-string body in these scripts has a line starting with `# `.
+fn announce_steps(script: &str, print: impl Fn(&str) -> String) -> String {
+    let mut lines = Vec::new();
+    let mut step: Vec<&str> = Vec::new();
+    for line in script.lines() {
+        if let Some(text) = line.strip_prefix("# ") {
+            step.push(text);
+            continue;
+        }
+        if !step.is_empty() {
+            lines.push(print(&step.join(" ")));
+            step.clear();
+        }
+        lines.push(line.to_string());
+    }
+    if !step.is_empty() {
+        lines.push(print(&step.join(" ")));
+    }
+    lines.join("\n")
 }
 
 pub(crate) fn in_bash(script: &str) -> String {
