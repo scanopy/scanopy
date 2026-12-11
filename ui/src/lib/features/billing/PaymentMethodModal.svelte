@@ -255,7 +255,7 @@
 	keepMounted={paymentDialogPreload.warm}
 	name={overModal ? undefined : 'payment-method'}
 	title={billing_addPaymentMethod()}
-	size={summary ? 'max' : 'xl'}
+	size={summary ? 'full' : 'xl'}
 	compactPadding={true}
 	showCloseButton={true}
 	onClose={closeAndReturn}
