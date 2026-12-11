@@ -513,7 +513,7 @@ impl<Op: Operation> TypedChannel<Op> {
 mod tests {
     use super::*;
     use crate::server::auth::middleware::auth::AuthenticatedEntity;
-    use crate::server::setup::types::{SetupItemDiscriminants, SetupOperation};
+    use crate::server::setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation};
     use crate::server::shared::events::traits::{EventFilter, OrgScope};
     use uuid::Uuid;
 
@@ -566,6 +566,7 @@ mod tests {
                 },
                 SetupOperation::Completed {
                     item_type: SetupItemDiscriminants::Tags,
+                    completion: SetupCompletion::Done,
                     subject_id: None,
                     answers: None,
                 },
@@ -686,6 +687,7 @@ mod tests {
                 OrgScope { organization_id },
                 SetupOperation::Completed {
                     item_type: SetupItemDiscriminants::Tags,
+                    completion: SetupCompletion::Done,
                     subject_id: None,
                     answers: None,
                 },
@@ -796,6 +798,7 @@ mod tests {
         channel
             .publish(setup_event(SetupOperation::Completed {
                 item_type: SetupItemDiscriminants::Tags,
+                completion: SetupCompletion::Done,
                 subject_id: None,
                 answers: None,
             }))
@@ -842,6 +845,7 @@ mod tests {
         for _ in 0..100 {
             let event = setup_event(SetupOperation::Completed {
                 item_type: SetupItemDiscriminants::Tags,
+                completion: SetupCompletion::Done,
                 subject_id: None,
                 answers: None,
             });
@@ -891,6 +895,7 @@ mod tests {
             channel
                 .publish(setup_event(SetupOperation::Completed {
                     item_type: SetupItemDiscriminants::Tags,
+                    completion: SetupCompletion::Done,
                     subject_id: None,
                     answers: None,
                 }))
@@ -938,6 +943,7 @@ mod tests {
             channel
                 .publish(setup_event(SetupOperation::Completed {
                     item_type: SetupItemDiscriminants::Tags,
+                    completion: SetupCompletion::Done,
                     subject_id: None,
                     answers: None,
                 }))

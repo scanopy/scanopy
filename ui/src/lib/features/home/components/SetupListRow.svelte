@@ -130,7 +130,7 @@
 						title={common_dismiss()}
 						onclick={(e) => {
 							e.stopPropagation();
-							recordSetupItem.mutate(item.type);
+							recordSetupItem.mutate({ item: item.type, dismissed: true });
 						}}
 					>
 						<X size={16} />

@@ -245,13 +245,13 @@ export function useReferralSourceMutation() {
 	}));
 }
 
-/** Records a Setup item finished in the app, such as the dependency tutorial. */
+/** Records a Setup item finished in the app, such as the dependency tutorial, or dismissed. */
 export function useRecordSetupItemMutation() {
 	const queryClient = useQueryClient();
 
 	return createMutation(() => ({
-		mutationFn: async (item: components['schemas']['SetupItemDiscriminants']) => {
-			requireSuccess(await apiClient.POST('/api/v1/organizations/setup', { body: { item } }));
+		mutationFn: async (body: components['schemas']['RecordSetupRequest']) => {
+			requireSuccess(await apiClient.POST('/api/v1/organizations/setup', { body }));
 			return true;
 		},
 		onSuccess: () => {

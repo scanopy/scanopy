@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.3\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.3\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.3)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.4)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -24444,12 +24444,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.3"
+            "example": "0.20.4"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.3"
+          "server_version": "0.20.4"
         }
       },
       "ApiResponse": {
@@ -24581,19 +24581,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-10T00:25:00.388151Z",
+              "created_at": "2026-12-11T00:14:23.626354Z",
               "first_discovery_id": null,
-              "id": "72806137-18a8-49d3-865d-ce1e449b27c5",
+              "id": "0ee1bc0b-bad0-437f-aa7a-fce3b50b1598",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-10T00:25:00.388151Z",
+              "last_seen_at": "2026-12-11T00:14:23.626354Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-10T00:25:00.388151Z",
-              "valid_from": "2026-12-10T00:25:00.388151Z",
+              "updated_at": "2026-12-11T00:14:23.626354Z",
+              "valid_from": "2026-12-11T00:14:23.626354Z",
               "valid_to": null
             }
           },
@@ -26302,9 +26302,11 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Unidentified",
+              "device_type": "Server",
               "device_type_source": {
-                "type": "NoEvidence"
+                "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                "service_name": "nginx",
+                "type": "Service"
               },
               "dismissed_at": null,
               "display_name": "web-server-01",
@@ -26433,19 +26435,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-10T00:25:00.349667Z",
+                      "created_at": "2026-12-11T00:14:23.588754Z",
                       "first_discovery_id": null,
-                      "id": "049ce18a-7b54-4c9a-84a6-ed41ffb65594",
+                      "id": "4b3bb9e9-3566-4c53-917f-5e1cce445f0c",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-10T00:25:00.349667Z",
+                      "last_seen_at": "2026-12-11T00:14:23.588754Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-10T00:25:00.349667Z",
-                      "valid_from": "2026-12-10T00:25:00.349667Z",
+                      "updated_at": "2026-12-11T00:14:23.588754Z",
+                      "valid_from": "2026-12-11T00:14:23.588754Z",
                       "valid_to": null
                     }
                   ],
@@ -26458,7 +26460,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Webmin",
+                  "service_definition": "SolarWinds Orion",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -28192,19 +28194,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-10T00:25:00.382106Z",
+                  "created_at": "2026-12-11T00:14:23.620527Z",
                   "first_discovery_id": null,
-                  "id": "e70803af-7763-4148-8e8c-11c7a5d874b1",
+                  "id": "274eba51-9ac1-404d-ba13-74f878e88553",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-10T00:25:00.382106Z",
+                  "last_seen_at": "2026-12-11T00:14:23.620527Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-10T00:25:00.382106Z",
-                  "valid_from": "2026-12-10T00:25:00.382106Z",
+                  "updated_at": "2026-12-11T00:14:23.620527Z",
+                  "valid_from": "2026-12-11T00:14:23.620527Z",
                   "valid_to": null
                 }
               ],
@@ -28217,7 +28219,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Webmin",
+              "service_definition": "SolarWinds Orion",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -31546,9 +31548,11 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Unidentified",
+                "device_type": "Server",
                 "device_type_source": {
-                  "type": "NoEvidence"
+                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                  "service_name": "nginx",
+                  "type": "Service"
                 },
                 "dismissed_at": null,
                 "display_name": "web-server-01",
@@ -31677,19 +31681,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-10T00:25:00.346275Z",
+                        "created_at": "2026-12-11T00:14:23.585502Z",
                         "first_discovery_id": null,
-                        "id": "985f791e-a98e-4363-a911-1749453b72cb",
+                        "id": "fd720d02-01b9-4f2a-b5a6-3ffe0fde3930",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-10T00:25:00.346275Z",
+                        "last_seen_at": "2026-12-11T00:14:23.585502Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-10T00:25:00.346275Z",
-                        "valid_from": "2026-12-10T00:25:00.346275Z",
+                        "updated_at": "2026-12-11T00:14:23.585502Z",
+                        "valid_from": "2026-12-11T00:14:23.585502Z",
                         "valid_to": null
                       }
                     ],
@@ -31702,7 +31706,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Webmin",
+                    "service_definition": "SolarWinds Orion",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -33004,19 +33008,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-10T00:25:00.350394Z",
+          "created_at": "2026-12-11T00:14:23.589522Z",
           "first_discovery_id": null,
-          "id": "cc7a7cbc-e630-4b79-9d28-9c6f7371aeb3",
+          "id": "9c0fb07b-5c9f-469b-80a3-3341d3465c18",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-10T00:25:00.350394Z",
+          "last_seen_at": "2026-12-11T00:14:23.589522Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-10T00:25:00.350394Z",
-          "valid_from": "2026-12-10T00:25:00.350394Z",
+          "updated_at": "2026-12-11T00:14:23.589522Z",
+          "valid_from": "2026-12-11T00:14:23.589522Z",
           "valid_to": null
         }
       },
@@ -34190,7 +34194,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Webmin",
+              "service_definition": "SolarWinds Orion",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -36829,7 +36833,8 @@
           "DaemonOffline",
           "SessionSilent",
           "DaemonDroppedSession",
-          "SessionStoppedAdvancing"
+          "SessionStoppedAdvancing",
+          "SessionStoppedResponding"
         ]
       },
       "DiscoveryType": {
@@ -36881,7 +36886,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets swept on top of the daemon's interfaced subnets, which every scan\nsweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet\nit swept."
+                "description": "Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced\nsubnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A\nhistorical run lists every subnet it swept."
               },
               "type": {
                 "type": "string",
@@ -36998,7 +37003,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets scanned on top of the daemon's interfaced subnets, which every scan\nscans. `null` scans the interfaced subnets alone. A historical run lists every subnet\nit scanned."
+                "description": "Routed subnets scanned on top of the daemon's interfaced subnets. One inside an\ninterfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets\nalone. A historical run lists every subnet it scanned."
               },
               "type": {
                 "type": "string",
@@ -39440,7 +39445,7 @@
               "stuck_secs": {
                 "type": "integer",
                 "format": "int64",
-                "description": "How long the scan kept running after it was told to stop, in seconds.",
+                "description": "How long the scan went without responding before the restart, in seconds: from its last\nheartbeat, or from the stop when that came first.",
                 "minimum": 0
               }
             }
@@ -43231,9 +43236,11 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Unidentified",
+          "device_type": "Server",
           "device_type_source": {
-            "type": "NoEvidence"
+            "service_id": "550e8400-e29b-41d4-a716-446655440007",
+            "service_name": "nginx",
+            "type": "Service"
           },
           "dismissed_at": null,
           "display_name": "web-server-01",
@@ -43362,19 +43369,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-10T00:25:00.348805Z",
+                  "created_at": "2026-12-11T00:14:23.587909Z",
                   "first_discovery_id": null,
-                  "id": "e682309f-d34e-46f0-9937-84bba980f43e",
+                  "id": "50f0b510-2d56-49fc-8759-67a1f845cc37",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-10T00:25:00.348805Z",
+                  "last_seen_at": "2026-12-11T00:14:23.587909Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-10T00:25:00.348805Z",
-                  "valid_from": "2026-12-10T00:25:00.348805Z",
+                  "updated_at": "2026-12-11T00:14:23.587909Z",
+                  "valid_from": "2026-12-11T00:14:23.587909Z",
                   "valid_to": null
                 }
               ],
@@ -43387,7 +43394,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Webmin",
+              "service_definition": "SolarWinds Orion",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -49320,7 +49327,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.3"
+            "example": "0.20.4"
           }
         },
         "example": {
@@ -49331,7 +49338,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.3"
+          "server_version": "0.20.4"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -50150,9 +50157,11 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Unidentified",
+                "device_type": "Server",
                 "device_type_source": {
-                  "type": "NoEvidence"
+                  "service_id": "550e8400-e29b-41d4-a716-446655440007",
+                  "service_name": "nginx",
+                  "type": "Service"
                 },
                 "dismissed_at": null,
                 "display_name": "web-server-01",
@@ -50281,19 +50290,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-10T00:25:00.324193Z",
+                        "created_at": "2026-12-11T00:14:23.564378Z",
                         "first_discovery_id": null,
-                        "id": "f58a523a-c0da-40ae-8533-be8a2c37ffdd",
+                        "id": "b05de13b-71b0-471d-8958-ac5c7aefcfeb",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-10T00:25:00.324193Z",
+                        "last_seen_at": "2026-12-11T00:14:23.564378Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-10T00:25:00.324193Z",
-                        "valid_from": "2026-12-10T00:25:00.324193Z",
+                        "updated_at": "2026-12-11T00:14:23.564378Z",
+                        "valid_from": "2026-12-11T00:14:23.564378Z",
                         "valid_to": null
                       }
                     ],
@@ -50306,7 +50315,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Webmin",
+                    "service_definition": "SolarWinds Orion",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -50643,19 +50652,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-10T00:25:00.381151Z",
+                    "created_at": "2026-12-11T00:14:23.619572Z",
                     "first_discovery_id": null,
-                    "id": "f0597f31-91e5-48f5-ad7e-9ef436ff91ea",
+                    "id": "e80e894e-1842-4dcb-969f-c453c415b758",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-10T00:25:00.381151Z",
+                    "last_seen_at": "2026-12-11T00:14:23.619572Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-10T00:25:00.381151Z",
-                    "valid_from": "2026-12-10T00:25:00.381151Z",
+                    "updated_at": "2026-12-11T00:14:23.619572Z",
+                    "valid_from": "2026-12-11T00:14:23.619572Z",
                     "valid_to": null
                   }
                 ],
@@ -50668,7 +50677,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Webmin",
+                "service_definition": "SolarWinds Orion",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -52438,6 +52447,10 @@
           "item"
         ],
         "properties": {
+          "dismissed": {
+            "type": "boolean",
+            "description": "Whether the user dismissed it rather than finished it. Read for the dependency tutorial\nonly: every other item reaches this request only by being dismissed."
+          },
           "item": {
             "$ref": "#/components/schemas/SetupItemDiscriminants",
             "description": "The item, which must be one the app records itself: the dependency tutorial, or a\ndismissable step dismissed."
@@ -53668,19 +53681,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-10T00:25:00.350115Z",
+              "created_at": "2026-12-11T00:14:23.589214Z",
               "first_discovery_id": null,
-              "id": "f4ba7835-fd89-4f99-8e42-3b0fff1765c8",
+              "id": "8d44a805-a375-4e07-b6d2-8159ddb070de",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-10T00:25:00.350115Z",
+              "last_seen_at": "2026-12-11T00:14:23.589214Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-10T00:25:00.350115Z",
-              "valid_from": "2026-12-10T00:25:00.350115Z",
+              "updated_at": "2026-12-11T00:14:23.589214Z",
+              "valid_from": "2026-12-11T00:14:23.589214Z",
               "valid_to": null
             }
           ],
@@ -53693,7 +53706,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Webmin",
+          "service_definition": "SolarWinds Orion",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -56790,7 +56803,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "9872f496-8bca-4475-b7eb-b47d1b571c4f",
+                  "id": "5335857e-68ff-490b-ba88-75a5bd55896d",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -56800,23 +56813,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "b73f91f7-d1df-426a-97c4-3470ed2ffa04",
+                  "id": "d6f710b6-c56a-4249-b56a-7d6770a53f38",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "c94f613a-ac71-4fc4-b980-d7954b991df7",
+                  "id": "fd898842-903d-4653-a2bf-93f642917fe9",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "ba777c6a-e8a3-4978-a16c-1d6a5bcfb801",
+                  "id": "dd5205e9-f0c0-4f33-84a1-802a2235ce39",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "b73f91f7-d1df-426a-97c4-3470ed2ffa04",
+                  "id": "d6f710b6-c56a-4249-b56a-7d6770a53f38",
                   "rule": "ByHost"
                 }
               ]
@@ -56846,19 +56859,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "8c9ba31f-2e25-4062-9acf-c515b32afe3d",
+                "id": "b2259d15-d984-4bf9-9287-2027496d407f",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "ff839a07-47a3-46d4-ad64-d5a7d4710274",
+                "id": "a3a6d8ad-e60f-46d9-a786-ab2622d61e14",
                 "rule": "ByVLAN"
               },
               {
-                "id": "8276da9a-6211-4362-ac6c-b16e87eb8cb5",
+                "id": "b9d5979e-697e-4ffc-94c5-16b7d60f16f1",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "b470c91c-949b-494b-bf65-44553d19ee90",
+                "id": "d26c7532-3bdd-464f-87e4-7dc6b22e4c87",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -56879,7 +56892,7 @@
                 }
               },
               {
-                "id": "14fb687a-8248-4e81-995b-e715d618d319",
+                "id": "7601e5a4-3fbd-40ed-aedb-4964dca1581a",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -56888,19 +56901,19 @@
                 }
               },
               {
-                "id": "44fb3c3f-59b2-4305-a96a-3b4c15a771cd",
+                "id": "ef985cbb-b7dc-407b-9069-535996589ed3",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "40b7649a-8109-4c4a-a618-5e4cd6fd4e36",
+                "id": "dfd829a9-68a2-4f01-89e6-ecf6d936291b",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "a663ae59-67b5-485d-bc1a-93ec95ca14b7",
+                "id": "ec379a91-c7f3-4219-bd60-7e9f24ead63c",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "181f23fc-06fc-4e86-8504-8ff4e9631a77",
+                "id": "b9dbc670-9eec-40c2-b346-6edc561e68a2",
                 "rule": "ByStack"
               }
             ]

@@ -320,7 +320,7 @@ impl AuthService {
                             name: org_name,
                             plan,
                             plan_status: None,
-                            setup: Vec::new(),
+                            setup: Default::default(),
                             has_payment_method: false,
                             bills_by_invoice: false,
                             trial_end_date: None,

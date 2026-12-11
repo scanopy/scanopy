@@ -440,7 +440,9 @@ pub enum SqlValue {
     Services(Vec<Service>),
     Bindings(Vec<Binding>),
     Dependencies(Vec<Dependency>),
-    SetupItems(Vec<SetupItemDiscriminants>),
+    SetupItems(
+        crate::server::organizations::r#impl::stored_list::StoredList<SetupItemDiscriminants>,
+    ),
     StringArray(Vec<String>),
     OptionalStringArray(Option<Vec<String>>),
     OptionalLldpChassisId(Option<LldpChassisId>),

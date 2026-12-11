@@ -422,6 +422,7 @@ pub(crate) mod tests {
                     OrgScope { organization_id },
                     SetupOperation::Completed {
                         item_type: crate::server::setup::types::SetupItemDiscriminants::Tags,
+                        completion: crate::server::setup::types::SetupCompletion::Done,
                         subject_id: None,
                         answers: None,
                     },

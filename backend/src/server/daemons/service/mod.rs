@@ -52,7 +52,7 @@ use crate::server::hosts::r#impl::name::HostName;
 use crate::server::hosts::r#impl::name::HostNameSources;
 use crate::server::hosts::service::{HostLimitContext, HostService};
 use crate::server::organizations::service::OrganizationService;
-use crate::server::setup::types::{SetupItemDiscriminants, SetupOperation};
+use crate::server::setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation};
 use crate::server::shared::api_key_common::{ApiKeyType, generate_api_key_for_storage};
 use crate::server::shared::entities::ChangeTriggersTopologyStaleness;
 use crate::server::shared::events::bus::EventBus;

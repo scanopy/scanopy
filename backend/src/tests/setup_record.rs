@@ -21,9 +21,12 @@ use crate::server::{
     organizations::handlers::{RecordSetupRequest, record_setup_item},
     setup::{
         service::SetupService,
-        types::{SetupItemDiscriminants, SetupItemState, SetupOperation},
+        types::{SetupCompletion, SetupItemDiscriminants, SetupItemState, SetupOperation},
     },
-    shared::{services::traits::CrudService, storage::traits::Storage, types::api::ApiJson},
+    shared::{
+        events::bus::BusChannel, services::traits::CrudService, storage::traits::Storage,
+        types::api::ApiJson,
+    },
     users::r#impl::permissions::UserOrgPermissions,
 };
 
@@ -36,6 +39,7 @@ async fn concurrent_records_of_one_item_add_it_once() {
     let organizations = &services.organization_service;
     let completed = || SetupOperation::Completed {
         item_type: SetupItemDiscriminants::Tags,
+        completion: SetupCompletion::Done,
         subject_id: None,
         answers: None,
     };
@@ -47,21 +51,35 @@ async fn concurrent_records_of_one_item_add_it_once() {
     assert_eq!(added.iter().filter(|added| **added).count(), 1);
 
     let stored = organizations.get_by_id(&org.id).await.unwrap().unwrap();
-    assert_eq!(stored.base.setup, vec![SetupItemDiscriminants::Tags]);
+    assert_eq!(*stored.base.setup, vec![SetupItemDiscriminants::Tags]);
 }
 
-/// `POST /organizations/setup` for `item`, sent by a user holding `role` in `organization_id`.
+/// `POST /organizations/setup` for `item` dismissed, sent by a user holding `role` in
+/// `organization_id`.
 async fn dismiss(
     state: &Arc<AppState>,
     organization_id: Uuid,
     role: UserOrgPermissions,
     item: SetupItemDiscriminants,
 ) -> Result<(), StatusCode> {
+    post_setup(state, organization_id, role, &[], item, true).await
+}
+
+/// `POST /organizations/setup` for `item`, sent by a user holding `role` in `organization_id`
+/// with access to `site_ids`.
+async fn post_setup(
+    state: &Arc<AppState>,
+    organization_id: Uuid,
+    role: UserOrgPermissions,
+    site_ids: &[Uuid],
+    item: SetupItemDiscriminants,
+    dismissed: bool,
+) -> Result<(), StatusCode> {
     let entity = AuthenticatedEntity::User {
         user_id: Uuid::new_v4(),
         organization_id,
         permissions: role,
-        access: access_on(role, &[]),
+        access: access_on(role, site_ids),
         email: EmailAddress::new_unchecked("someone@example.test"),
         email_verified: true,
         terms_accepted_at: None,
@@ -77,7 +95,7 @@ async fn dismiss(
     record_setup_item(
         auth,
         State(state.clone()),
-        ApiJson(RecordSetupRequest { item }),
+        ApiJson(RecordSetupRequest { item, dismissed }),
     )
     .await
     .map(|_| ())
@@ -133,7 +151,7 @@ async fn only_dismissable_steps_are_recorded_and_read_as_done() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        org.base.setup,
+        *org.base.setup,
         vec![T::Tags, T::InviteTeam, T::ExploreViews, T::ApiKeys]
     );
 
@@ -151,6 +169,114 @@ async fn only_dismissable_steps_are_recorded_and_read_as_done() {
     };
     assert_eq!(state_of(T::ExploreViews), Some(SetupItemState::Done));
     assert_eq!(state_of(T::InstallDaemon), Some(SetupItemState::Open));
+}
+
+/// A step dismissed through `POST /organizations/setup` reports `Dismissed`, and the dependency
+/// tutorial finished through it reports `Done`.
+#[tokio::test]
+async fn setup_completed_says_whether_a_step_was_done_or_dismissed() {
+    use SetupItemDiscriminants as T;
+    let (storage, state, _container) = test_state().await;
+    let state = Arc::new(state);
+    let mut org = organization();
+    org.base.plan = get_enterprise_plan();
+    storage.organizations.create(&org).await.unwrap();
+    // The tutorial is listed to a caller who can draw dependencies, which takes a site.
+    let site = site(&org.id);
+    storage.sites.create(&site).await.unwrap();
+    let mut events =
+        BusChannel::<SetupOperation>::channel(&*state.services.event_bus).subscribe_channel();
+
+    let member = UserOrgPermissions::Member;
+    assert_eq!(
+        post_setup(&state, org.id, member, &[site.id], T::Tags, false).await,
+        Ok(())
+    );
+    assert_eq!(
+        post_setup(
+            &state,
+            org.id,
+            member,
+            &[site.id],
+            T::DependencyTutorial,
+            false
+        )
+        .await,
+        Ok(())
+    );
+
+    let mut completions = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let SetupOperation::Completed {
+            item_type,
+            completion,
+            ..
+        } = event.operation
+        {
+            completions.push((item_type, completion));
+        }
+    }
+    assert_eq!(
+        completions,
+        [
+            (T::Tags, SetupCompletion::Dismissed),
+            (T::DependencyTutorial, SetupCompletion::Done)
+        ]
+    );
+}
+
+/// A step type this build can't read, which a newer build recorded, survives this build recording
+/// another step, so the newer build doesn't record and report it again.
+#[tokio::test]
+async fn a_step_a_newer_build_recorded_is_kept() {
+    let (storage, services, _container) = test_services().await;
+    let org = organization();
+    storage.organizations.create(&org).await.unwrap();
+    let mut row = org.clone();
+    row.base.setup = SetupItemDiscriminants::parse_recorded(vec![
+        serde_json::json!("FromANewerBuild"),
+        serde_json::json!("Tags"),
+    ]);
+    storage.organizations.update(&mut row).await.unwrap();
+
+    let organizations = &services.organization_service;
+    let record = |item_type| SetupOperation::Completed {
+        item_type,
+        completion: SetupCompletion::Done,
+        subject_id: None,
+        answers: None,
+    };
+    assert!(
+        !organizations
+            .record_setup(
+                org.id,
+                record(SetupItemDiscriminants::Tags),
+                AuthenticatedEntity::System
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        organizations
+            .record_setup(
+                org.id,
+                record(SetupItemDiscriminants::ApiKeys),
+                AuthenticatedEntity::System
+            )
+            .await
+            .unwrap()
+    );
+
+    let stored = organizations.get_by_id(&org.id).await.unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(stored.base.setup.clone()).unwrap(),
+        serde_json::json!(["Tags", "ApiKeys", "FromANewerBuild"])
+    );
+    // The API carries only the steps this build reads.
+    assert_eq!(
+        serde_json::to_value(&stored.base).unwrap()["setup"],
+        serde_json::json!(["Tags", "ApiKeys"])
+    );
 }
 
 /// A daemon created for the org but never started (the integrated daemon a signup seeds is
