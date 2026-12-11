@@ -79,16 +79,14 @@ export function trackEvent(event: string, properties?: Record<string, unknown>) 
 }
 
 /**
- * Send an error the UI hit to PostHog's error tracking, with the organization like
- * {@link trackEvent}. `where` names the part of the app that failed: a region a boundary
- * contained, or the root when the error reached SvelteKit. Before PostHog loads, or with capturing
- * opted out, nothing is sent. Demo organizations are skipped, as {@link identifyUser} skips them.
+ * Send an error the UI hit to PostHog's error tracking, with the page and the organization like
+ * {@link trackEvent}. Before PostHog loads, or with capturing opted out, nothing is sent. Demo
+ * organizations are skipped, as {@link identifyUser} skips them.
  */
-export function captureError(error: unknown, where: string) {
+export function captureError(error: unknown) {
 	if (!posthog.__loaded || isDemo()) return;
 	const org = queryClient.getQueryData<Organization | null>(queryKeys.organizations.current());
 	posthog.captureException(error, {
-		where,
 		page: currentPage(),
 		...(org?.id ? { organization_id: org.id, $groups: { organization: org.id } } : {})
 	});

@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import InlineDanger from './InlineDanger.svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
-	import { captureError, currentPage } from '#lib/shared/utils/analytics.ts';
+	import { currentPage } from '#lib/shared/utils/analytics.ts';
 	import {
 		common_sectionFailedSubtitle,
 		common_sectionFailedTitle,
@@ -15,27 +15,31 @@
 	 * key, a read of a missing field) replaces this part with an error state, and the rest of the
 	 * page keeps working. Without one, the error reaches SvelteKit and the whole app turns into its
 	 * error page. Wrap a region around the lists it draws: a boundary catches only errors from
-	 * inside it.
+	 * inside it. `handleError` in `hooks.client.ts` logs and reports the error before it gets here.
 	 */
 	let {
 		region,
 		children
 	}: {
-		/** Which part of the app this is, for error tracking: `tab:hosts`, `inspector`, `modal`. */
+		/** Which part of the app this is, marked on the error state: `tab:hosts`, `inspector:node`. */
 		region: string;
 		children: Snippet;
 	} = $props();
 
-	let reporting = $state(false);
-	let reportedError = $state<unknown>(null);
+	// SvelteKit hands a boundary the error `handleError` returned.
+	let reportedError = $state<App.Error | null>(null);
 
-	function onerror(error: unknown) {
-		console.error(`[RegionBoundary:${region}]`, error);
-		captureError(error, region);
+	/**
+	 * Mount the report on the body. A region can sit inside a transformed panel (the topology
+	 * inspector), which would otherwise hold the modal's fixed position to the panel.
+	 */
+	function toBody(node: HTMLElement) {
+		document.body.appendChild(node);
+		return { destroy: () => node.remove() };
 	}
 </script>
 
-<svelte:boundary {onerror}>
+<svelte:boundary>
 	{@render children()}
 
 	{#snippet failed(error, reset)}
@@ -46,10 +50,7 @@
 					<button
 						type="button"
 						class="btn-secondary"
-						onclick={() => {
-							reportedError = error;
-							reporting = true;
-						}}
+						onclick={() => (reportedError = error as App.Error)}
 					>
 						{support_reportBug()}
 					</button>
@@ -59,10 +60,12 @@
 	{/snippet}
 </svelte:boundary>
 
-{#if reporting}
-	<ReportBugModal
-		context={{ type: 'UiError', error: reportedError, page: currentPage() }}
-		isOpen={reporting}
-		onClose={() => (reporting = false)}
-	/>
+{#if reportedError}
+	<div use:toBody>
+		<ReportBugModal
+			context={{ type: 'UiError', error: reportedError, page: currentPage() }}
+			isOpen={true}
+			onClose={() => (reportedError = null)}
+		/>
+	</div>
 {/if}

@@ -53,7 +53,7 @@ export type BugReportContext =
 	| {
 			/** A part of the page failed to render. The report carries the error itself. */
 			type: 'UiError';
-			error: unknown;
+			error: Omit<App.Error, 'status'>;
 			/** Where the error happened: the path and the tab. */
 			page: string;
 	  };
@@ -78,17 +78,27 @@ export interface BugReportDetails {
 /** Stack lines kept in a UI error's details: enough to find the component, short enough to mail. */
 const STACK_LINES = 8;
 
+/**
+ * What SvelteKit hands a boundary for a thrown value: its message and stack. Kit passes every
+ * render error through `handleError` before a boundary sees it, so this is the only point that
+ * has the thrown value itself.
+ */
+export function appErrorFrom(error: unknown): Omit<App.Error, 'status'> {
+	return error instanceof Error
+		? { message: error.message, stack: error.stack }
+		: { message: String(error) };
+}
+
 /** A UI error as text: its message, the top of its stack, the version and the page. */
-export function uiErrorDetails(error: unknown, page: string): string {
-	const message = error instanceof Error ? error.message : String(error);
-	const stack =
-		error instanceof Error && error.stack
-			? error.stack
-					.split('\n')
-					.filter((line) => line.trim() && !line.includes(message))
-					.slice(0, STACK_LINES)
-					.join('\n')
-			: '';
+export function uiErrorDetails(error: Omit<App.Error, 'status'>, page: string): string {
+	const message = error.message;
+	const stack = error.stack
+		? error.stack
+				.split('\n')
+				.filter((line) => line.trim() && !line.includes(message))
+				.slice(0, STACK_LINES)
+				.join('\n')
+		: '';
 	return [
 		message,
 		...(stack ? [stack] : []),

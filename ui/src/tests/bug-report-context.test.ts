@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	appErrorFrom,
 	bugReportDetails,
 	uiErrorDetails
 } from '#lib/shared/components/layout/bug-report-context.ts';
@@ -16,7 +17,7 @@ describe('bug report context', () => {
 			'    at each_key_duplicate (errors.js:146:9)',
 			'    at validate_each_keys (each.js:773:6)'
 		].join('\n');
-		const details = uiErrorDetails(error, '/#topology');
+		const details = uiErrorDetails(appErrorFrom(error), '/#topology');
 		const lines = details.split('\n');
 		expect(lines[0]).toBe('https://svelte.dev/e/each_key_duplicate');
 		// The stack's own first line repeats the message, so it is not repeated.
@@ -27,12 +28,12 @@ describe('bug report context', () => {
 	});
 
 	it('a thrown non-Error still reports what was thrown', () => {
-		expect(uiErrorDetails('boom', '/').split('\n')[0]).toBe('boom');
+		expect(uiErrorDetails(appErrorFrom('boom'), '/').split('\n')[0]).toBe('boom');
 	});
 
 	it('a UI error report mails the details it shows', () => {
 		const report = bugReportDetails(
-			{ type: 'UiError', error: new Error('broke'), page: '/#hosts' },
+			{ type: 'UiError', error: appErrorFrom(new Error('broke')), page: '/#hosts' },
 			none,
 			messages
 		);
