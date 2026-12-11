@@ -1871,6 +1871,9 @@
 						onCopy={onCopied}
 						preventSelect={true}
 					/>
+					{#if emailAskedUnverified}
+						<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
+					{/if}
 				{:else}
 					{#if pickHint}
 						<p class="text-sm text-secondary">{pickHint}</p>
@@ -1883,10 +1886,4 @@
 			{/if}
 		</form>
 	</div>
-
-	{#snippet footerNote()}
-		{#if emailAskedUnverified}
-			<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
-		{/if}
-	{/snippet}
 </GenericModal>

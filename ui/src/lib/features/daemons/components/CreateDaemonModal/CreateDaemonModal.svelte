@@ -1048,7 +1048,13 @@
 								recordCopy();
 								pushSuccess(getCopiedToastMessage());
 							}}
-						/>
+						>
+							{#snippet belowCommand()}
+								{#if emailAskedUnverified}
+									<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
+								{/if}
+							{/snippet}
+						</InstallStep>
 					{:else if activeTab === 'install'}
 						<!-- Provisioning or the install-command fetch is in flight (reaching Install via
 						     the tab strip doesn't await it). Show nothing until the server's command and
@@ -1062,10 +1068,4 @@
 			</div>
 		{/if}
 	</div>
-
-	{#snippet footerNote()}
-		{#if emailAskedUnverified}
-			<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
-		{/if}
-	{/snippet}
 </GenericModal>
