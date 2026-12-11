@@ -87,6 +87,8 @@ pub enum ErrorCode {
     AuthDemoMode,
     /// Password login is disabled (OIDC-only mode)
     AuthPasswordLoginDisabled,
+    /// A cloud signup picked the homelab use case: Scanopy Cloud is for businesses
+    AuthCloudSignupBusinessOnly,
     /// User registration is disabled
     AuthRegistrationDisabled,
     /// Self-hosted instance already has its single organization; further
@@ -97,8 +99,10 @@ pub enum ErrorCode {
     /// The user accepted an earlier version of the terms, or none, and must
     /// accept the current terms before using the app
     AuthTermsAcceptanceRequired,
-    /// Email verification link is unknown, already used, or expired
+    /// Email verification link is unknown or expired
     AuthVerificationTokenInvalid,
+    /// Email verification link was already used, and the address it verified still stands
+    AuthEmailAlreadyVerified,
     /// A verification link went to this address too recently to send another
     AuthVerificationEmailCooldown { seconds: u64 },
 
@@ -109,6 +113,8 @@ pub enum ErrorCode {
     LicenseInstanceLimitReached { active: u32, limit: u32 },
     /// The organization's plan is not a self-hosted license plan, so it has no key
     LicensePlanHasNoKey,
+    /// The organization has not been issued a license key yet
+    LicenseKeyNotIssued,
     /// The presented key was rotated or changed type, so it is retired
     LicenseKeyRegenerated,
     /// The organization the presented key names no longer exists
@@ -360,6 +366,9 @@ impl ErrorCode {
             Self::LicensePlanHasNoKey => {
                 "This organization's plan has no license key. License keys come with the Self-Hosted Standard and Plus plans."
             }
+            Self::LicenseKeyNotIssued => {
+                "This organization has no license key yet. Set up a server under License to generate one."
+            }
             Self::LicenseKeyRegenerated => {
                 "This license key was regenerated. Copy the current key from Scanopy Cloud."
             }
@@ -368,6 +377,9 @@ impl ErrorCode {
                 "This license key is in use on {active} servers and your plan covers {limit}, so this server is in read-only mode. Delete a server you no longer run under License in Scanopy Cloud, then restart this one."
             }
             Self::AuthPasswordLoginDisabled => "Password login is disabled",
+            Self::AuthCloudSignupBusinessOnly => {
+                "Scanopy Cloud is for businesses. For a home network, run Scanopy Community, the free self-hosted edition."
+            }
             Self::AuthRegistrationDisabled => "User registration is disabled",
             Self::AuthOrgLimitReached => {
                 "This server has reached its maximum number of organizations. Ask an admin to invite you to an existing organization."
@@ -381,6 +393,7 @@ impl ErrorCode {
             Self::AuthVerificationTokenInvalid => {
                 "This verification link is invalid or has expired. Request a new one."
             }
+            Self::AuthEmailAlreadyVerified => "Your email is already verified. Log in to continue.",
             Self::AuthVerificationEmailCooldown { .. } => {
                 "A link was just sent to this address. Try again in {seconds} seconds."
             }
@@ -574,14 +587,17 @@ impl ErrorCode {
             | Self::AuthDemoMode
             | Self::LicenseLocked
             | Self::LicensePlanHasNoKey
+            | Self::LicenseKeyNotIssued
             | Self::LicenseKeyRegenerated
             | Self::LicenseOrganizationMissing
             | Self::AuthPasswordLoginDisabled
+            | Self::AuthCloudSignupBusinessOnly
             | Self::AuthRegistrationDisabled
             | Self::AuthOrgLimitReached
             | Self::AuthEmailVerificationRequired
             | Self::AuthTermsAcceptanceRequired
             | Self::AuthVerificationTokenInvalid
+            | Self::AuthEmailAlreadyVerified
             | Self::AuthOidcNotConfigured
             | Self::SharePasswordRequired
             | Self::SharePasswordIncorrect

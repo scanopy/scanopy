@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** The card form's steps: the billing address and tax ID, then the payment method. */
+	export type CardFormStep = 'details' | 'payment';
+</script>
+
 <script lang="ts">
 	// `/pure`, not the default entry. The default one injects the Stripe.js <script> as a
 	// top-level side effect of being imported (`Promise.resolve().then(getStripePromise)`), so
@@ -9,18 +14,26 @@
 	// Types only — `/pure` re-exports just the runtime function. `import type` is erased at
 	// compile time, so this never pulls the injecting module into the bundle.
 	import type { Stripe, StripeElements, StripePaymentElement } from '@stripe/stripe-js';
+	import { readBillingDetails, type BillingDetailsElements } from './billing-details';
+	import { useSaveBillingDetailsMutation } from './queries';
+	import type { components } from '#lib/api/schema';
+
+	type CardBillingDetails = components['schemas']['CardBillingDetails'];
 	import { buildStripeAppearance } from '#lib/shared/billing/stripe-appearance.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { useDelayedFlag } from '#lib/shared/utils/delayed-flag.svelte.ts';
 	import type { PaymentFormFailure } from '#lib/shared/billing/setup-payment.ts';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import { useModalActions } from '#lib/shared/components/layout/modalActionsContext.svelte.ts';
 	import {
+		common_back,
 		common_cancel,
 		common_continue,
+		common_next,
 		common_processing,
 		common_tryAgain,
 		billing_cardError,
@@ -33,7 +46,11 @@
 		notice = undefined,
 		active = true,
 		email = undefined,
+		orgName = undefined,
 		submitLabel = common_continue(),
+		step = $bindable('details'),
+		onDetailsDone = undefined,
+		overflowVisible = $bindable(false),
 		onSuccess,
 		onCancel = undefined,
 		onConfirmFailed = undefined,
@@ -52,13 +69,30 @@
 		active?: boolean;
 		/** Prefills the Link email so returning users skip re-typing it. */
 		email?: string;
+		/** Prefills the billing name. */
+		orgName?: string;
 		submitLabel?: string;
 		/**
-		 * Called with the confirmed SetupIntent id after the card is collected.
-		 * The caller finalizes the payment method (and proceeds, e.g. to
-		 * checkout). May be async; the form stays disabled until it resolves.
+		 * The step on screen: the billing address and tax ID, then the payment method. Both stay
+		 * mounted, so what was typed survives going back.
 		 */
-		onSuccess: (setupIntentId: string) => void | Promise<void>;
+		step?: CardFormStep;
+		/** Called when the billing details pass, before the form moves to the payment step. */
+		onDetailsDone?: () => void;
+		/**
+		 * True while the address field has focus and the details fit their pane: Stripe draws its
+		 * address suggestions in a frame positioned inside the field, so the pane and the modal around
+		 * it stop clipping, and the list draws over the footer. A pane that scrolls keeps clipping,
+		 * since dropping its scroll would move the field.
+		 */
+		overflowVisible?: boolean;
+		/**
+		 * Called with the confirmed SetupIntent id and the payer's billing details
+		 * after the card is collected. The caller finalizes the payment method (and
+		 * proceeds, e.g. to checkout). May be async; the form stays disabled until it
+		 * resolves.
+		 */
+		onSuccess: (setupIntentId: string, billingDetails: CardBillingDetails) => void | Promise<void>;
 		onCancel?: () => void;
 		/**
 		 * Called when Stripe declines or errors on confirming the SetupIntent,
@@ -80,6 +114,12 @@
 	let configLoaded = $derived(configQuery.data != null);
 
 	let container = $state<HTMLDivElement | null>(null);
+	let addressContainer = $state<HTMLDivElement | null>(null);
+	let pane = $state<HTMLDivElement | null>(null);
+	const wide = new MediaQuery('min-width: 768px');
+	let taxIdContainer = $state<HTMLDivElement | null>(null);
+	let billingFields: BillingDetailsElements | null = null;
+	const saveBillingDetails = useSaveBillingDetailsMutation();
 	let stripe: Stripe | null = null;
 	let elements: StripeElements | null = null;
 	let ready = $state(false);
@@ -101,7 +141,7 @@
 	// Mount the Payment Element once we have the publishable key, a client
 	// secret, and the container node. loadStripe + element creation happen once.
 	$effect(() => {
-		if (initialized || !clientSecret || !container) return;
+		if (initialized || !clientSecret || !container || !addressContainer || !taxIdContainer) return;
 
 		// Billing is enabled but no publishable key is configured on this
 		// deployment — Elements can't load. Fail loudly rather than rendering a
@@ -120,6 +160,8 @@
 
 		initialized = true;
 		const node = container;
+		const addressNode = addressContainer;
+		const taxIdNode = taxIdContainer;
 		const key = publishableKey;
 		void (async () => {
 			stripe = await (preloadStripe(key) ?? Promise.resolve(null));
@@ -129,7 +171,7 @@
 				return;
 			}
 			// Usually built already, while the surface that opened this was showing.
-			const prepared = await preparePaymentForm(key, clientSecret, email);
+			const prepared = await preparePaymentForm(key, clientSecret, email, orgName);
 			if (!prepared) {
 				loadFailed = true;
 				errorMessage = billing_cardLoadError();
@@ -146,6 +188,11 @@
 			// and `empty`/`complete` describe the inputs, which a method
 			// collecting none would never fill.
 			paymentElement.on('change', handleChange);
+			prepared.billingDetails.address.mount(addressNode);
+			prepared.billingDetails.address.on('focus', handleAddressFocus);
+			prepared.billingDetails.address.on('blur', handleAddressBlur);
+			prepared.billingDetails.taxId.mount(taxIdNode);
+			billingFields = prepared.billingDetails;
 			paymentElement.mount(node);
 			mountedElement = paymentElement;
 		})();
@@ -165,12 +212,41 @@
 				elements?.update({ appearance: buildStripeAppearance() });
 			} else if (!isActive && wasActive && !confirmedSetupIntentId) {
 				mountedElement?.clear();
+				billingFields?.address.clear();
+				billingFields?.taxId.clear();
 				errorMessage = '';
 				busy = false;
+				step = 'details';
 			}
 		});
 		wasActive = isActive;
 	});
+
+	function handleAddressFocus() {
+		overflowVisible = wide.current && !!pane && fitsPane(pane);
+	}
+
+	// 4px, plus a pixel for subpixel rounding.
+	const STRIPE_FRAME_BLEED = 5;
+
+	/**
+	 * Whether the pane shows all its fields unscrolled. Measured from its children's boxes, not
+	 * `scrollHeight`, which counts Stripe's positioned suggestions frame whether or not it is open.
+	 */
+	function fitsPane(node: HTMLElement): boolean {
+		if (node.scrollTop > 0) return false;
+		const bottom = Math.max(
+			...[...node.children].map((child) => child.getBoundingClientRect().bottom)
+		);
+		const padding = parseFloat(getComputedStyle(node).paddingBottom);
+		// Stripe sets its frames 4px outside their box (`margin: -4px`), so a pane that fits still
+		// overflows by that much.
+		return bottom + padding <= node.getBoundingClientRect().bottom + STRIPE_FRAME_BLEED;
+	}
+
+	function handleAddressBlur() {
+		overflowVisible = false;
+	}
 
 	function handleChange(event: { collapsed?: boolean }) {
 		methodSelected = !event.collapsed;
@@ -184,12 +260,17 @@
 		mountedElement.off('change', handleChange);
 		mountedElement.unmount();
 		mountedElement = null;
+		billingFields?.address.off('focus', handleAddressFocus);
+		billingFields?.address.off('blur', handleAddressBlur);
+		billingFields?.address.unmount();
+		billingFields?.taxId.unmount();
+		billingFields = null;
 	});
 
 	/** Hand a confirmed SetupIntent to the caller (finalize/checkout). */
-	async function finishSetup(setupIntentId: string) {
+	async function finishSetup(setupIntentId: string, billingDetails: CardBillingDetails) {
 		try {
-			await onSuccess(setupIntentId);
+			await onSuccess(setupIntentId, billingDetails);
 		} catch {
 			// onSuccess surfaces its own toast; re-enable so the user can retry,
 			// which reuses the confirmed intent. On success the caller unmounts
@@ -198,13 +279,47 @@
 		}
 	}
 
+	/** Check the billing details and move on to the payment method. */
+	async function handleNext() {
+		if (!billingFields || busy) return;
+		busy = true;
+		errorMessage = '';
+		const read = await readBillingDetails(billingFields);
+		if ('error' in read) {
+			busy = false;
+			errorMessage = read.error;
+			return;
+		}
+		// Saved now so Stripe refuses an invalid tax ID on this step; the API client shows why.
+		try {
+			await saveBillingDetails.mutateAsync(read.details);
+		} catch {
+			busy = false;
+			return;
+		}
+		busy = false;
+		onDetailsDone?.();
+		step = 'payment';
+	}
+
 	async function handleSubmit() {
-		if (!stripe || !elements || busy) return;
+		if (!stripe || !elements || !billingFields || busy) return;
 		busy = true;
 		errorMessage = '';
 
+		// Checked before the card is confirmed, so an incomplete address or a missing tax ID
+		// saves nothing with Stripe.
+		const read = await readBillingDetails(billingFields);
+		if ('error' in read) {
+			errorMessage = read.error;
+			busy = false;
+			// Edited since the first step passed: show the error where the fields are.
+			step = 'details';
+			return;
+		}
+
 		if (confirmedSetupIntentId) {
-			await finishSetup(confirmedSetupIntentId);
+			await finishSetup(confirmedSetupIntentId, read.details);
 			return;
 		}
 
@@ -229,7 +344,7 @@
 			// The card is saved with Stripe now; editing it would no longer
 			// change what a retry saves.
 			mountedElement?.update({ readOnly: true });
-			await finishSetup(setupIntent.id);
+			await finishSetup(setupIntent.id, read.details);
 			return;
 		}
 
@@ -242,38 +357,73 @@
 		busy = false;
 	}
 
-	let actions = $derived<ModalAction[]>([
-		...(onCancel
-			? [{ role: 'cancel' as const, label: common_cancel(), onClick: onCancel, disabled: busy }]
-			: []),
-		...(methodSelected
+	let actions = $derived<ModalAction[]>(
+		step === 'details'
 			? [
+					...(onCancel
+						? [
+								{
+									role: 'cancel' as const,
+									label: common_cancel(),
+									onClick: onCancel,
+									disabled: busy
+								}
+							]
+						: []),
 					{
 						role: 'primary' as const,
-						label: busy
-							? common_processing()
-							: confirmedSetupIntentId
-								? common_tryAgain()
-								: submitLabel,
-						onClick: handleSubmit,
+						label: common_next(),
+						onClick: handleNext,
 						disabled: busy || !ready
 					}
 				]
-			: [])
-	]);
+			: [
+					{
+						role: 'secondary' as const,
+						label: common_back(),
+						shortcut: 'B',
+						onClick: () => {
+							errorMessage = '';
+							step = 'details';
+						},
+						disabled: busy
+					},
+					...(methodSelected
+						? [
+								{
+									role: 'primary' as const,
+									label: busy
+										? common_processing()
+										: confirmedSetupIntentId
+											? common_tryAgain()
+											: submitLabel,
+									onClick: handleSubmit,
+									disabled: busy || !ready
+								}
+							]
+						: [])
+				]
+	);
 	useModalActions(() => actions);
 </script>
 
-<!-- Fills a modal-content flex column: the Payment Element scrolls; the enclosing modal's footer
-     holds the action buttons, so Continue is always reachable. -->
+<!-- Fills a modal-content flex column. From md up the fields scroll inside their pane; below md the
+     whole dialog scrolls as one column. The enclosing modal's footer holds the action buttons, so
+     the next step is always reachable. -->
 <form
 	onsubmit={(e) => {
 		e.preventDefault();
-		handleSubmit();
+		if (step === 'details') void handleNext();
+		else void handleSubmit();
 	}}
-	class="flex min-h-0 flex-1 flex-col"
+	class="flex flex-col md:min-h-0 md:flex-1"
 >
-	<div class="min-h-0 flex-1 space-y-4 overflow-auto p-6">
+	<div
+		bind:this={pane}
+		class="space-y-4 p-6 md:min-h-0 md:flex-1 {overflowVisible
+			? 'md:overflow-visible'
+			: 'md:overflow-auto'}"
+	>
 		{#if notice}
 			<InlineInfo title={notice} />
 		{/if}
@@ -281,12 +431,17 @@
 			<p class="text-sm text-secondary">{description}</p>
 		{/if}
 
-		<!-- Stripe mounts the Payment Element iframe here. Keep it mounted (so it
-		     loads) but hidden until `ready`, with our native spinner over it once
-		     the wait is long enough to need one — no flash of Stripe's
-		     placeholder cards. -->
+		<!-- Stripe mounts its iframes here. Both steps stay mounted (so the card loads during the
+		     first, and Back keeps what was typed), hidden until `ready`, with our native spinner
+		     over them once the wait is long enough to need one: no flash of Stripe's placeholders. -->
 		<div class="relative min-h-[8rem]">
-			<div bind:this={container} class:invisible={!ready}></div>
+			<!-- The payer's name, address and tax ID. Stripe shows the tax ID field only where it
+			     collects one for the billing country. -->
+			<div class="space-y-4" class:invisible={!ready} class:hidden={step !== 'details'}>
+				<div bind:this={addressContainer}></div>
+				<div bind:this={taxIdContainer}></div>
+			</div>
+			<div bind:this={container} class:invisible={!ready} class:hidden={step !== 'payment'}></div>
 			{#if showSpinner.current && !loadFailed}
 				<div class="absolute inset-0 flex items-center justify-center">
 					<Loading />
@@ -298,7 +453,7 @@
 			<p class="text-sm text-red-400">{errorMessage}</p>
 		{/if}
 
-		{#if altAction && ready}
+		{#if altAction && ready && step === 'payment'}
 			<div class="text-center">
 				<button
 					type="button"

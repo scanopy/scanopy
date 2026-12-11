@@ -389,6 +389,17 @@
 	.modal-footer {
 		@apply shrink-0 p-4 sm:p-6;
 		border-top: 1px solid var(--color-border);
+		transition: box-shadow 150ms;
+	}
+
+	/* Content continues under the footer. Relative, so the shadow paints over the body above. */
+	.modal-footer-raised {
+		position: relative;
+		box-shadow: 0 -8px 16px -8px rgb(0 0 0 / 0.25);
+	}
+
+	.dark .modal-footer-raised {
+		box-shadow: 0 -8px 16px -8px rgb(0 0 0 / 0.6);
 	}
 
 	/* The JSON toggle (EntityMetadataSection) floats over the bottom-left corner of whatever

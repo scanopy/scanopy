@@ -1,11 +1,11 @@
 <script lang="ts">
-	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
-	import StripeCardForm from '#lib/features/billing/StripeCardForm.svelte';
+	import GenericModal, { type ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
+	import StripeCardForm, { type CardFormStep } from '#lib/features/billing/StripeCardForm.svelte';
 	import InvoiceBillingForm from '#lib/features/billing/InvoiceBillingForm.svelte';
+	import RenewalSummary from '#lib/features/billing/RenewalSummary.svelte';
+	import { paymentSummaryPlan, renewalSummary } from '#lib/features/billing/renewal.ts';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
-	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
-	import { trialChargeDate } from '#lib/shared/utils/trial.ts';
 	import { useDelayedFlag } from '#lib/shared/utils/delayed-flag.svelte.ts';
 	import {
 		clearSetupIntent,
@@ -44,8 +44,9 @@
 		billing_payByInvoice,
 		billing_invoice_termsUnavailable,
 		billing_invoice_termsUnavailableSettled,
-		billing_notChargedUntilTrialEnds,
-		billing_invoice_payOutstanding
+		billing_invoice_payOutstanding,
+		billing_stepBillingDetails,
+		billing_stepPaymentMethod
 	} from '#lib/paraglide/messages.js';
 
 	type InvoiceBillingMode = components['schemas']['InvoiceBillingMode'];
@@ -79,13 +80,13 @@
 	let cardPlanLicensed = $derived(
 		cardPlan != null && billingPlans.getMetadata(cardPlan.type).license_plan != null
 	);
-	// The card starts or continues a trial, so nothing is charged until it ends:
-	// a picked plan with a trial the org can still take, or an org already
-	// trialing (a switch keeps the trial).
-	// A card for an air-gapped key is charged when the key is issued, so it gets no trial notice.
-	let trialEndsAt = $derived(
-		entityData?.forAirGapped === true ? null : trialChargeDate(org, pendingPlan)
-	);
+	// Saving the card commits a charge: the dialog shows what renews beside the form. Replacing
+	// the card on a paid subscription commits none and shows the form alone.
+	let summary = $derived.by(() => {
+		const forAirGapped = entityData?.forAirGapped === true;
+		const plan = paymentSummaryPlan(org, pendingPlan, forAirGapped);
+		return plan ? renewalSummary(plan, org, forAirGapped) : null;
+	});
 	// An org that defaulted on an invoice we wrote off has lost payment terms
 	// until it settles. The server refuses the request either way; withholding
 	// the link here is what stops the buyer walking into that refusal.
@@ -115,6 +116,12 @@
 	// as soon as the dialog opens. Invoice is a text link under it.
 	type Method = 'card' | 'invoice';
 	let method = $state<Method>('card');
+	// The card form's step, and whether its billing details have passed, which opens the payment
+	// step in the stepper.
+	let cardStep = $state<CardFormStep>('details');
+	let detailsDone = $state(false);
+	// The card form's address suggestions are open over the footer (see StripeCardForm).
+	let cardOverflowVisible = $state(false);
 	// The intent this open is bound to: one fetched on open, or the prefetched
 	// one pinned when its card is saved, so the form keeps it while finalize
 	// runs and the next intent is prefetched.
@@ -123,6 +130,14 @@
 	// prefetched intent behind the closed dialog, so opening shows it drawn.
 	let clientSecret = $derived(pinnedSecret ?? paymentDialogPreload.clientSecretFor(org?.id));
 	// The intent is usually prefetched, so a wheel only shows for a slow fetch.
+	let cardSteps = $derived<ModalTab[]>(
+		method === 'card' && clientSecret
+			? [
+					{ id: 'details', label: billing_stepBillingDetails() },
+					{ id: 'payment', label: billing_stepPaymentMethod(), disabled: !detailsDone }
+				]
+			: []
+	);
 	const showSpinner = useDelayedFlag(() => isOpen && clientSecret == null, 400);
 
 	// Opened from a tab inside Settings, this modal replaced Settings in the
@@ -134,6 +149,8 @@
 		// spent it (clearSetupIntent), and the next one is prefetched.
 		pinnedSecret = null;
 		method = 'card';
+		cardStep = 'details';
+		detailsDone = false;
 		if (overModal) {
 			billingOverModal.set(null);
 			return;
@@ -148,6 +165,8 @@
 
 	function handleOpen() {
 		method = 'card';
+		cardStep = 'details';
+		detailsDone = false;
 		void loadCardForm();
 	}
 
@@ -168,7 +187,10 @@
 		trackPaymentFormFailed('confirm', source, failure);
 	}
 
-	async function handleCardSuccess(setupIntentId: string) {
+	async function handleCardSuccess(
+		setupIntentId: string,
+		billingDetails: components['schemas']['CardBillingDetails']
+	) {
 		// Read before the await: the registry can move on while the card is
 		// finalizing, and the plan this dialog was opened for must not go with it.
 		const plan = pendingPlan;
@@ -177,7 +199,7 @@
 		pinnedSecret = clientSecret;
 		clearSetupIntent();
 		try {
-			await finalizeMutation.mutateAsync(setupIntentId);
+			await finalizeMutation.mutateAsync({ setupIntentId, billingDetails });
 		} catch (err) {
 			// The mutation toasts the cause. Stripe already holds the card, so
 			// rethrow: the form stays open and its button retries finalize for
@@ -233,62 +255,85 @@
 	keepMounted={paymentDialogPreload.warm}
 	name={overModal ? undefined : 'payment-method'}
 	title={billing_addPaymentMethod()}
-	size="xl"
+	size={summary ? 'full' : 'xl'}
 	compactPadding={true}
 	showCloseButton={true}
 	onClose={closeAndReturn}
 	onOpen={handleOpen}
+	tabs={cardSteps}
+	activeTab={cardStep}
+	tabStyle="stepper"
+	clipContent={!cardOverflowVisible}
+	onTabChange={(id) => (cardStep = id as CardFormStep)}
 >
-	{#if method === 'invoice'}
-		<InvoiceBillingForm
-			plan={pendingPlan}
-			{needsPlanChoice}
-			orgName={org?.name}
-			email={userEmail}
-			isTrialing={org?.plan_status === 'trialing'}
-			onDone={handleInvoiceDone}
-			onCancel={closeAndReturn}
-			onPayByCard={() => (method = 'card')}
-		/>
-	{:else if clientSecret}
-		{#if planAllowsInvoice && writtenOffInvoice.current}
-			<div class="px-6 pt-4">
-				<InlineInfo
-					title={orgIsLapsed
-						? billing_invoice_termsUnavailable({
-								number: writtenOffInvoice.current.number ?? ''
-							})
-						: billing_invoice_termsUnavailableSettled()}
-				/>
-			</div>
+	<!-- Two equal panes when the card commits a charge: the form, and beside it what renews. Stacked
+	     on a narrow screen, with the summary first, and scrolled together as one column. -->
+	<div
+		class="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row {cardOverflowVisible
+			? 'md:overflow-visible'
+			: 'md:overflow-hidden'}"
+	>
+		{#if summary}
+			<aside
+				class="shrink-0 border-b border-gray-200 p-6 md:order-last md:w-1/2 md:overflow-y-auto md:border-b-0 md:border-l dark:border-gray-700"
+			>
+				<RenewalSummary {summary} />
+			</aside>
 		{/if}
-		{#key clientSecret}
-			<StripeCardForm
-				{clientSecret}
-				active={isOpen}
-				notice={trialEndsAt
-					? billing_notChargedUntilTrialEnds({ date: formatLongDate(trialEndsAt) })
-					: undefined}
-				email={userEmail}
-				submitLabel={common_save()}
-				onSuccess={handleCardSuccess}
-				onConfirmFailed={handleConfirmFailed}
-				onCancel={closeAndReturn}
-				altAction={payOutstandingUrl
-					? {
-							label: billing_invoice_payOutstanding(),
-							onclick: () => window.open(payOutstandingUrl, '_blank', 'noopener,noreferrer')
-						}
-					: invoiceEligible
-						? { label: billing_payByInvoice(), onclick: () => (method = 'invoice') }
-						: null}
-			/>
-		{/key}
-	{:else}
-		<div class="flex min-h-[12rem] items-center justify-center p-6">
-			{#if showSpinner.current}
-				<Loading />
+		<div class="flex shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink">
+			{#if method === 'invoice'}
+				<InvoiceBillingForm
+					plan={pendingPlan}
+					{needsPlanChoice}
+					orgName={org?.name}
+					email={userEmail}
+					isTrialing={org?.plan_status === 'trialing'}
+					onDone={handleInvoiceDone}
+					onCancel={closeAndReturn}
+					onPayByCard={() => (method = 'card')}
+				/>
+			{:else if clientSecret}
+				{#if planAllowsInvoice && writtenOffInvoice.current}
+					<div class="px-6 pt-4">
+						<InlineInfo
+							title={orgIsLapsed
+								? billing_invoice_termsUnavailable({
+										number: writtenOffInvoice.current.number ?? ''
+									})
+								: billing_invoice_termsUnavailableSettled()}
+						/>
+					</div>
+				{/if}
+				{#key clientSecret}
+					<StripeCardForm
+						{clientSecret}
+						bind:step={cardStep}
+						onDetailsDone={() => (detailsDone = true)}
+						bind:overflowVisible={cardOverflowVisible}
+						active={isOpen}
+						email={userEmail}
+						orgName={org?.name}
+						submitLabel={common_save()}
+						onSuccess={handleCardSuccess}
+						onConfirmFailed={handleConfirmFailed}
+						onCancel={closeAndReturn}
+						altAction={payOutstandingUrl
+							? {
+									label: billing_invoice_payOutstanding(),
+									onclick: () => window.open(payOutstandingUrl, '_blank', 'noopener,noreferrer')
+								}
+							: invoiceEligible
+								? { label: billing_payByInvoice(), onclick: () => (method = 'invoice') }
+								: null}
+					/>
+				{/key}
+			{:else}
+				<div class="flex min-h-[12rem] items-center justify-center p-6">
+					{#if showSpinner.current}
+						<Loading />
+					{/if}
+				</div>
 			{/if}
 		</div>
-	{/if}
+	</div>
 </GenericModal>

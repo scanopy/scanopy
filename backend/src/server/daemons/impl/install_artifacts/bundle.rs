@@ -252,9 +252,16 @@ impl DaemonBundleStatus {
         let server_version = own_version();
         Self {
             path: dir.display().to_string(),
-            download_command: crate::server::license::install_artifacts::in_bash(
-                &daemon_bundle_download(&format!("v{server_version}")),
-            ),
+            // A Windows server's bundle is downloaded on a Windows machine, in PowerShell.
+            download_command: if cfg!(windows) {
+                crate::server::license::install_artifacts::in_powershell(
+                    &daemon_bundle_download_powershell(&format!("v{server_version}")),
+                )
+            } else {
+                crate::server::license::install_artifacts::in_bash(&daemon_bundle_download(
+                    &format!("v{server_version}"),
+                ))
+            },
             server_version,
             contents: match version {
                 Some(version) => DaemonBundleContents::Present { version },
@@ -292,6 +299,44 @@ pub fn daemon_bundle_download(tag: &str) -> String {
     }
     lines.push(format!(
         "echo \"{tag}\" > {DAEMON_BUNDLE_FOLDER}/{VERSION_FILE}"
+    ));
+    lines.join("\n")
+}
+
+/// PowerShell that downloads the bundle for the release tag `tag` (a literal, or a PowerShell
+/// variable such as `$Tag`) into `.\daemon-bundle`, the counterpart of [`daemon_bundle_download`]
+/// for a Windows machine. Run under `$ErrorActionPreference = 'Stop'`, with each `docker` call
+/// checked, since PowerShell doesn't stop on a native command's exit code.
+pub fn daemon_bundle_download_powershell(tag: &str) -> String {
+    let image = format!("{DAEMON_IMAGE_GHCR_REPO}:{tag}");
+    let mut lines = vec![
+        "# Download the daemon files the server gives daemon hosts with no internet access"
+            .to_string(),
+        "if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host \"Install Docker to download the daemon image, then run this again.\"; return }".to_string(),
+        format!("New-Item -ItemType Directory -Force {DAEMON_BUNDLE_FOLDER} | Out-Null"),
+        format!(
+            "Remove-Item -Force -ErrorAction SilentlyContinue {DAEMON_BUNDLE_FOLDER}\\{VERSION_FILE}"
+        ),
+    ];
+    for file in DaemonBundleFile::iter() {
+        let out = format!("{DAEMON_BUNDLE_FOLDER}\\{file}");
+        match file.image_arch() {
+            None => lines.push(format!(
+                "Invoke-WebRequest -UseBasicParsing -Uri \"{RELEASE_DOWNLOAD_URL}/{tag}/{file}\" -OutFile {out}"
+            )),
+            Some(arch) => {
+                let platform = arch.slug();
+                lines.push(format!(
+                    "docker pull --platform linux/{platform} \"{image}\"; if ($LASTEXITCODE -ne 0) {{ throw \"docker pull failed\" }}"
+                ));
+                lines.push(format!(
+                    "docker save --platform linux/{platform} -o {out} \"{image}\"; if ($LASTEXITCODE -ne 0) {{ throw \"docker save failed\" }}"
+                ));
+            }
+        }
+    }
+    lines.push(format!(
+        "Set-Content -Path {DAEMON_BUNDLE_FOLDER}\\{VERSION_FILE} -Value \"{tag}\" -Encoding ASCII"
     ));
     lines.join("\n")
 }
@@ -388,6 +433,40 @@ mod tests {
         }
         assert!(download.contains(&format!("{RELEASE_DOWNLOAD_URL}/$TAG/")));
         assert!(download.contains(&format!("{DAEMON_IMAGE_GHCR_REPO}:$TAG")));
+    }
+
+    /// The PowerShell download fetches the same files, stops at a failed docker step, and marks
+    /// the bundle complete only after the last file.
+    #[test]
+    fn the_powershell_download_fetches_every_file_before_marking_the_bundle_complete() {
+        let download = daemon_bundle_download_powershell("$Tag");
+        let lines: Vec<_> = download.lines().collect();
+        let version_line = lines
+            .iter()
+            .position(|line| line.starts_with("Set-Content -Path daemon-bundle\\version"))
+            .expect("the download writes the version file");
+        assert_eq!(version_line, lines.len() - 1);
+        let docker_check = lines
+            .iter()
+            .position(|line| line.contains("Get-Command docker"))
+            .unwrap();
+        for file in DaemonBundleFile::iter() {
+            let fetch = lines
+                .iter()
+                .position(|line| {
+                    line.contains(&format!("-OutFile daemon-bundle\\{file}"))
+                        || line.contains(&format!("-o daemon-bundle\\{file} "))
+                })
+                .unwrap_or_else(|| panic!("{file} is not downloaded"));
+            assert!(docker_check < fetch && fetch < version_line, "{file}");
+        }
+        for docker in lines.iter().filter(|line| line.starts_with("docker ")) {
+            assert!(
+                docker.contains("if ($LASTEXITCODE -ne 0) { throw"),
+                "{docker}"
+            );
+        }
+        assert!(download.contains(&format!("{RELEASE_DOWNLOAD_URL}/$Tag/")));
     }
 
     #[tokio::test]

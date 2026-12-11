@@ -18,6 +18,7 @@ pub mod interfaces;
 pub mod invites;
 pub mod ip_addresses;
 pub mod issues;
+pub mod launch;
 pub mod license;
 pub mod live_updates;
 pub mod lldp;

@@ -21,5 +21,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rustc-link-arg=/DELAYLOAD:packet.dll");
         println!("cargo:rustc-link-arg=delayimp.lib");
+        // The server's root future runs on the main thread (`block_on`), or under the Service
+        // Control Manager on the thread it starts for the service. Both get the exe's default
+        // stack, 1 MB on Windows against Linux's 8 MB, and a debug server overflowed it right after
+        // startup. 8 MB, matching the server's worker threads.
+        println!("cargo:rustc-link-arg-bin=server=/STACK:8388608");
     }
 }

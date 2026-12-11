@@ -35,7 +35,7 @@ pub const TRIAL_EXTENSION_DAYS: u32 = 7;
 fn get_default_plans() -> Vec<BillingPlan> {
     vec![
         BillingPlan::Pro(PlanConfig {
-            base_cents: 9999,
+            base_cents: 10000,
             rate: BillingRate::Month,
             trial_days: 14,
             seat_cents: None,
@@ -47,7 +47,7 @@ fn get_default_plans() -> Vec<BillingPlan> {
             included_orgs: None,
         }),
         BillingPlan::Business(PlanConfig {
-            base_cents: 24999,
+            base_cents: 25000,
             rate: BillingRate::Month,
             trial_days: 14,
             seat_cents: Some(1500),

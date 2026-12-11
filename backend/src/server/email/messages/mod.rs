@@ -8,6 +8,7 @@
 
 mod airgap_expiring;
 mod airgap_renewal;
+mod annual_renewal_reminder;
 mod cancellation_initiated;
 mod checkout_completed;
 mod components;
@@ -74,6 +75,7 @@ use crate::server::shared::types::{
 
 pub use airgap_expiring::AirgapExpiring;
 pub use airgap_renewal::AirgapRenewal;
+pub use annual_renewal_reminder::AnnualRenewalReminder;
 pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};

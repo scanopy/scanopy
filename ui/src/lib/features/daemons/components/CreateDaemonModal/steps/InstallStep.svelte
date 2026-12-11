@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
@@ -103,6 +104,8 @@
 		onOfflineChange?: (offline: boolean) => void;
 		/** The server's daemon bundle. `null` on Scanopy Cloud. */
 		bundle?: DaemonBundleStatus | null;
+		/** Shown under the install command, such as why emailing it was refused. */
+		belowCommand?: Snippet;
 	}
 
 	let {
@@ -133,7 +136,8 @@
 		onCopied,
 		offline = false,
 		onOfflineChange,
-		bundle = null
+		bundle = null,
+		belowCommand
 	}: Props = $props();
 
 	const configQuery = useConfigQuery();
@@ -257,8 +261,7 @@
 		}
 	}
 
-	function handleCopy(context: string) {
-		trackEvent('daemon_install_command_copied', { os: selectedOS, context });
+	function handleCopy() {
 		onCopied?.();
 	}
 
@@ -452,7 +455,7 @@
 							expandable={false}
 							maxHeight=""
 							code={command}
-							onCopy={() => handleCopy('combined-install')}
+							onCopy={() => handleCopy()}
 							preventSelect={true}
 						/>
 					{:else if linuxMethod === 'docker'}
@@ -469,7 +472,7 @@
 							expandable={false}
 							maxHeight=""
 							code={command}
-							onCopy={() => handleCopy('docker-compose')}
+							onCopy={() => handleCopy()}
 							preventSelect={true}
 						/>
 					{/if}
@@ -483,7 +486,7 @@
 						expandable={false}
 						maxHeight=""
 						code={command}
-						onCopy={() => handleCopy('combined-install')}
+						onCopy={() => handleCopy()}
 						preventSelect={true}
 					/>
 				{:else if selectedOS === 'windows'}
@@ -504,7 +507,7 @@
 							expandable={false}
 							maxHeight=""
 							code={command}
-							onCopy={() => handleCopy('combined-install')}
+							onCopy={() => handleCopy()}
 							preventSelect={true}
 						/>
 					{:else if artifacts?.msi.filename}
@@ -548,10 +551,11 @@
 						expandable={false}
 						maxHeight=""
 						code={command}
-						onCopy={() => handleCopy('combined-install')}
+						onCopy={() => handleCopy()}
 						preventSelect={true}
 					/>
 				{/if}
+				{@render belowCommand?.()}
 			</OsSelector>
 		{/if}
 	{/if}

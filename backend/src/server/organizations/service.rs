@@ -2,6 +2,7 @@ use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::license::instances::service::{CheckIn, RecordedCheckIn};
 use crate::server::license::mint::MintError;
+use crate::server::license::operation::{LicenseKeyIssue, LicenseOperation};
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
@@ -218,7 +219,7 @@ impl OrganizationService {
     }
 
     /// Record that a self-hosted server checked in. Publishes no entity event:
-    /// check-ins are frequent and change nothing a user edits. The billing
+    /// check-ins are frequent and change nothing a user edits. The license
     /// events it can produce here (activation, upgrade, resume) fire at most
     /// once per key, version or silence; see
     /// [`Organization::record_license_check_in`]. The `LicenseCheckedIn` every
@@ -274,10 +275,10 @@ impl OrganizationService {
     }
 
     /// Publish a license telemetry event, once the state it describes is written.
-    async fn publish_license_event(
+    pub(crate) async fn publish_license_event(
         &self,
         organization_id: Uuid,
-        operation: BillingOperation,
+        operation: LicenseOperation,
         authentication: AuthenticatedEntity,
     ) {
         self.event_bus()
@@ -322,13 +323,11 @@ impl OrganizationService {
 
     /// The `iat` this org's online license key is signed with, assigned on
     /// first use. Holding it makes minting deterministic: every copy of the
-    /// key returns the same string until the key is rotated. The first use
-    /// publishes `LicenseKeyIssued` as `authentication`, the owner asking for
-    /// the key.
+    /// key returns the same string until the key is rotated. Stamping
+    /// publishes nothing: the key request that hands the key out does.
     pub async fn license_key_issued_at(
         &self,
         organization_id: Uuid,
-        authentication: AuthenticatedEntity,
     ) -> Result<DateTime<Utc>, Error> {
         let mut locked = self
             .lock_for_update(organization_id)
@@ -336,11 +335,12 @@ impl OrganizationService {
             .ok_or_else(|| anyhow::anyhow!("Organization {organization_id} not found"))?;
 
         // Rotation and switching set the stamp themselves, so an unset stamp
-        // means the org has never been issued a key.
-        let (issued_at, first_issue) = match locked.org.base.license_key_issued_at {
+        // means the org has never been issued a key, or got it before the
+        // stamp existed.
+        match locked.org.base.license_key_issued_at {
             Some(issued_at) => {
                 locked.release().await?;
-                (issued_at, None)
+                Ok(issued_at)
             }
             None => {
                 // Whole seconds: the claim carries seconds, and Postgres keeps
@@ -348,20 +348,10 @@ impl OrganizationService {
                 // back a different stamp than the one just written.
                 let issued_at = whole_second(crate::server::shared::clock::now());
                 locked.org.base.license_key_issued_at = Some(issued_at);
-                let organization = locked.save_quietly().await?;
-                let issued = BillingOperation::LicenseKeyIssued {
-                    plan: Some(organization.base.plan),
-                    key_version: organization.base.license_key_version,
-                };
-                (issued_at, Some(issued))
+                locked.save_quietly().await?;
+                Ok(issued_at)
             }
-        };
-
-        if let Some(operation) = first_issue {
-            self.publish_license_event(organization_id, operation, authentication)
-                .await;
         }
-        Ok(issued_at)
     }
 
     /// Make `key_type` the org's issued key, retiring the previous one when
@@ -379,22 +369,32 @@ impl OrganizationService {
     /// abandons the switch: the version bump retires the previous key and
     /// cannot be undone, so persisting a type the org cannot mint would leave
     /// it with no usable key and no way back.
+    ///
+    /// Returns what the request did to the org's key, read under the lock, for
+    /// the caller to publish once the key is minted.
     pub async fn switch_license_key_type(
         &self,
         organization_id: Uuid,
         key_type: LicenseKeyType,
         authentication: AuthenticatedEntity,
         can_issue: impl Fn(&Organization) -> Result<(), MintError>,
-    ) -> Result<Organization, SwitchKeyTypeError> {
+    ) -> Result<(Organization, LicenseKeyIssue), SwitchKeyTypeError> {
         let mut locked = self
             .lock_for_update(organization_id)
             .await?
             .ok_or_else(|| anyhow::anyhow!("Organization {organization_id} not found"))?;
 
-        if locked.org.base.license_key_type.unwrap_or_default() == key_type {
+        let same_type = locked.org.base.license_key_type.unwrap_or_default() == key_type;
+        let issue = match (locked.org.has_issued_license_key(), same_type) {
+            (false, _) => LicenseKeyIssue::First,
+            (true, true) => LicenseKeyIssue::Repeated,
+            (true, false) => LicenseKeyIssue::Switched,
+        };
+
+        if same_type {
             let organization = locked.org.clone();
             locked.release().await?;
-            return Ok(organization);
+            return Ok((organization, issue));
         }
 
         // Leaving an air-gapped key is only allowed once the licence period is
@@ -437,7 +437,7 @@ impl OrganizationService {
             .save(authentication, UpdateReason::OrganizationLicenseKeyChanged)
             .await?;
 
-        Ok(updated)
+        Ok((updated, issue))
     }
 
     /// Point a stranded organization back at an online key.

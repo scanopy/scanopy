@@ -503,6 +503,23 @@ impl EmailDispatchService {
                         });
                     }
                 }
+                // Scanopy Cloud only: a self-hosted server has no Stripe subscription of its own.
+                ScheduledEmail::AnnualRenewalReminder => {
+                    if self.deployment_type.is_self_hosted() {
+                        continue;
+                    }
+                    if let Some(renews_at) = org.annual_renewal_due(now)
+                        && notifications.renewal_reminder_sent_for != Some(renews_at)
+                        && let Some(owner) = snapshot.owner
+                    {
+                        due.push(Candidate {
+                            email,
+                            organization_id: org.id,
+                            recipients: vec![owner],
+                            covers: Covers::RenewalDate(renews_at),
+                        });
+                    }
+                }
                 ScheduledEmail::PlanLimitReached | ScheduledEmail::PlanLimitApproaching => {
                     let target = if email == ScheduledEmail::PlanLimitReached {
                         LimitNotificationLevel::Reached
@@ -609,6 +626,12 @@ impl EmailDispatchService {
                     candidate.covers.clone()
                 })
             }
+            Covers::RenewalDate(renews_at) => {
+                (notifications.renewal_reminder_sent_for != Some(*renews_at)).then(|| {
+                    notifications.renewal_reminder_sent_for = Some(*renews_at);
+                    candidate.covers.clone()
+                })
+            }
             Covers::PlanLimit(resource, level) => {
                 let marker = resource.marker(notifications);
                 (*marker < *level).then(|| {
@@ -683,6 +706,13 @@ impl EmailDispatchService {
                 Rendered::AirGap {
                     plan_name: plan.name(),
                     key_expires: format_timestamp(*paid_through),
+                    amount: format_cents(plan.config().base_cents, "usd"),
+                }
+            }
+            (ScheduledEmail::AnnualRenewalReminder, Covers::RenewalDate(renews_at)) => {
+                Rendered::Renewal {
+                    plan_name: plan.name(),
+                    renews_at: format_timestamp(*renews_at),
                     amount: format_cents(plan.config().base_cents, "usd"),
                 }
             }

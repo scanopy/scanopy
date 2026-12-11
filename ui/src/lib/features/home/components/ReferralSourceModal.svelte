@@ -1,6 +1,10 @@
 <script lang="ts">
 	import type { components } from '#lib/api/schema';
-	import { useReferralSourceMutation } from '#lib/features/organizations/queries.ts';
+	import {
+		useRecordSetupItemMutation,
+		useReferralSourceMutation
+	} from '#lib/features/organizations/queries.ts';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
@@ -34,6 +38,7 @@
 	let { isOpen = false, onClose }: { isOpen?: boolean; onClose: () => void } = $props();
 
 	const referralSourceMutation = useReferralSourceMutation();
+	const recordSetupItem = useRecordSetupItemMutation();
 
 	const referralSourceOptions = [
 		{ value: '', label: onboarding_howDidYouHear(), disabled: true },
@@ -76,14 +81,18 @@
 		return unsubscribe;
 	});
 
-	/** Records the item as prefer-not-to-say, so it leaves the list. */
+	/** Records the question dismissed, with no answer, so it leaves the list. */
 	async function dismiss() {
-		await referralSourceMutation.mutateAsync({ referral_source: 'prefer_not_to_say' });
+		await recordSetupItem.mutateAsync({ item: 'AnswerReferralSource', dismissed: true });
 		onClose();
 	}
 
+	/** Dismissing records the step, which takes Setup write (a Viewer has none), as the row's X does. */
+	const can = useCan();
 	let actions = $derived<ModalAction[]>([
-		{ role: 'secondary', label: common_dismiss(), onClick: dismiss },
+		...(can('Setup', 'Write')
+			? [{ role: 'secondary' as const, label: common_dismiss(), onClick: dismiss }]
+			: []),
 		{
 			role: 'primary',
 			label: common_submit(),

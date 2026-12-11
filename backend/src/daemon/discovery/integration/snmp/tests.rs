@@ -846,3 +846,56 @@ mod table_read_activity {
         }
     }
 }
+
+/// GH #889 / #890: the USW Pro Max serves 27 forwarding entries and an empty
+/// `dot1dBasePortIfIndex`. No entry and no VLAN row can be placed on a port, so neither group may
+/// tell the server the ports are empty, which would clear the controller's client list and native
+/// VLAN. With the map present, the same reads stay authoritative.
+#[test]
+fn forwarding_and_vlan_reads_without_a_bridge_port_map_do_not_claim_the_ports() {
+    use super::*;
+    use types::{BridgeFdbEntry, PortVlanMembership};
+
+    fn complete<T: Default>(records: T) -> SnmpCollection<T> {
+        SnmpCollection {
+            records,
+            complete: true,
+            ..Default::default()
+        }
+    }
+    let fdb = complete(
+        (1..=27u8)
+            .map(|i| BridgeFdbEntry {
+                mac_address: MacAddress::new([0x02, 0, 0, 0, 0, i]),
+                bridge_port: i32::from(i % 18) + 1,
+                if_index: None,
+                status: 3,
+            })
+            .collect::<Vec<_>>(),
+    );
+    let no_membership = complete(Vec::<PortVlanMembership>::new());
+    let unmapped = complete(HashMap::<i32, i32>::new());
+    let mapped = complete((1..=18).map(|p| (p, p)).collect::<HashMap<i32, i32>>());
+
+    assert!(!convert::fdb_is_authoritative(&fdb, &unmapped));
+    assert!(!convert::vlan_membership_is_authoritative(
+        &no_membership,
+        &unmapped
+    ));
+
+    assert!(convert::fdb_is_authoritative(&fdb, &mapped));
+    assert!(convert::vlan_membership_is_authoritative(
+        &no_membership,
+        &mapped
+    ));
+
+    // A TP-Link membership read is keyed by ifIndex and needs no map.
+    let tplink = complete(vec![PortVlanMembership {
+        if_index: 9,
+        native_vlan: Some(10),
+        tagged_vlans: vec![],
+    }]);
+    assert!(convert::vlan_membership_is_authoritative(
+        &tplink, &unmapped
+    ));
+}

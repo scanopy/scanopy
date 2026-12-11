@@ -1,18 +1,16 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import {
 		AlertTriangle,
 		BellOff,
 		CheckCircle2,
-		Cloud,
-		CloudOff,
 		Contact,
 		Copy,
 		Check,
 		Database,
 		Download,
 		ExternalLink,
+		FlaskConical,
 		Globe,
 		Lock,
 		Mail,
@@ -37,9 +35,8 @@
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import FeatureCard from './FeatureCard.svelte';
 	import FeatureRow from './FeatureRow.svelte';
-	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
-	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
-	import { tooltip } from '#lib/shared/actions/tooltip.ts';
+	import ServerTypeStep from './ServerTypeStep.svelte';
+	import { nonProductionSlotTaken, productionSlotTaken } from './server-setup-plans.ts';
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
@@ -50,8 +47,10 @@
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import { getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import ServerTroubleshootingChecklist, {
-		VERIFY_COMMAND
+		verifyCommand
 	} from './ServerTroubleshootingChecklist.svelte';
+	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
+	import { SERVER_OSES } from './server-os.ts';
 	import {
 		email as emailFormat,
 		hostnameFormat,
@@ -71,16 +70,21 @@
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
+	import { useCurrentUserQuery, useEmailVerificationPending } from '#lib/features/auth/queries.ts';
+	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import {
 		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
+		useLicenseInstancesQuery,
 		useEmailServerInstallCommandMutation,
+		useServerInstallCommandCopiedMutation,
+		useServerSetupVerifiedMutation,
 		useServerInstallCommandQuery,
 		type ServerArch,
 		type ServerDistro,
-		type ServerInstallMethod,
-		type ServerInstallSettings
+		type InstallMethod,
+		type ServerInstallSettings,
+		type ServerOs
 	} from '#lib/features/billing/queries.ts';
 	import {
 		common_arm64,
@@ -95,24 +99,16 @@
 		common_other,
 		common_x86,
 		daemons_emailInstallCommand,
+		daemons_verifyEmailToEmailCommand,
 		daemons_installCommandEmailed,
 		daemons_installCopyCommand,
 		daemons_installIveRunCommand,
 		daemons_installReturnToCommands,
 		settings_billing_license_installLinkText,
-		common_airGapped,
-		common_online,
-		settings_billing_changePlan,
-		settings_billing_license_onlineLockedUntil,
-		settings_serverSetup_deploymentAirGappedDescription,
-		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_serverTypeStep,
-		settings_serverSetup_airGappedCommitment,
-		settings_serverSetup_airGappedTrialCommitment,
 		settings_serverSetup_generateKeyStartTrial,
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
-		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_trialStarted,
 		settings_serverSetup_lockedAirGapped,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -170,6 +166,12 @@
 		settings_serverSetup_featureHttpsTitle,
 		settings_serverSetup_featureHttpsWithout,
 		settings_serverSetup_featureInviteOnlyDescription,
+		settings_serverSetup_featureNonProductionDescription,
+		settings_serverSetup_featureNonProductionTitle,
+		settings_serverSetup_featureNonProductionWithout,
+		settings_serverSetup_allServerSlotsTaken,
+		settings_serverSetup_productionTaken,
+		settings_serverSetup_titleAddServer,
 		settings_serverSetup_featureInviteOnlyTitle,
 		settings_serverSetup_featureInviteOnlyWithout,
 		settings_serverSetup_featureIntegratedDaemonDescription,
@@ -191,6 +193,8 @@
 		settings_serverSetup_alreadyOnTitle,
 		settings_serverSetup_choicesTitle,
 		settings_serverSetup_installDocsHint,
+		settings_serverSetup_sizingDocsHint,
+		settings_serverSetup_sizingLinkText,
 		settings_serverSetup_linuxBinary,
 		settings_serverSetup_osDebian12,
 		settings_serverSetup_osDebian13,
@@ -235,7 +239,12 @@
 		settings_serverSetup_verifyTroubleTitle,
 		settings_serverSetup_verifyYes,
 		settings_serverSetup_waitingDesc,
-		settings_serverSetup_waitingTitle
+		settings_serverSetup_waitingTitle,
+		settings_serverSetup_airGappedWindowsDescription,
+		settings_serverSetup_airGappedWindowsExistingDbDescription,
+		settings_serverSetup_windowsDescription,
+		settings_serverSetup_windowsExistingDbDescription,
+		settings_serverSetup_windowsNoCompose
 	} from '#lib/paraglide/messages.js';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 
@@ -319,13 +328,25 @@
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	const organizationQuery = useOrganizationQuery();
 	let checkedIn = $derived(organizationQuery.data?.license_checkin_at != null);
-	// The first key an org is issued starts its trial, so while the trial is pending the key is
-	// never read: the install step's button mints it, and the mint fills this query's cache. Reading
-	// it alongside the mint would start the trial from two requests at once.
+	// A server had checked in when the setup opened, so this one is another server. Read once per
+	// open, so the first server checking in doesn't turn the setup into this one partway through.
+	let addingServer = $state<boolean | null>(null);
+	$effect(() => {
+		if (!isOpen) {
+			addingServer = null;
+			return;
+		}
+		if (addingServer == null && organizationQuery.data != null) addingServer = checkedIn;
+	});
+	const instancesQuery = useLicenseInstancesQuery(() => isOpen && addingServer === true);
+	let instances = $derived(instancesQuery.data?.instances ?? []);
+	let instanceUsage = $derived(instancesQuery.data?.usage ?? null);
+	// The first key an org is issued starts its trial. Reading the key issues nothing, so the
+	// install step's button is what starts it, and the mint fills this query's cache.
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
 	const keyQuery = useCurrentLicenseKeyQuery(
-		() => isOpen && configQuery.data != null && organizationQuery.data != null && !trialPending
+		() => isOpen && configQuery.data != null && organizationQuery.data != null
 	);
 	// The trial's length, which the button that starts it names.
 	let trialDays = $derived(
@@ -350,15 +371,28 @@
 	let keyMatches = $derived(heldKeyType === deployment);
 	// Air-gapped is chosen but the org can't have the key yet: the card says what unlocks it.
 	let deploymentBlocked = $derived(airGapped && heldKeyType !== 'Offline' && !access.available);
+	// The key's production servers are all running, so an online server set up here can only be
+	// non-production: the check-in would refuse another production one, by the same rule. An
+	// air-gapped server never checks in, so it isn't counted.
+	let productionLocked = $derived(
+		deployment === 'Online' && addingServer === true && productionSlotTaken(instanceUsage)
+	);
+	let allServersTaken = $derived(productionLocked && nonProductionSlotTaken(instanceUsage));
 	// An air-gapped server can't reach GitHub, so the command turns the release check off.
 	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
+	const verification = useEmailVerificationPending();
+	// Set when an unverified user asks for the email. The server would refuse it, so the click
+	// shows how to verify instead; the notice clears itself once the address is verified.
+	let emailAskedUnverified = $state(false);
+	const copiedMutation = useServerInstallCommandCopiedMutation();
+	const verifiedMutation = useServerSetupVerifiedMutation();
 
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
 	// the user picks every one before the command shows.
-	let method = $state<ServerInstallMethod | null>(null);
+	let method = $state<InstallMethod | null>(null);
 	// The settings the install step builds from, set when the form is submitted.
 	let settings = $state<ServerInstallSettings | null>(null);
 	let hasCopied = $state(false);
@@ -366,22 +400,32 @@
 	// runs on another machine, so it can't detect them.
 	let arch = $state<ServerArch | null>(null);
 	let distro = $state<ServerDistro | null>(null);
+	// The OS the server runs on, picked on the install step: it picks the commands' shell and
+	// service manager.
+	let os = $state<ServerOs>('linux');
 	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
 	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
 	let requestSettings = $derived(
-		settings && { ...settings, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
+		settings && { ...settings, os, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
 	);
 	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
 	let existingDatabase = $derived(settings?.external_database != null);
-	let asksOs = $derived(airGapped && method === 'binary' && !existingDatabase);
+	// Windows has one install method and one architecture, so the install step asks neither.
+	let windows = $derived(os === 'windows');
+	let asksArch = $derived(airGapped && !windows);
+	let asksOs = $derived(asksArch && method === 'binary' && !existingDatabase);
 	let choicesComplete = $derived(
-		method != null && (!airGapped || (arch != null && (!asksOs || distro != null)))
+		method != null && (!asksArch || (arch != null && (!asksOs || distro != null)))
 	);
-	// The air-gapped platform picks, for the install events. An online install picks neither.
-	let platform = $derived(airGapped ? { arch, distro: asksOs ? distro : null } : {});
+	// The OS, and the air-gapped platform picks, for the install events. An online install picks
+	// neither.
+	let platform = $derived({
+		os,
+		...(asksArch ? { arch, distro: asksOs ? distro : null } : {})
+	});
 	// Names the choices still missing, where the commands will appear once they are made.
 	let pickHint = $derived.by(() => {
-		const needArch = airGapped && arch == null;
+		const needArch = asksArch && arch == null;
 		const needOs = asksOs && distro == null;
 		if (method == null)
 			return needArch
@@ -406,7 +450,7 @@
 
 	function answerVerify(running: boolean) {
 		verifyResult = running ? 'running' : 'trouble';
-		trackEvent('server_setup_verified', { running, method, ...platform });
+		if (method != null) verifiedMutation.mutate({ running, method, ...platform });
 	}
 
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
@@ -443,8 +487,9 @@
 		const artifacts = commandQuery.data;
 		if (!artifacts || !keyMatches || !keyQuery.data?.key || !choicesComplete || method == null)
 			return null;
-		const { prepare, install } = artifacts[method];
-		return { prepare: prepare ?? null, install: withSecrets(install) };
+		const chosen = artifacts[method];
+		if (!chosen) return null;
+		return { prepare: chosen.prepare ?? null, install: withSecrets(chosen.install) };
 	});
 
 	const form = createForm(() => ({
@@ -461,6 +506,8 @@
 			retention: false,
 			disable_update_check: false,
 			disable_download_gateway: false,
+			// Set and locked on when the key's production servers are all running.
+			non_production: false,
 			external_database: false,
 			public_url: '',
 			database_host: '',
@@ -520,7 +567,10 @@
 				disable_download_gateway:
 					value.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
 				air_gapped: airGapped,
-				integrated_daemon: value.integrated_daemon
+				integrated_daemon: value.integrated_daemon,
+				// The lock decides it whatever the field holds, so the command can't ask for a production
+				// server the key has no room for.
+				non_production: value.non_production || productionLocked
 			};
 			resetCopied();
 			advancing = true;
@@ -555,7 +605,9 @@
 			...(includedOrgs == null ? (['admin_contact'] as const) : []),
 			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
 			// of internet host doesn't apply to them.
-			...(airGapped ? (['disable_download_gateway'] as const) : [])
+			...(airGapped ? (['disable_download_gateway'] as const) : []),
+			// Shown only once the key's production servers are all running, locked on.
+			...(productionLocked ? [] : (['non_production'] as const))
 		])
 	);
 
@@ -591,7 +643,8 @@
 		| 'admin_contact'
 		| 'retention'
 		| 'disable_update_check'
-		| 'disable_download_gateway';
+		| 'disable_download_gateway'
+		| 'non_production';
 
 	interface Feature {
 		field: FeatureField;
@@ -603,6 +656,13 @@
 	}
 
 	const FEATURES: Feature[] = [
+		{
+			field: 'non_production',
+			Icon: FlaskConical as IconComponent,
+			title: () => settings_serverSetup_featureNonProductionTitle(),
+			description: () => settings_serverSetup_featureNonProductionDescription(),
+			without: () => settings_serverSetup_featureNonProductionWithout()
+		},
 		{
 			field: 'invites',
 			Icon: entities.getIconComponent('Invite'),
@@ -726,14 +786,17 @@
 				? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
 				: undefined,
 			lockedReason:
-				airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
-					? settings_serverSetup_lockedAirGapped()
-					: undefined
+				feature.field === 'non_production'
+					? settings_serverSetup_productionTaken()
+					: airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
+						? settings_serverSetup_lockedAirGapped()
+						: undefined
 		};
 	}
 
 	// The order features show in, within either section.
 	const FEATURE_ORDER: FeatureField[] = [
+		'non_production',
 		'integrated_daemon',
 		'invites',
 		'daemon_poll',
@@ -748,8 +811,9 @@
 	];
 	// Features that start on show as compact rows, so the choices still to make stand out. A feature
 	// stays in its section when toggled, so nothing moves under the pointer. On an air-gapped server
-	// the release check off joins them, locked on.
+	// the release check off joins them, locked on. Non-production shows only locked on.
 	const DEFAULT_ON = new Set<FeatureField>([
+		'non_production',
 		'integrated_daemon',
 		'invites',
 		'daemon_poll',
@@ -788,7 +852,8 @@
 		}
 	});
 
-	// The deployment starts at the org's key type.
+	// The deployment starts at the org's key type. An org with no key keeps the default, and the
+	// key the install step issues is the one the user picks.
 	let deploymentApplied = $state(false);
 	$effect(() => {
 		if (!isOpen) {
@@ -796,16 +861,9 @@
 			airGappedRequested = false;
 			return;
 		}
-		if (deploymentApplied) return;
-		// No key until the trial starts: the choice stays at its default, and the key the install
-		// step issues is the one the user picks.
-		if (trialPending) {
-			deploymentApplied = true;
-			return;
-		}
-		if (keyQuery.data == null) return;
+		if (deploymentApplied || !keyQuery.isSuccess) return;
 		deploymentApplied = true;
-		deployment = keyQuery.data.key_type;
+		if (keyQuery.data) deployment = keyQuery.data.key_type;
 	});
 
 	function chooseDeployment(type: LicenseKeyType) {
@@ -911,11 +969,7 @@
 					generateError = error.message;
 				return;
 			}
-			trackEvent('server_setup_key_generated', {
-				key_type: deployment,
-				started_trial: startsTrial,
-				switched_plan: switchesPlan?.type ?? null
-			});
+			// The server publishes license_key_issued for this request.
 			const org = (await organizationQuery.refetch()).data;
 			if (startsTrial && org?.trial_end_date) {
 				pushSuccess(
@@ -954,7 +1008,8 @@
 			retention: values.retention,
 			skip_update_check: values.disable_update_check || airGapped,
 			github_downloads:
-				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway')
+				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
+			non_production: productionLocked
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
@@ -990,24 +1045,22 @@
 	function onPrepareCopied() {
 		copiedPrepare = true;
 		pushSuccess(common_copied());
-		trackEvent('server_setup_download_copied', { method, ...platform });
+		if (method != null) copiedMutation.mutate({ step: 'download', method, ...platform });
 	}
 
 	// The install command carries the key, so a copy of it is a copy of the key.
 	function onCopied() {
 		hasCopied = true;
 		pushSuccess(common_copied());
-		trackEvent('license_key_copied', {
-			key_type: keyQuery.data?.key_type ?? null,
-			license_paid_through: organizationQuery.data?.license_paid_through ?? null,
-			source: 'server_setup',
-			method,
-			...platform
-		});
+		if (method != null) copiedMutation.mutate({ step: 'install', method, ...platform });
 	}
 
 	function handleEmail() {
 		if (!requestSettings || !choicesComplete || method == null) return;
+		if (verification.pending) {
+			emailAskedUnverified = true;
+			return;
+		}
 		emailMutation.mutate(
 			{ settings: requestSettings, method },
 			{
@@ -1015,11 +1068,6 @@
 					// The commands are in their inbox, so the footer moves on as it does after a copy.
 					hasCopied = true;
 					pushSuccess(daemons_installCommandEmailed());
-					trackEvent('server_setup_command_emailed', {
-						method,
-						air_gapped: airGapped,
-						...platform
-					});
 				}
 			}
 		);
@@ -1027,20 +1075,33 @@
 
 	function handleInstalled() {
 		if (airGapped) verifyResult = 'asking';
-		else status = 'waiting';
+		else {
+			knownInstances = new Set(instances.map(({ instance }) => instance.id));
+			status = 'waiting';
+		}
 		trackEvent('server_setup_command_run', { method, air_gapped: airGapped, ...platform });
 	}
 
-	// Poll the org while waiting, and on after the wait runs out, so a late check-in still lands.
+	// The servers on the key when the command ran. Another server keeps checking in, so the org's
+	// check-in time can't say this one arrived: a server the key didn't list then can.
+	let knownInstances = $state<Set<string>>(new Set());
+	let arrived = $derived(
+		addingServer ? instances.some(({ instance }) => !knownInstances.has(instance.id)) : checkedIn
+	);
+
+	// Poll while waiting, and on after the wait runs out, so a late check-in still lands.
 	$effect(() => {
 		if (status !== 'waiting' && status !== 'trouble') return;
-		const interval = setInterval(() => organizationQuery.refetch(), CONNECTION_POLL_MS);
+		const interval = setInterval(
+			() => (addingServer ? instancesQuery.refetch() : organizationQuery.refetch()),
+			CONNECTION_POLL_MS
+		);
 		return () => clearInterval(interval);
 	});
 
 	// The server records the check-in as `license_activated`, so arrival needs no client event.
 	$effect(() => {
-		if ((status === 'waiting' || status === 'trouble') && checkedIn) status = 'connected';
+		if ((status === 'waiting' || status === 'trouble') && arrived) status = 'connected';
 	});
 
 	function handleTimeout() {
@@ -1052,6 +1113,7 @@
 	function handleOpen() {
 		activeTab = 'deployment';
 		generateError = null;
+		os = 'linux';
 		method = null;
 		arch = null;
 		distro = null;
@@ -1198,7 +1260,7 @@
 	});
 
 	// Values are the generated enum, so a renamed backend variant fails `npm run check`.
-	const methodOptions: { value: ServerInstallMethod; label: string }[] = [
+	const methodOptions: { value: InstallMethod; label: string }[] = [
 		{ value: 'compose', label: settings_serverSetup_dockerCompose() },
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
@@ -1217,83 +1279,46 @@
 	// Run on the server to see which architecture and OS to pick.
 	// The install docs sentence, split where the link goes.
 	const installDocsParts = settings_serverSetup_installDocsHint().split('%link%');
+	const sizingDocsParts = settings_serverSetup_sizingDocsHint().split('%link%');
 	let detectCommand = $derived(asksOs ? 'uname -m; grep PRETTY_NAME /etc/os-release' : 'uname -m');
 
+	// Windows offers the binary only, so picking it settles the method. Linux asks again.
+	function selectOs(value: ServerOs) {
+		os = value;
+		method = value === 'windows' ? 'binary' : null;
+		arch = null;
+		distro = null;
+		resetCopied();
+		trackEvent('server_setup_os_selected', { os: value });
+	}
+
 	let methodDescription = $derived(
-		method === 'compose'
+		windows
 			? airGapped
-				? settings_serverSetup_airGappedComposeDescription()
-				: settings_serverSetup_composeDescription()
-			: method === 'binary'
+				? existingDatabase
+					? settings_serverSetup_airGappedWindowsExistingDbDescription()
+					: settings_serverSetup_airGappedWindowsDescription()
+				: existingDatabase
+					? settings_serverSetup_windowsExistingDbDescription()
+					: settings_serverSetup_windowsDescription()
+			: method === 'compose'
 				? airGapped
-					? existingDatabase
-						? settings_serverSetup_airGappedBinaryExistingDbDescription()
-						: distro === 'other'
-							? settings_serverSetup_airGappedBinaryOtherDescription()
-							: settings_serverSetup_airGappedBinaryDescription()
-					: existingDatabase
-						? settings_serverSetup_binaryExistingDbDescription()
-						: settings_serverSetup_binaryDescription()
-				: null
+					? settings_serverSetup_airGappedComposeDescription()
+					: settings_serverSetup_composeDescription()
+				: method === 'binary'
+					? airGapped
+						? existingDatabase
+							? settings_serverSetup_airGappedBinaryExistingDbDescription()
+							: distro === 'other'
+								? settings_serverSetup_airGappedBinaryOtherDescription()
+								: settings_serverSetup_airGappedBinaryDescription()
+						: existingDatabase
+							? settings_serverSetup_binaryExistingDbDescription()
+							: settings_serverSetup_binaryDescription()
+					: null
 	);
 </script>
 
-{#snippet deploymentCard(
-	type: LicenseKeyType,
-	Icon: IconComponent,
-	title: string,
-	description: string,
-	disabled: boolean,
-	why: { tooltip?: string; popover?: Snippet },
-	details: Snippet | null
-)}
-	{@const selected = deployment === type}
-	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
-	<HoverPopover content={why.popover ?? null} class="flex">
-		<div
-			class="card-static card flex-1 p-0 {selected ? 'card-selected' : ''} {disabled
-				? 'opacity-60'
-				: ''}"
-			use:tooltip
-			data-tooltip={why.tooltip ?? null}
-		>
-			<label
-				class="flex h-full items-start gap-3 p-4 {disabled
-					? 'cursor-not-allowed'
-					: 'cursor-pointer'}"
-				for="server-setup-deployment-{type}"
-			>
-				<input
-					type="radio"
-					id="server-setup-deployment-{type}"
-					name="server-setup-deployment"
-					class="checkbox-card mt-1 h-4 w-4 shrink-0"
-					checked={selected}
-					{disabled}
-					onchange={() => chooseDeployment(type)}
-				/>
-				<div
-					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {selected
-						? 'bg-blue-500/20 text-blue-400'
-						: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}"
-				>
-					<Icon class="h-5 w-5" />
-				</div>
-				<div class="min-w-0 space-y-2">
-					<div>
-						<div class="text-sm font-medium text-primary">{title}</div>
-						<p class="mt-1 text-sm text-secondary">{description}</p>
-					</div>
-					{#if details}
-						{@render details()}
-					{/if}
-				</div>
-			</label>
-		</div>
-	</HoverPopover>
-{/snippet}
-
-<!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
 <!-- Where the server is: the address the user set, or how to find it. -->
 {#snippet serverAddress()}
 	{#if settings?.public_url}
@@ -1330,67 +1355,6 @@
 	</div>
 {/snippet}
 
-{#snippet airGappedPopover()}
-	{#if access.blocker}
-		<AirGappedBlockerNotice
-			blocker={access.blocker}
-			openInvoiceUrl={access.openInvoiceUrl}
-			onChangePlan={upgradeForAirGapped}
-			onAddPaymentMethod={addCardForAirGapped}
-		/>
-	{/if}
-{/snippet}
-
-<!-- What an air-gapped key commits the org to. On a trial, the key runs until the trial ends. -->
-{#snippet airGappedDetails()}
-	{#if access.switchesPlan && access.airGappedPlan}
-		<InlineInfo
-			title={settings_serverSetup_airGappedSwitchesPlan({
-				plan: billingPlans.getName(access.airGappedPlan.type)
-			})}
-		/>
-	{/if}
-	<p class="text-sm text-tertiary">
-		{access.isTrialing || trialPending
-			? settings_serverSetup_airGappedTrialCommitment()
-			: settings_serverSetup_airGappedCommitment()}
-	</p>
-	<!-- Before committing, the user can still pick another plan, such as back to Standard. -->
-	{#if !access.switchesPlan}
-		<button type="button" class="text-sm text-link hover:underline" onclick={changePlan}>
-			{settings_billing_changePlan()}
-		</button>
-	{/if}
-{/snippet}
-
-<!-- Which key the server runs on. Air-gapped shows on every plan, disabled with what unlocks it. -->
-{#snippet deploymentCards()}
-	<div class="grid gap-3 sm:grid-cols-2">
-		{@render deploymentCard(
-			'Online',
-			Cloud as IconComponent,
-			common_online(),
-			settings_serverSetup_deploymentOnlineDescription(),
-			access.switchBackDate != null,
-			{
-				tooltip: access.switchBackDate
-					? settings_billing_license_onlineLockedUntil({ date: access.switchBackDate })
-					: undefined
-			},
-			null
-		)}
-		{@render deploymentCard(
-			'Offline',
-			CloudOff as IconComponent,
-			common_airGapped(),
-			settings_serverSetup_deploymentAirGappedDescription(),
-			heldKeyType !== 'Offline' && access.blocker != null,
-			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
-			airGapped && heldKeyType !== 'Offline' && access.available ? airGappedDetails : null
-		)}
-	</div>
-{/snippet}
-
 {#snippet featureCards(features: Feature[])}
 	<div class="grid gap-3">
 		{#each features as feature (feature.field)}
@@ -1413,7 +1377,7 @@
 <GenericModal
 	{isOpen}
 	name="server-setup"
-	title={settings_serverSetup_title()}
+	title={addingServer ? settings_serverSetup_titleAddServer() : settings_serverSetup_title()}
 	size="full"
 	fixedHeight={true}
 	onClose={handleClose}
@@ -1441,8 +1405,20 @@
 			}}
 		>
 			{#if activeTab === 'deployment'}
-				{@render deploymentCards()}
+				<ServerTypeStep
+					bind:deployment
+					{access}
+					{heldKeyType}
+					org={organizationQuery.data}
+					{trialPending}
+					onUpgradeForAirGapped={upgradeForAirGapped}
+					onAddCardForAirGapped={addCardForAirGapped}
+					onChangePlan={changePlan}
+				/>
 			{:else if activeTab === 'features'}
+				{#if allServersTaken}
+					<InlineWarning title={settings_serverSetup_allServerSlotsTaken()} />
+				{/if}
 				<section class="space-y-2">
 					<h3 class="text-sm font-semibold text-primary">
 						{settings_serverSetup_alreadyOnTitle()}
@@ -1719,7 +1695,7 @@
 						{settings_serverSetup_verifyTroubleTitle()}
 					</h3>
 				</div>
-				{#if method}<ServerTroubleshootingChecklist {method} airGapped={true} />{/if}
+				{#if method}<ServerTroubleshootingChecklist {method} {os} airGapped={true} />{/if}
 			{:else if verifyResult === 'asking'}
 				<div>
 					<h3 class="text-base font-semibold text-primary">
@@ -1728,11 +1704,11 @@
 					<p class="mt-1 text-sm text-secondary">{settings_serverSetup_verifyDesc()}</p>
 				</div>
 				<CodeContainer
-					language="bash"
+					language={windows ? 'powershell' : 'bash'}
 					expandable={false}
 					maxHeight=""
 					showLineNumbers={false}
-					code={VERIFY_COMMAND}
+					code={verifyCommand(os)}
 				/>
 			{:else if status !== 'idle'}
 				<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} onTimeout={handleTimeout}>
@@ -1769,58 +1745,68 @@
 								{settings_serverSetup_troubleTitle()}
 							</h3>
 						</div>
-						{#if method}<ServerTroubleshootingChecklist {method} airGapped={false} />{/if}
+						{#if method}<ServerTroubleshootingChecklist {method} {os} airGapped={false} />{/if}
 					{/snippet}
 				</ConnectionWait>
 			{:else}
-				<div class="flex gap-6">
-					<div class="space-y-2">
-						<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
-						<SegmentedControl
-							options={methodOptions}
-							selected={method ?? ''}
-							onchange={(value) => {
-								method = value as ServerInstallMethod;
-								resetCopied();
-								trackEvent('server_setup_method_selected', { method });
-							}}
-							size="md"
-						/>
-					</div>
-					{#if airGapped}
+				<OsSelector
+					osOptions={SERVER_OSES}
+					selectedOS={os}
+					onOsSelect={(value) => selectOs(value as ServerOs)}
+					showMethods={false}
+				/>
+				{#if windows}
+					<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
+				{:else}
+					<div class="flex gap-6">
 						<div class="space-y-2">
-							<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
+							<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
 							<SegmentedControl
-								options={archOptions}
-								selected={arch ?? ''}
+								options={methodOptions}
+								selected={method ?? ''}
 								onchange={(value) => {
-									arch = value as ServerArch;
+									method = value as InstallMethod;
 									resetCopied();
+									trackEvent('server_setup_method_selected', { method });
 								}}
 								size="md"
 							/>
 						</div>
-						{#if asksOs}
+						{#if airGapped}
 							<div class="space-y-2">
-								<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
+								<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
 								<SegmentedControl
-									options={distroOptions}
-									selected={distro ?? ''}
+									options={archOptions}
+									selected={arch ?? ''}
 									onchange={(value) => {
-										distro = value as ServerDistro;
+										arch = value as ServerArch;
 										resetCopied();
 									}}
 									size="md"
 								/>
 							</div>
+							{#if asksOs}
+								<div class="space-y-2">
+									<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
+									<SegmentedControl
+										options={distroOptions}
+										selected={distro ?? ''}
+										onchange={(value) => {
+											distro = value as ServerDistro;
+											resetCopied();
+										}}
+										size="md"
+									/>
+								</div>
+							{/if}
 						{/if}
+					</div>
+					{#if airGapped}
+						<p class="text-sm text-secondary">
+							{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
+							<CopyableValue variant="inline" value={detectCommand} />
+						</p>
 					{/if}
-				</div>
-				{#if airGapped}
-					<p class="text-sm text-secondary">
-						{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
-						<CopyableValue variant="inline" value={detectCommand} />
-					</p>
 				{/if}
 				{#if command}
 					<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
@@ -1830,7 +1816,11 @@
 							{#if command.prepare}{settings_serverSetup_airGappedDaemonBundle()}{/if}
 							{installDocsParts[0]}<a
 								href={docsUrl(
-									method === 'binary' ? `${INSTALL_GUIDE}&server-method=binary` : INSTALL_GUIDE
+									windows
+										? `${INSTALL_GUIDE}&server-method=windows`
+										: method === 'binary'
+											? `${INSTALL_GUIDE}&server-method=binary`
+											: INSTALL_GUIDE
 								)}
 								target="_blank"
 								rel="external noopener noreferrer"
@@ -1839,6 +1829,15 @@
 									class="ml-0.5 inline h-3 w-3"
 								/></a
 							>{installDocsParts[1] ?? ''}
+							{sizingDocsParts[0]}<a
+								href={docsUrl(`${INSTALL_GUIDE}#sizing`)}
+								target="_blank"
+								rel="external noopener noreferrer"
+								class="text-link hover:underline"
+								>{settings_serverSetup_sizingLinkText()}<ExternalLink
+									class="ml-0.5 inline h-3 w-3"
+								/></a
+							>{sizingDocsParts[1] ?? ''}
 						</p>
 					{/if}
 					{#if command.install.includes(SMTP_PASSWORD_PLACEHOLDER)}
@@ -1852,7 +1851,7 @@
 							{settings_serverSetup_airGappedPrepareLabel()}
 						</p>
 						<CodeContainer
-							language="bash"
+							language={windows ? 'powershell' : 'bash'}
 							expandable={false}
 							maxHeight=""
 							showLineNumbers={false}
@@ -1864,7 +1863,7 @@
 						</p>
 					{/if}
 					<CodeContainer
-						language="bash"
+						language={windows ? 'powershell' : 'bash'}
 						expandable={false}
 						maxHeight=""
 						showLineNumbers={false}
@@ -1872,6 +1871,9 @@
 						onCopy={onCopied}
 						preventSelect={true}
 					/>
+					{#if emailAskedUnverified}
+						<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
+					{/if}
 				{:else}
 					{#if pickHint}
 						<p class="text-sm text-secondary">{pickHint}</p>

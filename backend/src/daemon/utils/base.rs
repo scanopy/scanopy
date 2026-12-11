@@ -1,4 +1,5 @@
 use crate::daemon::discovery::integration::container::ContainerRuntime;
+use crate::daemon::discovery::integration::container::interfaces::RuntimeNetworks;
 use crate::server::interfaces::r#impl::base::{
     IfAdminStatus, IfOperStatus, Interface, InterfaceBase, if_type,
 };
@@ -25,7 +26,6 @@ use std::net::IpAddr;
 
 use crate::server::services::r#impl::patterns::is_router_gateway;
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -627,41 +627,17 @@ pub trait DaemonUtils {
         })))
     }
 
+    /// The runtime's networks as subnets, with the listing's network IDs, which bind container
+    /// endpoints to them.
     async fn get_subnets_from_docker_networks(
         &self,
         site_id: Uuid,
         client: &Docker,
         runtime: ContainerRuntime,
         runtime_service_id: Uuid,
-    ) -> Result<Vec<Subnet>, Error> {
-        let subnets: Vec<Subnet> = client
-            .list_networks(None::<ListNetworksOptions>)
-            .await?
-            .into_iter()
-            .filter_map(|n| {
-                let driver = n.driver.clone().unwrap_or_else(|| "bridge".to_string());
-                let network_name = n.name.clone().unwrap_or("Unknown Network".to_string());
-                let configs = n.ipam.and_then(|ipam| ipam.config)?;
-                Some((network_name, driver, configs))
-            })
-            .flat_map(|(network_name, driver, configs)| {
-                configs
-                    .iter()
-                    .filter_map(|c| {
-                        let cidr = IpCidr::from_str(c.subnet.as_ref()?).ok()?;
-                        runtime.subnet_from_network(
-                            site_id,
-                            cidr,
-                            network_name.clone(),
-                            &driver,
-                            runtime_service_id,
-                        )
-                    })
-                    .collect::<Vec<Subnet>>()
-            })
-            .collect();
-
-        Ok(subnets)
+    ) -> Result<(Vec<Subnet>, RuntimeNetworks), Error> {
+        let listing = client.list_networks(None::<ListNetworksOptions>).await?;
+        Ok(runtime.subnets_from_networks(site_id, listing, runtime_service_id))
     }
 
     /// Collect all gateway IPs from the host routing table.

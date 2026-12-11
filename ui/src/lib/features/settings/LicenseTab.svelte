@@ -7,10 +7,16 @@
 	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
 		useCurrentLicenseKeyQuery,
+		useLicenseInstancesQuery,
 		useRotateLicenseKeyMutation,
 		useWrittenOffInvoice
 	} from '#lib/features/billing/queries.ts';
 	import { useKeyTypeAccess } from './license-key-type.svelte.ts';
+	import {
+		nonProductionSlotTaken,
+		productionSlotTaken
+	} from './ServerSetupModal/server-setup-plans.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -24,7 +30,6 @@
 	import { canPay, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
@@ -49,8 +54,8 @@
 		settings_billing_license_rotated,
 		settings_billing_license_rotatedKeyHelp,
 		settings_billing_license_selfHostedPlanRequired,
-		settings_billing_license_setUpAirGappedServer,
-		settings_billing_license_setUpOnlineServer,
+		settings_billing_license_addServer,
+		settings_billing_license_allServerSlotsTaken,
 		settings_billing_license_setUpServer,
 		settings_billing_license_useCloudInstead,
 		settings_billing_payInvoice
@@ -74,19 +79,17 @@
 
 	const rotateMutation = useRotateLicenseKeyMutation();
 
-	// Wait for the real org to carry the plan: minting before the checkout webhook
-	// lands returns 403 NotLicensed. The tab opens on a provisional signal from the
-	// plan picker, so this can be false for the first second or two.
-	//
-	// The first key issued starts the trial, so a pending trial waits for server setup, which
-	// says so before it asks for the key. Opening this tab never starts one.
+	// Wait for the real org to carry the plan: reading before the checkout webhook lands returns
+	// 403 NotLicensed. The tab opens on a provisional signal from the plan picker, so this can be
+	// false for the first second or two. Reading issues no key and starts no trial: server setup
+	// does both, and says so first.
 	let trialPending = $derived(isLicenseTrialPending(org, isCloudDeployment));
-	const keyQuery = useCurrentLicenseKeyQuery(
-		() => org != null && hasLicensedPlan(org) && !trialPending
-	);
+	const keyQuery = useCurrentLicenseKeyQuery(() => org != null && hasLicensedPlan(org));
 	// A disabled query keeps its last data, and AppShell drops it only after this
 	// renders, so a key left over from a license plan is never read off a cloud plan.
 	let keyData = $derived(org != null && hasLicensedPlan(org) ? keyQuery.data : undefined);
+	// The org has no key yet (`null`), so the tab offers server setup, which issues one.
+	let noKey = $derived(keyData === null);
 	let currentKey = $derived(keyData?.key ?? null);
 	let keyType = $derived<LicenseKeyType>(keyData?.key_type ?? 'Online');
 	// An org on a cloud plan sees the tab as a preview of what a self-hosted plan
@@ -95,6 +98,16 @@
 	// Until a server has used the key there is nothing to rotate it away from, and
 	// "Last check-in: Never" says nothing the empty server list doesn't.
 	let hasCheckedIn = $derived(org?.license_checkin_at != null);
+	// Every slot on an online key is held, so a new server would be refused at its first check-in.
+	// The Servers card shares this query and is where a slot is freed.
+	const instancesQuery = useLicenseInstancesQuery(
+		() => org != null && hasLicensedPlan(org) && hasCheckedIn
+	);
+	let allServersTaken = $derived(
+		keyType === 'Online' &&
+			productionSlotTaken(instancesQuery.data?.usage) &&
+			nonProductionSlotTaken(instancesQuery.data?.usage)
+	);
 
 	let planType = $derived(org?.plan?.type ?? null);
 	const access = useKeyTypeAccess(
@@ -156,7 +169,6 @@
 			await rotateMutation.mutateAsync();
 			showRotatedKey = true;
 			pushSuccess(settings_billing_license_rotated());
-			trackEvent('license_key_rotated');
 		} catch {
 			// The API client toasts the error.
 		}
@@ -286,16 +298,25 @@
 							     the lapse banner says why and opens the plans. -->
 							{#if (currentKey || preview) && !isLapsed}
 								<div class="flex flex-wrap items-center gap-2">
-									<button
-										type="button"
-										class="btn-primary"
-										onclick={() => openModal('server-setup', { source: 'license_tab' })}
-										disabled={!currentKey}
+									<!-- A disabled button fires no pointer events, so the tooltip sits on a wrapper. -->
+									<span
+										use:tooltip
+										data-tooltip={allServersTaken
+											? settings_billing_license_allServerSlotsTaken()
+											: null}
 									>
-										{keyType === 'Offline'
-											? settings_billing_license_setUpAirGappedServer()
-											: settings_billing_license_setUpOnlineServer()}
-									</button>
+										<button
+											type="button"
+											class="btn-primary"
+											onclick={() => openModal('server-setup', { source: 'license_tab' })}
+											disabled={!currentKey || allServersTaken}
+										>
+											<!-- An online key that has checked in already runs a server: this one is another. -->
+											{keyType === 'Online' && hasCheckedIn
+												? settings_billing_license_addServer()
+												: settings_billing_license_setUpServer()}
+										</button>
+									</span>
 									{#if hasCheckedIn}
 										<button
 											type="button"
@@ -344,8 +365,9 @@
 										{billing_lapsedBannerCta()}
 									</button>
 								{/if}
-							{:else if trialPending}
-								<!-- The server setup starts the trial, and says so before it does. -->
+							{:else if trialPending || noKey}
+								<!-- The server setup issues the first key, and starts the trial when it has not started,
+								     saying so before it does. -->
 								<div class="flex flex-wrap items-center gap-2">
 									<button
 										type="button"

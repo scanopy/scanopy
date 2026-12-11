@@ -16,7 +16,6 @@ import {
 import { metaNameWith } from '#lib/i18n/metadata.ts';
 import { openCredentialCreate } from '#lib/features/credentials/utils/prefill.ts';
 import type { IconComponent } from '#lib/shared/utils/types.ts';
-import { BUG_REPORT_URL } from '#lib/features/support/support.ts';
 import { credentialIdsOf, type DiscoveryWarningCode, type WarningEntry } from './warnings';
 import type { CredentialLookup } from './snmpCheck';
 
@@ -40,6 +39,11 @@ export interface WarningRunContext {
 	scanId: string | null;
 	/** The stored credential a warning names, when it has loaded. */
 	credentialOf: CredentialLookup;
+	/**
+	 * Opens the bug report dialog for this run, which shows the command for the daemon's log. A view
+	 * that mounts no dialog leaves it unset and offers no report button.
+	 */
+	reportBug?: () => void;
 }
 
 /** Credential editor tab ids (`CredentialEditModal.svelte`). */
@@ -281,7 +285,7 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 			};
 
 		case 'ReportBug':
-			return { label, icon, run: () => openExternal(BUG_REPORT_URL) };
+			return reportBugAction(run);
 
 		case 'RaiseFdLimit':
 		case 'OpenDaemonConfigGuide': {
@@ -298,6 +302,17 @@ export function actionFor(entry: WarningEntry, run: WarningRunContext): WarningA
 		default:
 			return null;
 	}
+}
+
+/** Opens the bug report dialog over the run. None when the view mounts no dialog. */
+function reportBugAction(run: WarningRunContext): WarningAction | null {
+	const reportBug = run.reportBug;
+	if (!reportBug) return null;
+	return {
+		label: actionLabel('ReportBug'),
+		icon: issueActions.getIconComponent('ReportBug'),
+		run: reportBug
+	};
 }
 
 /** Opens the row's credential, or the credentials list when no id was recorded. */

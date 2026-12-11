@@ -5,6 +5,8 @@
 	import { queryKeys } from '#lib/api/query-client.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
+	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
+	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -31,6 +33,7 @@
 		useProvisionDaemonMutation,
 		useDaemonQuery,
 		useDaemonInstallCommandQuery,
+		useDaemonInstallCommandCopiedMutation,
 		useEmailInstallCommandMutation,
 		useProvisionEligibilityQuery,
 		type InstallCommandParams
@@ -86,6 +89,7 @@
 		daemons_credentialWizardTargetRequired,
 		daemons_provisioningDaemon,
 		daemons_emailInstallCommand,
+		daemons_verifyEmailToEmailCommand,
 		daemons_installCommandEmailed,
 		daemons_installIveRunCommand,
 		daemons_installIveStartedDocker,
@@ -139,6 +143,10 @@
 	// Email install command
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	const emailInstallMutation = useEmailInstallCommandMutation();
+	const verification = useEmailVerificationPending();
+	// Set when an unverified user asks for the email. The server would refuse it, so the click
+	// shows how to verify instead; the notice clears itself once the address is verified.
+	let emailAskedUnverified = $state(false);
 
 	// Sites
 	const sitesQuery = useSitesQuery();
@@ -213,6 +221,11 @@
 	let linuxMethod = $state<'binary' | 'docker'>('binary');
 	let windowsMethod = $state<'exe' | 'msi'>('exe');
 	let isDockerInstall = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
+
+	const copiedMutation = useDaemonInstallCommandCopiedMutation();
+	function recordCopy() {
+		copiedMutation.mutate({ os: selectedOS, method: isDockerInstall ? 'compose' : 'binary' });
+	}
 	let installCtaLabel = $derived(
 		isDockerInstall ? daemons_installIveStartedDocker() : daemons_installIveRunCommand()
 	);
@@ -652,7 +665,7 @@
 		try {
 			await copyText(currentInstallCommand);
 			hasCopied = true;
-			trackEvent('daemon_install_command_copied', { os: selectedOS, context: 'footer-cta' });
+			recordCopy();
 			pushSuccess(getCopiedToastMessage());
 		} catch (error) {
 			pushWarning(common_failedToCopy({ error: String(error) }));
@@ -825,6 +838,10 @@
 
 	function handleEmailInstallCommand() {
 		if (!committedInstallParams) return;
+		if (verification.pending) {
+			emailAskedUnverified = true;
+			return;
+		}
 		// The server rebuilds the command from the same params the
 		// on-screen command came from; it never takes rendered text.
 		emailInstallMutation.mutate(
@@ -1028,9 +1045,16 @@
 							onEnableSelfSigned={handleEnableSelfSigned}
 							onCopied={() => {
 								hasCopied = true;
+								recordCopy();
 								pushSuccess(getCopiedToastMessage());
 							}}
-						/>
+						>
+							{#snippet belowCommand()}
+								{#if emailAskedUnverified}
+									<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
+								{/if}
+							{/snippet}
+						</InstallStep>
 					{:else if activeTab === 'install'}
 						<!-- Provisioning or the install-command fetch is in flight (reaching Install via
 						     the tab strip doesn't await it). Show nothing until the server's command and

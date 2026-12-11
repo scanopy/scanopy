@@ -14,6 +14,10 @@ import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 import { useCan } from '#lib/features/auth/access.ts';
 import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 import { createSetupIntent } from '#lib/features/billing/queries.ts';
+import {
+	createBillingDetailsElements,
+	type BillingDetailsElements
+} from '#lib/features/billing/billing-details.ts';
 
 let stripePromise: Promise<Stripe | null> | null = null;
 let loadedKey: string | null = null;
@@ -30,10 +34,13 @@ export function preloadStripe(
 	if (!publishableKey) return null;
 	if (stripePromise == null || loadedKey !== publishableKey) {
 		loadedKey = publishableKey;
-		stripePromise = loadStripe(publishableKey).catch((error: unknown) => {
-			stripePromise = null;
-			throw error;
-		});
+		// The Tax ID Element is in beta, and the payment form collects a tax ID beside the card.
+		stripePromise = loadStripe(publishableKey, { betas: ['elements_tax_id_1'] }).catch(
+			(error: unknown) => {
+				stripePromise = null;
+				throw error;
+			}
+		);
 	}
 	return stripePromise;
 }
@@ -115,6 +122,8 @@ export interface PreparedPaymentForm {
 	clientSecret: string;
 	elements: StripeElements;
 	paymentElement: StripePaymentElement;
+	/** The payer's name, address and tax ID, in the same group as the card. */
+	billingDetails: BillingDetailsElements;
 }
 
 // The Elements group and Payment Element for the cached SetupIntent, built
@@ -131,7 +140,8 @@ let preparedForm: { clientSecret: string; form: Promise<PreparedPaymentForm | nu
 export function preparePaymentForm(
 	publishableKey: string,
 	clientSecret: string,
-	email: string | undefined
+	email: string | undefined,
+	orgName: string | undefined
 ): Promise<PreparedPaymentForm | null> {
 	if (preparedForm == null || preparedForm.clientSecret !== clientSecret) {
 		const form = (async () => {
@@ -146,7 +156,8 @@ export function preparePaymentForm(
 				loader: 'never'
 			});
 			const paymentElement = elements.create('payment', paymentElementOptions(email));
-			return { clientSecret, elements, paymentElement };
+			const billingDetails = createBillingDetailsElements(elements, orgName);
+			return { clientSecret, elements, paymentElement, billingDetails };
 		})().catch((error: unknown) => {
 			if (preparedForm?.form === form) preparedForm = null;
 			throw error;
@@ -176,10 +187,11 @@ export function usePreloadStripe(showing: () => boolean = () => true): void {
 			// StripeCardForm reports a failed load when it needs Stripe.
 		});
 		const organizationId = organizationQuery.data?.id;
+		const orgName = organizationQuery.data?.name;
 		const email = currentUserQuery.data?.email;
 		if (publishableKey && organizationId && can('Billing', 'Write')) {
 			void takeSetupIntent(organizationId)
-				.then((clientSecret) => preparePaymentForm(publishableKey, clientSecret, email))
+				.then((clientSecret) => preparePaymentForm(publishableKey, clientSecret, email, orgName))
 				.catch(() => {
 					// The API client toasts a failed intent, and the dialog retries
 					// both when it opens.

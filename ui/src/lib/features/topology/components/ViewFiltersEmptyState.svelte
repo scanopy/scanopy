@@ -40,7 +40,7 @@
 		</p>
 
 		<ul class="border-primary/10 w-full border-t pt-3 text-left">
-			{#each filters as filter (filter.label)}
+			{#each filters as filter (filter.key)}
 				<li class="flex items-baseline justify-between gap-3 py-1 text-xs">
 					<span>
 						<span class="font-medium">{filter.label}</span>

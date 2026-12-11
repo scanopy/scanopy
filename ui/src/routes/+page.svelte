@@ -66,6 +66,7 @@
 		initModalFromUrl
 	} from '#lib/shared/stores/modal-registry.ts';
 	import ContentSubTabs from '#lib/shared/components/layout/ContentSubTabs.svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import type { SubTab } from '#lib/shared/components/layout/ContentSubTabs.svelte';
 
 	// Read hash immediately during script initialization, before onMount
@@ -581,12 +582,16 @@
 									data-tab={tab.id}
 									class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
 								>
-									<tab.component isActive={activeTab === tab.id} />
+									<RegionBoundary region={`tab:${tab.id}`}>
+										<tab.component isActive={activeTab === tab.id} />
+									</RegionBoundary>
 								</div>
 							{/if}
 						{/each}
 					{:else if licenseHomeTab}
-						<licenseHomeTab.component isActive={true} />
+						<RegionBoundary region={`tab:${activeTab}`}>
+							<licenseHomeTab.component isActive={true} />
+						</RegionBoundary>
 					{:else if isSelfHostedPlanLocked}
 						<CloudPlanRequired
 							page={TAB_LABELS[activeTab] ?? TAB_LABELS.topology}

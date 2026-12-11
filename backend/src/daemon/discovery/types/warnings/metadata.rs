@@ -32,7 +32,7 @@ use crate::server::shared::types::{
 /// whose own sentence ends "Rescanning will not change this". [`WarningRemedy`] is the axis that
 /// orders the list; this one stays the glyph on each row, which is what it was written for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Severity {
+pub(crate) enum Severity {
     /// Data is missing or a credential does not work. Acting on it changes the next scan.
     Lost,
     /// Something is incomplete or uncertain, and a later scan may well fix it.
@@ -134,6 +134,7 @@ impl DiscoveryWarningCode {
             Self::ArpSweepTruncated => &["cidr", "addresses_swept", "subnet_addresses", "cutoff"],
             Self::IcmpSweepTruncated => &["addresses_pinged", "cutoff", "cidrs"],
             Self::SubnetProbedWithoutInterface => &["cidr", "addresses", "minutes"],
+            Self::SubnetTooLargeToScan => &["cidr", "addresses"],
             Self::ContainerSubnetScanned => &["cidr"],
             Self::DeepScanConcurrencyReduced => {
                 &["daemon", "fd_limit", "concurrency", "expected_concurrency"]
@@ -141,6 +142,7 @@ impl DiscoveryWarningCode {
             Self::PortScanDescriptorsExhausted => &["reductions", "lowest_batch_size"],
             Self::InterfaceFilterMatchedNothing => &["daemon", "filters", "interfaces"],
             Self::ArpSweepUnavailable | Self::IcmpSweepUnavailable => &["daemon"],
+            Self::SessionStuckDaemonRestarted => &["phase"],
 
             // No `examples` slot: the pairs these name are a list, and the UI renders them as one
             // under the sentence rather than joining eight of them into its last clause.
@@ -166,7 +168,7 @@ impl DiscoveryWarningCode {
         }
     }
 
-    fn severity(&self) -> Severity {
+    pub(crate) fn severity(&self) -> Severity {
         match self {
             // Nothing was recorded, or the credential cannot be used as configured.
             Self::SnmpWalkPartialDiscarded
@@ -206,9 +208,12 @@ impl DiscoveryWarningCode {
             // Hosts past the cutoff, on the daemon's own subnets, or reachable only by ARP or
             // ping were never looked for, and ports that hit the limit were never probed.
             | Self::ArpSweepTruncated
+            | Self::SubnetTooLargeToScan
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
+            // The scan stopped partway, so whatever it had not reached yet is missing.
+            | Self::SessionStuckDaemonRestarted
             | Self::PortScanDescriptorsExhausted => Severity::Lost,
 
             // The host is still recorded; it is only missing a name DNS would have given it.
@@ -268,12 +273,14 @@ impl DiscoveryWarningCode {
             // Nothing failed: the scan found something more it could read with a credential.
             // Discovery agrees with a device a person set: nothing is wrong with the map.
             | Self::ConnectedDeviceDiscovered
-            | Self::IntegrationWithoutCredential
-            | Self::Unknown => Severity::Informational,
-            // Links are missing that the device did advertise, which is data loss for this scan
-            // rather than something for the operator to confirm.
+            | Self::IntegrationWithoutCredential => Severity::Informational,
+            // Links the device did advertise are missing from this scan, and the next scan runs
+            // the match again.
             Self::NeighbourResolutionIncomplete
             | Self::FdbResolutionIncomplete => Severity::Degraded,
+            // Unrecognised text can describe any failure (a time limit, a refused credential), so
+            // it is treated as uncertain rather than as a fact needing no fix.
+            Self::Unknown => Severity::Degraded,
         }
     }
 
@@ -318,6 +325,7 @@ impl DiscoveryWarningCode {
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
             | Self::SubnetProbedWithoutInterface
+            | Self::SubnetTooLargeToScan
             | Self::ContainerSubnetScanned
             // The daemon is Scanopy's own component: its file-descriptor limit, its interface
             // filter and its raw-socket rights are set where it is installed.
@@ -381,6 +389,10 @@ impl DiscoveryWarningCode {
             // fault to report.
             | Self::NeighbourResolutionIncomplete
             | Self::FdbResolutionIncomplete => WarningRemedy::ClearsOnTheNextScan,
+
+            // The scan broke rather than went quiet: the restart recovers the daemon, but the fault
+            // that stopped the scan is still there to report, with the daemon's log.
+            Self::SessionStuckDaemonRestarted => WarningRemedy::ReportABug,
 
             // Facts about a device, or about data that arrived malformed and stays that way.
             Self::SnmpWalkUnsupported
@@ -493,12 +505,14 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::ArpSweepTruncated => "Subnet larger than the ARP Scan Cutoff",
             Self::IcmpSweepTruncated => "Ping sweep stopped at the ARP Scan Cutoff",
             Self::SubnetProbedWithoutInterface => "Slow subnet with no daemon interface",
+            Self::SubnetTooLargeToScan => "Subnet too large to scan",
             Self::ContainerSubnetScanned => "Container network scanned over the network",
             Self::DeepScanConcurrencyReduced => "File-descriptor limit slowed the deep scan",
             Self::PortScanDescriptorsExhausted => "Port scan ran out of file descriptors",
             Self::InterfaceFilterMatchedNothing => "Interface filter matched no interface",
             Self::ArpSweepUnavailable => "ARP unavailable to the daemon",
             Self::IcmpSweepUnavailable => "Ping unavailable to the daemon",
+            Self::SessionStuckDaemonRestarted => "Scan stopped responding",
             Self::LldpNeighbourNotFound => "Neighbour device not discovered",
             Self::LldpNeighbourAmbiguous => "Neighbour device identifier not unique",
             Self::LldpPortNoStrategy => "No lookup for the advertised port id",
@@ -684,6 +698,9 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             Self::SubnetProbedWithoutInterface => {
                 "This scan spent about {minutes} minutes on {addresses} addresses in {cidr} that hold nothing. The daemon has no interface on that subnet, so it probed each address over TCP, where a daemon on the subnet sweeps it with ARP in seconds. Narrow the target to the part that holds hosts, or remove it from the scan's targets."
             }
+            Self::SubnetTooLargeToScan => {
+                "This scan skipped {cidr} because it holds {addresses} addresses, too many to scan one by one. To scan part of it, add the range that holds hosts to the scan's targets."
+            }
             Self::ContainerSubnetScanned => {
                 "{cidr} is a container bridge network, and this scan probed it over the network. Docker and Podman discovery read the same containers from the runtime in seconds. Remove it from the scan's targets."
             }
@@ -701,6 +718,9 @@ impl TypeMetadataProvider for DiscoveryWarningCode {
             }
             Self::IcmpSweepUnavailable => {
                 "{daemon} could not open a raw ICMP socket, which takes root or the NET_RAW capability, so hosts that answer only to ping were not found."
+            }
+            Self::SessionStuckDaemonRestarted => {
+                "The scan stopped responding during {phase}. The daemon restarted to recover. Report this on GitHub with the daemon log."
             }
             Self::LldpNeighbourNotFound => {
                 "LLDP/CDP neighbours name devices this site has not discovered ({count} in total), so they draw no links. This is expected where the far end is an endpoint or unmanaged device; a device that should have been scanned means the identifier it advertises is not one this site holds."
@@ -890,12 +910,14 @@ impl DiscoveryWarningCode {
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
             | Self::SubnetProbedWithoutInterface
+            | Self::SubnetTooLargeToScan
             | Self::ContainerSubnetScanned
             | Self::DeepScanConcurrencyReduced
             | Self::PortScanDescriptorsExhausted
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
-            | Self::IcmpSweepUnavailable => false,
+            | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted => false,
         }
     }
 
@@ -981,12 +1003,14 @@ impl DiscoveryWarningCode {
             | Self::ArpSweepTruncated
             | Self::IcmpSweepTruncated
             | Self::SubnetProbedWithoutInterface
+            | Self::SubnetTooLargeToScan
             | Self::ContainerSubnetScanned
             | Self::DeepScanConcurrencyReduced
             | Self::PortScanDescriptorsExhausted
             | Self::InterfaceFilterMatchedNothing
             | Self::ArpSweepUnavailable
-            | Self::IcmpSweepUnavailable => None,
+            | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted => None,
         }
     }
 

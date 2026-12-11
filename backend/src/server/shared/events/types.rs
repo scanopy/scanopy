@@ -1,3 +1,4 @@
+use super::install_command::{InstallCommandStep, InstallCommandTarget};
 use crate::server::{
     auth::r#impl::{base::PendingSiteSetup, oidc::OidcProviderMetadata},
     billing::types::base::{
@@ -23,11 +24,17 @@ use strum::EnumIter;
 use strum_macros::EnumDiscriminants;
 use uuid::Uuid;
 
+/// The level an event logs at. Each operation type picks one per variant by this rule, so the
+/// log's levels mean the same thing whichever event wrote them.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub enum EventLogLevel {
+    /// Scanopy failed to do its own job, and someone at Scanopy has to fix it.
     Error,
+    /// Something went wrong for a customer that won't fix itself, or an auth attempt worth a look.
     Warn,
+    /// An expected state change or user action.
     Info,
+    /// High-volume routine telemetry.
     Debug,
     Trace,
 }
@@ -119,6 +126,9 @@ pub enum AuthOperation {
         /// neither the JSON line nor PostHog.
         #[serde(skip)]
         reason: String,
+        /// Earlier failures had locked the account, so the password was not checked.
+        #[serde(default)]
+        locked_out: bool,
     },
     PasswordResetRequested {
         email_and_token: EmailAndToken,
@@ -157,9 +167,6 @@ pub enum AuthOperation {
         #[serde(default)]
         plan: Option<BillingPlan>,
         use_case: UseCase,
-        /// The text typed for "Something else" as the use case.
-        #[serde(default)]
-        use_case_other: Option<String>,
         /// What the signup wants Scanopy to do. `None` when not asked, empty when skipped.
         #[serde(default)]
         intents: Option<Vec<SignupIntent>>,
@@ -178,9 +185,25 @@ pub enum AuthOperation {
     },
     ApiKeyAuthFailed {
         key_type: ApiKeyType,
-        reason: String,
+        reason: ApiKeyAuthFailureReason,
         key_prefix: String,
     },
+}
+
+/// Why an API key was refused. Serialized as the snake_case strings the event carried before
+/// it was typed.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, strum::Display)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum ApiKeyAuthFailureReason {
+    /// No key matches the one presented.
+    InvalidKey,
+    /// A daemon presented another daemon's key.
+    DaemonMismatch,
+    /// The key is past its expiry date.
+    Expired,
+    /// The key was turned off.
+    Disabled,
 }
 
 #[derive(
@@ -893,74 +916,6 @@ pub enum BillingOperation {
         from: BillingPlan,
         to: BillingPlan,
     },
-    /// The org's first license key was issued, on the owner's first visit to
-    /// the license tab. Fires once per org: rotations and type switches are
-    /// tracked by the frontend. The first key is always online, since an org
-    /// reaches air-gapped only by switching from it. Telemetry-only, never
-    /// persisted. Published as the owner who opened the tab.
-    LicenseKeyIssued {
-        /// The org's plan when the key was issued.
-        #[serde(default)]
-        plan: Option<BillingPlan>,
-        /// Log only.
-        #[serde(skip)]
-        key_version: i64,
-    },
-    /// The first successful entitlement check-in for the org's current online
-    /// key: a customer server is running it. Fires once per key version, so a
-    /// rotated key activates again when its replacement checks in.
-    /// `server_version` is `None` for servers older than the version header.
-    LicenseActivated {
-        /// The org's plan at the check-in.
-        #[serde(default)]
-        plan: Option<BillingPlan>,
-        server_version: Option<semver::Version>,
-    },
-    /// A check-in reported a server version higher than any reported before
-    /// for this org. Several servers can share one key, so only a new highest
-    /// version counts; a mixed-version fleet never repeats the event.
-    LicenseServerUpgraded {
-        from: Option<semver::Version>,
-        to: semver::Version,
-    },
-    /// An online key that used to check in has been silent for
-    /// [`LICENSE_SILENCE_THRESHOLD_DAYS`](crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS):
-    /// the server is down, offline, or Scanopy was uninstalled. Sent once per
-    /// silence by the daily sweep.
-    LicenseCheckInsStopped {
-        last_check_in_at: DateTime<Utc>,
-        server_version: Option<semver::Version>,
-    },
-    /// A key reported by `LicenseCheckInsStopped` checked in again.
-    LicenseCheckInsResumed {
-        silent_days: i64,
-    },
-    /// A check-in found the org's online key running on more server instances
-    /// than it covers. Sent once per overrun; every instance keeps its
-    /// entitlement.
-    LicenseInstanceLimitExceeded {
-        active: u32,
-        limit: u32,
-    },
-    /// A check-in that passed the key checks, whether the instance got an
-    /// entitlement or was refused for being past its class's limit. Fires on
-    /// every such check-in, beside any of the transition events above, so it
-    /// counts active installs and their versions over time.
-    LicenseCheckedIn {
-        /// `None` from servers older than instance counting.
-        instance_id: Option<Uuid>,
-        /// `None` from servers older than the version header.
-        server_version: Option<semver::Version>,
-        /// The class the instance counts in. Servers older than
-        /// `SCANOPY_NON_PRODUCTION` count as production.
-        non_production: bool,
-        /// The instance was past its class's limit and got no entitlement.
-        refused: bool,
-        /// Active instances in its class, this one included.
-        active: u32,
-        /// The class's limit. `None` is no cap.
-        limit: Option<u32>,
-    },
 }
 
 impl BillingOperation {
@@ -1010,9 +965,6 @@ impl BillingOperation {
             } else {
                 format!("created customer {customer_id}")
             }),
-            Self::LicenseKeyIssued { key_version, .. } => {
-                Some(format!("key version {key_version}"))
-            }
             Self::Paused {
                 subscription_id, ..
             }
@@ -1043,9 +995,7 @@ impl BillingOperation {
             | Self::PaymentFailed { plan, .. }
             | Self::PaymentRecovered { plan, .. } => Some(plan),
             Self::PlanChanged { to, .. } | Self::LicenseReconciled { to, .. } => Some(to),
-            Self::CancellationInitiated { plan, .. }
-            | Self::LicenseKeyIssued { plan, .. }
-            | Self::LicenseActivated { plan, .. } => plan.as_ref(),
+            Self::CancellationInitiated { plan, .. } => plan.as_ref(),
             _ => None,
         }
     }
@@ -1148,13 +1098,6 @@ impl BillingOperation {
             | Self::TrialExtended { .. }
             | Self::PlanChanged { .. }
             | Self::LicenseReconciled { .. }
-            | Self::LicenseKeyIssued { .. }
-            | Self::LicenseActivated { .. }
-            | Self::LicenseServerUpgraded { .. }
-            | Self::LicenseCheckInsStopped { .. }
-            | Self::LicenseCheckInsResumed { .. }
-            | Self::LicenseInstanceLimitExceeded { .. }
-            | Self::LicenseCheckedIn { .. }
             | Self::TrialWillEnd { .. }
             | Self::FeatureLimitHit { .. }
             | Self::PaymentSucceeded { .. }
@@ -1209,6 +1152,27 @@ pub enum AnalyticsOperation {
     InactiveOrganizationDeletionCancelled {
         reason: InactivityDeletionCancelReason,
     },
+    /// A user copied an install command for a server or a daemon. Published as that user.
+    InstallCommandCopied {
+        plan: BillingPlan,
+        step: InstallCommandStep,
+        target: InstallCommandTarget,
+    },
+    /// A user had an install command emailed to themselves. The email carries every step.
+    /// Published as that user.
+    InstallCommandEmailed {
+        plan: BillingPlan,
+        target: InstallCommandTarget,
+    },
+    /// After running an air-gapped server's install command, the user said whether the server
+    /// is running. An air-gapped server never contacts Scanopy, so this answer is the only
+    /// sign it started: the counterpart of an online key's first check-in,
+    /// `license_activated`. Published as that user.
+    ServerSetupVerified {
+        plan: BillingPlan,
+        running: bool,
+        target: InstallCommandTarget,
+    },
 }
 
 #[cfg(test)]
@@ -1229,27 +1193,6 @@ mod tests {
             from: get_community_plan(),
             to: get_commercial_self_hosted_plan(),
         });
-    }
-
-    /// An activation recorded before it carried the plan reads back without one, its version
-    /// string parsed.
-    #[test]
-    fn license_activated_reads_rows_without_a_plan() {
-        use crate::server::billing::plans::get_commercial_self_hosted_plan;
-        round_trip(BillingOperation::LicenseActivated {
-            plan: Some(get_commercial_self_hosted_plan()),
-            server_version: Some(semver::Version::new(0, 17, 20)),
-        });
-        let old: BillingOperation =
-            serde_json::from_str(r#"{"type":"LicenseActivated","server_version":"0.17.20"}"#)
-                .expect("deserialize");
-        assert_eq!(
-            old,
-            BillingOperation::LicenseActivated {
-                plan: None,
-                server_version: Some(semver::Version::new(0, 17, 20)),
-            }
-        );
     }
 
     #[test]

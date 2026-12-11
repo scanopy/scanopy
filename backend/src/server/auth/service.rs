@@ -320,7 +320,7 @@ impl AuthService {
                             name: org_name,
                             plan,
                             plan_status: None,
-                            setup: Vec::new(),
+                            setup: Default::default(),
                             has_payment_method: false,
                             bills_by_invoice: false,
                             trial_end_date: None,
@@ -336,7 +336,7 @@ impl AuthService {
                             license_entitlement_at: None,
                             notifications: Default::default(),
                             use_case,
-                            use_case_other: answers.use_case_other,
+                            use_case_other: None,
                             intents: answers.intents,
                             intent_other: answers.intent_other,
                             license_paid_through: None,
@@ -441,7 +441,6 @@ impl AuthService {
                         org_name,
                         plan: new_org_plan,
                         use_case,
-                        use_case_other: answers.use_case_other,
                         intents: answers.intents,
                         intent_other: answers.intent_other,
                         site,
@@ -467,8 +466,29 @@ impl AuthService {
             .validate()
             .map_err(|e| anyhow!("Validation failed: {}", e))?;
 
+        let publish_failure = |reason: String, locked_out: bool| {
+            self.event_bus.publish(Event::new(
+                AuthScope {
+                    user_id: None,
+                    organization_id: None,
+                    ip_address: ip,
+                    user_agent: user_agent.clone(),
+                },
+                AuthOperation::LoginFailed {
+                    method: AuthMethod::Password,
+                    attempted_email: Some(request.email.clone()),
+                    reason,
+                    locked_out,
+                },
+                AuthenticatedEntity::Anonymous,
+            ))
+        };
+
         // Check if account is locked due to too many failed attempts
-        self.check_login_lockout(&request.email).await?;
+        if let Err(e) = self.check_login_lockout(&request.email).await {
+            publish_failure(e.to_string(), true).await;
+            return Err(e);
+        }
 
         // Attempt login
         let result = self.try_login(&request).await;
@@ -482,23 +502,7 @@ impl AuthService {
             }
             Err(e) => {
                 // Failure - increment attempts
-
-                self.event_bus
-                    .publish(Event::new(
-                        AuthScope {
-                            user_id: None,
-                            organization_id: None,
-                            ip_address: ip,
-                            user_agent,
-                        },
-                        AuthOperation::LoginFailed {
-                            method: AuthMethod::Password,
-                            attempted_email: Some(request.email.clone()),
-                            reason: e.to_string(),
-                        },
-                        AuthenticatedEntity::Anonymous,
-                    ))
-                    .await;
+                publish_failure(e.to_string(), false).await;
 
                 let mut attempts = self.login_attempts.write().await;
                 let entry = attempts
@@ -979,6 +983,17 @@ impl AuthService {
             .at_most_one()?
             .ok_or_else(Self::verification_token_invalid)?;
 
+        // A used link keeps its token, so opening it again (a reload, a second tab, the
+        // email in another browser) says the address is verified rather than that the link
+        // is bad. It signs nobody in: only the first use does.
+        if user.base.email_verified && user.base.pending_email.is_none() {
+            return Err(ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                ErrorCode::AuthEmailAlreadyVerified,
+            )
+            .into());
+        }
+
         // Unknown and expired tokens get the same coded error: the page offers a new link
         // either way.
         match user.base.email_verification_expires {
@@ -991,7 +1006,6 @@ impl AuthService {
             let old_email = user.base.email.clone();
             user.base.email = pending_email;
             user.base.email_verified = true;
-            user.base.email_verification_token = None;
             user.base.email_verification_expires = None;
 
             self.user_service
@@ -1022,7 +1036,6 @@ impl AuthService {
         } else {
             // Standard initial verification flow
             user.base.email_verified = true;
-            user.base.email_verification_token = None;
             user.base.email_verification_expires = None;
 
             self.user_service

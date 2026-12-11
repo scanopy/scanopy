@@ -37,6 +37,8 @@ pub enum WarningRemedy {
     FixInScanopy,
     /// The device answered and served less than it claims to. Scanopy has no setting for it.
     CheckTheDevice,
+    /// Scanopy hit a fault it could not recover from. The daemon's log is what a report needs.
+    ReportABug,
     /// A read stopped before it finished. The values already held were kept.
     ClearsOnTheNextScan,
     /// True of the device, or of data that arrived malformed. No scan will change it.
@@ -49,7 +51,7 @@ impl WarningRemedy {
     /// would raise an alarm nobody can answer.
     pub fn is_actionable(&self) -> bool {
         match self {
-            Self::FixInScanopy | Self::CheckTheDevice => true,
+            Self::FixInScanopy | Self::CheckTheDevice | Self::ReportABug => true,
             Self::ClearsOnTheNextScan | Self::NothingToDo => false,
         }
     }
@@ -73,6 +75,7 @@ impl EntityMetadataProvider for WarningRemedy {
         match self {
             Self::FixInScanopy => Icon::Wrench,
             Self::CheckTheDevice => Icon::ScanSearch,
+            Self::ReportABug => Icon::Bug,
             Self::ClearsOnTheNextScan => Icon::RefreshCw,
             Self::NothingToDo => Icon::Info,
         }
@@ -86,6 +89,7 @@ impl TypeMetadataProvider for WarningRemedy {
         match self {
             Self::FixInScanopy => "Fix in Scanopy",
             Self::CheckTheDevice => "Check the device",
+            Self::ReportABug => "Report a bug",
             Self::ClearsOnTheNextScan => "Should clear on the next full scan",
             Self::NothingToDo => "Nothing to do",
         }
@@ -99,6 +103,9 @@ impl TypeMetadataProvider for WarningRemedy {
             }
             Self::CheckTheDevice => {
                 "The device answered, but served less than it says it holds. Nothing in Scanopy changes that — the agent's SNMP view or VLAN context has to."
+            }
+            Self::ReportABug => {
+                "Scanopy hit a fault it could not recover from. Copy the daemon's log and report it."
             }
             Self::ClearsOnTheNextScan => {
                 "A read stopped before it finished. Previously discovered values were kept, and a complete scan should replace these."

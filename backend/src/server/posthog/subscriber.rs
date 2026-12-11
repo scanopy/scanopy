@@ -19,6 +19,7 @@ use crate::{
     server::{
         billing::recommendation::PlanRecommendations,
         issues::types::IssueOperation,
+        license::operation::LicenseOperation,
         organizations::r#impl::{base::UseCase, intent::SignupIntent},
         posthog::service::PosthogService,
         setup::types::SetupOperation,
@@ -75,8 +76,6 @@ struct SignupProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     use_case: Option<&'a UseCase>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    use_case_other: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     intents: Option<&'a [SignupIntent]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     intent_other: Option<&'a str>,
@@ -97,7 +96,6 @@ fn org_created_properties<'a>(
         org_name,
         plan,
         use_case,
-        use_case_other,
         intents,
         intent_other,
         ..
@@ -108,7 +106,6 @@ fn org_created_properties<'a>(
     let recommendations = PlanRecommendations::for_intents(intents.as_deref());
     let signup = || SignupProperties {
         use_case: Some(use_case),
-        use_case_other: use_case_other.as_deref(),
         intents: intents.as_deref(),
         intent_other: intent_other.as_deref(),
         recommended_cloud_plan: recommendations.cloud.as_ref().map(|r| r.plan.clone()),
@@ -151,6 +148,38 @@ impl PosthogService {
             }
         }
         failures
+    }
+}
+
+impl PosthogService {
+    /// Set `plan_type` on the person an event went to and on its organization's group. Returns
+    /// the sends that failed.
+    async fn identify_plan_type(
+        &self,
+        distinct_id: &str,
+        organization_id: Uuid,
+        plan_type: &str,
+    ) -> Vec<Error> {
+        let person = PersonProperties {
+            plan_type: Some(plan_type),
+            organization_id: None,
+            signup: SignupProperties::default(),
+        };
+        let group = OrgGroupProperties {
+            plan_type: Some(plan_type),
+            name: None,
+            signup: SignupProperties::default(),
+            created_at: None,
+        };
+        let organization_key = organization_id.to_string();
+        let person_sent = self.identify(distinct_id, &person).await;
+        let group_sent = self
+            .group_identify("organization", &organization_key, &group)
+            .await;
+        [person_sent.err(), group_sent.err()]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }
 
@@ -279,26 +308,9 @@ impl Subscriber<BillingOperation> for PosthogService {
             let Some(plan_type) = event.operation.resulting_plan_id() else {
                 continue;
             };
-            let person = PersonProperties {
-                plan_type: Some(plan_type),
-                organization_id: None,
-                signup: SignupProperties::default(),
-            };
-            let group = OrgGroupProperties {
-                plan_type: Some(plan_type),
-                name: None,
-                signup: SignupProperties::default(),
-                created_at: None,
-            };
-            failures.extend(self.identify(&distinct_id, &person).await.err());
             failures.extend(
-                self.group_identify(
-                    "organization",
-                    &event.scope.organization_id.to_string(),
-                    &group,
-                )
-                .await
-                .err(),
+                self.identify_plan_type(&distinct_id, event.scope.organization_id, plan_type)
+                    .await,
             );
         }
         failures_to_result(failures)
@@ -311,6 +323,44 @@ impl Subscriber<BillingOperation> for PosthogService {
 inventory::submit!(SubscriberRegistration::new::<
     PosthogService,
     BillingOperation,
+>());
+
+#[async_trait]
+impl Subscriber<LicenseOperation> for PosthogService {
+    /// Every license event. Same reasoning as the billing filter: an allowlist lets a new variant
+    /// go missing from analytics.
+    fn filter(&self) -> EventFilter<LicenseOperation> {
+        EventFilter::all()
+    }
+
+    async fn handle(&self, events: Vec<Event<LicenseOperation>>) -> Result<(), Error> {
+        let mut failures = Vec::new();
+        for event in events {
+            let Some((distinct_id, result)) = self.capture_event(&event).await else {
+                continue;
+            };
+            failures.extend(result.err());
+
+            // A first key or an activation carries the plan the org is on, which sets
+            // `plan_type` as a billing event's plan does. The rest leave it as it is.
+            let Some(plan_type) = event.operation.resulting_plan_id() else {
+                continue;
+            };
+            failures.extend(
+                self.identify_plan_type(&distinct_id, event.scope.organization_id, plan_type)
+                    .await,
+            );
+        }
+        failures_to_result(failures)
+    }
+
+    fn debounce_window_ms(&self) -> u64 {
+        5000
+    }
+}
+inventory::submit!(SubscriberRegistration::new::<
+    PosthogService,
+    LicenseOperation,
 >());
 
 #[async_trait]
@@ -470,6 +520,7 @@ mod tests {
     use super::*;
     use crate::server::{
         auth::middleware::auth::AuthenticatedEntity,
+        license::types::LicenseKeyType,
         posthog::service::{distinct_id, to_posthog_event},
         shared::events::{
             operations::tests::{Sample, samples},
@@ -560,7 +611,6 @@ mod tests {
                             org_name: "Acme".to_string(),
                             plan: Some(get_commercial_self_hosted_plan()),
                             use_case: UseCase::InternalIt,
-                            use_case_other: None,
                             intents: Some(vec![SignupIntent::CurrentDiagram]),
                             intent_other: None,
                             site: None,
@@ -609,8 +659,11 @@ mod tests {
                     on(
                         organization_id,
                         &owner,
-                        BillingOperation::LicenseKeyIssued {
+                        LicenseOperation::LicenseKeyIssued {
                             plan: Some(get_commercial_self_hosted_plan()),
+                            key_type: LicenseKeyType::Offline,
+                            issue: crate::server::license::operation::LicenseKeyIssue::First,
+                            started_trial: false,
                             key_version: 1,
                         },
                     ),
@@ -623,7 +676,7 @@ mod tests {
                     on(
                         organization_id,
                         &system,
-                        BillingOperation::LicenseActivated {
+                        LicenseOperation::LicenseActivated {
                             plan: Some(get_commercial_self_hosted_plan()),
                             server_version: None,
                         },
@@ -639,6 +692,7 @@ mod tests {
                         &system,
                         SetupOperation::Completed {
                             item_type: SetupItemDiscriminants::InstallDaemon,
+                            completion: crate::server::setup::types::SetupCompletion::Done,
                             subject_id: Some(Uuid::new_v4()),
                             answers: None,
                         },
@@ -654,6 +708,7 @@ mod tests {
                         &system,
                         SetupOperation::Completed {
                             item_type: SetupItemDiscriminants::RunFirstScan,
+                            completion: crate::server::setup::types::SetupCompletion::Done,
                             subject_id: Some(Uuid::new_v4()),
                             answers: None,
                         },
@@ -740,14 +795,17 @@ mod tests {
         }
     }
 
-    /// The person and group `plan_type` a billing event sets is the id the event itself sends,
+    /// The person and group `plan_type` a license event sets is the id the event itself sends,
     /// so one value filters both.
     #[test]
     fn plan_type_is_the_plan_id_the_event_sends() {
         use crate::server::billing::plans::get_commercial_self_hosted_plan;
 
-        let operation = BillingOperation::LicenseKeyIssued {
+        let operation = LicenseOperation::LicenseKeyIssued {
             plan: Some(get_commercial_self_hosted_plan()),
+            key_type: LicenseKeyType::Online,
+            issue: crate::server::license::operation::LicenseKeyIssue::First,
+            started_trial: false,
             key_version: 1,
         };
         let metadata = serde_json::to_value(&operation).expect("serializes");
@@ -767,8 +825,11 @@ mod tests {
         user.base.organization_id = organization_id;
         let event = Event::new(
             OrgScope { organization_id },
-            BillingOperation::LicenseKeyIssued {
+            LicenseOperation::LicenseKeyIssued {
                 plan: None,
+                key_type: LicenseKeyType::Online,
+                issue: crate::server::license::operation::LicenseKeyIssue::First,
+                started_trial: false,
                 key_version: 1,
             },
             user.clone().into(),
@@ -865,16 +926,11 @@ mod tests {
         assert_eq!(person(&viewed), Some(format!("org:{organization_id}")));
     }
 
-    fn org_created(
-        use_case: UseCase,
-        use_case_other: Option<&str>,
-        intents: Option<Vec<SignupIntent>>,
-    ) -> AuthOperation {
+    fn org_created(use_case: UseCase, intents: Option<Vec<SignupIntent>>) -> AuthOperation {
         AuthOperation::OrgCreated {
             org_name: "Acme".to_string(),
             plan: None,
             use_case,
-            use_case_other: use_case_other.map(String::from),
             intents,
             intent_other: None,
             site: None,
@@ -886,18 +942,13 @@ mod tests {
     #[test]
     fn org_created_sets_the_signup_answers_on_person_and_group() {
         let intents = vec![SignupIntent::CurrentDiagram, SignupIntent::AuditEvidence];
-        let operation = org_created(
-            UseCase::Other,
-            Some("a school project"),
-            Some(intents.clone()),
-        );
+        let operation = org_created(UseCase::InternalIt, Some(intents.clone()));
         let (person, group) =
             org_created_properties(&operation, Uuid::new_v4(), "now".to_string()).expect("set");
         let recommended = PlanRecommendations::for_intents(Some(&intents));
 
         for properties in [json!(person), json!(group)] {
-            assert_eq!(properties["use_case"], json!("other"));
-            assert_eq!(properties["use_case_other"], json!("a school project"));
+            assert_eq!(properties["use_case"], json!("internal_it"));
             assert_eq!(
                 properties["intents"],
                 json!(["current_diagram", "audit_evidence"])
@@ -918,16 +969,16 @@ mod tests {
     /// told apart from one that skipped (an empty list).
     #[test]
     fn an_org_never_asked_sets_no_intents() {
-        let operation = org_created(UseCase::Homelab, None, None);
+        let operation = org_created(UseCase::Homelab, None);
         let (person, group) =
             org_created_properties(&operation, Uuid::new_v4(), "now".to_string()).expect("set");
         for properties in [json!(person), json!(group)] {
-            for key in ["use_case_other", "intents", "recommended_cloud_plan"] {
+            for key in ["intents", "recommended_cloud_plan"] {
                 assert!(properties.get(key).is_none(), "{key}");
             }
         }
 
-        let skipped = org_created(UseCase::Homelab, None, Some(vec![]));
+        let skipped = org_created(UseCase::Homelab, Some(vec![]));
         let (person, _) =
             org_created_properties(&skipped, Uuid::new_v4(), "now".to_string()).expect("set");
         assert_eq!(json!(person)["intents"], json!([]));

@@ -1,5 +1,7 @@
 use super::{Body, Content, Email, EmailCategory, compose::html_escape, links};
-use crate::server::license::install_artifacts::{SMTP_PASSWORD_PLACEHOLDER, ServerInstallMethod};
+use crate::server::license::install_artifacts::{
+    InstallMethod, SMTP_PASSWORD_PLACEHOLDER, ServerOs,
+};
 
 const SERVER_INSTALL_DOCS_URL: &str =
     "https://scanopy.net/docs/self-hosted-server/installation/?edition=commercial";
@@ -9,10 +11,11 @@ const SERVER_INSTALL_DOCS_URL: &str =
 pub enum InstallTarget<'a> {
     /// A daemon, on the named OS.
     Daemon { os: &'a str },
-    /// A self-hosted server, by the chosen method. An air-gapped install has a download step,
-    /// `prepare`, to run on a machine with internet access first.
+    /// A self-hosted server, by the chosen method on the chosen OS. An air-gapped install has a
+    /// download step, `prepare`, to run on a machine with internet access first.
     Server {
-        method: ServerInstallMethod,
+        method: InstallMethod,
+        os: ServerOs,
         prepare: Option<&'a str>,
     },
 }
@@ -79,10 +82,17 @@ impl Email for InstallCommand<'_> {
                     r#"                            <p style="margin: 0 0 10px 0; font-size: 14px; line-height: 20px; color: #6b7280;">Copy and paste this command into your terminal. The daemon will download, install, and start automatically.</p>
 "#,
                 ),
-            InstallTarget::Server { method, prepare } => {
-                let host = match method {
-                    ServerInstallMethod::Compose => "the Docker host",
-                    ServerInstallMethod::Binary => "your Debian or Ubuntu host",
+            InstallTarget::Server {
+                method,
+                os,
+                prepare,
+            } => {
+                let host = match (method, os) {
+                    (InstallMethod::Compose, _) => "the Docker host",
+                    (InstallMethod::Binary, ServerOs::Linux) => "your Debian or Ubuntu host",
+                    (InstallMethod::Binary, ServerOs::Windows) => {
+                        "your Windows server, in PowerShell opened with Run as administrator"
+                    }
                 };
                 let mut content = content.paragraph(
                     "Here's the Scanopy server install command you requested, with your license key in it. It generates the database password on the host, so no password is in this email.",

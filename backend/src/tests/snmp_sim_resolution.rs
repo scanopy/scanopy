@@ -26,6 +26,7 @@ use crate::server::interface_neighbors::r#impl::base::Neighbor;
 use crate::server::interface_neighbors::service::InterfaceNeighborService;
 use crate::server::interfaces::r#impl::base::InterfaceDataComplete;
 use crate::server::interfaces::r#impl::wire::DiscoveryInterface;
+use crate::server::interfaces::service::IndexTies;
 use crate::server::{
     hosts::r#impl::base::Host,
     interfaces::r#impl::base::{IfAdminStatus, IfOperStatus, Interface, InterfaceBase},
@@ -204,6 +205,7 @@ impl Lab {
                 .create_or_update_from_discovery(
                     received,
                     &claimed,
+                    &IndexTies::default(),
                     groups,
                     AuthenticatedEntity::System,
                 )

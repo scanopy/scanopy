@@ -501,10 +501,13 @@ impl DaemonService {
                 // integration targets — which are only safe to consume once the
                 // credentials that probed successfully have been promoted to
                 // host assignments, which is what persisting these entities does.
+                // Both processing futures are boxed: inline, their state outgrew a 2 MiB thread stack
+                // in a debug build (the poll scope test overflowed).
                 if !poll_response.entities.is_empty() {
-                    match self
-                        .process_discovery_entities(poll_response.entities, auth.clone())
-                        .await
+                    match Box::pin(
+                        self.process_discovery_entities(poll_response.entities, auth.clone()),
+                    )
+                    .await
                     {
                         Ok(created_entities) => {
                             // Send created entities back to daemon
@@ -531,9 +534,9 @@ impl DaemonService {
 
                 // Process progress update if available
                 if let Some(progress) = poll_response.progress
-                    && let Err(e) = self
-                        .process_discovery_progress(daemon.id, site_id, progress)
-                        .await
+                    && let Err(e) =
+                        Box::pin(self.process_discovery_progress(daemon.id, site_id, progress))
+                            .await
                 {
                     tracing::warn!(
                         daemon_id = %daemon.id,
@@ -605,29 +608,64 @@ impl DaemonService {
         let mut daemon_ids: Vec<Uuid> = discoveries.iter().map(|d| d.base.daemon_id).collect();
         daemon_ids.push(session.daemon_id);
         let interfaced = self.get_interfaced_subnet_ids_batch(&daemon_ids).await;
-        subnets_scanned_elsewhere(session, &discoveries, &interfaced)
+        let ids: Vec<Uuid> = discoveries
+            .iter()
+            .map(|d| &d.base.discovery_type)
+            .chain(std::iter::once(&session.discovery_type))
+            .filter_map(|t| match t {
+                DiscoveryType::Unified { subnet_ids, .. } => subnet_ids.as_ref(),
+                _ => None,
+            })
+            .flatten()
+            .chain(interfaced.values().flatten())
+            .copied()
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect();
+        let filter = StorableFilter::<Subnet>::new_from_site_ids(&[session.site_id])
+            .entity_ids(&ids)
+            .live();
+        let cidrs = match self.subnet_service.get_all(filter).await {
+            Ok(subnets) => subnets.into_iter().map(|s| (s.id, *s.base.cidr)).collect(),
+            Err(e) => {
+                tracing::warn!(
+                    site_id = %session.site_id,
+                    error = ?e,
+                    "Could not read the site's subnets for a discovery dispatch"
+                );
+                return Default::default();
+            }
+        };
+        subnets_scanned_elsewhere(session, &discoveries, &interfaced, &cidrs)
     }
 }
 
-/// The subnets a credentialed scan sweeps: its daemon's interfaced subnets and the routed ones it
-/// names. `None` for a type that is sent no credentials, or a rescan, which visits addresses
-/// rather than subnets.
+/// The subnets a credentialed scan sweeps, by the rule dispatch applies (see
+/// [`resolve_scan_targets`]): its daemon's interfaced subnets less any a routed target sits
+/// inside, and the routed ones it names. `None` for a type that is sent no credentials, or a
+/// rescan, which visits addresses rather than subnets. A subnet missing from `cidrs` was deleted
+/// and is swept by no scan.
+///
+/// [`resolve_scan_targets`]: crate::server::discovery::service::resolve_scan_targets
 fn unified_scan_subnets(
     discovery_type: &DiscoveryType,
     daemon_id: Uuid,
     interfaced: &std::collections::HashMap<Uuid, Vec<Uuid>>,
+    cidrs: &std::collections::HashMap<Uuid, cidr::IpCidr>,
 ) -> Option<std::collections::HashSet<Uuid>> {
     let DiscoveryType::Unified { subnet_ids, .. } = discovery_type else {
         return None;
     };
-    Some(
-        subnet_ids
-            .iter()
-            .flatten()
-            .chain(interfaced.get(&daemon_id).into_iter().flatten())
-            .copied()
-            .collect(),
-    )
+    let with_cidrs = |ids: &[Uuid]| -> Vec<(Uuid, cidr::IpCidr)> {
+        ids.iter()
+            .filter_map(|id| cidrs.get(id).map(|cidr| (*id, *cidr)))
+            .collect()
+    };
+    let own = with_cidrs(interfaced.get(&daemon_id).map_or(&[], Vec::as_slice));
+    let routed = subnet_ids.as_deref().map(with_cidrs);
+    let swept = crate::server::discovery::service::resolve_scan_targets(routed.as_deref(), &own)
+        .unwrap_or_else(|| own.iter().map(|(id, _)| *id).collect());
+    Some(swept.into_iter().collect())
 }
 
 /// See [`DaemonService::subnets_scanned_elsewhere`].
@@ -635,15 +673,22 @@ fn subnets_scanned_elsewhere(
     session: &DiscoveryUpdatePayload,
     discoveries: &[Discovery],
     interfaced: &std::collections::HashMap<Uuid, Vec<Uuid>>,
+    cidrs: &std::collections::HashMap<Uuid, cidr::IpCidr>,
 ) -> std::collections::HashSet<Uuid> {
-    let Some(own) = unified_scan_subnets(&session.discovery_type, session.daemon_id, interfaced)
-    else {
+    let Some(own) = unified_scan_subnets(
+        &session.discovery_type,
+        session.daemon_id,
+        interfaced,
+        cidrs,
+    ) else {
         return Default::default();
     };
     discoveries
         .iter()
         .filter(|d| Some(d.id) != session.discovery_id)
-        .filter_map(|d| unified_scan_subnets(&d.base.discovery_type, d.base.daemon_id, interfaced))
+        .filter_map(|d| {
+            unified_scan_subnets(&d.base.discovery_type, d.base.daemon_id, interfaced, cidrs)
+        })
         .flatten()
         .filter(|subnet| !own.contains(subnet))
         .collect()
@@ -751,16 +796,22 @@ mod tests {
 
     /// Two daemons on one site, each sweeping its own interfaced subnets, and sharing one. Only
     /// the other daemon's subnet is left to it; the shared one, and a subnet a scan names, are
-    /// both this scan's own when it sweeps them.
+    /// both this scan's own when it sweeps them. A named range inside the daemon's network
+    /// replaces that network, which leaves the network to the daemon's other scan.
     #[test]
     fn a_subnet_only_another_discovery_scans_is_scanned_elsewhere() {
         let (here, there) = (Uuid::new_v4(), Uuid::new_v4());
-        let (own_lan, shared, other_lan, named) = (
-            Uuid::new_v4(),
-            Uuid::new_v4(),
-            Uuid::new_v4(),
-            Uuid::new_v4(),
-        );
+        let mut cidrs = std::collections::HashMap::new();
+        let mut subnet = |cidr: &str| {
+            let id = Uuid::new_v4();
+            cidrs.insert(id, cidr.parse().unwrap());
+            id
+        };
+        let own_lan = subnet("10.1.0.0/16");
+        let shared = subnet("192.168.50.0/24");
+        let other_lan = subnet("10.2.0.0/24");
+        let named = subnet("172.16.0.0/24");
+        let clients = subnet("10.1.2.0/23");
         let interfaced = std::collections::HashMap::from([
             (here, vec![own_lan, shared]),
             (there, vec![other_lan, shared]),
@@ -768,6 +819,7 @@ mod tests {
         let own = discovery(here, unified(None));
         let discoveries = vec![
             own.clone(),
+            discovery(here, unified(None)),
             discovery(there, unified(None)),
             discovery(there, unified(Some(vec![named]))),
         ];
@@ -780,7 +832,7 @@ mod tests {
         );
 
         assert_eq!(
-            subnets_scanned_elsewhere(&session, &discoveries, &interfaced),
+            subnets_scanned_elsewhere(&session, &discoveries, &interfaced, &cidrs),
             std::collections::HashSet::from([other_lan, named])
         );
 
@@ -789,8 +841,17 @@ mod tests {
         let mut naming = session.clone();
         naming.discovery_type = unified(Some(vec![other_lan]));
         assert_eq!(
-            subnets_scanned_elsewhere(&naming, &discoveries, &interfaced),
+            subnets_scanned_elsewhere(&naming, &discoveries, &interfaced, &cidrs),
             std::collections::HashSet::from([named])
+        );
+
+        // Naming a range inside the daemon's own network sweeps that range instead of the
+        // network, so the network is left to the daemon's other scan.
+        let mut nested = session.clone();
+        nested.discovery_type = unified(Some(vec![clients]));
+        assert_eq!(
+            subnets_scanned_elsewhere(&nested, &discoveries, &interfaced, &cidrs),
+            std::collections::HashSet::from([own_lan, other_lan, named])
         );
 
         // A rescan keeps every assignment.
@@ -802,7 +863,7 @@ mod tests {
             ports: vec![],
             settings: Default::default(),
         };
-        assert!(subnets_scanned_elsewhere(&rescan, &discoveries, &interfaced).is_empty());
+        assert!(subnets_scanned_elsewhere(&rescan, &discoveries, &interfaced, &cidrs).is_empty());
     }
 
     #[test]

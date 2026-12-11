@@ -24,10 +24,11 @@ impl DaemonAppState {
     pub async fn new(
         config: Arc<ConfigStore>,
         utils: PlatformDaemonUtils,
+        scan_runtime: tokio::runtime::Handle,
     ) -> anyhow::Result<Arc<Self>> {
         config.initialize().await?;
 
-        let services = Arc::new(DaemonServiceFactory::new(config.clone()).await?);
+        let services = Arc::new(DaemonServiceFactory::new(config.clone(), scan_runtime).await?);
         Ok(Arc::new(Self {
             config,
             services,

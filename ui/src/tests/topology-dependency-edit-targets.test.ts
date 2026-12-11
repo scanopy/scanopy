@@ -88,4 +88,21 @@ describe('resolveEditDependencyTargets', () => {
 
 		expect(targets.map((t) => t.elementId)).toEqual(['svc-b', 'svc-c']);
 	});
+
+	// The sequencing list keys targets by element id, so a repeat threw each_key_duplicate.
+	it('lists a service once when two of its bindings are members', () => {
+		const topology = buildTopology();
+		topology.services[0].bindings.push({
+			id: 'bind-svc-a-2',
+			ip_address_id: 'ip-a'
+		} as (typeof topology.services)[0]['bindings'][0]);
+		const byBindings = {
+			id: 'dep-2',
+			members: { type: 'Bindings', binding_ids: ['bind-svc-a', 'bind-svc-a-2', 'bind-svc-b'] }
+		} as unknown as Dependency;
+
+		const targets = resolveEditDependencyTargets(byBindings, [], topology, new Set());
+
+		expect(targets.map((t) => t.elementId)).toEqual(['svc-a', 'svc-b']);
+	});
 });

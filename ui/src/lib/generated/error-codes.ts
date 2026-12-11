@@ -35,6 +35,8 @@ export const ERROR_CODES = {
 		'This daemon must be provisioned before it can register. Provision it in the Scanopy UI and re-run the install command.',
 	auth_demo_mode: 'This action is disabled in demo mode',
 	auth_password_login_disabled: 'Password login is disabled',
+	auth_cloud_signup_business_only:
+		'Scanopy Cloud is for businesses. For a home network, run Scanopy Community, the free self-hosted edition.',
 	auth_registration_disabled: 'User registration is disabled',
 	auth_org_limit_reached:
 		'This server has reached its maximum number of organizations. Ask an admin to invite you to an existing organization.',
@@ -42,6 +44,7 @@ export const ERROR_CODES = {
 	auth_terms_acceptance_required: 'Please accept the updated terms of service to continue',
 	auth_verification_token_invalid:
 		'This verification link is invalid or has expired. Request a new one.',
+	auth_email_already_verified: 'Your email is already verified. Log in to continue.',
 	auth_verification_email_cooldown:
 		'A link was just sent to this address. Try again in {seconds} seconds.',
 	license_locked: 'Your license is not active. The server is in read-only mode.',
@@ -49,6 +52,8 @@ export const ERROR_CODES = {
 		'This license key is in use on {active} servers and your plan covers {limit}, so this server is in read-only mode. Delete a server you no longer run under License in Scanopy Cloud, then restart this one.',
 	license_plan_has_no_key:
 		"This organization's plan has no license key. License keys come with the Self-Hosted Standard and Plus plans.",
+	license_key_not_issued:
+		'This organization has no license key yet. Set up a server under License to generate one.',
 	license_key_regenerated:
 		'This license key was regenerated. Copy the current key from Scanopy Cloud.',
 	license_organization_missing: "This license key's organization no longer exists",
@@ -172,15 +177,18 @@ export interface ErrorParams {
 	auth_daemon_not_provisioned: Record<string, never>;
 	auth_demo_mode: Record<string, never>;
 	auth_password_login_disabled: Record<string, never>;
+	auth_cloud_signup_business_only: Record<string, never>;
 	auth_registration_disabled: Record<string, never>;
 	auth_org_limit_reached: Record<string, never>;
 	auth_email_verification_required: Record<string, never>;
 	auth_terms_acceptance_required: Record<string, never>;
 	auth_verification_token_invalid: Record<string, never>;
+	auth_email_already_verified: Record<string, never>;
 	auth_verification_email_cooldown: { seconds: string | number };
 	license_locked: Record<string, never>;
 	license_instance_limit_reached: { active: string | number; limit: string | number };
 	license_plan_has_no_key: Record<string, never>;
+	license_key_not_issued: Record<string, never>;
 	license_key_regenerated: Record<string, never>;
 	license_organization_missing: Record<string, never>;
 	entity_not_found: { entity: string | number; id: string | number };

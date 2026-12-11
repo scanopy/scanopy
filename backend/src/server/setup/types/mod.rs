@@ -7,6 +7,8 @@ mod operation;
 pub use key::*;
 pub use operation::*;
 
+use crate::server::organizations::r#impl::stored_list::StoredList;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoStaticStr};
@@ -181,19 +183,18 @@ impl SetupItemDiscriminants {
         self == Self::DependencyTutorial || self.dismissable()
     }
 
-    /// The types `values` names, read from stored JSON. A value no type or alias matches (an
-    /// onboarding milestone with no Setup step) is dropped, and so is a repeat, so the next write
-    /// stores the cleaned list.
-    pub fn parse_recorded(values: Vec<serde_json::Value>) -> Vec<Self> {
-        let mut recorded: Vec<Self> = Vec::new();
-        for item_type in values
-            .into_iter()
-            .filter_map(|v| serde_json::from_value::<Self>(v).ok())
-        {
-            if !recorded.contains(&item_type) {
-                recorded.push(item_type);
-            }
-        }
+    /// The types `values` names, read from stored JSON, each once. A value no type or alias
+    /// matches (an onboarding milestone with no Setup step, or a step a newer build added) is kept
+    /// unread and written back, so an older server saving the org doesn't drop a newer build's
+    /// step, which the newer build would then record, and report, a second time.
+    pub fn parse_recorded(values: Vec<serde_json::Value>) -> StoredList<Self> {
+        let mut recorded = StoredList::<Self>::from_values(values);
+        let mut seen = Vec::new();
+        recorded.retain(|item_type| {
+            let first = !seen.contains(item_type);
+            seen.push(*item_type);
+            first
+        });
         recorded
     }
 }
@@ -320,7 +321,7 @@ mod tests {
             json!("InviteSent"),
         ];
         assert_eq!(
-            SetupItemDiscriminants::parse_recorded(stored),
+            *SetupItemDiscriminants::parse_recorded(stored),
             vec![
                 SetupItemDiscriminants::InstallDaemon,
                 SetupItemDiscriminants::RunFirstScan,
@@ -336,18 +337,18 @@ mod tests {
     fn an_item_recorded_under_both_names_is_kept_once() {
         let stored = vec![json!("FirstDaemonRegistered"), json!("InstallDaemon")];
         assert_eq!(
-            SetupItemDiscriminants::parse_recorded(stored),
+            *SetupItemDiscriminants::parse_recorded(stored),
             vec![SetupItemDiscriminants::InstallDaemon]
         );
     }
 
-    /// The removed switch-or-router credential step, which an org may hold recorded, drops on read:
-    /// the Issue about an integration found with no credential took its place.
+    /// The removed switch-or-router credential step, which an org may hold recorded, reads as no
+    /// step: the Issue about an integration found with no credential took its place.
     #[test]
-    fn the_removed_interface_credential_step_drops_on_read() {
+    fn the_removed_interface_credential_step_reads_as_no_step() {
         let stored = vec![json!("InterfaceCredential"), json!("Tags")];
         assert_eq!(
-            SetupItemDiscriminants::parse_recorded(stored),
+            *SetupItemDiscriminants::parse_recorded(stored),
             vec![SetupItemDiscriminants::Tags]
         );
     }
@@ -359,6 +360,6 @@ mod tests {
         let all: Vec<SetupItemDiscriminants> = SetupItemDiscriminants::iter().collect();
         let stored = serde_json::to_value(&all).unwrap();
         let values: Vec<serde_json::Value> = serde_json::from_value(stored).unwrap();
-        assert_eq!(SetupItemDiscriminants::parse_recorded(values), all);
+        assert_eq!(*SetupItemDiscriminants::parse_recorded(values), all);
     }
 }

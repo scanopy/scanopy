@@ -48,6 +48,8 @@ export interface SessionUser {
 
 // Onboarding use case types — derived from backend-generated schema
 export type UseCase = components['schemas']['UseCase'];
+/** A use case a sign-up can pick. Stored orgs can still hold `other`. */
+export type OnboardingUseCase = components['schemas']['OnboardingUseCase'];
 export type SignupIntent = components['schemas']['SignupIntent'];
 
 // Consolidated use case configuration

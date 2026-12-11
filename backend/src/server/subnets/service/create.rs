@@ -1,5 +1,6 @@
 //! Recording a subnet: dedup against what the site holds, correcting an assumed range, or a new row.
 use super::*;
+use crate::server::shared::storage::lock::{DEFAULT_LOCK_TIMEOUT, LockKey};
 use crate::server::subnets::r#impl::create_purpose::SubnetCreatePurpose;
 
 /// `existing` as a reading of `incoming` leaves it, and whether that corrected its range.
@@ -88,10 +89,24 @@ impl SubnetService {
         if subnet.is_discovered_whole_address_space() {
             anyhow::bail!("A discovered subnet cannot span the whole address space (0.0.0.0/0)");
         }
+        // The read of the site's subnets and the write of the matched or new row share one
+        // transaction under a site lock. Without it, two daemons reporting one range together each
+        // read no match and each insert a row, and every address in the range is then filed twice
+        // on a host scanned by both (GH #906). Committed before the events and merges below, which
+        // reach other entities' locks. A transaction lock keeps to the write's own connection.
+        let mut dedup_tx = self.storage.begin_transaction().await?;
+        dedup_tx
+            .lock(
+                LockKey::SubnetDedup {
+                    site_id: subnet.base.site_id,
+                },
+                DEFAULT_LOCK_TIMEOUT,
+            )
+            .await?;
         // SCD2: natural-key match (CIDR + virtualization) runs against live
         // subnets only; closed historical copies must not match.
         let filter = StorableFilter::<Subnet>::new_from_site_ids(&[subnet.base.site_id]).live();
-        let all_subnets = self.storage.get_all(filter).await?;
+        let all_subnets = dedup_tx.get_all(filter).await?;
 
         let subnet = if subnet.id == Uuid::nil() {
             Subnet::new(subnet.base)
@@ -164,7 +179,8 @@ impl SubnetService {
                 );
                 let (mut refreshed, corrected) = refresh_matched(existing_subnet, &subnet);
 
-                self.storage.update(&mut refreshed).await?;
+                dedup_tx.update(&mut refreshed).await?;
+                dedup_tx.commit().await?;
 
                 // Every rescan moves last_seen_at, which subscribers don't need to hear about;
                 // anything else this path changes (the type, the owner, the range) is published,
@@ -194,7 +210,8 @@ impl SubnetService {
                 use crate::server::shared::storage::snapshot::DiscoveryTracked;
                 let mut subnet = subnet;
                 subnet.originate_scan_timestamps(subnet.last_seen_at);
-                let mut created = self.storage.create(&subnet).await?;
+                let mut created = dedup_tx.create(&subnet).await?;
+                dedup_tx.commit().await?;
 
                 // Save tags to junction table
                 if let Some(tag_service) = self.entity_tag_service()

@@ -19,18 +19,26 @@
 	type SupportOption = {
 		title: string;
 		description: string;
-		url: string;
+		/** A link to open in a new tab, or an action on this page. */
+		action: { url: string } | { run: () => void };
 		color: Color;
 		icon: IconComponent | string;
+		/** Spans the whole row. */
+		wide?: boolean;
 	};
 
 	let {
 		isTroubleshooting = false,
-		guide
+		guide,
+		onReportBug
 	}: {
 		isTroubleshooting?: boolean;
 		/** The docs the troubleshooting list links first. Defaults to the daemon setup guide. */
 		guide?: { url: string; description: string };
+		/**
+		 * Opens the bug report that copies the log. Without it, Report a Bug opens a blank GitHub issue.
+		 */
+		onReportBug?: () => void;
 	} = $props();
 
 	const organizationQuery = useOrganizationQuery();
@@ -42,26 +50,28 @@
 	let options = $derived.by(() => {
 		if (isTroubleshooting) {
 			const items: SupportOption[] = [
+				// Leads the list, across the whole row.
+				{
+					title: support_reportBug(),
+					description: support_reportBugDesc(),
+					action: onReportBug ? { run: onReportBug } : { url: BUG_REPORT_URL },
+					color: 'Red',
+					icon: Bug,
+					wide: true
+				},
 				{
 					title: support_userGuide(),
 					description: guide?.description ?? support_daemonGuideDesc(),
-					url: guide?.url ?? 'https://scanopy.net/docs/setting-up-daemons/',
+					action: { url: guide?.url ?? 'https://scanopy.net/docs/setting-up-daemons/' },
 					color: 'Gray',
 					icon: BookOpen
 				},
 				{
 					title: 'Discord',
 					description: support_discordDesc(),
-					url: 'https://discord.gg/b7ffQr8AcZ',
+					action: { url: 'https://discord.gg/b7ffQr8AcZ' },
 					color: 'Indigo',
 					icon: logoPath('Discord') ?? MessageCircle
-				},
-				{
-					title: support_reportBug(),
-					description: support_reportBugDesc(),
-					url: BUG_REPORT_URL,
-					color: 'Red',
-					icon: Bug
 				}
 			];
 
@@ -69,7 +79,7 @@
 				items.push({
 					title: common_email(),
 					description: support_emailDesc(),
-					url: `mailto:${supportEmail}`,
+					action: { url: `mailto:${supportEmail}` },
 					color: 'Blue',
 					icon: Mail
 				});
@@ -82,8 +92,9 @@
 		return null;
 	});
 
-	function handleCardClick(url: string) {
-		window.open(url, '_blank', 'noopener,noreferrer');
+	function handleCardClick(action: SupportOption['action']) {
+		if ('run' in action) action.run();
+		else window.open(action.url, '_blank', 'noopener,noreferrer');
 	}
 </script>
 
@@ -91,7 +102,10 @@
 	<div class="grid grid-cols-2 gap-3">
 		{#each options as option (option.description)}
 			{@const colors = createColorHelper(option.color)}
-			<button onclick={() => handleCardClick(option.url)} class="card w-full text-left">
+			<button
+				onclick={() => handleCardClick(option.action)}
+				class="card w-full text-left {option.wide ? 'col-span-2' : ''}"
+			>
 				<div class="flex items-center gap-3">
 					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg {colors.bg}">
 						{#if typeof option.icon === 'string'}

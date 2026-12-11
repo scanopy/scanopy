@@ -6,7 +6,8 @@
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { Loader2 } from '@lucide/svelte';
-	import type { DaemonOS } from '../utils';
+	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
+	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
 	import {
 		daemons_troubleshoot_isDaemonRunning,
@@ -59,6 +60,7 @@
 		daemons_troubleshoot_reviewInstallCommand,
 		daemons_troubleshoot_enableSelfSigned,
 		common_error,
+		support_reportBugNotListedBelow,
 		common_cause,
 		common_fix
 	} from '#lib/paraglide/messages.js';
@@ -78,6 +80,8 @@
 		healthResult?: { reachable: boolean; health?: boolean; error?: string } | null;
 		onReviewCommands?: () => void;
 		onEnableSelfSigned?: () => void;
+		/** The daemon, once it exists, so a bug report names it. */
+		daemonId?: string | null;
 	}
 
 	let {
@@ -92,8 +96,11 @@
 		isCheckingHealth = false,
 		healthResult = null,
 		onReviewCommands,
-		onEnableSelfSigned
+		onEnableSelfSigned,
+		daemonId = null
 	}: Props = $props();
+
+	let reportingBug = $state(false);
 
 	let isServerPoll = $derived(mode === 'server_poll');
 	let isDocker = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
@@ -134,30 +141,8 @@
 		}
 	});
 
-	// Effective log file path — custom if set, otherwise OS default
 	let hasCustomLogPath = $derived(!!logFilePath && logFilePath !== 'none');
-	let effectiveLogPath = $derived.by(() => {
-		if (hasCustomLogPath) {
-			// If custom path looks like a directory, append daemon filename
-			if (logFilePath.endsWith('/') || logFilePath.endsWith('\\') || !logFilePath.includes('.')) {
-				const name = daemonName || 'scanopy-daemon';
-				const sep = logFilePath.endsWith('/') || logFilePath.endsWith('\\') ? '' : '/';
-				return `${logFilePath}${sep}${name}.log`;
-			}
-			return logFilePath;
-		}
-		const name = daemonName || 'scanopy-daemon';
-		switch (selectedOS) {
-			case 'linux':
-				return `/var/log/scanopy/${name}.log`;
-			case 'macos':
-				return `~/Library/Logs/scanopy/${name}.log`;
-			case 'windows':
-				return `%ProgramData%\\scanopy\\${name}.log`;
-			default:
-				return `/var/log/scanopy/${name}.log`;
-		}
-	});
+	let effectiveLogPath = $derived(daemonLogPath(selectedOS, daemonName, logFilePath));
 
 	// Docker-specific: mounted volume path on host
 	let dockerHostLogPath = $derived.by(() => {
@@ -165,19 +150,9 @@
 		return `/var/log/scanopy/${name}.log`;
 	});
 
-	// OS-specific log commands
-	let logCommand = $derived.by(() => {
-		if (isDocker) return `docker logs ${daemonName || 'scanopy-daemon'} --tail 50`;
-		switch (selectedOS) {
-			case 'linux':
-			case 'macos':
-				return `tail -50 ${effectiveLogPath}`;
-			case 'windows':
-				return `Get-Content "${effectiveLogPath}" -Tail 50`;
-			default:
-				return `tail -50 ${effectiveLogPath}`;
-		}
-	});
+	let logCommand = $derived(
+		daemonLogCommand(selectedOS, { daemonName, logFilePath, docker: isDocker })
+	);
 
 	let journalCommand = $derived(
 		selectedOS === 'linux' && !isDocker ? 'journalctl -u scanopy-daemon -n 50 --no-pager' : ''
@@ -206,7 +181,7 @@
 	});
 </script>
 
-<TroubleshootingPanel>
+<TroubleshootingPanel onReportBug={() => (reportingBug = true)}>
 	{#if isServerPoll}
 		<ChecklistItem
 			label={daemons_troubleshoot_isListening()}
@@ -421,6 +396,13 @@
 					</table>
 				</div>
 			</div>
+			<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
 		{/snippet}
 	</ChecklistItem>
 </TroubleshootingPanel>
+
+<ReportBugModal
+	context={{ type: 'Daemon', daemonId, log: { os: selectedOS, print: logCommand } }}
+	isOpen={reportingBug}
+	onClose={() => (reportingBug = false)}
+/>

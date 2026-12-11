@@ -6,6 +6,7 @@ use crate::{
         dependencies::r#impl::member_events::DependencyMemberChange,
         digest::payload::DiscoveryDigestOperation,
         issues::types::IssueOperation,
+        license::operation::LicenseOperation,
         setup::types::SetupOperation,
         shared::events::{
             traits::{
@@ -22,6 +23,7 @@ pub struct EventBus {
     pub billing_channel: TypedChannel<BillingOperation>,
     pub setup_channel: TypedChannel<SetupOperation>,
     pub issue_channel: TypedChannel<IssueOperation>,
+    pub license_channel: TypedChannel<LicenseOperation>,
     pub analytics_channel: TypedChannel<AnalyticsOperation>,
     pub auth_channel: TypedChannel<AuthOperation>,
     pub entity_channel: TypedChannel<EntityOperation>,
@@ -54,6 +56,7 @@ impl EventBus {
             billing_channel: TypedChannel::with_tracker(tracker.clone()),
             setup_channel: TypedChannel::with_tracker(tracker.clone()),
             issue_channel: TypedChannel::with_tracker(tracker.clone()),
+            license_channel: TypedChannel::with_tracker(tracker.clone()),
             analytics_channel: TypedChannel::with_tracker(tracker.clone()),
             auth_channel: TypedChannel::with_tracker(tracker.clone()),
             entity_channel: TypedChannel::with_tracker(tracker.clone()),
@@ -135,6 +138,12 @@ impl BusChannel<SetupOperation> for EventBus {
 impl BusChannel<IssueOperation> for EventBus {
     fn channel(&self) -> &TypedChannel<IssueOperation> {
         &self.issue_channel
+    }
+}
+
+impl BusChannel<LicenseOperation> for EventBus {
+    fn channel(&self) -> &TypedChannel<LicenseOperation> {
+        &self.license_channel
     }
 }
 

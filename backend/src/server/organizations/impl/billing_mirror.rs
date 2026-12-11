@@ -220,6 +220,18 @@ impl BillingOperation {
                     organization.base.license_paid_through = Some(paid_through);
                     changed = true;
                 }
+                // A plain renewal changes neither plan nor status, so no subscription event
+                // re-anchors the renewal date: the paid period's end is the next renewal. Only
+                // moves forward, so a proration invoice inside the period leaves it alone.
+                if let Some(renews_at) = invoice.plan_paid_through()
+                    && organization
+                        .base
+                        .next_renewal_at
+                        .is_none_or(|current| current < renews_at)
+                {
+                    organization.base.next_renewal_at = Some(renews_at);
+                    changed = true;
+                }
             }
             BillingOperation::InvoiceIssued { invoice } => {
                 // A buyer paying by invoice deploys as soon as it is issued.

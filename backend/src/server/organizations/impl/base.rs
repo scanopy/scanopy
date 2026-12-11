@@ -8,6 +8,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
+use super::stored_list::StoredList;
+use crate::server::shared::types::api::{
+    deserialize_lenient_option, deserialize_lenient_or_default,
+};
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
     license::{
@@ -16,12 +20,12 @@ use crate::server::{
             service::{CheckIn, RecordedCheckIn},
         },
         online::InstanceUsage,
+        operation::LicenseOperation,
     },
     organizations::r#impl::intent::SignupIntent,
     setup::types::SetupItemDiscriminants,
     shared::{
         entities::ChangeTriggersTopologyStaleness,
-        events::types::BillingOperation,
         types::{
             Color, Icon,
             metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -53,6 +57,48 @@ pub enum UseCase {
     Homelab,
     #[default]
     Other,
+}
+
+/// The use cases a signup can pick. `UseCase::Other` is no longer offered, but orgs that stored it
+/// keep it, so `UseCase` still holds it and this type leaves it out: a signup request naming
+/// "other" fails to deserialize.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OnboardingUseCase {
+    #[serde(rename = "internal_it")]
+    InternalIt,
+    Msp,
+    Homelab,
+}
+
+impl From<OnboardingUseCase> for UseCase {
+    fn from(use_case: OnboardingUseCase) -> Self {
+        match use_case {
+            OnboardingUseCase::InternalIt => UseCase::InternalIt,
+            OnboardingUseCase::Msp => UseCase::Msp,
+            OnboardingUseCase::Homelab => UseCase::Homelab,
+        }
+    }
+}
+
+impl TryFrom<UseCase> for OnboardingUseCase {
+    type Error = ();
+
+    fn try_from(use_case: UseCase) -> Result<Self, ()> {
+        match use_case {
+            UseCase::InternalIt => Ok(OnboardingUseCase::InternalIt),
+            UseCase::Msp => Ok(OnboardingUseCase::Msp),
+            UseCase::Homelab => Ok(OnboardingUseCase::Homelab),
+            UseCase::Other => Err(()),
+        }
+    }
+}
+
+impl UseCase {
+    /// Whether the signup step offers this use case.
+    pub fn is_offered(&self) -> bool {
+        OnboardingUseCase::try_from(*self).is_ok()
+    }
 }
 
 impl HasId for UseCase {
@@ -106,6 +152,12 @@ impl TypeMetadataProvider for UseCase {
             UseCase::Other => "",
         }
     }
+
+    /// `offered` is false for a use case only stored orgs hold, so the signup step leaves it out
+    /// while an org that has it still displays.
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "offered": self.is_offered() })
+    }
 }
 
 /// Deserialize UseCase from an Option<String>, mapping null to UseCase::Other.
@@ -137,11 +189,16 @@ pub enum LimitNotificationLevel {
 
 /// Per-organization notification bookkeeping stored in the `notifications`
 /// JSONB column: the plan-limit and license ratchets, and the Setup and Issue sweeps'
-/// bookkeeping. Internal (never on the API).
+/// bookkeeping. Internal (never on the API). A list keeps the entries this build can't parse
+/// ([`StoredList`]), and a field whose type can gain variants reads one it can't parse as its
+/// default, so a value from a newer build never empties the Setup and Issue bookkeeping.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
 pub struct OrgNotifications {
+    #[serde(default, deserialize_with = "deserialize_lenient_or_default")]
     pub hosts: LimitNotificationLevel,
+    #[serde(default, deserialize_with = "deserialize_lenient_or_default")]
     pub sites: LimitNotificationLevel,
+    #[serde(default, deserialize_with = "deserialize_lenient_or_default")]
     pub seats: LimitNotificationLevel,
     /// The `license_paid_through` an air-gapped organization has already been
     /// warned about. The warning goes out once per licence period; a renewal
@@ -149,6 +206,10 @@ pub struct OrgNotifications {
     /// first one.
     #[serde(default)]
     pub airgap_expiry_notified_through: Option<DateTime<Utc>>,
+    /// The renewal date the annual renewal reminder last named. It goes out once per renewal; a
+    /// renewal moves `next_renewal_at`, so the next year's reminder sends. `None` until the first.
+    #[serde(default)]
+    pub renewal_reminder_sent_for: Option<DateTime<Utc>>,
     /// The `license_checkin_at` already reported as the last check-in before a
     /// silence. Reported once per silence; the next check-in moves
     /// `license_checkin_at` off it, which re-arms the report and marks the key
@@ -161,21 +222,21 @@ pub struct OrgNotifications {
     /// per overrun.
     #[serde(default)]
     pub license_over_instance_limit: bool,
-    /// The first steps the hourly Setup sweep last saw open on the org's Setup list, each with
+    /// The steps the hourly Setup sweep last saw open on the org's Setup list, each with
     /// when the sweep first saw it. A step that clears leaves the list.
     #[serde(default)]
-    pub setup_items_open: Vec<crate::server::setup::types::OpenSetupItem>,
+    pub setup_items_open: StoredList<crate::server::setup::types::OpenSetupItem>,
     /// The steps already reported as stuck. Never pruned, so each step is reported once per org.
     #[serde(default)]
-    pub setup_items_reported: Vec<crate::server::setup::types::SetupItemDiscriminants>,
+    pub setup_items_reported: StoredList<crate::server::setup::types::SetupItemDiscriminants>,
     /// The Issues the hourly Issue sweep last saw open, each with when the sweep first saw it. An
     /// Issue that clears leaves the list.
     #[serde(default)]
-    pub issues_open: Vec<crate::server::issues::types::OpenIssue>,
+    pub issues_open: StoredList<crate::server::issues::types::OpenIssue>,
     /// The Issues reported as stuck, kept while open and for their priority's re-email cooldown
     /// after they clear.
     #[serde(default)]
-    pub issues_reported: Vec<crate::server::issues::types::ReportedIssue>,
+    pub issues_reported: StoredList<crate::server::issues::types::ReportedIssue>,
     /// When the email dispatcher last claimed the weekly Issue digest. The next one is due 7 days
     /// later, on a dispatch pass that finds an Issue open. `None` until the first one.
     #[serde(default)]
@@ -186,7 +247,7 @@ pub struct OrgNotifications {
     pub setup_digest_sent_at: Option<DateTime<Utc>>,
     /// The deletion notices sent while none of the org's users has signed in. `None` until the
     /// first notice, and again once a user signs in.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_lenient_option")]
     pub inactivity_notices: Option<super::inactivity::InactivityNotices>,
 }
 
@@ -217,10 +278,11 @@ pub struct OrganizationBase {
     /// The Setup item types the org has finished or dismissed.
     #[serde(
         default,
-        deserialize_with = "crate::server::shared::types::api::ignored"
+        deserialize_with = "crate::server::shared::types::api::ignored",
+        serialize_with = "super::stored_list::serialize_known"
     )]
-    #[schema(read_only, required)]
-    pub setup: Vec<SetupItemDiscriminants>,
+    #[schema(read_only, required, value_type = Vec<SetupItemDiscriminants>)]
+    pub setup: StoredList<SetupItemDiscriminants>,
     /// Whether a payment method is on file.
     #[serde(default)]
     #[schema(read_only)]
@@ -425,6 +487,16 @@ impl Organization {
             || (!deployment_type.is_self_hosted() && self.base.plan.license_plan().is_some())
     }
 
+    /// The org has been issued a license key. Every issue since 2026-09-16 sets the stamp (the
+    /// first online mint, a switch of key type, a rotation). Keys minted before then left no
+    /// stamp, so a stored key type, a rotated version or a check-in also shows one was issued.
+    pub fn has_issued_license_key(&self) -> bool {
+        self.base.license_key_issued_at.is_some()
+            || self.base.license_key_type.is_some()
+            || self.base.license_key_version > 0
+            || self.base.license_checkin_at.is_some()
+    }
+
     /// The date an air-gapped key stays current until, when the org holds one.
     ///
     /// An air-gapped key validates offline and carries its own expiry, so
@@ -477,14 +549,14 @@ impl Organization {
         &mut self,
         at: DateTime<Utc>,
         server_version: Option<Version>,
-    ) -> Vec<BillingOperation> {
+    ) -> Vec<LicenseOperation> {
         let previous = self.base.license_checkin_at;
         let mut events = Vec::new();
 
         if let Some(previous) = previous
             && self.base.notifications.license_silence_reported_for == Some(previous)
         {
-            events.push(BillingOperation::LicenseCheckInsResumed {
+            events.push(LicenseOperation::LicenseCheckInsResumed {
                 silent_days: (at - previous).num_days(),
             });
         }
@@ -495,7 +567,7 @@ impl Organization {
             (Some(_), None) => false,
         };
         if activated {
-            events.push(BillingOperation::LicenseActivated {
+            events.push(LicenseOperation::LicenseActivated {
                 plan: Some(self.base.plan),
                 server_version: server_version.clone(),
             });
@@ -510,7 +582,7 @@ impl Organization {
         {
             let from = self.base.license_server_version.replace(version.clone());
             if from.is_some() || !activated {
-                events.push(BillingOperation::LicenseServerUpgraded { from, to: version });
+                events.push(LicenseOperation::LicenseServerUpgraded { from, to: version });
             }
         }
 
@@ -523,14 +595,14 @@ impl Organization {
     /// ([`Self::license_silent_since`]), marking it reported so the daily sweep
     /// sends it once per silence. `None` when no silence is due or it was
     /// already reported.
-    pub fn report_license_silence(&mut self, now: DateTime<Utc>) -> Option<BillingOperation> {
+    pub fn report_license_silence(&mut self, now: DateTime<Utc>) -> Option<LicenseOperation> {
         let last_check_in_at = self.license_silent_since(now)?;
         if self.base.notifications.license_silence_reported_for == Some(last_check_in_at) {
             return None;
         }
 
         self.base.notifications.license_silence_reported_for = Some(last_check_in_at);
-        Some(BillingOperation::LicenseCheckInsStopped {
+        Some(LicenseOperation::LicenseCheckInsStopped {
             last_check_in_at,
             server_version: self.base.license_server_version.clone(),
         })
@@ -590,6 +662,23 @@ impl Organization {
             && window.contains(&paid_through))
         .then_some(paid_through)
     }
+
+    /// The renewal date of an active annual subscription or license that renews within
+    /// [`RENEWAL_REMINDER_DAYS`] after `now`: the window the renewal reminder goes out in. `None`
+    /// for a monthly plan, a plan with no Stripe subscription, and a subscription that isn't
+    /// active (trialing, cancelled, set to cancel, paused or past due).
+    pub fn annual_renewal_due(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        use crate::server::billing::types::base::BillingRate;
+
+        let renews_at = self.base.next_renewal_at?;
+        let in_window =
+            renews_at > now && renews_at <= now + chrono::Duration::days(RENEWAL_REMINDER_DAYS);
+        (in_window
+            && self.base.plan.is_stripe_managed()
+            && self.base.plan.config().rate == BillingRate::Year
+            && self.base.plan_status == Some(PlanStatus::Active))
+        .then_some(renews_at)
+    }
 }
 
 impl Organization {
@@ -607,14 +696,14 @@ impl Organization {
         &mut self,
         check_in: &CheckIn,
         recorded: RecordedCheckIn,
-    ) -> Vec<BillingOperation> {
+    ) -> Vec<LicenseOperation> {
         let mut events: Vec<_> = self
             .record_license_instance_usage(recorded.usage)
             .into_iter()
             .collect();
         let non_production = check_in.non_production.unwrap_or(false);
         let (active, limit) = recorded.usage.for_class(non_production);
-        events.push(BillingOperation::LicenseCheckedIn {
+        events.push(LicenseOperation::LicenseCheckedIn {
             instance_id: check_in.instance_id,
             server_version: check_in.server_version.clone(),
             non_production,
@@ -628,7 +717,7 @@ impl Organization {
     /// Record the instance counts a check-in found, returning
     /// `LicenseInstanceLimitExceeded` when it is the first check-in of an
     /// overrun. Back within the limits re-arms the report.
-    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<BillingOperation> {
+    fn record_license_instance_usage(&mut self, usage: InstanceUsage) -> Option<LicenseOperation> {
         let was_over = self.base.notifications.license_over_instance_limit;
         let over = usage.is_over();
         self.base.notifications.license_over_instance_limit = over;
@@ -640,7 +729,7 @@ impl Organization {
             Some(limit) if usage.active > limit => (usage.active, limit),
             _ => (usage.non_production_active, usage.non_production_limit?),
         };
-        Some(BillingOperation::LicenseInstanceLimitExceeded { active, limit })
+        Some(LicenseOperation::LicenseInstanceLimitExceeded { active, limit })
     }
 }
 
@@ -654,6 +743,9 @@ pub const LICENSE_SILENCE_THRESHOLD_DAYS: i64 = 7;
 /// is ending. Long enough to cancel before the renewal bills, or to plan a
 /// move to another plan, which only becomes possible once the key expires.
 pub const AIRGAP_EXPIRY_WARNING_DAYS: i64 = 14;
+
+/// How far ahead the owner of an annual subscription or license is reminded that it renews.
+pub const RENEWAL_REMINDER_DAYS: i64 = 30;
 
 impl Display for Organization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -673,12 +765,35 @@ impl ChangeTriggersTopologyStaleness<Organization> for Organization {
 mod tests {
     use super::*;
     use crate::server::license::types::LicenseKeyType;
+    use crate::server::shared::events::types::BillingOperation;
+    use strum::IntoEnumIterator;
 
     fn org(key_type: Option<LicenseKeyType>, paid_through: Option<DateTime<Utc>>) -> Organization {
         let mut org = Organization::default();
         org.base.license_key_type = key_type;
         org.base.license_paid_through = paid_through;
         org
+    }
+
+    /// "other" is no longer offered at signup, but an org that stored it still loads with it.
+    #[test]
+    fn a_stored_other_use_case_loads_but_a_signup_cannot_pick_it() {
+        #[derive(Deserialize)]
+        struct Stored {
+            #[serde(deserialize_with = "deserialize_use_case_from_option")]
+            use_case: UseCase,
+        }
+        let stored: Stored = serde_json::from_str(r#"{"use_case":"other"}"#).expect("loads");
+        assert_eq!(stored.use_case, UseCase::Other);
+        assert!(!stored.use_case.is_offered());
+
+        assert!(serde_json::from_str::<OnboardingUseCase>(r#""other""#).is_err());
+        for offered in UseCase::iter().filter(UseCase::is_offered) {
+            let picked = OnboardingUseCase::try_from(offered).expect("offered");
+            let wire = serde_json::to_string(&offered).expect("serializes");
+            assert_eq!(serde_json::to_string(&picked).expect("serializes"), wire);
+            assert_eq!(UseCase::from(picked), offered);
+        }
     }
 
     /// The middleware, the discovery scheduler and daemon work handout all
@@ -834,7 +949,7 @@ mod tests {
         DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap() + chrono::Duration::days(day)
     }
 
-    fn names(events: &[BillingOperation]) -> Vec<String> {
+    fn names(events: &[LicenseOperation]) -> Vec<String> {
         events.iter().map(|e| e.to_string()).collect()
     }
 
@@ -854,7 +969,7 @@ mod tests {
         let first = org.record_license_check_in(at(1), Some(v.clone()));
         assert_eq!(
             first,
-            vec![BillingOperation::LicenseActivated {
+            vec![LicenseOperation::LicenseActivated {
                 plan: Some(org.base.plan),
                 server_version: Some(Version::new(0, 17, 20))
             }],
@@ -883,7 +998,7 @@ mod tests {
 
         assert_eq!(
             org.record_license_check_in(at(2), Some(Version::new(0, 17, 21))),
-            vec![BillingOperation::LicenseServerUpgraded {
+            vec![LicenseOperation::LicenseServerUpgraded {
                 from: Some(Version::new(0, 17, 20)),
                 to: Version::new(0, 17, 21),
             }]
@@ -912,7 +1027,7 @@ mod tests {
 
         assert_eq!(
             org.record_license_check_in(at(2), Some(Version::new(0, 17, 21))),
-            vec![BillingOperation::LicenseServerUpgraded {
+            vec![LicenseOperation::LicenseServerUpgraded {
                 from: None,
                 to: Version::new(0, 17, 21),
             }]
@@ -943,7 +1058,7 @@ mod tests {
 
         assert_eq!(
             org.report_license_silence(at(8)),
-            Some(BillingOperation::LicenseCheckInsStopped {
+            Some(LicenseOperation::LicenseCheckInsStopped {
                 last_check_in_at: at(1),
                 server_version: Some(Version::new(0, 17, 20)),
             })
@@ -952,7 +1067,7 @@ mod tests {
 
         assert_eq!(
             org.record_license_check_in(at(11), None),
-            vec![BillingOperation::LicenseCheckInsResumed { silent_days: 10 }]
+            vec![LicenseOperation::LicenseCheckInsResumed { silent_days: 10 }]
         );
 
         // The next silence is a new one.
@@ -999,6 +1114,105 @@ mod tests {
         assert_eq!(org.license_silent_since(at(11)), None);
     }
 
+    /// An org on `plan`, active, renewing on day 60.
+    fn renewing(plan: BillingPlan) -> Organization {
+        let mut org = Organization::default();
+        org.base.plan = plan;
+        org.base.plan_status = Some(PlanStatus::Active);
+        org.base.next_renewal_at = Some(at(60));
+        org
+    }
+
+    fn purchasable(rate: crate::server::billing::types::base::BillingRate) -> BillingPlan {
+        crate::server::billing::plans::get_purchasable_plans()
+            .into_iter()
+            .find(|plan| plan.license_plan().is_none() && plan.config().rate == rate)
+            .expect("a cloud plan at this rate")
+    }
+
+    /// The reminder window is the 30 days up to an active annual renewal: not before it, not
+    /// after the date, and never for a monthly plan or a subscription that isn't active.
+    #[test]
+    fn an_annual_renewal_is_due_in_its_last_thirty_days() {
+        use crate::server::billing::{
+            plans::get_self_hosted_standard_plan, types::base::BillingRate,
+        };
+
+        for plan in [
+            purchasable(BillingRate::Year),
+            get_self_hosted_standard_plan(),
+        ] {
+            let org = renewing(plan);
+            assert_eq!(org.annual_renewal_due(at(29)), None, "31 days out");
+            assert_eq!(org.annual_renewal_due(at(30)), Some(at(60)), "30 days out");
+            assert_eq!(org.annual_renewal_due(at(59)), Some(at(60)));
+            assert_eq!(org.annual_renewal_due(at(60)), None, "renewal day");
+        }
+
+        assert_eq!(
+            renewing(purchasable(BillingRate::Month)).annual_renewal_due(at(45)),
+            None
+        );
+
+        for status in [
+            PlanStatus::PendingCancellation,
+            PlanStatus::Cancelled,
+            PlanStatus::Trialing,
+            PlanStatus::Paused,
+            PlanStatus::PastDue,
+        ] {
+            let mut org = renewing(get_self_hosted_standard_plan());
+            org.base.plan_status = Some(status);
+            assert_eq!(org.annual_renewal_due(at(45)), None, "{status:?}");
+        }
+    }
+
+    /// A paid renewal moves the renewal date to the end of the period it paid for, so next
+    /// year's reminder has a date to go out for. A proration invoice inside the period, whose
+    /// line ends earlier, leaves it alone.
+    #[test]
+    fn a_paid_renewal_moves_the_renewal_date_forward_only() {
+        use crate::server::billing::types::base::{
+            BillingInvoice, BillingInvoiceLineItem, BillingRate, BillingReason,
+        };
+
+        let plan = purchasable(BillingRate::Year);
+        let paid = |period_end: DateTime<Utc>| BillingOperation::PaymentSucceeded {
+            invoice: BillingInvoice {
+                stripe_invoice_id: "in_test".to_string(),
+                amount_paid_cents: 100,
+                currency: "usd".to_string(),
+                created_at: at(60),
+                period_start: at(60),
+                period_end: at(60),
+                billing_reason: BillingReason::SubscriptionCycle,
+                line_items: vec![BillingInvoiceLineItem {
+                    description: None,
+                    amount_cents: 100,
+                    period_start: at(60),
+                    period_end,
+                    product: Some(plan.stripe_product_id()),
+                }],
+                invoice_pdf: None,
+                hosted_invoice_url: None,
+                collection: Default::default(),
+                due_date: None,
+                po_number: None,
+                amount_due_cents: 100,
+                total_cents: 100,
+            },
+            previous_license_paid_through: None,
+        };
+
+        let mut org = renewing(plan);
+        paid(at(425)).apply(&mut org, at(60));
+        assert_eq!(org.base.next_renewal_at, Some(at(425)));
+        assert_eq!(org.annual_renewal_due(at(395)), Some(at(425)));
+
+        paid(at(200)).apply(&mut org, at(100));
+        assert_eq!(org.base.next_renewal_at, Some(at(425)));
+    }
+
     /// An air-gapped key is expiring in the 14 days before its paid period ends, and not before
     /// them, after the end, once renewed, or for an online key.
     #[test]
@@ -1034,7 +1248,7 @@ mod tests {
         assert_eq!(org.record_license_instance_usage(within), None);
         assert_eq!(
             org.record_license_instance_usage(over),
-            Some(BillingOperation::LicenseInstanceLimitExceeded {
+            Some(LicenseOperation::LicenseInstanceLimitExceeded {
                 active: 2,
                 limit: 1
             })
@@ -1078,7 +1292,7 @@ mod tests {
                     refused: false
                 }
             ),
-            vec![BillingOperation::LicenseCheckedIn {
+            vec![LicenseOperation::LicenseCheckedIn {
                 instance_id: check_in.instance_id,
                 server_version: check_in.server_version.clone(),
                 non_production: false,
@@ -1104,7 +1318,7 @@ mod tests {
             refused: true,
         };
         let check_in = check_in(Some(true));
-        let checked_in = BillingOperation::LicenseCheckedIn {
+        let checked_in = LicenseOperation::LicenseCheckedIn {
             instance_id: check_in.instance_id,
             server_version: check_in.server_version.clone(),
             non_production: true,
@@ -1117,7 +1331,7 @@ mod tests {
         assert_eq!(
             org.record_license_instance_check_in(&check_in, recorded),
             vec![
-                BillingOperation::LicenseInstanceLimitExceeded {
+                LicenseOperation::LicenseInstanceLimitExceeded {
                     active: 3,
                     limit: 2
                 },
@@ -1153,7 +1367,7 @@ mod tests {
         org.base.plan = get_self_hosted_plus_plan();
         assert_eq!(
             org.record_license_instance_usage(usage_on(&org)),
-            Some(BillingOperation::LicenseInstanceLimitExceeded {
+            Some(LicenseOperation::LicenseInstanceLimitExceeded {
                 active: 3,
                 limit: 2
             })

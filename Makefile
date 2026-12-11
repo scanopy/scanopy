@@ -1,4 +1,4 @@
-.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-down
+.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms daemon-stall daemon-stall-clear help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -117,6 +117,8 @@ help:
 	@echo "  make podman-proxy-status - Show Podman proxy status"
 	@echo "  make podman-workload-up  - Seed a discoverable Podman pod + containers"
 	@echo "  make podman-workload-down - Remove the Podman test workload"
+	@echo "  make podman-lab-up       - Rootful Podman (PODMAN_VERSION, default v5.8.9) in Docker, GH #901 layout, read-only proxy on 127.0.0.1:2378 (recreates both)"
+	@echo "  make podman-lab-down     - Stop the lab and its proxy"
 	@echo "  make unifi-status    - Check both UniFi auth transports (see tools/unifi/UNIFI-TEST-ENV.md)"
 	@echo "  make unifi-capture   - Capture devices, networks and port profiles from the UniFi controller"
 
@@ -185,6 +187,22 @@ daemon-start:
 
 daemon-config:
 	open -a "Visual Studio Code" "$(DAEMON_CONFIG_DIR)/config.json"
+
+# Make a debug daemon's next scan spin forever when it reaches PHASE, to test the watchdog's
+# restart: `make daemon-stall PHASE=icmp_sweep`. Rejects a PHASE outside STALL_PHASES. When the
+# scan starts, its daemon log shows "Debug stall armed" with the phase. The daemon deletes the file
+# when it stalls, so the restarted daemon's next scan runs normally. Release builds ignore it.
+STALL_PHASES := self_report localhost_integrations network mdns icmp_sweep arp_sweep deep_scan
+daemon-stall:
+	@case " $(STALL_PHASES) " in *" $(PHASE) "*) test -n "$(PHASE)" ;; *) false ;; esac || { \
+		echo "Usage: make daemon-stall PHASE=<phase>, where <phase> is one of: $(STALL_PHASES)"; \
+		exit 1; }
+	@echo "$(PHASE)" | sudo tee "$(DAEMON_CONFIG_DIR)/debug-stall-phase" > /dev/null
+	@echo "Stall armed at $(PHASE). When the next scan starts, its daemon log shows \"Debug stall armed\"."
+
+# Remove a stall daemon-stall set that no scan has reached yet.
+daemon-stall-clear:
+	sudo rm -f "$(DAEMON_CONFIG_DIR)/debug-stall-phase"
 
 # Build the daemon as *you*, never as root. `sudo cargo build` / `sudo cargo run`
 # leaves root-owned files scattered through backend/target, and every later
@@ -796,3 +814,13 @@ podman-workload-up:
 
 podman-workload-down:
 	tools/podman-proxy/podman-proxy-test-env.sh workload down
+
+PODMAN_VERSION ?= v5.8.9
+
+podman-lab-up: podman-lab-down
+	tools/podman-proxy/podman-proxy-test-env.sh lab up --podman-version $(PODMAN_VERSION)
+	tools/podman-proxy/podman-proxy-test-env.sh up --read-only --upstream 127.0.0.1:2379
+
+podman-lab-down:
+	tools/podman-proxy/podman-proxy-test-env.sh down
+	tools/podman-proxy/podman-proxy-test-env.sh lab down

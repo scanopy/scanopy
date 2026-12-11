@@ -27,8 +27,19 @@ export interface ModalState {
 	prefill?: Partial<Record<PrefillParam, string>>;
 }
 
-/** The URL params a modal can be pre-filled from. */
-export const PREFILL_PARAMS = ['integration', 'hosts', 'sites', 'unassignHosts', 'cidr'] as const;
+/**
+ * The URL params a modal can be pre-filled from. `daemon` and `run` name the run the bug report
+ * dialog shows the log command for.
+ */
+export const PREFILL_PARAMS = [
+	'integration',
+	'hosts',
+	'sites',
+	'unassignHosts',
+	'cidr',
+	'daemon',
+	'run'
+] as const;
 export type PrefillParam = (typeof PREFILL_PARAMS)[number];
 
 const EMPTY_STATE: ModalState = {

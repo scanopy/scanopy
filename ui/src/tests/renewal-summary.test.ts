@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import type { Organization } from '#lib/features/organizations/types.ts';
+import type { BillingPlan } from '#lib/features/billing/types.ts';
+import { paymentSummaryPlan, renewalSummary } from '#lib/features/billing/renewal.ts';
+
+const now = Date.UTC(2026, 9, 25);
+const day = 24 * 60 * 60 * 1000;
+
+function plan(rate: BillingPlan['rate'], fields: Partial<BillingPlan> = {}): BillingPlan {
+	return { type: 'Pro', rate, base_cents: 2000, trial_days: 0, ...fields } as BillingPlan;
+}
+
+function org(fields: Partial<Organization>): Organization {
+	return {
+		plan: plan('Month'),
+		plan_status: null,
+		trial_end_date: null,
+		next_renewal_at: null,
+		...fields
+	} as Organization;
+}
+
+describe('renewalSummary', () => {
+	it('defers the first charge to the end of a trial', () => {
+		const summary = renewalSummary(plan('Month', { trial_days: 14 }), org({}), false, now);
+		expect(summary.trialEnds).toBe(true);
+		expect(summary.nextChargeAt).toEqual(new Date(now + 14 * day));
+	});
+
+	it('charges at once when the purchase ends the trial', () => {
+		const trialing = org({ plan_status: 'trialing', trial_end_date: '2026-11-01T00:00:00Z' });
+		const summary = renewalSummary(plan('Year'), trialing, true, now);
+		expect(summary.trialEnds).toBe(false);
+		expect(summary.nextChargeAt).toEqual(new Date(Date.UTC(2027, 9, 25)));
+	});
+
+	it('keeps the billing period on a change at the same rate', () => {
+		const active = org({ plan_status: 'active', next_renewal_at: '2026-11-15T00:00:00Z' });
+		const summary = renewalSummary(plan('Month', { base_cents: 5000 }), active, false, now);
+		expect(summary.nextChargeAt).toEqual(new Date('2026-11-15T00:00:00Z'));
+		expect(summary.periodCents).toBe(5000);
+	});
+
+	it('starts a new period on a change of rate or a new purchase', () => {
+		const active = org({ plan_status: 'active', next_renewal_at: '2026-11-15T00:00:00Z' });
+		expect(renewalSummary(plan('Year'), active, false, now).nextChargeAt).toEqual(
+			new Date(Date.UTC(2027, 9, 25))
+		);
+		const lapsed = org({ plan_status: 'cancelled', trial_end_date: '2026-01-01T00:00:00Z' });
+		expect(renewalSummary(plan('Month'), lapsed, false, now).nextChargeAt).toEqual(
+			new Date(Date.UTC(2026, 10, 25))
+		);
+	});
+});
+
+describe('paymentSummaryPlan', () => {
+	const picked = plan('Year');
+
+	it('summarizes the plan being bought', () => {
+		expect(paymentSummaryPlan(org({ plan_status: 'active' }), picked, false, now)).toBe(picked);
+	});
+
+	it("summarizes the org's plan when the card ends a trial or pays for an air-gapped key", () => {
+		const trialing = org({ plan_status: 'trialing', trial_end_date: '2026-11-01T00:00:00Z' });
+		expect(paymentSummaryPlan(trialing, null, false, now)).toBe(trialing.plan);
+		const active = org({ plan_status: 'active' });
+		expect(paymentSummaryPlan(active, null, true, now)).toBe(active.plan);
+	});
+
+	it('shows no summary when the card replaces one on a paid subscription or the plan is free', () => {
+		expect(paymentSummaryPlan(org({ plan_status: 'active' }), null, false, now)).toBeNull();
+		expect(paymentSummaryPlan(org({ plan_status: 'past_due' }), null, false, now)).toBeNull();
+		const free = org({ plan: plan('Month', { base_cents: 0 }) });
+		expect(paymentSummaryPlan(free, null, true, now)).toBeNull();
+	});
+});

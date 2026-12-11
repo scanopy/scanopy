@@ -158,9 +158,8 @@ impl LicenseIssuer {
     /// Mint the org's online key. Deterministic: the same `issued_at` and key
     /// version sign to a byte-identical string, so copying the key twice hands
     /// back the same value. `issued_at` comes from
-    /// `OrganizationService::license_key_issued_at`, which publishes
-    /// `LicenseKeyIssued` when it assigns one; this re-signs an already-issued
-    /// key, so it logs nothing of its own.
+    /// `OrganizationService::license_key_issued_at`. This re-signs the key the
+    /// org already holds, so it publishes nothing.
     pub fn mint_online_key(
         &self,
         org: &Organization,

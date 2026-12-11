@@ -5,26 +5,20 @@
 	import type { RenderableTopology, TopologyNode } from '#lib/features/topology/types/base.ts';
 	import { nodeEntity, topologyLookup } from '#lib/features/topology/resolvers.ts';
 	import {
-		entityDisplayText,
-		entityFieldLabel,
 		entityFields,
 		fieldEntityType,
-		fieldSource,
-		formatFieldValue,
-		resolveField,
 		type EntityField
 	} from '#lib/shared/entity-fields/index.ts';
 	import { entityRef } from '#lib/shared/components/data/types.ts';
-	import { entities, inspectorSections, metadataTag } from '#lib/shared/stores/metadata.ts';
+	import { entities, inspectorSections } from '#lib/shared/stores/metadata.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
-	import type { TagProps } from '#lib/shared/components/data/types.ts';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import OsTag from '#lib/features/hosts/components/OsTag.svelte';
-	import type { HostOs } from '#lib/features/hosts/host-os.ts';
-	import type { AttributeSource } from '#lib/shared/utils/attribute-source.ts';
 	import type { InspectorSection } from '../view-config';
+	import { detailRows, type DetailRow } from './detail-rows';
 	import FieldRows from './FieldRows.svelte';
 	import { getContext } from 'svelte';
 	import type { SvelteSet } from 'svelte/reactivity';
@@ -76,24 +70,6 @@
 		Subnet: new Set(['name'])
 	};
 
-	type Row =
-		| {
-				field: EntityField;
-				label: string;
-				type: 'entities';
-				items: { id: string; label: string; data: object }[];
-		  }
-		| { field: EntityField; label: string; type: 'identifiers'; values: string[] }
-		| { field: EntityField; label: string; type: 'tags'; tags: (TagProps & { label: string })[] }
-		| {
-				field: EntityField;
-				label: string;
-				type: 'os';
-				os: HostOs;
-				source: AttributeSource | null | undefined;
-		  }
-		| { field: EntityField; label: string; type: 'text'; text: string };
-
 	let resolved = $derived(
 		subject ?? (node ? nodeEntity(node.data as TopologyNode, topology) : null)
 	);
@@ -116,56 +92,11 @@
 		return !(target && shownElsewhere.has(target));
 	}
 
-	let rows = $derived.by((): Row[] => {
+	let rows = $derived.by((): DetailRow[] => {
 		if (!resolved) return [];
 		const { entityType, entity } = resolved;
-		const out: Row[] = [];
-		for (const field of entityFields(entityType).filter((f) => included(entityType, f))) {
-			const values = resolveField(field, entity, lookup);
-			if (values.length === 0) continue;
-			const label = entityFieldLabel(entityType, field);
-			const target = fieldEntityType(field);
-			if (field.format.type === 'Entity' && target) {
-				const items = values.flatMap((value) => {
-					const related = value as { id?: string };
-					return related?.id
-						? [{ id: related.id, label: entityDisplayText(target, related), data: related }]
-						: [];
-				});
-				if (items.length) out.push({ field, label, type: 'entities', items });
-			} else if (field.format.type === 'OperatingSystem' && typeof values[0] === 'object') {
-				out.push({
-					field,
-					label,
-					type: 'os',
-					os: values[0] as HostOs,
-					source: fieldSource(field, entity)
-				});
-			} else if (field.format.type === 'Metadata') {
-				// A value with type metadata is a tag everywhere else in the UI, so it is one here.
-				const fixture = field.format.fixture;
-				out.push({
-					field,
-					label,
-					type: 'tags',
-					tags: values.map((value) => metadataTag(fixture, String(value)))
-				});
-			} else if (field.format.type === 'Identifier') {
-				out.push({
-					field,
-					label,
-					type: 'identifiers',
-					values: values.map((value) => formatFieldValue(field, value)).filter(Boolean)
-				});
-			} else {
-				const text = values
-					.map((value) => formatFieldValue(field, value))
-					.filter(Boolean)
-					.join(', ');
-				if (text) out.push({ field, label, type: 'text', text });
-			}
-		}
-		return out;
+		const fields = entityFields(entityType).filter((f) => included(entityType, f));
+		return detailRows(entityType, entity, fields, lookup);
 	});
 
 	// Tell the selection's row which values the rows show, so it leaves out a tag repeating one.
@@ -194,32 +125,35 @@
 	<FieldRows>
 		{@render leading?.()}
 		{#each rows as row (row.field.id)}
-			<InfoRow label={row.label}>
-				<span class="inline-flex flex-wrap items-center justify-end gap-1">
-					{#if row.type === 'entities'}
-						{@const target = fieldEntityType(row.field)!}
-						{#each row.items as item (item.id)}
-							<EntityTag
-								entityRef={entityRef(target, item.id, item.data)}
-								label={item.label}
-								color={entities.getColorHelper(target).color}
-							/>
-						{/each}
-					{:else if row.type === 'tags'}
-						{#each row.tags as tag (tag.label)}
-							<Tag {...tag} />
-						{/each}
-					{:else if row.type === 'os'}
-						<OsTag os={row.os} source={row.source} />
-					{:else if row.type === 'identifiers'}
-						{#each row.values as value (value)}
-							<CopyableValue {value} variant="inline" />
-						{/each}
-					{:else}
-						<span class="text-sm text-primary">{row.text}</span>
-					{/if}
-				</span>
-			</InfoRow>
+			<!-- One field that fails to draw shows its own error state; the panel's other rows stay. -->
+			<RegionBoundary region={`inspector:field:${row.field.id}`}>
+				<InfoRow label={row.label}>
+					<span class="inline-flex flex-wrap items-center justify-end gap-1">
+						{#if row.type === 'entities'}
+							{@const target = fieldEntityType(row.field)!}
+							{#each row.items as item (item.id)}
+								<EntityTag
+									entityRef={entityRef(target, item.id, item.data)}
+									label={item.label}
+									color={entities.getColorHelper(target).color}
+								/>
+							{/each}
+						{:else if row.type === 'tags'}
+							{#each row.tags as tag (tag.label)}
+								<Tag {...tag} />
+							{/each}
+						{:else if row.type === 'os'}
+							<OsTag os={row.os} source={row.source} />
+						{:else if row.type === 'identifiers'}
+							{#each row.values as value (value)}
+								<CopyableValue {value} variant="inline" />
+							{/each}
+						{:else}
+							<span class="text-sm text-primary">{row.text}</span>
+						{/if}
+					</span>
+				</InfoRow>
+			</RegionBoundary>
 		{/each}
 		{@render children?.()}
 	</FieldRows>

@@ -112,6 +112,7 @@
 	<InterfaceRelationRows {...interfaceRelations(entity as unknown as Interface, topology)} />
 {/snippet}
 
+<!-- stripe-exempt: EntityDetailRows renders these as `leading`, inside its FieldRows -->
 {#snippet tierRows()}
 	{#if tier}
 		<InfoRow label={common_networkTier()}>

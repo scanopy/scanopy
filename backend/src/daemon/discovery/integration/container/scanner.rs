@@ -39,6 +39,7 @@ use crate::server::shared::types::guest_state::GuestState;
 use crate::server::subnets::r#impl::base::Subnet;
 
 use super::ContainerRuntime;
+use super::interfaces::RuntimeNetworks;
 use super::probe_relay::{ExecRelay, RELAY_SURVEY_SCRIPT, RelaySurvey, listening_sockets};
 
 type IpPortHashMap = HashMap<IpAddr, Vec<PortType>>;
@@ -125,11 +126,12 @@ pub struct ContainerScanner<'a> {
 impl<'a> ContainerScanner<'a> {
     /// Build subnets from the runtime's networks: its bridges, and the macvlan/ipvlan networks
     /// that put a container on the LAN. Returned locally for use in container interface
-    /// resolution; the caller decides which reach the server.
-    pub async fn create_network_subnets(&self) -> Result<Vec<Subnet>, Error> {
+    /// resolution, with the listing's network IDs that bind endpoints to them; the caller
+    /// decides which subnets reach the server.
+    pub async fn create_network_subnets(&self) -> Result<(Vec<Subnet>, RuntimeNetworks), Error> {
         let site_id = self.ops.site_id().await?;
 
-        let subnets = self
+        let listed = self
             .utils
             .get_subnets_from_docker_networks(
                 site_id,
@@ -146,13 +148,13 @@ impl<'a> ContainerScanner<'a> {
                     error = %e,
                     "Failed to list container networks; bridge subnets will be empty"
                 );
-                Vec::new()
+                Default::default()
             });
 
         // Bridge subnets are created on the server during create_host after service dedup (so
         // service_id can be patched). The macvlan/ipvlan ones only say which endpoints put a
         // container on the LAN; the caller never submits them.
-        Ok(subnets)
+        Ok(listed)
     }
 
     pub async fn scan_and_process_containers(

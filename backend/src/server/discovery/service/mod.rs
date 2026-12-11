@@ -17,7 +17,7 @@ use crate::server::discovery::r#impl::types::{DiscoveryType, RunType};
 use crate::server::discovery_warnings::service::DiscoveryWarningService;
 use crate::server::hosts::service::HostService;
 use crate::server::organizations::service::OrganizationService;
-use crate::server::setup::types::{SetupItemDiscriminants, SetupOperation};
+use crate::server::setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation};
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{EntityEventFlags, EntityScope, Event};
@@ -308,5 +308,6 @@ mod state;
 mod subnet_targets;
 mod warnings;
 pub use bulk::{StartRefusal, order_for_cancel, set_enabled_refusal, start_refusal};
+pub(crate) use subnet_targets::resolve_scan_targets;
 #[cfg(test)]
 pub(crate) use warnings::{daemon_run_warnings, runs_for_setup};

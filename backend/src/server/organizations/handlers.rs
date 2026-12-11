@@ -9,7 +9,9 @@ use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::api::OrganizationResponse;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::setup::service::SetupService;
-use crate::server::setup::types::{SetupAnswers, SetupItemDiscriminants, SetupOperation};
+use crate::server::setup::types::{
+    SetupAnswers, SetupCompletion, SetupItemDiscriminants, SetupOperation,
+};
 use crate::server::shared::events::types::{DeletionReason, UpdateReason};
 use crate::server::shared::handlers::traits::CrudHandlers;
 use crate::server::shared::services::traits::CrudService;
@@ -183,6 +185,7 @@ async fn update_profile(
             org_id,
             SetupOperation::Completed {
                 item_type: SetupItemDiscriminants::AnswerProfile,
+                completion: SetupCompletion::Done,
                 subject_id: None,
                 answers: Some(SetupAnswers::Profile {
                     job_title: request.job_title,
@@ -249,6 +252,7 @@ async fn submit_referral_source(
             org_id,
             SetupOperation::Completed {
                 item_type: SetupItemDiscriminants::AnswerReferralSource,
+                completion: SetupCompletion::Done,
                 subject_id: None,
                 answers: Some(SetupAnswers::ReferralSource {
                     referral_source: request.referral_source,
@@ -268,6 +272,10 @@ pub struct RecordSetupRequest {
     /// The item, which must be one the app records itself: the dependency tutorial, or a
     /// dismissable step dismissed.
     pub item: SetupItemDiscriminants,
+    /// Whether the user dismissed it rather than finished it. Read for the dependency tutorial
+    /// only: every other item reaches this request only by being dismissed.
+    #[serde(default)]
+    pub dismissed: bool,
 }
 
 /// Record Setup item
@@ -331,6 +339,13 @@ pub(crate) async fn record_setup_item(
             org_id,
             SetupOperation::Completed {
                 item_type: request.item,
+                completion: if request.item == SetupItemDiscriminants::DependencyTutorial
+                    && !request.dismissed
+                {
+                    SetupCompletion::Done
+                } else {
+                    SetupCompletion::Dismissed
+                },
                 subject_id: None,
                 answers: None,
             },
@@ -603,7 +618,8 @@ async fn run_populate_demo(
                     SetupItemDiscriminants::InstallDaemon,
                     SetupItemDiscriminants::RunFirstScan,
                     SetupItemDiscriminants::OpenTopology,
-                ];
+                ]
+                .into();
             },
         )
         .await?;

@@ -1,6 +1,8 @@
 use std::{
     collections::HashSet,
+    future::Future,
     net::SocketAddr,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -25,6 +27,7 @@ use scanopy::server::{
     billing::plans::get_purchasable_plans,
     config::{AppState, DeploymentType, ServerCli, ServerConfig, get_deployment_type},
     github::latest_release::run_latest_release_checks,
+    launch::{SERVICE_LOG_FILE, ServerCommand, ServerLaunch, enter_env_file, run_install},
     license::middleware::license_guard_middleware,
     organizations::r#impl::base::Organization,
     shared::handlers::factory::{create_public_share_routes, create_router},
@@ -53,18 +56,60 @@ pub const LOG_TARGET: &str = "server";
 const WORKER_STACK_SIZE: usize = 8 * 1024 * 1024;
 
 fn main() -> anyhow::Result<()> {
-    tokio::runtime::Builder::new_multi_thread()
-        .thread_stack_size(WORKER_STACK_SIZE)
-        .enable_all()
-        .build()?
-        .block_on(run())
+    let launch = ServerLaunch::parse();
+    if let Some(ServerCommand::Install(args)) = &launch.command {
+        return run_install(args);
+    }
+    match &launch.env_file {
+        Some(env_file) => enter_env_file(env_file)?,
+        None => {
+            let _ = dotenvy::dotenv();
+        }
+    }
+    // Under the SCM stdout goes nowhere, so a service also logs to a file in its folder.
+    let log_file = launch.service.then(|| PathBuf::from(SERVICE_LOG_FILE));
+
+    // On Windows, when the Service Control Manager launched the binary (signalled by `--service`,
+    // which `install` bakes into the service's command line), run under its dispatcher: it reports
+    // RUNNING and STOPPED and maps the STOP control to a graceful shutdown.
+    #[cfg(windows)]
+    if launch.service {
+        use scanopy::server::{
+            launch::SERVICE_ID,
+            shared::windows_service::{Dispatch, try_dispatch},
+        };
+        let service_log_file = log_file.clone();
+        let dispatch = try_dispatch(SERVICE_ID, move |shutdown| {
+            build_runtime()?.block_on(run(
+                ServerLaunch::parse().settings,
+                service_log_file,
+                async move {
+                    let _ = shutdown.await;
+                    Ok(())
+                },
+            ))
+        });
+        match dispatch {
+            Dispatch::RanAsService(result) => return result,
+            Dispatch::NotUnderScm => {}
+        }
+    }
+
+    build_runtime()?.block_on(run(launch.settings, log_file, shutdown_signal()))
 }
 
-async fn run() -> anyhow::Result<()> {
-    let _ = dotenvy::dotenv();
+fn build_runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .thread_stack_size(WORKER_STACK_SIZE)
+        .enable_all()
+        .build()?)
+}
 
-    let cli = ServerCli::parse();
-
+async fn run(
+    cli: ServerCli,
+    log_file: Option<PathBuf>,
+    shutdown: impl Future<Output = std::io::Result<()>>,
+) -> anyhow::Result<()> {
     // Load configuration using figment
     let config = ServerConfig::load(cli)?;
     let listen_addr = format!("0.0.0.0:{}", &config.server_port);
@@ -76,16 +121,38 @@ async fn run() -> anyhow::Result<()> {
     // Initialize tracing. Each layer has its own filter: the log level governs what is
     // printed, and the DB timing layer reads sqlx's statement and acquire events whatever the
     // log level.
+    let log_filter = || {
+        tracing_subscriber::EnvFilter::new(format!(
+            "scanopy={lvl},server={lvl},request_log={lvl},events={lvl}",
+            lvl = config.log_level
+        ))
+    };
+    // Written synchronously, as the daemon's log file is, so the lines before a crash aren't lost
+    // in a queue.
+    let log_file_writer = match &log_file {
+        Some(path) => Some(
+            tracing_appender::rolling::Builder::new()
+                .rotation(tracing_appender::rolling::Rotation::NEVER)
+                .filename_prefix(path.to_string_lossy())
+                .build(".")
+                .map_err(|e| anyhow::anyhow!("Can't write {}: {e}", path.display()))?,
+        ),
+        None => None,
+    };
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::fmt::layer()
                 .fmt_fields(scanopy::server::logging::format::LabelFields)
                 .with_ansi(scanopy::server::logging::format::supports_ansi())
-                .with_filter(tracing_subscriber::EnvFilter::new(format!(
-                    "scanopy={lvl},server={lvl},request_log={lvl},events={lvl}",
-                    lvl = config.log_level
-                ))),
+                .with_filter(log_filter()),
         )
+        .with(log_file_writer.map(|writer| {
+            tracing_subscriber::fmt::layer()
+                .fmt_fields(scanopy::server::logging::format::LabelFields)
+                .with_writer(writer)
+                .with_ansi(false)
+                .with_filter(log_filter())
+        }))
         .with(DbTimingLayer.with_filter(DbTimingLayer::filter()))
         .init();
 
@@ -308,7 +375,9 @@ async fn run() -> anyhow::Result<()> {
     // Setup steps and Issues opening and clearing, on every org, at boot and then hourly. A
     // trialing org's first step left open 24 hours is reported, once. After each hourly sweep the
     // email dispatch pass sends the scheduled emails that are due, each user at most one per pass.
-    // Boot runs no pass, so a crash loop can't send a user's deferred emails seconds apart.
+    // A release build runs no pass at boot, so a crash loop can't send a user's deferred emails
+    // seconds apart. A debug build runs one after the boot sweep, so a restart in dev sends what's
+    // due without waiting an hour.
     {
         let setup = state.services.setup_service.clone();
         let issues = state.services.issue_service.clone();
@@ -325,7 +394,13 @@ async fn run() -> anyhow::Result<()> {
                     }
                 }
             };
-            sweep(scanopy::server::shared::clock::now()).await;
+            let boot = scanopy::server::shared::clock::now();
+            sweep(boot).await;
+            if cfg!(debug_assertions)
+                && let Err(e) = dispatch.run_pass(boot).await
+            {
+                tracing::error!(error = %e, "Email dispatch pass failed");
+            }
             let hour = Duration::from_secs(60 * 60);
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
             loop {
@@ -812,7 +887,7 @@ async fn run() -> anyhow::Result<()> {
     }
     tracing::info!(target: LOG_TARGET, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
-    shutdown_signal().await?;
+    shutdown.await?;
     tracing::info!(target: LOG_TARGET, "Shutdown signal received");
 
     // Docker sends SIGKILL 10s after SIGTERM (kamal-proxy deploys pass no `-t`, and compose uses

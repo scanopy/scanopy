@@ -135,7 +135,7 @@
 				{#if open}
 					<div class="space-y-2 pb-2 pl-6">
 						{#each buildWarningReport(row.warnings, nameOfEntity, daemon) as section (section.remedy)}
-							{#each section.entries as entry (entry.code)}
+							{#each section.entries as entry (entry.key)}
 								{@const action = actionFor(entry, run)}
 								{@const docsUrl = docsUrlOf(entry.code)}
 								<div class="space-y-1">

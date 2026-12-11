@@ -105,7 +105,9 @@ impl Subscriber<EntityOperation> for DependencyService {
                                 to_service_id: *to_service_id,
                             }
                         }
-                        _ => DependencyMemberChange::MemberDeleted,
+                        _ => DependencyMemberChange::MemberDeleted {
+                            requested: matches!(reason, DeletionReason::EntityRequested),
+                        },
                     };
                     let held: Vec<_> = service.base.bindings.iter().map(|b| b.id()).collect();
                     for record in self.member_records_for_service(&service.id).await? {

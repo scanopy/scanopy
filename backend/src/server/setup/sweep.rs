@@ -1,14 +1,17 @@
-//! The hourly Setup sweep, over every org: reports each first step when it opens and when it
-//! clears, with how long it stayed open, and on a trialing org, one left open 24 hours, so someone
-//! can reach out while the trial runs. It also records the steps the org has done.
+//! The hourly Setup sweep, over every org: reports each step when it opens and when it leaves
+//! Open, with how long it stayed open and the state it went to, and on a trialing org, a first
+//! step left open 24 hours, so someone can reach out while the trial runs. It also records the
+//! steps the org has done.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
 
 use super::service::SetupService;
-use super::types::{OpenSetupItem, SetupItemDiscriminants, SetupOperation};
+use super::types::{
+    OpenSetupItem, SetupItemDiscriminants, SetupItemState, SetupOperation, SetupResolution,
+};
 use crate::server::{
     auth::middleware::auth::AuthenticatedEntity,
     billing::types::base::{BillingPlan, PlanStatus},
@@ -53,10 +56,9 @@ impl SetupService {
         let mut ctx = self.gather(&org, None).await?;
         self.record_newly_done(&mut ctx, org.id, &AuthenticatedEntity::System)
             .await?;
-        let listed: BTreeSet<SetupItemDiscriminants> = Self::list(&ctx)
+        let listed: BTreeMap<SetupItemDiscriminants, SetupItemState> = Self::list(&ctx)
             .into_iter()
-            .filter(|entry| entry.alerts_when_stuck)
-            .map(|entry| SetupItemDiscriminants::from(&entry.item))
+            .map(|entry| (SetupItemDiscriminants::from(&entry.item), entry.state))
             .collect();
 
         let Some(mut locked) = self.organization_service.lock_for_update(org.id).await? else {
@@ -111,31 +113,40 @@ pub(crate) struct Trial {
     pub trial_end: DateTime<Utc>,
 }
 
-/// Advance `notifications` to the steps `listed` now, and return what to report: Resolved for
-/// each open step no longer listed, Opened for each listed step not yet open, and on a `trial`,
-/// Stuck for each step open `STUCK_AFTER` and never reported.
+/// Advance `notifications` to the steps `listed` now, each with its state, and return what to
+/// report: Resolved for each open step no longer Open, with the state it is in now, Opened for
+/// each Open step not yet open, and on a `trial`, Stuck for each first step
+/// ([`SetupItemDiscriminants::alerts_when_stuck`]) open `STUCK_AFTER` and never reported.
 pub(crate) fn sweep(
     notifications: &mut OrgNotifications,
-    listed: &BTreeSet<SetupItemDiscriminants>,
+    listed: &BTreeMap<SetupItemDiscriminants, SetupItemState>,
     now: DateTime<Utc>,
     trial: Option<&Trial>,
 ) -> Vec<SetupOperation> {
     let hours_open = |open_since: DateTime<Utc>| (now - open_since).num_hours().max(0) as u32;
+    let is_open =
+        |item_type: &SetupItemDiscriminants| listed.get(item_type) == Some(&SetupItemState::Open);
     let mut operations = Vec::new();
 
     let (still_open, cleared): (Vec<OpenSetupItem>, Vec<OpenSetupItem>) =
-        std::mem::take(&mut notifications.setup_items_open)
+        std::mem::take(&mut *notifications.setup_items_open)
             .into_iter()
-            .partition(|open| listed.contains(&open.item_type));
+            .partition(|open| is_open(&open.item_type));
     for open in cleared {
+        let now_state = match listed.get(&open.item_type) {
+            Some(SetupItemState::Locked) => SetupResolution::Locked,
+            None => SetupResolution::NotListed,
+            Some(SetupItemState::Done | SetupItemState::Open) => SetupResolution::Done,
+        };
         operations.push(SetupOperation::Resolved {
             item_type: open.item_type,
             hours_open: hours_open(open.open_since),
+            now: now_state,
         });
     }
-    notifications.setup_items_open = still_open;
+    *notifications.setup_items_open = still_open;
 
-    for item_type in listed {
+    for item_type in listed.keys().filter(|t| is_open(t)) {
         if !notifications
             .setup_items_open
             .iter()
@@ -155,7 +166,8 @@ pub(crate) fn sweep(
         return operations;
     };
     for open in &notifications.setup_items_open {
-        if now - open.open_since >= STUCK_AFTER
+        if open.item_type.alerts_when_stuck()
+            && now - open.open_since >= STUCK_AFTER
             && !notifications.setup_items_reported.contains(&open.item_type)
         {
             notifications.setup_items_reported.push(open.item_type);
@@ -223,17 +235,23 @@ mod tests {
             hours: i64,
             listed: &[SetupItemDiscriminants],
         ) -> Vec<SetupOperation> {
+            let listed = listed.iter().map(|t| (*t, SetupItemState::Open)).collect();
+            self.sweep_states(hours, &listed)
+        }
+
+        /// The operations the sweep `hours` after the start reports, with each step in `listed`
+        /// in its state.
+        fn sweep_states(
+            &mut self,
+            hours: i64,
+            listed: &BTreeMap<SetupItemDiscriminants, SetupItemState>,
+        ) -> Vec<SetupOperation> {
             let now = self.start + Duration::hours(hours);
             let trial = self.trialing.then(|| Trial {
                 plan: get_enterprise_plan(),
                 trial_end: now + Duration::days(10),
             });
-            sweep(
-                &mut self.notifications,
-                &listed.iter().copied().collect(),
-                now,
-                trial.as_ref(),
-            )
+            sweep(&mut self.notifications, listed, now, trial.as_ref())
         }
     }
 
@@ -281,7 +299,7 @@ mod tests {
         let operations = org.sweep_at(5, &[]);
         assert!(matches!(
             operations.as_slice(),
-            [SetupOperation::Resolved { hours_open: 5, item_type }] if *item_type == INSTALL_DAEMON
+            [SetupOperation::Resolved { hours_open: 5, item_type, now: SetupResolution::NotListed }] if *item_type == INSTALL_DAEMON
         ));
         assert!(org.notifications.setup_items_open.is_empty());
     }
@@ -308,6 +326,77 @@ mod tests {
             [Opened, Stuck]
         );
         assert_eq!(org.at(48, &[INSTALL_DAEMON, RUN_FIRST_SCAN]), [Stuck]);
+    }
+
+    /// Bookkeeping holding a step a newer build wrote still reads the org's other steps, so the
+    /// next sweep reports none of them Opened or Stuck again, and the newer step is written back.
+    #[test]
+    fn a_step_from_a_newer_build_reopens_nothing() {
+        let mut org = Org::trialing();
+        let open = [INSTALL_DAEMON];
+        org.at(0, &open);
+        assert_eq!(org.at(24, &open), [Stuck]);
+
+        let newer = serde_json::json!({ "item_type": "FromANewerBuild", "open_since": org.start });
+        let mut stored = serde_json::to_value(&org.notifications).unwrap();
+        stored["setup_items_open"]
+            .as_array_mut()
+            .unwrap()
+            .push(newer.clone());
+        stored["setup_items_reported"]
+            .as_array_mut()
+            .unwrap()
+            .push("FromANewerBuild".into());
+        org.notifications = serde_json::from_value(stored).unwrap();
+
+        assert!(org.at(25, &open).is_empty());
+        let written = serde_json::to_value(&org.notifications).unwrap();
+        assert!(
+            written["setup_items_open"]
+                .as_array()
+                .unwrap()
+                .contains(&newer)
+        );
+    }
+
+    /// A later step is tracked open and resolved like a first step, and never reported stuck.
+    #[test]
+    fn a_later_step_opens_and_resolves_but_is_never_stuck() {
+        let mut org = Org::trialing();
+        let tags = [SetupItemDiscriminants::Tags];
+        assert_eq!(org.at(0, &tags), [Opened]);
+        assert!(org.at(48, &tags).is_empty());
+        let done = BTreeMap::from([(SetupItemDiscriminants::Tags, SetupItemState::Done)]);
+        assert!(matches!(
+            org.sweep_states(49, &done).as_slice(),
+            [SetupOperation::Resolved {
+                now: SetupResolution::Done,
+                ..
+            }]
+        ));
+    }
+
+    /// A step that leaves Open resolves with where it went: back to Locked, or off the list.
+    #[test]
+    fn a_step_resolves_with_the_state_it_went_to() {
+        let mut org = Org::paying();
+        org.at(0, &[INSTALL_DAEMON, RUN_FIRST_SCAN]);
+        let after = BTreeMap::from([(INSTALL_DAEMON, SetupItemState::Locked)]);
+        let resolved: Vec<(SetupItemDiscriminants, SetupResolution)> = org
+            .sweep_states(1, &after)
+            .into_iter()
+            .filter_map(|op| match op {
+                SetupOperation::Resolved { item_type, now, .. } => Some((item_type, now)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            resolved,
+            [
+                (INSTALL_DAEMON, SetupResolution::Locked),
+                (RUN_FIRST_SCAN, SetupResolution::NotListed)
+            ]
+        );
     }
 
     /// A sweep event names its step and plan as single-level metadata fields.

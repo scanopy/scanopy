@@ -3,6 +3,7 @@
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
+	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import ServerTroubleshootingModal from '#lib/features/settings/ServerSetupModal/ServerTroubleshootingModal.svelte';
 	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
 	import type { RowAction, TableDefaults } from '#lib/shared/components/data/types.ts';
@@ -218,6 +219,16 @@
 <DaemonTroubleshootingModal
 	daemon={troubleshootDaemon}
 	isOpen={$modalState.name === 'daemon-troubleshoot'}
+	onClose={closeModal}
+/>
+
+<ReportBugModal
+	context={{
+		type: 'Daemon',
+		daemonId: $modalState.prefill?.daemon,
+		runId: $modalState.prefill?.run
+	}}
+	isOpen={$modalState.name === 'report-bug'}
 	onClose={closeModal}
 />
 

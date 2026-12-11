@@ -19,6 +19,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { ArrowLeft, Loader2, X } from '@lucide/svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import type { AnyFormApi } from '@tanstack/form-core';
 	import {
 		common_closeModal,
@@ -56,6 +57,7 @@
 	import { provideModalActions } from './modalActionsContext.svelte';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import { toColor } from '#lib/shared/utils/styling.ts';
+	import { applyScrollFade, clearScrollFade } from '#lib/shared/utils/scrollFade.ts';
 	import { get } from 'svelte/store';
 	import {
 		modalState,
@@ -84,6 +86,7 @@
 		floatingCloseButton = false,
 		fixedHeight = false,
 		compactPadding = false,
+		clipContent = true,
 		tabs = [],
 		activeTab = $bindable(''),
 		tabStyle = 'tabs',
@@ -132,6 +135,11 @@
 		floatingCloseButton?: boolean;
 		fixedHeight?: boolean;
 		compactPadding?: boolean;
+		/**
+		 * False lets the body draw past its bottom edge, over the footer: a third-party overlay
+		 * positioned inside the body (Stripe's address suggestions) that a portal can't move out.
+		 */
+		clipContent?: boolean;
 		tabs?: ModalTab[];
 		activeTab?: string;
 		tabStyle?: 'tabs' | 'stepper';
@@ -255,6 +263,55 @@
 			}
 		}
 		scrolledTab = tab;
+	});
+
+	// Scroll cues. Each modal declares its own scroll area, so they're found here: an
+	// `overflow-auto` / `overflow-y-auto` element whose bottom edge meets the footer. It fades at
+	// an edge with more content past it, and the footer casts a shadow while content continues
+	// under it. Lists that scroll inside the body don't reach the footer and are left alone.
+	let contentBelow = $state(false);
+	$effect(() => {
+		const root = content;
+		if (!isOpen || !root) return;
+		let frame = 0;
+		let areas: HTMLElement[] = [];
+		const update = () => {
+			frame = 0;
+			const bottom = root.getBoundingClientRect().bottom;
+			const found = [
+				...root.querySelectorAll<HTMLElement>('.overflow-auto, .overflow-y-auto')
+			].filter((area) => Math.abs(area.getBoundingClientRect().bottom - bottom) <= 1);
+			for (const area of areas) if (!found.includes(area)) clearScrollFade(area);
+			areas = found;
+			let below = false;
+			for (const area of areas) if (applyScrollFade(area)) below = true;
+			contentBelow = below;
+		};
+		const schedule = () => {
+			if (!frame) frame = requestAnimationFrame(update);
+		};
+		schedule();
+		// Scroll doesn't bubble, so listen in the capture phase for every area at once.
+		root.addEventListener('scroll', schedule, { capture: true, passive: true });
+		const resizes = new ResizeObserver(schedule);
+		resizes.observe(root);
+		// Content added, removed or shown changes what overflows. Not `style`: the fade writes it.
+		const mutations = new MutationObserver(schedule);
+		mutations.observe(root, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+			attributes: true,
+			attributeFilter: ['class', 'open', 'hidden']
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			root.removeEventListener('scroll', schedule, { capture: true });
+			resizes.disconnect();
+			mutations.disconnect();
+			for (const area of areas) clearScrollFade(area);
+			contentBelow = false;
+		};
 	});
 
 	let showBackButton = $derived(
@@ -839,14 +896,20 @@
 			{/snippet}
 
 			<!-- Content slot -->
-			<div class="modal-content" bind:this={content}>
-				{@render children?.(instanceKey)}
+			<div class="modal-content {clipContent ? '' : '!overflow-visible'}" bind:this={content}>
+				<RegionBoundary region={`modal:${name ?? title}`}>
+					{@render children?.(instanceKey)}
+				</RegionBoundary>
 			</div>
 
 			{#if footer}
 				{@render footer()}
 			{:else if keyedActions.length > 0 || footerNote}
-				<div class="modal-footer {footerLayout === 'stack' ? 'space-y-4' : ''}">
+				<div
+					class="modal-footer {footerLayout === 'stack' ? 'space-y-4' : ''} {contentBelow
+						? 'modal-footer-raised'
+						: ''}"
+				>
 					{#if keyedActions.length > 0}
 						<!-- On a phone every button grows to fill its row, so a lone button spans the footer.
 						     The rows wrap upward (`flex-wrap-reverse`) and the primary action comes last, so
@@ -901,7 +964,9 @@
 		{#if Icon}
 			<Icon class="h-4 w-4 {action.busy ? 'animate-spin' : ''}" />
 		{/if}
-		{action.label}
+		<!-- A new element per label: a page translator swaps the text node for its own, so an
+		     in-place text update would never show. -->
+		{#key action.label}<span>{action.label}</span>{/key}
 		{#if key}
 			<!-- Hidden below `md`: a phone has no keyboard to press it with. -->
 			<span

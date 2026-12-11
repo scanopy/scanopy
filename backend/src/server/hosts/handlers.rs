@@ -926,11 +926,6 @@ async fn create_host(
             HostCreateRequestBody::Legacy(legacy_request),
             AuthenticatedEntity::Daemon { daemon_id, .. },
         ) => {
-            tracing::warn!(
-                daemon_id = %daemon_id,
-                "Legacy daemon request to POST /api/hosts - daemon should be updated"
-            );
-
             let discovery_request = (*legacy_request).into_discovery_request();
 
             // Validate daemon has access to the site
@@ -954,9 +949,9 @@ async fn create_host(
             } = discovery_request;
 
             // Always true on this branch — reaching it means the daemon sent the pre-0.16.0
-            // body. Recorded against the daemon so the scan record carries it, which the
-            // `tracing::warn!` above never could: a self-hosted operator does not read server
-            // logs.
+            // body. Recorded against the daemon so the scan record carries it as
+            // `OutdatedDaemonFormat`, which also logs it: a self-hosted operator does not read
+            // server logs.
             if superseded_wire_shape {
                 state
                     .services

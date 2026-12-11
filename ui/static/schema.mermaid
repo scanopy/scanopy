@@ -110,6 +110,8 @@ erDiagram
 "public.site_assignments" }o--o| "public.user_api_keys" : "FOREIGN KEY (api_key_id) REFERENCES user_api_keys(id) ON DELETE CASCADE"
 "public.discovery_subnets" }o--|| "public.subnets" : "FOREIGN KEY (subnet_id) REFERENCES subnets(id) ON DELETE CASCADE"
 "public.discovery_subnets" }o--|| "public.discovery" : "FOREIGN KEY (discovery_id) REFERENCES discovery(id) ON DELETE CASCADE"
+"public.terms_acceptances" }o--o| "public.users" : "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
+"public.terms_acceptances" }o--o| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL"
 
 "public._sqlx_migrations" {
   bigint version
@@ -144,6 +146,7 @@ erDiagram
   uuid email_unsubscribe_token
   text release_notes_seen_version
   date terms_notice_version
+  timestamp_with_time_zone last_login_at
 }
 "public.sites" {
   uuid id
@@ -699,6 +702,19 @@ erDiagram
 "public.discovery_subnets" {
   uuid discovery_id FK
   uuid subnet_id FK
+}
+"public.terms_acceptances" {
+  uuid id
+  timestamp_with_time_zone created_at
+  uuid user_id FK
+  uuid organization_id FK
+  text email
+  text organization_name
+  date terms_version
+  inet ip_address
+  text method
+  text oidc_provider
+  timestamp_with_time_zone user_deleted_at
 }
 "tower_sessions.session" {
   text id

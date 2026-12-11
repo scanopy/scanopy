@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.3\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.3\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.3)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.4)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -688,6 +688,56 @@
             }
           }
         }
+      }
+    },
+    "/api/billing/billing-details": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Save card billing details",
+        "description": "Writes the name, address and tax ID from the card form to the Stripe customer before the card\nis entered, so an invalid tax ID is refused on that step.",
+        "operationId": "save_card_billing_details",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardBillingDetails"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Billing details saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Billing not enabled or tax ID invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/billing/cancel": {
@@ -5790,6 +5840,53 @@
           {
             "user_api_key": []
           },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/daemons/install-command-copied": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Record a copied daemon install command",
+        "description": "Telemetry: the user copied a daemon's install command. Publishes\n`install_command_copied` with the org's plan.",
+        "operationId": "daemon_install_command_copied",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaemonInstallCommandCopiedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
             "session": []
           }
@@ -12831,6 +12928,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The organization has no license key yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12956,6 +13063,63 @@
           {
             "user_api_key": []
           },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/licenses/install-command-copied": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Record a copied server install command",
+        "description": "Telemetry: the user copied one of the server setup's commands. Publishes\n`install_command_copied` with the org's plan and key type.",
+        "operationId": "server_install_command_copied",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerInstallCommandCopiedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The organization has no license key yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
             "session": []
           }
@@ -13140,15 +13304,15 @@
           "internal"
         ],
         "summary": "Read this organization's current license key",
-        "description": "Returns whichever key type the organization has issued, minted from its\ncurrent state. Online keys are deterministic, so this returns the same\nstring every time until the key is regenerated or the type is switched.\nAn org on a license plan with no subscription yet starts its trial here, before the key is\nminted.",
+        "description": "Returns whichever key type the organization has issued, minted from its\ncurrent state, or `null` when it has none yet. Online keys are\ndeterministic, so this returns the same string every time until the key is\nregenerated or the type is switched. Reading never issues a key: an org\nwith no key gets one from `POST /keys`, of the type it asks for.",
         "operationId": "get_current_license_key",
         "responses": {
           "200": {
-            "description": "The organization's current license key",
+            "description": "The organization's current license key, or null when it has none yet",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LicenseKeyResponse"
+                  "$ref": "#/components/schemas/ApiResponse_Option_LicenseKeyResponse"
                 }
               }
             }
@@ -13228,6 +13392,63 @@
           {
             "user_api_key": []
           },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/licenses/server-verified": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Record whether an air-gapped server is running",
+        "description": "Telemetry: after running an air-gapped server's install command, the user\nsaid whether it runs. An air-gapped server never contacts Scanopy, so this\nis the only sign it started. Publishes `server_setup_verified`.",
+        "operationId": "server_setup_verified",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSetupVerifiedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The organization has no license key yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
             "session": []
           }
@@ -24444,12 +24665,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.3"
+            "example": "0.20.4"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.3"
+          "server_version": "0.20.4"
         }
       },
       "ApiResponse": {
@@ -24581,19 +24802,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-09T17:45:00.906380Z",
+              "created_at": "2026-12-11T17:13:05.593117Z",
               "first_discovery_id": null,
-              "id": "55507460-a286-4edf-ab75-cd05777f3340",
+              "id": "4ad29abc-6db0-4c61-a386-424b77567902",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T17:45:00.906380Z",
+              "last_seen_at": "2026-12-11T17:13:05.593117Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T17:45:00.906380Z",
-              "valid_from": "2026-12-09T17:45:00.906380Z",
+              "updated_at": "2026-12-11T17:13:05.593117Z",
+              "valid_from": "2026-12-11T17:13:05.593117Z",
               "valid_to": null
             }
           },
@@ -26302,7 +26523,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Industrial",
+              "device_type": "Server",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -26435,19 +26656,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-09T17:45:00.865478Z",
+                      "created_at": "2026-12-11T17:13:05.554771Z",
                       "first_discovery_id": null,
-                      "id": "e15ec510-450a-464b-af2a-b787d3cd509f",
+                      "id": "f9a04b21-43c5-45c9-8801-395f99a21055",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-09T17:45:00.865478Z",
+                      "last_seen_at": "2026-12-11T17:13:05.554771Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-09T17:45:00.865478Z",
-                      "valid_from": "2026-12-09T17:45:00.865478Z",
+                      "updated_at": "2026-12-11T17:13:05.554771Z",
+                      "valid_from": "2026-12-11T17:13:05.554771Z",
                       "valid_to": null
                     }
                   ],
@@ -26460,7 +26681,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "EPICS IOC",
+                  "service_definition": "Loki",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -27250,20 +27471,13 @@
               "use_case": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/UseCase",
-                    "description": "Use case selection (homelab, company, msp)"
+                    "$ref": "#/components/schemas/OnboardingUseCase",
+                    "description": "Use case selection"
                   },
                   {
                     "type": "null"
                   }
                 ]
-              },
-              "use_case_other": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The text typed for \"Something else\" as the use case."
               }
             }
           },
@@ -27321,6 +27535,56 @@
                   "server_version": {
                     "type": "string",
                     "description": "This server's version. Daemons should run the same one."
+                  }
+                }
+              }
+            ],
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_Option_LicenseKeyResponse": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "key",
+                  "key_type"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "Signed key to set as `SCANOPY_LICENSE_KEY` on a self-hosted server."
+                  },
+                  "key_type": {
+                    "$ref": "#/components/schemas/LicenseKeyType",
+                    "description": "Which key this is. An organization has one issued at a time."
                   }
                 }
               }
@@ -27694,6 +27958,7 @@
             "type": "object",
             "description": "The result payload. Omitted on failure.",
             "required": [
+              "server_version",
               "server_port",
               "disable_registration",
               "disable_password_login",
@@ -27902,6 +28167,10 @@
                 "description": "Port this server listens on.",
                 "minimum": 0
               },
+              "server_version": {
+                "type": "string",
+                "description": "This server's release version, for bug reports."
+              },
               "snapshot_retention_days_override": {
                 "type": [
                   "integer",
@@ -28070,17 +28339,23 @@
             "type": "object",
             "description": "The ready-to-paste install command for each method.",
             "required": [
-              "compose",
               "binary"
             ],
             "properties": {
               "binary": {
                 "$ref": "#/components/schemas/ServerInstallCommand",
-                "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+                "description": "Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or\nPowerShell for Windows with PostgreSQL and Windows services."
               },
               "compose": {
-                "$ref": "#/components/schemas/ServerInstallCommand",
-                "description": "Docker Compose install command."
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ServerInstallCommand",
+                    "description": "Docker Compose install command. `None` on Windows, which offers no Compose install."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },
@@ -28195,19 +28470,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T17:45:00.900148Z",
+                  "created_at": "2026-12-11T17:13:05.587175Z",
                   "first_discovery_id": null,
-                  "id": "5df03c72-3e5c-474f-88d8-3b50de60bca6",
+                  "id": "059c5a23-4d43-4669-be52-df079f2995e1",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T17:45:00.900148Z",
+                  "last_seen_at": "2026-12-11T17:13:05.587175Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T17:45:00.900148Z",
-                  "valid_from": "2026-12-09T17:45:00.900148Z",
+                  "updated_at": "2026-12-11T17:13:05.587175Z",
+                  "valid_from": "2026-12-11T17:13:05.587175Z",
                   "valid_to": null
                 }
               ],
@@ -28220,7 +28495,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "Loki",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -31549,7 +31824,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Industrial",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -31682,19 +31957,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T17:45:00.861995Z",
+                        "created_at": "2026-12-11T17:13:05.551435Z",
                         "first_discovery_id": null,
-                        "id": "d4d20fa0-26f3-4591-8acc-99a1d057fa3d",
+                        "id": "e349d3e7-3863-430b-8cdd-9b74dbf4544d",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T17:45:00.861995Z",
+                        "last_seen_at": "2026-12-11T17:13:05.551435Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T17:45:00.861995Z",
-                        "valid_from": "2026-12-09T17:45:00.861995Z",
+                        "updated_at": "2026-12-11T17:13:05.551435Z",
+                        "valid_from": "2026-12-11T17:13:05.551435Z",
                         "valid_to": null
                       }
                     ],
@@ -31707,7 +31982,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "EPICS IOC",
+                    "service_definition": "Loki",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -33009,19 +33284,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-09T17:45:00.866224Z",
+          "created_at": "2026-12-11T17:13:05.555512Z",
           "first_discovery_id": null,
-          "id": "c968cba7-1e7b-4ec7-ae13-777c4357c269",
+          "id": "1e99837a-8478-41e2-9a67-6ad66ebcd25f",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-09T17:45:00.866224Z",
+          "last_seen_at": "2026-12-11T17:13:05.555512Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-09T17:45:00.866224Z",
-          "valid_from": "2026-12-09T17:45:00.866224Z",
+          "updated_at": "2026-12-11T17:13:05.555512Z",
+          "valid_from": "2026-12-11T17:13:05.555512Z",
           "valid_to": null
         }
       },
@@ -33408,6 +33683,34 @@
           }
         ],
         "description": "What a daemon missed of one credential because it is too old for part of it."
+      },
+      "CardBillingDetails": {
+        "type": "object",
+        "description": "The billing name, address and tax ID collected with a card. Written to the Stripe customer,\nso invoices and receipts carry them.",
+        "required": [
+          "name",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/InvoiceBillingAddress"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the person or organization paying."
+          },
+          "tax_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceBillingTaxId",
+                "description": "`None` where Stripe collects no tax ID for the billing country."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "ChangePlanPreview": {
         "type": "object",
@@ -34167,7 +34470,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "Loki",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -35752,6 +36055,22 @@
           }
         }
       },
+      "DaemonInstallCommandCopiedRequest": {
+        "type": "object",
+        "description": "Request for [`daemon_install_command_copied`].",
+        "required": [
+          "os",
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/InstallMethod"
+          },
+          "os": {
+            "$ref": "#/components/schemas/DaemonOs"
+          }
+        }
+      },
       "DaemonMode": {
         "type": "string",
         "description": "Daemon operating mode that determines the communication pattern.\n\n- **DaemonPoll** (formerly \"Pull\"): Daemon makes outbound connections to the server.\n  The daemon registers itself and polls for work. Best for daemons behind NAT/firewall.\n\n- **ServerPoll** (formerly \"Push\"): Server makes connections to the daemon.\n  Server polls daemon for status and discovery results. Best for DMZ deployments\n  where daemon cannot make outbound connections.",
@@ -36806,7 +37125,8 @@
           "DaemonOffline",
           "SessionSilent",
           "DaemonDroppedSession",
-          "SessionStoppedAdvancing"
+          "SessionStoppedAdvancing",
+          "SessionStoppedResponding"
         ]
       },
       "DiscoveryType": {
@@ -36858,7 +37178,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets swept on top of the daemon's interfaced subnets, which every scan\nsweeps. `null` sweeps the interfaced subnets alone. A historical run lists every subnet\nit swept."
+                "description": "Routed subnets swept on top of the daemon's interfaced subnets. One inside an interfaced\nsubnet replaces that subnet for the scan. `null` sweeps the interfaced subnets alone. A\nhistorical run lists every subnet it swept."
               },
               "type": {
                 "type": "string",
@@ -36975,7 +37295,7 @@
                   "type": "string",
                   "format": "uuid"
                 },
-                "description": "Routed subnets scanned on top of the daemon's interfaced subnets, which every scan\nscans. `null` scans the interfaced subnets alone. A historical run lists every subnet\nit scanned."
+                "description": "Routed subnets scanned on top of the daemon's interfaced subnets. One inside an\ninterfaced subnet replaces that subnet for the scan. `null` scans the interfaced subnets\nalone. A historical run lists every subnet it scanned."
               },
               "type": {
                 "type": "string",
@@ -39198,6 +39518,43 @@
           },
           {
             "type": "object",
+            "title": "SubnetTooLargeToScan",
+            "description": "A subnet in the scan's targets holds more addresses than the daemon walks one by one, so\nthe scan skipped it. An IPv6 /64 is the usual case.",
+            "required": [
+              "subnet_id",
+              "cidr",
+              "addresses",
+              "code"
+            ],
+            "properties": {
+              "addresses": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Addresses the subnet holds, saturated at `u64::MAX`.",
+                "minimum": 0
+              },
+              "cidr": {
+                "type": "string",
+                "description": "The subnet, in CIDR notation."
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SubnetTooLargeToScan"
+                ]
+              },
+              "subnet_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The subnet, so the UI can link it. `None` once that subnet has been deleted."
+              }
+            }
+          },
+          {
+            "type": "object",
             "title": "ContainerSubnetScanned",
             "description": "A container bridge network was scanned over the network, which the container runtime's\nown listing makes redundant.",
             "required": [
@@ -39354,6 +39711,34 @@
                 "enum": [
                   "IcmpSweepUnavailable"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "SessionStuckDaemonRestarted",
+            "description": "The scan stopped responding and ignored the watchdog's stop, so the daemon restarted to\nrecover.",
+            "required": [
+              "phase",
+              "stuck_secs",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SessionStuckDaemonRestarted"
+                ]
+              },
+              "phase": {
+                "type": "string",
+                "description": "The step the scan was on, such as `icmp_sweep` or `deep_scan`."
+              },
+              "stuck_secs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "How long the scan went without responding before the restart, in seconds: from its last\nheartbeat, or from the stop when that came first.",
+                "minimum": 0
               }
             }
           },
@@ -39798,12 +40183,14 @@
           "ArpSweepTruncated",
           "IcmpSweepTruncated",
           "SubnetProbedWithoutInterface",
+          "SubnetTooLargeToScan",
           "ContainerSubnetScanned",
           "DeepScanConcurrencyReduced",
           "PortScanDescriptorsExhausted",
           "InterfaceFilterMatchedNothing",
           "ArpSweepUnavailable",
           "IcmpSweepUnavailable",
+          "SessionStuckDaemonRestarted",
           "LldpNeighbourNotFound",
           "LldpNeighbourAmbiguous",
           "LldpPortNoStrategy",
@@ -40687,7 +41074,7 @@
         ],
         "properties": {
           "method": {
-            "$ref": "#/components/schemas/ServerInstallMethod"
+            "$ref": "#/components/schemas/InstallMethod"
           },
           "settings": {
             "$ref": "#/components/schemas/ServerInstallSettings"
@@ -41633,9 +42020,14 @@
         "type": "object",
         "description": "Request to finalize a client-confirmed SetupIntent (set the collected card\nas the customer's default payment method).",
         "required": [
-          "setup_intent_id"
+          "setup_intent_id",
+          "billing_details"
         ],
         "properties": {
+          "billing_details": {
+            "$ref": "#/components/schemas/CardBillingDetails",
+            "description": "Who pays, from the Address and Tax ID Elements beside the card."
+          },
           "setup_intent_id": {
             "type": "string",
             "description": "Stripe SetupIntent to attach as the organization's payment method."
@@ -43136,7 +43528,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Industrial",
+          "device_type": "Server",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -43269,19 +43661,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-09T17:45:00.864592Z",
+                  "created_at": "2026-12-11T17:13:05.553907Z",
                   "first_discovery_id": null,
-                  "id": "475d4a8e-ea40-46db-98f7-eeeb4aae3b19",
+                  "id": "24014d58-37be-4322-ac58-e085aca2eae2",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-09T17:45:00.864592Z",
+                  "last_seen_at": "2026-12-11T17:13:05.553907Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-09T17:45:00.864592Z",
-                  "valid_from": "2026-12-09T17:45:00.864592Z",
+                  "updated_at": "2026-12-11T17:13:05.553907Z",
+                  "valid_from": "2026-12-11T17:13:05.553907Z",
                   "valid_to": null
                 }
               ],
@@ -43294,7 +43686,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "EPICS IOC",
+              "service_definition": "Loki",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -44248,6 +44640,14 @@
           }
         }
       },
+      "InstallCommandStep": {
+        "type": "string",
+        "description": "Which of an install's commands. Only an air-gapped server has a download step.",
+        "enum": [
+          "download",
+          "install"
+        ]
+      },
       "InstallCommandType": {
         "type": "string",
         "description": "What the caller wants the command to do — the one axis that actually varies.\n\n`install` brings a new daemon up: it carries the api-key placeholder, fetches the binary, and\nspells out the connectivity + advanced config, and nothing else. `rekey` is the same command\nfor a daemon that already exists on a host (a legacy daemon getting its first bound key), so\nonce that daemon has connected it also names the install to act on. `reconfigure` adjusts an\nalready-installed daemon in place: no key, no fetch, just the server-held connectivity —\n`scanopy-daemon install` layers it over the existing `config.json`.\n\n`install` and `rekey` are separate because the record can't tell them apart: a daemon created\nin the wizard has `last_seen` set as soon as it connects, and the wizard refetches its command\nafter that, which must not change shape.",
@@ -44255,6 +44655,14 @@
           "install",
           "rekey",
           "reconfigure"
+        ]
+      },
+      "InstallMethod": {
+        "type": "string",
+        "description": "How a server or a daemon is installed.",
+        "enum": [
+          "compose",
+          "binary"
         ]
       },
       "InstanceUsage": {
@@ -48834,20 +49242,13 @@
           "use_case": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UseCase",
-                "description": "Use case selection (homelab, company, msp)"
+                "$ref": "#/components/schemas/OnboardingUseCase",
+                "description": "Use case selection"
               },
               {
                 "type": "null"
               }
             ]
-          },
-          "use_case_other": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The text typed for \"Something else\" as the use case."
           }
         }
       },
@@ -48882,22 +49283,24 @@
           "use_case": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/UseCase",
-                "description": "Use case selection (homelab, company, msp)"
+                "$ref": "#/components/schemas/OnboardingUseCase",
+                "description": "Use case selection. On cloud, `homelab` is refused: Scanopy Cloud is for businesses."
               },
               {
                 "type": "null"
               }
             ]
-          },
-          "use_case_other": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The text typed for \"Something else\" as the use case: 3 to 200 characters once trimmed."
           }
         }
+      },
+      "OnboardingUseCase": {
+        "type": "string",
+        "description": "The use cases a signup can pick. `UseCase::Other` is no longer offered, but orgs that stored it\nkeep it, so `UseCase` still holds it and this type leaves it out: a signup request naming\n\"other\" fails to deserialize.",
+        "enum": [
+          "internal_it",
+          "msp",
+          "homelab"
+        ]
       },
       "OpenIssueSummary": {
         "type": "object",
@@ -49232,7 +49635,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.3"
+            "example": "0.20.4"
           }
         },
         "example": {
@@ -49243,7 +49646,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.3"
+          "server_version": "0.20.4"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -50062,7 +50465,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Industrial",
+                "device_type": "Server",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -50195,19 +50598,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-09T17:45:00.834992Z",
+                        "created_at": "2026-12-11T17:13:05.529584Z",
                         "first_discovery_id": null,
-                        "id": "85c36843-6768-4e49-b8f4-e6096c142b15",
+                        "id": "83248454-1819-4c17-86a0-d7ba6a7faf41",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-09T17:45:00.834992Z",
+                        "last_seen_at": "2026-12-11T17:13:05.529584Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-09T17:45:00.834992Z",
-                        "valid_from": "2026-12-09T17:45:00.834992Z",
+                        "updated_at": "2026-12-11T17:13:05.529584Z",
+                        "valid_from": "2026-12-11T17:13:05.529584Z",
                         "valid_to": null
                       }
                     ],
@@ -50220,7 +50623,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "EPICS IOC",
+                    "service_definition": "Loki",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -50557,19 +50960,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-09T17:45:00.899192Z",
+                    "created_at": "2026-12-11T17:13:05.586221Z",
                     "first_discovery_id": null,
-                    "id": "99bc7f58-3ccb-402a-85aa-ffcf2a57149c",
+                    "id": "511bf64f-c881-4b2c-8b62-e6978f121c99",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-09T17:45:00.899192Z",
+                    "last_seen_at": "2026-12-11T17:13:05.586221Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-09T17:45:00.899192Z",
-                    "valid_from": "2026-12-09T17:45:00.899192Z",
+                    "updated_at": "2026-12-11T17:13:05.586221Z",
+                    "valid_from": "2026-12-11T17:13:05.586221Z",
                     "valid_to": null
                   }
                 ],
@@ -50582,7 +50985,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "EPICS IOC",
+                "service_definition": "Loki",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -52018,6 +52421,7 @@
       "PublicConfigResponse": {
         "type": "object",
         "required": [
+          "server_version",
           "server_port",
           "disable_registration",
           "disable_password_login",
@@ -52226,6 +52630,10 @@
             "description": "Port this server listens on.",
             "minimum": 0
           },
+          "server_version": {
+            "type": "string",
+            "description": "This server's release version, for bug reports."
+          },
           "snapshot_retention_days_override": {
             "type": [
               "integer",
@@ -52352,6 +52760,10 @@
           "item"
         ],
         "properties": {
+          "dismissed": {
+            "type": "boolean",
+            "description": "Whether the user dismissed it rather than finished it. Read for the dependency tutorial\nonly: every other item reaches this request only by being dismissed."
+          },
           "item": {
             "$ref": "#/components/schemas/SetupItemDiscriminants",
             "description": "The item, which must be one the app records itself: the dependency tutorial, or a\ndismissable step dismissed."
@@ -53331,17 +53743,59 @@
         "type": "object",
         "description": "The ready-to-paste install command for each method.",
         "required": [
-          "compose",
           "binary"
         ],
         "properties": {
           "binary": {
             "$ref": "#/components/schemas/ServerInstallCommand",
-            "description": "Linux binary install command for Debian and Ubuntu, with PostgreSQL and systemd."
+            "description": "Binary install command: bash for Debian and Ubuntu with PostgreSQL and systemd, or\nPowerShell for Windows with PostgreSQL and Windows services."
           },
           "compose": {
-            "$ref": "#/components/schemas/ServerInstallCommand",
-            "description": "Docker Compose install command."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerInstallCommand",
+                "description": "Docker Compose install command. `None` on Windows, which offers no Compose install."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ServerInstallChoices": {
+        "type": "object",
+        "description": "The choices a server install command was built from. The architecture and distribution are\nasked only for an air-gapped server, so they are `None` for an online one.",
+        "required": [
+          "os",
+          "method"
+        ],
+        "properties": {
+          "arch": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerArch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distro": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerDistro"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/InstallMethod"
+          },
+          "os": {
+            "$ref": "#/components/schemas/ServerOs"
           }
         }
       },
@@ -53365,13 +53819,24 @@
           }
         }
       },
-      "ServerInstallMethod": {
-        "type": "string",
-        "description": "How the server is installed.",
-        "enum": [
-          "compose",
-          "binary"
-        ]
+      "ServerInstallCommandCopiedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServerInstallChoices"
+          },
+          {
+            "type": "object",
+            "required": [
+              "step"
+            ],
+            "properties": {
+              "step": {
+                "$ref": "#/components/schemas/InstallCommandStep"
+              }
+            }
+          }
+        ],
+        "description": "Request for [`server_install_command_copied`]."
       },
       "ServerInstallSettings": {
         "type": "object",
@@ -53415,6 +53880,14 @@
           "integrated_daemon": {
             "type": "boolean",
             "description": "Run a daemon on the server's host, which the server provisions for the first site at\nsignup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon\ninstalled as a systemd service."
+          },
+          "non_production": {
+            "type": "boolean",
+            "description": "The server is for staging, testing or recovery. It takes a non-production slot on the\nlicense key instead of the production one, and shows a banner saying so."
+          },
+          "os": {
+            "$ref": "#/components/schemas/ServerOs",
+            "description": "The server's operating system, which picks the commands' shell and service manager."
           },
           "public_url": {
             "type": [
@@ -53474,6 +53947,34 @@
             "description": "The UI is served over HTTPS (usually by a reverse proxy), so session cookies are Secure."
           }
         }
+      },
+      "ServerOs": {
+        "type": "string",
+        "description": "An operating system the server is installed on.",
+        "enum": [
+          "linux",
+          "windows"
+        ]
+      },
+      "ServerSetupVerifiedRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServerInstallChoices"
+          },
+          {
+            "type": "object",
+            "required": [
+              "running"
+            ],
+            "properties": {
+              "running": {
+                "type": "boolean",
+                "description": "The user's answer: the server is running, or they need troubleshooting."
+              }
+            }
+          }
+        ],
+        "description": "Request for [`server_setup_verified`]."
       },
       "Service": {
         "allOf": [
@@ -53560,19 +54061,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-09T17:45:00.865918Z",
+              "created_at": "2026-12-11T17:13:05.555222Z",
               "first_discovery_id": null,
-              "id": "27634ecf-0d83-4e25-b2d0-00cb2d9cb902",
+              "id": "f8a0085d-8146-4a1f-b0bf-aa58428714a3",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-09T17:45:00.865918Z",
+              "last_seen_at": "2026-12-11T17:13:05.555222Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-09T17:45:00.865918Z",
-              "valid_from": "2026-12-09T17:45:00.865918Z",
+              "updated_at": "2026-12-11T17:13:05.555222Z",
+              "valid_from": "2026-12-11T17:13:05.555222Z",
               "valid_to": null
             }
           ],
@@ -53585,7 +54086,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "EPICS IOC",
+          "service_definition": "Loki",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -56682,7 +57183,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "77709e06-a40d-4bdc-a834-2db44839bf45",
+                  "id": "185c6e09-711d-4d86-b646-3d30bbc6bbe5",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -56692,23 +57193,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "36342c68-7623-4d8e-bb61-e7b271099447",
+                  "id": "f573e9da-6fdd-46ad-b367-0e3e8a6b6322",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "46b8f970-78bc-4d63-8f3c-f8c7cfceec3c",
+                  "id": "881f674f-6fa9-47d9-941b-aa8851545985",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "3d3824b5-621c-4e3f-864b-da69d88d4da7",
+                  "id": "bfff5bce-14e2-4f26-9f5e-e518dcd6498b",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "36342c68-7623-4d8e-bb61-e7b271099447",
+                  "id": "f573e9da-6fdd-46ad-b367-0e3e8a6b6322",
                   "rule": "ByHost"
                 }
               ]
@@ -56738,19 +57239,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "32fb2f08-7ebe-48c8-8a8a-b7dc2053c76c",
+                "id": "7a250876-24bf-4cfd-932a-b0489ebe2121",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "1bc69a33-3d28-40e7-a98d-f5172b2c469d",
+                "id": "a524911e-5eba-4444-bcf0-d5754da341d6",
                 "rule": "ByVLAN"
               },
               {
-                "id": "35d15aa4-783b-44bc-9dc3-515b49652661",
+                "id": "808d5cd3-800e-4faa-98b3-4b2762acabe8",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "b25a71a0-166a-4082-b9bc-47330e4dedbf",
+                "id": "dc237703-41ed-4135-9eb6-249e428dff0a",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -56771,7 +57272,7 @@
                 }
               },
               {
-                "id": "caac852e-48d3-461a-a9f7-aa4da1e4962a",
+                "id": "caf96a06-37f3-4ca1-a5be-aa3cc30dfcd6",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -56780,19 +57281,19 @@
                 }
               },
               {
-                "id": "80561b8a-6ce2-4506-ad9d-2f83b141f4ff",
+                "id": "b05beaa9-f58d-4da9-b862-cc83632599b1",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "217d6582-7f0c-4274-b57b-38ecd7db1ece",
+                "id": "f509266c-5eca-4504-a90b-d544bb1a6428",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "56cf4ba4-1db8-47e5-a45a-25bf16a36036",
+                "id": "e6497cf1-fe7c-4399-b312-1855ae142df7",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "ee3b239b-9dbd-4a0a-8819-35ef1dec7580",
+                "id": "1726a2d6-91e5-47bd-b983-77e5fd61f717",
                 "rule": "ByStack"
               }
             ]

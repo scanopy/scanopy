@@ -58,6 +58,33 @@ fn cdp_candidates_for_port(
         .collect()
 }
 
+/// Whether this scan's forwarding entries may replace the tables stored on the device's ports.
+///
+/// The entries are keyed by bridge port, and only the bridge-port map (`dot1dBasePortIfIndex`)
+/// puts a bridge port on an interface. A switch that serves its forwarding database without that
+/// map (the USW Pro Max, GH #889) hands over entries [`convert_snmp_if_entry`] can place on no
+/// port. Claiming that read tells the server every port's table is empty, and the server clears
+/// the client list a UniFi controller recorded on the same ports.
+pub(crate) fn fdb_is_authoritative(
+    fdb: &SnmpCollection<Vec<BridgeFdbEntry>>,
+    bridge_ports: &SnmpCollection<HashMap<i32, i32>>,
+) -> bool {
+    fdb.complete && !fdb.unsupported && (fdb.records.is_empty() || !bridge_ports.records.is_empty())
+}
+
+/// Whether this scan's VLAN membership may replace the membership stored on the device's ports.
+///
+/// Q-BRIDGE membership is keyed by bridge port too, so without the bridge-port map the read
+/// returns nothing for any port, and the server would clear the native VLAN a UniFi controller
+/// recorded (GH #890). TP-Link's private tables are keyed by ifIndex, so membership they return
+/// stays authoritative without the map.
+pub(crate) fn vlan_membership_is_authoritative(
+    membership: &SnmpCollection<Vec<PortVlanMembership>>,
+    bridge_ports: &SnmpCollection<HashMap<i32, i32>>,
+) -> bool {
+    membership.complete && (!membership.records.is_empty() || !bridge_ports.records.is_empty())
+}
+
 /// Convert SNMP ifTable entry to Interface entity with LLDP/CDP/FDB neighbor data.
 /// Uses Uuid::nil() for host_id as placeholder - server will set correct host_id.
 #[allow(clippy::too_many_arguments)]

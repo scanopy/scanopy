@@ -1,7 +1,7 @@
 <script lang="ts">
 	import daemonVersionGates from '#lib/data/daemon-version-gates.json';
 	import CreateButton from '#lib/shared/components/data/controls/CreateButton.svelte';
-	import { billingPlans } from '#lib/shared/stores/metadata.ts';
+	import { billingPlans, runStatuses } from '#lib/shared/stores/metadata.ts';
 	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
 	import PreDaemonEmptyState from '#lib/shared/components/layout/PreDaemonEmptyState.svelte';
 	import DataControls from '#lib/shared/components/data/DataControls.svelte';
@@ -10,6 +10,9 @@
 	import type { Discovery } from '../../types/base';
 	import type { DiscoveryConfigOrderField } from '../../queries';
 	import SessionPhaseProgress from '../cards/SessionPhaseProgress.svelte';
+	import Tag from '#lib/shared/components/data/Tag.svelte';
+	import { upgradeTagProps } from '#lib/features/billing/upgrade-tag.ts';
+	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import DiscoveryEditModal from '../DiscoveryModal/DiscoveryEditModal.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import LoadFailedState from '#lib/shared/components/layout/LoadFailedState.svelte';
@@ -30,7 +33,8 @@
 		useCancelDiscoveryMutation,
 		useBulkStartDiscoveriesMutation,
 		useBulkCancelDiscoveriesMutation,
-		useBulkSetDiscoveriesEnabledMutation
+		useBulkSetDiscoveriesEnabledMutation,
+		cancellingSessions
 	} from '../../queries';
 	import type { DiscoveryUpdatePayload } from '../../types/api';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -50,6 +54,7 @@
 		common_confirmDeleteName,
 		common_create,
 		common_cancel,
+		common_cancelling,
 		common_delete,
 		common_disable,
 		common_none,
@@ -254,6 +259,22 @@
 		await downloadCsv('Discovery', params);
 	}
 
+	/** How the scan runs, as a `RunStatus` id: the plan's rule wins over the scan's own toggle. */
+	function runStatus(discovery: Discovery): string {
+		if (discovery.run_type.type !== 'Scheduled') return 'Manual';
+		if (scheduleLapsed) return 'PlanEnded';
+		if (schedulePaused) return 'NotOnPlan';
+		return discovery.run_type.enabled ? 'Scheduled' : 'Disabled';
+	}
+
+	function upgradeForSchedules() {
+		triggerUpgrade({
+			feature: 'scheduled_discovery',
+			source: 'discovery_scheduled_tab',
+			surface: 'discovery_tab'
+		});
+	}
+
 	/**
 	 * Row actions: Cancel and the schedule toggle (each only in its state), then Edit, Run and
 	 * Delete on every row.
@@ -359,10 +380,10 @@
 			daemons: () => daemonsData,
 			sites: () => sitesData,
 			tags: () => tagsData,
-			scheduleLapsed: () => scheduleLapsed,
-			schedulePaused: () => schedulePaused,
 			getActiveSession,
 			progressCell: () => progressCell,
+			phaseCell: () => phaseCell,
+			runTypeCell: () => runTypeCell,
 			daemonValues: () => fieldValuesQuery.data?.daemon_id,
 			siteValues: () => fieldValuesQuery.data?.site_id,
 			typeValues: () => fieldValuesQuery.data?.discovery_type,
@@ -374,13 +395,49 @@
 	const issueBadges = useIssueRowBadges();
 </script>
 
+{#snippet emptyCell()}
+	<span class="text-muted" aria-hidden="true">—</span>
+	<span class="sr-only">{common_none()}</span>
+{/snippet}
+
+<!--
+	How the scan runs, as one tag from `RunStatus`. A status a plan change clears carries the
+	paid-plan crown, and the tag opens the plans.
+-->
+{#snippet runTypeCell(discovery: Discovery)}
+	{@const status = runStatus(discovery)}
+	{@const tag = runStatuses.getTag(status)}
+	{#if runStatuses.getMetadata(status).upgrade}
+		<Tag
+			{...upgradeTagProps(runStatuses.getDescription(status))}
+			label={tag.label}
+			onclick={(e) => {
+				e.stopPropagation();
+				upgradeForSchedules();
+			}}
+		/>
+	{:else}
+		<Tag {...tag} />
+	{/if}
+{/snippet}
+
+{#snippet phaseCell(discovery: Discovery)}
+	{@const session = getActiveSession(discovery)}
+	{#if session}
+		<span class="text-sm font-medium text-accent">
+			{$cancellingSessions.get(session.session_id) === true ? common_cancelling() : session.phase}
+		</span>
+	{:else}
+		{@render emptyCell()}
+	{/if}
+{/snippet}
+
 {#snippet progressCell(discovery: Discovery)}
 	{@const session = getActiveSession(discovery)}
 	{#if session}
-		<SessionPhaseProgress {session} />
+		<SessionPhaseProgress {session} showPhase={false} />
 	{:else}
-		<span class="text-muted" aria-hidden="true">—</span>
-		<span class="sr-only">{common_none()}</span>
+		{@render emptyCell()}
 	{/if}
 {/snippet}
 

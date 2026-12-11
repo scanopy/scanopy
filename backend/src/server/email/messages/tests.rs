@@ -180,7 +180,8 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         &InstallCommand {
             install_command: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>",
             target: install_command::InstallTarget::Server {
-                method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                method: crate::server::license::install_artifacts::InstallMethod::Compose,
+                os: crate::server::license::install_artifacts::ServerOs::Linux,
                 prepare: None,
             },
         },
@@ -190,7 +191,8 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
         &InstallCommand {
             install_command: "docker load -i scanopy-images.tar",
             target: install_command::InstallTarget::Server {
-                method: crate::server::license::install_artifacts::ServerInstallMethod::Compose,
+                method: crate::server::license::install_artifacts::InstallMethod::Compose,
+                os: crate::server::license::install_artifacts::ServerOs::Linux,
                 prepare: Some("mkdir -p scanopy && cd scanopy"),
             },
         },
@@ -531,6 +533,14 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             key_expires: "October 15, 2026",
             renews_at: "October 1, 2026",
             amount: "$6,000.00",
+        },
+    );
+    f(
+        "annual_renewal_reminder",
+        &AnnualRenewalReminder {
+            plan_name: "Self-Hosted Standard",
+            renews_at: "October 1, 2026",
+            amount: "$4,000.00",
         },
     );
     f(

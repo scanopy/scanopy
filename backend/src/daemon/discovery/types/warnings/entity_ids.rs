@@ -77,6 +77,7 @@ impl DiscoveryWarning {
 
             Self::ArpSweepTruncated { subnet_id, .. }
             | Self::SubnetProbedWithoutInterface { subnet_id, .. }
+            | Self::SubnetTooLargeToScan { subnet_id, .. }
             | Self::ContainerSubnetScanned { subnet_id, .. } => slots.subnet_id = Some(subnet_id),
 
             Self::SnmpWalkBridgeMibAbsent { credential_id, .. }
@@ -126,6 +127,7 @@ impl DiscoveryWarning {
             | Self::InterfaceFilterMatchedNothing { .. }
             | Self::ArpSweepUnavailable
             | Self::IcmpSweepUnavailable
+            | Self::SessionStuckDaemonRestarted { .. }
             | Self::NeighbourResolutionIncomplete { .. }
             | Self::FdbResolutionIncomplete { .. }
             | Self::OutdatedDaemonFormat { .. }

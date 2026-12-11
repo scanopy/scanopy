@@ -31,7 +31,7 @@ interface StartSetupPaymentArgs {
 	trialDaysLeft: number | null;
 	/**
 	 * The card is for an air-gapped key, which ends a trial and charges at once, so the dialog
-	 * leaves out its "not charged until your trial ends" notice.
+	 * summary counts the next renewal from today, not from the trial end.
 	 */
 	forAirGapped?: boolean;
 }

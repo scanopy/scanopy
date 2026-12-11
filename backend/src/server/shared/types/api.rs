@@ -541,6 +541,12 @@ impl ApiError {
         Self::coded(StatusCode::FORBIDDEN, ErrorCode::LicensePlanHasNoKey)
     }
 
+    /// Conflict (409) - the organization has not been issued a license key yet, so there is no
+    /// key to send. Server setup issues the first one.
+    pub fn license_key_not_issued() -> Self {
+        Self::coded(StatusCode::CONFLICT, ErrorCode::LicenseKeyNotIssued)
+    }
+
     /// The presented online key was rotated or changed type.
     pub fn license_key_regenerated() -> Self {
         Self::coded(StatusCode::FORBIDDEN, ErrorCode::LicenseKeyRegenerated)
@@ -1118,6 +1124,17 @@ where
 {
     let value = Option::<serde_json::Value>::deserialize(deserializer)?;
     Ok(value.and_then(|v| serde_json::from_value(v).ok()))
+}
+
+/// [`deserialize_lenient_option`] for a field with a default: a value this build can't parse reads
+/// as the default instead of failing the whole value. Pairs with `#[serde(default)]`.
+pub fn deserialize_lenient_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// Reads past a server-owned field, so no request can set it. Pairs with `#[serde(default)]`.

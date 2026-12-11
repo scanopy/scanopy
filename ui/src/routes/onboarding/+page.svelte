@@ -139,10 +139,10 @@
 				lastPersistedStep = stateData.step; // Don't re-persist this
 			}
 
-			// Restore the answers
-			if (stateData.use_case) {
-				onboardingStore.setUseCase(stateData.use_case, stateData.use_case_other ?? null);
-			}
+			// Restore the answers. The session holds the use case this server accepted; the one
+			// localStorage kept may be one it refuses (Homelab on cloud, saved by another deployment
+			// or an older build), and sending it with every step save failed each page load.
+			onboardingStore.setUseCase(stateData.use_case ?? null);
 			if (stateData.intents) {
 				onboardingStore.setIntents(stateData.intents, stateData.intent_other ?? null);
 			}
@@ -187,7 +187,6 @@
 			onboardingStepMutation.mutate({
 				step: currentStep,
 				use_case: answers.useCase ?? undefined,
-				use_case_other: answers.useCaseOther ?? undefined,
 				intents: answers.intents ?? undefined,
 				intent_other: answers.intentOther ?? undefined
 			});

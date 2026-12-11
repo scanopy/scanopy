@@ -5,6 +5,7 @@ use crate::server::auth::email_domain::{DomainCheck, check_email_domain};
 use crate::server::auth::r#impl::api::CheckEmailResponse;
 use crate::server::auth::r#impl::base::SignupAnswers;
 use crate::server::openapi::tags as api_tags;
+use crate::server::organizations::r#impl::base::OnboardingUseCase;
 use crate::server::organizations::r#impl::intent::{OTHER_ANSWER_MAX_CHARS, other_answer};
 use crate::server::shared::types::api::ApiJson;
 
@@ -176,7 +177,7 @@ pub(crate) async fn register(
     let provision_org = if let Some(org_id) = org_id {
         ProvisionOrg::Existing(org_id)
     } else if let Ok(Some(mut pending_setup)) = session.get::<PendingSetup>("pending_setup").await {
-        apply_onboarding_answers(&session, &mut pending_setup).await;
+        apply_onboarding_answers(&session, &mut pending_setup, deployment_type).await?;
         ProvisionOrg::New(pending_setup)
     } else {
         return Err(ApiError::internal_error(
@@ -347,15 +348,21 @@ const ONBOARDING_ANSWERS_KEY: &str = "onboarding_answers";
 
 /// Fill the pending setup with the answers saved by `/onboarding-step`, read at register time so
 /// an answer changed after `/setup` still counts. Free text is kept only where "Something else"
-/// was picked. Both the password and the OIDC register paths call this.
-pub async fn apply_onboarding_answers(session: &Session, pending_setup: &mut PendingSetup) {
+/// was picked. Both the password and the OIDC register paths call this, and both refuse a cloud
+/// homelab signup here, so no user or org is created for one.
+pub async fn apply_onboarding_answers(
+    session: &Session,
+    pending_setup: &mut PendingSetup,
+    deployment_type: DeploymentType,
+) -> Result<(), ApiError> {
     if let Some(use_case) = session
-        .get::<UseCase>("onboarding_use_case")
+        .get::<OnboardingUseCase>("onboarding_use_case")
         .await
         .ok()
         .flatten()
     {
-        pending_setup.use_case = use_case;
+        check_use_case(use_case, deployment_type)?;
+        pending_setup.use_case = use_case.into();
     }
     let answers: SignupAnswers = session
         .get(ONBOARDING_ANSWERS_KEY)
@@ -363,7 +370,23 @@ pub async fn apply_onboarding_answers(session: &Session, pending_setup: &mut Pen
         .ok()
         .flatten()
         .unwrap_or_default();
-    pending_setup.answers = answers.for_use_case(pending_setup.use_case);
+    pending_setup.answers = answers.stored();
+    Ok(())
+}
+
+/// Scanopy Cloud is for businesses, so a cloud signup can't pick the homelab use case. A
+/// self-hosted server's first signup can: it runs on the user's own server.
+fn check_use_case(
+    use_case: OnboardingUseCase,
+    deployment_type: DeploymentType,
+) -> Result<(), ApiError> {
+    if deployment_type == DeploymentType::Cloud && use_case == OnboardingUseCase::Homelab {
+        return Err(ApiError::coded(
+            StatusCode::FORBIDDEN,
+            ErrorCode::AuthCloudSignupBusinessOnly,
+        ));
+    }
+    Ok(())
 }
 
 /// The answers in an `/onboarding-step` request, with free text trimmed and a blank one dropped.
@@ -381,7 +404,6 @@ fn answers_from_request(request: &OnboardingStepRequest) -> Result<SignupAnswers
         })
     };
     Ok(SignupAnswers {
-        use_case_other: text(&request.use_case_other)?,
         // Each intent once, in the order picked.
         intents: request.intents.as_ref().map(|picked| {
             let mut intents = Vec::with_capacity(picked.len());
@@ -407,10 +429,14 @@ fn answers_from_request(request: &OnboardingStepRequest) -> Result<SignupAnswers
     )
 )]
 pub(crate) async fn onboarding_step(
+    State(state): State<Arc<AppState>>,
     session: Session,
     ApiJson(request): ApiJson<OnboardingStepRequest>,
 ) -> ApiResult<Json<ApiResponse<()>>> {
     // Checked before anything is saved, so a refused request changes nothing.
+    if let Some(use_case) = request.use_case {
+        check_use_case(use_case, get_deployment_type(&state.config))?;
+    }
     let update = answers_from_request(&request)?;
 
     let mut answers: SignupAnswers = session
@@ -458,7 +484,10 @@ pub(crate) async fn onboarding_state(
     session: Session,
 ) -> ApiResult<Json<ApiResponse<OnboardingStateResponse>>> {
     let step: Option<String> = session.get("onboarding_step").await.ok().flatten();
-    let use_case: Option<UseCase> = session.get("onboarding_use_case").await.ok().flatten();
+    // A session saved while "other" was still offered holds a value this no longer reads, and
+    // the step asks again.
+    let use_case: Option<OnboardingUseCase> =
+        session.get("onboarding_use_case").await.ok().flatten();
     let answers: SignupAnswers = session
         .get(ONBOARDING_ANSWERS_KEY)
         .await
@@ -485,7 +514,6 @@ pub(crate) async fn onboarding_state(
     Ok(Json(ApiResponse::success(OnboardingStateResponse {
         step,
         use_case,
-        use_case_other: answers.use_case_other,
         intents: answers.intents,
         intent_other: answers.intent_other,
         org_name,
@@ -523,14 +551,12 @@ mod tests {
     }
 
     fn step(
-        use_case_other: Option<&str>,
         intents: Option<Vec<SignupIntent>>,
         intent_other: Option<&str>,
     ) -> OnboardingStepRequest {
         OnboardingStepRequest {
             step: "intents".to_string(),
             use_case: None,
-            use_case_other: use_case_other.map(String::from),
             intents,
             intent_other: intent_other.map(String::from),
         }
@@ -541,13 +567,11 @@ mod tests {
     /// each intent once.
     #[test]
     fn onboarding_answers_are_bounded_trimmed_and_deduplicated() {
-        assert!(answers_from_request(&step(None, None, Some(&"x".repeat(201)))).is_err());
-        let blank = answers_from_request(&step(Some("   "), Some(vec![]), Some(""))).unwrap();
-        assert_eq!(blank.use_case_other, None);
+        assert!(answers_from_request(&step(None, Some(&"x".repeat(201)))).is_err());
+        let blank = answers_from_request(&step(Some(vec![]), Some(""))).unwrap();
         assert_eq!(blank.intent_other, None);
 
         let answers = answers_from_request(&step(
-            Some("  a school project "),
             Some(vec![
                 SignupIntent::Inventory,
                 SignupIntent::Other,
@@ -556,7 +580,6 @@ mod tests {
             Some(" client audits "),
         ))
         .expect("within bounds");
-        assert_eq!(answers.use_case_other.as_deref(), Some("a school project"));
         assert_eq!(
             answers.intents,
             Some(vec![SignupIntent::Inventory, SignupIntent::Other])
@@ -564,12 +587,10 @@ mod tests {
         assert_eq!(answers.intent_other.as_deref(), Some("client audits"));
 
         // A skip is an empty list, kept apart from never answering.
-        let skipped = answers_from_request(&step(None, Some(vec![]), None)).unwrap();
+        let skipped = answers_from_request(&step(Some(vec![]), None)).unwrap();
         assert_eq!(skipped.intents, Some(vec![]));
         assert_eq!(
-            answers_from_request(&step(None, None, None))
-                .unwrap()
-                .intents,
+            answers_from_request(&step(None, None)).unwrap().intents,
             None
         );
     }
@@ -578,20 +599,17 @@ mod tests {
     #[test]
     fn free_text_is_kept_only_where_something_else_was_picked() {
         let typed = SignupAnswers {
-            use_case_other: Some("a school project".to_string()),
             intents: Some(vec![SignupIntent::Inventory]),
             intent_other: Some("client audits".to_string()),
         };
 
-        let stored = typed.clone().for_use_case(UseCase::InternalIt);
-        assert_eq!(stored.use_case_other, None);
+        let stored = typed.clone().stored();
         assert_eq!(stored.intent_other, None);
         assert_eq!(stored.intents, Some(vec![SignupIntent::Inventory]));
 
         let mut with_other = typed;
         with_other.intents = Some(vec![SignupIntent::Other]);
-        let stored = with_other.for_use_case(UseCase::Other);
-        assert_eq!(stored.use_case_other.as_deref(), Some("a school project"));
+        let stored = with_other.stored();
         assert_eq!(stored.intent_other.as_deref(), Some("client audits"));
     }
 
@@ -599,15 +617,27 @@ mod tests {
     #[test]
     fn a_step_request_keeps_answers_it_does_not_carry() {
         let mut saved = SignupAnswers {
-            use_case_other: Some("a school project".to_string()),
             intents: None,
-            intent_other: None,
+            intent_other: Some("client audits".to_string()),
         };
         saved.merge(SignupAnswers {
             intents: Some(vec![SignupIntent::Workloads]),
             ..Default::default()
         });
-        assert_eq!(saved.use_case_other.as_deref(), Some("a school project"));
+        assert_eq!(saved.intent_other.as_deref(), Some("client audits"));
         assert_eq!(saved.intents, Some(vec![SignupIntent::Workloads]));
+    }
+
+    /// A cloud signup can't pick homelab; a self-hosted server's first signup can, and every
+    /// other use case is accepted everywhere.
+    #[test]
+    fn only_a_cloud_signup_refuses_homelab() {
+        assert!(check_use_case(OnboardingUseCase::Homelab, DeploymentType::Cloud).is_err());
+        for deployment in [DeploymentType::Community, DeploymentType::Commercial] {
+            assert!(check_use_case(OnboardingUseCase::Homelab, deployment).is_ok());
+        }
+        for use_case in [OnboardingUseCase::InternalIt, OnboardingUseCase::Msp] {
+            assert!(check_use_case(use_case, DeploymentType::Cloud).is_ok());
+        }
     }
 }

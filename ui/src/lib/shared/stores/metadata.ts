@@ -40,6 +40,7 @@ import ifOperStatusesJson from '#lib/data/if-oper-statuses.json';
 import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
+import runStatusesJson from '#lib/data/run-statuses.json';
 import setupItemsJson from '#lib/data/setup-items.json';
 import issueTypesJson from '#lib/data/issue-types.json';
 import issueCategoriesJson from '#lib/data/issue-categories.json';
@@ -169,6 +170,7 @@ export interface MetadataRegistry {
 	interface_types: TypeMetadata[];
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
+	run_statuses: TypeMetadata[];
 	setup_items: TypeMetadata[];
 	issue_types: TypeMetadata[];
 	issue_categories: TypeMetadata[];
@@ -192,6 +194,8 @@ export type FeatureId = keyof BillingPlanFeatures;
 export type UpgradeFeature = FeatureId | 'seats' | 'sites' | 'hosts' | 'plan_usage' | 'snapshots';
 
 export interface BillingPlanMetadata {
+	/** The name where the deployment is already clear: "Plus" for Self-Hosted Plus. */
+	short_name: string;
 	features: BillingPlanFeatures;
 	/** The plan includes the topology view (all three map features). */
 	includes_topology: boolean;
@@ -451,6 +455,7 @@ export const metadata = writable<MetadataRegistry>({
 	interface_types: interfaceTypesJson,
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
+	run_statuses: runStatusesJson,
 	setup_items: setupItemsJson,
 	issue_types: issueTypesJson,
 	issue_categories: issueCategoriesJson,
@@ -621,8 +626,13 @@ export const subnetTypes = createTypeMetadataHelpers<'subnet_types', SubnetTypeM
 export const subnetCreatePurposes = createTypeMetadataHelpers<'subnet_create_purposes', object>(
 	'subnet_create_purposes'
 );
+/** What `UseCase` metadata carries. */
+export interface UseCaseMetadata {
+	/** A sign-up can pick it. Orgs that stored one that isn't still show it. */
+	offered: boolean;
+}
 /** The signup's first question: whose network the org documents. */
-export const useCases = createTypeMetadataHelpers<'use_cases', object>('use_cases');
+export const useCases = createTypeMetadataHelpers<'use_cases', UseCaseMetadata>('use_cases');
 export interface SignupIntentMetadata {
 	/** The credential categories (`credential-types.json` `category`) the daemon wizard lists first. */
 	credential_categories: string[];
@@ -720,6 +730,14 @@ export const guestStates = createTypeMetadataHelpers<'guest_states', object>('gu
  *  is severity order, most severe first. */
 export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
 	'daemon_healths'
+);
+export interface RunStatusMetadata {
+	/** A plan change clears the status: its tag carries the paid-plan crown and opens the plans. */
+	upgrade: boolean;
+}
+/** How a scan configuration runs (the Scans table's run type tag), keyed by `RunStatus`. */
+export const runStatuses = createTypeMetadataHelpers<'run_statuses', RunStatusMetadata>(
+	'run_statuses'
 );
 export interface SetupItemMetadata {
 	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */

@@ -15,11 +15,14 @@
 
 use std::borrow::Cow;
 
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::daemon::discovery::types::warnings::metadata::Severity;
 use crate::daemon::discovery::types::warnings::{DiscoveryWarning, DiscoveryWarningCode};
 use crate::server::credentials::r#impl::mapping::CredentialQueryPayloadDiscriminants;
+use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::shared::events::EventFlags;
 use crate::server::shared::events::traits::{
     EventFilter, EventScope, Operation, ScopeOrganization,
@@ -38,6 +41,12 @@ pub struct DiscoveryWarningScope {
     pub site_id: Uuid,
     pub session_id: Uuid,
     pub daemon_id: Uuid,
+    /// The daemon's version and OS when the session finished. `None` when the daemon is gone or
+    /// never reported them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon_version: Option<Version>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon_os: Option<DaemonOs>,
     /// `None` for the scan-level and link-resolution findings, which belong to the pipeline rather
     /// than to any one integration. It becomes the metric's `none` label rather than being dropped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -55,10 +64,14 @@ impl EventScope for DiscoveryWarningScope {
 /// Nothing that identifies a customer's network: no address, no host id, and not the library
 /// diagnostic on `detail`.
 #[derive(Serialize)]
-struct DiscoveryWarningMetadata {
+struct DiscoveryWarningMetadata<'a> {
     session_id: Uuid,
     site_id: Uuid,
     daemon_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    daemon_version: Option<&'a Version>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    daemon_os: Option<DaemonOs>,
     code: DiscoveryWarningCode,
     /// `"none"` for scan-level findings, matching the metric label.
     integration: String,
@@ -69,10 +82,14 @@ impl Operation for DiscoveryWarningCode {
     type Flags = EventFlags;
     type Filter = EventFilter<DiscoveryWarningCode>;
 
+    /// From the warning's severity, the same one its icon shows: data the scan lost or got only
+    /// in part warns, and a fact about the device that needs no fix is info. None is an error: a
+    /// fatal finding sets `error` on the payload and fails the run instead.
     fn log_level(&self) -> EventLogLevel {
-        // Every one of these is a non-fatal finding by construction — a fatal one sets `error` on
-        // the payload and fails the run instead.
-        EventLogLevel::Warn
+        match self.severity() {
+            Severity::Lost | Severity::Degraded => EventLogLevel::Warn,
+            Severity::Informational => EventLogLevel::Info,
+        }
     }
 
     fn event_name(&self, _scope: &DiscoveryWarningScope) -> Cow<'static, str> {
@@ -93,6 +110,8 @@ impl Operation for DiscoveryWarningCode {
             session_id: scope.session_id,
             site_id: scope.site_id,
             daemon_id: scope.daemon_id,
+            daemon_version: scope.daemon_version.as_ref(),
+            daemon_os: scope.daemon_os,
             code: *self,
             integration: scope
                 .integration
@@ -102,19 +121,29 @@ impl Operation for DiscoveryWarningCode {
 }
 
 impl DiscoveryWarningScope {
-    /// The scope for one warning from one session.
+    /// The scope for one warning from one session, reported by `daemon`.
     pub fn new(
         site_id: Uuid,
         session_id: Uuid,
-        daemon_id: Uuid,
+        daemon: &WarningDaemon,
         warning: DiscoveryWarning,
     ) -> Self {
         Self {
             site_id,
             session_id,
-            daemon_id,
+            daemon_id: daemon.id,
+            daemon_version: daemon.version.clone(),
+            daemon_os: daemon.os,
             integration: warning.integration(),
             warning,
         }
     }
+}
+
+/// The daemon a session's warnings came from, as the warning events name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WarningDaemon {
+    pub id: Uuid,
+    pub version: Option<Version>,
+    pub os: Option<DaemonOs>,
 }

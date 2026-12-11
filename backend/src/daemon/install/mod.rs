@@ -38,7 +38,6 @@
 use anyhow::{Context, Result};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use uuid::Uuid;
 
 use crate::daemon::shared::config::{
@@ -616,7 +615,7 @@ fn remove_retired_binaries(bin_path: &Path) -> Vec<PathBuf> {
 /// executing. Writing to it directly fails there: `ETXTBSY` on Unix, a sharing violation on
 /// Windows. Renaming swaps the directory entry instead, which both platforms allow: the running
 /// daemon keeps the inode it started from and picks the new binary up when it next restarts.
-fn place_binary(dest: &Path) -> Result<()> {
+pub(crate) fn place_binary(dest: &Path) -> Result<()> {
     let src = std::env::current_exe().context("Failed to locate the running executable")?;
 
     if let (Ok(s), Ok(d)) = (src.canonicalize(), dest.canonicalize())
@@ -817,9 +816,11 @@ fn current_invocation() -> String {
         .join(" ")
 }
 
-/// Run a command and fail if it exits non-zero. Shared by the platform service modules.
+/// Run a command and fail if it exits non-zero. Shared by the Linux, macOS and BSD service modules;
+/// Windows registers through the shared `windows_service` module.
+#[cfg(not(windows))]
 fn run(cmd: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(cmd)
+    let status = std::process::Command::new(cmd)
         .args(args)
         .status()
         .with_context(|| format!("Failed to execute `{cmd}`"))?;
