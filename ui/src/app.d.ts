@@ -3,7 +3,14 @@
 declare global {
 	const __APP_VERSION__: string;
 	namespace App {
-		// interface Error {}
+		/**
+		 * What a boundary's fallback gets for an error, from `handleError` in `hooks.client.ts`. The
+		 * stack is the thrown error's, for a bug report.
+		 */
+		interface Error {
+			message: string;
+			stack?: string;
+		}
 		// interface Locals {}
 		// interface PageData {}
 		// interface PageState {}
