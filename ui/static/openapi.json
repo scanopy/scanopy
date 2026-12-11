@@ -690,6 +690,56 @@
         }
       }
     },
+    "/api/billing/billing-details": {
+      "post": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Save card billing details",
+        "description": "Writes the name, address and tax ID from the card form to the Stripe customer before the card\nis entered, so an invalid tax ID is refused on that step.",
+        "operationId": "save_card_billing_details",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardBillingDetails"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Billing details saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Billing not enabled or tax ID invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/billing/cancel": {
       "post": {
         "tags": [

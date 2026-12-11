@@ -15,6 +15,7 @@
 	// compile time, so this never pulls the injecting module into the bundle.
 	import type { Stripe, StripeElements, StripePaymentElement } from '@stripe/stripe-js';
 	import { readBillingDetails, type BillingDetailsElements } from './billing-details';
+	import { useSaveBillingDetailsMutation } from './queries';
 	import type { components } from '#lib/api/schema';
 
 	type CardBillingDetails = components['schemas']['CardBillingDetails'];
@@ -118,6 +119,7 @@
 	const wide = new MediaQuery('min-width: 768px');
 	let taxIdContainer = $state<HTMLDivElement | null>(null);
 	let billingFields: BillingDetailsElements | null = null;
+	const saveBillingDetails = useSaveBillingDetailsMutation();
 	let stripe: Stripe | null = null;
 	let elements: StripeElements | null = null;
 	let ready = $state(false);
@@ -283,11 +285,19 @@
 		busy = true;
 		errorMessage = '';
 		const read = await readBillingDetails(billingFields);
-		busy = false;
 		if ('error' in read) {
+			busy = false;
 			errorMessage = read.error;
 			return;
 		}
+		// Saved now so Stripe refuses an invalid tax ID on this step; the API client shows why.
+		try {
+			await saveBillingDetails.mutateAsync(read.details);
+		} catch {
+			busy = false;
+			return;
+		}
+		busy = false;
 		onDetailsDone?.();
 		step = 'payment';
 	}

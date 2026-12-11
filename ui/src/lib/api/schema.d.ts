@@ -274,6 +274,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/billing-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save card billing details
+         * @description Writes the name, address and tax ID from the card form to the Stripe customer before the card
+         *     is entered, so an invalid tax ID is refused on that step.
+         */
+        post: operations["save_card_billing_details"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/billing/cancel": {
         parameters: {
             query?: never;
@@ -20306,6 +20327,39 @@ export interface operations {
                 };
             };
             /** @description Invalid or expired token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    save_card_billing_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardBillingDetails"];
+            };
+        };
+        responses: {
+            /** @description Billing details saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Billing not enabled or tax ID invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
