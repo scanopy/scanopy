@@ -105,7 +105,6 @@ async fn initialize(
 
     tracing::info!(
         site_id = %request.site_id,
-        api_key = %request.api_key,
         "Received initialization signal",
     );
 
