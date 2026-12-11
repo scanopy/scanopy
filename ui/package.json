@@ -21,7 +21,6 @@
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@inlang/paraglide-js": "^2.15.1",
-		"@magidoc/plugin-svelte-prismjs": "^8.0.2",
 		"@playwright/test": "^1.65.0",
 		"@resvg/resvg-js": "^2.6.2",
 		"@sveltejs/adapter-static": "^4.0.1",

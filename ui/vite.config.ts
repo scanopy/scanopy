@@ -55,9 +55,9 @@ function thirdPartyLicenses(dependencies: Dependency[]): string {
 export default defineConfig({
 	test: {
 		include: ['src/tests/**/*.test.ts'],
-		// CodeContainer's Prism plugin imports a stylesheet from node_modules, which Node can't
+		// Prism's line-numbers plugin comes with a stylesheet in node_modules, which Node can't
 		// load; inlining it sends the import through Vite, which handles CSS.
-		server: { deps: { inline: ['@magidoc/plugin-svelte-prismjs', 'prismjs'] } }
+		server: { deps: { inline: ['prismjs'] } }
 	},
 	plugins: [
 		sveltekit({
