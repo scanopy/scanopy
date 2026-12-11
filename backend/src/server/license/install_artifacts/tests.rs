@@ -141,7 +141,7 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
         let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
         let tag = prepare.find("TAG=").expect("the latest tag is resolved");
         let bundle = prepare
-            .find(&daemon_bundle_download("$TAG"))
+            .find(&announce_steps_bash(&daemon_bundle_download("$TAG")))
             .expect("the bundle is downloaded for that tag");
         assert!(tag < bundle, "{method:?}");
     }
@@ -308,8 +308,12 @@ fn a_compose_install_generates_a_password_first_and_keeps_it_after() {
         .compose
         .unwrap()
         .install;
-    let start = install.find("# Generate a database password").unwrap();
-    let end = install.find("# Write your settings").unwrap();
+    // From the line after the step's announcement, so the script prints only the password.
+    let announced = install
+        .find("echo '==> Generate a database password")
+        .unwrap();
+    let start = announced + install[announced..].find('\n').unwrap() + 1;
+    let end = install.find("echo '==> Write your settings").unwrap();
     let script = format!("set -e\n{}printf %s \"$DB_PASSWORD\"", &install[start..end]);
     let run = |dir: &std::path::Path| {
         let output = std::process::Command::new("/bin/bash")
@@ -371,8 +375,13 @@ fn an_air_gapped_install_outside_the_copied_folder_stops_first() {
             .unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
+        // After the step's own announcement, the message is the only output.
         assert_eq!(
-            stdout.trim(),
+            stdout
+                .lines()
+                .filter(|line| !line.starts_with("==> "))
+                .collect::<Vec<_>>()
+                .join("\n"),
             "Run this inside the scanopy folder you copied over: cd into it, then run the command again.",
             "{method:?}: {stderr}"
         );
@@ -538,7 +547,8 @@ fn the_integrated_daemon_is_opt_in() {
         );
         for method in [ServerInstallMethod::Compose, ServerInstallMethod::Binary] {
             // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let off_text = all_text(off.command(method).unwrap()).replace(&daemon_bundle(), "");
+            let off_text = all_text(off.command(method).unwrap())
+                .replace(&announce_steps_bash(&daemon_bundle()), "");
             let on_text = all_text(on.command(method).unwrap());
             assert!(
                 !off_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
@@ -831,7 +841,9 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
         assert!(command.install.contains(&format!(".\\{file}")), "{file}");
     }
     assert!(prepare.contains(windows::POSTGRES_INSTALLER_URL));
-    assert!(prepare.contains(&daemon_bundle_download_powershell("$Tag")));
+    assert!(prepare.contains(&announce_steps_powershell(
+        &daemon_bundle_download_powershell("$Tag")
+    )));
     // The license URL and release check are off, as on Linux.
     let config = load_server_config(&herestring_env(&command.install));
     assert!(config.disable_update_check);
@@ -909,7 +921,10 @@ fn every_windows_step_runs_as_one_script_block() {
                 );
             }
             // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let text = all_text(&command).replace(&windows::windows_daemon_bundle(), "");
+            let text = all_text(&command).replace(
+                &announce_steps_powershell(&windows::windows_daemon_bundle()),
+                "",
+            );
             assert_eq!(
                 text.contains("scanopy-daemon"),
                 integrated_daemon,
