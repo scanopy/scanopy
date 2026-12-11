@@ -1373,6 +1373,7 @@ impl DaemonService {
                     org.id,
                     SetupOperation::Completed {
                         item_type: SetupItemDiscriminants::InstallDaemon,
+                        completion: SetupCompletion::Done,
                         subject_id: Some(daemon_id),
                         answers: None,
                     },

@@ -722,7 +722,7 @@
 	// dependency" opens the map without it.
 	const recordSetupItem = useRecordSetupItemMutation();
 	function finishDependencyTutorial() {
-		recordSetupItem.mutate('DependencyTutorial');
+		recordSetupItem.mutate({ item: 'DependencyTutorial', dismissed: false });
 		dismissDependencyTutorial();
 	}
 

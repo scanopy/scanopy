@@ -222,7 +222,7 @@ pub struct OrgNotifications {
     /// per overrun.
     #[serde(default)]
     pub license_over_instance_limit: bool,
-    /// The first steps the hourly Setup sweep last saw open on the org's Setup list, each with
+    /// The steps the hourly Setup sweep last saw open on the org's Setup list, each with
     /// when the sweep first saw it. A step that clears leaves the list.
     #[serde(default)]
     pub setup_items_open: StoredList<crate::server::setup::types::OpenSetupItem>,
@@ -278,10 +278,11 @@ pub struct OrganizationBase {
     /// The Setup item types the org has finished or dismissed.
     #[serde(
         default,
-        deserialize_with = "crate::server::shared::types::api::ignored"
+        deserialize_with = "crate::server::shared::types::api::ignored",
+        serialize_with = "super::stored_list::serialize_known"
     )]
-    #[schema(read_only, required)]
-    pub setup: Vec<SetupItemDiscriminants>,
+    #[schema(read_only, required, value_type = Vec<SetupItemDiscriminants>)]
+    pub setup: StoredList<SetupItemDiscriminants>,
     /// Whether a payment method is on file.
     #[serde(default)]
     #[schema(read_only)]

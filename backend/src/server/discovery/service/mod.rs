@@ -17,7 +17,7 @@ use crate::server::discovery::r#impl::types::{DiscoveryType, RunType};
 use crate::server::discovery_warnings::service::DiscoveryWarningService;
 use crate::server::hosts::service::HostService;
 use crate::server::organizations::service::OrganizationService;
-use crate::server::setup::types::{SetupItemDiscriminants, SetupOperation};
+use crate::server::setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation};
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{EntityEventFlags, EntityScope, Event};

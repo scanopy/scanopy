@@ -7,7 +7,7 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use super::items::{LicenseServerFacts, SetupContext, SetupCounts};
-use super::types::{SetupItemDiscriminants, SetupListEntry, SetupOperation};
+use super::types::{SetupCompletion, SetupItemDiscriminants, SetupListEntry, SetupOperation};
 use crate::server::{
     auth::{
         access::{Action, Resource},
@@ -192,6 +192,7 @@ impl SetupService {
                     organization_id,
                     SetupOperation::Completed {
                         item_type,
+                        completion: SetupCompletion::Done,
                         subject_id: None,
                         answers: None,
                     },

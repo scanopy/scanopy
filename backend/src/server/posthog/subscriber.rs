@@ -690,6 +690,7 @@ mod tests {
                         &system,
                         SetupOperation::Completed {
                             item_type: SetupItemDiscriminants::InstallDaemon,
+                            completion: crate::server::setup::types::SetupCompletion::Done,
                             subject_id: Some(Uuid::new_v4()),
                             answers: None,
                         },
@@ -705,6 +706,7 @@ mod tests {
                         &system,
                         SetupOperation::Completed {
                             item_type: SetupItemDiscriminants::RunFirstScan,
+                            completion: crate::server::setup::types::SetupCompletion::Done,
                             subject_id: Some(Uuid::new_v4()),
                             answers: None,
                         },

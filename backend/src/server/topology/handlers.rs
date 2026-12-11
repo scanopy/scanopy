@@ -8,7 +8,7 @@ use crate::server::{
         permissions::{Authorized, Can, Read, Write},
     },
     config::AppState,
-    setup::types::{SetupItemDiscriminants, SetupOperation},
+    setup::types::{SetupCompletion, SetupItemDiscriminants, SetupOperation},
     shared::{
         handlers::{
             query::{FilterQueryExtractor, SiteFilterQuery},
@@ -192,6 +192,7 @@ async fn get_topology_data(
                     org.id,
                     SetupOperation::Completed {
                         item_type,
+                        completion: SetupCompletion::Done,
                         subject_id: None,
                         answers: None,
                     },

@@ -66,7 +66,7 @@ async fn fixture(
     recorded: &[SetupItemDiscriminants],
 ) -> Fixture {
     let mut org = organization();
-    org.base.setup = recorded.to_vec();
+    org.base.setup = recorded.to_vec().into();
     // Every feature, so a Setup item is held back only by the condition under test.
     org.base.plan = get_enterprise_plan();
     storage.organizations.create(&org).await.unwrap();
@@ -370,7 +370,8 @@ async fn the_demo_orgs_issues_span_both_sites_and_no_setup_gaps() {
         SetupItemDiscriminants::InstallDaemon,
         SetupItemDiscriminants::RunFirstScan,
         SetupItemDiscriminants::OpenTopology,
-    ];
+    ]
+    .into();
     storage.organizations.create(&org).await.unwrap();
     let owner = user(&org.id);
     storage.users.create(&owner).await.unwrap();

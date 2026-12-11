@@ -29,6 +29,29 @@ impl<T> Default for StoredList<T> {
     }
 }
 
+impl<T: DeserializeOwned> StoredList<T> {
+    /// The list `values` stores: each one this build parses, and the rest kept as written.
+    pub fn from_values(values: Vec<serde_json::Value>) -> Self {
+        let mut list = Self::default();
+        for value in values {
+            match serde_json::from_value::<T>(value.clone()) {
+                Ok(entry) => list.known.push(entry),
+                Err(_) => list.unread.push(value),
+            }
+        }
+        list
+    }
+}
+
+/// Serializes only the entries this build parsed, for a list an API response carries: a client
+/// can't read the rest either. Storage writes the whole list through `Serialize`.
+pub fn serialize_known<T: Serialize, S: Serializer>(
+    list: &StoredList<T>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    list.known.serialize(serializer)
+}
+
 impl<T> From<Vec<T>> for StoredList<T> {
     fn from(known: Vec<T>) -> Self {
         Self {
@@ -92,14 +115,9 @@ impl<T: Serialize> Serialize for StoredList<T> {
 
 impl<'de, T: DeserializeOwned> Deserialize<'de> for StoredList<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut list = Self::default();
-        for value in Vec::<serde_json::Value>::deserialize(deserializer)? {
-            match serde_json::from_value::<T>(value.clone()) {
-                Ok(entry) => list.known.push(entry),
-                Err(_) => list.unread.push(value),
-            }
-        }
-        Ok(list)
+        Ok(Self::from_values(Vec::<serde_json::Value>::deserialize(
+            deserializer,
+        )?))
     }
 }
 

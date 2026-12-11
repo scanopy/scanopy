@@ -442,7 +442,7 @@ pub fn organization() -> Organization {
             stripe_customer_id: None,
             plan: crate::server::billing::plans::get_free_plan(),
             plan_status: None,
-            setup: vec![],
+            setup: Default::default(),
             has_payment_method: false,
             bills_by_invoice: false,
             trial_end_date: None,

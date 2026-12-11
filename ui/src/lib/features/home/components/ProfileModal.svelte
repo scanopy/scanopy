@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { useProfileUpdateMutation } from '#lib/features/auth/queries.ts';
+	import { useRecordSetupItemMutation } from '#lib/features/organizations/queries.ts';
+	import { useCan } from '#lib/features/auth/access.ts';
 	import { createForm } from '@tanstack/svelte-form';
 	import { submitForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
@@ -34,6 +36,7 @@
 	let { isOpen = false, onClose }: { isOpen?: boolean; onClose: () => void } = $props();
 
 	const profileMutation = useProfileUpdateMutation();
+	const recordSetupItem = useRecordSetupItemMutation();
 
 	const roleOptions = [
 		{ value: '', label: home_profileRoleSelect(), disabled: true },
@@ -71,14 +74,18 @@
 		}
 	}));
 
-	/** Records the item with no answers, so it leaves the list. */
+	/** Records the question dismissed, with no answers, so it leaves the list. */
 	async function dismiss() {
-		await profileMutation.mutateAsync({ job_title: undefined, company_size: undefined });
+		await recordSetupItem.mutateAsync({ item: 'AnswerProfile', dismissed: true });
 		onClose();
 	}
 
+	/** Dismissing records the step, which takes Setup write (a Viewer has none), as the row's X does. */
+	const can = useCan();
 	let actions = $derived<ModalAction[]>([
-		{ role: 'secondary', label: common_dismiss(), onClick: dismiss },
+		...(can('Setup', 'Write')
+			? [{ role: 'secondary' as const, label: common_dismiss(), onClick: dismiss }]
+			: []),
 		{
 			role: 'primary',
 			label: common_submit(),
