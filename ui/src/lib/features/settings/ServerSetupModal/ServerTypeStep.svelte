@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Cloud, CloudOff } from '@lucide/svelte';
+	import { Cloud, CloudOff, ExternalLink } from '@lucide/svelte';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
@@ -10,6 +10,7 @@
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { billingPlans, features } from '#lib/shared/stores/metadata.ts';
 	import { joinList } from '#lib/i18n/list.ts';
+	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import {
@@ -26,6 +27,8 @@
 		settings_serverSetup_compareFeatures,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_outboundConnectionsHint,
+		settings_serverSetup_outboundConnectionsLinkText,
 		settings_serverSetup_planAlsoIncludes,
 		settings_serverSetup_planTrialStarts,
 		settings_serverSetup_planTrialUntil,
@@ -96,6 +99,10 @@
 	// A card on another plan carries its own comparison link; otherwise it sits under the cards.
 	let cardComparesPlans = $derived(addedFeatures(airGappedPlanType).length > 0);
 
+	const OUTBOUND_CONNECTIONS_DOCS = '/docs/reference/outbound-connections/';
+	// The Online card's footer sentence, split where the link goes.
+	const outboundParts = settings_serverSetup_outboundConnectionsHint().split('%link%');
+
 	/** The trial `plan` starts or is in, as its card's price line words it. */
 	function trialLabel(plan: BillingPlan): string | null {
 		const trial = planTrial(plan, org, trialPending);
@@ -114,7 +121,8 @@
 	disabled: boolean,
 	why: { tooltip?: string; popover?: Snippet },
 	planType: string | null,
-	details: Snippet | null
+	details: Snippet | null,
+	footer: Snippet | null
 )}
 	{@const selected = deployment === type}
 	{@const plan = plans.find((option) => option.type === planType) ?? null}
@@ -189,6 +197,13 @@
 								{settings_serverSetup_compareFeatures()}
 							</button>
 						</p>
+					{:else if footer}
+						<p
+							class="border-t pt-3 text-xs text-secondary"
+							style="border-color: var(--color-border)"
+						>
+							{@render footer()}
+						</p>
 					{/if}
 				</div>
 			</label>
@@ -232,6 +247,19 @@
 	{/if}
 {/snippet}
 
+<!-- Where an online server's connections are listed, for opening them in a firewall. -->
+{#snippet onlineFooter()}
+	{outboundParts[0]}<a
+		href={docsUrl(OUTBOUND_CONNECTIONS_DOCS)}
+		target="_blank"
+		rel="external noopener noreferrer"
+		class="text-link hover:underline"
+		>{settings_serverSetup_outboundConnectionsLinkText()}<ExternalLink
+			class="ml-0.5 inline h-3 w-3"
+		/></a
+	>{outboundParts[1] ?? ''}
+{/snippet}
+
 <div class="space-y-3">
 	<div class="grid gap-3 sm:grid-cols-2">
 		{@render deploymentCard(
@@ -246,7 +274,8 @@
 					: undefined
 			},
 			orgPlanType,
-			null
+			null,
+			onlineFooter
 		)}
 		{@render deploymentCard(
 			'Offline',
@@ -256,7 +285,8 @@
 			heldKeyType !== 'Offline' && access.blocker != null,
 			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
 			airGappedPlanType,
-			airGappedDetails
+			airGappedDetails,
+			null
 		)}
 	</div>
 	{#if !cardComparesPlans}
