@@ -26,13 +26,10 @@ const STATIC = 'a static list';
 const OPTIONS = "a control's options: two with one value would be one choice";
 const ACTIONS = 'actions the caller writes: two with one label would read as one action';
 const ALLOWED: Record<string, string> = {
-	// GH #906, left in on purpose so the inspector's per-field boundary can be tested end to end
-	// against a host with two IP address rows for one address. The follow-up commit dedupes the
-	// identifiers where the rows are built and removes this entry.
 	'lib/features/topology/components/panel/inspectors/shared/EntityDetailRows.svelte::value':
-		'left broken for the boundary E2E test; fixed in the follow-up commit',
+		'deduplicated in detailRows (GH #906)',
 	'lib/features/topology/components/panel/inspectors/shared/EntityDetailRows.svelte::tag.label':
-		'deduplicated by value where the row is built; one metadata value has one name',
+		'deduplicated by value in detailRows; one metadata value has one name',
 
 	'lib/features/auth/components/AuthMethodSelector.svelte::provider.slug':
 		"the slug is a configured provider's identifier",
