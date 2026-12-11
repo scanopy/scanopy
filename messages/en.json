@@ -4028,7 +4028,7 @@
 	"support_reportBugLogCopied": "The log is on your clipboard. Go back to Scanopy and paste it into your bug report.",
 	"support_reportBugLogSaved": "This host has no clipboard, so the log is saved in {path}. Copy it from there, then go back to Scanopy and paste it into your bug report.",
 	"support_reportBugLogStep": "Copy the daemon's log",
-	"support_reportBugNotListed": "If the log shows an error that isn't listed here, report it as a bug.",
+	"support_reportBugNotListedBelow": "If the log shows an error that isn't listed here, use Report a Bug below to send it to us.",
 	"support_reportBugOpenGithub": "Open a bug report on GitHub",
 	"support_reportBugOpenStep": "Open the report",
 	"support_reportBugPasteHint": "Paste the log into the report.",
