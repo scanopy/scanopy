@@ -30,7 +30,6 @@
 	import { canPay, getTrialDaysLeft } from '#lib/shared/utils/trial.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
@@ -57,8 +56,6 @@
 		settings_billing_license_selfHostedPlanRequired,
 		settings_billing_license_addServer,
 		settings_billing_license_allServerSlotsTaken,
-		settings_billing_license_setUpAirGappedServer,
-		settings_billing_license_setUpOnlineServer,
 		settings_billing_license_setUpServer,
 		settings_billing_license_useCloudInstead,
 		settings_billing_payInvoice
@@ -172,7 +169,6 @@
 			await rotateMutation.mutateAsync();
 			showRotatedKey = true;
 			pushSuccess(settings_billing_license_rotated());
-			trackEvent('license_key_rotated');
 		} catch {
 			// The API client toasts the error.
 		}
@@ -316,11 +312,9 @@
 											disabled={!currentKey || allServersTaken}
 										>
 											<!-- An online key that has checked in already runs a server: this one is another. -->
-											{keyType === 'Offline'
-												? settings_billing_license_setUpAirGappedServer()
-												: hasCheckedIn
-													? settings_billing_license_addServer()
-													: settings_billing_license_setUpOnlineServer()}
+											{keyType === 'Online' && hasCheckedIn
+												? settings_billing_license_addServer()
+												: settings_billing_license_setUpServer()}
 										</button>
 									</span>
 									{#if hasCheckedIn}

@@ -3599,8 +3599,6 @@
 	"settings_billing_license_serverDeleteConfirm": "Deleting frees this server's slot for another server. If the server is still running, it reappears here at its next check-in, within a few hours. To lock out a running server, rotate the license key and give the new key only to the servers you keep.",
 	"settings_billing_license_serverDeleteTitle": "Delete this server?",
 	"settings_billing_license_serversHint": "Servers that have checked in with your Online key. Production servers and servers started with SCANOPY_NON_PRODUCTION=true for staging or testing count against separate limits. Every container and replica on one database counts as one server, and a server stops counting a week after its last check-in.",
-	"settings_billing_license_setUpAirGappedServer": "Set up your air-gapped server",
-	"settings_billing_license_setUpOnlineServer": "Set up your online server",
 	"settings_billing_license_setUpServer": "Set up your server",
 	"settings_billing_license_trialEnds": "Trial ends",
 	"settings_billing_license_trialStartsAtSetup": "Your {days}-day trial starts when you set up your server. No card needed.",

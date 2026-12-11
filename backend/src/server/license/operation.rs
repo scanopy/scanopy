@@ -22,12 +22,29 @@ use crate::server::license::types::LicenseKeyType;
     Deserialize,
 ))]
 pub enum LicenseOperation {
-    /// The org's first license key was issued, of either type: an online key on its first mint,
-    /// or an air-gapped key requested by an org that held no key. Fires once per org. Rotations
-    /// and switches between types are other actions, tracked by the frontend. Published as the
-    /// owner who asked for the key.
+    /// A license key was handed out on request (`POST /licenses/keys`): every key the server
+    /// setup generates, whether the org's first, a switch to the other type, or the same key
+    /// again. Reading the current key publishes nothing. Published as the owner who asked.
     LicenseKeyIssued {
         /// The org's plan when the key was issued.
+        #[serde(default)]
+        plan: Option<BillingPlan>,
+        key_type: LicenseKeyType,
+        /// What the request did to the org's key. Events recorded before this field existed
+        /// were all first keys.
+        #[serde(default)]
+        issue: LicenseKeyIssue,
+        /// The request started the org's license trial.
+        #[serde(default)]
+        started_trial: bool,
+        /// Log only.
+        #[serde(skip)]
+        key_version: i64,
+    },
+    /// The org's key was rotated: every key issued so far is retired and the new one replaces
+    /// it. Published as the owner who rotated it.
+    LicenseKeyRotated {
+        /// The org's plan at the rotation.
         #[serde(default)]
         plan: Option<BillingPlan>,
         key_type: LicenseKeyType,
@@ -87,6 +104,20 @@ pub enum LicenseOperation {
     },
 }
 
+/// What a key request did to the org's key.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, strum::Display)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum LicenseKeyIssue {
+    /// The org held no key before.
+    #[default]
+    First,
+    /// The org held a key of the other type, which this one retired.
+    Switched,
+    /// The org already held a key of this type and got the same key again.
+    Repeated,
+}
+
 impl LicenseOperation {
     /// The plan the event carries, which PostHog sets as the person and group `plan_type`: the
     /// same id the event sends as `metadata.plan.type`. `None` leaves `plan_type` as it is.
@@ -96,7 +127,8 @@ impl LicenseOperation {
             Self::LicenseKeyIssued { plan, .. } | Self::LicenseActivated { plan, .. } => {
                 plan.as_ref().map(|plan| plan.id())
             }
-            Self::LicenseServerUpgraded { .. }
+            Self::LicenseKeyRotated { .. }
+            | Self::LicenseServerUpgraded { .. }
             | Self::LicenseCheckInsStopped { .. }
             | Self::LicenseCheckInsResumed { .. }
             | Self::LicenseInstanceLimitExceeded { .. }
@@ -108,7 +140,8 @@ impl LicenseOperation {
     /// `#[serde(skip)]`, so neither the JSON line nor PostHog sees them.
     pub fn describe_log_only_fields(&self) -> Option<String> {
         match self {
-            Self::LicenseKeyIssued { key_version, .. } => {
+            Self::LicenseKeyIssued { key_version, .. }
+            | Self::LicenseKeyRotated { key_version, .. } => {
                 Some(format!("key version {key_version}"))
             }
             _ => None,

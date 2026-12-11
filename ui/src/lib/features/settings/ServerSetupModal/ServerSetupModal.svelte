@@ -961,11 +961,7 @@
 					generateError = error.message;
 				return;
 			}
-			trackEvent('server_setup_key_generated', {
-				key_type: deployment,
-				started_trial: startsTrial,
-				switched_plan: switchesPlan?.type ?? null
-			});
+			// The server publishes license_key_issued for this request.
 			const org = (await organizationQuery.refetch()).data;
 			if (startsTrial && org?.trial_end_date) {
 				pushSuccess(
