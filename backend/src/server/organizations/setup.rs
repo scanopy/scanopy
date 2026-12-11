@@ -375,8 +375,9 @@ impl OrgSetupService {
                     url: None,
                     seed_credential_refs: Vec::new(),
                     daemon_id: None,
-                    // The integrated daemon ships in the Linux server image.
-                    os: Some(DaemonOs::Linux),
+                    // The integrated daemon runs on this server's host: Linux in the server image
+                    // or a Linux binary install, Windows in a Windows install.
+                    os: Some(DaemonOs::current()),
                 },
                 None,
                 authentication,
