@@ -32,7 +32,9 @@ export function createBillingDetailsElements(
 		}),
 		taxId: elements.create('taxId', {
 			visibility: 'auto',
-			fields: { businessName: 'never' }
+			fields: { businessName: 'never' },
+			// Required wherever it shows: `visibility` already hides it where no tax ID applies.
+			validation: { taxId: { required: 'always' } }
 		})
 	};
 }

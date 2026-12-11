@@ -1,8 +1,8 @@
 use crate::server::auth::middleware::permissions::{Authorized, Billing, Can, Read, Write};
 use crate::server::billing::types::api::{
-    CancelSubscriptionRequest, CancelSubscriptionResponse, ChangePlanPreview, ChangePlanRequest,
-    CreateCheckoutRequest, FinalizePaymentMethodRequest, PauseSubscriptionRequest, SaveOfferCoupon,
-    SetupIntentResponse,
+    CancelSubscriptionRequest, CancelSubscriptionResponse, CardBillingDetails, ChangePlanPreview,
+    ChangePlanRequest, CreateCheckoutRequest, FinalizePaymentMethodRequest,
+    PauseSubscriptionRequest, SaveOfferCoupon, SetupIntentResponse,
 };
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::AppState;
@@ -24,6 +24,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(create_checkout_session))
         .routes(routes!(create_payment_method_setup_intent))
         .routes(routes!(finalize_payment_method))
+        .routes(routes!(save_card_billing_details))
         .routes(routes!(change_plan))
         .routes(routes!(preview_plan_change))
         .routes(routes!(handle_webhook))
@@ -305,6 +306,40 @@ async fn finalize_payment_method(
                 request.billing_details,
                 auth.into_entity(),
             )
+            .await?;
+        Ok(Json(ApiResponse::success(())))
+    } else {
+        Err(ApiError::billing_setup_incomplete())
+    }
+}
+
+/// Save card billing details
+///
+/// Writes the name, address and tax ID from the card form to the Stripe customer before the card
+/// is entered, so an invalid tax ID is refused on that step.
+#[utoipa::path(
+    post,
+    path = "/billing-details",
+    tags = [api_tags::INTERNAL],
+    request_body = CardBillingDetails,
+    responses(
+        (status = 200, description = "Billing details saved", body = EmptyApiResponse),
+        (status = 400, description = "Billing not enabled or tax ID invalid", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+async fn save_card_billing_details(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<Can<Billing, Write>>,
+    ApiJson(details): ApiJson<CardBillingDetails>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    let organization_id = auth
+        .organization_id()
+        .ok_or_else(ApiError::organization_required)?;
+
+    if let Some(billing_service) = state.services.billing_service.clone() {
+        billing_service
+            .save_card_billing_details(organization_id, details, auth.into_entity())
             .await?;
         Ok(Json(ApiResponse::success(())))
     } else {

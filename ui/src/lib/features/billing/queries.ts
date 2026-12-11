@@ -93,6 +93,21 @@ export function useCreateSetupIntentMutation() {
 }
 
 /**
+ * Save the card form's billing details before the card is entered: Stripe refuses an invalid
+ * tax ID here, while the buyer is still on that step.
+ */
+export function useSaveBillingDetailsMutation() {
+	return createMutation(() => ({
+		mutationFn: async (billingDetails: components['schemas']['CardBillingDetails']) => {
+			requireSuccess(
+				await apiClient.POST('/api/billing/billing-details', { body: billingDetails })
+			);
+			return true;
+		}
+	}));
+}
+
+/**
  * Mutation hook to finalize a client-confirmed SetupIntent — sets the collected
  * card as the customer's default payment method and flips has_payment_method.
  */

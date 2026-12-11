@@ -807,6 +807,22 @@ impl BillingService {
             .await
     }
 
+    /// Save the card form's billing details before the card is entered, so Stripe refuses an
+    /// invalid tax ID while the buyer is still on that step. Stripe can't validate a tax ID
+    /// without saving it.
+    pub async fn save_card_billing_details(
+        &self,
+        organization_id: Uuid,
+        details: CardBillingDetails,
+        authentication: AuthenticatedEntity,
+    ) -> Result<(), Error> {
+        let customer_id = self
+            .get_or_create_customer(organization_id, authentication)
+            .await?;
+        self.apply_card_billing_details(&customer_id, &details)
+            .await
+    }
+
     /// Record the name, address and tax ID collected beside a card on the Stripe customer.
     pub(crate) async fn apply_card_billing_details(
         &self,
@@ -845,8 +861,7 @@ impl BillingService {
                             if errors.code == Some(stripe_shared::ApiErrorsCode::TaxIdInvalid) =>
                         {
                             refused(format!(
-                                "Tax ID {} isn't valid. Go back to Billing details, correct it \
-                                 and try again.",
+                                "Tax ID {} isn't valid. Check the number and try again.",
                                 tax_id.value
                             ))
                         }
