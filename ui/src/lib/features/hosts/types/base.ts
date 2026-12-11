@@ -21,6 +21,7 @@ export type Host = components['schemas']['Host'] &
 		| 'display_name'
 		| 'display_name_rung'
 		| 'name_ladder'
+		| 'mac_vendors'
 		| 'device_type'
 		| 'device_type_source'
 		| 'virtualization_parent_host_id'

@@ -12835,6 +12835,11 @@ export interface components {
          */
         HostResponse: {
             /**
+             * @description IEEE registrants for the MAC addresses included in this response. A missing vendor means
+             *     the address is local, special, or has no known assignment; it is not a device manufacturer.
+             */
+            readonly mac_vendors?: components["schemas"]["MacVendor"][];
+            /**
              * @description The asset tag the device reports: ENTITY-MIB entPhysicalAssetID. Read-only: discovery is
              *     the only writer, so it always says what the device itself carries.
              */
@@ -14968,6 +14973,11 @@ export interface components {
              * @description The account password.
              */
             password: string;
+        };
+        /** @description The IEEE assignment holder associated with one MAC address. */
+        MacVendor: {
+            mac_address: string;
+            vendor?: string | null;
         };
         MacEvidence: {
             /**

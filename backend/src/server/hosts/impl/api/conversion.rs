@@ -6,12 +6,80 @@
 
 use super::*;
 
+fn mac_vendors(addresses: impl Iterator<Item = mac_address::MacAddress>) -> Vec<MacVendor> {
+    use crate::server::hosts::service::mac_identity::{classify, MacQuality};
+    use crate::server::shared::oui;
+
+    let mut macs: Vec<_> = addresses.collect();
+    macs.sort_by_key(|mac| mac.bytes());
+    macs.dedup();
+    macs.into_iter()
+        .map(|mac| {
+            let mac_address = mac.to_string().to_uppercase();
+            let vendor = (classify(&mac) == MacQuality::Strong)
+                .then(|| oui::lookup_by_mac(&mac_address))
+                .flatten()
+                .filter(|entry| {
+                    !entry.company_name.eq_ignore_ascii_case("IEEE Registration Authority")
+                })
+                .map(|entry| entry.company_name.clone());
+            MacVendor { mac_address, vendor }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod mac_vendor_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_distinct_addresses_without_claiming_local_or_special_macs() {
+        assert!(mac_vendors(std::iter::empty()).is_empty());
+        let addresses = [
+            "3c:22:fb:00:00:01", // Apple
+            "3c:22:fb:00:00:01", // repeated
+            "b8:e9:37:00:00:01", // Sonos
+            "3e:22:fb:00:00:01", // locally administered
+            "01:00:5e:00:00:01", // multicast
+            "00:00:00:00:00:00", // placeholder
+            "00:00:5e:00:01:01", // VRRP
+            "04:00:00:00:00:01", // unassigned block
+        ];
+        let result = mac_vendors(addresses.into_iter().map(|mac| mac.parse().unwrap()));
+        assert_eq!(result.len(), 7);
+        let vendor = |mac: &str| {
+            result.iter().find(|item| item.mac_address == mac).unwrap().vendor.as_deref()
+        };
+        assert!(vendor("3C:22:FB:00:00:01").unwrap().to_lowercase().contains("apple"));
+        assert!(vendor("B8:E9:37:00:00:01").unwrap().to_lowercase().contains("sonos"));
+        for mac in [
+            "3E:22:FB:00:00:01", "01:00:5E:00:00:01", "00:00:00:00:00:00",
+            "00:00:5E:00:01:01", "04:00:00:00:00:01",
+        ] {
+            assert_eq!(vendor(mac), None, "{mac}");
+        }
+    }
+
+    #[test]
+    fn resolves_smaller_ieee_blocks_to_their_holder() {
+        let result = mac_vendors(
+            ["C8:5C:E2:70:00:01", "8C:1F:64:AF:A0:01"]
+                .into_iter()
+                .map(|mac| mac.parse().unwrap()),
+        );
+        assert!(result.iter().all(|item| item.vendor.as_deref().is_some_and(
+            |vendor| vendor != "IEEE Registration Authority"
+        )));
+    }
+}
+
 impl HostResponse {
     /// Convert HostResponse back to a Host entity (without children).
     /// Uses exhaustive destructuring to ensure compile error if HostResponse changes.
     pub fn to_host(&self) -> Host {
         // Exhaustive destructuring of HostResponse
         let HostResponse {
+            mac_vendors: _,
             id,
             created_at,
             updated_at,
@@ -164,6 +232,11 @@ impl HostResponse {
         services: Vec<Service>,
         interfaces: Vec<Interface>,
     ) -> Self {
+        let mac_vendors = mac_vendors(
+            ip_addresses.iter().filter_map(|ip| ip.base.mac_address.as_ref())
+                .chain(interfaces.iter().filter_map(|interface| interface.base.mac_address.as_ref()))
+                .map(|item| item.value().0),
+        );
         // Before the destructure below consumes `host`. The same ladder topology titles a host
         // container with, so the two surfaces cannot disagree about what a nameless device is
         // called.
@@ -245,6 +318,7 @@ impl HostResponse {
         } = base;
 
         Self {
+            mac_vendors,
             id,
             created_at,
             updated_at,
