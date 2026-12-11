@@ -47,7 +47,8 @@ export async function readBillingDetails(
 	const address = await fields.address.getValue();
 	if (!address.complete) return { error: billing_invoice_addressIncomplete() };
 	const taxId = await fields.taxId.getValue();
-	if (taxId.visible && !taxId.complete) return { error: billing_taxIdRequired() };
+	// The element is optional by default, so an empty field reports itself complete.
+	if (taxId.visible && (taxId.empty || !taxId.complete)) return { error: billing_taxIdRequired() };
 	return {
 		details: {
 			name: address.value.name,

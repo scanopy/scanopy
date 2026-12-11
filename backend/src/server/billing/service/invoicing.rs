@@ -838,7 +838,20 @@ impl BillingService {
                 CreateCustomerTaxId::new(customer_id.clone(), type_, tax_id.value.clone())
                     .send(&self.stripe)
                     .await
-                    .map_err(|e| refused(format!("Stripe rejected the tax ID: {e}")))?;
+                    .map_err(|e| match e {
+                        // The Tax ID Element checks only the format; Stripe also checks the
+                        // number itself, such as a VAT number's check digits.
+                        stripe::StripeError::Stripe(errors, _)
+                            if errors.code == Some(stripe_shared::ApiErrorsCode::TaxIdInvalid) =>
+                        {
+                            refused(format!(
+                                "Tax ID {} isn't valid. Go back to Billing details, correct it \
+                                 and try again.",
+                                tax_id.value
+                            ))
+                        }
+                        other => other.into(),
+                    })?;
             }
         }
         Ok(())
