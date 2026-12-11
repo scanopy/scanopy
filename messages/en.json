@@ -3798,7 +3798,7 @@
 	"settings_serverSetup_pickMethodAndArch": "Pick an install method and the server architecture to see the install commands.",
 	"settings_serverSetup_pickOs": "Pick the server OS to see the install commands.",
 	"settings_serverSetup_planAlsoIncludes": "Adds {features}.",
-	"settings_serverSetup_pricesFootnote": "Prices exclude applicable taxes.",
+	"settings_serverSetup_plusTax": "+ tax",
 	"settings_serverSetup_planSwitchPending": "Your plan change hasn't come through yet. Try again.",
 	"settings_serverSetup_planTrialStarts": "{days}-day free trial, no card required",
 	"settings_serverSetup_planTrialUntil": "Free trial until {date}",
