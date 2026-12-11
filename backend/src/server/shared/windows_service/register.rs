@@ -38,17 +38,28 @@ fn sc(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-/// Registers `service` to start at boot and restart after a crash, then starts it. Any earlier
-/// registration with the same id is removed first, so running the install again replaces it.
-pub fn register_service(service: &WindowsService) -> Result<()> {
-    // Silence the best-effort stop and delete. On a fresh install they print "[SC] OpenService
-    // FAILED 1060" (the service does not exist), which is expected here and only confuses users.
-    sc_quietly(&["stop", service.id]);
-    sc_quietly(&["delete", service.id]);
+/// Whether a service with this id is registered.
+fn service_exists(id: &str) -> bool {
+    Command::new("sc")
+        .args(["query", id])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
 
-    // `sc create` requires a space after each `key=`, so the value is a separate argument.
-    let mut create = vec![
-        "create",
+/// Registers `service` to start at boot and restart after a crash, then starts it. Running the
+/// install again updates the existing registration in place and restarts the service on the new
+/// binary. Deleting and recreating it instead fails with 1072 (marked for deletion) while the
+/// old service is still running, because `sc delete` only removes it once its process exits.
+pub fn register_service(service: &WindowsService) -> Result<()> {
+    let exists = service_exists(service.id);
+
+    // `sc create` and `sc config` require a space after each `key=`, so the value is a separate
+    // argument.
+    let mut register = vec![
+        if exists { "config" } else { "create" },
         service.id,
         "binPath=",
         &service.command_line,
@@ -57,10 +68,13 @@ pub fn register_service(service: &WindowsService) -> Result<()> {
         "DisplayName=",
         service.display_name,
     ];
-    if let Some(depends_on) = service.depends_on {
-        create.extend(["depend=", depends_on]);
+    match service.depends_on {
+        Some(depends_on) => register.extend(["depend=", depends_on]),
+        // `/` clears a dependency an earlier registration set.
+        None if exists => register.extend(["depend=", "/"]),
+        None => {}
     }
-    sc(&create)?;
+    sc(&register)?;
     // Restart the service 10s after it exits without reporting STOPPED. The daemon exits that way
     // when a scan wedges its discovery runtime, and the restart is how it recovers.
     sc(&[
@@ -71,7 +85,11 @@ pub fn register_service(service: &WindowsService) -> Result<()> {
         "actions=",
         "restart/10000",
     ])?;
-    sc(&["start", service.id])
+    if exists {
+        restart_service(service.id)
+    } else {
+        sc(&["start", service.id])
+    }
 }
 
 /// How long [`restart_service`] waits for the service to report STOPPED.
@@ -108,13 +126,7 @@ pub fn restart_service(id: &str) -> Result<()> {
 
 /// Returns whether the service existed before removal. Stop and delete are best-effort.
 pub fn deregister_service(id: &str) -> Result<bool> {
-    let existed = Command::new("sc")
-        .args(["query", id])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
+    let existed = service_exists(id);
 
     sc_quietly(&["stop", id]);
     sc_quietly(&["delete", id]);

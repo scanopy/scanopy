@@ -40,8 +40,10 @@ const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
 const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
 const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
 /// Installs the daemon binary at `$1` as a systemd service that waits for the server to provision
-/// it, on the port the server dials.
-const NATIVE_DAEMON_INSTALL: &str = "--server-url http://127.0.0.1:60072 --daemon-port 60073";
+/// it, on the port the server dials. The command carries no API key, so without `--instance` a
+/// second run finds a daemon already installed and asks whether to add another one.
+const NATIVE_DAEMON_INSTALL: &str =
+    "--server-url http://127.0.0.1:60072 --daemon-port 60073 --instance scanopy-daemon";
 /// The air-gapped compose install carries its images in this file.
 const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
