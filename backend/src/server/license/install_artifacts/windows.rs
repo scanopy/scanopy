@@ -55,6 +55,11 @@ const WAIT_AND_VERIFY: &str = r#"# Wait up to 3 minutes for the server to start,
 foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/health | Out-Null; break } catch { Start-Sleep -Seconds 5 } }
 [regex]::Matches((Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:60072/api/config).Content, '"(deployment_type|license_status|license_problem)":("[^"]*"|null)') | ForEach-Object Value"#;
 
+/// Opens both install steps. Without elevation the PostgreSQL installer, the ACL-restricted `server.env`
+/// and the service registration all fail partway, so stop before anything runs and say why.
+const REQUIRE_ADMIN: &str = r#"# Check this PowerShell was opened with Run as administrator
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again."; return }"#;
+
 /// A 48-character hex secret from the system's cryptographic random source.
 const NEW_SECRET: &str = r#"function New-Secret { $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString('x2') }) }"#;
 
@@ -160,7 +165,8 @@ pub(super) fn windows_install(
         String::new()
     };
     format!(
-        r#"# Download the server into a scanopy folder under TEMP. An administrator PowerShell starts in System32.
+        r#"{REQUIRE_ADMIN}
+# Download the server into a scanopy folder under TEMP. An administrator PowerShell starts in System32.
 New-Item -ItemType Directory -Force "$env:TEMP\scanopy" | Out-Null
 Set-Location "$env:TEMP\scanopy"
 {}{database}
@@ -225,7 +231,8 @@ pub(super) fn windows_offline_install(env: &str, daemon: bool, local_db: bool) -
         String::new()
     };
     format!(
-        r#"# Check this runs inside the scanopy folder you copied over
+        r#"{REQUIRE_ADMIN}
+# Check this runs inside the scanopy folder you copied over
 if (-not (Test-Path .\{SERVER_EXE})) {{ Write-Host "Run this inside the scanopy folder you copied over: cd into it, then run the command again."; return }}{database}
 # Copy the daemon files the server gives daemon hosts
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
