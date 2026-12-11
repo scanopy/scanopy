@@ -429,8 +429,7 @@
 {/if}
 
 <ReportBugModal
-	daemonId={payload.daemon_id}
-	{payload}
+	context={{ type: 'Daemon', daemonId: payload.daemon_id, payload }}
 	isOpen={reportingBug}
 	onClose={() => (reportingBug = false)}
 />

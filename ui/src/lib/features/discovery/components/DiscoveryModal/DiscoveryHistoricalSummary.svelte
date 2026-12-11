@@ -100,11 +100,12 @@
 		if (!settings) {
 			return [];
 		}
-		const result: { label: string; value: string }[] = [];
+		const result: { id: string; label: string; value: string }[] = [];
 		for (const field of fields) {
 			const val = settings[field.id as keyof typeof settings];
 			if (val !== undefined && val !== null && String(val) !== field.default_value) {
 				result.push({
+					id: field.id,
 					label: field.label,
 					value: field.field_type === 'boolean' ? (val ? 'Yes' : 'No') : String(val)
 				});
@@ -210,7 +211,7 @@
 			<InfoRow label={common_ipAddresses()}>{rescan.ips.join(', ')}</InfoRow>
 			<InfoRow label={discovery_portsVerified()}>{(rescan.ports ?? []).length}</InfoRow>
 			{#if nonDefaultSettings.length > 0}
-				{#each nonDefaultSettings as setting (setting.label)}
+				{#each nonDefaultSettings as setting (setting.id)}
 					<InfoRow label={setting.label}>{setting.value}</InfoRow>
 				{/each}
 			{:else}
@@ -226,7 +227,7 @@
 				{hostNamingLabel}
 			</InfoRow>
 			{#if nonDefaultSettings.length > 0}
-				{#each nonDefaultSettings as setting (setting.label)}
+				{#each nonDefaultSettings as setting (setting.id)}
 					<InfoRow label={setting.label}>{setting.value}</InfoRow>
 				{/each}
 			{:else}

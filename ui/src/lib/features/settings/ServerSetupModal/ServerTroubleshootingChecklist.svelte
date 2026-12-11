@@ -215,9 +215,7 @@
 </TroubleshootingPanel>
 
 <ReportBugModal
-	daemonId={null}
-	log={{ os, print: bugReportPrint }}
-	server={{ os, method }}
+	context={{ type: 'Server', os, method, print: bugReportPrint }}
 	isOpen={reportingBug}
 	onClose={() => (reportingBug = false)}
 />

@@ -121,10 +121,11 @@
 	 */
 	let groups = $derived.by(() => {
 		const result: { category: string; features: string[] }[] = [];
+		// One group per category, where its first feature falls: the headings are keyed by category.
 		for (const key of features) {
 			const category = featureHelpers.getCategory(key);
-			const last = result[result.length - 1];
-			if (last?.category === category) last.features.push(key);
+			const group = result.find((g) => g.category === category);
+			if (group) group.features.push(key);
 			else result.push({ category, features: [key] });
 		}
 		if (integrations.length > 0 && !result.some((g) => g.category === discoveryCategory)) {

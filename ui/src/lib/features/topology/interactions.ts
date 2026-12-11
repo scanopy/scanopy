@@ -708,6 +708,8 @@ function hasAnyMetadataFilter(m: Record<string, Record<string, string[]>> | unde
 
 /** One control currently hiding something, named the way the options panel names it. */
 export interface ActiveFilterSummary {
+	/** Which control this is, unique in the list: a filter type, an entity type, or the tag filter. */
+	key: string;
 	/** The control's own label: "By link", or the entity's plural name for an eye toggle. */
 	label: string;
 	/** Value labels it is hiding. Empty for a control that hides a whole entity type. */
@@ -763,14 +765,16 @@ export function activeViewFilters(
 		}
 
 		summaries.push({
+			key: `filter:${filter.filter_type}`,
 			label: filter.label,
 			values: hiddenValues.map((id) => filter.values.find((v) => v.id === id)?.label ?? id),
 			count
 		});
 	}
 
-	for (const entityType of hiddenEntityTypes ?? []) {
+	for (const entityType of new Set(hiddenEntityTypes ?? [])) {
 		summaries.push({
+			key: `entity:${entityType}`,
 			label: formatEntityLabelTitle([entityType as Entity]),
 			values: [],
 			count: entityCollection(topology, entityType)?.length
@@ -780,6 +784,7 @@ export function activeViewFilters(
 	if (tagFilter && !isTagFilterEmpty(tagFilter)) {
 		const hiddenTagIds = Object.values(tagFilter.hidden_tag_ids ?? {}).flatMap((ids) => ids ?? []);
 		summaries.push({
+			key: 'tags',
 			label: common_byTag(),
 			values: hiddenTagIds.map(
 				(id) =>

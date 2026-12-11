@@ -413,8 +413,7 @@
 </TroubleshootingPanel>
 
 <ReportBugModal
-	{daemonId}
-	log={{ os: selectedOS, print: logCommand }}
+	context={{ type: 'Daemon', daemonId, log: { os: selectedOS, print: logCommand } }}
 	isOpen={reportingBug}
 	onClose={() => (reportingBug = false)}
 />

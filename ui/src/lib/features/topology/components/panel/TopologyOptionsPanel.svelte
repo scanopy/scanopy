@@ -17,6 +17,7 @@
 	import InspectorEdge from './inspectors/InspectorEdge.svelte';
 	import InspectorMultiSelect from './inspectors/InspectorMultiSelect.svelte';
 	import FocusActions from './inspectors/shared/FocusActions.svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import {
 		topology_collapsePanel,
 		topology_expandPanel,
@@ -142,33 +143,42 @@
 					{@const editingDep = $editingDependencyId
 						? (effectiveTopology?.dependencies.find((d) => d.id === $editingDependencyId) ?? null)
 						: null}
-					<InspectorMultiSelect
-						topology={effectiveTopology}
-						{isReadOnly}
-						{isTutorial}
-						onClearSelection={onClearSelection ?? (() => selectedNodes.set([]))}
-						{onGroupCreated}
-						{onDependencyTypeChange}
-						editingDependency={editingDep}
-						onDone={() => {
-							editingDependencyId.set(null);
-							selectedNodes.set([]);
-						}}
-					/>
+					<RegionBoundary region="inspector:multi">
+						<InspectorMultiSelect
+							topology={effectiveTopology}
+							{isReadOnly}
+							{isTutorial}
+							onClearSelection={onClearSelection ?? (() => selectedNodes.set([]))}
+							{onGroupCreated}
+							{onDependencyTypeChange}
+							editingDependency={editingDep}
+							onDone={() => {
+								editingDependencyId.set(null);
+								selectedNodes.set([]);
+							}}
+						/>
+					</RegionBoundary>
 				{:else if isTutorial}
 					<div class="py-4 text-center text-sm text-secondary">
 						{topology_tutorialPanelHint()}
 					</div>
 				{:else if $selectedNode}
+					<!-- Inside the key, so selecting another node clears a failed inspector. -->
 					{#key $selectedNode.id}
-						<InspectorNode node={$selectedNode} />
+						<RegionBoundary region="inspector:node">
+							<InspectorNode node={$selectedNode} />
+						</RegionBoundary>
 					{/key}
 				{:else if $selectedEdge}
 					{#key $selectedEdge.id}
-						<InspectorEdge edge={$selectedEdge} />
+						<RegionBoundary region="inspector:edge">
+							<InspectorEdge edge={$selectedEdge} />
+						</RegionBoundary>
 					{/key}
 				{:else}
-					<OptionsContent {activeTab} renderableTopology={effectiveTopology} />
+					<RegionBoundary region="topology:options">
+						<OptionsContent {activeTab} renderableTopology={effectiveTopology} />
+					</RegionBoundary>
 				{/if}
 			</div>
 		{:else if !isTutorial}

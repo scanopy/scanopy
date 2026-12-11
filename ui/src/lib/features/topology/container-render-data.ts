@@ -140,7 +140,10 @@ function categoryPill(category: string): GroupPill {
 	return { label, color: color ?? 'Gray', title };
 }
 
-/** The pills of the categories or tags an element rule groups by. */
+/**
+ * The pills of the categories or tags an element rule groups by, each once: the header keys pills
+ * by label, and tag names and category labels are unique.
+ */
 function rulePills(
 	rule: ElementRule | null | undefined,
 	topology: RenderableTopology
@@ -148,10 +151,10 @@ function rulePills(
 	const spec = rule?.rule;
 	if (!spec || typeof spec === 'string') return [];
 	if ('ByServiceCategory' in spec) {
-		return (spec.ByServiceCategory.categories ?? []).map(categoryPill);
+		return [...new Set(spec.ByServiceCategory.categories ?? [])].map(categoryPill);
 	}
 	if ('ByTag' in spec) {
-		return (spec.ByTag.tag_ids ?? []).map((tagId: string) => tagPill(tagId, topology));
+		return [...new Set<string>(spec.ByTag.tag_ids ?? [])].map((tagId) => tagPill(tagId, topology));
 	}
 	return [];
 }

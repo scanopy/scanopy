@@ -2,6 +2,7 @@
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import type { Component } from 'svelte';
 	import PageTitle, { providePageTabs } from './PageTitle.svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 
 	export interface SubTab {
 		id: string;
@@ -51,7 +52,9 @@
 			data-tab={tab.id}
 			class={activeTab !== tab.id ? 'relative h-0 overflow-hidden contain-[paint]' : ''}
 		>
-			<tab.component isActive={activeTab === tab.id} />
+			<RegionBoundary region={`tab:${tab.id}`}>
+				<tab.component isActive={activeTab === tab.id} />
+			</RegionBoundary>
 		</div>
 	{/each}
 </div>
