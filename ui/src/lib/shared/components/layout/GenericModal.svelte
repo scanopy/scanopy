@@ -19,6 +19,7 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { ArrowLeft, Loader2, X } from '@lucide/svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import type { AnyFormApi } from '@tanstack/form-core';
 	import {
 		common_closeModal,
@@ -846,7 +847,9 @@
 
 			<!-- Content slot -->
 			<div class="modal-content {clipContent ? '' : '!overflow-visible'}" bind:this={content}>
-				{@render children?.(instanceKey)}
+				<RegionBoundary region={`modal:${name ?? title}`}>
+					{@render children?.(instanceKey)}
+				</RegionBoundary>
 			</div>
 
 			{#if footer}

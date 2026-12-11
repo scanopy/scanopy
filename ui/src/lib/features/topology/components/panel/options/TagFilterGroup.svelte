@@ -60,12 +60,16 @@
 		const grouped = groups
 			.filter((group) => group.group_type !== 'Visibility')
 			.map((group) => ({
+				key: group.id,
 				label: tagGroupLabel(group) ?? group.name,
 				items: tags.filter((tag) => tag.tag_group_id === group.id).map(itemFor)
 			}))
 			.filter((section) => section.items.length > 0);
 
-		return [...(loose.length > 0 ? [{ label: undefined, items: loose }] : []), ...grouped];
+		return [
+			...(loose.length > 0 ? [{ key: 'loose', label: undefined, items: loose }] : []),
+			...grouped
+		];
 	});
 
 	let visibilityGroup = $derived(groups.find((group) => group.group_type === 'Visibility') ?? null);
@@ -86,7 +90,7 @@
 	{#if label}
 		<div class="text-xs text-tertiary">{label}</div>
 	{/if}
-	{#each sections as section, index (section.label ?? `loose-${index}`)}
+	{#each sections as section (section.key)}
 		<FilterGroup
 			items={section.items}
 			selectedValues={hiddenTagIds}

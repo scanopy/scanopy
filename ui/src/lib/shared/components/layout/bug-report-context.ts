@@ -1,0 +1,154 @@
+import {
+	bugReportLogCommand,
+	copyLogCommand,
+	type DaemonOS,
+	type LogCopyMessages
+} from '#lib/features/daemons/utils.ts';
+import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
+import type { DiscoveryUpdatePayload } from '#lib/features/discovery/types/api.ts';
+import { VERSION } from '#lib/version.ts';
+import {
+	common_unknown,
+	support_reportBugCopyDaemonHint,
+	support_reportBugCopyRunHint,
+	support_reportBugEmailBody,
+	support_reportBugEmailSubject,
+	support_reportBugErrorCopyHint,
+	support_reportBugErrorEmailBody,
+	support_reportBugErrorEmailSubject,
+	support_reportBugErrorPasteHint,
+	support_reportBugErrorStep,
+	support_reportBugLogStep,
+	support_reportBugPasteHint,
+	support_reportBugServerCopyHint,
+	support_reportBugServerEmailBody,
+	support_reportBugServerEmailSubject,
+	support_reportBugServerLogStep
+} from '#lib/paraglide/messages.js';
+
+/** What a bug report attaches, and so what its first step has the user copy. */
+export type BugReportContext =
+	| {
+			type: 'Daemon';
+			/** The daemon whose log the report attaches. */
+			daemonId: string | null | undefined;
+			/** The run to report, by id, for a link that carries only the id. */
+			runId?: string | null;
+			/** The run to report, for a view that already holds it. Read in place of `runId`. */
+			payload?: DiscoveryUpdatePayload | null;
+			/**
+			 * The command that prints the log, for a caller that knows more than the daemons list:
+			 * the install checklist knows Docker and a custom log path before the daemon connects.
+			 * Read in place of the daemon and run.
+			 */
+			log?: { os: DaemonOS; print: string } | null;
+	  }
+	| {
+			type: 'Server';
+			os: ServerOs;
+			method: InstallMethod;
+			/** The command that prints the server's log. */
+			print: string;
+	  }
+	| {
+			/** A part of the page failed to render. The report carries the error itself. */
+			type: 'UiError';
+			error: unknown;
+			/** Where the error happened: the path and the tab. */
+			page: string;
+	  };
+
+/** The daemon and run a `Daemon` report resolves to, from the queries the modal holds. */
+export interface ResolvedDaemon {
+	daemon: { name: string; os?: DaemonOS | null; version?: string | null } | null;
+	run: { session_id: string; daemon_version?: string | null } | null;
+}
+
+/** What the modal shows for a context: the first step, its code block, and the email. */
+export interface BugReportDetails {
+	stepTitle: string;
+	hint: string;
+	code: string;
+	language: string;
+	pasteHint: string;
+	mailSubject: string;
+	mailBody: string;
+}
+
+/** Stack lines kept in a UI error's details: enough to find the component, short enough to mail. */
+const STACK_LINES = 8;
+
+/** A UI error as text: its message, the top of its stack, the version and the page. */
+export function uiErrorDetails(error: unknown, page: string): string {
+	const message = error instanceof Error ? error.message : String(error);
+	const stack =
+		error instanceof Error && error.stack
+			? error.stack
+					.split('\n')
+					.filter((line) => line.trim() && !line.includes(message))
+					.slice(0, STACK_LINES)
+					.join('\n')
+			: '';
+	return [
+		message,
+		...(stack ? [stack] : []),
+		'',
+		`Scanopy version: ${VERSION}`,
+		`Page: ${page}`
+	].join('\n');
+}
+
+export function bugReportDetails(
+	context: BugReportContext,
+	resolved: ResolvedDaemon,
+	messages: LogCopyMessages
+): BugReportDetails {
+	switch (context.type) {
+		case 'UiError': {
+			const code = uiErrorDetails(context.error, context.page);
+			return {
+				stepTitle: support_reportBugErrorStep(),
+				hint: support_reportBugErrorCopyHint(),
+				code,
+				language: 'text',
+				pasteHint: support_reportBugErrorPasteHint(),
+				mailSubject: support_reportBugErrorEmailSubject(),
+				mailBody: support_reportBugErrorEmailBody({ details: code })
+			};
+		}
+		case 'Server':
+			return {
+				stepTitle: support_reportBugServerLogStep(),
+				hint: support_reportBugServerCopyHint(),
+				code: copyLogCommand(context.os, context.print, messages),
+				language: 'bash',
+				pasteHint: support_reportBugPasteHint(),
+				mailSubject: support_reportBugServerEmailSubject(),
+				mailBody: support_reportBugServerEmailBody({ os: context.os, method: context.method })
+			};
+		case 'Daemon': {
+			const { daemon, run } = resolved;
+			const log = context.log
+				? {
+						command: copyLogCommand(context.log.os, context.log.print, messages),
+						runScoped: false
+					}
+				: bugReportLogCommand(daemon, run, messages);
+			const daemonName = daemon?.name ?? common_unknown();
+			return {
+				stepTitle: support_reportBugLogStep(),
+				hint: log.runScoped ? support_reportBugCopyRunHint() : support_reportBugCopyDaemonHint(),
+				code: log.command,
+				language: 'bash',
+				pasteHint: support_reportBugPasteHint(),
+				mailSubject: support_reportBugEmailSubject({ daemon: daemonName }),
+				mailBody: support_reportBugEmailBody({
+					serverVersion: VERSION,
+					daemon: daemonName,
+					daemonVersion: run?.daemon_version ?? daemon?.version ?? common_unknown(),
+					run: run?.session_id ?? common_unknown()
+				})
+			};
+		}
+	}
+}

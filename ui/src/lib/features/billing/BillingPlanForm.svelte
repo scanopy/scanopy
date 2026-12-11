@@ -603,7 +603,7 @@
 							<p class="text-xs leading-relaxed text-tertiary lg:text-sm">
 								{description}
 							</p>
-							{#each recommendationReasons(plan.type) as reason (reason)}
+							{#each recommendationReasons(plan.type) as reason, i (i)}
 								<p class="text-xs leading-relaxed text-info">{reason}</p>
 							{/each}
 						</div>

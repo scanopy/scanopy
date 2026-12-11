@@ -93,7 +93,7 @@
 	 */
 	let rangeEvidence = $derived(subnet?.range_evidence ?? null);
 	let published = $derived(
-		rangeEvidence ? [...rangeEvidence.addresses, ...rangeEvidence.sys_names] : []
+		rangeEvidence ? [...new Set([...rangeEvidence.addresses, ...rangeEvidence.sys_names])] : []
 	);
 
 	let actions = $derived.by<ConfirmAction[]>(() => {

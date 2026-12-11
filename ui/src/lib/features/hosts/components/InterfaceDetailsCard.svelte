@@ -145,7 +145,7 @@
 	const learnedField = entityFields('Interface').find((field) => field.id === 'fdb_macs');
 	let learnedMacs = $derived(
 		learnedField
-			? resolveField(learnedField, iface, NO_RELATIONS).map((value) => String(value))
+			? [...new Set(resolveField(learnedField, iface, NO_RELATIONS).map((value) => String(value)))]
 			: []
 	);
 

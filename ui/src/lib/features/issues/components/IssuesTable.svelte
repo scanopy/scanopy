@@ -223,8 +223,11 @@
 />
 
 <ReportBugModal
-	daemonId={$modalState.prefill?.daemon}
-	runId={$modalState.prefill?.run}
+	context={{
+		type: 'Daemon',
+		daemonId: $modalState.prefill?.daemon,
+		runId: $modalState.prefill?.run
+	}}
 	isOpen={$modalState.name === 'report-bug'}
 	onClose={closeModal}
 />

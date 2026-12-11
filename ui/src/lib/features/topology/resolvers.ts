@@ -335,12 +335,16 @@ export function resolveEditDependencyTargets(
 	removedServiceIds: ReadonlySet<string>
 ): DependencyTarget[] {
 	const members = dependency.members;
-	const serviceIds: string[] =
-		members.type === 'Services'
-			? [...members.service_ids]
-			: members.binding_ids
-					.map((bid) => topology.services.find((s) => s.bindings.some((b) => b.id === bid))?.id)
-					.filter((id): id is string => !!id);
+	// Once each: two bound bindings on one service are one service target, keyed by its id.
+	const serviceIds: string[] = [
+		...new Set(
+			members.type === 'Services'
+				? members.service_ids
+				: members.binding_ids
+						.map((bid) => topology.services.find((s) => s.bindings.some((b) => b.id === bid))?.id)
+						.filter((id): id is string => !!id)
+		)
+	];
 
 	const memberTargets = serviceIds
 		.filter((sid) => !removedServiceIds.has(sid))

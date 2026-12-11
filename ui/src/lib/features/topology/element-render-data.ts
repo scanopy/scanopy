@@ -551,9 +551,11 @@ export function buildInlineGroups(
 			};
 			groups.set(entry.group_id, group);
 		}
+		// A member listed twice is one member: the lists are keyed by its id.
 		if (entry.entity_type === 'Host') {
 			const host = index.hostsById.get(entry.entity_id);
 			if (!host || hiddenEntityIds.has(host.id)) continue;
+			if (group.hosts.some((member) => member.host.id === host.id)) continue;
 			group.hosts.push({
 				host,
 				services: (index.servicesByHostId.get(host.id) ?? []).filter(isShown)
@@ -563,7 +565,7 @@ export function buildInlineGroups(
 		const service = servicesForHost.find((s) => s.id === entry.entity_id);
 		if (!service || !isShown(service)) continue;
 		if (entry.role === 'Header') group.header = service;
-		else group.services.push(service);
+		else if (!group.services.some((s) => s.id === service.id)) group.services.push(service);
 	}
 
 	return [...groups.values()].filter(

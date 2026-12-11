@@ -19,6 +19,7 @@
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import type { TagProps } from '#lib/shared/components/data/types.ts';
 	import InfoRow from '#lib/shared/components/data/InfoRow.svelte';
+	import RegionBoundary from '#lib/shared/components/feedback/RegionBoundary.svelte';
 	import EntityTag from '#lib/shared/components/data/EntityTag.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import OsTag from '#lib/features/hosts/components/OsTag.svelte';
@@ -142,13 +143,14 @@
 					source: fieldSource(field, entity)
 				});
 			} else if (field.format.type === 'Metadata') {
-				// A value with type metadata is a tag everywhere else in the UI, so it is one here.
+				// A value with type metadata is a tag everywhere else in the UI, so it is one here. One tag
+				// per value: two entities reached through the field can carry the same one.
 				const fixture = field.format.fixture;
 				out.push({
 					field,
 					label,
 					type: 'tags',
-					tags: values.map((value) => metadataTag(fixture, String(value)))
+					tags: [...new Set(values.map(String))].map((value) => metadataTag(fixture, value))
 				});
 			} else if (field.format.type === 'Identifier') {
 				out.push({
@@ -194,32 +196,35 @@
 	<FieldRows>
 		{@render leading?.()}
 		{#each rows as row (row.field.id)}
-			<InfoRow label={row.label}>
-				<span class="inline-flex flex-wrap items-center justify-end gap-1">
-					{#if row.type === 'entities'}
-						{@const target = fieldEntityType(row.field)!}
-						{#each row.items as item (item.id)}
-							<EntityTag
-								entityRef={entityRef(target, item.id, item.data)}
-								label={item.label}
-								color={entities.getColorHelper(target).color}
-							/>
-						{/each}
-					{:else if row.type === 'tags'}
-						{#each row.tags as tag (tag.label)}
-							<Tag {...tag} />
-						{/each}
-					{:else if row.type === 'os'}
-						<OsTag os={row.os} source={row.source} />
-					{:else if row.type === 'identifiers'}
-						{#each row.values as value (value)}
-							<CopyableValue {value} variant="inline" />
-						{/each}
-					{:else}
-						<span class="text-sm text-primary">{row.text}</span>
-					{/if}
-				</span>
-			</InfoRow>
+			<!-- One field that fails to draw shows its own error state; the panel's other rows stay. -->
+			<RegionBoundary region={`inspector:field:${row.field.id}`}>
+				<InfoRow label={row.label}>
+					<span class="inline-flex flex-wrap items-center justify-end gap-1">
+						{#if row.type === 'entities'}
+							{@const target = fieldEntityType(row.field)!}
+							{#each row.items as item (item.id)}
+								<EntityTag
+									entityRef={entityRef(target, item.id, item.data)}
+									label={item.label}
+									color={entities.getColorHelper(target).color}
+								/>
+							{/each}
+						{:else if row.type === 'tags'}
+							{#each row.tags as tag (tag.label)}
+								<Tag {...tag} />
+							{/each}
+						{:else if row.type === 'os'}
+							<OsTag os={row.os} source={row.source} />
+						{:else if row.type === 'identifiers'}
+							{#each row.values as value (value)}
+								<CopyableValue {value} variant="inline" />
+							{/each}
+						{:else}
+							<span class="text-sm text-primary">{row.text}</span>
+						{/if}
+					</span>
+				</InfoRow>
+			</RegionBoundary>
 		{/each}
 		{@render children?.()}
 	</FieldRows>
