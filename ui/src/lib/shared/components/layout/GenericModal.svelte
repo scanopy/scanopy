@@ -910,7 +910,9 @@
 		{#if Icon}
 			<Icon class="h-4 w-4 {action.busy ? 'animate-spin' : ''}" />
 		{/if}
-		{action.label}
+		<!-- A new element per label: a page translator swaps the text node for its own, so an
+		     in-place text update would never show. -->
+		{#key action.label}<span>{action.label}</span>{/key}
 		{#if key}
 			<!-- Hidden below `md`: a phone has no keyboard to press it with. -->
 			<span
