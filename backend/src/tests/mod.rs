@@ -282,6 +282,11 @@ async fn start_test_pooler() -> u16 {
         .with_env_var("MAX_CLIENT_CONN", "10000")
         .with_env_var("SERVER_IDLE_TIMEOUT", "5")
         .with_env_var("AUTODB_IDLE_TIMEOUT", "30")
+        // Docker Desktop's host-gateway maps the name to an IPv6 address too, which the pooler
+        // can't reach ("Network unreachable"). After a failed connect it waits this long before
+        // trying the next address; at the 15 s default every new server connection stalled, and
+        // tests timed out on the pool or on a lock held across one.
+        .with_env_var("SERVER_LOGIN_RETRY", "0.1")
         .with_label("net.scanopy.test-db", "true")
         .start()
         .await

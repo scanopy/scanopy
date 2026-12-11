@@ -892,7 +892,7 @@ async fn publish_daemon_install_event<P: PermissionRequirement>(
     Ok(())
 }
 
-/// Record a copied daemon install command
+/// Record daemon install command copy
 ///
 /// Telemetry: the user copied a daemon's install command. Publishes
 /// `install_command_copied` with the org's plan.

@@ -16146,19 +16146,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-10T23:00:47.937202Z",
+              "created_at": "2026-12-11T17:13:05.700032Z",
               "first_discovery_id": null,
-              "id": "126e19ec-472a-478c-ba3d-8ea677d54f68",
+              "id": "04f8cc25-5d23-4468-a0cc-4fea745caaff",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-10T23:00:47.937202Z",
+              "last_seen_at": "2026-12-11T17:13:05.700032Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-10T23:00:47.937202Z",
-              "valid_from": "2026-12-10T23:00:47.937202Z",
+              "updated_at": "2026-12-11T17:13:05.700032Z",
+              "valid_from": "2026-12-11T17:13:05.700032Z",
               "valid_to": null
             }
           },
@@ -18000,19 +18000,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-10T23:00:47.904512Z",
+                      "created_at": "2026-12-11T17:13:05.665490Z",
                       "first_discovery_id": null,
-                      "id": "1bc9db34-2eaa-4fee-b35f-dd5e51aea98e",
+                      "id": "f5e6d6c4-1551-4d8e-ac24-1612220ba404",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-10T23:00:47.904512Z",
+                      "last_seen_at": "2026-12-11T17:13:05.665490Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-10T23:00:47.904512Z",
-                      "valid_from": "2026-12-10T23:00:47.904512Z",
+                      "updated_at": "2026-12-11T17:13:05.665490Z",
+                      "valid_from": "2026-12-11T17:13:05.665490Z",
                       "valid_to": null
                     }
                   ],
@@ -18025,7 +18025,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "WireGuard",
+                  "service_definition": "Loki",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -19814,19 +19814,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-10T23:00:47.932036Z",
+                  "created_at": "2026-12-11T17:13:05.694550Z",
                   "first_discovery_id": null,
-                  "id": "306d95a3-2089-48a1-a660-ff784a3a79de",
+                  "id": "d6e14fc8-38b8-4ceb-965f-c284a0d03105",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-10T23:00:47.932036Z",
+                  "last_seen_at": "2026-12-11T17:13:05.694550Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-10T23:00:47.932036Z",
-                  "valid_from": "2026-12-10T23:00:47.932036Z",
+                  "updated_at": "2026-12-11T17:13:05.694550Z",
+                  "valid_from": "2026-12-11T17:13:05.694550Z",
                   "valid_to": null
                 }
               ],
@@ -19839,7 +19839,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "WireGuard",
+              "service_definition": "Loki",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -23301,19 +23301,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-10T23:00:47.901502Z",
+                        "created_at": "2026-12-11T17:13:05.662361Z",
                         "first_discovery_id": null,
-                        "id": "21d9cdf1-ef5c-4b12-a23d-72197446f084",
+                        "id": "06d141df-4503-47f2-835c-c23c059cb4c1",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-10T23:00:47.901502Z",
+                        "last_seen_at": "2026-12-11T17:13:05.662361Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-10T23:00:47.901502Z",
-                        "valid_from": "2026-12-10T23:00:47.901502Z",
+                        "updated_at": "2026-12-11T17:13:05.662361Z",
+                        "valid_from": "2026-12-11T17:13:05.662361Z",
                         "valid_to": null
                       }
                     ],
@@ -23326,7 +23326,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "WireGuard",
+                    "service_definition": "Loki",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24628,19 +24628,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-10T23:00:47.905198Z",
+          "created_at": "2026-12-11T17:13:05.666218Z",
           "first_discovery_id": null,
-          "id": "aaad9734-4b0a-4d61-959a-43189b652304",
+          "id": "3c3ed13f-bd62-432f-b09b-7aa023aad5c9",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-10T23:00:47.905198Z",
+          "last_seen_at": "2026-12-11T17:13:05.666218Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-10T23:00:47.905198Z",
-          "valid_from": "2026-12-10T23:00:47.905198Z",
+          "updated_at": "2026-12-11T17:13:05.666218Z",
+          "valid_from": "2026-12-11T17:13:05.666218Z",
           "valid_to": null
         }
       },
@@ -25814,7 +25814,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "WireGuard",
+              "service_definition": "Loki",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -31081,7 +31081,7 @@
               "stuck_secs": {
                 "type": "integer",
                 "format": "int64",
-                "description": "How long the scan kept running after it was told to stop, in seconds.",
+                "description": "How long the scan went without responding before the restart, in seconds: from its last\nheartbeat, or from the stop when that came first.",
                 "minimum": 0
               }
             }
@@ -35005,19 +35005,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-10T23:00:47.903690Z",
+                  "created_at": "2026-12-11T17:13:05.664629Z",
                   "first_discovery_id": null,
-                  "id": "262e36c8-2d8f-4082-8e37-8c84f5ad73cb",
+                  "id": "23cbafa8-4386-4250-861d-940af6389f6e",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-10T23:00:47.903690Z",
+                  "last_seen_at": "2026-12-11T17:13:05.664629Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-10T23:00:47.903690Z",
-                  "valid_from": "2026-12-10T23:00:47.903690Z",
+                  "updated_at": "2026-12-11T17:13:05.664629Z",
+                  "valid_from": "2026-12-11T17:13:05.664629Z",
                   "valid_to": null
                 }
               ],
@@ -35030,7 +35030,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "WireGuard",
+              "service_definition": "Loki",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -41942,19 +41942,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-10T23:00:47.882875Z",
+                        "created_at": "2026-12-11T17:13:05.642963Z",
                         "first_discovery_id": null,
-                        "id": "1423f436-8f4f-4add-8abd-9287493fcbc8",
+                        "id": "d4d218c7-bc32-490c-ad32-47a1acf8948f",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-10T23:00:47.882875Z",
+                        "last_seen_at": "2026-12-11T17:13:05.642963Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-10T23:00:47.882875Z",
-                        "valid_from": "2026-12-10T23:00:47.882875Z",
+                        "updated_at": "2026-12-11T17:13:05.642963Z",
+                        "valid_from": "2026-12-11T17:13:05.642963Z",
                         "valid_to": null
                       }
                     ],
@@ -41967,7 +41967,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "WireGuard",
+                    "service_definition": "Loki",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -42304,19 +42304,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-10T23:00:47.931135Z",
+                    "created_at": "2026-12-11T17:13:05.693602Z",
                     "first_discovery_id": null,
-                    "id": "e04bec8f-5afa-4bd0-8d1b-e6aa7418b342",
+                    "id": "30775c7b-8481-4896-b10a-93d4ed929ff2",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-10T23:00:47.931135Z",
+                    "last_seen_at": "2026-12-11T17:13:05.693602Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-10T23:00:47.931135Z",
-                    "valid_from": "2026-12-10T23:00:47.931135Z",
+                    "updated_at": "2026-12-11T17:13:05.693602Z",
+                    "valid_from": "2026-12-11T17:13:05.693602Z",
                     "valid_to": null
                   }
                 ],
@@ -42329,7 +42329,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "WireGuard",
+                "service_definition": "Loki",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -44104,6 +44104,10 @@
           "item"
         ],
         "properties": {
+          "dismissed": {
+            "type": "boolean",
+            "description": "Whether the user dismissed it rather than finished it. Read for the dependency tutorial\nonly: every other item reaches this request only by being dismissed."
+          },
           "item": {
             "$ref": "#/components/schemas/SetupItemDiscriminants",
             "description": "The item, which must be one the app records itself: the dependency tutorial, or a\ndismissable step dismissed."
@@ -45401,19 +45405,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-10T23:00:47.904933Z",
+              "created_at": "2026-12-11T17:13:05.665942Z",
               "first_discovery_id": null,
-              "id": "e038d524-8f4b-4896-bc5d-32964236e78e",
+              "id": "abcc600a-cb84-46be-b4f8-5ebc7d1b5846",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-10T23:00:47.904933Z",
+              "last_seen_at": "2026-12-11T17:13:05.665942Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-10T23:00:47.904933Z",
-              "valid_from": "2026-12-10T23:00:47.904933Z",
+              "updated_at": "2026-12-11T17:13:05.665942Z",
+              "valid_from": "2026-12-11T17:13:05.665942Z",
               "valid_to": null
             }
           ],
@@ -45426,7 +45430,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "WireGuard",
+          "service_definition": "Loki",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48523,7 +48527,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "00c740e4-8dd3-4d16-b207-e1c4e00a5b1c",
+                  "id": "b748989f-15e8-4985-9abd-d0721666e571",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -48533,23 +48537,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "cadc6d3d-360e-4814-acda-616bbb986920",
+                  "id": "b46ac016-7717-4367-9e83-0269c57d2180",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "db857ce2-d386-410d-af57-ec1579d55876",
+                  "id": "c2572818-7ad4-4bbf-b961-f8262be23078",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "fcd11018-0d96-4f64-8d2d-669a310b8b11",
+                  "id": "1499b231-9ce6-46ae-95c5-7522eed4447e",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "cadc6d3d-360e-4814-acda-616bbb986920",
+                  "id": "b46ac016-7717-4367-9e83-0269c57d2180",
                   "rule": "ByHost"
                 }
               ]
@@ -48579,19 +48583,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "5ee8582a-ffd3-42e4-80d5-2b6f09ccd219",
+                "id": "52669fdf-8030-4e92-909e-cdad021a7af9",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "c32dff6b-50f8-476d-be15-001614744608",
+                "id": "334212bb-f632-4a01-ac50-ce1333db92f8",
                 "rule": "ByVLAN"
               },
               {
-                "id": "faa4ef42-771e-416b-ad15-ac02e0595e88",
+                "id": "c0089e60-5cf0-4795-9bcb-23443bcea6db",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "ee91047e-a036-4e64-8403-83ecd7b298b4",
+                "id": "d8aeac36-85f2-4dd4-ae8e-7ec76d55cd75",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -48612,7 +48616,7 @@
                 }
               },
               {
-                "id": "c5c64d8e-7161-4d0d-a7b6-de382a55d54a",
+                "id": "65cda7f4-311a-4e14-89c9-d0a932f8972c",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -48621,19 +48625,19 @@
                 }
               },
               {
-                "id": "50e46b82-54f5-4e56-9a40-9f502b96322c",
+                "id": "6f7ca3a2-e819-49d7-8c2a-b4c2fa8c562b",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "829d0abc-ce72-43bc-8192-76de1adcbfd3",
+                "id": "a8f8b1f7-4bbf-454b-abc0-860493e124a1",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "fe63b2e1-516f-4ef4-9e26-ca3764f19930",
+                "id": "228fc59d-7415-40ef-aeb2-03ec0c1e248a",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "a1555436-9e84-4bde-b2d8-6fc17f8def96",
+                "id": "61429e91-6dd0-4975-b3f4-c0bd4216f97a",
                 "rule": "ByStack"
               }
             ]

@@ -501,10 +501,13 @@ impl DaemonService {
                 // integration targets — which are only safe to consume once the
                 // credentials that probed successfully have been promoted to
                 // host assignments, which is what persisting these entities does.
+                // Both processing futures are boxed: inline, their state outgrew a 2 MiB thread stack
+                // in a debug build (the poll scope test overflowed).
                 if !poll_response.entities.is_empty() {
-                    match self
-                        .process_discovery_entities(poll_response.entities, auth.clone())
-                        .await
+                    match Box::pin(
+                        self.process_discovery_entities(poll_response.entities, auth.clone()),
+                    )
+                    .await
                     {
                         Ok(created_entities) => {
                             // Send created entities back to daemon
@@ -531,9 +534,9 @@ impl DaemonService {
 
                 // Process progress update if available
                 if let Some(progress) = poll_response.progress
-                    && let Err(e) = self
-                        .process_discovery_progress(daemon.id, site_id, progress)
-                        .await
+                    && let Err(e) =
+                        Box::pin(self.process_discovery_progress(daemon.id, site_id, progress))
+                            .await
                 {
                     tracing::warn!(
                         daemon_id = %daemon.id,

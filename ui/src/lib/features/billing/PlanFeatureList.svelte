@@ -36,8 +36,13 @@
 		integrations: string[];
 		billingPlanHelpers: MetadataHelpers<BillingPlanMetadata>;
 		featureHelpers: MetadataHelpers<FeatureMetadata> & { getIds: () => string[] };
-		productAreaHelpers: MetadataHelpers<object> & { getIds: () => string[] };
-		integrationHelpers: MetadataHelpers<CredentialIntegrationMetadata>;
+		productAreaHelpers: Pick<MetadataHelpers<object>, 'getIconComponent' | 'getName'> & {
+			getIds: () => string[];
+		};
+		integrationHelpers: Pick<
+			MetadataHelpers<CredentialIntegrationMetadata>,
+			'getIconComponent' | 'getMetadata' | 'getColorHelper' | 'getName'
+		>;
 		class?: string;
 	}
 

@@ -636,7 +636,7 @@ pub struct ServerInstallCommandCopiedRequest {
     pub choices: ServerInstallChoices,
 }
 
-/// Record a copied server install command
+/// Record server install command copy
 ///
 /// Telemetry: the user copied one of the server setup's commands. Publishes
 /// `install_command_copied` with the org's plan and key type.

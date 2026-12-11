@@ -199,8 +199,8 @@ const DECISIONS: Record<string, TabDecisions> = {
 			port_bindings: { sort: ARRAY_SORT, group: ARRAY_GROUP, filter: { param: 'ports' } },
 			ip_bindings: ownedArray('Near-unique; search finds it'),
 			category: {
-				sort: 'Derived in code; no SQL column',
-				group: 'Derived in code; no SQL column',
+				sort: true,
+				group: true,
 				filter: { param: 'exclude_categories' }
 			},
 			tags: { ...SHARED_ARRAY, filter: { param: 'tag_ids' } },
@@ -243,11 +243,11 @@ const DECISIONS: Record<string, TabDecisions> = {
 			discovery_type: server('discovery_types'),
 			scan_count: { sort: true, group: COUNT, filter: COUNT },
 			force_full_scan: server('force_full_scan'),
-			legacy: server('legacy'),
 			run_type: server('run_types'),
 			schedule: none('Cron text'),
 			last_run: DATE,
 			progress: none('Live state of a running scan'),
+			phase: none('Live state of a running scan'),
 			tags: { ...SHARED_ARRAY, filter: { param: 'tag_ids' } }
 		}
 	},

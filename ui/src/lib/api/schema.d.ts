@@ -274,6 +274,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/billing/billing-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save card billing details
+         * @description Writes the name, address and tax ID from the card form to the Stripe customer before the card
+         *     is entered, so an invalid tax ID is refused on that step.
+         */
+        post: operations["save_card_billing_details"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/billing/cancel": {
         parameters: {
             query?: never;
@@ -4553,19 +4574,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-10T23:00:47.833632Z",
+             *       "created_at": "2026-12-11T17:13:05.593117Z",
              *       "first_discovery_id": null,
-             *       "id": "89863b95-ca8f-4e7b-a2b8-45e63444de78",
+             *       "id": "4ad29abc-6db0-4c61-a386-424b77567902",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-10T23:00:47.833632Z",
+             *       "last_seen_at": "2026-12-11T17:13:05.593117Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-10T23:00:47.833632Z",
-             *       "valid_from": "2026-12-10T23:00:47.833632Z",
+             *       "updated_at": "2026-12-11T17:13:05.593117Z",
+             *       "valid_from": "2026-12-11T17:13:05.593117Z",
              *       "valid_to": null
              *     }
              */
@@ -5469,19 +5490,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-10T23:00:47.796310Z",
+             *               "created_at": "2026-12-11T17:13:05.554771Z",
              *               "first_discovery_id": null,
-             *               "id": "a4baefe4-b6e5-4d29-85dc-f85f84901d01",
+             *               "id": "f9a04b21-43c5-45c9-8801-395f99a21055",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-10T23:00:47.796310Z",
+             *               "last_seen_at": "2026-12-11T17:13:05.554771Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-10T23:00:47.796310Z",
-             *               "valid_from": "2026-12-10T23:00:47.796310Z",
+             *               "updated_at": "2026-12-11T17:13:05.554771Z",
+             *               "valid_from": "2026-12-11T17:13:05.554771Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5494,7 +5515,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "WireGuard",
+             *           "service_definition": "Loki",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6657,19 +6678,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-10T23:00:47.827883Z",
+             *           "created_at": "2026-12-11T17:13:05.587175Z",
              *           "first_discovery_id": null,
-             *           "id": "f8cd48ca-4dbd-4318-8ab0-a4bc2560eed4",
+             *           "id": "059c5a23-4d43-4669-be52-df079f2995e1",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-10T23:00:47.827883Z",
+             *           "last_seen_at": "2026-12-11T17:13:05.587175Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-10T23:00:47.827883Z",
-             *           "valid_from": "2026-12-10T23:00:47.827883Z",
+             *           "updated_at": "2026-12-11T17:13:05.587175Z",
+             *           "valid_from": "2026-12-11T17:13:05.587175Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6682,7 +6703,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "WireGuard",
+             *       "service_definition": "Loki",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8733,19 +8754,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-10T23:00:47.797027Z",
+         *       "created_at": "2026-12-11T17:13:05.555512Z",
          *       "first_discovery_id": null,
-         *       "id": "f3625612-c51a-491a-ab66-2d3eb5cc6bf7",
+         *       "id": "1e99837a-8478-41e2-9a67-6ad66ebcd25f",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-10T23:00:47.797027Z",
+         *       "last_seen_at": "2026-12-11T17:13:05.555512Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-10T23:00:47.797027Z",
-         *       "valid_from": "2026-12-10T23:00:47.797027Z",
+         *       "updated_at": "2026-12-11T17:13:05.555512Z",
+         *       "valid_from": "2026-12-11T17:13:05.555512Z",
          *       "valid_to": null
          *     }
          */
@@ -9237,7 +9258,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "WireGuard",
+         *           "service_definition": "Loki",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -11335,7 +11356,8 @@ export interface components {
             phase: string;
             /**
              * Format: int64
-             * @description How long the scan kept running after it was told to stop, in seconds.
+             * @description How long the scan went without responding before the restart, in seconds: from its last
+             *     heartbeat, or from the stop when that came first.
              */
             stuck_secs: number;
         } | (components["schemas"]["UnmatchedNeighbour"] & {
@@ -12752,19 +12774,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-10T23:00:47.795460Z",
+         *               "created_at": "2026-12-11T17:13:05.553907Z",
          *               "first_discovery_id": null,
-         *               "id": "f46a3bd5-7fe7-48e7-9588-a2a861ea081c",
+         *               "id": "24014d58-37be-4322-ac58-e085aca2eae2",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-10T23:00:47.795460Z",
+         *               "last_seen_at": "2026-12-11T17:13:05.553907Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-10T23:00:47.795460Z",
-         *               "valid_from": "2026-12-10T23:00:47.795460Z",
+         *               "updated_at": "2026-12-11T17:13:05.553907Z",
+         *               "valid_from": "2026-12-11T17:13:05.553907Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12777,7 +12799,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "WireGuard",
+         *           "service_definition": "Loki",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -16936,6 +16958,11 @@ export interface components {
         /** @description The Setup item a client finished. */
         RecordSetupRequest: {
             /**
+             * @description Whether the user dismissed it rather than finished it. Read for the dependency tutorial
+             *     only: every other item reaches this request only by being dismissed.
+             */
+            dismissed?: boolean;
+            /**
              * @description The item, which must be one the app records itself: the dependency tutorial, or a
              *     dismissable step dismissed.
              */
@@ -17478,19 +17505,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-10T23:00:47.796744Z",
+         *           "created_at": "2026-12-11T17:13:05.555222Z",
          *           "first_discovery_id": null,
-         *           "id": "cb729794-4fef-4535-ad7c-3ba9a363dcb0",
+         *           "id": "f8a0085d-8146-4a1f-b0bf-aa58428714a3",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-10T23:00:47.796744Z",
+         *           "last_seen_at": "2026-12-11T17:13:05.555222Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-10T23:00:47.796744Z",
-         *           "valid_from": "2026-12-10T23:00:47.796744Z",
+         *           "updated_at": "2026-12-11T17:13:05.555222Z",
+         *           "valid_from": "2026-12-11T17:13:05.555222Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17503,7 +17530,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "WireGuard",
+         *       "service_definition": "Loki",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18951,7 +18978,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "e25f2a6e-b721-44c3-b1cb-1319b4f83e1c",
+             *           "id": "185c6e09-711d-4d86-b646-3d30bbc6bbe5",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18961,23 +18988,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "f57d93fe-ec1f-4d40-b6e1-f5f02fce4821",
+             *           "id": "f573e9da-6fdd-46ad-b367-0e3e8a6b6322",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "d3b1f4d1-4378-4d62-acf6-345083a7c64c",
+             *           "id": "881f674f-6fa9-47d9-941b-aa8851545985",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "3d296b59-e359-429d-888c-e5ef2e364f0d",
+             *           "id": "bfff5bce-14e2-4f26-9f5e-e518dcd6498b",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "f57d93fe-ec1f-4d40-b6e1-f5f02fce4821",
+             *           "id": "f573e9da-6fdd-46ad-b367-0e3e8a6b6322",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -18991,19 +19018,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "4e842e4b-7ae3-48f8-aeee-3a23dd30c740",
+             *         "id": "7a250876-24bf-4cfd-932a-b0489ebe2121",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "135d146c-e79e-4aad-9d16-00f8e8e082fd",
+             *         "id": "a524911e-5eba-4444-bcf0-d5754da341d6",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "16e81b21-794c-46a3-ae70-368273bad9ce",
+             *         "id": "808d5cd3-800e-4faa-98b3-4b2762acabe8",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "e294c477-d1ce-431b-805c-3250ef094feb",
+             *         "id": "dc237703-41ed-4135-9eb6-249e428dff0a",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19024,7 +19051,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "79768895-3911-4b3b-84ab-5c2847d60255",
+             *         "id": "caf96a06-37f3-4ca1-a5be-aa3cc30dfcd6",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19033,19 +19060,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "f7516b37-c372-4f15-88a2-3646de909902",
+             *         "id": "b05beaa9-f58d-4da9-b862-cc83632599b1",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "38e56ca6-6fba-486a-a9a7-02cc164f8eda",
+             *         "id": "f509266c-5eca-4504-a90b-d544bb1a6428",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "111cac07-3e5a-45b4-8d01-ac282a72253e",
+             *         "id": "e6497cf1-fe7c-4399-b312-1855ae142df7",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "adfa863d-dead-4ea3-8a63-3921148a76a8",
+             *         "id": "1726a2d6-91e5-47bd-b983-77e5fd61f717",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -20429,6 +20456,39 @@ export interface operations {
                 };
             };
             /** @description Invalid or expired token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    save_card_billing_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardBillingDetails"];
+            };
+        };
+        responses: {
+            /** @description Billing details saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Billing not enabled or tax ID invalid */
             400: {
                 headers: {
                     [name: string]: unknown;

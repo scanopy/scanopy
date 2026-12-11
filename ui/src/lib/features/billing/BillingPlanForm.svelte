@@ -27,7 +27,6 @@
 		billing_selfHosted,
 		billing_showFeatures,
 		billing_hideFeatures,
-		billing_betaFeatureTooltip,
 		billing_startDayFreeTrial,
 		billing_switchPlan,
 		billing_trialContinues,
@@ -68,7 +67,6 @@
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
-	import { getStabilityTagProps } from '#lib/shared/utils/stability.ts';
 	import PlanFeatureList from './PlanFeatureList.svelte';
 	import {
 		DISCOVERY_INTEGRATIONS,

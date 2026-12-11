@@ -7,7 +7,8 @@ import { parse } from 'svelte/compiler';
  * inside a striped container (an element with the `striped-rows` class, or `FieldRows`).
  *
  * An `{#each}` that draws no rows (inline tags, one section per group) is exempt when a comment
- * directly before it says so: `<!-- stripe-exempt: why -->`. The reason is required.
+ * directly before it says so: `<!-- stripe-exempt: why -->`. The reason is required. The same comment
+ * before a `{#snippet}` marks rows another component renders inside its own striped container.
  */
 const sources = import.meta.glob(
 	'../lib/features/topology/components/panel/inspectors/**/*.svelte',
@@ -49,11 +50,9 @@ function unstriped(node: unknown, striped = false, exempt = false, found: number
 			// The comment before an `{#each}` in the same fragment exempts it.
 			let previous: Node | null = null;
 			for (const child of value as Node[]) {
-				const marked =
-					previous?.type === 'Comment' &&
-					EXEMPT.test(previous.data ?? '') &&
-					child?.type === 'EachBlock';
-				unstriped(child, inside, marked, found);
+				const marked = previous?.type === 'Comment' && EXEMPT.test(previous.data ?? '');
+				if (marked && child?.type === 'SnippetBlock') unstriped(child, true, false, found);
+				else unstriped(child, inside, marked && child?.type === 'EachBlock', found);
 				if (child && typeof child === 'object' && !isBlankText(child)) previous = child;
 			}
 		} else if (value && typeof value === 'object') unstriped(value, inside, false, found);
