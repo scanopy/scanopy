@@ -28,6 +28,7 @@ use super::online::{
     EntitlementRequest, EntitlementResponse, InstanceUsage, SERVER_VERSION_HEADER,
     reported_server_version,
 };
+use super::operation::LicenseOperation;
 use super::types::LicenseKeyType;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::auth::middleware::permissions::{
@@ -140,23 +141,25 @@ async fn load_licensed_organization(
 /// license buyer's trial first. The key's first check-in needs the paid-through date the trial
 /// sets, so no route issues a key that would be refused. A trial that can't start refuses the key
 /// with a retryable error. Without a billing service (a server with no Stripe) no trial can start
-/// and the org is returned as it is.
+/// and the org is returned as it is. The flag says whether this call started the trial.
 async fn load_keyed_organization(
     state: &AppState,
     authentication: &AuthenticatedEntity,
     organization_id: Uuid,
-) -> Result<Organization, ApiError> {
+) -> Result<(Organization, bool), ApiError> {
     let organization = load_licensed_organization(state, organization_id).await?;
     let Some(billing) = state.services.billing_service.as_ref() else {
-        return Ok(organization);
+        return Ok((organization, false));
     };
     if organization.base.plan_status.is_some() {
-        return Ok(organization);
+        return Ok((organization, false));
     }
     billing
         .ensure_license_trial(&organization, authentication.clone())
         .await?;
-    load_licensed_organization(state, organization_id).await
+    let organization = load_licensed_organization(state, organization_id).await?;
+    let started_trial = organization.base.plan_status.is_some();
+    Ok((organization, started_trial))
 }
 
 fn switch_error(error: SwitchKeyTypeError) -> ApiError {
@@ -318,7 +321,8 @@ pub async fn create_license_key(
     ApiJson(request): ApiJson<CreateLicenseKeyRequest>,
 ) -> ApiResult<Json<ApiResponse<LicenseKeyResponse>>> {
     let organization_id = auth.require_organization_id()?;
-    let organization = load_keyed_organization(&state, &auth.entity, organization_id).await?;
+    let (organization, started_trial) =
+        load_keyed_organization(&state, &auth.entity, organization_id).await?;
     let issuer = license_issuer(&state)?;
     // Read from Stripe once, for both the check under the lock and the key
     // minted after it. A second read cost a full Stripe round trip.
@@ -329,7 +333,7 @@ pub async fn create_license_key(
     // Asking for the type already issued is a re-read and changes nothing, so
     // copying the key twice returns the same string. A real switch retires the
     // previous key.
-    let organization = state
+    let (organization, issue) = state
         .services
         .organization_service
         .switch_license_key_type(
@@ -363,16 +367,25 @@ pub async fn create_license_key(
             )
             .map_err(mint_error)?,
         LicenseKeyType::Online => {
-            mint_key(
-                &state,
-                &auth.entity,
-                issuer,
-                &organization,
-                LicenseKeyType::Online,
-            )
-            .await?
+            mint_key(&state, issuer, &organization, LicenseKeyType::Online).await?
         }
     };
+
+    state
+        .services
+        .organization_service
+        .publish_license_event(
+            organization_id,
+            LicenseOperation::LicenseKeyIssued {
+                plan: Some(organization.base.plan),
+                key_type: request.key_type,
+                issue,
+                started_trial,
+                key_version: organization.base.license_key_version,
+            },
+            auth.entity.clone(),
+        )
+        .await;
 
     Ok(Json(ApiResponse::success(LicenseKeyResponse {
         key,
@@ -422,7 +435,7 @@ async fn current_license_key(
     {
         return Ok(None);
     }
-    let organization = load_keyed_organization(state, authentication, organization_id).await?;
+    let (organization, _) = load_keyed_organization(state, authentication, organization_id).await?;
     let issuer = license_issuer(state)?;
 
     let key_type = organization.base.license_key_type.unwrap_or_default();
@@ -448,21 +461,14 @@ async fn current_license_key(
             .organization_service
             .revert_license_key_type_to_online(organization_id)
             .await?;
-        let key = mint_key(
-            state,
-            authentication,
-            issuer,
-            &repaired,
-            LicenseKeyType::Online,
-        )
-        .await?;
+        let key = mint_key(state, issuer, &repaired, LicenseKeyType::Online).await?;
         return Ok(Some(LicenseKeyResponse {
             key,
             key_type: LicenseKeyType::Online,
         }));
     }
 
-    let key = mint_key(state, authentication, issuer, &organization, key_type).await?;
+    let key = mint_key(state, issuer, &organization, key_type).await?;
 
     Ok(Some(LicenseKeyResponse { key, key_type }))
 }
@@ -728,11 +734,8 @@ async fn offline_unpaid_from(
     })
 }
 
-/// `authentication` is the owner asking, whom the org's first issue is
-/// attributed to.
 async fn mint_key(
     state: &AppState,
-    authentication: &AuthenticatedEntity,
     issuer: &LicenseIssuer,
     organization: &Organization,
     key_type: LicenseKeyType,
@@ -744,7 +747,7 @@ async fn mint_key(
             let issued_at = state
                 .services
                 .organization_service
-                .license_key_issued_at(organization.id, authentication.clone())
+                .license_key_issued_at(organization.id)
                 .await?;
             issuer.mint_online_key(organization, issued_at)
         }
@@ -792,7 +795,20 @@ pub async fn rotate_license_key(
     // with no plan status, which rotating a key never should.
     let organization = load_licensed_organization(&state, organization_id).await?;
     let key_type = organization.base.license_key_type.unwrap_or_default();
-    let key = mint_key(&state, &auth.entity, issuer, &organization, key_type).await?;
+    let key = mint_key(&state, issuer, &organization, key_type).await?;
+    state
+        .services
+        .organization_service
+        .publish_license_event(
+            organization_id,
+            LicenseOperation::LicenseKeyRotated {
+                plan: Some(organization.base.plan),
+                key_type,
+                key_version: organization.base.license_key_version,
+            },
+            auth.entity.clone(),
+        )
+        .await;
     Ok(Json(ApiResponse::success(LicenseKeyResponse {
         key,
         key_type,

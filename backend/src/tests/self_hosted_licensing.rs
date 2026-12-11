@@ -30,7 +30,7 @@ use crate::server::billing::types::base::{
 };
 use crate::server::config::{AppState, ServerConfig};
 use crate::server::license::handlers::{
-    create_license_key, get_current_license_key, get_entitlement,
+    create_license_key, get_current_license_key, get_entitlement, rotate_license_key,
 };
 use crate::server::license::key::LicenseKey;
 use crate::server::license::mint::tests::{test_decoding_key, test_issuer};
@@ -38,7 +38,7 @@ use crate::server::license::mint::{MintError, PAID_THROUGH_BUFFER_DAYS};
 use crate::server::license::online::{
     ENTITLEMENT_PATH, EntitlementRequest, EntitlementResponse, InstanceUsage,
 };
-use crate::server::license::operation::LicenseOperation;
+use crate::server::license::operation::{LicenseKeyIssue, LicenseOperation};
 use crate::server::license::types::{LicenseKeyType, LicenseStatus};
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
@@ -185,14 +185,8 @@ async fn online_keys_are_stable_until_rotated() {
     let org = create_org(&state, get_self_hosted_standard_plan(), None).await;
 
     // What two clicks of Copy do: one issued-at stamp, one key string.
-    let first_stamp = service
-        .license_key_issued_at(org.id, AuthenticatedEntity::System)
-        .await
-        .unwrap();
-    let second_stamp = service
-        .license_key_issued_at(org.id, AuthenticatedEntity::System)
-        .await
-        .unwrap();
+    let first_stamp = service.license_key_issued_at(org.id).await.unwrap();
+    let second_stamp = service.license_key_issued_at(org.id).await.unwrap();
     assert_eq!(first_stamp, second_stamp);
     let key = issuer
         .mint_online_key(&reload(&state, org.id).await, first_stamp)
@@ -210,10 +204,7 @@ async fn online_keys_are_stable_until_rotated() {
         .rotate_license_key(org.id, AuthenticatedEntity::System)
         .await
         .unwrap();
-    let rotated_stamp = service
-        .license_key_issued_at(org.id, AuthenticatedEntity::System)
-        .await
-        .unwrap();
+    let rotated_stamp = service.license_key_issued_at(org.id).await.unwrap();
     assert!(rotated_stamp >= first_stamp);
     assert_ne!(
         issuer
@@ -238,10 +229,7 @@ async fn a_second_production_server_is_refused_and_a_non_production_one_admitted
         Some(whole_seconds_from_now(30)),
     )
     .await;
-    let stamp = service
-        .license_key_issued_at(org.id, AuthenticatedEntity::System)
-        .await
-        .unwrap();
+    let stamp = service.license_key_issued_at(org.id).await.unwrap();
     let key = issuer
         .mint_online_key(&reload(&state, org.id).await, stamp)
         .unwrap();
@@ -753,10 +741,7 @@ async fn switching_key_type_retires_the_previous_key() {
     )
     .await;
 
-    let issued_at = service
-        .license_key_issued_at(org.id, AuthenticatedEntity::System)
-        .await
-        .unwrap();
+    let issued_at = service.license_key_issued_at(org.id).await.unwrap();
     let online_key = issuer
         .mint_online_key(&reload(&state, org.id).await, issued_at)
         .unwrap();
@@ -1501,19 +1486,26 @@ async fn the_annual_renewal_reminder_goes_out_once_per_renewal() {
     assert_eq!(reminders(dir.path()), 2);
 }
 
-/// Collects the license key issues published on the bus.
-/// The recorder saw exactly one `license_key_issued`, for `key_type`.
-fn assert_issued_once(issued: &std::sync::Mutex<Vec<LicenseOperation>>, key_type: LicenseKeyType) {
-    let issued = issued.lock().unwrap();
-    assert!(
-        matches!(
-            issued.as_slice(),
-            [LicenseOperation::LicenseKeyIssued { key_type: issued_type, .. }] if *issued_type == key_type
-        ),
-        "{issued:?}"
-    );
+/// The key events the recorder saw, in order: `Some(issue)` for a `license_key_issued`, `None`
+/// for a `license_key_rotated`.
+fn key_events(
+    recorded: &std::sync::Mutex<Vec<LicenseOperation>>,
+) -> Vec<(LicenseKeyType, Option<LicenseKeyIssue>)> {
+    recorded
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|operation| match operation {
+            LicenseOperation::LicenseKeyIssued {
+                key_type, issue, ..
+            } => Some((*key_type, Some(*issue))),
+            LicenseOperation::LicenseKeyRotated { key_type, .. } => Some((*key_type, None)),
+            _ => None,
+        })
+        .collect()
 }
 
+/// Collects the license key events published on the bus.
 struct IssueRecorder {
     issued: Arc<std::sync::Mutex<Vec<LicenseOperation>>>,
 }
@@ -1524,12 +1516,10 @@ impl Subscriber<LicenseOperation> for IssueRecorder {
         crate::server::shared::events::traits::EventFilter::all()
     }
     async fn handle(&self, events: Vec<Event<LicenseOperation>>) -> anyhow::Result<()> {
-        self.issued.lock().unwrap().extend(
-            events
-                .into_iter()
-                .map(|event| event.operation)
-                .filter(|operation| matches!(operation, LicenseOperation::LicenseKeyIssued { .. })),
-        );
+        self.issued
+            .lock()
+            .unwrap()
+            .extend(events.into_iter().map(|event| event.operation));
         Ok(())
     }
 }
@@ -1583,6 +1573,7 @@ async fn keyless_plus_trial() -> (
     let app = Router::new()
         .route("/keys", post(create_license_key))
         .route("/keys/current", get(get_current_license_key))
+        .route("/keys/rotate", post(rotate_license_key))
         .layer(middleware::from_fn(
             move |mut request: Request<Body>, next: Next| {
                 let owner = owner.clone();
@@ -1622,11 +1613,23 @@ async fn read_key(base: &str) -> (u16, String) {
     (response.status().as_u16(), response.text().await.unwrap())
 }
 
+async fn rotate_key(base: &str) -> (u16, String) {
+    let response = crate::server::shared::outbound::local_client()
+        .build()
+        .unwrap()
+        .post(format!("{base}/keys/rotate"))
+        .send()
+        .await
+        .unwrap();
+    (response.status().as_u16(), response.text().await.unwrap())
+}
+
 /// The setup wizard reads the current key as the trial starts, then asks for an air-gapped
-/// one. The read must not issue the org an online key it never chose.
+/// one. The read must not issue the org an online key it never chose. Asking again, as a
+/// second pass through the wizard does, hands out the same key and says so.
 #[tokio::test]
 async fn reading_the_key_before_choosing_air_gapped_issues_no_online_key() {
-    let (state, _container, org_id, base, issued) = keyless_plus_trial().await;
+    let (state, _container, org_id, base, recorded) = keyless_plus_trial().await;
 
     let (status, body) = read_key(&base).await;
     assert_eq!(status, 200, "{body}");
@@ -1638,16 +1641,25 @@ async fn reading_the_key_before_choosing_air_gapped_issues_no_online_key() {
 
     let (status, body) = request_key(&base, LicenseKeyType::Offline).await;
     assert_eq!(status, 200, "{body}");
+    let (status, body) = read_key(&base).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = request_key(&base, LicenseKeyType::Offline).await;
+    assert_eq!(status, 200, "{body}");
     state.services.event_bus.flush().await;
 
-    assert_issued_once(&issued, LicenseKeyType::Offline);
+    assert_eq!(
+        key_events(&recorded),
+        vec![
+            (LicenseKeyType::Offline, Some(LicenseKeyIssue::First)),
+            (LicenseKeyType::Offline, Some(LicenseKeyIssue::Repeated)),
+        ]
+    );
 }
 
-/// An online key is announced on its first issue only: reading or asking for it again is a
-/// re-read.
+/// Every key request is announced, with what it did to the org's key; reads announce nothing.
 #[tokio::test]
-async fn an_online_key_is_announced_once() {
-    let (state, _container, _org_id, base, issued) = keyless_plus_trial().await;
+async fn every_key_request_is_announced_and_reads_are_not() {
+    let (state, _container, _org_id, base, recorded) = keyless_plus_trial().await;
 
     for _ in 0..2 {
         let (status, body) = request_key(&base, LicenseKeyType::Online).await;
@@ -1657,5 +1669,35 @@ async fn an_online_key_is_announced_once() {
     }
     state.services.event_bus.flush().await;
 
-    assert_issued_once(&issued, LicenseKeyType::Online);
+    assert_eq!(
+        key_events(&recorded),
+        vec![
+            (LicenseKeyType::Online, Some(LicenseKeyIssue::First)),
+            (LicenseKeyType::Online, Some(LicenseKeyIssue::Repeated)),
+        ]
+    );
+}
+
+/// Moving to the other key type is announced as a switch, and a rotation as a rotation, not as
+/// an issue.
+#[tokio::test]
+async fn a_switch_and_a_rotation_are_announced_as_such() {
+    let (state, _container, _org_id, base, recorded) = keyless_plus_trial().await;
+
+    let (status, body) = request_key(&base, LicenseKeyType::Online).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = request_key(&base, LicenseKeyType::Offline).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = rotate_key(&base).await;
+    assert_eq!(status, 200, "{body}");
+    state.services.event_bus.flush().await;
+
+    assert_eq!(
+        key_events(&recorded),
+        vec![
+            (LicenseKeyType::Online, Some(LicenseKeyIssue::First)),
+            (LicenseKeyType::Offline, Some(LicenseKeyIssue::Switched)),
+            (LicenseKeyType::Offline, None),
+        ]
+    );
 }

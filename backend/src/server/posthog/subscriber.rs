@@ -662,6 +662,8 @@ mod tests {
                         LicenseOperation::LicenseKeyIssued {
                             plan: Some(get_commercial_self_hosted_plan()),
                             key_type: LicenseKeyType::Offline,
+                            issue: crate::server::license::operation::LicenseKeyIssue::First,
+                            started_trial: false,
                             key_version: 1,
                         },
                     ),
@@ -802,6 +804,8 @@ mod tests {
         let operation = LicenseOperation::LicenseKeyIssued {
             plan: Some(get_commercial_self_hosted_plan()),
             key_type: LicenseKeyType::Online,
+            issue: crate::server::license::operation::LicenseKeyIssue::First,
+            started_trial: false,
             key_version: 1,
         };
         let metadata = serde_json::to_value(&operation).expect("serializes");
@@ -824,6 +828,8 @@ mod tests {
             LicenseOperation::LicenseKeyIssued {
                 plan: None,
                 key_type: LicenseKeyType::Online,
+                issue: crate::server::license::operation::LicenseKeyIssue::First,
+                started_trial: false,
                 key_version: 1,
             },
             user.clone().into(),
