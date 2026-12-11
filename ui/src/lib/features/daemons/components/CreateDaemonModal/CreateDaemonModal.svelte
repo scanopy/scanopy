@@ -5,6 +5,8 @@
 	import { queryKeys } from '#lib/api/query-client.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
+	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
+	import { useEmailVerificationPending } from '#lib/features/auth/queries.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
@@ -87,6 +89,7 @@
 		daemons_credentialWizardTargetRequired,
 		daemons_provisioningDaemon,
 		daemons_emailInstallCommand,
+		daemons_verifyEmailToEmailCommand,
 		daemons_installCommandEmailed,
 		daemons_installIveRunCommand,
 		daemons_installIveStartedDocker,
@@ -140,6 +143,10 @@
 	// Email install command
 	let hasEmail = $derived(configQuery.data?.has_email_service ?? false);
 	const emailInstallMutation = useEmailInstallCommandMutation();
+	const verification = useEmailVerificationPending();
+	// Set when an unverified user asks for the email. The server would refuse it, so the click
+	// shows how to verify instead; the notice clears itself once the address is verified.
+	let emailAskedUnverified = $state(false);
 
 	// Sites
 	const sitesQuery = useSitesQuery();
@@ -831,6 +838,10 @@
 
 	function handleEmailInstallCommand() {
 		if (!committedInstallParams) return;
+		if (verification.pending) {
+			emailAskedUnverified = true;
+			return;
+		}
 		// The server rebuilds the command from the same params the
 		// on-screen command came from; it never takes rendered text.
 		emailInstallMutation.mutate(
@@ -1051,4 +1062,10 @@
 			</div>
 		{/if}
 	</div>
+
+	{#snippet footerNote()}
+		{#if emailAskedUnverified}
+			<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
+		{/if}
+	{/snippet}
 </GenericModal>

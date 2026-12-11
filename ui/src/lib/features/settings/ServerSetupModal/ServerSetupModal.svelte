@@ -70,7 +70,8 @@
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
+	import { useCurrentUserQuery, useEmailVerificationPending } from '#lib/features/auth/queries.ts';
+	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import {
 		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
@@ -98,6 +99,7 @@
 		common_other,
 		common_x86,
 		daemons_emailInstallCommand,
+		daemons_verifyEmailToEmailCommand,
 		daemons_installCommandEmailed,
 		daemons_installCopyCommand,
 		daemons_installIveRunCommand,
@@ -379,6 +381,10 @@
 	// An air-gapped server can't reach GitHub, so the command turns the release check off.
 	const ON_FOR_AIR_GAPPED = new Set(['disable_update_check']);
 	const emailMutation = useEmailServerInstallCommandMutation();
+	const verification = useEmailVerificationPending();
+	// Set when an unverified user asks for the email. The server would refuse it, so the click
+	// shows how to verify instead; the notice clears itself once the address is verified.
+	let emailAskedUnverified = $state(false);
 	const copiedMutation = useServerInstallCommandCopiedMutation();
 	const verifiedMutation = useServerSetupVerifiedMutation();
 
@@ -1051,6 +1057,10 @@
 
 	function handleEmail() {
 		if (!requestSettings || !choicesComplete || method == null) return;
+		if (verification.pending) {
+			emailAskedUnverified = true;
+			return;
+		}
 		emailMutation.mutate(
 			{ settings: requestSettings, method },
 			{
@@ -1873,4 +1883,10 @@
 			{/if}
 		</form>
 	</div>
+
+	{#snippet footerNote()}
+		{#if emailAskedUnverified}
+			<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
+		{/if}
+	{/snippet}
 </GenericModal>
