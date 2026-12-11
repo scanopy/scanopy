@@ -99,8 +99,10 @@ pub enum ErrorCode {
     /// The user accepted an earlier version of the terms, or none, and must
     /// accept the current terms before using the app
     AuthTermsAcceptanceRequired,
-    /// Email verification link is unknown, already used, or expired
+    /// Email verification link is unknown or expired
     AuthVerificationTokenInvalid,
+    /// Email verification link was already used, and the address it verified still stands
+    AuthEmailAlreadyVerified,
     /// A verification link went to this address too recently to send another
     AuthVerificationEmailCooldown { seconds: u64 },
 
@@ -391,6 +393,7 @@ impl ErrorCode {
             Self::AuthVerificationTokenInvalid => {
                 "This verification link is invalid or has expired. Request a new one."
             }
+            Self::AuthEmailAlreadyVerified => "Your email is already verified. Log in to continue.",
             Self::AuthVerificationEmailCooldown { .. } => {
                 "A link was just sent to this address. Try again in {seconds} seconds."
             }
@@ -594,6 +597,7 @@ impl ErrorCode {
             | Self::AuthEmailVerificationRequired
             | Self::AuthTermsAcceptanceRequired
             | Self::AuthVerificationTokenInvalid
+            | Self::AuthEmailAlreadyVerified
             | Self::AuthOidcNotConfigured
             | Self::SharePasswordRequired
             | Self::SharePasswordIncorrect

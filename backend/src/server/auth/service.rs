@@ -983,6 +983,17 @@ impl AuthService {
             .at_most_one()?
             .ok_or_else(Self::verification_token_invalid)?;
 
+        // A used link keeps its token, so opening it again (a reload, a second tab, the
+        // email in another browser) says the address is verified rather than that the link
+        // is bad. It signs nobody in: only the first use does.
+        if user.base.email_verified && user.base.pending_email.is_none() {
+            return Err(ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                ErrorCode::AuthEmailAlreadyVerified,
+            )
+            .into());
+        }
+
         // Unknown and expired tokens get the same coded error: the page offers a new link
         // either way.
         match user.base.email_verification_expires {
@@ -995,7 +1006,6 @@ impl AuthService {
             let old_email = user.base.email.clone();
             user.base.email = pending_email;
             user.base.email_verified = true;
-            user.base.email_verification_token = None;
             user.base.email_verification_expires = None;
 
             self.user_service
@@ -1026,7 +1036,6 @@ impl AuthService {
         } else {
             // Standard initial verification flow
             user.base.email_verified = true;
-            user.base.email_verification_token = None;
             user.base.email_verification_expires = None;
 
             self.user_service

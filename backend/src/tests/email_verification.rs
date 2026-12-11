@@ -423,6 +423,43 @@ async fn an_unknown_or_expired_verification_token_gets_a_coded_400() {
 }
 
 #[tokio::test]
+async fn a_used_verification_link_says_the_address_is_verified() {
+    let (state, _container, _dir) = state_with_email().await;
+    let auth = &state.services.auth_service;
+    let org = create_org(&state).await;
+
+    let mut user = create_user(
+        &state,
+        org.id,
+        "twice@example.com",
+        UserOrgPermissions::Owner,
+        false,
+    )
+    .await;
+    user.base.email_verification_token = Some("used-token".to_string());
+    user.base.email_verification_expires =
+        Some(crate::server::shared::clock::now() + Duration::hours(1));
+    state
+        .services
+        .user_service
+        .update(
+            &mut user,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+
+    auth.verify_email("used-token", IP, None).await.unwrap();
+    let again = ApiError::from(auth.verify_email("used-token", IP, None).await.unwrap_err());
+    assert_eq!(again.status, axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(
+        wire_code(&again),
+        Some(ErrorCode::AuthEmailAlreadyVerified.code())
+    );
+}
+
+#[tokio::test]
 async fn resend_answers_the_same_whether_or_not_the_address_has_an_unverified_account() {
     let (state, _container, _dir) = state_with_email().await;
     let auth = &state.services.auth_service;

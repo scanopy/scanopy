@@ -431,6 +431,7 @@ const SETTINGS_LOCK_CODES = new Set<string>([
 	'billing_trial_start_failed'
 ] satisfies ErrorCode[]);
 const AUTH_TERMS_ACCEPTANCE_REQUIRED: ErrorCode = 'auth_terms_acceptance_required';
+export const AUTH_EMAIL_ALREADY_VERIFIED: ErrorCode = 'auth_email_already_verified';
 export const AUTH_EMAIL_VERIFICATION_REQUIRED: ErrorCode = 'auth_email_verification_required';
 
 const errorMiddleware: Middleware = {
@@ -460,6 +461,10 @@ const errorMiddleware: Middleware = {
 			try {
 				const errorData: ApiErrorResponse = await response.clone().json();
 				if (errorData.code != null && SETTINGS_LOCK_CODES.has(errorData.code)) {
+					return response;
+				}
+				// A verify link opened again: the verify page goes on into the app or says to log in.
+				if (errorData.code === AUTH_EMAIL_ALREADY_VERIFIED) {
 					return response;
 				}
 				// The user must accept the current terms (the date moved while this
