@@ -1,4 +1,4 @@
-import Prism from 'prismjs';
+import Prism from './core.ts';
 import 'prismjs/components/prism-bash';
 
 // Prism's bash grammar reads a here-document with a quoted tag (`<<'SCRIPT'`) as one string, since

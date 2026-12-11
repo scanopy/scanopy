@@ -13,6 +13,7 @@
 		"format": "prettier --write .",
 		"lint": "prettier --check . && eslint .",
 		"test": "vitest run",
+		"test:bundle": "playwright test --config playwright.bundle.config.ts",
 		"test:topology-perf": "playwright test tests/topology-perf.ts",
 		"test:topology-layout": "playwright test tests/topology-layout-eval.ts",
 		"generate:api": "npx tsx scripts/generate-api-types.ts"
@@ -21,7 +22,6 @@
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@inlang/paraglide-js": "^2.15.1",
-		"@magidoc/plugin-svelte-prismjs": "^8.0.2",
 		"@playwright/test": "^1.65.0",
 		"@resvg/resvg-js": "^2.6.2",
 		"@sveltejs/adapter-static": "^4.0.1",
