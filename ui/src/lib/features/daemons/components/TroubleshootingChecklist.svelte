@@ -5,7 +5,7 @@
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
-	import { Bug, Loader2 } from '@lucide/svelte';
+	import { Loader2 } from '@lucide/svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
@@ -60,8 +60,7 @@
 		daemons_troubleshoot_reviewInstallCommand,
 		daemons_troubleshoot_enableSelfSigned,
 		common_error,
-		support_reportBug,
-		support_reportBugNotListed,
+		support_reportBugNotListedBelow,
 		common_cause,
 		common_fix
 	} from '#lib/paraglide/messages.js';
@@ -182,7 +181,7 @@
 	});
 </script>
 
-<TroubleshootingPanel>
+<TroubleshootingPanel onReportBug={() => (reportingBug = true)}>
 	{#if isServerPoll}
 		<ChecklistItem
 			label={daemons_troubleshoot_isListening()}
@@ -397,17 +396,7 @@
 					</table>
 				</div>
 			</div>
-			<div class="mt-3 flex flex-wrap items-center gap-2">
-				<p class="text-sm text-tertiary">{support_reportBugNotListed()}</p>
-				<button
-					type="button"
-					class="btn-secondary flex items-center gap-1 py-1 text-xs"
-					onclick={() => (reportingBug = true)}
-				>
-					<Bug class="h-3.5 w-3.5 shrink-0" />
-					{support_reportBug()}
-				</button>
-			</div>
+			<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
 		{/snippet}
 	</ChecklistItem>
 </TroubleshootingPanel>

@@ -19,7 +19,6 @@
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import TroubleshootingPanel from '#lib/shared/components/setup/TroubleshootingPanel.svelte';
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
-	import { Bug } from '@lucide/svelte';
 	import {
 		LICENSE_PROBLEMS,
 		licenseProblemExternalLinks,
@@ -35,8 +34,7 @@
 		common_error,
 		common_fix,
 		common_troubleshooting,
-		support_reportBug,
-		support_reportBugNotListed,
+		support_reportBugNotListedBelow,
 		license_problem_licenseLinkText,
 		license_problem_plansLinkText,
 		settings_serverSetup_checkEditionCompose,
@@ -114,6 +112,7 @@
 </script>
 
 <TroubleshootingPanel
+	onReportBug={() => (reportingBug = true)}
 	guide={{
 		url: docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial'),
 		description: support_serverGuideDesc()
@@ -199,17 +198,7 @@
 				href={docsUrl('/docs/troubleshooting/self-hosted-server/?edition=commercial')}
 				linkText={common_troubleshooting()}
 			/>
-			<div class="mt-3 flex flex-wrap items-center gap-2">
-				<p class="text-sm text-tertiary">{support_reportBugNotListed()}</p>
-				<button
-					type="button"
-					class="btn-secondary flex items-center gap-1 py-1 text-xs"
-					onclick={() => (reportingBug = true)}
-				>
-					<Bug class="h-3.5 w-3.5 shrink-0" />
-					{support_reportBug()}
-				</button>
-			</div>
+			<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
 		{/snippet}
 	</ChecklistItem>
 </TroubleshootingPanel>
