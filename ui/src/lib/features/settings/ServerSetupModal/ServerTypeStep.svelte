@@ -5,6 +5,7 @@
 	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { wholeDollarPrice } from '#lib/features/billing/renewal.ts';
+	import type { BillingPlan } from '#lib/features/billing/types.ts';
 	import type { Organization } from '#lib/features/organizations/types.ts';
 	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { billingPlans, features } from '#lib/shared/stores/metadata.ts';
@@ -29,7 +30,7 @@
 		settings_serverSetup_planAlsoIncludes,
 		settings_serverSetup_planTrialStarts,
 		settings_serverSetup_planTrialUntil,
-		settings_serverSetup_pricesFootnote
+		settings_serverSetup_plusTax
 	} from '#lib/paraglide/messages.js';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
@@ -96,24 +97,14 @@
 	// A card on another plan carries its own comparison link; otherwise it sits under the cards.
 	let cardComparesPlans = $derived(addedFeatures(airGappedPlanType).length > 0);
 
-	/** The trial `planType` starts or is in, as the cards and the footnote word it. */
-	function trialLabel(planType: string | null): string | null {
-		const plan = plans.find((option) => option.type === planType);
-		const trial = plan ? planTrial(plan, org, trialPending) : null;
+	/** The trial `plan` starts or is in, as its card's price line words it. */
+	function trialLabel(plan: BillingPlan): string | null {
+		const trial = planTrial(plan, org, trialPending);
 		if (trial?.type === 'starts') return settings_serverSetup_planTrialStarts({ days: trial.days });
 		if (trial?.type === 'until')
 			return settings_serverSetup_planTrialUntil({ date: formatLongDate(trial.date) });
 		return null;
 	}
-
-	// The same trial on both cards is said once, under them; otherwise each card says its own.
-	let sharedTrial = $derived.by(() => {
-		const online = trialLabel(orgPlanType);
-		return online === trialLabel(airGappedPlanType) ? online : null;
-	});
-	let anyPriced = $derived(
-		plans.some((plan) => plan.type === orgPlanType || plan.type === airGappedPlanType)
-	);
 </script>
 
 {#snippet deploymentCard(
@@ -128,7 +119,7 @@
 )}
 	{@const selected = deployment === type}
 	{@const plan = plans.find((option) => option.type === planType) ?? null}
-	{@const trial = trialLabel(planType)}
+	{@const trial = plan ? trialLabel(plan) : null}
 	{@const added = addedFeatures(planType)}
 	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
 	<HoverPopover content={why.popover ?? null} class="flex">
@@ -174,12 +165,14 @@
 								<span class="text-base font-medium text-primary"
 									>{wholeDollarPrice(plan.base_cents)}</span
 								><span class="text-sm text-tertiary"
-									>{plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}</span
+									>{plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}
+									{settings_serverSetup_plusTax()}</span
 								>
+								{#if trial}
+									<span class="text-sm text-tertiary">·</span>
+									<span class="text-sm text-success">{trial}</span>
+								{/if}
 							</p>
-							{#if trial && !sharedTrial}
-								<p class="text-xs text-success">{trial}</p>
-							{/if}
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
 					</div>
@@ -267,12 +260,6 @@
 			airGappedDetails
 		)}
 	</div>
-	{#if anyPriced}
-		<p class="text-xs text-tertiary">
-			{settings_serverSetup_pricesFootnote()}
-			{#if sharedTrial}<span class="text-success">{sharedTrial}</span>{/if}
-		</p>
-	{/if}
 	{#if !cardComparesPlans}
 		<button type="button" class="text-sm text-link hover:underline" onclick={onChangePlan}>
 			{settings_serverSetup_compareAllPlans()}
