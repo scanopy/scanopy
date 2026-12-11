@@ -21,7 +21,6 @@
 		settings_serverSetup_airGappedCommitment,
 		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_airGappedSwitchesPlanTerms,
-		settings_serverSetup_airGappedTrialCommitment,
 		settings_serverSetup_airGappedTrialLock,
 		settings_serverSetup_compareAllPlans,
 		settings_serverSetup_compareFeatures,
@@ -227,7 +226,6 @@
 			<!-- The key locks the plan and the key type until its period ends: the trial's end, then
 			     each paid period's (`license_paid_through`). -->
 			<InlineInfo title={settings_serverSetup_airGappedTrialLock()} />
-			<p class="text-sm text-tertiary">{settings_serverSetup_airGappedTrialCommitment()}</p>
 		{:else}
 			<InlineInfo title={settings_serverSetup_airGappedCommitment()} />
 		{/if}
