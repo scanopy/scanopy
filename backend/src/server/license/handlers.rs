@@ -38,7 +38,7 @@ use crate::server::organizations::service::SwitchKeyTypeError;
 use crate::server::servers::service::CheckIn;
 use crate::server::shared::events::install_command::ServerInstallChoices;
 use crate::server::shared::events::traits::{Event, OrgScope};
-use crate::server::shared::events::types::{AnalyticsOperation, UpdateReason};
+use crate::server::shared::events::types::AnalyticsOperation;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
