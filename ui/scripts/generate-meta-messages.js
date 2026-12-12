@@ -12,6 +12,8 @@
  * 4. Replaces all meta_* keys with the freshly generated set (adds missing,
  *    updates changed, removes stale)
  * 5. Preserves manual translations and other keys
+ * 6. Skips all of it when the covered fixtures, this script and en.json are unchanged since the
+ *    last run (build-cache.js)
  *
  * The English fixture strings remain the runtime fallback; these keys are the
  * translated path (resolved dynamically in ui/src/lib/i18n/metadata.ts).
@@ -19,9 +21,10 @@
  * Run via: make generate-fixtures
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { cachedOutput, fingerprint } from './build-cache.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_DIR = join(__dirname, '..');
@@ -250,55 +253,57 @@ export function buildMetaMessages(dataDir = DATA_DIR) {
 	return messages;
 }
 
-function main() {
-	const metaMessages = buildMetaMessages();
-	console.log(`Built ${Object.keys(metaMessages).length} meta messages from fixtures`);
-
+/**
+ * `en.json` with its meta_* keys replaced by `metaMessages`, every other key kept, sorted.
+ *
+ * @param {Record<string, string>} existing
+ * @param {Record<string, string>} metaMessages
+ */
+function mergeMetaMessages(existing, metaMessages) {
 	/** @type {Record<string, string>} */
-	let existingMessages = {};
-	if (existsSync(MESSAGES_FILE)) {
-		existingMessages = JSON.parse(readFileSync(MESSAGES_FILE, 'utf-8'));
-		console.log(`Read ${Object.keys(existingMessages).length} existing messages from en.json`);
+	const merged = {};
+	for (const [key, value] of Object.entries(existing)) {
+		if (!key.startsWith('meta_')) merged[key] = value;
 	}
-
-	// Remove old meta messages (they'll be replaced with fresh ones)
-	/** @type {Record<string, string>} */
-	const manualMessages = {};
-	let removedCount = 0;
-	for (const [key, value] of Object.entries(existingMessages)) {
-		if (key.startsWith('meta_')) {
-			removedCount++;
-		} else {
-			manualMessages[key] = value;
-		}
-	}
-	if (removedCount > 0) {
-		console.log(`Removed ${removedCount} old meta messages`);
-	}
-
-	// Merge: manual messages + new meta messages
-	const merged = {
-		...manualMessages,
-		...metaMessages
-	};
-
-	// Sort keys for consistent output
+	Object.assign(merged, metaMessages);
 	/** @type {Record<string, string>} */
 	const sorted = {};
-	for (const key of Object.keys(merged).sort()) {
-		sorted[key] = merged[key];
-	}
+	for (const key of Object.keys(merged).sort()) sorted[key] = merged[key];
+	return sorted;
+}
 
-	// Write only on a change, so an unchanged en.json keeps its mtime and doesn't trigger a reload.
-	const output = JSON.stringify(sorted, null, '\t') + '\n';
-	if (existsSync(MESSAGES_FILE) && readFileSync(MESSAGES_FILE, 'utf-8') === output) {
-		console.log(`en.json unchanged (${Object.keys(sorted).length} total messages)`);
-		return;
-	}
-	writeFileSync(MESSAGES_FILE, output);
-	console.log(`Wrote ${Object.keys(sorted).length} total messages to en.json`);
-	console.log(`  - ${Object.keys(manualMessages).length} manual messages`);
-	console.log(`  - ${Object.keys(metaMessages).length} meta messages`);
+function main() {
+	// The covered fixtures and this script decide the meta_* keys. en.json is the output, so an
+	// edit to it is caught by its recorded hash.
+	const inputHash = fingerprint(
+		readFileSync(fileURLToPath(import.meta.url)),
+		...COVERED_FIXTURES.flatMap(({ file }) => [file, readFileSync(join(DATA_DIR, file))])
+	);
+	cachedOutput({
+		step: 'meta-messages',
+		output: MESSAGES_FILE,
+		inputHash,
+		label: 'meta_* keys in en.json',
+		build: () => {
+			const metaMessages = buildMetaMessages();
+			/** @type {Record<string, string>} */
+			const existing = existsSync(MESSAGES_FILE)
+				? JSON.parse(readFileSync(MESSAGES_FILE, 'utf-8'))
+				: {};
+			const oldKeys = Object.keys(existing).filter((key) => key.startsWith('meta_'));
+			const added = Object.keys(metaMessages).filter((key) => !(key in existing)).length;
+			const removed = oldKeys.filter((key) => !(key in metaMessages)).length;
+			const changed = oldKeys.filter(
+				(key) => key in metaMessages && existing[key] !== metaMessages[key]
+			).length;
+			console.log(
+				added + removed + changed === 0
+					? `meta_* keys in en.json unchanged (${oldKeys.length} keys)`
+					: `meta_* keys in en.json: ${added} added, ${changed} changed, ${removed} removed`
+			);
+			return JSON.stringify(mergeMetaMessages(existing, metaMessages), null, '\t') + '\n';
+		}
+	});
 }
 
 // Only run when executed directly (the drift-guard test imports the builders)

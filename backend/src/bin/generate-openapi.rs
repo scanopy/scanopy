@@ -2,10 +2,11 @@
 //! `ui/static/openapi.json` (full, internal endpoints included) and
 //! `ui/static/openapi-public.json` (internal endpoints removed).
 //!
-//! Run with: cargo run --bin generate-openapi
+//! Run with: cargo run --bin generate-openapi [-- --cache-record <path> --cache-key <key>]
 //! Or via: make generate-api-types
 
 use scanopy::server::openapi::{full_spec, public_spec, write_spec};
+use scanopy::server::shared::build_cache::CacheArgs;
 use std::path::Path;
 use utoipa::openapi::OpenApi;
 
@@ -21,6 +22,13 @@ fn main() {
         &static_dir.join("openapi-public.json"),
         "public",
     );
+
+    if let Some(cache) = CacheArgs::from_args(&std::env::args().collect::<Vec<_>>()) {
+        cache.record_outputs(&[
+            static_dir.join("openapi.json"),
+            static_dir.join("openapi-public.json"),
+        ]);
+    }
 }
 
 fn write(spec: &OpenApi, path: &Path, label: &str) {
