@@ -34,9 +34,9 @@ export const entityToExportPath: Record<EntityDiscriminants, string | null> = {
 	Credential: 'credentials',
 	UserApiKey: 'user-api-keys',
 	DaemonApiKey: 'daemon-api-keys',
+	Server: 'servers',
 	// No CSV export
 	Snapshot: null,
 	Organization: null,
-	Server: null,
 	Invite: null
 };

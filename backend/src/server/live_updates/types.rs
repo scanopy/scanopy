@@ -65,7 +65,7 @@ impl LiveUpdate {
             LiveUpdate::Discovery(_) => Resource::Discovery,
             LiveUpdate::Topology(_) => Resource::Topology,
             LiveUpdate::Daemon(_) => Resource::Daemon,
-            LiveUpdate::Server(_) => Resource::License,
+            LiveUpdate::Server(_) => Resource::Server,
         }
     }
 

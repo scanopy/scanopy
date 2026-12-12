@@ -958,7 +958,7 @@ const SERVER: &[F] = &[
     // Written from the installer's reports.
     F::internal("install_report").server_owned(pin!(Server, base.install_report)),
     ORGANIZATION_ID,
-    F::column("health", "Status", G::Status).computed(),
+    F::column("status", "Status", G::Status).computed(),
     CREATED_AT,
     UPDATED_AT,
 ];

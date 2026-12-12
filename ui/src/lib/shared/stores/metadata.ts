@@ -290,6 +290,8 @@ export interface ResourceMetadata {
 	>;
 	/** A lapsed org can still write this. */
 	writable_when_lapsed: boolean;
+	/** The deployments the resource exists on. */
+	deployments: components['schemas']['DeploymentType'][];
 }
 
 export interface SubnetTypeMetadata {

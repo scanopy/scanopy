@@ -24,6 +24,7 @@
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
+	import { openTab } from '#lib/shared/stores/url-state.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import type { components } from '#lib/api/schema';
@@ -274,7 +275,10 @@
 									<button
 										type="button"
 										class="btn-primary"
-										onclick={() => openModal('settings', { tab: 'servers' })}
+										onclick={() => {
+											onClose();
+											openTab('servers', new URLSearchParams());
+										}}
 										disabled={preview}
 									>
 										{settings_servers_manage()}

@@ -276,7 +276,7 @@ impl EntityDiscriminants {
             EntityDiscriminants::Credential => Resource::Credential,
             EntityDiscriminants::Tag | EntityDiscriminants::TagGroup => Resource::Tag,
             EntityDiscriminants::User | EntityDiscriminants::Invite => Resource::Member,
-            EntityDiscriminants::Server => Resource::License,
+            EntityDiscriminants::Server => Resource::Server,
             EntityDiscriminants::UserApiKey => Resource::UserApiKey,
             EntityDiscriminants::Organization => Resource::Organization,
         }

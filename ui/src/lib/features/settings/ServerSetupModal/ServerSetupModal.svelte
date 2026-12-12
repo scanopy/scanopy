@@ -5,7 +5,11 @@
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
-	import { useSaveServerSetupMutation, useServersQuery } from '#lib/features/servers/queries.ts';
+	import {
+		useSaveServerSetupMutation,
+		useServersQuery,
+		useServerUsageQuery
+	} from '#lib/features/servers/queries.ts';
 	import type { ConnectionStatus } from '#lib/shared/components/setup/connection-status.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import FeaturesStep from './steps/FeaturesStep.svelte';
@@ -157,8 +161,9 @@
 		if (addingServer == null && organizationQuery.data != null) addingServer = checkedIn;
 	});
 	const serversQuery = useServersQuery(() => isOpen);
-	let servers = $derived(serversQuery.data?.servers ?? []);
-	let instanceUsage = $derived(serversQuery.data?.usage ?? null);
+	const usageQuery = useServerUsageQuery(() => isOpen);
+	let servers = $derived(serversQuery.data ?? []);
+	let instanceUsage = $derived(usageQuery.data ?? null);
 	// The server this setup saved: the installing row an online install's first check-in lands on,
 	// or the air-gapped row the user marks running. The live-update stream refreshes it as the
 	// install reports each stage.

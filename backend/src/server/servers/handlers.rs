@@ -17,13 +17,18 @@ use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::ServerInstallSettings;
 use crate::server::license::licensed_server::LicensedServer;
 use crate::server::license::online::InstanceUsage;
-use crate::server::openapi::SERVER_VERSION;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
-use crate::server::servers::r#impl::base::Server;
+use crate::server::servers::r#impl::base::{Server, ServerKeyType};
 use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::servers::r#impl::slots::usage;
+use crate::server::shared::handlers::ordering::OrderField;
+use crate::server::shared::handlers::query::{
+    FilterQueryExtractor, OrderDirection, PaginationParams, deserialize_bool_values,
+};
 use crate::server::shared::services::traits::CrudService;
+use crate::server::shared::storage::filter::StorableFilter;
+use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::storage::traits::Entity;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
@@ -31,14 +36,134 @@ use crate::server::shared::types::api::{
 
 mod generated {
     use super::*;
+    crate::crud_list_page_handler!(Server);
     crate::crud_get_by_id_handler!(Server);
     crate::crud_update_handler!(Server);
     crate::crud_delete_handler!(Server);
+    crate::crud_bulk_delete_handler!(Server);
+    crate::crud_export_csv_handler!(Server, internal);
+    crate::crud_get_field_values_handler!(Server);
+}
+
+/// Fields that servers can be ordered and grouped by.
+#[derive(
+    Serialize, Deserialize, Debug, Clone, Copy, Default, utoipa::ToSchema, strum::EnumIter,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerOrderField {
+    #[default]
+    CreatedAt,
+    Name,
+    UpdatedAt,
+    /// The latest check-in. Servers that never checked in sort last.
+    LastSeenAt,
+    /// Whether the server checks in (online) or never does (offline).
+    KeyType,
+    /// Production or non-production. Servers too old to report it sort last.
+    NonProduction,
+    /// The version the latest check-in reported, in version order rather than text order.
+    ServerVersion,
+    /// The status the server's chip shows, most severe first. Derived in code
+    /// ([`ServerHealth::of`]), so it orders and groups in memory.
+    Status,
+}
+
+impl OrderField for ServerOrderField {
+    fn to_sql(&self) -> &'static str {
+        match self {
+            Self::CreatedAt => "servers.created_at",
+            Self::Name => "servers.name",
+            Self::UpdatedAt => "servers.updated_at",
+            Self::LastSeenAt => "servers.last_seen_at",
+            Self::KeyType => "servers.key_type",
+            Self::NonProduction => "servers.non_production",
+            // What the version filter's options count. The list orders it in memory.
+            Self::ServerVersion => "servers.server_version",
+            // Never read: the status is computed.
+            Self::Status => "servers.id",
+        }
+    }
+
+    fn nulls_last(&self) -> bool {
+        matches!(
+            self,
+            Self::LastSeenAt | Self::NonProduction | Self::ServerVersion | Self::Name
+        )
+    }
+}
+
+/// Query parameters for filtering and ordering servers.
+#[derive(Deserialize, Default, Debug, Clone, IntoParams)]
+pub struct ServerFilterQuery {
+    /// Only servers in one of these statuses. Repeat for several.
+    pub statuses: Option<Vec<ServerHealth>>,
+    /// Only servers with one of these key types. Repeat for several.
+    pub key_types: Option<Vec<ServerKeyType>>,
+    /// Only non-production servers (`true`), production ones (`false`), or both (repeat it).
+    #[serde(default, deserialize_with = "deserialize_bool_values")]
+    pub non_production: Option<Vec<bool>>,
+    /// Only servers running one of these versions. Repeat for several.
+    pub versions: Option<Vec<String>>,
+    /// Free-text search. Case-insensitive substring match against the name.
+    pub search: Option<String>,
+    /// Primary ordering field (used for grouping). Always sorts ASC to keep groups together.
+    pub group_by: Option<ServerOrderField>,
+    /// Secondary ordering field (sorting within groups or standalone sort).
+    pub order_by: Option<ServerOrderField>,
+    /// Direction for order_by field (group_by always uses ASC).
+    pub order_direction: Option<OrderDirection>,
+    /// Maximum number of results to return (1-1000, default: 50). Use 0 for no limit.
+    #[param(minimum = 0, maximum = 1000)]
+    pub limit: Option<u32>,
+    /// Number of results to skip. Default: 0.
+    #[param(minimum = 0)]
+    pub offset: Option<u32>,
+}
+
+impl FilterQueryExtractor for ServerFilterQuery {
+    fn apply_to_filter<T: Storable>(
+        &self,
+        filter: StorableFilter<T>,
+        _user_site_ids: &[Uuid],
+        _user_organization_id: Uuid,
+    ) -> StorableFilter<T> {
+        let filter = match &self.key_types {
+            Some(types) if !types.is_empty() => filter.text_column_in(
+                "key_type",
+                &types
+                    .iter()
+                    .map(|t| <&str>::from(*t).to_string())
+                    .collect::<Vec<_>>(),
+            ),
+            _ => filter,
+        };
+        let filter = match &self.versions {
+            Some(versions) if !versions.is_empty() => {
+                filter.text_column_in("server_version", versions)
+            }
+            _ => filter,
+        };
+        match &self.non_production {
+            Some(values) => filter.bool_column_in("non_production", values),
+            None => filter,
+        }
+    }
+
+    fn pagination(&self) -> PaginationParams {
+        PaginationParams {
+            limit: self.limit,
+            offset: self.offset,
+        }
+    }
 }
 
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
-        .routes(routes!(get_all_servers))
+        .routes(routes!(generated::get_all))
+        .routes(routes!(get_server_usage))
+        .routes(routes!(generated::bulk_delete))
+        .routes(routes!(generated::export_csv))
+        .routes(routes!(generated::get_field_values))
         .routes(routes!(save_server_setup))
         .routes(routes!(get_server_install))
         .routes(routes!(report_server_install))
@@ -57,32 +182,24 @@ pub struct ServerSummary {
     pub health: ServerHealth,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ServersResponse {
-    /// Every server, most recently seen first.
-    pub servers: Vec<ServerSummary>,
-    /// Servers counting against each limit now, and the limits.
-    pub usage: InstanceUsage,
-}
-
-/// List servers
+/// Server slot usage
 ///
-/// The organization's licensed self-hosted servers, with each one's status and the slots they use
-/// on the license key.
+/// The servers counting against each limit on the organization's license key now, and the
+/// limits.
 #[utoipa::path(
     get,
-    path = "",
+    path = "/usage",
     tag = Server::ENTITY_NAME_PLURAL,
     responses(
-        (status = 200, description = "The organization's servers", body = ApiResponse<ServersResponse>),
+        (status = 200, description = "Slots in use on the license key", body = ApiResponse<InstanceUsage>),
         (status = 403, description = "Not an owner", body = ApiErrorResponse),
     ),
     security(("user_api_key" = []), ("session" = []))
 )]
-pub async fn get_all_servers(
+pub async fn get_server_usage(
     State(state): State<Arc<AppState>>,
     auth: Authorized<Can<Server, Read>>,
-) -> ApiResult<Json<ApiResponse<ServersResponse>>> {
+) -> ApiResult<Json<ApiResponse<InstanceUsage>>> {
     let organization_id = auth.require_organization_id()?;
     let organization = state
         .services
@@ -91,21 +208,11 @@ pub async fn get_all_servers(
         .await?
         .ok_or_else(|| ApiError::entity_not_found::<Organization>(organization_id))?;
     let servers = state.services.server_service.list(organization_id).await?;
-    let now = crate::server::shared::clock::now();
-    let limits = organization.license_instance_limits();
-    let latest = semver::Version::parse(SERVER_VERSION).ok();
-    let summaries = servers
-        .iter()
-        .map(|server| ServerSummary {
-            health: ServerHealth::of(server, &servers, limits, latest.as_ref(), now),
-            server: server.clone(),
-        })
-        .collect();
-
-    Ok(Json(ApiResponse::success(ServersResponse {
-        servers: summaries,
-        usage: usage(&servers, limits, now),
-    })))
+    Ok(Json(ApiResponse::success(usage(
+        &servers,
+        organization.license_instance_limits(),
+        crate::server::shared::clock::now(),
+    ))))
 }
 
 /// Save server setup
