@@ -15,6 +15,8 @@ const REQUEST_FACT_REFRESH: chrono::Duration = chrono::Duration::days(1);
 
 pub struct LicenseInstanceService {
     server_instance: Arc<GenericPostgresStorage<ServerInstance>>,
+    /// The id `SCANOPY_INSTANCE_ID` gives a server whose database has none yet.
+    adopt: Option<Uuid>,
     /// The request facts this container last wrote, so a request that shows nothing new writes
     /// nothing.
     written: Mutex<WrittenRequestFacts>,
@@ -30,8 +32,22 @@ impl LicenseInstanceService {
     pub fn new(server_instance: Arc<GenericPostgresStorage<ServerInstance>>) -> Self {
         Self {
             server_instance,
+            adopt: None,
             written: Mutex::new(WrittenRequestFacts::default()),
         }
+    }
+
+    /// Take `id` as the instance id when this database has none yet.
+    pub fn adopting(mut self, id: Option<Uuid>) -> Self {
+        self.adopt = id;
+        self
+    }
+
+    /// The id the install named, when this database already holds another: a reinstall onto a
+    /// database a server ran on before. The check-in sends it, so Scanopy Cloud folds the server
+    /// the setup created into the one this database is.
+    pub fn install_instance_id(&self, instance_id: Uuid) -> Option<Uuid> {
+        self.adopt.filter(|adopt| *adopt != instance_id)
     }
 
     /// This database's instance id, created by the first caller. Serialized
@@ -55,10 +71,11 @@ impl LicenseInstanceService {
         if let Some(instance) = existing.into_iter().next() {
             return Ok(instance);
         }
-        let created = self
-            .server_instance
-            .create(&ServerInstance::new(()))
-            .await?;
+        let mut instance = ServerInstance::new(());
+        if let Some(id) = self.adopt {
+            instance.id = id;
+        }
+        let created = self.server_instance.create(&instance).await?;
         tracing::info!(instance_id = %created.id, "Created this server's instance id");
         Ok(created)
     }
@@ -198,6 +215,24 @@ mod tests {
 
         let restarted = service(&storage).server_instance_id().await.unwrap();
         assert_eq!(restarted, ids[0]);
+    }
+
+    /// A server on an empty database takes the id its install named. A reinstall onto a database
+    /// that already has one keeps it, and names the install's id for the fold.
+    #[tokio::test]
+    async fn an_empty_database_adopts_the_install_id_and_an_existing_one_keeps_its_own() {
+        let (storage, _container) = test_storage().await;
+        let install = Uuid::new_v4();
+        let first = service(&storage).adopting(Some(install));
+        let id = first.server_instance_id().await.unwrap();
+        assert_eq!(id, install);
+        assert_eq!(first.install_instance_id(id), None);
+
+        let reinstall = Uuid::new_v4();
+        let second = service(&storage).adopting(Some(reinstall));
+        let id = second.server_instance_id().await.unwrap();
+        assert_eq!(id, install);
+        assert_eq!(second.install_instance_id(id), Some(reinstall));
     }
 
     /// A request showing the origin this container recorded under a day ago writes nothing, a

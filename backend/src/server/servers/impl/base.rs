@@ -170,6 +170,19 @@ pub struct Server {
 }
 
 impl Server {
+    /// What the server is called: its name, else its key type and class.
+    pub fn label(&self) -> String {
+        if let Some(name) = self.base.name.as_deref().filter(|n| !n.trim().is_empty()) {
+            return name.to_string();
+        }
+        match (self.base.key_type, self.is_non_production()) {
+            (ServerKeyType::Offline, _) => "Air-gapped server",
+            (ServerKeyType::Online, true) => "Non-production server",
+            (ServerKeyType::Online, false) => "Production server",
+        }
+        .to_string()
+    }
+
     /// Whether the server has checked in at least once.
     pub fn has_checked_in(&self) -> bool {
         self.base.first_seen_at.is_some()

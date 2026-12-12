@@ -207,8 +207,10 @@ impl ServiceFactory {
             event_bus.clone(),
         ));
 
-        let license_instance_service =
-            Arc::new(LicenseInstanceService::new(storage.server_instance.clone()));
+        let license_instance_service = Arc::new(
+            LicenseInstanceService::new(storage.server_instance.clone())
+                .adopting(config.instance_id),
+        );
         let server_service = Arc::new(ServerService::new(
             storage.servers.clone(),
             event_bus.clone(),
@@ -571,6 +573,7 @@ impl ServiceFactory {
             invite_service: invite_service.clone(),
             tag_service: tag_service.clone(),
             organization_service: organization_service.clone(),
+            server_service: server_service.clone(),
             deployment_type,
         });
 

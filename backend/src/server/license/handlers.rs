@@ -2,16 +2,13 @@
 //! self-hosted servers; those servers exchange an online key for an
 //! entitlement (the contract in [`super::online`]).
 
-use std::num::NonZeroU32;
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::sync::Arc;
 
 use crate::server::shared::types::api::ApiJson;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum_client_ip::ClientIp;
-use governor::{Quota, RateLimiter, clock::DefaultClock, state::keyed::DashMapStateStore};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -21,10 +18,10 @@ use super::install_artifacts::{
     InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings,
     build_server_install_artifacts_with_license_server,
 };
+use super::licensed_server::{LicensedRequest, LicensedServer};
 use super::mint::{LicenseIssuer, MintError};
 use super::online::{
-    EntitlementRequest, EntitlementResponse, InstanceUsage, SERVER_VERSION_HEADER,
-    reported_server_version,
+    EntitlementRequest, EntitlementResponse, SERVER_VERSION_HEADER, reported_server_version,
 };
 use super::operation::LicenseOperation;
 use super::types::LicenseKeyType;
@@ -38,10 +35,11 @@ use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
+use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::service::CheckIn;
 use crate::server::shared::events::install_command::{InstallCommandStep, ServerInstallChoices};
 use crate::server::shared::events::traits::{Event, OrgScope};
-use crate::server::shared::events::types::AnalyticsOperation;
+use crate::server::shared::events::types::{AnalyticsOperation, UpdateReason};
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
@@ -72,23 +70,6 @@ pub struct LicenseKeyResponse {
     pub key: String,
     /// Which key this is. An organization has one issued at a time.
     pub key_type: LicenseKeyType,
-}
-
-type OrgRateLimiter = RateLimiter<Uuid, DashMapStateStore<Uuid>, DefaultClock>;
-
-/// Per-org cap on entitlement requests. Keyed only after the key's signature
-/// checks out, so unsigned junk never reaches a real org's quota (the global
-/// per-IP limiter covers that). One request per 10 seconds sustained, bursts
-/// of 10: room for several servers sharing one org's key.
-fn entitlement_limiter() -> &'static OrgRateLimiter {
-    static LIMITER: OnceLock<OrgRateLimiter> = OnceLock::new();
-    LIMITER.get_or_init(|| {
-        RateLimiter::dashmap(
-            Quota::with_period(Duration::from_secs(10))
-                .unwrap()
-                .allow_burst(NonZeroU32::new(10).unwrap()),
-        )
-    })
 }
 
 fn license_issuer(state: &AppState) -> Result<&LicenseIssuer, ApiError> {
@@ -123,7 +104,7 @@ async fn load_organization(
 /// a license key, refusing one whose plan carries no license. Only the
 /// self-hosted license plans have a key, so the refusal comes before any key
 /// state is written.
-async fn load_licensed_organization(
+pub(crate) async fn load_licensed_organization(
     state: &AppState,
     organization_id: Uuid,
 ) -> Result<Organization, ApiError> {
@@ -212,33 +193,11 @@ pub async fn get_entitlement(
     ApiJson(request): ApiJson<EntitlementRequest>,
 ) -> ApiResult<Json<ApiResponse<EntitlementResponse>>> {
     let issuer = license_issuer(&state)?;
-    let claims = issuer
-        .decode_online_key(&request.key)
-        .map_err(|e| ApiError::bad_request(&e.to_string()))?;
-    let organization_id = Uuid::parse_str(&claims.org_id)
-        .map_err(|_| ApiError::bad_request("License key names an invalid organization"))?;
-
-    if entitlement_limiter().check_key(&organization_id).is_err() {
-        return Err(ApiError::too_many_requests(
-            "Too many entitlement requests for this organization. Try again shortly.".to_string(),
-        ));
-    }
-
+    // Refused before the check-in is recorded.
+    let LicensedServer { organization, .. } =
+        LicensedServer::verify(&state, &request.key, LicensedRequest::Entitlement).await?;
+    let organization_id = organization.id;
     let service = &state.services.organization_service;
-    let organization = service
-        .get_by_id(&organization_id)
-        .await?
-        .ok_or_else(ApiError::license_organization_missing)?;
-
-    if i64::from(claims.key_version) != organization.base.license_key_version {
-        return Err(ApiError::license_key_regenerated());
-    }
-    // Refused before the check-in is recorded. A 403 is final on the
-    // self-hosted side, so a server still running the key of an org that moved
-    // to a cloud plan locks at this check-in.
-    if organization.base.plan.license_plan().is_none() {
-        return Err(ApiError::license_plan_has_no_key());
-    }
 
     let now = crate::server::shared::clock::now();
     // The key has passed every check, so the caller is the key's holder.
@@ -259,6 +218,7 @@ pub async fn get_entitlement(
         at: now,
         // The `exp` the entitlement minted below carries.
         entitlement_expires_at: organization.license_lockout_at(),
+        install_instance_id: request.install_instance_id,
     };
     let recorded = state
         .services
@@ -673,6 +633,9 @@ pub async fn server_install_command_copied(
 /// Request for [`server_setup_verified`].
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ServerSetupVerifiedRequest {
+    /// The air-gapped server the setup saved ([`save_server_setup`](crate::server::servers::handlers::save_server_setup)).
+    /// A yes marks it running.
+    pub server_id: Uuid,
     /// The user's answer: the server is running, or they need troubleshooting.
     pub running: bool,
     #[serde(flatten)]
@@ -681,9 +644,9 @@ pub struct ServerSetupVerifiedRequest {
 
 /// Record whether an air-gapped server is running
 ///
-/// Telemetry: after running an air-gapped server's install command, the user
-/// said whether it runs. An air-gapped server never contacts Scanopy, so this
-/// is the only sign it started. Publishes `server_setup_verified`.
+/// After running an air-gapped server's install command, the user said whether it runs. An
+/// air-gapped server never contacts Scanopy, so this is the only sign it started: a yes marks the
+/// server running, which clears its Unconfirmed status. Publishes `server_setup_verified`.
 #[utoipa::path(
     post,
     path = "/server-verified",
@@ -692,17 +655,40 @@ pub struct ServerSetupVerifiedRequest {
     responses(
         (status = 200, description = "Recorded", body = EmptyApiResponse),
         (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 404, description = "No such server in the organization", body = ApiErrorResponse),
         (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
     ),
     security(("session" = []))
 )]
 pub async fn server_setup_verified(
     State(state): State<Arc<AppState>>,
-    auth: Authorized<And<IsUser, Can<License, Read>>>,
+    auth: Authorized<And<IsUser, Can<License, Write>>>,
     ApiJson(request): ApiJson<ServerSetupVerifiedRequest>,
 ) -> ApiResult<Json<EmptyApiResponse>> {
     let organization_id = auth.require_organization_id()?;
     let (organization, key_type) = issued_key_type(&state, organization_id).await?;
+    if request.running {
+        let not_found = || ApiError::entity_not_found::<Server>(request.server_id);
+        let mut server = state
+            .services
+            .server_service
+            .get_by_id(&request.server_id)
+            .await?
+            .filter(|s| s.base.organization_id == organization_id)
+            .ok_or_else(not_found)?;
+        if !server.base.confirmed_running {
+            server.base.confirmed_running = true;
+            state
+                .services
+                .server_service
+                .update(
+                    &mut server,
+                    auth.entity.clone(),
+                    UpdateReason::EntityRequested,
+                )
+                .await?;
+        }
+    }
     publish_onboarding_event(
         &state,
         &auth.entity,

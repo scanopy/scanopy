@@ -1264,6 +1264,7 @@ mod tests {
             non_production,
             at: at(1),
             entitlement_expires_at: None,
+            install_instance_id: None,
         }
     }
 

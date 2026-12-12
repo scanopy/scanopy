@@ -555,6 +555,7 @@ async fn license_check_ins_are_deleted_twelve_months_after_the_license_ends() {
                     non_production: Some(false),
                     at: paid_through,
                     entitlement_expires_at: org.license_lockout_at(),
+                    install_instance_id: None,
                 },
                 org.license_instance_limits(),
             )

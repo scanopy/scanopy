@@ -49,6 +49,8 @@ pub struct LicenseService {
     /// offline keys, and when it could not be read, in which case the cloud
     /// counts this server with the ones too old to send one.
     instance_id: Option<uuid::Uuid>,
+    /// The id `SCANOPY_INSTANCE_ID` named when the database already held another one.
+    install_instance_id: Option<uuid::Uuid>,
     /// `SCANOPY_NON_PRODUCTION`, sent with each check-in so the server takes
     /// a non-production slot.
     non_production: bool,
@@ -154,6 +156,10 @@ impl LicenseService {
             _ => None,
         };
 
+        let install_instance_id = instance_service
+            .zip(instance_id)
+            .and_then(|(service, id)| service.install_instance_id(id));
+
         let (entitlement, entitlement_at) = match &key_type {
             ConfiguredKey::Offline => (None, None),
             ConfiguredKey::Online(claims) => {
@@ -214,6 +220,7 @@ impl LicenseService {
             key_type,
             base_url,
             instance_id,
+            install_instance_id,
             non_production,
             state: RwLock::new(state),
             organization_service,

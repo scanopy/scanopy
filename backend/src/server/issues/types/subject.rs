@@ -34,6 +34,9 @@ impl Issue {
             Issue::DaemonHealth {
                 daemon_id, name, ..
             } => vec![named(E::Daemon, daemon_id, name)],
+            Issue::ServerHealth {
+                server_id, name, ..
+            } => vec![named(E::Server, server_id, name)],
             Issue::UncoveredIntegration { host_ids, .. } => hosts(host_ids),
             Issue::TargetlessCredential {
                 credential_id,
@@ -101,7 +104,6 @@ impl Issue {
             | Issue::BillingPastDue { .. }
             | Issue::LicenseExpiring { .. }
             | Issue::LicenseInstanceLimit { .. }
-            | Issue::LicenseServerSilent { .. }
             | Issue::AirGappedKeyExpiring { .. }
             | Issue::UpgradeAvailable { .. }
             | Issue::EmailDeliveryFailing { .. }

@@ -352,6 +352,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .collect();
     write_fixture(&daemon_healths, output_dir, "daemon-healths.json");
 
+    // A licensed server's status, keyed by `ServerHealth`.
+    let server_healths: Vec<TypeMetadata> =
+        crate::server::servers::r#impl::health::ServerHealth::iter()
+            .map(|h| h.to_metadata())
+            .collect();
+    write_fixture(&server_healths, output_dir, "server-healths.json");
+
     // The stages an install passes through, and the coded causes that stop one, keyed by
     // `InstallStage` and by `InstallFailure`'s type. A network failure appears once, whatever its
     // network problem.

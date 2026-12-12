@@ -8,6 +8,13 @@ use utoipa::ToSchema;
 use super::base::{Server, ServerKeyType};
 use super::slots::{InstanceLimits, is_refused};
 use crate::installer::report::InstallOutcome;
+use crate::server::issues::types::{
+    IssueAction, IssueFix, IssueOverrides, IssuePriority, docs as fix_docs,
+};
+use crate::server::shared::types::{
+    Color, Icon,
+    metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
+};
 
 /// A server's status, the most severe that applies, in that order. The Servers table sorts and
 /// filters on it, and every status but `Healthy` and `Confirmed` raises a `ServerHealth` Issue.
@@ -98,6 +105,134 @@ impl ServerHealth {
     /// Whether the status needs someone to act, and so raises an Issue.
     pub fn needs_action(self) -> bool {
         !matches!(self, Self::Healthy | Self::Confirmed)
+    }
+}
+
+/// A server's status names, ranks and fixes the ServerHealth Issue it raises. Healthy and Confirmed
+/// raise none.
+impl IssueOverrides for ServerHealth {
+    fn issue_sentence(&self) -> Option<&'static str> {
+        self.issue_name().map(|_| self.description())
+    }
+
+    fn issue_priority(&self) -> Option<IssuePriority> {
+        Some(match self {
+            Self::InstallFailed => IssuePriority::Critical,
+            // The servers holding the slots keep working; only the one past the limit locks.
+            Self::OverLimit => IssuePriority::Degraded,
+            // A silent server runs on its last entitlement until that runs out.
+            Self::NotCheckingIn => IssuePriority::Deadline,
+            Self::Unconfirmed | Self::Installing | Self::AwaitingConnection => {
+                IssuePriority::Degraded
+            }
+            // An older release lacks the security fixes in the newer ones.
+            Self::Outdated => IssuePriority::Security,
+            Self::Confirmed | Self::Healthy => return None,
+        })
+    }
+
+    fn issue_name(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::InstallFailed => "Server install failed",
+            Self::OverLimit => "Server past the license's server limit",
+            Self::NotCheckingIn => "Reconnect the server before it turns read-only",
+            Self::Unconfirmed => "Confirm the server is running",
+            Self::Installing => "Server install hasn't finished",
+            Self::AwaitingConnection => "Server hasn't been installed yet",
+            Self::Outdated => "Server upgrade available",
+            Self::Confirmed | Self::Healthy => return None,
+        })
+    }
+
+    fn issue_fix(&self) -> Option<IssueFix> {
+        use IssueAction as A;
+        Some(match self {
+            Self::InstallFailed
+            | Self::Installing
+            | Self::AwaitingConnection
+            | Self::Unconfirmed => IssueFix::new(A::OpenServer),
+            Self::OverLimit => IssueFix::new(A::ManageLicenseServers),
+            Self::NotCheckingIn => IssueFix::new(A::TroubleshootLicenseCheckIn),
+            Self::Outdated => IssueFix::with_docs(A::UpgradeServer, fix_docs::UPGRADE_SERVER),
+            Self::Confirmed | Self::Healthy => return None,
+        })
+    }
+}
+
+impl HasId for ServerHealth {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for ServerHealth {
+    fn color(&self) -> Color {
+        match self {
+            Self::InstallFailed | Self::OverLimit | Self::NotCheckingIn => Color::Red,
+            Self::Unconfirmed | Self::Outdated => Color::Yellow,
+            Self::Installing | Self::AwaitingConnection => Color::Blue,
+            Self::Confirmed | Self::Healthy => Color::Green,
+        }
+    }
+
+    fn icon(&self) -> Icon {
+        match self {
+            Self::InstallFailed => Icon::CircleX,
+            Self::OverLimit => Icon::Ban,
+            Self::NotCheckingIn => Icon::Unplug,
+            Self::Unconfirmed => Icon::CircleHelp,
+            Self::Installing => Icon::LoaderCircle,
+            Self::AwaitingConnection => Icon::Hourglass,
+            Self::Outdated => Icon::CircleArrowUp,
+            Self::Confirmed | Self::Healthy => Icon::CircleCheck,
+        }
+    }
+}
+
+impl TypeMetadataProvider for ServerHealth {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::InstallFailed => "Install failed",
+            Self::OverLimit => "Over limit",
+            Self::NotCheckingIn => "Not checking in",
+            Self::Unconfirmed => "Unconfirmed",
+            Self::Installing => "Installing",
+            Self::AwaitingConnection => "Awaiting install",
+            Self::Outdated => "Outdated",
+            Self::Confirmed => "Confirmed",
+            Self::Healthy => "Healthy",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::InstallFailed => {
+                "The server's install stopped at a failed step. Open the server for the step and its fix."
+            }
+            Self::OverLimit => {
+                "The license key covers fewer servers of this class, so this one is read-only. Delete a retired server or change the plan."
+            }
+            Self::NotCheckingIn => {
+                "The server hasn't checked in for 7 days. It keeps running on its last license until that runs out, then turns read-only."
+            }
+            Self::Unconfirmed => {
+                "The server uses an air-gapped key, so it never checks in. Mark it as running once it is installed."
+            }
+            Self::Installing => {
+                "The server's install is in progress and the server hasn't checked in yet."
+            }
+            Self::AwaitingConnection => {
+                "The server was set up but its install hasn't reported yet."
+            }
+            Self::Outdated => "A newer Scanopy release is available.",
+            Self::Confirmed => "The air-gapped server is marked as running.",
+            Self::Healthy => "The server checks in and holds a slot on the license key.",
+        }
+    }
+
+    /// The [`IssueOverrides`] of the Issue this status raises. Empty for Healthy and Confirmed.
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::Value::Object(self.issue_metadata())
     }
 }
 

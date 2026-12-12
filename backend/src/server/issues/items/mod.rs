@@ -11,7 +11,7 @@ mod server;
 #[cfg(test)]
 mod tests;
 
-pub use account::{BillingFacts, CloudLicenseFacts, LicenseFacts};
+pub use account::{BillingFacts, CloudLicenseFacts, IssueServer, LicenseFacts};
 pub use daemon_host::DaemonHostCredential;
 use daemon_host::{covered_by_daemon_host_item, unanswered_daemon_host_items};
 pub use scans::is_issue_warning;
@@ -248,7 +248,7 @@ impl IssueDiscriminants {
             T::BillingPastDue => account::past_due_items(ctx),
             T::LicenseExpiring => account::license_expiring_items(ctx),
             T::LicenseInstanceLimit => account::instance_limit_items(ctx),
-            T::LicenseServerSilent => account::server_silent_items(ctx),
+            T::ServerHealth => account::server_health_items(ctx),
             T::AirGappedKeyExpiring => account::airgap_expiring_items(ctx),
             T::UpgradeAvailable => account::upgrade_items(ctx),
             T::EmailDeliveryFailing => server::email_items(ctx),

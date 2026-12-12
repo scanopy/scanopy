@@ -11,8 +11,8 @@ use strum::{IntoDiscriminant, IntoEnumIterator};
 use uuid::Uuid;
 
 use super::items::{
-    BillingFacts, CloudLicenseFacts, DaemonHostCredential, IssueContext, IssueDaemon, IssueSite,
-    LicenseFacts, ServerFacts, ServerState, TargetlessCredential, UncoveredIntegration,
+    BillingFacts, CloudLicenseFacts, DaemonHostCredential, IssueContext, IssueDaemon, IssueServer,
+    IssueSite, LicenseFacts, ServerFacts, ServerState, TargetlessCredential, UncoveredIntegration,
 };
 use super::types::{
     IssueCategory, IssueDiscriminants, IssueEntry, IssueFilterQuery, IssueOrderField,
@@ -20,6 +20,7 @@ use super::types::{
 };
 use crate::server::hosts::r#impl::{base::Host, name_ladder::UNNAMED_HOST};
 use crate::server::openapi::SERVER_VERSION;
+use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::shared::entities::EntityDiscriminants;
 use crate::server::shared::{
     handlers::{
@@ -127,28 +128,28 @@ impl IssueService {
                 })
                 .unwrap_or(false);
         }
-        // A license-plan org on Scanopy Cloud runs its network on its own server, which lists the
-        // rest of its Issues, so none of the network facts are read for it. What Cloud sees of that
-        // server is read here, from the key's check-ins: its slots are freed, and its key renewed,
-        // under Settings > License on Cloud.
+        // A license-plan org on Scanopy Cloud runs its network on its own servers, which list the
+        // rest of its Issues, so none of the network facts are read for it. What Cloud records of
+        // those servers is read here, each with the status the Servers tab shows.
         if billing.account_only() {
-            // Most recent first.
-            let instances = self.server_service.list(org_id).await?;
-            let last_server = instances.first().map(|instance| &instance.base);
+            let servers = self.server_service.list(org_id).await?;
+            let limits = org.license_instance_limits();
+            let latest = semver::Version::parse(SERVER_VERSION).ok();
             let cloud_license = CloudLicenseFacts {
-                last_seen_ip: last_server.and_then(|server| server.last_seen_ip),
-                lockout_at: last_server
-                    .and_then(|server| server.entitlement_expires_at)
-                    .or_else(|| org.license_lockout_at()),
-                instances: crate::server::servers::r#impl::slots::usage(
-                    &instances,
-                    org.license_instance_limits(),
-                    now,
-                ),
-                silent_since: org.license_silent_since(now),
-                server_version: org.base.license_server_version.clone(),
+                servers: servers
+                    .iter()
+                    .map(|server| IssueServer {
+                        id: server.id,
+                        name: server.label(),
+                        health: ServerHealth::of(server, &servers, limits, latest.as_ref(), now),
+                        lockout_at: server
+                            .base
+                            .entitlement_expires_at
+                            .or_else(|| org.license_lockout_at()),
+                        created_at: server.created_at,
+                    })
+                    .collect(),
                 airgap_valid_through: org.airgap_key_expiring(now),
-                latest_release: semver::Version::parse(SERVER_VERSION).ok(),
             };
             return Ok(IssueContext::account_only(billing, cloud_license, now));
         }

@@ -74,6 +74,8 @@ const PUBLIC: &[&str] = &[
     "/api/email/",
     "/api/install/",
     "/api/v1/licenses/entitlement",
+    // The installer's, authenticated by the license key, which names the organization.
+    "/api/v1/servers/install",
     "/api/v1/shares/public/",
     "/api/version",
 ];

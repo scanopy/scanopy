@@ -28,7 +28,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 }
 
 /// SSE stream of `LiveUpdate` events for the caller's sites: discovery progress, daemon check-ins
-/// that change a version or health, and topology changes when the plan includes the topology view. The plan is read at connect, so the app
+/// that change a version or health, and topology changes when the plan includes the topology view,
+/// plus changes to the organization's licensed servers for a caller who can read the license. The plan is read at connect, so the app
 /// reconnects when the org's topology access changes. The caller's own access is read per event,
 /// so a revoked site stops at once, and the stream ends when the caller is gone.
 async fn live_updates_stream(
@@ -56,6 +57,10 @@ async fn live_updates_stream(
         .services
         .daemon_service
         .subscribe_live_daemon_updates();
+    let mut server_rx = state
+        .services
+        .server_service
+        .subscribe_live_server_updates();
     let caller = auth.into_entity();
     let events_state = state.clone();
 
@@ -86,6 +91,14 @@ async fn live_updates_stream(
                     }
                     Err(RecvError::Closed) => break,
                 },
+                received = server_rx.recv() => match received {
+                    Ok(update) => LiveUpdate::Server(update),
+                    Err(RecvError::Lagged(n)) => {
+                        tracing::warn!("Live-update stream lagged by {} server messages", n);
+                        continue;
+                    }
+                    Err(RecvError::Closed) => break,
+                },
             };
             let access = match caller.current_access(&events_state.services).await {
                 Ok(Some(access)) => access,
@@ -95,7 +108,7 @@ async fn live_updates_stream(
                     continue;
                 }
             };
-            if update.is_visible_to(&access, topology_on_plan) {
+            if update.is_visible_to(organization_id, &access, topology_on_plan) {
                 let json = serde_json::to_string(&update).unwrap_or_default();
                 yield Ok(Event::default().data(json));
             }

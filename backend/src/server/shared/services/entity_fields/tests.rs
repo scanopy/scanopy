@@ -427,6 +427,21 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
         "credential_id",
         "scope_discovery_report",
     ),
+    (
+        "EntitlementRequest",
+        "install_instance_id",
+        "record_check_in, by the key's org",
+    ),
+    (
+        "ServerInstallReportRequest",
+        "instance_id",
+        "record_install_report, by the key's org",
+    ),
+    (
+        "ServerSetupVerifiedRequest",
+        "server_id",
+        "server_setup_verified, by the caller's org",
+    ),
     ("ScannedEntityIds", "binding_ids", "retain_scanned_on_site"),
     (
         "ScannedEntityIds",

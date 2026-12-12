@@ -73,6 +73,11 @@ pub struct EntitlementRequest {
     /// the cloud never refuses them a slot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub non_production: Option<bool>,
+    /// The id `scanopy server install` named, when the database already held another: a
+    /// reinstall onto a database a server ran on before. Scanopy Cloud folds the server the
+    /// setup created for that install into this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_instance_id: Option<Uuid>,
 }
 
 /// Data returned inside `ApiResponse` by [`ENTITLEMENT_PATH`].

@@ -164,6 +164,7 @@ async fn check_in(
             key,
             instance_id,
             non_production,
+            install_instance_id: None,
         }),
     )
     .await
@@ -448,6 +449,7 @@ async fn a_cloud_plan_check_in_is_refused_and_not_recorded() {
             key,
             instance_id: Some(Uuid::new_v4()),
             non_production: None,
+            install_instance_id: None,
         }),
     )
     .await

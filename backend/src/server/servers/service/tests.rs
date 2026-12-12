@@ -34,6 +34,7 @@ fn check_in(organization_id: Uuid, instance_id: Option<Uuid>, at: DateTime<Utc>)
         non_production: Some(false),
         at,
         entitlement_expires_at: Some(at + chrono::Duration::days(30)),
+        install_instance_id: None,
     }
 }
 
@@ -484,4 +485,117 @@ async fn an_organization_cannot_delete_another_organizations_instance() {
 
     assert!(!service.delete(other, row.id).await.unwrap());
     assert_eq!(service.list(owner).await.unwrap().len(), 1);
+}
+
+fn online_setup() -> ServerInstallSettings {
+    ServerInstallSettings {
+        public_url: Some("https://scanopy.example".to_string()),
+        ..Default::default()
+    }
+}
+
+/// The installer finds the setup saved for its class, and the first check-in with the minted id
+/// turns that same row into a checked-in server.
+#[tokio::test]
+async fn an_install_checks_in_on_the_row_its_setup_saved() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let saved = service
+        .save_setup(org, online_setup(), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    assert!(service.installing(org, true).await.unwrap().is_none());
+    let installing = service.installing(org, false).await.unwrap().unwrap();
+    assert_eq!(installing.id, saved.id);
+
+    service
+        .record_check_in(
+            check_in(
+                org,
+                installing.base.instance_id,
+                crate::server::shared::clock::now(),
+            ),
+            LIMITS,
+        )
+        .await
+        .unwrap();
+    let servers = service.list(org).await.unwrap();
+    assert_eq!(servers.len(), 1);
+    assert_eq!(servers[0].id, saved.id);
+    assert!(servers[0].has_checked_in());
+    assert!(service.installing(org, false).await.unwrap().is_none());
+}
+
+/// A reinstall onto a database that already has an id checks in with that id, and the row the
+/// setup created folds into the server that checked in, carrying its report and settings.
+#[tokio::test]
+async fn a_reinstall_folds_its_installing_row_into_the_existing_server() {
+    use crate::installer::report::{InstallFailure, InstallReport};
+
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let database_id = Uuid::new_v4();
+    let now = crate::server::shared::clock::now();
+    service
+        .record_check_in(check_in(org, Some(database_id), now), LIMITS)
+        .await
+        .unwrap();
+    let existing = service.list(org).await.unwrap().remove(0);
+
+    let saved = service
+        .save_setup(org, online_setup(), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let minted = saved.base.instance_id.unwrap();
+    let report = InstallReport::failed(InstallFailure::PortInUse);
+    service
+        .record_install_report(org, minted, report, AuthenticatedEntity::System)
+        .await
+        .unwrap()
+        .unwrap();
+
+    service
+        .record_check_in(
+            CheckIn {
+                install_instance_id: Some(minted),
+                ..check_in(org, Some(database_id), now + chrono::Duration::minutes(5))
+            },
+            LIMITS,
+        )
+        .await
+        .unwrap();
+    let servers = service.list(org).await.unwrap();
+    assert_eq!(servers.len(), 1);
+    assert_eq!(servers[0].id, existing.id);
+    assert_eq!(servers[0].base.install_report, Some(report));
+    assert_eq!(servers[0].base.install_settings, Some(online_setup()));
+}
+
+/// A report naming an instance id another organization's setup minted lands nowhere.
+#[tokio::test]
+async fn an_install_report_only_reaches_the_keys_own_organization() {
+    use crate::installer::report::{InstallFailure, InstallReport};
+
+    let (storage, _container) = test_storage().await;
+    let owner = org_id(&storage).await;
+    let other = org_id(&storage).await;
+    let service = service(&storage);
+    let saved = service
+        .save_setup(owner, online_setup(), AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let minted = saved.base.instance_id.unwrap();
+    let report = InstallReport::failed(InstallFailure::PortInUse);
+
+    assert!(
+        service
+            .record_install_report(other, minted, report, AuthenticatedEntity::System)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let row = service.get_by_id(&saved.id).await.unwrap().unwrap();
+    assert_eq!(row.base.install_report, None);
 }

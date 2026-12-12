@@ -140,6 +140,7 @@ impl LicenseService {
             key: self.license_key.as_str().to_string(),
             instance_id: self.instance_id,
             non_production: Some(self.non_production),
+            install_instance_id: self.install_instance_id,
         };
         let send = self
             .http
