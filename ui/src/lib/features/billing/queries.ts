@@ -288,36 +288,6 @@ export function useEmailServerInstallCommandMutation() {
 	}));
 }
 
-/** Records that the user copied one of the server setup's commands. Telemetry only. */
-export function useServerInstallCommandCopiedMutation() {
-	return createMutation(() => ({
-		mutationFn: async (
-			request: components['schemas']['ServerInstallCommandCopiedRequest']
-		): Promise<void> => {
-			requireSuccess(
-				await apiClient.POST('/api/v1/licenses/install-command-copied', { body: request })
-			);
-		}
-	}));
-}
-
-/** Records whether the user says their air-gapped server is running. Telemetry only. */
-export function useServerSetupVerifiedMutation() {
-	return createMutation(() => ({
-		mutationFn: async (
-			request: components['schemas']['ServerSetupVerifiedRequest']
-		): Promise<void> => {
-			requireSuccess(await apiClient.POST('/api/v1/licenses/server-verified', { body: request }));
-		},
-		// Confirming sets the server's flag, which completes the setup item and clears its Issue.
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.setup.all });
-			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
-		}
-	}));
-}
-
 /**
  * Mutation hook that sets which key type this org uses. A different type retires
  * the previous key and mints the new one; the same type returns the current key.

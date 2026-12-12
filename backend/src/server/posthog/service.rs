@@ -17,7 +17,7 @@ use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
 
 pub struct PosthogService {
-    client: posthog_rs::Client,
+    delivery: Delivery,
     site_service: Arc<SiteService>,
 }
 
@@ -25,7 +25,15 @@ impl PosthogService {
     pub async fn new(api_key: String, site_service: Arc<SiteService>) -> Self {
         let client = crate::server::shared::outbound::posthog_client(&api_key).await;
         Self {
-            client,
+            delivery: Delivery::Send(client),
+            site_service,
+        }
+    }
+
+    /// `posthog_test_mode`: every event is logged as it would be sent, and none is sent.
+    pub fn test_mode(site_service: Arc<SiteService>) -> Self {
+        Self {
+            delivery: Delivery::Log,
             site_service,
         }
     }
@@ -69,9 +77,17 @@ impl PosthogService {
     }
 
     /// Deliver `event` without a location, retrying twice. Counted once, with the final outcome.
+    /// In test mode, log it instead.
     async fn send(&self, event: posthog_rs::Event) -> Result<(), posthog_rs::Error> {
         let event = without_location(event)?;
-        let attempts = (|| async { self.client.capture(event.clone()).await }).retry(
+        let client = match &self.delivery {
+            Delivery::Send(client) => client,
+            Delivery::Log => {
+                tracing::info!(target: "posthog_test_mode", event = %test_mode_line(&event), "PostHog event not sent");
+                return Ok(());
+            }
+        };
+        let attempts = (|| async { client.capture(event.clone()).await }).retry(
             ExponentialBuilder::default()
                 .with_min_delay(Duration::from_millis(100))
                 .with_max_delay(Duration::from_millis(500))
@@ -163,6 +179,18 @@ impl SubscriberFailureReporter for PosthogService {
 /// every user at the datacenter. posthog-rs 0.4's `ClientOptionsBuilder::disable_geoip` can't be
 /// used: `build()` skips the endpoint setup that reads `host`, so events would go to the default
 /// host.
+/// Where events go.
+enum Delivery {
+    Send(posthog_rs::Client),
+    /// `posthog_test_mode`: to the log.
+    Log,
+}
+
+/// The event as JSON, exactly as it would be sent.
+fn test_mode_line(event: &posthog_rs::Event) -> String {
+    serde_json::to_string(event).unwrap_or_else(|e| format!("unserializable event: {e}"))
+}
+
 pub(crate) fn without_location(
     mut event: posthog_rs::Event,
 ) -> Result<posthog_rs::Event, posthog_rs::Error> {
@@ -456,8 +484,9 @@ mod tests {
         )
     }
 
+    /// Checks the JSON that is sent, which is also the line test mode logs.
     fn assert_clean(event: posthog_rs::Event) {
-        let sent = serde_json::to_value(event).expect("serializes").to_string();
+        let sent = test_mode_line(&event);
         for value in POISON {
             assert!(!sent.contains(value), "{value} reached PostHog: {sent}");
         }

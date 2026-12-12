@@ -35,9 +35,8 @@ use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
-use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::service::CheckIn;
-use crate::server::shared::events::install_command::{InstallCommandStep, ServerInstallChoices};
+use crate::server::shared::events::install_command::ServerInstallChoices;
 use crate::server::shared::events::traits::{Event, OrgScope};
 use crate::server::shared::events::types::{AnalyticsOperation, UpdateReason};
 use crate::server::shared::services::traits::CrudService;
@@ -52,8 +51,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(get_current_license_key))
         .routes(routes!(build_server_install_command))
         .routes(routes!(email_server_install_command))
-        .routes(routes!(server_install_command_copied))
-        .routes(routes!(server_setup_verified))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
 }
@@ -569,138 +566,6 @@ async fn publish_onboarding_event(
             authentication.clone(),
         ))
         .await;
-}
-
-/// The organization's key type, for an event about a command that carries its key. A command
-/// carries a key only once one is issued.
-async fn issued_key_type(
-    state: &AppState,
-    organization_id: Uuid,
-) -> Result<(Organization, LicenseKeyType), ApiError> {
-    let organization = load_licensed_organization(state, organization_id).await?;
-    if !organization.has_issued_license_key() {
-        return Err(ApiError::license_key_not_issued());
-    }
-    let key_type = organization.base.license_key_type.unwrap_or_default();
-    Ok((organization, key_type))
-}
-
-/// Request for [`server_install_command_copied`].
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct ServerInstallCommandCopiedRequest {
-    pub step: InstallCommandStep,
-    #[serde(flatten)]
-    pub choices: ServerInstallChoices,
-}
-
-/// Record server install command copy
-///
-/// Telemetry: the user copied one of the server setup's commands. Publishes
-/// `install_command_copied` with the org's plan and key type.
-#[utoipa::path(
-    post,
-    path = "/install-command-copied",
-    tags = [api_tags::INTERNAL],
-    request_body = ServerInstallCommandCopiedRequest,
-    responses(
-        (status = 200, description = "Recorded", body = EmptyApiResponse),
-        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
-        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
-    ),
-    security(("session" = []))
-)]
-pub async fn server_install_command_copied(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<And<IsUser, Can<License, Read>>>,
-    ApiJson(request): ApiJson<ServerInstallCommandCopiedRequest>,
-) -> ApiResult<Json<EmptyApiResponse>> {
-    let organization_id = auth.require_organization_id()?;
-    let (organization, key_type) = issued_key_type(&state, organization_id).await?;
-    publish_onboarding_event(
-        &state,
-        &auth.entity,
-        organization_id,
-        AnalyticsOperation::InstallCommandCopied {
-            plan: organization.base.plan,
-            step: request.step,
-            target: request.choices.target(key_type),
-        },
-    )
-    .await;
-    Ok(Json(ApiResponse::success(())))
-}
-
-/// Request for [`server_setup_verified`].
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct ServerSetupVerifiedRequest {
-    /// The air-gapped server the setup saved ([`save_server_setup`](crate::server::servers::handlers::save_server_setup)).
-    /// A yes marks it running.
-    pub server_id: Uuid,
-    /// The user's answer: the server is running, or they need troubleshooting.
-    pub running: bool,
-    #[serde(flatten)]
-    pub choices: ServerInstallChoices,
-}
-
-/// Record whether an air-gapped server is running
-///
-/// After running an air-gapped server's install command, the user said whether it runs. An
-/// air-gapped server never contacts Scanopy, so this is the only sign it started: a yes marks the
-/// server running, which clears its Unconfirmed status. Publishes `server_setup_verified`.
-#[utoipa::path(
-    post,
-    path = "/server-verified",
-    tags = [api_tags::INTERNAL],
-    request_body = ServerSetupVerifiedRequest,
-    responses(
-        (status = 200, description = "Recorded", body = EmptyApiResponse),
-        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
-        (status = 404, description = "No such server in the organization", body = ApiErrorResponse),
-        (status = 409, description = "The organization has no license key yet", body = ApiErrorResponse),
-    ),
-    security(("session" = []))
-)]
-pub async fn server_setup_verified(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<And<IsUser, Can<License, Write>>>,
-    ApiJson(request): ApiJson<ServerSetupVerifiedRequest>,
-) -> ApiResult<Json<EmptyApiResponse>> {
-    let organization_id = auth.require_organization_id()?;
-    let (organization, key_type) = issued_key_type(&state, organization_id).await?;
-    if request.running {
-        let not_found = || ApiError::entity_not_found::<Server>(request.server_id);
-        let mut server = state
-            .services
-            .server_service
-            .get_by_id(&request.server_id)
-            .await?
-            .filter(|s| s.base.organization_id == organization_id)
-            .ok_or_else(not_found)?;
-        if !server.base.confirmed_running {
-            server.base.confirmed_running = true;
-            state
-                .services
-                .server_service
-                .update(
-                    &mut server,
-                    auth.entity.clone(),
-                    UpdateReason::EntityRequested,
-                )
-                .await?;
-        }
-    }
-    publish_onboarding_event(
-        &state,
-        &auth.entity,
-        organization_id,
-        AnalyticsOperation::ServerSetupVerified {
-            plan: organization.base.plan,
-            running: request.running,
-            target: request.choices.target(key_type),
-        },
-    )
-    .await;
-    Ok(Json(ApiResponse::success(())))
 }
 
 /// When the org's unpaid license period starts, read from Stripe rather than

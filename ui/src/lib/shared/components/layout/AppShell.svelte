@@ -23,7 +23,7 @@
 		applyAttributionToPosthog,
 		markLandingPageviewDropped
 	} from '#lib/shared/utils/first-touch.ts';
-	import { beforeSend } from '#lib/shared/utils/telemetry-redaction.ts';
+	import { beforeSend, logInsteadOfSend } from '#lib/shared/utils/telemetry-redaction.ts';
 	import PaymentMethodModal from '#lib/features/billing/PaymentMethodModal.svelte';
 	import LoadFailedState from './LoadFailedState.svelte';
 	import ServerUnreachableBanner from '#lib/shared/components/feedback/ServerUnreachableBanner.svelte';
@@ -93,7 +93,8 @@
 	$effect(() => {
 		if (!configData) return;
 
-		const posthogKey = configData.posthog_key;
+		const testMode = configData.posthog_test_mode;
+		const posthogKey = configData.posthog_key ?? (testMode ? 'phc_test_mode' : null);
 
 		const isShareRoute = page.url.pathname.startsWith('/share/');
 
@@ -102,7 +103,9 @@
 			// Lazy-load posthog-js to avoid blocking initial bundle
 			import('posthog-js').then(({ default: posthog }) => {
 				posthog.init(posthogKey, {
-					api_host: 'https://ph.scanopy.net',
+					// Test mode logs every event to the console and sends none; requests the SDK still
+					// makes go to this server, not PostHog.
+					api_host: testMode ? window.location.origin : 'https://ph.scanopy.net',
 					ui_host: 'https://us.posthog.com',
 					defaults: '2025-11-30',
 					secure_cookie: true,
@@ -113,7 +116,16 @@
 					capture_pageleave: true,
 					// Every event leaves through this hook: URLs keep only allowlisted query keys, and
 					// autocapture text and exception messages lose addresses and credentials.
-					before_send: beforeSend,
+					before_send: testMode ? logInsteadOfSend : beforeSend,
+					...(testMode && {
+						advanced_disable_flags: true,
+						disable_session_recording: true,
+						disable_surveys: true,
+						disable_external_dependency_loading: true,
+						disable_web_experiments: true,
+						disable_product_tours: true,
+						disable_conversations: true
+					}),
 					// Replays mask everything under .ph-sensitive (device, address and credential
 					// views), which autocapture already skips, and every input.
 					session_recording: {

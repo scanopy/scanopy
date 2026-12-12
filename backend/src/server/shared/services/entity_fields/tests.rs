@@ -437,11 +437,6 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
         "instance_id",
         "record_install_report, by the key's org",
     ),
-    (
-        "ServerSetupVerifiedRequest",
-        "server_id",
-        "server_setup_verified, by the caller's org",
-    ),
     ("ScannedEntityIds", "binding_ids", "retain_scanned_on_site"),
     (
         "ScannedEntityIds",

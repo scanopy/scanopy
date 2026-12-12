@@ -6,7 +6,6 @@
 	import { type UseCase, type SetupRequest, getUseCases } from '../../types/base';
 	import { required, max, min } from '#lib/shared/components/forms/validators.ts';
 	import { onboardingStore } from '../../stores/onboarding';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import {
 		auth_scanopyLogo,
@@ -68,11 +67,6 @@
 				organization_name: (formValues.organizationName as string).trim(),
 				site
 			};
-
-			trackEvent('onboarding_org_sites_selected', {
-				sites_count: site ? 1 : 0,
-				use_case: useCase
-			});
 
 			// Update store with final values
 			onboardingStore.setOrganizationName(formData.organization_name);

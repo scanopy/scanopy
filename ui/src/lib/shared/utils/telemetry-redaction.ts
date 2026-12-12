@@ -241,3 +241,19 @@ export function beforeSend(event: CaptureResult | null): CaptureResult | null {
 	cleanProperties(event.$set_once as Record<string, unknown> | undefined);
 	return event;
 }
+
+/**
+ * The `before_send` hook in PostHog test mode: logs each event as {@link beforeSend} leaves it,
+ * then drops it, so nothing is sent.
+ */
+export function logInsteadOfSend(event: CaptureResult | null): null {
+	const sent = beforeSend(event);
+	if (sent) {
+		console.info('[PostHog test mode]', sent.event, {
+			properties: sent.properties,
+			$set: sent.$set,
+			$set_once: sent.$set_once
+		});
+	}
+	return null;
+}
