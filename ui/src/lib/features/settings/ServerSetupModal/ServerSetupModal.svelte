@@ -499,8 +499,21 @@
 		if (prefillServerId == null || !planDefaultsApplied || !deploymentApplied) return;
 		const saved = servers.find((s) => s.id === prefillServerId)?.install_settings;
 		if (!serversQuery.isSuccess) return;
+		const serverId = prefillServerId;
 		prefillServerId = null;
-		if (saved) loadSettings(saved);
+		if (!saved) return;
+		loadSettings(saved);
+		// Straight to that server's command. The settings are already on its row, so the save that
+		// entering the install step runs is skipped: it would otherwise create an installing row.
+		settings = saved;
+		setupServerId = serverId;
+		savedSettings = JSON.stringify({
+			...saved,
+			os,
+			arch: arch ?? 'amd64',
+			distro: distro ?? 'debian12'
+		});
+		advancing = true;
 	});
 
 	function loadSettings(saved: ServerInstallSettings) {
@@ -943,6 +956,7 @@
 					{heldKeyType}
 					org={organizationQuery.data}
 					{trialPending}
+					{instanceUsage}
 					onUpgradeForAirGapped={upgradeForAirGapped}
 					onAddCardForAirGapped={addCardForAirGapped}
 					onChangePlan={changePlan}

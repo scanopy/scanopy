@@ -205,7 +205,7 @@ impl BillingService {
             .await?)
     }
 
-    /// Invoice billing state for the License tab: collection method, PO
+    /// Invoice billing state for the Billing tab: collection method, PO
     /// number, the unpaid invoice, and an open quote.
     pub async fn invoice_billing_status(
         &self,

@@ -138,7 +138,7 @@ impl Email for SelfHostedLicenseEnded<'_> {
                 if self.defaulted {
                     links::SETTINGS_BILLING
                 } else {
-                    links::SETTINGS_LICENSE
+                    links::SETTINGS_BILLING
                 },
                 if self.defaulted {
                     "Pay invoice"

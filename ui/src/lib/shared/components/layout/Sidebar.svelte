@@ -113,7 +113,7 @@
 		 * licensed self-hosted plan on Scanopy Cloud, which reads its account's Issues and Setup steps
 		 * here and nothing else. */
 		homeTabsAvailable?: boolean;
-		/** Passed through to the Settings modal, which shows the License tab on it
+		/** Passed through to the Settings modal, which shows the license lock on it
 		 * while the just-picked licensed plan is still in flight. */
 		licensedPlanPending?: boolean;
 		/** The tabs the org opens on Scanopy Cloud (`licenseHomeTabs`): a license-plan org sees only

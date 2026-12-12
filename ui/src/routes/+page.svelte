@@ -53,7 +53,7 @@
 		shouldOpenLicenseSettings
 	} from '#lib/features/organizations/onload-gates.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
-	import { licenseTabVisible } from '#lib/features/settings/license-tab.ts';
+	import { licenseKeyVisible } from '#lib/features/settings/license-key.ts';
 	import {
 		licenseSettingsOpenedFor as storedLicenseSettingsOpenedFor,
 		markLicenseSettingsOpened
@@ -100,15 +100,15 @@
 	// The shell paints with the modal these two decide, rather than a request before it.
 	let shellReady = $derived(isShellReady(organizationQuery, configQuery));
 	// A licensed self-hosted plan on Scanopy Cloud locks the main app:
-	// the backend rejects main-app routes, and the org only gets Settings (its keys
-	// live on the License tab). Switching to a cloud plan unlocks it on the next
+	// the backend rejects main-app routes, and the org gets Settings (its key is on the
+	// Billing tab) and its home tabs. Switching to a cloud plan unlocks it on the next
 	// org refetch.
 	// Set when the plan picker closes on a licensed plan and cleared once the org
 	// confirms it. The org's plan only flips after the Stripe webhook, so without
 	// this the picker closes onto the main app for a second or two before Settings
-	// opens on the License tab. The cache is deliberately not seeded instead:
+	// opens on the Billing tab. The cache is deliberately not seeded instead:
 	// waitForOrgUpdate invalidates and refetches at once, so a seeded plan reverts
-	// within milliseconds and the License tab flickers out of the tab list.
+	// within milliseconds and the lock flickers off.
 	let licensedPlanJustPicked = $state(false);
 	// The server sets email_verification_required from the org's plan, so a plan
 	// change (a license trial landing after sign-up, or a later switch) refetches
@@ -204,21 +204,18 @@
 	let isDemoOrg = $derived(
 		billingPlans.getMetadata(organization?.plan?.type ?? null).is_demo === true
 	);
-	// An org on a licensed self-hosted plan gets Settings on the License tab when
-	// the page loads, and can close it: the sidebar stays, and each page says it
-	// needs a cloud plan. An owner whose License tab is hidden (a server
-	// that lost its signing key, a demo org) gets Billing; everyone else Account.
-	let licenseLockTab = $derived(
-		licenseTabVisible({
+	// An org on a licensed self-hosted plan gets Settings when the page loads, and can close it: the
+	// sidebar stays, and each page says it needs a cloud plan. An owner gets Billing, where the
+	// license key is; everyone else Account.
+	let licenseLockTab = $derived(isOwner ? 'billing' : 'account');
+	// The owner sees the license key, so lands on server setup until a server checks in.
+	let seesLicenseKey = $derived(
+		licenseKeyVisible({
 			isOwner,
 			isDemoOrg,
 			isCloudDeployment,
 			signingAvailable: licenseSigningAvailable
 		})
-			? 'license'
-			: isOwner
-				? 'billing'
-				: 'account'
 	);
 	let allTabs = $state<
 		Array<{
@@ -297,7 +294,7 @@
 		}
 	});
 
-	// An org on a licensed self-hosted plan gets Settings on the License tab once
+	// An org on a licensed self-hosted plan gets its landing once
 	// per plan it lands on (on load, or after moving onto it by any path); closing
 	// it leaves the sidebar, and a reload keeps it closed. Cleared when the org
 	// leaves the plan.
@@ -336,9 +333,9 @@
 	});
 
 	// Where a licensed org lands: the server setup until a server checks in, for whoever can see
-	// the License tab, and Settings otherwise.
+	// the license key, and Settings otherwise.
 	function openLicenseLanding() {
-		if (licenseLockTab === 'license' && organization?.license_checkin_at == null) {
+		if (seesLicenseKey && organization?.license_checkin_at == null) {
 			openModal('server-setup', { source: 'signup_landing' });
 		} else {
 			openModal('settings', { tab: licenseLockTab });
@@ -635,7 +632,7 @@
 			// Over a form, the registry still names the form, which stays open.
 			if (!overModal) closeModal();
 			if (licensed) {
-				// Locks the app and opens Settings on the License tab now, rather than
+				// Locks the app and opens Settings on the Billing tab now, rather than
 				// when the webhook lands the plan on the org, whether the org was on a
 				// cloud plan or another licensed one.
 				licensedPlanJustPicked = true;

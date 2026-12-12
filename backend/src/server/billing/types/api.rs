@@ -201,7 +201,7 @@ impl From<&stripe_billing::Invoice> for InvoiceSummary {
     }
 }
 
-/// Invoice billing state shown on the License tab.
+/// Invoice billing state shown on the Billing tab.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct InvoiceBillingStatus {
     /// The subscription is billed by sent invoice.

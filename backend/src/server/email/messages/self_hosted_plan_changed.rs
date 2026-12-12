@@ -59,7 +59,7 @@ impl Email for SelfHostedPlanChanged<'_> {
 
         Body::new()
             .content(content)
-            .cta(links::SETTINGS_LICENSE, "View your license")
+            .cta(links::SETTINGS_BILLING, "View your license")
             .render()
     }
 }

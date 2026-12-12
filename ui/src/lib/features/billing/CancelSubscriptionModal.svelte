@@ -111,7 +111,7 @@
 	// An air-gapped key validates without ever reaching us, so it runs to its
 	// own expiry after a cancellation and there is nothing to refund. Say so
 	// before the buyer commits, not after. The key type comes from the same
-	// query the License tab uses, so this costs no extra round trip there.
+	// query the license key card uses, so this costs no extra round trip there.
 	let airGappedPlan = $derived(
 		billingPlans.getMetadata(planType ?? null).features?.air_gapped_deployment === true
 	);

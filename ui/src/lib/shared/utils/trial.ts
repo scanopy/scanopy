@@ -43,7 +43,7 @@ export function canPay(org: Organization | null | undefined): boolean {
  * but has none. The Cloud Billing tab reads it to offer adding a card for the whole
  * trial; the prompt to add one elsewhere is the MissingPaymentMethod Issue, whose
  * backend condition is the same rule, or the TrialEndingWithoutPayment Issue, which
- * opens only in a Cloud trial's last 3 days. The License tab reads those Issues
+ * opens only in a Cloud trial's last 3 days. The Billing tab reads those Issues
  * instead. `is_stripe_managed
  * === true` fails safe: missing/stale plan metadata hides the nag rather than
  * showing it. `has_payment_method` is authoritative — it only flips on Stripe

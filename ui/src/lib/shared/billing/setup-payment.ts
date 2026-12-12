@@ -10,7 +10,6 @@ export type SetupPaymentSource =
 	| 'issues'
 	| 'sidebar_trial_pill'
 	| 'billing_tab'
-	| 'license_tab'
 	| 'server_setup';
 
 /**
@@ -54,9 +53,8 @@ export function startSetupPayment({
 		trial_days_left: trialDaysLeft,
 		has_payment_method: org?.has_payment_method ?? false
 	});
-	// The License tab lives inside Settings, which this modal replaces in the
-	// registry. Record where to go back to so the two match again afterwards.
-	reopenSettingsTabAfterPayment.set(source === 'license_tab' ? 'license' : null);
+	// Only a quote sets a Settings tab to return to. Clear one it left behind.
+	reopenSettingsTabAfterPayment.set(null);
 	openBillingModal('payment-method', {
 		...(plan ? { plan } : {}),
 		source,

@@ -23,7 +23,7 @@
 	// dismisses: the state it describes only ends with a plan choice.
 	//
 	// It is the one place the lapse is explained. A licensed org reaches only
-	// Settings, where this renders in the frame above the License tab, so the
+	// Settings, where this renders in the frame above the Billing tab, so the
 	// licensed wording is about the key.
 	const can = useCan();
 	const organizationQuery = useOrganizationQuery();
