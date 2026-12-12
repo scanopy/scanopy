@@ -224,9 +224,8 @@ const FEATURE_ORDER: FeatureField[] = [
 ];
 // Features that start on show as compact rows, so the choices still to make stand out. A feature
 // stays in its section when toggled, so nothing moves under the pointer. On an air-gapped server
-// the release check off joins them, locked on. Non-production shows only locked on.
+// the release check off joins them, locked on.
 const DEFAULT_ON = new Set<FeatureField>([
-	'non_production',
 	'integrated_daemon',
 	'invites',
 	'daemon_poll',
@@ -251,8 +250,11 @@ export function featureSections(
 	};
 }
 
-/** What a feature's card or row shows. */
-export function featureProps(feature: Feature, airGapped: boolean) {
+/**
+ * What a feature's card or row shows. `productionLocked`: the key's production server is running,
+ * so this one can only be non-production.
+ */
+export function featureProps(feature: Feature, airGapped: boolean, productionLocked: boolean) {
 	return {
 		id: `server-setup-${feature.field}`,
 		Icon: feature.Icon,
@@ -263,7 +265,7 @@ export function featureProps(feature: Feature, airGapped: boolean) {
 			? { href: docsUrl(feature.docs.path), linkText: feature.docs.linkText() }
 			: undefined,
 		lockedReason:
-			feature.field === 'non_production'
+			feature.field === 'non_production' && productionLocked
 				? settings_serverSetup_productionTaken()
 				: airGapped && ON_FOR_AIR_GAPPED.has(feature.field)
 					? settings_serverSetup_lockedAirGapped()

@@ -416,9 +416,7 @@
 			...(includedOrgs == null ? (['admin_contact'] as const) : []),
 			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
 			// of internet host doesn't apply to them.
-			...(airGapped ? (['disable_download_gateway'] as const) : []),
-			// Shown only once the key's production servers are all running, locked on.
-			...(productionLocked ? [] : (['non_production'] as const))
+			...(airGapped ? (['disable_download_gateway'] as const) : [])
 		])
 	);
 
@@ -649,7 +647,7 @@
 			skip_update_check: values.disable_update_check || airGapped,
 			github_downloads:
 				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
-			non_production: productionLocked
+			non_production: values.non_production || productionLocked
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
@@ -945,7 +943,14 @@
 					onChangePlan={changePlan}
 				/>
 			{:else if activeTab === 'features'}
-				<FeaturesStep {form} {onFeatures} {choiceFeatures} {airGapped} {allServersTaken} />
+				<FeaturesStep
+					{form}
+					{onFeatures}
+					{choiceFeatures}
+					{airGapped}
+					{allServersTaken}
+					{productionLocked}
+				/>
 			{:else if activeTab === 'configure'}
 				<ConfigureStep
 					{form}

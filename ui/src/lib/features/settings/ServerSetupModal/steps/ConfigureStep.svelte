@@ -37,8 +37,7 @@
 		settings_serverSetup_featureEmailTitle,
 		settings_serverSetup_featureExternalDatabaseTitle,
 		settings_serverSetup_featureRetentionTitle,
-		settings_serverSetup_notSaved,
-		settings_serverSetup_notSavedPasswords,
+		settings_serverSetup_passwordsStayInBrowser,
 		settings_serverSetup_passwordHelp,
 		settings_serverSetup_publicUrlBlank,
 		settings_serverSetup_publicUrlHelp,
@@ -76,11 +75,9 @@
 {/snippet}
 
 <!-- Passwords are filled in here, so where one can be typed, say it never leaves the browser. -->
-<InlineInfo
-	title={values.send_email || values.external_database
-		? settings_serverSetup_notSavedPasswords()
-		: settings_serverSetup_notSaved()}
-/>
+{#if values.send_email || values.external_database}
+	<InlineInfo title={settings_serverSetup_passwordsStayInBrowser()} />
+{/if}
 {#if needsPublicUrl}
 	<section class="card-static card space-y-3 p-4">
 		{@render sectionHeading(Globe as IconComponent, settings_serverSetup_publicUrlTitle())}
