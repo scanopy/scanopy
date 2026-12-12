@@ -5,8 +5,8 @@
       "method": "POST",
       "path": "/api/initialize",
       "request_body": {
-        "api_key": "scp_d_WCwYYwKPxRQqDGjcx6GDjCIxVBDBqlCG",
-        "site_id": "76091b5e-096c-4abf-8c84-7086959cc4c9"
+        "api_key": "scp_d_aVIuT4juEG8O4ISUDYrclaD8eLqPUZ1M",
+        "site_id": "38f090ee-afdd-4ff3-b57f-78a708b02b2c"
       },
       "response_status": 200,
       "response_body": {
@@ -22,9 +22,9 @@
       "method": "POST",
       "path": "/api/first-contact",
       "request_body": {
-        "daemon_id": "f56c8fa4-82ca-40cd-997d-f1fe4d41ebb6",
+        "daemon_id": "21947e07-acdd-4f2e-ad95-e4a383dd135f",
         "name": "scanopy-daemon-serverpoll",
-        "network_id": "76091b5e-096c-4abf-8c84-7086959cc4c9",
+        "network_id": "38f090ee-afdd-4ff3-b57f-78a708b02b2c",
         "server_capabilities": {
           "deprecation_warnings": [
             {
@@ -85,16 +85,16 @@
         "credential_mappings": [],
         "discovery_id": "00000000-0000-0000-0000-000000000000",
         "discovery_type": {
-          "host_id": "a0f45ac8-803d-49da-98e8-d3804002e895",
+          "host_id": "5a7e792b-0745-4eef-aee8-5467f058cad2",
           "type": "InterfaceRefresh"
         },
-        "session_id": "e33bc52f-f8e7-4426-b78b-68dc3e15a197",
+        "session_id": "346d47bf-f653-41c5-8cdc-4d4a06f0a221",
         "subnets": []
       },
       "response_status": 200,
       "response_body": {
         "data": {
-          "session_id": "e33bc52f-f8e7-4426-b78b-68dc3e15a197"
+          "session_id": "346d47bf-f653-41c5-8cdc-4d4a06f0a221"
         },
         "meta": {
           "api_version": 1,
@@ -134,56 +134,56 @@
         "hosts": [],
         "subnets": [
           [
-            "49939b7b-3a4c-4b1d-89e0-a6aa1cf4c0a0",
+            "2c0e1717-b329-4eb6-b365-7dbbd2004901",
             {
               "cidr": "172.25.0.0/28",
               "cidr_source": "DaemonSelfReport",
-              "created_at": "2026-12-11T23:15:51.655328Z",
+              "created_at": "2026-12-12T00:59:16.903241Z",
               "description": null,
               "first_discovery_id": null,
-              "id": "49939b7b-3a4c-4b1d-89e0-a6aa1cf4c0a0",
+              "id": "2c0e1717-b329-4eb6-b365-7dbbd2004901",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-11T23:15:51.655328Z",
+              "last_seen_at": "2026-12-12T00:59:16.903241Z",
               "lineage_id": null,
               "name": "172.25.0.0/28",
               "name_source": "Unspecified",
-              "site_id": "76091b5e-096c-4abf-8c84-7086959cc4c9",
+              "site_id": "38f090ee-afdd-4ff3-b57f-78a708b02b2c",
               "source": {
                 "type": "Discovery"
               },
               "subnet_type": "Lan",
               "subnet_type_source": "InterfaceNameMatch",
               "tags": [],
-              "updated_at": "2026-12-11T23:15:51.655328Z",
-              "valid_from": "2026-12-11T23:15:51.655328Z",
+              "updated_at": "2026-12-12T00:59:16.903241Z",
+              "valid_from": "2026-12-12T00:59:16.903241Z",
               "valid_to": null,
               "virtualization_service_id": null,
               "vlan_ids": []
             }
           ],
           [
-            "c28aa92b-b032-426f-a9c6-9760c508659e",
+            "fd6e04af-9678-4533-9fe1-8deb533c9f5e",
             {
               "cidr": "127.0.0.0/8",
               "cidr_source": "DaemonSelfReport",
-              "created_at": "2026-12-11T23:15:51.655290Z",
+              "created_at": "2026-12-12T00:59:16.903201Z",
               "description": null,
               "first_discovery_id": null,
-              "id": "c28aa92b-b032-426f-a9c6-9760c508659e",
+              "id": "fd6e04af-9678-4533-9fe1-8deb533c9f5e",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-11T23:15:51.655290Z",
+              "last_seen_at": "2026-12-12T00:59:16.903201Z",
               "lineage_id": null,
               "name": "127.0.0.0/8",
               "name_source": "Unspecified",
-              "site_id": "76091b5e-096c-4abf-8c84-7086959cc4c9",
+              "site_id": "38f090ee-afdd-4ff3-b57f-78a708b02b2c",
               "source": {
                 "type": "Discovery"
               },
               "subnet_type": "Loopback",
               "subnet_type_source": "InterfaceNameMatch",
               "tags": [],
-              "updated_at": "2026-12-11T23:15:51.655290Z",
-              "valid_from": "2026-12-11T23:15:51.655290Z",
+              "updated_at": "2026-12-12T00:59:16.903201Z",
+              "valid_from": "2026-12-12T00:59:16.903201Z",
               "valid_to": null,
               "virtualization_service_id": null,
               "vlan_ids": []
