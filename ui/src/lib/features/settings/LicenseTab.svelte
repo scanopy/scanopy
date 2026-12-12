@@ -4,19 +4,12 @@
 	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
-	import LicenseInstancesCard from './LicenseInstancesCard.svelte';
 	import {
 		useCurrentLicenseKeyQuery,
-		useLicenseInstancesQuery,
 		useRotateLicenseKeyMutation,
 		useWrittenOffInvoice
 	} from '#lib/features/billing/queries.ts';
 	import { useKeyTypeAccess } from './license-key-type.svelte.ts';
-	import {
-		nonProductionSlotTaken,
-		productionSlotTaken
-	} from './ServerSetupModal/server-setup-plans.ts';
-	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -31,7 +24,7 @@
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
 	import { pushSuccess } from '#lib/shared/stores/feedback.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
-	import { formatLongDate, formatTimestamp } from '#lib/shared/utils/formatting.ts';
+	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import { startSetupPayment } from '#lib/shared/billing/setup-payment.ts';
 	import type { components } from '#lib/api/schema';
 	import {
@@ -42,10 +35,8 @@
 		settings_billing_license_lapsedPayToRestore,
 		billing_addPaymentMethod,
 		common_license,
-		common_never,
 		common_tier,
 		settings_billing_license_airGappedCurrentUntil,
-		settings_billing_license_lastCheckIn,
 		settings_billing_license_trialEnds,
 		settings_billing_license_validThrough,
 		settings_billing_license_viewSelfHostedPlans,
@@ -54,9 +45,8 @@
 		settings_billing_license_rotated,
 		settings_billing_license_rotatedKeyHelp,
 		settings_billing_license_selfHostedPlanRequired,
-		settings_billing_license_addServer,
-		settings_billing_license_allServerSlotsTaken,
 		settings_billing_license_setUpServer,
+		settings_servers_manage,
 		settings_billing_license_useCloudInstead,
 		settings_billing_payInvoice
 	} from '#lib/paraglide/messages.js';
@@ -95,19 +85,8 @@
 	// An org on a cloud plan sees the tab as a preview of what a self-hosted plan
 	// gives it: the same controls, disabled.
 	let preview = $derived(org != null && !hasLicensedPlan(org) && !licensedPlanPending);
-	// Until a server has used the key there is nothing to rotate it away from, and
-	// "Last check-in: Never" says nothing the empty server list doesn't.
+	// Until a server has used the key there is nothing to rotate it away from.
 	let hasCheckedIn = $derived(org?.license_checkin_at != null);
-	// Every slot on an online key is held, so a new server would be refused at its first check-in.
-	// The Servers card shares this query and is where a slot is freed.
-	const instancesQuery = useLicenseInstancesQuery(
-		() => org != null && hasLicensedPlan(org) && hasCheckedIn
-	);
-	let allServersTaken = $derived(
-		keyType === 'Online' &&
-			productionSlotTaken(instancesQuery.data?.usage) &&
-			nonProductionSlotTaken(instancesQuery.data?.usage)
-	);
 
 	let planType = $derived(org?.plan?.type ?? null);
 	const access = useKeyTypeAccess(
@@ -154,9 +133,6 @@
 		!preview && !isLapsed && org?.license_paid_through
 			? formatLongDate(org.license_paid_through)
 			: null
-	);
-	let lastCheckIn = $derived(
-		org?.license_checkin_at ? formatTimestamp(org.license_checkin_at) : common_never()
 	);
 
 	let showRotateConfirm = $state(false);
@@ -274,10 +250,6 @@
 									{/if}
 								</dd>
 							{/if}
-							{#if hasCheckedIn}
-								<dt class="text-secondary">{settings_billing_license_lastCheckIn()}</dt>
-								<dd class="text-primary">{lastCheckIn}</dd>
-							{/if}
 						</dl>
 
 						<div class="space-y-3 border-t pt-3" style="border-color: var(--color-border)">
@@ -298,25 +270,15 @@
 							     the lapse banner says why and opens the plans. -->
 							{#if (currentKey || preview) && !isLapsed}
 								<div class="flex flex-wrap items-center gap-2">
-									<!-- A disabled button fires no pointer events, so the tooltip sits on a wrapper. -->
-									<span
-										use:tooltip
-										data-tooltip={allServersTaken
-											? settings_billing_license_allServerSlotsTaken()
-											: null}
+									<!-- Servers are set up, listed and deleted on their own tab. -->
+									<button
+										type="button"
+										class="btn-primary"
+										onclick={() => openModal('settings', { tab: 'servers' })}
+										disabled={preview}
 									>
-										<button
-											type="button"
-											class="btn-primary"
-											onclick={() => openModal('server-setup', { source: 'license_tab' })}
-											disabled={!currentKey || allServersTaken}
-										>
-											<!-- An online key that has checked in already runs a server: this one is another. -->
-											{keyType === 'Online' && hasCheckedIn
-												? settings_billing_license_addServer()
-												: settings_billing_license_setUpServer()}
-										</button>
-									</span>
+										{settings_servers_manage()}
+									</button>
 									{#if hasCheckedIn}
 										<button
 											type="button"
@@ -382,12 +344,6 @@
 						</div>
 					</div>
 				</InfoCard>
-
-				<!-- Only an online key checks in, so only an online key has servers to list,
-				     and none can until there is a key. The preview keeps it, like the install hint. -->
-				{#if keyType === 'Online' && (currentKey || preview)}
-					<LicenseInstancesCard enabled={hasLicensedPlan(org)} />
-				{/if}
 			</fieldset>
 		{/if}
 	</div>

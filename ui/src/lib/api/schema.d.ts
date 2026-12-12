@@ -738,6 +738,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/daemons/install-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report daemon install progress
+         * @description Internal endpoint for `scanopy daemon install`: the stage the install reached, or the coded
+         *     cause that stopped it. The report goes on the daemon the key belongs to, so it carries no id.
+         */
+        post: operations["receive_install_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/daemons/register": {
         parameters: {
             query?: never;
@@ -1401,7 +1422,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record a copied daemon install command
+         * Record daemon install command copy
          * @description Telemetry: the user copied a daemon's install command. Publishes
          *     `install_command_copied` with the org's plan.
          */
@@ -2671,56 +2692,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record a copied server install command
+         * Record server install command copy
          * @description Telemetry: the user copied one of the server setup's commands. Publishes
          *     `install_command_copied` with the org's plan and key type.
          */
         post: operations["server_install_command_copied"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/licenses/instances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List license instances
-         * @description The server instances running this organization's license key.
-         *     An instance counts against the limit while it has checked in within the
-         *     last week.
-         */
-        get: operations["list_license_instances"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/licenses/instances/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete license instance
-         * @description Removes a server instance from this organization's license key.
-         *     Frees its slot. A server that is still running is listed again at its next
-         *     check-in; rotating the key is what stops one.
-         */
-        delete: operations["delete_license_instance"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2804,9 +2781,9 @@ export interface paths {
         put?: never;
         /**
          * Record whether an air-gapped server is running
-         * @description Telemetry: after running an air-gapped server's install command, the user
-         *     said whether it runs. An air-gapped server never contacts Scanopy, so this
-         *     is the only sign it started. Publishes `server_setup_verified`.
+         * @description After running an air-gapped server's install command, the user said whether it runs. An
+         *     air-gapped server never contacts Scanopy, so this is the only sign it started: a yes marks the
+         *     server running, which clears its Unconfirmed status. Publishes `server_setup_verified`.
          */
         post: operations["server_setup_verified"];
         delete?: never;
@@ -3110,6 +3087,114 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List servers
+         * @description The organization's licensed self-hosted servers, with each one's status and the slots they use
+         *     on the license key.
+         */
+        get: operations["get_all_servers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get server install settings
+         * @description For `scanopy server install`, authenticated by the online license key as
+         *     `Authorization: Bearer <key>`. Returns the settings saved in the setup form for the class, and
+         *     the instance id the new server takes.
+         */
+        get: operations["get_server_install"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/install-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a server install stage
+         * @description Authenticated by the online license key as `Authorization: Bearer <key>`. Stores the stage
+         *     on the organization's server with that instance id, so the setup modal and the Servers tab
+         *     show how far the install got.
+         */
+        post: operations["report_server_install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save server setup
+         * @description Store the setup form's settings on the server the install will create, and return that
+         *     server. An online install gets its class's installing server, whose instance id the installer
+         *     hands the new server so its first check-in lands on the same row. An air-gapped install gets
+         *     its class's unconfirmed server. Saving again updates that server instead of adding one. The
+         *     settings carry no passwords.
+         */
+        post: operations["save_server_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get server by ID */
+        get: operations["get_server_by_id"];
+        /** Update server */
+        put: operations["update_server"];
+        post?: never;
+        /** Delete server */
+        delete: operations["delete_server"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4534,7 +4619,7 @@ export interface components {
          * @description API metadata included in all responses
          * @example {
          *       "api_version": 1,
-         *       "server_version": "0.20.4"
+         *       "server_version": "0.20.5"
          *     }
          */
         ApiMeta: {
@@ -4545,7 +4630,7 @@ export interface components {
             api_version: number;
             /**
              * @description Server version (semver)
-             * @example 0.20.4
+             * @example 0.20.5
              */
             server_version: string;
         };
@@ -4574,19 +4659,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-11T17:13:05.593117Z",
+             *       "created_at": "2026-12-12T19:17:50.710854Z",
              *       "first_discovery_id": null,
-             *       "id": "4ad29abc-6db0-4c61-a386-424b77567902",
+             *       "id": "8b8ac875-73a2-4cdf-b5ca-3e9d85558466",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-11T17:13:05.593117Z",
+             *       "last_seen_at": "2026-12-12T19:17:50.710854Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-11T17:13:05.593117Z",
-             *       "valid_from": "2026-12-11T17:13:05.593117Z",
+             *       "updated_at": "2026-12-12T19:17:50.710854Z",
+             *       "valid_from": "2026-12-12T19:17:50.710854Z",
              *       "valid_to": null
              *     }
              */
@@ -5490,19 +5575,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-11T17:13:05.554771Z",
+             *               "created_at": "2026-12-12T19:17:50.670873Z",
              *               "first_discovery_id": null,
-             *               "id": "f9a04b21-43c5-45c9-8801-395f99a21055",
+             *               "id": "b0c81b9a-8a55-45db-98a7-03038ca7523c",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-11T17:13:05.554771Z",
+             *               "last_seen_at": "2026-12-12T19:17:50.670873Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-11T17:13:05.554771Z",
-             *               "valid_from": "2026-12-11T17:13:05.554771Z",
+             *               "updated_at": "2026-12-12T19:17:50.670873Z",
+             *               "valid_from": "2026-12-12T19:17:50.670873Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5515,7 +5600,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "Loki",
+             *           "service_definition": "Open WebUI",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6085,31 +6170,6 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
-        ApiResponse_LicenseInstancesResponse: {
-            /** @description The server instances an organization's online key is running on. */
-            data?: {
-                /**
-                 * @description Every instance that has checked in, most recent first, including ones
-                 *     silent long enough to no longer count.
-                 */
-                instances: components["schemas"]["LicenseInstanceSummary"][];
-                /** @description Instances counting against the limit now, and the limit. */
-                usage: components["schemas"]["InstanceUsage"];
-            };
-            /**
-             * @description Not sent on a successful response. Failure messages arrive in an
-             *     `ApiErrorResponse`.
-             */
-            error?: string | null;
-            /** @description API and server version metadata. */
-            meta: components["schemas"]["ApiMeta"];
-            /** @description Always `true` on a successful response. */
-            success: boolean;
-        };
-        /**
-         * @description Envelope for a successful response. Failures are sent with a non-2xx status
-         *     and an `ApiErrorResponse` body instead.
-         */
         ApiResponse_LicenseKeyResponse: {
             /** @description The result payload. Omitted on failure. */
             data?: {
@@ -6616,6 +6676,39 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_Server: {
+            /** @description The result payload. Omitted on failure. */
+            data?: components["schemas"]["ServerBase"] & {
+                /**
+                 * Format: date-time
+                 * @description When this record was first created.
+                 */
+                readonly created_at: string;
+                /**
+                 * Format: uuid
+                 * @description Server-assigned unique identifier.
+                 */
+                readonly id: string;
+                /**
+                 * Format: date-time
+                 * @description When this record was last modified.
+                 */
+                readonly updated_at: string;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_ServerCapabilities: {
             /** @description Server capabilities returned on startup/registration */
             data?: {
@@ -6633,6 +6726,32 @@ export interface components {
                 minimum_daemon_version?: string | null;
                 /** @description Server software version */
                 server_version: string;
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
+        ApiResponse_ServerInstall: {
+            /** @description What an installer needs from the setup saved in Scanopy Cloud. */
+            data?: {
+                /**
+                 * Format: uuid
+                 * @description The id the new server takes, so its install reports and first check-in land on the row the
+                 *     setup created.
+                 */
+                instance_id: string;
+                /** @description The settings saved in the setup form. They carry no passwords. */
+                settings: components["schemas"]["ServerInstallSettings"];
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -6672,25 +6791,47 @@ export interface components {
          * @description Envelope for a successful response. Failures are sent with a non-2xx status
          *     and an `ApiErrorResponse` body instead.
          */
+        ApiResponse_ServersResponse: {
+            /** @description The result payload. Omitted on failure. */
+            data?: {
+                /** @description Every server, most recently seen first. */
+                servers: components["schemas"]["ServerSummary"][];
+                /** @description Servers counting against each limit now, and the limits. */
+                usage: components["schemas"]["InstanceUsage"];
+            };
+            /**
+             * @description Not sent on a successful response. Failure messages arrive in an
+             *     `ApiErrorResponse`.
+             */
+            error?: string | null;
+            /** @description API and server version metadata. */
+            meta: components["schemas"]["ApiMeta"];
+            /** @description Always `true` on a successful response. */
+            success: boolean;
+        };
+        /**
+         * @description Envelope for a successful response. Failures are sent with a non-2xx status
+         *     and an `ApiErrorResponse` body instead.
+         */
         ApiResponse_Service: {
             /**
              * @description The result payload. Omitted on failure.
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-11T17:13:05.587175Z",
+             *           "created_at": "2026-12-12T19:17:50.703752Z",
              *           "first_discovery_id": null,
-             *           "id": "059c5a23-4d43-4669-be52-df079f2995e1",
+             *           "id": "c795614f-8dd8-498b-abd6-8f5962b45f95",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-11T17:13:05.587175Z",
+             *           "last_seen_at": "2026-12-12T19:17:50.703752Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-11T17:13:05.587175Z",
-             *           "valid_from": "2026-12-11T17:13:05.587175Z",
+             *           "updated_at": "2026-12-12T19:17:50.703752Z",
+             *           "valid_from": "2026-12-12T19:17:50.703752Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6703,7 +6844,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "Loki",
+             *       "service_definition": "Open WebUI",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -8754,19 +8895,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-11T17:13:05.555512Z",
+         *       "created_at": "2026-12-12T19:17:50.671574Z",
          *       "first_discovery_id": null,
-         *       "id": "1e99837a-8478-41e2-9a67-6ad66ebcd25f",
+         *       "id": "c46921ea-f18b-4f16-86fc-53c4fe6843b9",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-11T17:13:05.555512Z",
+         *       "last_seen_at": "2026-12-12T19:17:50.671574Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-11T17:13:05.555512Z",
-         *       "valid_from": "2026-12-11T17:13:05.555512Z",
+         *       "updated_at": "2026-12-12T19:17:50.671574Z",
+         *       "valid_from": "2026-12-12T19:17:50.671574Z",
          *       "valid_to": null
          *     }
          */
@@ -9258,7 +9399,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Loki",
+         *           "service_definition": "Open WebUI",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -9857,6 +9998,7 @@ export interface components {
              * @description The host this entity belongs to.
              */
             host_id: string;
+            readonly install_report?: components["schemas"]["InstallReport"] | null;
             /**
              * @description Whether the daemon is unreachable (for ServerPoll circuit breaker).
              *     Set to true after repeated polling failures, reset via retry-connection endpoint.
@@ -11910,6 +12052,13 @@ export interface components {
         EntitlementRequest: {
             /**
              * Format: uuid
+             * @description The id `scanopy server install` named, when the database already held another: a
+             *     reinstall onto a database a server ran on before. Scanopy Cloud folds the server the
+             *     setup created for that install into this one.
+             */
+            install_instance_id?: string | null;
+            /**
+             * Format: uuid
              * @description The random id this server's database holds (`server_instance`), shared
              *     by every container on that database. Absent from servers older than
              *     instance counting; those share one instance slot.
@@ -11934,7 +12083,7 @@ export interface components {
             instances?: components["schemas"]["InstanceUsage"] | null;
         };
         /** @enum {string} */
-        EntityDiscriminants: "Topology" | "Snapshot" | "Share" | "Dependency" | "Site" | "Vlan" | "Subnet" | "Host" | "Service" | "IPAddress" | "Interface" | "Port" | "Binding" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "TagGroup" | "User" | "UserApiKey" | "Organization" | "Invite";
+        EntityDiscriminants: "Topology" | "Snapshot" | "Share" | "Dependency" | "Site" | "Vlan" | "Subnet" | "Host" | "Service" | "IPAddress" | "Interface" | "Port" | "Binding" | "Discovery" | "Daemon" | "DaemonApiKey" | "Credential" | "Tag" | "TagGroup" | "User" | "UserApiKey" | "Organization" | "Invite" | "Server";
         /**
          * @description One fact that describes an entity, possibly read from a related entity. Every serialized key an
          *     entity carries has one: the flags say which surfaces show it, and `write` says who sets it.
@@ -12774,19 +12923,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-11T17:13:05.553907Z",
+         *               "created_at": "2026-12-12T19:17:50.670038Z",
          *               "first_discovery_id": null,
-         *               "id": "24014d58-37be-4322-ac58-e085aca2eae2",
+         *               "id": "13dd7b49-4e18-44d1-9be4-fec9d7e274ec",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-11T17:13:05.553907Z",
+         *               "last_seen_at": "2026-12-12T19:17:50.670038Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-11T17:13:05.553907Z",
-         *               "valid_from": "2026-12-11T17:13:05.553907Z",
+         *               "updated_at": "2026-12-12T19:17:50.670038Z",
+         *               "valid_from": "2026-12-12T19:17:50.670038Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -12799,7 +12948,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "Loki",
+         *           "service_definition": "Open WebUI",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13471,11 +13620,121 @@ export interface components {
          * @enum {string}
          */
         InstallCommandType: "install" | "rekey" | "reconfigure";
+        /** @description The coded cause an install stage failed with. */
+        InstallFailure: {
+            /** @enum {string} */
+            type: "command_invalid";
+        } | {
+            /** @enum {string} */
+            type: "not_elevated";
+        } | {
+            /** @enum {string} */
+            type: "unsupported_platform";
+        } | {
+            /** @enum {string} */
+            type: "port_in_use";
+        } | {
+            /** @enum {string} */
+            type: "service_manager_missing";
+        } | {
+            /** @enum {string} */
+            type: "docker_missing";
+        } | {
+            /** @enum {string} */
+            type: "compose_missing";
+        } | {
+            /** @enum {string} */
+            type: "docker_permission";
+        } | {
+            /** @description The remote this install depends on didn't answer usably. */
+            problem: components["schemas"]["NetworkProblem"];
+            /** @enum {string} */
+            type: "unreachable";
+        } | {
+            /** @description The download source refused or failed the download. */
+            problem: components["schemas"]["NetworkProblem"];
+            /** @enum {string} */
+            type: "download_failed";
+        } | {
+            /** @enum {string} */
+            type: "checksum_mismatch";
+        } | {
+            /** @enum {string} */
+            type: "settings_missing";
+        } | {
+            /** @enum {string} */
+            type: "database_install_failed";
+        } | {
+            /** @enum {string} */
+            type: "database_auth";
+        } | {
+            /** @enum {string} */
+            type: "database_unreachable";
+        } | {
+            /** @enum {string} */
+            type: "migration_failed";
+        } | {
+            /** @enum {string} */
+            type: "write_failed";
+        } | {
+            /** @enum {string} */
+            type: "service_register_failed";
+        } | {
+            /** @enum {string} */
+            type: "config_invalid";
+        } | {
+            /** @enum {string} */
+            type: "crashed";
+        } | {
+            /** @enum {string} */
+            type: "key_rejected";
+        } | {
+            /** @enum {string} */
+            type: "version_too_old";
+        } | {
+            /** @enum {string} */
+            type: "os_mismatch";
+        };
         /**
          * @description How a server or a daemon is installed.
          * @enum {string}
          */
         InstallMethod: "compose" | "binary";
+        /** @description How far a stage got. */
+        InstallOutcome: {
+            /** @enum {string} */
+            type: "reached";
+        } | {
+            /** @description The stage failed with this cause. */
+            failure: components["schemas"]["InstallFailure"];
+            /** @enum {string} */
+            type: "failed";
+        };
+        /** @description The latest stage an install reported, and how it went. */
+        InstallReport: {
+            /** Format: date-time */
+            at: string;
+            outcome: components["schemas"]["InstallOutcome"];
+            stage: components["schemas"]["InstallStage"];
+        };
+        /** @description What a daemon or the installer sends: the stage and its outcome. The server stamps the time. */
+        InstallReportRequest: {
+            outcome: components["schemas"]["InstallOutcome"];
+            stage: components["schemas"]["InstallStage"];
+        };
+        /**
+         * @description A step of an install, in the order an install passes through them.
+         *
+         *     The declaration order is the order the wizards list the stages in, so a report of a later
+         *     stage means every earlier stage that applies to its target passed.
+         * @enum {string}
+         */
+        InstallStage: "preflight" | "settings" | "download" | "database" | "place" | "write_config" | "service" | "start" | "connect";
+        /**
+         * @description What an install is installing.
+         * @enum {string}
+         */
+        InstallTarget: "daemon" | "server";
         /**
          * @description Server instances an online key has checked in from within the last
          *     `LICENSE_SILENCE_THRESHOLD_DAYS`, and how many the organization's licence
@@ -14247,28 +14506,23 @@ export interface components {
             /** @enum {string} */
             type: "LicenseInstanceLimit";
         } | {
+            /** @description The server's status, the most severe that applies. */
+            health: components["schemas"]["ServerHealth"];
             /**
              * Format: date-time
-             * @description The key's last check-in.
+             * @description For a server that stopped checking in: when its last entitlement runs out and it
+             *     turns read-only.
              */
-            last_check_in_at: string;
+            lockout_at?: string | null;
+            /** @description The server's label. */
+            name: string;
             /**
-             * @description The address the last server to check in called from, if Cloud saw it.
-             * @example 203.0.113.7
+             * Format: uuid
+             * @description The server.
              */
-            last_seen_ip?: string | null;
-            /**
-             * Format: date-time
-             * @description When the entitlement that server holds runs out and it turns read-only.
-             */
-            lockout_at: string;
-            /**
-             * @description The release the server reported running, if it said.
-             * @example 0.18.0
-             */
-            server_version?: string | null;
+            server_id: string;
             /** @enum {string} */
-            type: "LicenseServerSilent";
+            type: "ServerHealth";
         } | {
             /** @enum {string} */
             type: "AirGappedKeyExpiring";
@@ -14325,6 +14579,9 @@ export interface components {
         IssueAction: {
             /** @enum {string} */
             type: "OpenDaemon";
+        } | {
+            /** @enum {string} */
+            type: "OpenServer";
         } | {
             /** @enum {string} */
             type: "TroubleshootConnection";
@@ -14483,9 +14740,9 @@ export interface components {
          *     own values ([`IssueSentencePart::Detail`]).
          * @enum {string}
          */
-        IssueDetail: "SupportEndsOn" | "NextRunFull" | "OtherHostsRunIntegration" | "UnconfirmedHostCount" | "UnconfirmedSubnetCount" | "TrialEndsOn" | "RenewsOn" | "LicenseRanOut" | "LicenseRunsOut" | "LicenseInstanceCounts" | "ServerLastCheckIn" | "ServerLastCheckInIp" | "ServerLastCheckInVersion" | "ServerLastCheckInVersionIp" | "AirGappedKeyEnds" | "UpgradeAvailableVersions" | "EmailError" | "PublicUrlPointsAt";
+        IssueDetail: "SupportEndsOn" | "NextRunFull" | "OtherHostsRunIntegration" | "UnconfirmedHostCount" | "UnconfirmedSubnetCount" | "TrialEndsOn" | "RenewsOn" | "LicenseRanOut" | "LicenseRunsOut" | "LicenseInstanceCounts" | "ServerTurnsReadOnly" | "AirGappedKeyEnds" | "UpgradeAvailableVersions" | "EmailError" | "PublicUrlPointsAt";
         /** @enum {string} */
-        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "LicenseServerSilent" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
+        IssueDiscriminants: "DaemonHealth" | "UncoveredIntegration" | "TargetlessCredential" | "CredentialUnansweredOnDaemonHost" | "SiteWithoutDaemon" | "RunWarnings" | "FailedScans" | "UnconfirmedHosts" | "UnconfirmedSubnets" | "MissingPaymentMethod" | "TrialEndingWithoutPayment" | "BillingPastDue" | "LicenseExpiring" | "LicenseInstanceLimit" | "ServerHealth" | "AirGappedKeyExpiring" | "UpgradeAvailable" | "EmailDeliveryFailing" | "PublicUrlNotSet" | "DefaultDatabasePassword" | "InsecureSessionCookies" | "ClientIpSourceNotSet";
         /** @description One Issues list row as the API serves it: the Issue, with its identity and its sites. */
         IssueEntry: {
             /**
@@ -14710,104 +14967,6 @@ export interface components {
          * @enum {string}
          */
         LicenseHomeTab: "setup" | "issues" | "users";
-        /**
-         * @description A server instance that has checked in with an organization's online key,
-         *     as the cloud records it.
-         */
-        LicenseInstance: components["schemas"]["LicenseInstanceBase"] & {
-            /**
-             * Format: date-time
-             * @description When the cloud created the record.
-             */
-            readonly created_at: string;
-            /**
-             * Format: uuid
-             * @description Id of the cloud's record for this instance.
-             */
-            readonly id: string;
-            /**
-             * Format: date-time
-             * @description When the cloud last changed the record.
-             */
-            readonly updated_at: string;
-        };
-        LicenseInstanceBase: {
-            /**
-             * Format: date-time
-             * @description When the instance last started counting in its class: its first
-             *     check-in, its first after a silence, or a change of class. Slots go
-             *     to active instances in this order, so a server coming back never
-             *     displaces one that held the slot meanwhile.
-             */
-            active_since: string;
-            /**
-             * Format: date-time
-             * @description When the entitlement handed out at the latest check-in runs out, the date a server that
-             *     stops checking in turns read-only. `None` on a check-in that was refused for being past
-             *     the limit, and on rows from before the date was recorded.
-             */
-            entitlement_expires_at?: string | null;
-            /**
-             * Format: date-time
-             * @description First check-in.
-             */
-            first_seen_at: string;
-            /**
-             * Format: uuid
-             * @description The id the server's database holds. `None` on the one row shared by
-             *     servers too old to send it.
-             */
-            instance_id?: string | null;
-            /**
-             * Format: date-time
-             * @description Latest check-in.
-             */
-            last_seen_at: string;
-            /**
-             * @description Source address the cloud observed on the latest check-in. The server
-             *     never sends an address; behind NAT several servers share one.
-             * @example 203.0.113.7
-             */
-            last_seen_ip?: string | null;
-            /**
-             * @description Whether the latest check-in came from a server started with
-             *     `SCANOPY_NON_PRODUCTION`. Production and non-production servers take
-             *     slots from separate limits. `None` when that check-in came from a
-             *     server older than the setting: it counts as production and is never
-             *     refused.
-             */
-            non_production?: boolean | null;
-            /**
-             * Format: uuid
-             * @description Organization whose online key the instance checks in with.
-             */
-            organization_id: string;
-            /** @description Version the latest check-in reported, as semver text. */
-            server_version?: string | null;
-        };
-        LicenseInstanceSummary: {
-            /**
-             * @description Whether the instance counts against the limit: it checked in within
-             *     the last week.
-             */
-            active: boolean;
-            instance: components["schemas"]["LicenseInstance"];
-            /**
-             * @description Whether the instance is past its class's limit and refused its
-             *     entitlement, so it is read-only.
-             */
-            refused: boolean;
-        };
-        /** @description The server instances an organization's online key is running on. */
-        LicenseInstancesResponse: {
-            /**
-             * @description Every instance that has checked in, most recent first, including ones
-             *     silent long enough to no longer count.
-             */
-            instances: components["schemas"]["LicenseInstanceSummary"][];
-            /** @description Instances counting against the limit now, and the limit. */
-            usage: components["schemas"]["InstanceUsage"];
-        };
         LicenseKeyResponse: {
             /** @description Signed key to set as `SCANOPY_LICENSE_KEY` on a self-hosted server. */
             key: string;
@@ -14827,9 +14986,16 @@ export interface components {
          * @description Why this server has no working entitlement, as the public config endpoint
          *     reports it. `/api/config` needs no login, so it carries this type alone:
          *     addresses, URLs and raw error text stay in the server log.
+         *
+         *     Untagged, so it serializes as one flat snake_case value (`"dns"`, `"key_regenerated"`), the
+         *     same values the UI has always read.
+         */
+        LicenseProblem: components["schemas"]["NetworkProblem"] | components["schemas"]["LicenseRefusal"];
+        /**
+         * @description A refusal of the license key itself.
          * @enum {string}
          */
-        LicenseProblem: "dns" | "connect" | "timeout" | "untrusted_certificate" | "certificate_dates" | "proxy" | "server_error" | "rate_limited" | "key_malformed" | "key_regenerated" | "organization_missing" | "plan_has_no_key" | "instance_limit" | "key_refused";
+        LicenseRefusal: "key_malformed" | "key_regenerated" | "organization_missing" | "plan_has_no_key" | "instance_limit" | "key_refused";
         /**
          * @description Runtime license state as reported by the public config endpoint.
          * @enum {string}
@@ -14847,6 +15013,19 @@ export interface components {
              * @description The daemon's site, which decides who receives the update.
              */
             site_id: string;
+        };
+        /** @description A licensed server whose row changed. */
+        LiveServerUpdate: {
+            /**
+             * Format: uuid
+             * @description The server.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The server's organization, which decides who receives the update.
+             */
+            organization_id: string;
         };
         /** @description A site whose live topology changed. */
         LiveTopologyUpdate: {
@@ -14872,6 +15051,14 @@ export interface components {
             data: components["schemas"]["LiveDaemonUpdate"];
             /** @enum {string} */
             type: "Daemon";
+        } | {
+            /**
+             * @description A licensed server's row changed: an install report, a check-in, or its settings. Scanopy
+             *     Cloud only.
+             */
+            data: components["schemas"]["LiveServerUpdate"];
+            /** @enum {string} */
+            type: "Server";
         };
         /**
          * @description LLDP Chassis ID subtypes per IEEE 802.1AB.
@@ -15218,6 +15405,8 @@ export interface components {
          *     before the interface became a column still carries an `interface` name here, which is ignored.
          */
         NetworkIdentityVirtualization: Record<string, never>;
+        /** @enum {string} */
+        NetworkProblem: "dns" | "connect" | "timeout" | "untrusted_certificate" | "certificate_dates" | "proxy" | "server_error" | "rate_limited";
         Node: components["schemas"]["NodeType"] & {
             /** @description Heading drawn at the top of a container node. */
             header?: string | null;
@@ -15516,7 +15705,7 @@ export interface components {
          *         "offset": 0,
          *         "total_count": 142
          *       },
-         *       "server_version": "0.20.4"
+         *       "server_version": "0.20.5"
          *     }
          */
         PaginatedApiMeta: {
@@ -15529,7 +15718,7 @@ export interface components {
             pagination: components["schemas"]["PaginationMeta"];
             /**
              * @description Server version (semver)
-             * @example 0.20.4
+             * @example 0.20.5
              */
             server_version: string;
         };
@@ -17364,11 +17553,88 @@ export interface components {
             /** @description Value submitted when this option is chosen. */
             value: string;
         };
+        Server: components["schemas"]["ServerBase"] & {
+            /**
+             * Format: date-time
+             * @description When this record was first created.
+             */
+            readonly created_at: string;
+            /**
+             * Format: uuid
+             * @description Server-assigned unique identifier.
+             */
+            readonly id: string;
+            /**
+             * Format: date-time
+             * @description When this record was last modified.
+             */
+            readonly updated_at: string;
+        };
         /**
          * @description A CPU architecture the server is published for.
          * @enum {string}
          */
         ServerArch: "amd64" | "arm64";
+        ServerBase: {
+            /**
+             * Format: date-time
+             * @description When the server last started counting in its class: its first check-in, its first after a
+             *     silence, or a change of class. Slots go to active servers in this order, so a server coming
+             *     back never displaces one that held the slot meanwhile.
+             */
+            readonly active_since?: string | null;
+            /** @description Offline-key servers only: a user confirmed the server is running. */
+            confirmed_running?: boolean;
+            /**
+             * Format: date-time
+             * @description When the entitlement handed out at the latest check-in runs out, the date a server that
+             *     stops checking in turns read-only. `None` on a check-in that was refused for being past
+             *     the limit, and on rows from before the date was recorded.
+             */
+            readonly entitlement_expires_at?: string | null;
+            /**
+             * Format: date-time
+             * @description First check-in. `None` until the server checks in.
+             */
+            readonly first_seen_at?: string | null;
+            readonly install_report?: components["schemas"]["InstallReport"] | null;
+            install_settings?: components["schemas"]["ServerInstallSettings"] | null;
+            /**
+             * Format: uuid
+             * @description The id the server's database holds. An online server created by the setup form gets one
+             *     from Scanopy Cloud, which `scanopy server install` passes to it. `None` on the one row
+             *     shared by servers too old to send an id, and on offline-key servers.
+             */
+            readonly instance_id?: string | null;
+            /** @description Whether the server checks in with Scanopy Cloud. */
+            key_type: components["schemas"]["ServerKeyType"];
+            /**
+             * Format: date-time
+             * @description Latest check-in.
+             */
+            readonly last_seen_at?: string | null;
+            /**
+             * @description Source address Scanopy Cloud observed on the latest check-in. The server never sends an
+             *     address; behind NAT several servers share one.
+             * @example 203.0.113.7
+             */
+            readonly last_seen_ip?: string | null;
+            /** @description A label for the server. Unset shows the server's class and version. */
+            name?: string | null;
+            /**
+             * @description Whether the server is for staging, testing or recovery. Production and non-production
+             *     servers take slots from separate limits. `None` when the latest check-in came from a
+             *     server older than the setting: it counts as production and is never refused.
+             */
+            readonly non_production?: boolean | null;
+            /**
+             * Format: uuid
+             * @description Organization whose license key the server runs.
+             */
+            organization_id: string;
+            /** @description Version the latest check-in reported, as semver text. */
+            readonly server_version?: string | null;
+        };
         /** @description Server capabilities returned on startup/registration */
         ServerCapabilities: {
             /** @description Deprecation warnings for the daemon */
@@ -17392,6 +17658,23 @@ export interface components {
          * @enum {string}
          */
         ServerDistro: "debian12" | "debian13" | "ubuntu2204" | "ubuntu2404" | "other";
+        /**
+         * @description A server's status, the most severe that applies, in that order. The Servers table sorts and
+         *     filters on it, and every status but `Healthy` and `Confirmed` raises a `ServerHealth` Issue.
+         * @enum {string}
+         */
+        ServerHealth: "install_failed" | "over_limit" | "not_checking_in" | "unconfirmed" | "installing" | "awaiting_connection" | "outdated" | "confirmed" | "healthy";
+        /** @description What an installer needs from the setup saved in Scanopy Cloud. */
+        ServerInstall: {
+            /**
+             * Format: uuid
+             * @description The id the new server takes, so its install reports and first check-in land on the row the
+             *     setup created.
+             */
+            instance_id: string;
+            /** @description The settings saved in the setup form. They carry no passwords. */
+            settings: components["schemas"]["ServerInstallSettings"];
+        };
         /** @description The ready-to-paste install command for each method. */
         ServerInstallArtifacts: {
             /**
@@ -17425,6 +17708,18 @@ export interface components {
         ServerInstallCommandCopiedRequest: components["schemas"]["ServerInstallChoices"] & {
             step: components["schemas"]["InstallCommandStep"];
         };
+        /** @description A stage a licensed server's installer, or the server's first start, reports. */
+        ServerInstallReportRequest: components["schemas"]["InstallReportRequest"] & {
+            /**
+             * Format: uuid
+             * @description The instance id from [`ServerInstall`], which a server's first start sends. Without it
+             *     the report lands on the class's installing server: the installer reports before it has
+             *     fetched the id.
+             */
+            instance_id?: string | null;
+            /** @description The class the installer was run for. Read when `instance_id` is absent. */
+            non_production?: boolean;
+        };
         /**
          * @description The settings the server starts with. Each server setting is named after the `ServerCli` flag
          *     it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
@@ -17442,6 +17737,8 @@ export interface components {
             arch?: components["schemas"]["ServerArch"];
             /** @description Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net. */
             disable_download_gateway?: boolean;
+            /** @description No install progress reports to Scanopy Cloud. */
+            disable_install_reports?: boolean;
             /** @description Only invited users can sign up. */
             disable_registration?: boolean;
             /** @description No release check against GitHub. */
@@ -17492,6 +17789,11 @@ export interface components {
             use_secure_session_cookies?: boolean;
         };
         /**
+         * @description How a server's license key reaches it.
+         * @enum {string}
+         */
+        ServerKeyType: "online" | "offline";
+        /**
          * @description An operating system the server is installed on.
          * @enum {string}
          */
@@ -17500,24 +17802,40 @@ export interface components {
         ServerSetupVerifiedRequest: components["schemas"]["ServerInstallChoices"] & {
             /** @description The user's answer: the server is running, or they need troubleshooting. */
             running: boolean;
+            /**
+             * Format: uuid
+             * @description The air-gapped server the setup saved ([`save_server_setup`](crate::server::servers::handlers::save_server_setup)).
+             *     A yes marks it running.
+             */
+            server_id: string;
+        };
+        /** @description A server with the status worked out from it and the organization's other servers. */
+        ServerSummary: components["schemas"]["Server"] & {
+            health: components["schemas"]["ServerHealth"];
+        };
+        ServersResponse: {
+            /** @description Every server, most recently seen first. */
+            servers: components["schemas"]["ServerSummary"][];
+            /** @description Servers counting against each limit now, and the limits. */
+            usage: components["schemas"]["InstanceUsage"];
         };
         /**
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-11T17:13:05.555222Z",
+         *           "created_at": "2026-12-12T19:17:50.671299Z",
          *           "first_discovery_id": null,
-         *           "id": "f8a0085d-8146-4a1f-b0bf-aa58428714a3",
+         *           "id": "253118e3-0d6e-4267-a07e-d5408907e477",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-11T17:13:05.555222Z",
+         *           "last_seen_at": "2026-12-12T19:17:50.671299Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-11T17:13:05.555222Z",
-         *           "valid_from": "2026-12-11T17:13:05.555222Z",
+         *           "updated_at": "2026-12-12T19:17:50.671299Z",
+         *           "valid_from": "2026-12-12T19:17:50.671299Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -17530,7 +17848,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "Loki",
+         *       "service_definition": "Open WebUI",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -18978,7 +19296,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "185c6e09-711d-4d86-b646-3d30bbc6bbe5",
+             *           "id": "3a57e073-81a6-474c-a24b-545327d3e759",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -18988,23 +19306,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "f573e9da-6fdd-46ad-b367-0e3e8a6b6322",
+             *           "id": "8c038bb5-5597-4742-8e86-43a3084a536d",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "881f674f-6fa9-47d9-941b-aa8851545985",
+             *           "id": "6f1ae19d-b066-433e-a07f-242400fc04b5",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "bfff5bce-14e2-4f26-9f5e-e518dcd6498b",
+             *           "id": "a71d85f7-870e-4aaa-960c-ec45d6023fe4",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "f573e9da-6fdd-46ad-b367-0e3e8a6b6322",
+             *           "id": "8c038bb5-5597-4742-8e86-43a3084a536d",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19018,19 +19336,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "7a250876-24bf-4cfd-932a-b0489ebe2121",
+             *         "id": "66bf0701-69fe-48f4-8e09-89e77f1c196a",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "a524911e-5eba-4444-bcf0-d5754da341d6",
+             *         "id": "75dca6d4-eef3-413e-9f64-922ba3b0bd5e",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "808d5cd3-800e-4faa-98b3-4b2762acabe8",
+             *         "id": "c28ffdf7-1344-47ec-b20b-2f856bd2ccae",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "dc237703-41ed-4135-9eb6-249e428dff0a",
+             *         "id": "3ac6f198-2446-44ca-b9ce-74b9ebe9667f",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19051,7 +19369,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "caf96a06-37f3-4ca1-a5be-aa3cc30dfcd6",
+             *         "id": "f2eac04e-779c-4c46-8783-04171b07b6c6",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19060,19 +19378,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "b05beaa9-f58d-4da9-b862-cc83632599b1",
+             *         "id": "a4ab2d66-5884-4dbd-9806-ceb5a4c202fd",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "f509266c-5eca-4504-a90b-d544bb1a6428",
+             *         "id": "5d8ce7aa-beb4-49aa-ad47-6cd28e6c0e4a",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "e6497cf1-fe7c-4399-b312-1855ae142df7",
+             *         "id": "8890c348-2d47-4b4e-83d5-cb6953b9e06d",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "1726a2d6-91e5-47bd-b983-77e5fd61f717",
+             *         "id": "416778da-1b8a-491b-94f3-f3e0af757939",
              *         "rule": "ByStack"
              *       }
              *     ]
@@ -21185,6 +21503,48 @@ export interface operations {
                 };
             };
             /** @description Not a bundle file, or the server doesn't have it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    receive_install_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Report stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description The failure belongs to another stage */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Daemon not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26252,76 +26612,6 @@ export interface operations {
             };
         };
     };
-    list_license_instances: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The organization's server instances */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_LicenseInstancesResponse"];
-                };
-            };
-            /** @description Not an owner */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    delete_license_instance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description License instance ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Instance deleted */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse"];
-                };
-            };
-            /** @description Not an owner */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description No such instance in this organization */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
     create_license_key: {
         parameters: {
             query?: never;
@@ -26473,6 +26763,15 @@ export interface operations {
             };
             /** @description Not an owner, or the plan has no license key */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description No such server in the organization */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27152,6 +27451,305 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_GlobalSearchResponse"];
+                };
+            };
+        };
+    };
+    get_all_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization's servers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ServersResponse"];
+                };
+            };
+            /** @description Not an owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_server_install: {
+        parameters: {
+            query?: {
+                /** @description The non-production class, for staging and test servers. */
+                non_production?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved setup */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ServerInstall"];
+                };
+            };
+            /** @description No license key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Key was regenerated, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description No setup saved for this class */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Too many requests for this organization */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    report_server_install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerInstallReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description A failure reported against a stage it doesn't stop */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description No license key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Key was regenerated, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description No server with that instance id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Too many requests for this organization */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    save_server_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerInstallSettings"];
+            };
+        };
+        responses: {
+            /** @description The server the install will create */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Server"];
+                };
+            };
+            /** @description A setting the install can't carry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not an owner, or the plan has no license key */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    get_server_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Server ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Server"];
+                };
+            };
+            /** @description Server not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    update_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Server ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Server"];
+            };
+        };
+        responses: {
+            /** @description Server updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Server"];
+                };
+            };
+            /** @description Server not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Server ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse"];
+                };
+            };
+            /** @description Server not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
         };

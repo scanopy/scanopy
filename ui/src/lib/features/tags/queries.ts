@@ -274,6 +274,7 @@ const entityTypeToQueryKeyName: Record<EntityDiscriminants, keyof typeof queryKe
 	Vlan: 'vlans',
 	// Non-taggable entities (null = no cache invalidation needed)
 	Organization: null,
+	Server: null,
 	Invite: null,
 	Share: null,
 	User: null,

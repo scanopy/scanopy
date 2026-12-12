@@ -15,6 +15,8 @@
 	import { useDaemonsQuery, useDeleteDaemonMutation } from '../../queries';
 	import DaemonTroubleshootingModal from '#lib/shared/components/layout/DaemonTroubleshootingModal.svelte';
 	import { daemonHealths, entities } from '#lib/shared/stores/metadata.ts';
+	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { onMount } from 'svelte';
 	import {
 		daemons_unconnectedStepPlan,
 		common_confirmDeleteName,
@@ -44,6 +46,15 @@
 	let stepCount = $derived(
 		Number(eligibility.email_verification_required) + Number(eligibility.plan_required)
 	);
+
+	// Why the wizard refused, once per time it opens refused, with no names or ids.
+	onMount(() => {
+		trackEvent('daemon_provision_refused', {
+			email_unverified: eligibility.email_verification_required,
+			plan_limit: eligibility.plan_required,
+			unconnected_daemons: eligibility.unconnected_daemons.length
+		});
+	});
 
 	const deleteDaemonMutation = useDeleteDaemonMutation();
 	const verification = useEmailVerificationPending();

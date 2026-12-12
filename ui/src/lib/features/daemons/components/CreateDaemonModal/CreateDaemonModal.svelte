@@ -732,17 +732,14 @@
 		trackEvent('daemon_connected');
 	}
 
-	// Poll the provisioned daemon every 5s while waiting for it, and after it connects until its
-	// networks arrive
+	// While waiting, the live-update stream refetches the provisioned daemon when it reports an
+	// install stage or first checks in. Its networks have no live update, so after it connects the
+	// daemon and its subnets are polled every 5s until they arrive.
 	$effect(() => {
-		if (
-			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
-			provisionedDaemonId
-		) {
+		if (findingNetworks && provisionedDaemonId) {
 			const interval = setInterval(() => {
 				provisionedDaemonQuery.refetch();
-				// The daemon creates its subnets as it reports them, so the list has to catch up too.
-				if (findingNetworks) subnetsQuery.refetch();
+				subnetsQuery.refetch();
 			}, 5000);
 			return () => clearInterval(interval);
 		}
@@ -1039,6 +1036,7 @@
 								Number(formValues.daemonPort) || 60073
 							)}
 							{provisionedDaemonId}
+							installReport={provisionedDaemonQuery.data?.install_report ?? null}
 							onStartWaitingTimeout={startWaitingTimeout}
 							onProgressComplete={handleProgressComplete}
 							onReviewCommands={handleReviewCommandsFromTrouble}

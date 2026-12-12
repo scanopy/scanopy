@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Scanopy API",
-    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.4\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.4)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
+    "description": "\nSite topology discovery and visualization API.\n\n## Authentication\n\nTwo authentication methods are supported:\n\n| Method | Header | Use Case |\n|--------|--------|----------|\n| User API key | `Authorization: Bearer scp_u_...` | Programmatic access, integrations |\n| Session cookie | `Cookie: session_id=...` | Web UI (via `/api/auth/login`) |\n\nUser API keys require your organization to have API access enabled. Create keys at **Platform > API Keys**.\n\n## Rate Limiting\n\nLimit: 300 requests/minute\n\nBurst: 150\n\nResponse headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`\n\nWhen rate limited, you'll receive HTTP `429 Too Many Requests` with a `Retry-After` header.\n\n## Pagination\n\nList endpoints support pagination via query parameters:\n\n| Parameter | Type | Default | Description |\n|-----------|------|---------|-------------|\n| `limit` | integer | 50 | Maximum results to return (1-1000). Use 0 for no limit. |\n| `offset` | integer | 0 | Number of results to skip |\n\nExample: `GET /api/v1/hosts?limit=10&offset=20`\n\n## Response Format\n\nAll responses use a standard envelope:\n\n```json\n{\n  \"success\": true,\n  \"data\": { ... },\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.5\"\n  }\n}\n```\n\n**Paginated list responses** include pagination metadata:\n\n```json\n{\n  \"success\": true,\n  \"data\": [ ... ],\n  \"meta\": {\n    \"api_version\": 1,\n    \"server_version\": \"0.20.5\",\n    \"pagination\": {\n      \"total_count\": 142,\n      \"limit\": 50,\n      \"offset\": 0,\n      \"has_more\": true\n    }\n  }\n}\n```\n\n| Field | Description |\n|-------|-------------|\n| `total_count` | Total items matching your query (ignoring pagination) |\n| `limit` | Applied limit (your request or default) |\n| `offset` | Applied offset |\n| `has_more` | `true` if more results exist beyond this page |\n\n**Error responses** include an `error` field instead of `data`:\n\n```json\n{\n  \"success\": false,\n  \"error\": \"Resource not found\",\n  \"meta\": { ... }\n}\n```\n\n**Common status codes:** `400` validation error, `401` unauthorized, `403` forbidden, `404` not found, `409` conflict, `429` rate limited.\n\n## Versioning\n\nEndpoints are prefixed with `/api/v1/`. The API version is an integer (`api_version: 1`) returned in every response, versioned independently from the application. Check `GET /api/version` for current versions.\n\n**While Scanopy is pre-v1.0 (current: 0.20.5)**, the API should be considered unstable. Breaking changes may be introduced in any release without incrementing the API version. We recommend pinning to a specific Scanopy release if you depend on API stability, and reviewing the [changelog](/changelog) before upgrading. After Scanopy reaches v1.0, breaking API changes will only occur with an API version increment.\n\n## Multi-Tenancy\n\nResources are scoped to your **organization** and **site(s)**:\n\n- You can only access entities within your organization\n- Site-level entities (hosts, services, etc.) are filtered to sites you have access to\n- Use `?site_id=<UUID>` to filter list endpoints to a specific site\n- API keys can be scoped to a subset of your accessible sites\n",
     "license": {
       "name": "Dual (AGPL3.0, Commercial License Available)"
     },
@@ -9403,6 +9403,262 @@
         ]
       }
     },
+    "/api/v1/servers": {
+      "get": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "List servers",
+        "description": "The organization's licensed self-hosted servers, with each one's status and the slots they use\non the license key.",
+        "operationId": "get_all_servers",
+        "responses": {
+          "200": {
+            "description": "The organization's servers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ServersResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/servers/setup": {
+      "post": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Save server setup",
+        "description": "Store the setup form's settings on the server the install will create, and return that\nserver. An online install gets its class's installing server, whose instance id the installer\nhands the new server so its first check-in lands on the same row. An air-gapped install gets\nits class's unconfirmed server. Saving again updates that server instead of adding one. The\nsettings carry no passwords.",
+        "operationId": "save_server_setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerInstallSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The server the install will create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Server"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting the install can't carry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/servers/{id}": {
+      "get": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Get server by ID",
+        "operationId": "get_server_by_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Server ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Server"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Update server",
+        "operationId": "update_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Server ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Server"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Server updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Server"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Delete server",
+        "operationId": "delete_server",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Server ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/services": {
       "get": {
         "tags": [
@@ -16009,12 +16265,12 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.4"
+            "example": "0.20.5"
           }
         },
         "example": {
           "api_version": 1,
-          "server_version": "0.20.4"
+          "server_version": "0.20.5"
         }
       },
       "ApiResponse": {
@@ -16146,19 +16402,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-11T17:13:05.700032Z",
+              "created_at": "2026-12-12T19:17:50.817528Z",
               "first_discovery_id": null,
-              "id": "04f8cc25-5d23-4468-a0cc-4fea745caaff",
+              "id": "ce897dde-6dca-4c95-84ef-f712552da183",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-11T17:13:05.700032Z",
+              "last_seen_at": "2026-12-12T19:17:50.817528Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-11T17:13:05.700032Z",
-              "valid_from": "2026-12-11T17:13:05.700032Z",
+              "updated_at": "2026-12-12T19:17:50.817528Z",
+              "valid_from": "2026-12-12T19:17:50.817528Z",
               "valid_to": null
             }
           },
@@ -18000,19 +18256,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-11T17:13:05.665490Z",
+                      "created_at": "2026-12-12T19:17:50.782869Z",
                       "first_discovery_id": null,
-                      "id": "f5e6d6c4-1551-4d8e-ac24-1612220ba404",
+                      "id": "735ab0ce-e9c1-44d0-8256-3801bf9d9a89",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-11T17:13:05.665490Z",
+                      "last_seen_at": "2026-12-12T19:17:50.782869Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-11T17:13:05.665490Z",
-                      "valid_from": "2026-12-11T17:13:05.665490Z",
+                      "updated_at": "2026-12-12T19:17:50.782869Z",
+                      "valid_from": "2026-12-12T19:17:50.782869Z",
                       "valid_to": null
                     }
                   ],
@@ -18025,7 +18281,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Loki",
+                  "service_definition": "Open WebUI",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -18641,52 +18897,6 @@
                     "type": "null"
                   }
                 ]
-              }
-            }
-          },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ApiMeta",
-            "description": "API and server version metadata."
-          },
-          "success": {
-            "type": "boolean",
-            "description": "Always `true` on a successful response."
-          }
-        }
-      },
-      "ApiResponse_LicenseInstancesResponse": {
-        "type": "object",
-        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
-        "required": [
-          "success",
-          "meta"
-        ],
-        "properties": {
-          "data": {
-            "type": "object",
-            "description": "The server instances an organization's online key is running on.",
-            "required": [
-              "instances",
-              "usage"
-            ],
-            "properties": {
-              "instances": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/LicenseInstanceSummary"
-                },
-                "description": "Every instance that has checked in, most recent first, including ones\nsilent long enough to no longer count."
-              },
-              "usage": {
-                "$ref": "#/components/schemas/InstanceUsage",
-                "description": "Instances counting against the limit now, and the limit."
               }
             }
           },
@@ -19612,6 +19822,67 @@
           }
         }
       },
+      "ApiResponse_Server": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServerBase"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "created_at",
+                  "updated_at"
+                ],
+                "properties": {
+                  "created_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When this record was first created.",
+                    "readOnly": true
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Server-assigned unique identifier.",
+                    "readOnly": true
+                  },
+                  "updated_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When this record was last modified.",
+                    "readOnly": true
+                  }
+                }
+              }
+            ],
+            "description": "The result payload. Omitted on failure."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_ServerCapabilities": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -19671,6 +19942,50 @@
           }
         }
       },
+      "ApiResponse_ServerInstall": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "What an installer needs from the setup saved in Scanopy Cloud.",
+            "required": [
+              "instance_id",
+              "settings"
+            ],
+            "properties": {
+              "instance_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The id the new server takes, so its install reports and first check-in land on the row the\nsetup created."
+              },
+              "settings": {
+                "$ref": "#/components/schemas/ServerInstallSettings",
+                "description": "The settings saved in the setup form. They carry no passwords."
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
       "ApiResponse_ServerInstallArtifacts": {
         "type": "object",
         "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
@@ -19700,6 +20015,52 @@
                     "type": "null"
                   }
                 ]
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_ServersResponse": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The result payload. Omitted on failure.",
+            "required": [
+              "servers",
+              "usage"
+            ],
+            "properties": {
+              "servers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ServerSummary"
+                },
+                "description": "Every server, most recently seen first."
+              },
+              "usage": {
+                "$ref": "#/components/schemas/InstanceUsage",
+                "description": "Servers counting against each limit now, and the limits."
               }
             }
           },
@@ -19814,19 +20175,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-11T17:13:05.694550Z",
+                  "created_at": "2026-12-12T19:17:50.811231Z",
                   "first_discovery_id": null,
-                  "id": "d6e14fc8-38b8-4ceb-965f-c284a0d03105",
+                  "id": "5db716f8-37e3-4782-8140-30fed249e270",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-11T17:13:05.694550Z",
+                  "last_seen_at": "2026-12-12T19:17:50.811231Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-11T17:13:05.694550Z",
-                  "valid_from": "2026-12-11T17:13:05.694550Z",
+                  "updated_at": "2026-12-12T19:17:50.811231Z",
+                  "valid_from": "2026-12-12T19:17:50.811231Z",
                   "valid_to": null
                 }
               ],
@@ -19839,7 +20200,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Loki",
+              "service_definition": "Open WebUI",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -20939,7 +21300,8 @@
                     "User",
                     "UserApiKey",
                     "Organization",
-                    "Invite"
+                    "Invite",
+                    "Server"
                   ]
                 }
               },
@@ -20981,7 +21343,8 @@
                       "User",
                       "UserApiKey",
                       "Organization",
-                      "Invite"
+                      "Invite",
+                      "Server"
                     ]
                   }
                 },
@@ -23301,19 +23664,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-11T17:13:05.662361Z",
+                        "created_at": "2026-12-12T19:17:50.779835Z",
                         "first_discovery_id": null,
-                        "id": "06d141df-4503-47f2-835c-c23c059cb4c1",
+                        "id": "94b778be-3e1e-4c77-b568-2c5b1aa5b663",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-11T17:13:05.662361Z",
+                        "last_seen_at": "2026-12-12T19:17:50.779835Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-11T17:13:05.662361Z",
-                        "valid_from": "2026-12-11T17:13:05.662361Z",
+                        "updated_at": "2026-12-12T19:17:50.779835Z",
+                        "valid_from": "2026-12-12T19:17:50.779835Z",
                         "valid_to": null
                       }
                     ],
@@ -23326,7 +23689,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Loki",
+                    "service_definition": "Open WebUI",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -24628,19 +24991,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-11T17:13:05.666218Z",
+          "created_at": "2026-12-12T19:17:50.783566Z",
           "first_discovery_id": null,
-          "id": "3c3ed13f-bd62-432f-b09b-7aa023aad5c9",
+          "id": "434f9443-d52c-4afe-97eb-ddeabe77148b",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-11T17:13:05.666218Z",
+          "last_seen_at": "2026-12-12T19:17:50.783566Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-11T17:13:05.666218Z",
-          "valid_from": "2026-12-11T17:13:05.666218Z",
+          "updated_at": "2026-12-12T19:17:50.783566Z",
+          "valid_from": "2026-12-12T19:17:50.783566Z",
           "valid_to": null
         }
       },
@@ -25814,7 +26177,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Loki",
+              "service_definition": "Open WebUI",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -27210,6 +27573,18 @@
             "type": "string",
             "format": "uuid",
             "description": "The host this entity belongs to."
+          },
+          "install_report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallReport",
+                "description": "The latest stage this daemon's install reported, and how it went. Written by the server from\nthe installer's reports and from refusals of the daemon's first connection."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true
           },
           "is_unreachable": {
             "type": "boolean",
@@ -32465,6 +32840,14 @@
           "key"
         ],
         "properties": {
+          "install_instance_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id `scanopy server install` named, when the database already held another: a\nreinstall onto a database a server ran on before. Scanopy Cloud folds the server the\nsetup created for that install into this one."
+          },
           "instance_id": {
             "type": [
               "string",
@@ -32535,7 +32918,8 @@
           "User",
           "UserApiKey",
           "Organization",
-          "Invite"
+          "Invite",
+          "Server"
         ]
       },
       "EntityField": {
@@ -35005,19 +35389,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-11T17:13:05.664629Z",
+                  "created_at": "2026-12-12T19:17:50.782043Z",
                   "first_discovery_id": null,
-                  "id": "23cbafa8-4386-4250-861d-940af6389f6e",
+                  "id": "84c5cda2-f9ac-41f0-b4d1-ea3ca4b2f3b0",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-11T17:13:05.664629Z",
+                  "last_seen_at": "2026-12-12T19:17:50.782043Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-11T17:13:05.664629Z",
-                  "valid_from": "2026-12-11T17:13:05.664629Z",
+                  "updated_at": "2026-12-12T19:17:50.782043Z",
+                  "valid_from": "2026-12-12T19:17:50.782043Z",
                   "valid_to": null
                 }
               ],
@@ -35030,7 +35414,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Loki",
+              "service_definition": "Open WebUI",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -36001,12 +36385,472 @@
           "reconfigure"
         ]
       },
+      "InstallFailure": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The install command is missing a required flag, or a flag has a value that can't be used.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "command_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The install isn't running with administrator or root rights.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "not_elevated"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "This OS or CPU architecture has no release.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unsupported_platform"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The port the process listens on is taken by another process.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "port_in_use"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "systemd, launchd, rc.d or the Windows service manager isn't available.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "service_manager_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Docker isn't installed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "docker_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Docker is installed without the Compose v2 plugin.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "compose_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The installing user can't reach the Docker daemon's socket.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "docker_permission"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The remote this install depends on didn't answer usably.",
+            "required": [
+              "problem",
+              "type"
+            ],
+            "properties": {
+              "problem": {
+                "$ref": "#/components/schemas/NetworkProblem",
+                "description": "The remote this install depends on didn't answer usably."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "unreachable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The download source refused or failed the download.",
+            "required": [
+              "problem",
+              "type"
+            ],
+            "properties": {
+              "problem": {
+                "$ref": "#/components/schemas/NetworkProblem",
+                "description": "The download source refused or failed the download."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "download_failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The downloaded file didn't match the release's checksum.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "checksum_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Scanopy Cloud has no setup settings for this key and server type.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "settings_missing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "PostgreSQL couldn't be installed from the system's package manager.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "database_install_failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "PostgreSQL refused the configured credentials.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "database_auth"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "PostgreSQL didn't answer.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "database_unreachable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A database migration failed on first start.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "migration_failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A file couldn't be written: no space, or no permission on its folder.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "write_failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The service manager refused to register or start the service.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "service_register_failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The configuration didn't load.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "config_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The process exited or crashed after it started.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "crashed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The server refused the daemon's key, or Scanopy Cloud refused the license key.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "key_rejected"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The daemon's version is older than its server accepts.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "version_too_old"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The daemon runs on another OS than it was set up for.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "os_mismatch"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The coded cause an install stage failed with."
+      },
       "InstallMethod": {
         "type": "string",
         "description": "How a server or a daemon is installed.",
         "enum": [
           "compose",
           "binary"
+        ]
+      },
+      "InstallOutcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The stage passed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reached"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The stage failed with this cause.",
+            "required": [
+              "failure",
+              "type"
+            ],
+            "properties": {
+              "failure": {
+                "$ref": "#/components/schemas/InstallFailure",
+                "description": "The stage failed with this cause."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "failed"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How far a stage got."
+      },
+      "InstallReport": {
+        "type": "object",
+        "description": "The latest stage an install reported, and how it went.",
+        "required": [
+          "stage",
+          "outcome",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/InstallOutcome"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/InstallStage"
+          }
+        }
+      },
+      "InstallReportRequest": {
+        "type": "object",
+        "description": "What a daemon or the installer sends: the stage and its outcome. The server stamps the time.",
+        "required": [
+          "stage",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/InstallOutcome"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/InstallStage"
+          }
+        }
+      },
+      "InstallStage": {
+        "type": "string",
+        "description": "A step of an install, in the order an install passes through them.\n\nThe declaration order is the order the wizards list the stages in, so a report of a later\nstage means every earlier stage that applies to its target passed.",
+        "enum": [
+          "preflight",
+          "settings",
+          "download",
+          "database",
+          "place",
+          "write_config",
+          "service",
+          "start",
+          "connect"
+        ]
+      },
+      "InstallTarget": {
+        "type": "string",
+        "description": "What an install is installing.",
+        "enum": [
+          "daemon",
+          "server"
         ]
       },
       "InstanceUsage": {
@@ -37527,44 +38371,40 @@
           },
           {
             "type": "object",
-            "title": "LicenseServerSilent",
-            "description": "No server has checked in with the org's online key for 7 days. Scanopy Cloud only, for a\nlicense-plan org.",
+            "title": "ServerHealth",
+            "description": "A licensed server whose status needs someone to act: its install failed or stalled, it stopped\nchecking in, it is past the key's server limit, it runs an old release, or nobody confirmed an\nair-gapped one is running. Scanopy Cloud only, for a license-plan org.",
             "required": [
-              "last_check_in_at",
-              "lockout_at",
+              "server_id",
+              "name",
+              "health",
               "type"
             ],
             "properties": {
-              "last_check_in_at": {
-                "type": "string",
-                "format": "date-time",
-                "description": "The key's last check-in."
-              },
-              "last_seen_ip": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The address the last server to check in called from, if Cloud saw it.",
-                "example": "203.0.113.7"
+              "health": {
+                "$ref": "#/components/schemas/ServerHealth",
+                "description": "The server's status, the most severe that applies."
               },
               "lockout_at": {
-                "type": "string",
-                "format": "date-time",
-                "description": "When the entitlement that server holds runs out and it turns read-only."
-              },
-              "server_version": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The release the server reported running, if it said.",
-                "example": "0.18.0"
+                "format": "date-time",
+                "description": "For a server that stopped checking in: when its last entitlement runs out and it\nturns read-only."
+              },
+              "name": {
+                "type": "string",
+                "description": "The server's label."
+              },
+              "server_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The server."
               },
               "type": {
                 "type": "string",
                 "enum": [
-                  "LicenseServerSilent"
+                  "ServerHealth"
                 ]
               }
             }
@@ -37748,6 +38588,22 @@
                 "type": "string",
                 "enum": [
                   "OpenDaemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "OpenServer",
+            "description": "Open the licensed server on the Servers tab: its install stages, status and settings.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OpenServer"
                 ]
               }
             }
@@ -38558,10 +39414,7 @@
           "LicenseRanOut",
           "LicenseRunsOut",
           "LicenseInstanceCounts",
-          "ServerLastCheckIn",
-          "ServerLastCheckInIp",
-          "ServerLastCheckInVersion",
-          "ServerLastCheckInVersionIp",
+          "ServerTurnsReadOnly",
           "AirGappedKeyEnds",
           "UpgradeAvailableVersions",
           "EmailError",
@@ -38585,7 +39438,7 @@
           "BillingPastDue",
           "LicenseExpiring",
           "LicenseInstanceLimit",
-          "LicenseServerSilent",
+          "ServerHealth",
           "AirGappedKeyExpiring",
           "UpgradeAvailable",
           "EmailDeliveryFailing",
@@ -39187,153 +40040,6 @@
           "users"
         ]
       },
-      "LicenseInstance": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/LicenseInstanceBase"
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "created_at",
-              "updated_at"
-            ],
-            "properties": {
-              "created_at": {
-                "type": "string",
-                "format": "date-time",
-                "description": "When the cloud created the record.",
-                "readOnly": true
-              },
-              "id": {
-                "type": "string",
-                "format": "uuid",
-                "description": "Id of the cloud's record for this instance.",
-                "readOnly": true
-              },
-              "updated_at": {
-                "type": "string",
-                "format": "date-time",
-                "description": "When the cloud last changed the record.",
-                "readOnly": true
-              }
-            }
-          }
-        ],
-        "description": "A server instance that has checked in with an organization's online key,\nas the cloud records it."
-      },
-      "LicenseInstanceBase": {
-        "type": "object",
-        "required": [
-          "organization_id",
-          "first_seen_at",
-          "last_seen_at",
-          "active_since"
-        ],
-        "properties": {
-          "active_since": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the instance last started counting in its class: its first\ncheck-in, its first after a silence, or a change of class. Slots go\nto active instances in this order, so a server coming back never\ndisplaces one that held the slot meanwhile."
-          },
-          "entitlement_expires_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "When the entitlement handed out at the latest check-in runs out, the date a server that\nstops checking in turns read-only. `None` on a check-in that was refused for being past\nthe limit, and on rows from before the date was recorded."
-          },
-          "first_seen_at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "First check-in."
-          },
-          "instance_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The id the server's database holds. `None` on the one row shared by\nservers too old to send it."
-          },
-          "last_seen_at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Latest check-in."
-          },
-          "last_seen_ip": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Source address the cloud observed on the latest check-in. The server\nnever sends an address; behind NAT several servers share one.",
-            "example": "203.0.113.7"
-          },
-          "non_production": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Whether the latest check-in came from a server started with\n`SCANOPY_NON_PRODUCTION`. Production and non-production servers take\nslots from separate limits. `None` when that check-in came from a\nserver older than the setting: it counts as production and is never\nrefused."
-          },
-          "organization_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Organization whose online key the instance checks in with."
-          },
-          "server_version": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Version the latest check-in reported, as semver text."
-          }
-        }
-      },
-      "LicenseInstanceSummary": {
-        "type": "object",
-        "required": [
-          "instance",
-          "active",
-          "refused"
-        ],
-        "properties": {
-          "active": {
-            "type": "boolean",
-            "description": "Whether the instance counts against the limit: it checked in within\nthe last week."
-          },
-          "instance": {
-            "$ref": "#/components/schemas/LicenseInstance"
-          },
-          "refused": {
-            "type": "boolean",
-            "description": "Whether the instance is past its class's limit and refused its\nentitlement, so it is read-only."
-          }
-        }
-      },
-      "LicenseInstancesResponse": {
-        "type": "object",
-        "description": "The server instances an organization's online key is running on.",
-        "required": [
-          "instances",
-          "usage"
-        ],
-        "properties": {
-          "instances": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LicenseInstanceSummary"
-            },
-            "description": "Every instance that has checked in, most recent first, including ones\nsilent long enough to no longer count."
-          },
-          "usage": {
-            "$ref": "#/components/schemas/InstanceUsage",
-            "description": "Instances counting against the limit now, and the limit."
-          }
-        }
-      },
       "LicenseKeyResponse": {
         "type": "object",
         "required": [
@@ -39360,17 +40066,22 @@
         ]
       },
       "LicenseProblem": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/NetworkProblem",
+            "description": "The check-in never got an answer from the license server it could use."
+          },
+          {
+            "$ref": "#/components/schemas/LicenseRefusal",
+            "description": "The license server, or this server, refused the key."
+          }
+        ],
+        "description": "Why this server has no working entitlement, as the public config endpoint\nreports it. `/api/config` needs no login, so it carries this type alone:\naddresses, URLs and raw error text stay in the server log.\n\nUntagged, so it serializes as one flat snake_case value (`\"dns\"`, `\"key_regenerated\"`), the\nsame values the UI has always read."
+      },
+      "LicenseRefusal": {
         "type": "string",
-        "description": "Why this server has no working entitlement, as the public config endpoint\nreports it. `/api/config` needs no login, so it carries this type alone:\naddresses, URLs and raw error text stay in the server log.",
+        "description": "A refusal of the license key itself.",
         "enum": [
-          "dns",
-          "connect",
-          "timeout",
-          "untrusted_certificate",
-          "certificate_dates",
-          "proxy",
-          "server_error",
-          "rate_limited",
           "key_malformed",
           "key_regenerated",
           "organization_missing",
@@ -39406,6 +40117,26 @@
             "type": "string",
             "format": "uuid",
             "description": "The daemon's site, which decides who receives the update."
+          }
+        }
+      },
+      "LiveServerUpdate": {
+        "type": "object",
+        "description": "A licensed server whose row changed.",
+        "required": [
+          "id",
+          "organization_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The server."
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The server's organization, which decides who receives the update."
           }
         }
       },
@@ -39484,6 +40215,27 @@
                 "type": "string",
                 "enum": [
                   "Daemon"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Server",
+            "description": "A licensed server's row changed: an install report, a check-in, or its settings. Scanopy\nCloud only.",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/LiveServerUpdate",
+                "description": "A licensed server's row changed: an install report, a check-in, or its settings. Scanopy\nCloud only."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Server"
                 ]
               }
             }
@@ -40315,6 +41067,19 @@
         "type": "object",
         "description": "An address and MAC that a host presents from an interface of its own beyond its configured\nNICs: a macvlan shim, a virtual IP, a service given its own LAN address, an emulated device.\nThe reporting source proves only that the interface lives inside that host, not what it is,\nso nothing here classifies it. The owner is the host's Network Identities service\n(`HostBase::virtualization_service_id`), and the interface it sits on is\n`HostBase::virtualization_interface_id`, both real columns with foreign keys. A stored row from\nbefore the interface became a column still carries an `interface` name here, which is ignored."
       },
+      "NetworkProblem": {
+        "type": "string",
+        "enum": [
+          "dns",
+          "connect",
+          "timeout",
+          "untrusted_certificate",
+          "certificate_dates",
+          "proxy",
+          "server_error",
+          "rate_limited"
+        ]
+      },
       "Node": {
         "allOf": [
           {
@@ -40979,7 +41744,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.4"
+            "example": "0.20.5"
           }
         },
         "example": {
@@ -40990,7 +41755,7 @@
             "offset": 0,
             "total_count": 142
           },
-          "server_version": "0.20.4"
+          "server_version": "0.20.5"
         }
       },
       "PaginatedApiResponse_Credential": {
@@ -41942,19 +42707,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-11T17:13:05.642963Z",
+                        "created_at": "2026-12-12T19:17:50.761029Z",
                         "first_discovery_id": null,
-                        "id": "d4d218c7-bc32-490c-ad32-47a1acf8948f",
+                        "id": "e6014327-5cca-4971-82eb-12c11ca7470c",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-11T17:13:05.642963Z",
+                        "last_seen_at": "2026-12-12T19:17:50.761029Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-11T17:13:05.642963Z",
-                        "valid_from": "2026-12-11T17:13:05.642963Z",
+                        "updated_at": "2026-12-12T19:17:50.761029Z",
+                        "valid_from": "2026-12-12T19:17:50.761029Z",
                         "valid_to": null
                       }
                     ],
@@ -41967,7 +42732,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Loki",
+                    "service_definition": "Open WebUI",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -42304,19 +43069,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-11T17:13:05.693602Z",
+                    "created_at": "2026-12-12T19:17:50.810333Z",
                     "first_discovery_id": null,
-                    "id": "30775c7b-8481-4896-b10a-93d4ed929ff2",
+                    "id": "9df361e8-9ac9-49eb-a59c-a1e937aca113",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-11T17:13:05.693602Z",
+                    "last_seen_at": "2026-12-12T19:17:50.810333Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-11T17:13:05.693602Z",
-                    "valid_from": "2026-12-11T17:13:05.693602Z",
+                    "updated_at": "2026-12-12T19:17:50.810333Z",
+                    "valid_from": "2026-12-12T19:17:50.810333Z",
                     "valid_to": null
                   }
                 ],
@@ -42329,7 +43094,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Loki",
+                "service_definition": "Open WebUI",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -45030,6 +45795,41 @@
           }
         }
       },
+      "Server": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServerBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "created_at",
+              "updated_at"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When this record was first created.",
+                "readOnly": true
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Server-assigned unique identifier.",
+                "readOnly": true
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When this record was last modified.",
+                "readOnly": true
+              }
+            }
+          }
+        ]
+      },
       "ServerArch": {
         "type": "string",
         "description": "A CPU architecture the server is published for.",
@@ -45037,6 +45837,128 @@
           "amd64",
           "arm64"
         ]
+      },
+      "ServerBase": {
+        "type": "object",
+        "required": [
+          "organization_id",
+          "key_type"
+        ],
+        "properties": {
+          "active_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the server last started counting in its class: its first check-in, its first after a\nsilence, or a change of class. Slots go to active servers in this order, so a server coming\nback never displaces one that held the slot meanwhile.",
+            "readOnly": true
+          },
+          "confirmed_running": {
+            "type": "boolean",
+            "description": "Offline-key servers only: a user confirmed the server is running."
+          },
+          "entitlement_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the entitlement handed out at the latest check-in runs out, the date a server that\nstops checking in turns read-only. `None` on a check-in that was refused for being past\nthe limit, and on rows from before the date was recorded.",
+            "readOnly": true
+          },
+          "first_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "First check-in. `None` until the server checks in.",
+            "readOnly": true
+          },
+          "install_report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallReport",
+                "description": "The latest stage the server's install reported."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true
+          },
+          "install_settings": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerInstallSettings",
+                "description": "The settings saved in the setup form, which `scanopy server install` starts the server\nwith. They hold no password."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instance_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id the server's database holds. An online server created by the setup form gets one\nfrom Scanopy Cloud, which `scanopy server install` passes to it. `None` on the one row\nshared by servers too old to send an id, and on offline-key servers.",
+            "readOnly": true
+          },
+          "key_type": {
+            "$ref": "#/components/schemas/ServerKeyType",
+            "description": "Whether the server checks in with Scanopy Cloud."
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest check-in.",
+            "readOnly": true
+          },
+          "last_seen_ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Source address Scanopy Cloud observed on the latest check-in. The server never sends an\naddress; behind NAT several servers share one.",
+            "example": "203.0.113.7",
+            "readOnly": true
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A label for the server. Unset shows the server's class and version."
+          },
+          "non_production": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the server is for staging, testing or recovery. Production and non-production\nservers take slots from separate limits. `None` when the latest check-in came from a\nserver older than the setting: it counts as production and is never refused.",
+            "readOnly": true
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Organization whose license key the server runs."
+          },
+          "server_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Version the latest check-in reported, as semver text.",
+            "readOnly": true
+          }
+        }
       },
       "ServerCapabilities": {
         "type": "object",
@@ -45082,6 +46004,40 @@
           "ubuntu2404",
           "other"
         ]
+      },
+      "ServerHealth": {
+        "type": "string",
+        "description": "A server's status, the most severe that applies, in that order. The Servers table sorts and\nfilters on it, and every status but `Healthy` and `Confirmed` raises a `ServerHealth` Issue.",
+        "enum": [
+          "install_failed",
+          "over_limit",
+          "not_checking_in",
+          "unconfirmed",
+          "installing",
+          "awaiting_connection",
+          "outdated",
+          "confirmed",
+          "healthy"
+        ]
+      },
+      "ServerInstall": {
+        "type": "object",
+        "description": "What an installer needs from the setup saved in Scanopy Cloud.",
+        "required": [
+          "instance_id",
+          "settings"
+        ],
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id the new server takes, so its install reports and first check-in land on the row the\nsetup created."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ServerInstallSettings",
+            "description": "The settings saved in the setup form. They carry no passwords."
+          }
+        }
       },
       "ServerInstallArtifacts": {
         "type": "object",
@@ -45182,6 +46138,31 @@
         ],
         "description": "Request for [`server_install_command_copied`]."
       },
+      "ServerInstallReportRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/InstallReportRequest"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "instance_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The instance id from [`ServerInstall`], which a server's first start sends. Without it\nthe report lands on the class's installing server: the installer reports before it has\nfetched the id."
+              },
+              "non_production": {
+                "type": "boolean",
+                "description": "The class the installer was run for. Read when `instance_id` is absent."
+              }
+            }
+          }
+        ],
+        "description": "A stage a licensed server's installer, or the server's first start, reports."
+      },
       "ServerInstallSettings": {
         "type": "object",
         "description": "The settings the server starts with. Each server setting is named after the `ServerCli` flag\nit sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.",
@@ -45197,6 +46178,10 @@
           "disable_download_gateway": {
             "type": "boolean",
             "description": "Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net."
+          },
+          "disable_install_reports": {
+            "type": "boolean",
+            "description": "No install progress reports to Scanopy Cloud."
           },
           "disable_registration": {
             "type": "boolean",
@@ -45292,6 +46277,14 @@
           }
         }
       },
+      "ServerKeyType": {
+        "type": "string",
+        "description": "How a server's license key reaches it.",
+        "enum": [
+          "online",
+          "offline"
+        ]
+      },
       "ServerOs": {
         "type": "string",
         "description": "An operating system the server is installed on.",
@@ -45308,17 +46301,62 @@
           {
             "type": "object",
             "required": [
+              "server_id",
               "running"
             ],
             "properties": {
               "running": {
                 "type": "boolean",
                 "description": "The user's answer: the server is running, or they need troubleshooting."
+              },
+              "server_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The air-gapped server the setup saved ([`save_server_setup`](crate::server::servers::handlers::save_server_setup)).\nA yes marks it running."
               }
             }
           }
         ],
         "description": "Request for [`server_setup_verified`]."
+      },
+      "ServerSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Server"
+          },
+          {
+            "type": "object",
+            "required": [
+              "health"
+            ],
+            "properties": {
+              "health": {
+                "$ref": "#/components/schemas/ServerHealth"
+              }
+            }
+          }
+        ],
+        "description": "A server with the status worked out from it and the organization's other servers."
+      },
+      "ServersResponse": {
+        "type": "object",
+        "required": [
+          "servers",
+          "usage"
+        ],
+        "properties": {
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerSummary"
+            },
+            "description": "Every server, most recently seen first."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/InstanceUsage",
+            "description": "Servers counting against each limit now, and the limits."
+          }
+        }
       },
       "Service": {
         "allOf": [
@@ -45405,19 +46443,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-11T17:13:05.665942Z",
+              "created_at": "2026-12-12T19:17:50.783292Z",
               "first_discovery_id": null,
-              "id": "abcc600a-cb84-46be-b4f8-5ebc7d1b5846",
+              "id": "cdc6bbfc-37ae-4f1c-a3e4-7f57871391e4",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-11T17:13:05.665942Z",
+              "last_seen_at": "2026-12-12T19:17:50.783292Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-11T17:13:05.665942Z",
-              "valid_from": "2026-12-11T17:13:05.665942Z",
+              "updated_at": "2026-12-12T19:17:50.783292Z",
+              "valid_from": "2026-12-12T19:17:50.783292Z",
               "valid_to": null
             }
           ],
@@ -45430,7 +46468,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Loki",
+          "service_definition": "Open WebUI",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -48115,7 +49153,8 @@
                 "User",
                 "UserApiKey",
                 "Organization",
-                "Invite"
+                "Invite",
+                "Server"
               ]
             }
           },
@@ -48157,7 +49196,8 @@
                   "User",
                   "UserApiKey",
                   "Organization",
-                  "Invite"
+                  "Invite",
+                  "Server"
                 ]
               }
             },
@@ -48527,7 +49567,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "b748989f-15e8-4985-9abd-d0721666e571",
+                  "id": "0b96fd8b-02a2-4e96-850f-c6ecf3c8e429",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -48537,23 +49577,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "b46ac016-7717-4367-9e83-0269c57d2180",
+                  "id": "73896d80-2b82-453d-98ab-6d4b3c0ce080",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "c2572818-7ad4-4bbf-b961-f8262be23078",
+                  "id": "d18febed-c57c-4f25-9d36-a4f141d25a96",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "1499b231-9ce6-46ae-95c5-7522eed4447e",
+                  "id": "90eb261e-dae4-4e00-85ac-2ae79528f4a2",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "b46ac016-7717-4367-9e83-0269c57d2180",
+                  "id": "73896d80-2b82-453d-98ab-6d4b3c0ce080",
                   "rule": "ByHost"
                 }
               ]
@@ -48583,19 +49623,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "52669fdf-8030-4e92-909e-cdad021a7af9",
+                "id": "02bc0584-e702-4941-baeb-4c8c1ff28196",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "334212bb-f632-4a01-ac50-ce1333db92f8",
+                "id": "611bf9db-7a0b-4049-b5b0-94aa69381cf8",
                 "rule": "ByVLAN"
               },
               {
-                "id": "c0089e60-5cf0-4795-9bcb-23443bcea6db",
+                "id": "77db8fb1-e3ad-46d6-9e2f-52013b4d4238",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "d8aeac36-85f2-4dd4-ae8e-7ec76d55cd75",
+                "id": "841ba94e-a69a-4daf-88ac-88bc4670c9a3",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -48616,7 +49656,7 @@
                 }
               },
               {
-                "id": "65cda7f4-311a-4e14-89c9-d0a932f8972c",
+                "id": "011f11a5-b845-4d5b-9b57-940607047759",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -48625,19 +49665,19 @@
                 }
               },
               {
-                "id": "6f7ca3a2-e819-49d7-8c2a-b4c2fa8c562b",
+                "id": "b33430a8-34cd-435a-8213-fd19794edce8",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "a8f8b1f7-4bbf-454b-abc0-860493e124a1",
+                "id": "7033d933-7cbf-4c1e-85d4-02c6c0560042",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "228fc59d-7415-40ef-aeb2-03ec0c1e248a",
+                "id": "7bac5c84-6403-4c33-8056-b83c34e9cc7e",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "61429e91-6dd0-4975-b3f4-c0bd4216f97a",
+                "id": "adcb23a8-a395-4173-928d-b7ab86333323",
                 "rule": "ByStack"
               }
             ]
@@ -48768,7 +49808,8 @@
                   "User",
                   "UserApiKey",
                   "Organization",
-                  "Invite"
+                  "Invite",
+                  "Server"
                 ]
               }
             },
@@ -48903,7 +49944,8 @@
                 "User",
                 "UserApiKey",
                 "Organization",
-                "Invite"
+                "Invite",
+                "Server"
               ]
             }
           }
@@ -49896,7 +50938,8 @@
                 "User",
                 "UserApiKey",
                 "Organization",
-                "Invite"
+                "Invite",
+                "Server"
               ]
             }
           },
@@ -50425,6 +51468,10 @@
     {
       "name": "Ports",
       "description": "Ports that have been scanned and found open on a host."
+    },
+    {
+      "name": "Servers",
+      "description": "Self-hosted servers running the organization's license key. Each one is created by the setup form, then updated by its install reports and license check-ins."
     },
     {
       "name": "Services",

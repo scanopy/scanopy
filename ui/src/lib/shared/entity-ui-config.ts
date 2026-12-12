@@ -154,6 +154,8 @@ export const entityUIConfig: Record<EntityDiscriminants, EntityUIConfig | null> 
 		modalName: 'user-api-key',
 		displayComponent: UserApiKeyDisplay
 	},
+	// Licensed servers are listed under Settings > Servers, which no entity URL opens.
+	Server: null,
 	Organization: null,
 	Invite: null
 };
