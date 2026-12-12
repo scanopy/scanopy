@@ -5,6 +5,7 @@ use super::*;
 
 /// How urgent an Issue is, most urgent first.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Serialize,
     Deserialize,
     ToSchema,

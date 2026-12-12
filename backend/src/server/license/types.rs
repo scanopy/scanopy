@@ -18,6 +18,7 @@ pub enum LicensePlan {
 /// Serde keeps the API spelling (`"Online"` / `"Offline"`); strum supplies the
 /// snake_case text the column is stored as, the way `PlanStatus` does.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

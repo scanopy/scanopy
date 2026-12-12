@@ -13,7 +13,7 @@
 	import { pushError, pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
 	import { common_failedToCopy } from '#lib/paraglide/messages.js';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { entities, subnetTypes } from '#lib/shared/stores/metadata.ts';
 	import { useSubnetsQuery } from '#lib/features/subnets/queries.ts';
 	import {
@@ -356,7 +356,7 @@
 		}
 		if (activeTab !== lastViewedStep) {
 			lastViewedStep = activeTab;
-			trackEvent('daemon_wizard_step_viewed', { step: activeTab });
+			trackEvent('daemon_wizard_step_viewed', { step: redacted(activeTab) });
 		}
 	});
 

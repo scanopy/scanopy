@@ -493,7 +493,8 @@ impl BillingService {
                             .id
                             .as_ref()
                             .map(|i| i.to_string())
-                            .unwrap_or_default(),
+                            .unwrap_or_default()
+                            .into(),
                         amount_cents: invoice.amount_due,
                         plan: organization.base.plan,
                         attempt_count: invoice.attempt_count as u32,
@@ -540,8 +541,9 @@ impl BillingService {
                             .id
                             .as_ref()
                             .map(|i| i.to_string())
-                            .unwrap_or_default(),
-                        hosted_invoice_url: invoice.hosted_invoice_url.clone(),
+                            .unwrap_or_default()
+                            .into(),
+                        hosted_invoice_url: invoice.hosted_invoice_url.clone().into(),
                     },
                     AuthenticatedEntity::System,
                 )],

@@ -12,7 +12,10 @@ use crate::server::{
         intent::SignupIntent,
     },
     services::r#impl::definitions::ServiceDefinition,
-    shared::api_key_common::ApiKeyType,
+    shared::{
+        api_key_common::ApiKeyType,
+        telemetry::{Disclosed, Redacted, Withheld},
+    },
 };
 use chrono::{DateTime, Utc};
 use email_address::EmailAddress;
@@ -67,7 +70,16 @@ impl LabelColor {
 
 /// Authentication method for user-flow auth events. API-key auth lives on
 /// dedicated variants (`RotateKey`, `ApiKeyAuthFailed`) — not here.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 #[serde(tag = "type")]
 pub enum AuthMethod {
     Password,
@@ -75,13 +87,14 @@ pub enum AuthMethod {
 }
 
 /// Struct used for operations where an email + token is used: email verification, password reset.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(crate::server::shared::telemetry::TelemetrySafe, Debug, Clone, Serialize, Deserialize)]
 pub struct EmailAndToken {
     pub email: EmailAddress,
     /// Anyone holding the token can verify the address or reset the password, and events are
     /// logged as JSON, so it serializes as the redacted sentinel. The email subscriber reads it
     /// in memory with `expose_secret`.
     #[serde(serialize_with = "serialize_secret_value")]
+    #[telemetry(reason = "serializes as the redacted sentinel, never the token")]
     pub token: SecretString,
 }
 
@@ -95,7 +108,16 @@ impl PartialEq for EmailAndToken {
 impl Eq for EmailAndToken {}
 
 #[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, strum::Display, EnumDiscriminants,
+    strum::IntoStaticStr,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    strum::Display,
+    EnumDiscriminants,
 )]
 #[serde(tag = "type")]
 #[strum(serialize_all = "snake_case")]
@@ -161,7 +183,8 @@ pub enum AuthOperation {
     LoggedOut,
     /// A signup created an organization. `OrgSetupService` gives it its setup data in reaction.
     OrgCreated {
-        org_name: String,
+        /// Typed by the user.
+        org_name: Redacted<String>,
         /// The plan the org starts on: the license-resolved plan on a self-hosted server. `None` on
         /// cloud, where an org has no plan until checkout.
         #[serde(default)]
@@ -172,7 +195,7 @@ pub enum AuthOperation {
         intents: Option<Vec<SignupIntent>>,
         /// The text typed for "Something else" as an intent.
         #[serde(default)]
-        intent_other: Option<String>,
+        intent_other: Redacted<Option<String>>,
         /// The first site requested at signup. `None` for a self-hosted license buyer.
         #[serde(default)]
         site: Option<PendingSiteSetup>,
@@ -186,13 +209,25 @@ pub enum AuthOperation {
     ApiKeyAuthFailed {
         key_type: ApiKeyType,
         reason: ApiKeyAuthFailureReason,
-        key_prefix: String,
+        /// The start of the key presented. Sent as `has_key_prefix`.
+        key_prefix: Withheld<String>,
     },
 }
 
 /// Why an API key was refused. Serialized as the snake_case strings the event carried before
 /// it was typed.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, strum::Display)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    strum::Display,
+)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum ApiKeyAuthFailureReason {
@@ -207,7 +242,16 @@ pub enum ApiKeyAuthFailureReason {
 }
 
 #[derive(
-    Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, strum::Display, EnumDiscriminants,
+    strum::IntoStaticStr,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    strum::Display,
+    EnumDiscriminants,
 )]
 #[strum(serialize_all = "snake_case")]
 #[strum_discriminants(derive(
@@ -602,7 +646,17 @@ fn join(addresses: &[IpAddr]) -> String {
 }
 
 /// Who moved a trial's end date.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, strum::Display)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    strum::Display,
+)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum TrialExtensionSource {
@@ -615,7 +669,17 @@ pub enum TrialExtensionSource {
     PlanSwitch,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, strum::Display, EnumDiscriminants)]
+#[derive(
+    strum::IntoStaticStr,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    strum::Display,
+    EnumDiscriminants,
+)]
 #[serde(tag = "type")]
 #[strum(serialize_all = "snake_case")]
 #[strum_discriminants(derive(
@@ -694,8 +758,10 @@ pub enum BillingOperation {
         reason_code: Option<CancelReason>,
         stripe_feedback: Option<CancellationDetailsFeedback>,
         stripe_reason: Option<CancellationDetailsReason>,
-        internal_reason: Option<String>,
-        comment: Option<String>,
+        /// Typed by staff.
+        internal_reason: Redacted<Option<String>>,
+        /// Typed by the customer.
+        comment: Redacted<Option<String>>,
         period_end: DateTime<Utc>,
         was_trialing: bool,
         mrr_amount_cents: i64,
@@ -768,7 +834,8 @@ pub enum BillingOperation {
     /// billing details. Implies no status: the org keeps whatever it had.
     InvoiceFinalizationFailed {
         invoice: BillingInvoice,
-        reason: String,
+        /// Stripe's message, which can quote the customer's billing details.
+        reason: Redacted<String>,
     },
     /// A sent invoice passed its due date unpaid (`invoice.overdue`). Stripe
     /// makes no charge attempt on one, so `PaymentFailed` never fires and this
@@ -778,21 +845,25 @@ pub enum BillingOperation {
         invoice: BillingInvoice,
     },
     PaymentFailed {
-        invoice_id: String,
+        #[telemetry(reason = "a Stripe invoice id")]
+        invoice_id: Disclosed<String>,
         amount_cents: i64,
         plan: BillingPlan,
         attempt_count: u32,
     },
     PaymentActionRequired {
-        invoice_id: String,
+        #[telemetry(reason = "a Stripe invoice id")]
+        invoice_id: Disclosed<String>,
         /// Stripe-hosted authorization URL (3DS/SCA). Set in the cloud
         /// invoice payload; the email CTA links here directly so the user
         /// completes authorization on Stripe's page instead of navigating
         /// our settings modal.
-        hosted_invoice_url: Option<String>,
+        /// Sent as `has_hosted_invoice_url`: the URL opens the invoice without signing in.
+        hosted_invoice_url: Withheld<Option<String>>,
     },
     PaymentRecovered {
-        invoice_id: String,
+        #[telemetry(reason = "a Stripe invoice id")]
+        invoice_id: Disclosed<String>,
         amount_cents: i64,
         plan: BillingPlan,
         attempt_count: u32,
@@ -846,7 +917,8 @@ pub enum BillingOperation {
         reason_code: Option<CancelReason>,
         stripe_feedback: Option<CancellationDetailsFeedback>,
         stripe_reason: Option<CancellationDetailsReason>,
-        comment: Option<String>,
+        /// Typed by the customer.
+        comment: Redacted<Option<String>>,
         save_offer_shown: Vec<SaveOffer>,
         save_offer_redeemed: Option<SaveOffer>,
         planned_period_end: DateTime<Utc>,
@@ -862,7 +934,8 @@ pub enum BillingOperation {
     CancellationFeedbackProvided {
         stripe_feedback: Option<CancellationDetailsFeedback>,
         stripe_reason: Option<CancellationDetailsReason>,
-        comment: Option<String>,
+        /// Typed by the customer.
+        comment: Redacted<Option<String>>,
     },
     /// User cleared a pending cancellation (via in-app reactivate). Stripe's
     /// `cancel_at` flips from `Some(period_end)` back to `None`; we emit this
@@ -899,7 +972,8 @@ pub enum BillingOperation {
     /// `get_or_create_customer` the first time we mint a customer for the
     /// org. Telemetry-only with respect to plan_status.
     StripeCustomerCreated {
-        customer_id: String,
+        #[telemetry(reason = "a Stripe customer id")]
+        customer_id: Disclosed<String>,
         /// An existing customer whose metadata named the org, rather than a new one. Log only.
         #[serde(skip)]
         adopted: bool,
@@ -1113,7 +1187,17 @@ impl BillingOperation {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, strum::Display, EnumDiscriminants)]
+#[derive(
+    strum::IntoStaticStr,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    strum::Display,
+    EnumDiscriminants,
+)]
 #[serde(tag = "type")]
 #[strum(serialize_all = "snake_case")]
 #[strum_discriminants(derive(
@@ -1137,8 +1221,10 @@ pub enum AnalyticsOperation {
     /// `utm_medium` are the values the email's links carry, so a send joins
     /// the landing pageview a click produces.
     EmailSent {
-        utm_campaign: String,
-        utm_medium: String,
+        #[telemetry(reason = "a campaign name from `EmailType::campaign`, set in code")]
+        utm_campaign: Disclosed<String>,
+        #[telemetry(reason = "a medium name set in code")]
+        utm_medium: Disclosed<String>,
         user_id: Uuid,
     },
     /// An inactive organization's users were emailed that it is deleted on `deletion_at` unless
@@ -1221,8 +1307,8 @@ mod tests {
             reason_code: Some(crate::server::billing::types::base::CancelReason::TooExpensive),
             stripe_feedback: Some(CancellationDetailsFeedback::TooExpensive),
             stripe_reason: Some(CancellationDetailsReason::PaymentFailed),
-            internal_reason: Some("admin".to_string()),
-            comment: Some("not for me".to_string()),
+            internal_reason: Some("admin".to_string()).into(),
+            comment: Some("not for me".to_string()).into(),
             period_end: DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap(),
             was_trialing: true,
             mrr_amount_cents: 9900,
@@ -1239,8 +1325,8 @@ mod tests {
             reason_code: None,
             stripe_feedback: None,
             stripe_reason: None,
-            internal_reason: None,
-            comment: None,
+            internal_reason: None.into(),
+            comment: None.into(),
             period_end: DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap(),
             was_trialing: false,
             mrr_amount_cents: 0,
@@ -1281,7 +1367,7 @@ mod tests {
             reason_code: None,
             stripe_feedback: Some(CancellationDetailsFeedback::TooExpensive),
             stripe_reason: Some(CancellationDetailsReason::CancellationRequested),
-            comment: Some("not for me".to_string()),
+            comment: Some("not for me".to_string()).into(),
             save_offer_shown: vec![],
             save_offer_redeemed: None,
             planned_period_end: DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap(),
@@ -1296,7 +1382,7 @@ mod tests {
             reason_code: None,
             stripe_feedback: None,
             stripe_reason: None,
-            comment: None,
+            comment: None.into(),
             save_offer_shown: vec![],
             save_offer_redeemed: None,
             planned_period_end: DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap(),
@@ -1309,14 +1395,14 @@ mod tests {
         round_trip(BillingOperation::CancellationFeedbackProvided {
             stripe_feedback: Some(CancellationDetailsFeedback::TooExpensive),
             stripe_reason: Some(CancellationDetailsReason::CancellationRequested),
-            comment: Some("test 6/18".to_string()),
+            comment: Some("test 6/18".to_string()).into(),
         });
     }
 
     #[test]
     fn payment_failed_round_trip() {
         round_trip(BillingOperation::PaymentFailed {
-            invoice_id: "in_123".to_string(),
+            invoice_id: "in_123".to_string().into(),
             amount_cents: 9900,
             plan: get_free_plan(),
             attempt_count: 3,
@@ -1326,7 +1412,7 @@ mod tests {
     #[test]
     fn payment_recovered_round_trip() {
         round_trip(BillingOperation::PaymentRecovered {
-            invoice_id: "in_456".to_string(),
+            invoice_id: "in_456".to_string().into(),
             amount_cents: 9900,
             plan: get_free_plan(),
             attempt_count: 2,
@@ -1337,7 +1423,7 @@ mod tests {
     #[test]
     fn stripe_customer_created_round_trip() {
         round_trip(BillingOperation::StripeCustomerCreated {
-            customer_id: "cus_abc123".to_string(),
+            customer_id: "cus_abc123".to_string().into(),
             adopted: false,
         });
     }
@@ -1355,8 +1441,8 @@ mod tests {
             reason_code: None,
             stripe_feedback: None,
             stripe_reason: None,
-            internal_reason: None,
-            comment: None,
+            internal_reason: None.into(),
+            comment: None.into(),
             period_end: DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap(),
             was_trialing: false,
             mrr_amount_cents: 0,
@@ -1430,7 +1516,7 @@ mod tests {
                 reason_code: None,
                 stripe_feedback: None,
                 stripe_reason: None,
-                comment: None,
+                comment: None.into(),
                 save_offer_shown: vec![],
                 save_offer_redeemed: None,
                 planned_period_end: DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap(),

@@ -1,6 +1,6 @@
 import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 import { isCloud, type PublicServerConfig } from '#lib/shared/stores/config-query.ts';
-import { trackEvent } from '#lib/shared/utils/analytics.ts';
+import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 import { openModal } from '#lib/shared/stores/modal-registry.ts';
 import {
 	billingOpensOverModal,
@@ -85,8 +85,8 @@ export function triggerUpgrade(options: TriggerUpgradeOptions): void {
 	});
 
 	trackEvent('upgrade_button_clicked', {
-		feature: options.feature ?? options.source,
-		source: options.source,
+		feature: options.feature ?? redacted(options.source),
+		source: redacted(options.source),
 		external: !cloud
 	});
 

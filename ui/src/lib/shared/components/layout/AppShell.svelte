@@ -32,6 +32,7 @@
 		applyAttributionToPosthog,
 		markLandingPageviewDropped
 	} from '#lib/shared/utils/first-touch.ts';
+	import { beforeSend } from '#lib/shared/utils/telemetry-redaction.ts';
 	import PaymentMethodModal from '#lib/features/billing/PaymentMethodModal.svelte';
 	import LoadFailedState from './LoadFailedState.svelte';
 	import ServerUnreachableBanner from '#lib/shared/components/feedback/ServerUnreachableBanner.svelte';
@@ -127,6 +128,15 @@
 					opt_out_capturing_persistence_type: 'localStorage', // Respect opt-out choice
 					capture_pageview: true,
 					capture_pageleave: true,
+					// Every event leaves through this hook: URLs keep only allowlisted query keys, and
+					// autocapture text and exception messages lose addresses and credentials.
+					before_send: beforeSend,
+					// Replays mask everything under .ph-sensitive (device, address and credential
+					// views), which autocapture already skips, and every input.
+					session_recording: {
+						maskTextSelector: '.ph-sensitive',
+						maskAllInputs: true
+					},
 
 					// Don't auto-identify until consent
 					person_profiles: 'identified_only', // Only create person profiles after identify

@@ -175,6 +175,7 @@ where
 
 /// Operating system a daemon is installed on, as picked when it is created.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

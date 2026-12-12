@@ -3,6 +3,7 @@ import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import { billingPlans } from '#lib/shared/stores/metadata.ts';
 import { campaignParams, getFirstTouch, getSessionEntry } from '#lib/shared/utils/first-touch.ts';
+import { redact } from '#lib/shared/utils/telemetry-redaction.ts';
 
 // Event queue for events that fire before PostHog loads
 type QueuedEvent =
@@ -17,6 +18,43 @@ type QueuedEvent =
 	| { type: 'reset' };
 
 let eventQueue: QueuedEvent[] = [];
+
+declare const telemetryBrand: unique symbol;
+
+/** Free text run through {@link redacted}. */
+export type RedactedText = string & { readonly [telemetryBrand]: 'redacted' };
+
+/** An id that is a UUID, marked by {@link telemetryId}. */
+export type TelemetryId = string & { readonly [telemetryBrand]: 'id' };
+
+/** `text` with network and credential data stripped, for an event property. */
+export function redacted(text: string): RedactedText {
+	return redact(text) as RedactedText;
+}
+
+/** `id`, sent as it is: a UUID carries no network or credential data. */
+export function telemetryId(id: string): TelemetryId {
+	return id as TelemetryId;
+}
+
+/**
+ * A property value that may be sent: numbers, booleans, string literal unions (code-defined
+ * values and generated backend enums), {@link TelemetryId} and {@link RedactedText}, and lists
+ * and objects of them. A plain `string` is refused, since it can hold anything a user or a device
+ * wrote: wrap it in {@link redacted} or {@link telemetryId}.
+ */
+type TelemetryValue<V> = V extends string
+	? string extends V
+		? never
+		: V
+	: V extends readonly (infer E)[]
+		? readonly TelemetryValue<E>[]
+		: V extends object
+			? TelemetryProperties<V>
+			: V;
+
+/** Event properties whose every value is a {@link TelemetryValue}. */
+export type TelemetryProperties<P> = { [K in keyof P]: TelemetryValue<P[K]> };
 
 /**
  * Flush queued events to PostHog.
@@ -62,19 +100,28 @@ export function isDemo(): boolean {
  *
  * Events focused on understanding friction.
  */
-export function trackEvent(event: string, properties?: Record<string, unknown>) {
+export function trackEvent<const P extends object>(
+	event: string,
+	properties?: P & TelemetryProperties<P>
+) {
+	sendEvent(event, properties as Record<string, unknown> | undefined);
+}
+
+/** {@link trackEvent} without the property check, for events already checked when stored. */
+function sendEvent(event: string, properties: Record<string, unknown> | undefined) {
+	let sent = properties;
 	const org = queryClient.getQueryData<Organization | null>(queryKeys.organizations.current());
 	if (org?.id) {
-		properties = {
-			...properties,
+		sent = {
+			...sent,
 			organization_id: org.id,
 			$groups: { organization: org.id }
 		};
 	}
 	if (posthog.__loaded) {
-		posthog.capture(event, properties);
+		posthog.capture(event, sent);
 	} else {
-		eventQueue.push({ type: 'capture', event, properties });
+		eventQueue.push({ type: 'capture', event, properties: sent });
 	}
 }
 
@@ -186,10 +233,10 @@ export function resetIdentity() {
  * Backed by sessionStorage; survives reloads in the same tab, resets on new tabs.
  */
 const ONCE_PER_SESSION_PREFIX = 'analytics_seen:';
-export function trackOncePerSession(
+export function trackOncePerSession<const P extends object>(
 	event: string,
 	key: string,
-	properties?: Record<string, unknown>
+	properties?: P & TelemetryProperties<P>
 ) {
 	if (typeof sessionStorage === 'undefined') {
 		trackEvent(event, properties);
@@ -207,7 +254,10 @@ export function trackOncePerSession(
  * follows immediately — PostHog batches capture() calls, and the redirect
  * kills the pending request before it flushes.
  */
-export function storeEventForAfterRedirect(event: string, properties?: Record<string, unknown>) {
+export function storeEventForAfterRedirect<const P extends object>(
+	event: string,
+	properties?: P & TelemetryProperties<P>
+) {
 	const events = JSON.parse(sessionStorage.getItem('pendingAnalyticsEvents') || '[]');
 	events.push({ event, properties });
 	sessionStorage.setItem('pendingAnalyticsEvents', JSON.stringify(events));
@@ -223,7 +273,7 @@ export function flushStoredEvents() {
 	sessionStorage.removeItem('pendingAnalyticsEvents');
 	const events: { event: string; properties?: Record<string, unknown> }[] = JSON.parse(raw);
 	for (const { event, properties } of events) {
-		trackEvent(event, properties);
+		sendEvent(event, properties);
 	}
 }
 

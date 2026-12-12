@@ -233,8 +233,8 @@ impl EmailService {
                     organization_id: user.base.organization_id,
                 },
                 AnalyticsOperation::EmailSent {
-                    utm_campaign: email.campaign().to_string(),
-                    utm_medium: email.utm_medium().to_string(),
+                    utm_campaign: email.campaign().to_string().into(),
+                    utm_medium: email.utm_medium().to_string().into(),
                     user_id: user.id,
                 },
                 AuthenticatedEntity::System,
@@ -726,6 +726,7 @@ impl EmailService {
         let due_date = invoice.due_date.map(format_timestamp).unwrap_or_default();
         let cta_href = invoice
             .hosted_invoice_url
+            .0
             .clone()
             .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
         self.send(
@@ -769,6 +770,7 @@ impl EmailService {
             .unwrap_or_default();
         let cta_href = invoice
             .hosted_invoice_url
+            .0
             .clone()
             .unwrap_or_else(|| links::SETTINGS_BILLING.to_string());
         self.send(

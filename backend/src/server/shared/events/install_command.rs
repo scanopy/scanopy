@@ -11,7 +11,17 @@ use crate::server::license::install_artifacts::{
 use crate::server::license::types::LicenseKeyType;
 
 /// Which of an install's commands. Only an air-gapped server has a download step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallCommandStep {
     /// The air-gapped server's download command, run on a machine with internet access.
@@ -22,7 +32,17 @@ pub enum InstallCommandStep {
 
 /// The choices a server install command was built from. The architecture and distribution are
 /// asked only for an air-gapped server, so they are `None` for an online one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+)]
 pub struct ServerInstallChoices {
     pub os: ServerOs,
     pub method: InstallMethod,
@@ -61,7 +81,16 @@ impl ServerInstallChoices {
 
 /// What an install command installs. Both carry the operating system and method; a server adds
 /// the key type its command carries and, for an air-gapped key, the platform.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+)]
 #[serde(tag = "type")]
 pub enum InstallCommandTarget {
     Server {

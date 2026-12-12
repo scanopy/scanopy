@@ -661,7 +661,8 @@ impl BillingService {
                         .id
                         .as_ref()
                         .map(|i| i.to_string())
-                        .unwrap_or_default(),
+                        .unwrap_or_default()
+                        .into(),
                     amount_cents: invoice.amount_paid,
                     plan: organization.base.plan,
                     attempt_count: invoice.attempt_count as u32,

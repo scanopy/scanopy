@@ -443,7 +443,10 @@ fn record_active_sessions(sessions: &HashMap<Uuid, DiscoveryUpdatePayload>) {
     use strum::IntoEnumIterator;
     for phase in DiscoveryPhase::iter().filter(|p| !p.is_terminal()) {
         let count = sessions.values().filter(|s| s.phase == phase).count();
-        metrics::gauge!("scanopy_discovery_sessions_active", "phase" => phase.id())
-            .set(count as f64);
+        crate::server::metrics::gauge(
+            "scanopy_discovery_sessions_active",
+            &[("phase", &phase.id())],
+        )
+        .set(count as f64);
     }
 }

@@ -46,7 +46,17 @@ impl InactivityNotices {
 }
 
 /// Which deletion notice an email is.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum InactivityNotice {
     /// [`FIRST_NOTICE_DAYS`] before deletion.
@@ -56,7 +66,17 @@ pub enum InactivityNotice {
 }
 
 /// Why a pending inactivity deletion was called off.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum InactivityDeletionCancelReason {
     /// A user signed in.

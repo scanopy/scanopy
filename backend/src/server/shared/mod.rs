@@ -19,6 +19,7 @@ pub mod relations;
 pub mod services;
 pub mod sse;
 pub mod storage;
+pub mod telemetry;
 pub mod trusted_ca;
 pub mod types;
 pub mod validation;

@@ -23,10 +23,12 @@ impl MetricsService {
     fn record_pool_state(&self) {
         let open = self.pool.open();
         let idle = self.pool.idle().min(open);
-        metrics::gauge!("scanopy_db_pool_connections", "state" => "idle").set(f64::from(idle));
-        metrics::gauge!("scanopy_db_pool_connections", "state" => "in_use")
+        crate::server::metrics::gauge("scanopy_db_pool_connections", &[("state", &"idle")])
+            .set(f64::from(idle));
+        crate::server::metrics::gauge("scanopy_db_pool_connections", &[("state", &"in_use")])
             .set(f64::from(open - idle));
-        metrics::gauge!("scanopy_db_pool_max_connections").set(f64::from(self.pool.max()));
+        crate::server::metrics::gauge("scanopy_db_pool_max_connections", &[])
+            .set(f64::from(self.pool.max()));
     }
 }
 
@@ -41,9 +43,12 @@ fn record_runtime_state() {
     let busy: f64 = (0..workers)
         .map(|worker| metrics.worker_total_busy_duration(worker).as_secs_f64())
         .sum();
-    metrics::gauge!("scanopy_runtime_workers").set(workers as f64);
-    metrics::gauge!("scanopy_runtime_alive_tasks").set(metrics.num_alive_tasks() as f64);
-    metrics::gauge!("scanopy_runtime_global_queue_depth").set(metrics.global_queue_depth() as f64);
+    crate::server::metrics::gauge("scanopy_runtime_workers", &[]).set(workers as f64);
+    crate::server::metrics::gauge("scanopy_runtime_alive_tasks", &[])
+        .set(metrics.num_alive_tasks() as f64);
+    crate::server::metrics::gauge("scanopy_runtime_global_queue_depth", &[])
+        .set(metrics.global_queue_depth() as f64);
     // Counters hold u64, so this truncates to whole seconds: under 1s of error per window.
-    metrics::counter!("scanopy_runtime_worker_busy_seconds_total").absolute(busy as u64);
+    crate::server::metrics::counter("scanopy_runtime_worker_busy_seconds_total", &[])
+        .absolute(busy as u64);
 }

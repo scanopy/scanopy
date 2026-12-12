@@ -529,7 +529,11 @@ fn undeclared_host(connection: OutboundConnection, host: &str) {
         host,
         "Outbound request to an undeclared host"
     );
-    metrics::counter!("scanopy_outbound_undeclared_host_total", "connection" => name).increment(1);
+    crate::server::metrics::counter(
+        "scanopy_outbound_undeclared_host_total",
+        &[("connection", &name)],
+    )
+    .increment(1);
 }
 
 /// A reqwest client for one [`OutboundConnection`]. Every request URL is checked against the

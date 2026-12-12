@@ -1,4 +1,4 @@
-import { trackEvent } from '#lib/shared/utils/analytics.ts';
+import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 import { openBillingModal, reopenSettingsTabAfterPayment } from '#lib/features/billing/stores.ts';
 import { ApiError } from '#lib/api/client.ts';
 import type { Organization } from '#lib/features/organizations/types.ts';
@@ -94,5 +94,12 @@ export function trackPaymentFormFailed(
 	source: PaymentFormSource | null,
 	failure: PaymentFormFailure
 ): void {
-	trackEvent('payment_form_failed', { stage, source, ...failure });
+	trackEvent('payment_form_failed', {
+		stage,
+		source,
+		// Stripe's and the API's codes, typed as text.
+		error_type: failure.error_type === null ? null : redacted(failure.error_type),
+		error_code: failure.error_code === null ? null : redacted(failure.error_code),
+		decline_code: failure.decline_code === null ? null : redacted(failure.decline_code)
+	});
 }

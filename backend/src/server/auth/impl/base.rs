@@ -2,6 +2,7 @@ use crate::server::{
     auth::access::Assignment,
     config::DeploymentType,
     organizations::r#impl::{base::UseCase, intent::SignupIntent},
+    shared::telemetry::Redacted,
     users::r#impl::permissions::UserOrgPermissions,
 };
 use email_address::EmailAddress;
@@ -59,10 +60,20 @@ pub struct ProvisionUserParams {
 
 /// The first site requested at signup. `provision_user` creates it; it is
 /// also carried on `OrgCreated` for telemetry.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    utoipa::ToSchema,
+)]
 pub struct PendingSiteSetup {
     /// Name the user gave the site.
-    pub name: String,
+    #[schema(value_type = String)]
+    pub name: Redacted<String>,
     /// Id assigned at setup, before the site exists.
     #[serde(alias = "network_id")]
     pub site_id: Uuid,

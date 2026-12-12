@@ -112,9 +112,9 @@ impl OidcService {
         self.providers
             .values()
             .map(|provider| OidcProviderMetadata {
-                name: provider.name.clone(),
-                slug: provider.slug.clone(),
-                logo: provider.logo.clone(),
+                name: provider.name.clone().into(),
+                slug: provider.slug.clone().into(),
+                logo: provider.logo.clone().into(),
             })
             .collect()
     }

@@ -551,7 +551,7 @@ impl BillingService {
                 vec![Event::new(
                     OrgScope { organization_id },
                     BillingOperation::StripeCustomerCreated {
-                        customer_id: customer_id.to_string(),
+                        customer_id: customer_id.to_string().into(),
                         adopted,
                     },
                     AuthenticatedEntity::System,

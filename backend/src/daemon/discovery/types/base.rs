@@ -175,6 +175,7 @@ impl TypeMetadataProvider for DiscoveryPhase {
 /// The server decides every reason except the two the daemon alone can know, see
 /// [`Self::daemon_assigned`]. Absent on runs recorded before this field existed.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Serialize,

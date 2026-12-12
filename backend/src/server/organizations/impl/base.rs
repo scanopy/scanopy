@@ -34,6 +34,7 @@ use crate::server::{
 };
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -1179,25 +1180,25 @@ mod tests {
         let plan = purchasable(BillingRate::Year);
         let paid = |period_end: DateTime<Utc>| BillingOperation::PaymentSucceeded {
             invoice: BillingInvoice {
-                stripe_invoice_id: "in_test".to_string(),
+                stripe_invoice_id: "in_test".to_string().into(),
                 amount_paid_cents: 100,
-                currency: "usd".to_string(),
+                currency: "usd".to_string().into(),
                 created_at: at(60),
                 period_start: at(60),
                 period_end: at(60),
                 billing_reason: BillingReason::SubscriptionCycle,
                 line_items: vec![BillingInvoiceLineItem {
-                    description: None,
+                    description: None.into(),
                     amount_cents: 100,
                     period_start: at(60),
                     period_end,
-                    product: Some(plan.stripe_product_id()),
+                    product: Some(plan.stripe_product_id()).into(),
                 }],
-                invoice_pdf: None,
-                hosted_invoice_url: None,
+                invoice_pdf: None.into(),
+                hosted_invoice_url: None.into(),
                 collection: Default::default(),
                 due_date: None,
-                po_number: None,
+                po_number: None.into(),
                 amount_due_cents: 100,
                 total_cents: 100,
             },

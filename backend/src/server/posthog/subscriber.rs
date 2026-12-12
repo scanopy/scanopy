@@ -23,6 +23,7 @@ use crate::{
         organizations::r#impl::{base::UseCase, intent::SignupIntent},
         posthog::service::PosthogService,
         setup::types::SetupOperation,
+        shared::telemetry::{Disclosed, Redacted},
         shared::{
             events::{
                 registry::SubscriberRegistration,
@@ -38,6 +39,7 @@ use crate::{
 };
 use anyhow::Error;
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -46,10 +48,10 @@ use uuid::Uuid;
 const DEMO_ORG_ID: Uuid = uuid::uuid!("0380451f-a50b-41cd-ae76-6ce47214d8ff");
 
 /// Person properties an event sets when it settles the org's plan.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct PersonProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    plan_type: Option<&'a str>,
+    plan_type: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     organization_id: Option<Uuid>,
     #[serde(flatten)]
@@ -57,32 +59,36 @@ struct PersonProperties<'a> {
 }
 
 /// Organization group properties an event sets when it settles the org's plan.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct OrgGroupProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    plan_type: Option<&'a str>,
+    plan_type: Option<&'static str>,
+    /// The organization's name, as its owner typed it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<&'a str>,
+    name: Option<Redacted<&'a str>>,
     #[serde(flatten)]
     signup: SignupProperties<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    created_at: Option<String>,
+    created_at: Option<DateTime<Utc>>,
 }
 
 /// The signup's answers and the plans they call for, set on the person and the org group when
 /// the org is created. Every field is left out when absent, so other events don't clear them.
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, crate::server::shared::telemetry::TelemetrySafe)]
 struct SignupProperties<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     use_case: Option<&'a UseCase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     intents: Option<&'a [SignupIntent]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    intent_other: Option<&'a str>,
+    /// Typed by the user.
+    intent_other: Option<Redacted<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recommended_cloud_plan: Option<String>,
+    #[telemetry(reason = "a plan id from `PlanRecommendations`, set in code")]
+    recommended_cloud_plan: Option<Disclosed<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recommended_self_hosted_plan: Option<String>,
+    #[telemetry(reason = "a plan id from `PlanRecommendations`, set in code")]
+    recommended_self_hosted_plan: Option<Disclosed<String>>,
 }
 
 /// The person and organization group properties `OrgCreated` sets. `None` for any other
@@ -90,7 +96,7 @@ struct SignupProperties<'a> {
 fn org_created_properties<'a>(
     operation: &'a AuthOperation,
     organization_id: Uuid,
-    created_at: String,
+    created_at: DateTime<Utc>,
 ) -> Option<(PersonProperties<'a>, OrgGroupProperties<'a>)> {
     let AuthOperation::OrgCreated {
         org_name,
@@ -107,9 +113,15 @@ fn org_created_properties<'a>(
     let signup = || SignupProperties {
         use_case: Some(use_case),
         intents: intents.as_deref(),
-        intent_other: intent_other.as_deref(),
-        recommended_cloud_plan: recommendations.cloud.as_ref().map(|r| r.plan.clone()),
-        recommended_self_hosted_plan: recommendations.self_hosted.as_ref().map(|r| r.plan.clone()),
+        intent_other: intent_other.as_deref().map(Redacted),
+        recommended_cloud_plan: recommendations
+            .cloud
+            .as_ref()
+            .map(|r| Disclosed(r.plan.clone())),
+        recommended_self_hosted_plan: recommendations
+            .self_hosted
+            .as_ref()
+            .map(|r| Disclosed(r.plan.clone())),
     };
     let plan_type = plan.as_ref().map(|plan| plan.id());
     Some((
@@ -120,7 +132,7 @@ fn org_created_properties<'a>(
         },
         OrgGroupProperties {
             plan_type,
-            name: Some(org_name),
+            name: Some(Redacted(org_name)),
             signup: signup(),
             created_at: Some(created_at),
         },
@@ -128,7 +140,7 @@ fn org_created_properties<'a>(
 }
 
 /// A warning bucket's metadata plus how many warnings it collapsed.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct WithOccurrences<M> {
     #[serde(flatten)]
     inner: M,
@@ -158,7 +170,7 @@ impl PosthogService {
         &self,
         distinct_id: &str,
         organization_id: Uuid,
-        plan_type: &str,
+        plan_type: &'static str,
     ) -> Vec<Error> {
         let person = PersonProperties {
             plan_type: Some(plan_type),
@@ -171,10 +183,9 @@ impl PosthogService {
             signup: SignupProperties::default(),
             created_at: None,
         };
-        let organization_key = organization_id.to_string();
         let person_sent = self.identify(distinct_id, &person).await;
         let group_sent = self
-            .group_identify("organization", &organization_key, &group)
+            .group_identify("organization", organization_id, &group)
             .await;
         [person_sent.err(), group_sent.err()]
             .into_iter()
@@ -254,11 +265,11 @@ impl Subscriber<AuthOperation> for PosthogService {
 
             if let Some(org_id) = event.scope.organization_id
                 && let Some((person, group)) =
-                    org_created_properties(&event.operation, org_id, event.timestamp.to_rfc3339())
+                    org_created_properties(&event.operation, org_id, event.timestamp)
             {
                 failures.extend(self.identify(&distinct_id, &person).await.err());
                 failures.extend(
-                    self.group_identify("organization", &org_id.to_string(), &group)
+                    self.group_identify("organization", org_id, &group)
                         .await
                         .err(),
                 );
@@ -532,7 +543,9 @@ mod tests {
     /// What PostHog receives: properties, plus the `$groups` posthog-rs adds from `add_group`.
     fn wire(
         name: &str,
-        properties: &crate::server::shared::events::EventProperties<Value>,
+        properties: &crate::server::shared::events::EventProperties<
+            crate::server::shared::telemetry::TelemetryJson,
+        >,
     ) -> Value {
         serde_json::to_value(to_posthog_event(name, "someone", properties).expect("builds"))
             .expect("serializes")
@@ -608,11 +621,11 @@ mod tests {
                             user_agent: None,
                         },
                         AuthOperation::OrgCreated {
-                            org_name: "Acme".to_string(),
+                            org_name: "Acme".to_string().into(),
                             plan: Some(get_commercial_self_hosted_plan()),
                             use_case: UseCase::InternalIt,
                             intents: Some(vec![SignupIntent::CurrentDiagram]),
-                            intent_other: None,
+                            intent_other: None.into(),
                             site: None,
                         },
                         owner.clone(),
@@ -725,7 +738,7 @@ mod tests {
                             session_id: Uuid::new_v4(),
                             daemon_id: Uuid::new_v4(),
                             discovery_type: DiscoveryType::default(),
-                            error_reason: None,
+                            error_reason: Default::default(),
                             reason: None,
                             last_update_at: None,
                             previous_phase: None,
@@ -880,8 +893,8 @@ mod tests {
         let event = Event::new(
             OrgScope { organization_id },
             AnalyticsOperation::EmailSent {
-                utm_campaign: "trial_ending".to_string(),
-                utm_medium: "billing".to_string(),
+                utm_campaign: "trial_ending".to_string().into(),
+                utm_medium: "billing".to_string().into(),
                 user_id: Uuid::new_v4(),
             },
             AuthenticatedEntity::System,
@@ -913,8 +926,8 @@ mod tests {
         };
 
         let sent = event(AnalyticsOperation::EmailSent {
-            utm_campaign: "self_hosted_welcome".to_string(),
-            utm_medium: "billing".to_string(),
+            utm_campaign: "self_hosted_welcome".to_string().into(),
+            utm_medium: "billing".to_string().into(),
             user_id,
         });
         let viewed = event(AnalyticsOperation::TopologyShareViewed {
@@ -928,11 +941,11 @@ mod tests {
 
     fn org_created(use_case: UseCase, intents: Option<Vec<SignupIntent>>) -> AuthOperation {
         AuthOperation::OrgCreated {
-            org_name: "Acme".to_string(),
+            org_name: "Acme".to_string().into(),
             plan: None,
             use_case,
             intents,
-            intent_other: None,
+            intent_other: None.into(),
             site: None,
         }
     }
@@ -943,8 +956,12 @@ mod tests {
     fn org_created_sets_the_signup_answers_on_person_and_group() {
         let intents = vec![SignupIntent::CurrentDiagram, SignupIntent::AuditEvidence];
         let operation = org_created(UseCase::InternalIt, Some(intents.clone()));
-        let (person, group) =
-            org_created_properties(&operation, Uuid::new_v4(), "now".to_string()).expect("set");
+        let (person, group) = org_created_properties(
+            &operation,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
         let recommended = PlanRecommendations::for_intents(Some(&intents));
 
         for properties in [json!(person), json!(group)] {
@@ -970,8 +987,12 @@ mod tests {
     #[test]
     fn an_org_never_asked_sets_no_intents() {
         let operation = org_created(UseCase::Homelab, None);
-        let (person, group) =
-            org_created_properties(&operation, Uuid::new_v4(), "now".to_string()).expect("set");
+        let (person, group) = org_created_properties(
+            &operation,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
         for properties in [json!(person), json!(group)] {
             for key in ["intents", "recommended_cloud_plan"] {
                 assert!(properties.get(key).is_none(), "{key}");
@@ -979,8 +1000,12 @@ mod tests {
         }
 
         let skipped = org_created(UseCase::Homelab, Some(vec![]));
-        let (person, _) =
-            org_created_properties(&skipped, Uuid::new_v4(), "now".to_string()).expect("set");
+        let (person, _) = org_created_properties(
+            &skipped,
+            Uuid::new_v4(),
+            crate::server::shared::clock::now(),
+        )
+        .expect("set");
         assert_eq!(json!(person)["intents"], json!([]));
     }
 }

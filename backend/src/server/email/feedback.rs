@@ -493,10 +493,9 @@ impl EmailFeedbackService {
 /// subscription was removed and feedback will stop arriving); `bounce_type` is one of the
 /// three SES bounce types, or `none` for the other two.
 fn record(feedback_type: &'static str, bounce_type: &'static str) {
-    metrics::counter!(
+    crate::server::metrics::counter(
         "scanopy_email_feedback_total",
-        "type" => feedback_type,
-        "bounce_type" => bounce_type,
+        &[("type", &feedback_type), ("bounce_type", &bounce_type)],
     )
     .increment(1);
 }

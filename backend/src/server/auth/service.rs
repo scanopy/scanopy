@@ -438,11 +438,11 @@ impl AuthService {
                         user_agent,
                     },
                     AuthOperation::OrgCreated {
-                        org_name,
+                        org_name: org_name.into(),
                         plan: new_org_plan,
                         use_case,
                         intents: answers.intents,
-                        intent_other: answers.intent_other,
+                        intent_other: answers.intent_other.into(),
                         site,
                     },
                     authentication,

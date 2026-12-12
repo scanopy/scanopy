@@ -369,8 +369,11 @@ impl Subscriber<BillingOperation> for EmailService {
                 BillingOperation::PaymentActionRequired {
                     hosted_invoice_url, ..
                 } => {
-                    self.send_payment_action_required_email(org_owner, hosted_invoice_url)
-                        .await?;
+                    self.send_payment_action_required_email(
+                        org_owner,
+                        hosted_invoice_url.into_inner(),
+                    )
+                    .await?;
                 }
                 BillingOperation::InvoiceIssued { invoice, .. } => {
                     // Stripe mails the invoice itself; this one says what it
@@ -392,7 +395,7 @@ impl Subscriber<BillingOperation> for EmailService {
                                 org_owner,
                                 plan_name,
                                 &invoice,
-                                invoice.po_number.clone(),
+                                invoice.po_number.0.clone(),
                             )
                             .await?;
                         } else if invoice.total_cents < 0 {
@@ -429,7 +432,7 @@ impl Subscriber<BillingOperation> for EmailService {
                         org_owner,
                         plan_name,
                         &invoice,
-                        invoice.po_number.clone(),
+                        invoice.po_number.0.clone(),
                     )
                     .await?;
                 }
