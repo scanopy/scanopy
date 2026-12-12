@@ -95,6 +95,15 @@ pub struct DaemonBase {
     #[serde(default)]
     #[schema(required)]
     pub os: Option<DaemonOs>,
+    /// The latest stage this daemon's install reported, and how it went. Written by the server from
+    /// the installer's reports and from refusals of the daemon's first connection.
+    #[serde(
+        default,
+        deserialize_with = "crate::server::shared::types::api::ignored",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(read_only)]
+    pub install_report: Option<crate::installer::report::InstallReport>,
 }
 
 /// What [`DaemonBase::accept_reported_os`] did with the OS a handshake reported.

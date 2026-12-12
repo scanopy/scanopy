@@ -391,6 +391,7 @@ pub fn daemon() -> Daemon {
             standby: false,
             standby_cleared_at: None,
             os: Some(DaemonOs::Linux),
+            install_report: None,
         },
     }
 }

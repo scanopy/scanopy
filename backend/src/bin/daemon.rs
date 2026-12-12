@@ -8,7 +8,6 @@ use scanopy::{
     daemon::runtime::service::StartupOutcome,
     daemon::shared::api_client::ConnectionError,
     daemon::{
-        install::run_command,
         runtime::{crash_log, types::DaemonAppState},
         shared::{
             config::{AppConfig, ConfigStore, DaemonArgs, DaemonCli},
@@ -17,6 +16,7 @@ use scanopy::{
         },
         utils::base::{DaemonUtils, PlatformDaemonUtils},
     },
+    installer::daemon::run_command,
     server::daemons::r#impl::base::DaemonMode,
 };
 use std::{sync::Arc, time::Duration};
@@ -43,7 +43,7 @@ fn main() -> anyhow::Result<()> {
     // foreground run. If the dispatcher unexpectedly reports we're not under the SCM, fall through.
     #[cfg(windows)]
     if cli.service {
-        use scanopy::server::shared::windows_service::{Dispatch, try_dispatch};
+        use scanopy::installer::service_manager::windows_scm::{Dispatch, try_dispatch};
         // The service binPath carries the daemon flags (--config-dir, --log-file, ...), so the
         // service re-parses them from the process command line.
         let dispatch = try_dispatch("scanopy-daemon", |shutdown| {

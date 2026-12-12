@@ -81,7 +81,7 @@ pub fn enter_env_file(env_file: &Path) -> anyhow::Result<()> {
 /// [`SERVICE_ID`] service, then starts it.
 #[cfg(windows)]
 pub fn run_install(args: &InstallArgs) -> anyhow::Result<()> {
-    use crate::server::shared::windows_service::{
+    use crate::installer::service_manager::windows_scm::{
         WindowsService, is_elevated, program_files_dir, register_service,
     };
 
@@ -95,7 +95,7 @@ pub fn run_install(args: &InstallArgs) -> anyhow::Result<()> {
         anyhow::bail!("{} doesn't exist", env_file.display());
     }
     let bin = program_files_dir().join(SERVICE_EXE);
-    crate::daemon::install::place_binary(&bin)?;
+    crate::installer::daemon::place_binary(&bin)?;
     register_service(&WindowsService {
         id: SERVICE_ID,
         display_name: "Scanopy Server",

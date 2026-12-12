@@ -282,6 +282,7 @@ impl DaemonService {
             standby: false,
             standby_cleared_at: None,
             os: request.os,
+            install_report: None,
         });
 
         let created_daemon = self.create(daemon, auth.clone()).await.map_err(|e| {

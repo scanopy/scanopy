@@ -87,6 +87,7 @@ pub(super) fn add_estate_site(
             standby: false,
             standby_cleared_at: None,
             os: Some(DaemonOs::Linux),
+            install_report: None,
         },
     };
     let mut daemons = vec![daemon];

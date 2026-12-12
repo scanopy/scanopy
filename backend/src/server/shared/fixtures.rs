@@ -352,6 +352,22 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
             .collect();
     write_fixture(&daemon_healths, output_dir, "daemon-healths.json");
 
+    // The stages an install passes through, and the coded causes that stop one, keyed by
+    // `InstallStage` and by `InstallFailure`'s type. A network failure appears once, whatever its
+    // network problem.
+    let install_stages: Vec<TypeMetadata> = crate::installer::report::InstallStage::iter()
+        .map(|s| s.to_metadata())
+        .collect();
+    write_fixture(&install_stages, output_dir, "install-stages.json");
+    let mut install_failures: Vec<TypeMetadata> = Vec::new();
+    for failure in crate::installer::report::InstallFailure::all() {
+        let metadata: TypeMetadata = failure.to_metadata();
+        if !install_failures.iter().any(|m| m.id == metadata.id) {
+            install_failures.push(metadata);
+        }
+    }
+    write_fixture(&install_failures, output_dir, "install-failures.json");
+
     // The Setup list: each step type (icon, copy).
     let setup_items: Vec<TypeMetadata> =
         crate::server::setup::types::SetupItemDiscriminants::iter()

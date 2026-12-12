@@ -4,5 +4,11 @@
 //! subcommands, and the server handlers that store install reports. Nothing here is specific to
 //! the server or the daemon, which is why it sits beside both.
 
+pub mod cli;
+pub mod daemon;
+pub mod download;
 pub mod network;
+pub mod preflight;
 pub mod report;
+pub mod runner;
+pub mod service_manager;

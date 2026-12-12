@@ -243,6 +243,17 @@ pub fn installed_by_install_engine(version: Option<&Version>) -> bool {
     version.is_some_and(|v| v > &last_without_install_engine())
 }
 
+/// The last release before the `scanopy` installer CLI. A later daemon upgrades through
+/// `scanopy daemon upgrade`, which downloads, checks and places the binary and restarts the daemon.
+pub fn last_without_installer_cli() -> Version {
+    Version::new(0, 20, 5)
+}
+
+/// Whether the daemon version upgrades through the `scanopy` installer CLI.
+pub fn upgrades_through_installer_cli(version: Option<&Version>) -> bool {
+    version.is_some_and(|v| v > &last_without_installer_cli())
+}
+
 /// The last release that does not understand `DiscoveryType::Rescan`.
 ///
 /// This gate is not cosmetic — it is required for correctness. `DiscoveryType` has no
@@ -1028,7 +1039,12 @@ mod tests {
     /// a daemon with no recorded version is treated as lacking the feature.
     #[test]
     fn every_predicate_turns_on_just_above_its_gate() {
-        let cases: [GateCase; 8] = [
+        let cases: [GateCase; 9] = [
+            (
+                "installer_cli",
+                last_without_installer_cli(),
+                upgrades_through_installer_cli,
+            ),
             (
                 "unified_discovery",
                 last_without_unified_discovery(),

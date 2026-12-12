@@ -13,7 +13,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::base::{Daemon, DaemonMode, DaemonOs};
-use super::version::{installed_by_install_engine, own_version, persists_docker_config};
+use super::version::{
+    installed_by_install_engine, own_version, persists_docker_config,
+    upgrades_through_installer_cli,
+};
 use crate::daemon::shared::config::{DOCKER_CONFIG_DIR, DaemonArgs};
 use crate::server::billing::types::base::BillingPlan;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
@@ -30,6 +33,15 @@ pub use bundle::{
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
 /// script downloads from GitHub; [`DownloadSource::Scarf`] appends `--gateway`.
 const UNIX_INSTALL_SCRIPT: &str = "bash -c \"$(curl -fsSL https://raw.githubusercontent.com/scanopy/scanopy/refs/heads/main/install.sh)\"";
+/// The `scanopy` installer CLI's bootstrap scripts, through get.scanopy.net or from GitHub.
+const CLI_SH_GATEWAY: &str = "curl -fsSL https://get.scanopy.net/latest/cli.sh";
+const CLI_SH_GITHUB: &str =
+    "curl -fsSL https://github.com/scanopy/scanopy/releases/latest/download/cli.sh";
+/// How a command runs the installed CLI.
+const UNIX_CLI: &str = "sudo scanopy";
+const WINDOWS_CLI: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"";
+const CLI_PS1_GATEWAY: &str = "https://get.scanopy.net/latest/cli.ps1";
+const CLI_PS1_GITHUB: &str = "https://github.com/scanopy/scanopy/releases/latest/download/cli.ps1";
 /// Windows daemon exe through the Scarf gateway, which counts the download and redirects to the
 /// GitHub release asset.
 const WINDOWS_EXE_SCARF_URL: &str =
@@ -102,6 +114,51 @@ impl DownloadSource {
         (&self_hosted_plan(state.services.license_service.as_deref()).await).into()
     }
 
+    /// Installs the `scanopy` CLI to `/usr/local/bin`.
+    fn unix_cli_bootstrap(self) -> String {
+        match self {
+            Self::Scarf => format!("{CLI_SH_GATEWAY} | sudo sh"),
+            Self::Github => format!("{CLI_SH_GITHUB} | sudo sh -s -- --no-download-gateway"),
+        }
+    }
+
+    /// Installs the `scanopy` CLI to `%ProgramFiles%\Scanopy`. `Stop` halts the command when no
+    /// download source answers.
+    fn windows_cli_bootstrap(self) -> String {
+        match self {
+            Self::Scarf => format!("$ErrorActionPreference = 'Stop'; irm {CLI_PS1_GATEWAY} | iex"),
+            Self::Github => format!(
+                "$ErrorActionPreference = 'Stop'; $env:SCANOPY_NO_DOWNLOAD_GATEWAY = '1'; irm {CLI_PS1_GITHUB} | iex"
+            ),
+        }
+    }
+
+    /// `scanopy daemon <subcommand>`, downloading from GitHub only without the gateway.
+    fn cli_daemon(self, cli: &str, subcommand: &str) -> String {
+        match self {
+            Self::Scarf => format!("{cli} daemon {subcommand}"),
+            Self::Github => format!("{cli} daemon {subcommand} --no-download-gateway"),
+        }
+    }
+
+    /// Installs the `scanopy` CLI, then runs `scanopy daemon install` with `flags`.
+    fn unix_cli_install(self, flags: &str) -> String {
+        format!(
+            "{} && {} {flags}",
+            self.unix_cli_bootstrap(),
+            self.cli_daemon(UNIX_CLI, "install")
+        )
+    }
+
+    /// The PowerShell counterpart of [`Self::unix_cli_install`].
+    fn windows_cli_install(self, flags: &str) -> String {
+        format!(
+            "{}; {} {flags}",
+            self.windows_cli_bootstrap(),
+            self.cli_daemon(WINDOWS_CLI, "install")
+        )
+    }
+
     fn unix_install_script(self) -> String {
         match self {
             // `install.sh` lands in `$0`, so `--gateway` reaches the script as `$1`.
@@ -171,14 +228,11 @@ impl DaemonDownload {
         if insecure { " -k" } else { "" }
     }
 
-    /// The Unix install: fetch the binary, then run its `install` with `flags`. From the server,
-    /// the downloaded binary installs itself, so no install script is fetched.
+    /// The Unix install. From the internet, the `scanopy` CLI downloads and installs the daemon.
+    /// From the server, the downloaded daemon binary installs itself.
     fn unix_install(&self, os: DaemonOs, flags: &str, insecure: bool) -> String {
         match self {
-            Self::Internet(source) => format!(
-                "{} && sudo scanopy-daemon install {flags}",
-                source.unix_install_script()
-            ),
+            Self::Internet(source) => source.unix_cli_install(flags),
             Self::Server { url, .. } => format!(
                 "curl -fsSL{} -o scanopy-daemon \"{}\" && chmod +x scanopy-daemon && sudo ./scanopy-daemon install {flags}",
                 Self::curl_insecure(insecure),
@@ -196,6 +250,19 @@ impl DaemonDownload {
             Self::Server { url, .. } => format!(
                 "sudo curl -fsSL -o {UNIX_BIN}.new \"{}\" && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
                 Self::file_url(url, &bundle::unix_binary_for_host(os)),
+            ),
+        }
+    }
+
+    /// The Windows install. From the internet, the `scanopy` CLI downloads and installs the daemon.
+    /// From the server, the downloaded daemon exe installs itself. `Stop` halts before `install`
+    /// when no download source answers.
+    fn windows_install(&self, flags: &str, insecure: bool) -> String {
+        match self {
+            Self::Internet(source) => source.windows_cli_install(flags),
+            Self::Server { .. } => format!(
+                "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
+                self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
             ),
         }
     }
@@ -711,12 +778,7 @@ pub fn build_install_artifacts(
                 unix(DaemonOs::Linux),
                 unix(DaemonOs::MacOS),
                 unix(DaemonOs::FreeBsd),
-                // `Stop` halts before `install` when no download source answers.
-                format!(
-                    "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {}",
-                    source.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
-                    install_flags(&args, quote_powershell)
-                ),
+                source.windows_install(&install_flags(&args, quote_powershell), insecure),
             )
         }
     };
@@ -828,7 +890,7 @@ pub fn build_upgrade_artifacts(
     daemon: &Daemon,
     source: impl Into<DaemonDownload>,
 ) -> UpgradeArtifacts {
-    use crate::daemon::install::{launchd_label, service_id};
+    use crate::installer::daemon::{launchd_label, service_id};
     use UpgradeStepType::{Download, Restart, Start, Stop};
 
     let source = source.into();
@@ -869,6 +931,28 @@ pub fn build_upgrade_artifacts(
                     ),
                 ),
                 UpgradeStep::new(Start, format!("sc.exe start {windows_service}")),
+            ],
+        )
+    } else if let (DaemonDownload::Internet(internet), true) =
+        (&source, upgrades_through_installer_cli(version))
+    {
+        // Installed by the `scanopy` CLI: get the current CLI, which downloads, checks and places
+        // the new binary and restarts the daemon.
+        let instance = daemon.id.to_string();
+        let upgrade = |cli| internet.cli_daemon(cli, &format!("upgrade --instance {instance}"));
+        let unix = |_os| {
+            vec![
+                UpgradeStep::new(Download, internet.unix_cli_bootstrap()),
+                UpgradeStep::new(Restart, upgrade(UNIX_CLI)),
+            ]
+        };
+        (
+            unix(DaemonOs::Linux),
+            unix(DaemonOs::MacOS),
+            unix(DaemonOs::FreeBsd),
+            vec![
+                UpgradeStep::new(Download, internet.windows_cli_bootstrap()),
+                UpgradeStep::new(Restart, upgrade(WINDOWS_CLI)),
             ],
         )
     } else {

@@ -1,0 +1,131 @@
+//! The `scanopy` installer CLI: `scanopy daemon install`, `scanopy daemon upgrade` and the rest.
+//!
+//! It downloads the daemon or server release, checks it against the release's checksums, and
+//! installs it with the same engine the daemon's own `install` subcommand runs.
+
+use clap::{Args, Parser, Subcommand};
+
+use crate::daemon::shared::config::{InstallArgs, RestartArgs, UninstallArgs};
+use crate::installer::download::ReleaseSource;
+
+#[derive(Parser)]
+#[command(
+    name = "scanopy",
+    version,
+    about = "Install and manage Scanopy daemons and servers"
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub target: Target,
+}
+
+#[derive(Subcommand)]
+pub enum Target {
+    /// Install, upgrade and manage the Scanopy daemons on this host.
+    #[command(subcommand)]
+    Daemon(DaemonCommand),
+}
+
+/// `DaemonCommand::Install` flattens every daemon flag; it is parsed once, so its size is harmless.
+#[allow(clippy::large_enum_variant)]
+#[derive(Subcommand)]
+pub enum DaemonCommand {
+    /// Download the daemon, install it as a system service and connect it to its server.
+    Install(CliInstallArgs),
+    /// Download the latest daemon and restart the daemons on this host onto it.
+    Upgrade(UpgradeArgs),
+    /// Stop and remove a daemon's system service and delete its configuration.
+    Uninstall(UninstallArgs),
+    /// Restart an installed daemon's system service.
+    Restart(RestartArgs),
+    /// List the Scanopy daemons installed on this host.
+    List,
+}
+
+#[derive(Args)]
+pub struct DownloadArgs {
+    /// Download from GitHub only, skipping get.scanopy.net.
+    #[arg(long)]
+    pub no_download_gateway: bool,
+}
+
+impl DownloadArgs {
+    fn source(&self) -> ReleaseSource {
+        ReleaseSource::Online {
+            gateway: !self.no_download_gateway,
+        }
+    }
+}
+
+#[derive(Args)]
+pub struct CliInstallArgs {
+    #[command(flatten)]
+    pub install: InstallArgs,
+    #[command(flatten)]
+    pub download: DownloadArgs,
+}
+
+#[derive(Args)]
+pub struct UpgradeArgs {
+    /// Which installed daemon to restart: its daemon id, name, slot, or service id. Without it,
+    /// every daemon on this host restarts, since they share one binary.
+    #[arg(long)]
+    pub instance: Option<String>,
+    #[command(flatten)]
+    pub download: DownloadArgs,
+}
+
+pub async fn run(cli: Cli) -> anyhow::Result<()> {
+    use crate::daemon::shared::config::DaemonCommand as Engine;
+    use crate::installer::daemon;
+
+    match cli.target {
+        Target::Daemon(command) => match command {
+            DaemonCommand::Install(args) => {
+                let source = args.download.source();
+                daemon::install::run_install(args.install, Some(source)).await
+            }
+            DaemonCommand::Upgrade(args) => {
+                daemon::upgrade::run_upgrade(args.instance, args.download.source()).await
+            }
+            DaemonCommand::Uninstall(args) => daemon::run_command(Engine::Uninstall(args)).await,
+            DaemonCommand::Restart(args) => daemon::run_command(Engine::Restart(args)).await,
+            DaemonCommand::List => daemon::run_command(Engine::List).await,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_cli_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    /// The command the setup page generates parses into the daemon's own flags.
+    #[test]
+    fn an_install_command_parses_into_daemon_args() {
+        let cli = Cli::try_parse_from([
+            "scanopy",
+            "daemon",
+            "install",
+            "--server-url",
+            "https://scanopy.example",
+            "--daemon-api-key",
+            "key",
+        ])
+        .unwrap();
+        let Target::Daemon(DaemonCommand::Install(args)) = cli.target else {
+            panic!("expected daemon install");
+        };
+        assert_eq!(
+            args.install.args.server_url.as_deref(),
+            Some("https://scanopy.example")
+        );
+        assert_eq!(args.install.args.daemon_api_key.as_deref(), Some("key"));
+        assert!(!args.download.no_download_gateway);
+    }
+}

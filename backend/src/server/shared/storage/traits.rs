@@ -430,6 +430,7 @@ pub enum SqlValue {
     DaemonMode(DaemonMode),
     OptionalOsFamily(Option<OsFamily>),
     OptionalDaemonOs(Option<DaemonOs>),
+    OptionalInstallReport(Option<crate::installer::report::InstallReport>),
     OptionalHostOs(Option<HostOs>),
     OptionalSpanningTree(Option<SpanningTree>),
     Nodes(std::collections::HashMap<TopologyView, Vec<Node>>),
@@ -899,6 +900,10 @@ impl SqlValue {
             SqlValueDiscriminants::DaemonMode => DaemonMode::contribute(out),
             SqlValueDiscriminants::OptionalOsFamily => OsFamily::contribute(out),
             SqlValueDiscriminants::OptionalDaemonOs => DaemonOs::contribute(out),
+            // Install reports stay out of the coexistence catalog. `Daemon::from_row` reads a report it
+            // can't decode as none, so a binary that meets a newer failure code loses only that
+            // install's last report.
+            SqlValueDiscriminants::OptionalInstallReport => {}
             SqlValueDiscriminants::OptionalHostOs => HostOsFamily::contribute(out),
             SqlValueDiscriminants::OptionalSpanningTree => {
                 SpanningTreePortState::contribute(out);

@@ -275,6 +275,12 @@ impl SqlValue {
             Self::IntegrationTargets(v) => Bound::Json(PgJson::new(serde_json::to_value(v)?)),
             Self::EmailSettings(v) => Bound::Json(PgJson::new(serde_json::to_value(v)?)),
             Self::DisplaySettings(v) => Bound::Json(PgJson::new(serde_json::to_value(v)?)),
+            Self::OptionalInstallReport(v) => Bound::OptJson(
+                v.as_ref()
+                    .map(serde_json::to_value)
+                    .transpose()?
+                    .map(PgJson::new),
+            ),
             Self::OptionBillingPlan(v) => Bound::Json(PgJson::new(serde_json::to_value(v)?)),
             Self::BillingOperation(v) => Bound::Json(PgJson::new(serde_json::to_value(v)?)),
             Self::AuthenticatedEntity(v) => Bound::Json(PgJson::new(serde_json::to_value(v)?)),

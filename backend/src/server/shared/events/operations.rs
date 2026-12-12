@@ -155,6 +155,7 @@ impl Operation for AnalyticsOperation {
             | Self::TopologyEmbedViewed { .. }
             | Self::EmailSent { .. }
             | Self::InstallCommandCopied { .. }
+            | Self::InstallReported { .. }
             | Self::InstallCommandEmailed { .. }
             | Self::ServerSetupVerified { .. } => EventLogLevel::Debug,
         }
@@ -173,6 +174,7 @@ impl Operation for AnalyticsOperation {
             Self::TopologyShareViewed { .. }
             | Self::TopologyEmbedViewed { .. }
             | Self::InactiveOrganizationNoticeSent { .. }
+            | Self::InstallReported { .. }
             | Self::InactiveOrganizationDeletionCancelled { .. } => Attribution::Organization,
             Self::InstallCommandCopied { .. }
             | Self::InstallCommandEmailed { .. }

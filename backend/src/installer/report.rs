@@ -109,6 +109,8 @@ impl InstallStage {
 #[serde(tag = "type", content = "problem", rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum InstallFailure {
+    /// The install command is missing a required flag, or a flag has a value that can't be used.
+    CommandInvalid,
     /// The install isn't running with administrator or root rights.
     NotElevated,
     /// This OS or CPU architecture has no release.
@@ -161,6 +163,7 @@ impl InstallFailure {
     pub fn all() -> Vec<Self> {
         use InstallFailure::*;
         let mut all = vec![
+            CommandInvalid,
             NotElevated,
             UnsupportedPlatform,
             PortInUse,
@@ -193,7 +196,8 @@ impl InstallFailure {
     pub fn stage(self) -> InstallStage {
         use InstallFailure::*;
         match self {
-            NotElevated
+            CommandInvalid
+            | NotElevated
             | UnsupportedPlatform
             | PortInUse
             | ServiceManagerMissing
@@ -234,7 +238,8 @@ impl InstallFailure {
             | DatabaseUnreachable
             | MigrationFailed => "https://scanopy.net/docs/troubleshooting/self-hosted-server/",
             VersionTooOld => "https://scanopy.net/docs/reference/daemon-status/",
-            NotElevated
+            CommandInvalid
+            | NotElevated
             | UnsupportedPlatform
             | ServiceManagerMissing
             | WriteFailed
@@ -247,7 +252,7 @@ impl InstallFailure {
 }
 
 /// How far a stage got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", content = "failure", rename_all = "snake_case")]
 pub enum InstallOutcome {
     /// The stage passed.
@@ -257,7 +262,7 @@ pub enum InstallOutcome {
 }
 
 /// The latest stage an install reported, and how it went.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 pub struct InstallReport {
     pub stage: InstallStage,
     pub outcome: InstallOutcome,
@@ -297,6 +302,14 @@ pub struct InstallReportRequest {
 }
 
 impl InstallReportRequest {
+    /// A request reporting that `failure` stopped its stage.
+    pub fn failed(failure: InstallFailure) -> Self {
+        Self {
+            stage: failure.stage(),
+            outcome: InstallOutcome::Failed(failure),
+        }
+    }
+
     /// The report to store, or `None` when a failure names a stage other than its own, which
     /// only a hand-made request can do.
     pub fn into_report(self) -> Option<InstallReport> {
@@ -310,6 +323,52 @@ impl InstallReportRequest {
             outcome: self.outcome,
             at: crate::server::shared::clock::now(),
         })
+    }
+}
+
+impl HasId for InstallStage {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for InstallStage {
+    fn color(&self) -> Color {
+        Color::Gray
+    }
+
+    fn icon(&self) -> Icon {
+        match self {
+            Self::Preflight => Icon::ListChecks,
+            Self::Settings => Icon::Settings,
+            Self::Download => Icon::Download,
+            Self::Database => Icon::Database,
+            Self::Place => Icon::HardDrive,
+            Self::WriteConfig => Icon::FileCog,
+            Self::Service => Icon::Cog,
+            Self::Start => Icon::Play,
+            Self::Connect => Icon::Plug,
+        }
+    }
+}
+
+impl TypeMetadataProvider for InstallStage {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Preflight => "Check the host",
+            Self::Settings => "Fetch settings",
+            Self::Download => "Download",
+            Self::Database => "Set up the database",
+            Self::Place => "Install the binary",
+            Self::WriteConfig => "Write the configuration",
+            Self::Service => "Start the service",
+            Self::Start => "Start up",
+            Self::Connect => "Connect",
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "targets": self.targets() })
     }
 }
 
@@ -327,6 +386,7 @@ impl EntityMetadataProvider for InstallFailure {
     fn icon(&self) -> Icon {
         use InstallFailure::*;
         match self {
+            CommandInvalid => Icon::Terminal,
             NotElevated | KeyRejected => Icon::ShieldX,
             UnsupportedPlatform | OsMismatch => Icon::Cpu,
             PortInUse => Icon::Plug,
@@ -349,6 +409,7 @@ impl TypeMetadataProvider for InstallFailure {
     fn name(&self) -> &'static str {
         use InstallFailure::*;
         match self {
+            CommandInvalid => "Install command invalid",
             NotElevated => "Not run as administrator",
             UnsupportedPlatform => "Unsupported platform",
             PortInUse => "Port already in use",
@@ -377,6 +438,9 @@ impl TypeMetadataProvider for InstallFailure {
     fn description(&self) -> &'static str {
         use InstallFailure::*;
         match self {
+            CommandInvalid => {
+                "Copy the install command again from the setup page and run it unchanged."
+            }
             NotElevated => {
                 "Run the install command again with sudo, or from an administrator terminal on Windows."
             }

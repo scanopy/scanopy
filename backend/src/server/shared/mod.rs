@@ -23,4 +23,3 @@ pub mod trusted_ca;
 pub mod types;
 pub mod validation;
 pub mod web_assets;
-pub mod windows_service;

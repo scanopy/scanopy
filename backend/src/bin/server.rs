@@ -74,9 +74,9 @@ fn main() -> anyhow::Result<()> {
     // RUNNING and STOPPED and maps the STOP control to a graceful shutdown.
     #[cfg(windows)]
     if launch.service {
-        use scanopy::server::{
-            launch::SERVICE_ID,
-            shared::windows_service::{Dispatch, try_dispatch},
+        use scanopy::{
+            installer::service_manager::windows_scm::{Dispatch, try_dispatch},
+            server::launch::SERVICE_ID,
         };
         let service_log_file = log_file.clone();
         let dispatch = try_dispatch(SERVICE_ID, move |shutdown| {

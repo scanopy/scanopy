@@ -94,3 +94,9 @@ pub fn deregister_service(spec: &ServiceSpec) -> Result<bool> {
 
     Ok(existed)
 }
+
+/// systemd creates `/run/systemd/system` when it boots as init. Containers and WSL without systemd
+/// lack it.
+pub fn service_manager_present() -> bool {
+    std::path::Path::new("/run/systemd/system").is_dir()
+}

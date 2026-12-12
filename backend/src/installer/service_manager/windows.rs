@@ -1,13 +1,13 @@
 //! Windows service registration via the Service Control Manager. The `sc.exe` calls are shared
-//! with the server's own `install` command, in `server::shared::windows_service`.
+//! with the server's own `install` command, in `installer::service_manager::windows_scm`.
 
 use anyhow::Result;
 use std::path::PathBuf;
 
 use super::ServiceSpec;
-use crate::server::shared::windows_service::{self, WindowsService};
+use crate::installer::service_manager::windows_scm::{self, WindowsService};
 
-pub use windows_service::is_elevated;
+pub use windows_scm::is_elevated;
 
 pub fn elevation_hint() -> String {
     format!(
@@ -18,7 +18,7 @@ pub fn elevation_hint() -> String {
 }
 
 pub fn default_bin_dir() -> PathBuf {
-    windows_service::program_files_dir()
+    windows_scm::program_files_dir()
 }
 
 pub fn register_service(spec: &ServiceSpec) -> Result<()> {
@@ -28,7 +28,7 @@ pub fn register_service(spec: &ServiceSpec) -> Result<()> {
     // `--service` tells the launched binary the SCM started it, so it runs under the service
     // control dispatcher (reports RUNNING/STOPPED) instead of as a plain console process — without
     // it, `sc start` times out with error 1053.
-    windows_service::register_service(&WindowsService {
+    windows_scm::register_service(&WindowsService {
         id: &spec.service_id,
         display_name: &spec.display_name,
         command_line: format!(
@@ -43,10 +43,15 @@ pub fn register_service(spec: &ServiceSpec) -> Result<()> {
 
 /// Stop the service, wait until the SCM reports it stopped, then start it.
 pub fn restart_service(spec: &ServiceSpec) -> Result<()> {
-    windows_service::restart_service(&spec.service_id)
+    windows_scm::restart_service(&spec.service_id)
 }
 
 /// Returns whether the service existed before removal. Stop/delete are best-effort (idempotent).
 pub fn deregister_service(spec: &ServiceSpec) -> Result<bool> {
-    windows_service::deregister_service(&spec.service_id)
+    windows_scm::deregister_service(&spec.service_id)
+}
+
+/// The Service Control Manager runs on every Windows.
+pub fn service_manager_present() -> bool {
+    true
 }

@@ -1,5 +1,6 @@
 use crate::daemon::runtime::state::DaemonStatus;
 use crate::daemon::shared::config::{DaemonArgs, parse_integration_target_tokens};
+use crate::installer::report::InstallReportRequest;
 use crate::server::auth::middleware::permissions::{
     And, Authorized, Can, Delete, InOrganization, IsDaemon, IsUser, PermissionRequirement, Read,
     RequireVerified, Write,
@@ -916,6 +917,42 @@ async fn daemon_install_command_copied(
     Ok(Json(ApiResponse::success(())))
 }
 
+/// Report daemon install progress
+///
+/// Internal endpoint for `scanopy daemon install`: the stage the install reached, or the coded
+/// cause that stopped it. The report goes on the daemon the key belongs to, so it carries no id.
+#[utoipa::path(
+    post,
+    path = "/install-report",
+    tags = [Daemon::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    request_body = InstallReportRequest,
+    responses(
+        (status = 200, description = "Report stored", body = EmptyApiResponse),
+        (status = 400, description = "The failure belongs to another stage", body = ApiErrorResponse),
+        (status = 404, description = "Daemon not found", body = ApiErrorResponse),
+    ),
+    security(("daemon_api_key" = []))
+)]
+async fn receive_install_report(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<IsDaemon>,
+    ApiJson(request): ApiJson<InstallReportRequest>,
+) -> ApiResult<Json<EmptyApiResponse>> {
+    let report = request.into_report().ok_or_else(|| {
+        ApiError::bad_request("The failure belongs to another stage than the one reported")
+    })?;
+    let entity = auth.into_entity();
+    let (Some(daemon_id), Some(site_id)) = (entity.daemon_id(), entity.daemon_site_id()) else {
+        return Err(ApiError::not_authenticated());
+    };
+    state
+        .services
+        .daemon_service
+        .record_install_report(daemon_id, site_id, report, entity)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
 /// User-facing daemon management endpoints (versioned at /api/v1/daemons)
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
@@ -940,6 +977,7 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
 pub fn create_internal_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(register_daemon))
+        .routes(routes!(receive_install_report))
         .routes(routes!(daemon_startup))
         .routes(routes!(update_capabilities))
         .routes(routes!(receive_work_request))

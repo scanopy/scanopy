@@ -17,6 +17,11 @@ path = "src/bin/daemon.rs"
 name = "server"
 path = "src/bin/server.rs"
 
+# The installer CLI: `scanopy daemon install`, `scanopy daemon upgrade` and the rest.
+[[bin]]
+name = "scanopy"
+path = "src/bin/scanopy.rs"
+
 [[bin]]
 name = "generate-error-codes"
 path = "src/bin/generate-error-codes.rs"

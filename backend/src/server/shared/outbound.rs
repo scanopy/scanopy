@@ -41,6 +41,7 @@ pub enum OutboundConnection {
     EmailFeedback,
     InstantOn,
     DnsProbe,
+    InstallerDownload,
     BrowserAnalytics,
     BrowserStripe,
     DemoTopology,
@@ -54,6 +55,8 @@ pub enum OutboundConnection {
 pub enum Origin {
     Server,
     Daemon,
+    /// The `scanopy` installer CLI.
+    Installer,
     Browser,
 }
 
@@ -265,6 +268,18 @@ impl OutboundConnection {
                 control: Control::None,
                 dependency: None,
                 hosts: Hosts::Listed(&["google.com"]),
+                csp: &[],
+            },
+            InstallerDownload => Spec {
+                origin: Origin::Installer,
+                destination: "get.scanopy.net, then github.com and *.githubusercontent.com",
+                purpose: "Downloads the daemon or server release and its checksums when you run \
+                          the installer. get.scanopy.net counts the download. Commands from a server with \
+                          the download gateway off download from GitHub only.",
+                cloud_only: false,
+                control: Control::None,
+                dependency: Some(Dependency::Github),
+                hosts: Hosts::Listed(&["get.scanopy.net", "github.com", ".githubusercontent.com"]),
                 csp: &[],
             },
             BrowserAnalytics => Spec {

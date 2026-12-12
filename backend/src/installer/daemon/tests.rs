@@ -100,7 +100,7 @@ fn resolution_prefers_an_explicit_selector_then_a_matching_key() {
         resolve_install_target(&installed, Some("edge-02"), None, Some("key-a")).unwrap();
     assert_eq!(
         by_selector,
-        Resolution::Resolved(InstallTarget::Existing(index_of("edge-02").unwrap()))
+        Resolution::Resolved(SlotTarget::Existing(index_of("edge-02").unwrap()))
     );
 
     // Re-running an install command against the daemon that already holds that key updates it in
@@ -108,7 +108,7 @@ fn resolution_prefers_an_explicit_selector_then_a_matching_key() {
     let by_key = resolve_install_target(&installed, None, None, Some("key-a")).unwrap();
     assert_eq!(
         by_key,
-        Resolution::Resolved(InstallTarget::Existing(index_of("edge-01").unwrap()))
+        Resolution::Resolved(SlotTarget::Existing(index_of("edge-01").unwrap()))
     );
 }
 
@@ -126,7 +126,7 @@ fn a_name_matching_an_install_from_before_slots_still_targets_it() {
         resolve_install_target(&installed, None, Some("eth0"), Some("rotated-key")).unwrap();
     assert_eq!(
         rekeyed,
-        Resolution::Resolved(InstallTarget::Existing(0)),
+        Resolution::Resolved(SlotTarget::Existing(0)),
         "re-keying the eth0 install must update it, not add a second one"
     );
 
@@ -141,7 +141,7 @@ fn a_first_install_takes_the_default_slot() {
 
     assert_eq!(
         resolution,
-        Resolution::Resolved(InstallTarget::New(DEFAULT_NAME.to_string()))
+        Resolution::Resolved(SlotTarget::New(DEFAULT_NAME.to_string()))
     );
 }
 
@@ -154,7 +154,7 @@ fn a_selector_for_a_daemon_that_is_not_installed_here_still_installs() {
     let fresh_host = resolve_install_target(&[], Some("edge-99"), None, Some("key-a")).unwrap();
     assert_eq!(
         fresh_host,
-        Resolution::Resolved(InstallTarget::New(DEFAULT_NAME.to_string())),
+        Resolution::Resolved(SlotTarget::New(DEFAULT_NAME.to_string())),
         "reinstalling onto a rebuilt host must proceed, not error"
     );
 

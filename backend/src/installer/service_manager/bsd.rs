@@ -118,3 +118,8 @@ pub fn deregister_service(spec: &ServiceSpec) -> Result<bool> {
 
     Ok(existed)
 }
+
+/// rc.d scripts source `/etc/rc.subr`.
+pub fn service_manager_present() -> bool {
+    std::path::Path::new("/etc/rc.subr").is_file()
+}

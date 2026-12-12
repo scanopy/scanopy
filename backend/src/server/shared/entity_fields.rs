@@ -551,6 +551,8 @@ const DAEMON: &[F] = &[
     // queue).
     F::internal("standby").server_owned(pin!(Daemon, base.standby)),
     F::internal("standby_cleared_at").server_owned(pin!(Daemon, base.standby_cleared_at)),
+    // Written from the installer's reports and from refusals of the daemon's first connection.
+    F::internal("install_report").server_owned(pin!(Daemon, base.install_report)),
     F::internal("is_unreachable"),
     TAGS,
     F::column("status", "Status", G::Status).computed(),

@@ -384,6 +384,8 @@ pub enum UpdateReason {
     DaemonStatusReported,
     /// The daemon started and reported its version.
     DaemonStarted,
+    /// The daemon's installer reported a stage, or the server refused its first connection.
+    DaemonInstallReported,
     /// The daemon registered again with the same identity.
     DaemonReregistered,
     /// The server could not poll the daemon and stopped. `rejected_by_daemon` when the daemon
@@ -514,6 +516,7 @@ impl UpdateReason {
             Self::DaemonHeartbeat => "the daemon checked in".to_string(),
             Self::DaemonStatusReported => "the daemon reported its status".to_string(),
             Self::DaemonStarted => "the daemon started".to_string(),
+            Self::DaemonInstallReported => "the daemon's install reported its progress".to_string(),
             Self::DaemonReregistered => "the daemon registered again".to_string(),
             Self::DaemonPollFailed {
                 error,
@@ -1172,6 +1175,13 @@ pub enum AnalyticsOperation {
         plan: BillingPlan,
         running: bool,
         target: InstallCommandTarget,
+    },
+    /// An install reported a stage: `failure` is set when the stage failed. Published as the
+    /// daemon, or the server, that reported it.
+    InstallReported {
+        target: crate::installer::report::InstallTarget,
+        stage: crate::installer::report::InstallStage,
+        failure: Option<crate::installer::report::InstallFailure>,
     },
 }
 
