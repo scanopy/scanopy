@@ -546,6 +546,7 @@ fn cli_install_command(
         license_server_url: license_server_url.map(str::to_string),
         no_download_gateway: source == DownloadSource::Github,
         disable_install_reports: settings.disable_install_reports,
+        release_dir: None,
     };
     match settings.os {
         ServerOs::Linux => format!(

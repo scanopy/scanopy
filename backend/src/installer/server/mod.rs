@@ -61,6 +61,11 @@ pub struct ServerInstallArgs {
     /// Send no install progress reports to Scanopy Cloud.
     #[arg(long)]
     pub disable_install_reports: bool,
+    /// Install the server binary and daemon from a folder of release assets where it holds them,
+    /// instead of downloading. A local build is tested this way before it is released. Defaults to
+    /// `SCANOPY_RELEASE_DIR`.
+    #[arg(long, hide = true)]
+    pub release_dir: Option<std::path::PathBuf>,
 }
 
 impl ServerInstallArgs {
@@ -79,6 +84,8 @@ impl ServerInstallArgs {
             license_server_url,
             no_download_gateway,
             disable_install_reports,
+            // A path on the machine running the install, so never part of the command shown.
+            release_dir: _,
         } = self;
         let mut flags = vec![format!("--license-key {}", quote(license_key))];
         let switches = [
@@ -153,14 +160,20 @@ impl ServerInstall {
             database_password: self.args.database_password.clone(),
             instance_id: Some(fetched.instance_id),
         };
-        render_server_install(
+        let script = render_server_install(
             &fetched.settings,
             source,
             self.args.license_server_url.as_deref(),
             &values,
         )
         .command(self.method())
-        .map(|command| command.install.clone())
+        .map(|command| command.install.clone())?;
+        Some(
+            match crate::installer::download::release_dir(self.args.release_dir.as_deref()) {
+                Some(dir) => crate::installer::download::localize_downloads(&script, &dir),
+                None => script,
+            },
+        )
     }
 
     fn steps(&self) -> Install<Self> {

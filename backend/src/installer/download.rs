@@ -157,9 +157,78 @@ fn write(dest: &Path, bytes: &[u8]) -> Result<(), StepError> {
     })
 }
 
+/// Names a folder of release assets that installs use in place of the release, so a local build is
+/// tested before it ships. `--release-dir` on the install commands overrides it.
+pub const RELEASE_DIR_ENV: &str = "SCANOPY_RELEASE_DIR";
+
+/// The release folder from `flag`, else from [`RELEASE_DIR_ENV`].
+pub fn release_dir(flag: Option<&Path>) -> Option<PathBuf> {
+    flag.map(Path::to_path_buf)
+        .or_else(|| std::env::var_os(RELEASE_DIR_ENV).map(PathBuf::from))
+}
+
+/// Points each release download in `script` at the file of that name in `dir`, when `dir` holds
+/// one. The install scripts fetch from the release themselves, so this is how a script installs
+/// a local build. A URL whose name the script completes at run time (`…-linux-$ARCH`) names no
+/// file here and stays as it is.
+pub fn localize_downloads(script: &str, dir: &Path) -> String {
+    let mut out = script.to_string();
+    for base in [GATEWAY_LATEST, GITHUB_LATEST] {
+        let prefix = format!("{base}/");
+        let mut rewritten = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        while let Some(at) = rest.find(&prefix) {
+            rewritten.push_str(&rest[..at]);
+            let after = &rest[at + prefix.len()..];
+            let len = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')))
+                .unwrap_or(after.len());
+            let name = &after[..len];
+            let local = dir.join(name);
+            match (!name.is_empty() && local.is_file())
+                .then(|| url::Url::from_file_path(&local).ok())
+                .flatten()
+            {
+                Some(file_url) => rewritten.push_str(file_url.as_str()),
+                None => {
+                    rewritten.push_str(&prefix);
+                    rewritten.push_str(name);
+                }
+            }
+            rest = &after[len..];
+        }
+        rewritten.push_str(rest);
+        out = rewritten;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_of_a_local_file_reads_the_file_and_others_stay_online() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("scanopy-server-windows-amd64.exe"), b"x").unwrap();
+        let script = format!(
+            "iwr -Uri \"{GATEWAY_LATEST}/scanopy-server-windows-amd64.exe\"; \
+             iwr -Uri \"{GITHUB_LATEST}/scanopy-server-windows-amd64.exe\"; \
+             curl \"{GATEWAY_LATEST}/scanopy-server-linux-$ARCH\"; \
+             iwr -Uri \"{GATEWAY_LATEST}/scanopy-daemon-windows-amd64.exe\""
+        );
+        let local = url::Url::from_file_path(dir.path().join("scanopy-server-windows-amd64.exe"))
+            .unwrap()
+            .to_string();
+
+        let out = localize_downloads(&script, dir.path());
+
+        assert_eq!(out.matches(&local).count(), 2);
+        assert!(out.contains(&format!("{GATEWAY_LATEST}/scanopy-server-linux-$ARCH")));
+        assert!(out.contains(&format!(
+            "{GATEWAY_LATEST}/scanopy-daemon-windows-amd64.exe"
+        )));
+    }
 
     fn sums_for(asset: &str, bytes: &[u8]) -> String {
         format!("{}  {asset}\n", hex::encode(Sha256::digest(bytes)))

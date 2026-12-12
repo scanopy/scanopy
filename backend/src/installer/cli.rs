@@ -52,27 +52,21 @@ pub enum DaemonCommand {
     List,
 }
 
-/// Read when `--release-dir` isn't given, so a machine can point every install at one folder.
-const RELEASE_DIR_ENV: &str = "SCANOPY_RELEASE_DIR";
-
 #[derive(Args)]
 pub struct DownloadArgs {
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
     /// Install from a folder holding release assets and their `SHA256SUMS` instead of
-    /// downloading. A local build is tested this way before it is released.
+    /// downloading. A local build is tested this way before it is released. Defaults to
+    /// `SCANOPY_RELEASE_DIR`.
     #[arg(long, hide = true)]
     pub release_dir: Option<std::path::PathBuf>,
 }
 
 impl DownloadArgs {
     fn source(&self) -> ReleaseSource {
-        let dir = self
-            .release_dir
-            .clone()
-            .or_else(|| std::env::var_os(RELEASE_DIR_ENV).map(Into::into));
-        match dir {
+        match crate::installer::download::release_dir(self.release_dir.as_deref()) {
             Some(dir) => ReleaseSource::Dir(dir),
             None => ReleaseSource::Online {
                 gateway: !self.no_download_gateway,
