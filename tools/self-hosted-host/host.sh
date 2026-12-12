@@ -18,6 +18,9 @@ Usage: $0 <command>
   shell               Open a shell on it, to paste the wizard's command into
   copy <dir>          Copy an air-gapped download folder (scanopy/) into /root on it
   offline             Cut its internet access, keeping the UI reachable from the Mac
+  cli                 Build the scanopy installer CLI from this checkout and put it on the PATH
+  server-image        Build the server image from this checkout and load it into the compose
+                      machine, in place of the released one its compose file names
   down                Remove it and everything installed on it
   cloud-url           The address the stand-in reaches the dev Cloud at
 EOF
@@ -81,6 +84,32 @@ copy() {
 	echo "Copied to /root/$(basename "$dir") on the stand-in machine."
 }
 
+# A static musl build runs on both machines (Alpine and Debian). The container builds for this
+# Mac's architecture, which is the stand-in's too. Its target directory is a Docker volume, so the
+# Linux build neither clobbers backend/target nor starts cold each time.
+cli() {
+	running || { echo "No stand-in machine is running."; exit 1; }
+	local root
+	root="$(cd "$(dirname "$0")/../.." && pwd)"
+	docker run --rm -v "$root/backend":/src -w /src \
+		-v scanopy-cli-target:/src/target -v scanopy-cli-cargo:/usr/local/cargo/registry \
+		rust:alpine sh -c 'apk add --no-cache musl-dev build-base perl >/dev/null &&
+			cargo build --release --bin scanopy && cp target/release/scanopy /src/.scanopy-cli'
+	docker cp "$root/backend/.scanopy-cli" "$NAME:/usr/local/bin/scanopy"
+	rm -f "$root/backend/.scanopy-cli"
+	echo "Installed scanopy on the stand-in machine. Run the wizard's command from its second line."
+}
+
+# The compose file names docker.scanopy.net/scanopy/scanopy/server:latest and the install runs
+# `up` without pulling, so the image loaded here is the one that starts.
+server_image() {
+	running || { echo "No stand-in machine is running."; exit 1; }
+	local root image=docker.scanopy.net/scanopy/scanopy/server:latest
+	root="$(cd "$(dirname "$0")/../.." && pwd)"
+	docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
+	docker save "$image" | docker exec -i "$NAME" docker load
+}
+
 # New outbound connections are dropped for the machine and for any container it runs. Replies to
 # the Mac's requests to the UI port still leave, since those connections are already established.
 offline() {
@@ -102,6 +131,8 @@ up) up "${2:-}" ;;
 shell) shell ;;
 copy) copy "${2:-}" ;;
 offline) offline ;;
+cli) cli ;;
+server-image) server_image ;;
 down) docker rm -f "$NAME" >/dev/null 2>&1 && echo "Removed." || echo "Nothing to remove." ;;
 cloud-url) cloud_url ;;
 *) usage ;;
