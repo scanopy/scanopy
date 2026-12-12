@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:b81c78b6-d829-4299-8c04-3fa1d82134dc",
+  "serialNumber": "urn:uuid:5306734e-d409-4445-90ca-efa55c0fec86",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-10T02:04:42Z",
+    "timestamp": "2026-12-12T02:26:35Z",
     "tools": {
       "components": [
         {
@@ -14829,6 +14829,68 @@
         {
           "name": "syft:location:0:path",
           "value": "/backend/Cargo.lock"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:github/contributor-assistant/github-action@v2.6.1?package-id=9cce134e9e1d676c",
+      "type": "library",
+      "name": "contributor-assistant/github-action",
+      "version": "v2.6.1",
+      "cpe": "cpe:2.3:a:contributor-assistant\\/github-action:contributor-assistant\\/github-action:v2.6.1:*:*:*:*:*:*:*",
+      "purl": "pkg:github/contributor-assistant/github-action@v2.6.1",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "github-actions-usage-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "github-action"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "github-actions-use-statement"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor-assistant\\/github-action:contributor_assistant\\/github_action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor_assistant\\/github_action:contributor-assistant\\/github-action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor_assistant\\/github_action:contributor_assistant\\/github_action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor-assistant\\/github:contributor-assistant\\/github-action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor-assistant\\/github:contributor_assistant\\/github_action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor_assistant\\/github:contributor-assistant\\/github-action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor_assistant\\/github:contributor_assistant\\/github_action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor:contributor-assistant\\/github-action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:contributor:contributor_assistant\\/github_action:v2.6.1:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/.github/workflows/cla.yml"
         }
       ]
     },
@@ -46336,12 +46398,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:cargo/scanopy-server@0.20.4?package-id=87974645a33caf53",
+      "bom-ref": "pkg:cargo/scanopy-server@0.20.5?package-id=87e5010d1ad2933b",
       "type": "library",
       "name": "scanopy-server",
-      "version": "0.20.4",
-      "cpe": "cpe:2.3:a:scanopy-server:scanopy-server:0.20.4:*:*:*:*:*:*:*",
-      "purl": "pkg:cargo/scanopy-server@0.20.4",
+      "version": "0.20.5",
+      "cpe": "cpe:2.3:a:scanopy-server:scanopy-server:0.20.5:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/scanopy-server@0.20.5",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -46361,23 +46423,23 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy-server:scanopy_server:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy-server:scanopy_server:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_server:scanopy-server:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_server:scanopy-server:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_server:scanopy_server:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_server:scanopy_server:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy-server:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy-server:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy_server:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy_server:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -46386,12 +46448,12 @@
       ]
     },
     {
-      "bom-ref": "pkg:npm/scanopy-ui@0.20.4?package-id=f6f5a0082f5b4f76",
+      "bom-ref": "pkg:npm/scanopy-ui@0.20.5?package-id=2f2c6a53e54593e4",
       "type": "library",
       "name": "scanopy-ui",
-      "version": "0.20.4",
-      "cpe": "cpe:2.3:a:scanopy-ui:scanopy-ui:0.20.4:*:*:*:*:*:*:*",
-      "purl": "pkg:npm/scanopy-ui@0.20.4",
+      "version": "0.20.5",
+      "cpe": "cpe:2.3:a:scanopy-ui:scanopy-ui:0.20.5:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/scanopy-ui@0.20.5",
       "properties": [
         {
           "name": "syft:package:foundBy",
@@ -46411,23 +46473,23 @@
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy-ui:scanopy_ui:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy-ui:scanopy_ui:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_ui:scanopy-ui:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_ui:scanopy-ui:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy_ui:scanopy_ui:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy_ui:scanopy_ui:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy-ui:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy-ui:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:cpe23",
-          "value": "cpe:2.3:a:scanopy:scanopy_ui:0.20.4:*:*:*:*:*:*:*"
+          "value": "cpe:2.3:a:scanopy:scanopy_ui:0.20.5:*:*:*:*:*:*:*"
         },
         {
           "name": "syft:location:0:path",
@@ -63372,6 +63434,21 @@
       ]
     },
     {
+      "bom-ref": "40dc766067fce46e",
+      "type": "file",
+      "name": "/home/runner/work/scanopy/scanopy/.github/workflows/cla.yml",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "1ad092b7ea745362948690d1b05af8d3d8a9066e"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "085d9d95b0e81850637b1c721e609ed11f2a2e2de4efad9bbc2e87132873d321"
+        }
+      ]
+    },
+    {
       "bom-ref": "6e632b5668a28f22",
       "type": "file",
       "name": "/home/runner/work/scanopy/scanopy/.github/workflows/claude-smoke-test.yml",
@@ -63483,11 +63560,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "5537b1bf7088ac45f9882fef4cae2f787377e87d"
+          "content": "194283c058baf38591287fe537ec85d4b8dfcee4"
         },
         {
           "alg": "SHA-256",
-          "content": "02bfcd5541c340bac7b10adf494e21dd01e102c7de50835507b1dcc42d328f02"
+          "content": "6398c6fd9869a74bf1f8382f61fd69c15d7c1ee3eba61327fdb763f11e8ebc18"
         }
       ]
     },
@@ -63543,11 +63620,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "c6a99965e4b7784225180b8662e465e86585e2b5"
+          "content": "0cef920daea7a981d07c84997e3e214e18b4ca55"
         },
         {
           "alg": "SHA-256",
-          "content": "d03140391279d0b77dc721e027b088393639e1af26d1e47e9598999457011991"
+          "content": "62da337db2223f685664e48b7817b724bacc383c46f22dd13f1b954e46c6e958"
         }
       ]
     },
@@ -63558,11 +63635,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "79cd96465640f454cd1858b8c1b30f06322302ae"
+          "content": "17b7caf40da604930f918dbed28cd009e786d14b"
         },
         {
           "alg": "SHA-256",
-          "content": "e8a51e00eaf713ee6a17a639e4a5877513937a8910c790a4d8108adf9bc718df"
+          "content": "7af036798f80fa0de98c98c97bcd231a98285dacf3ade993f5ae40eefd540d11"
         }
       ]
     },
@@ -63588,11 +63665,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "7df69d186277d868c24e4a134a7820cfda93757b"
+          "content": "d65497fd041b16d4b652bb5715d70e1aac459c93"
         },
         {
           "alg": "SHA-256",
-          "content": "d0817ae0aef5db8b38961c7c51fa8a4115cfc7b76904f0170e69ac52c771c13f"
+          "content": "5f72887380ade244be956f351a456b85ba59c02652763e499b38d8d250ca8f85"
         }
       ]
     }
@@ -68460,7 +68537,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/scanopy-server@0.20.4?package-id=87974645a33caf53",
+      "ref": "pkg:cargo/scanopy-server@0.20.5?package-id=87e5010d1ad2933b",
       "dependsOn": [
         "pkg:cargo/anstyle-query@1.1.5?package-id=3eb3e92be11ef569",
         "pkg:cargo/anyhow@1.0.103?package-id=cc88ccfde1e2cc6a",
@@ -71180,7 +71257,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/scanopy-ui@0.20.4?package-id=f6f5a0082f5b4f76",
+      "ref": "pkg:npm/scanopy-ui@0.20.5?package-id=2f2c6a53e54593e4",
       "dependsOn": [
         "pkg:npm/%40beyonk/gdpr-cookie-consent-banner@16.0.3?package-id=43a0ad131a5330ac",
         "pkg:npm/%40lucide/svelte@1.65.0?package-id=ef6522c6d3967f38",
