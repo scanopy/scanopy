@@ -3,8 +3,8 @@ use strum::IntoEnumIterator;
 
 use crate::server::{
     config::AppState,
-    organizations::r#impl::base::Organization,
     openapi::SERVER_VERSION,
+    organizations::r#impl::base::Organization,
     servers::{
         handlers::{ServerFilterQuery, ServerOrderField, ServerSummary},
         r#impl::{base::Server, health::ServerHealth},
@@ -71,7 +71,10 @@ impl ListRows for Server {
     }
 
     fn is_computed(field: &ServerOrderField) -> bool {
-        matches!(field, ServerOrderField::Status | ServerOrderField::ServerVersion)
+        matches!(
+            field,
+            ServerOrderField::Status | ServerOrderField::ServerVersion
+        )
     }
 
     fn computed(field: &ServerOrderField, item: &ServerSummary) -> Option<Computed> {

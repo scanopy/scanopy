@@ -1,15 +1,7 @@
 <script lang="ts">
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
-	import {
-		User,
-		Building2,
-		CreditCard,
-		Mail,
-		Settings,
-		Monitor,
-		LifeBuoy
-	} from '@lucide/svelte';
+	import { User, Building2, CreditCard, Mail, Settings, Monitor, LifeBuoy } from '@lucide/svelte';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import {

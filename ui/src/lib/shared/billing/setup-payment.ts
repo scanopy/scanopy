@@ -5,12 +5,7 @@ import type { Organization } from '#lib/features/organizations/types.ts';
 
 /** The "Add/Update payment method" nudges that funnel through `startSetupPayment`. */
 export type SetupPaymentSource =
-	| 'trial_card'
-	| 'trial_modal'
-	| 'issues'
-	| 'sidebar_trial_pill'
-	| 'billing_tab'
-	| 'server_setup';
+	'trial_card' | 'trial_modal' | 'issues' | 'sidebar_trial_pill' | 'billing_tab' | 'server_setup';
 
 /**
  * Every surface that opens the payment-method dialog. The plan picker opens it
