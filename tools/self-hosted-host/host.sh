@@ -86,7 +86,8 @@ copy() {
 
 # A static musl build runs on both machines (Alpine and Debian). The container builds for this
 # Mac's architecture, which is the stand-in's too. Its target directory is a Docker volume, so the
-# Linux build neither clobbers backend/target nor starts cold each time.
+# Linux build neither clobbers backend/target nor starts cold each time. It uses the dev profile:
+# the release profile's LTO and single codegen unit run Docker's VM out of memory.
 cli() {
 	running || { echo "No stand-in machine is running."; exit 1; }
 	local root
@@ -94,7 +95,7 @@ cli() {
 	docker run --rm -v "$root/backend":/src -w /src \
 		-v scanopy-cli-target:/src/target -v scanopy-cli-cargo:/usr/local/cargo/registry \
 		rust:alpine sh -c 'apk add --no-cache musl-dev build-base perl >/dev/null &&
-			cargo build --release --bin scanopy && cp target/release/scanopy /src/.scanopy-cli'
+			cargo build --bin scanopy && cp target/debug/scanopy /src/.scanopy-cli'
 	docker cp "$root/backend/.scanopy-cli" "$NAME:/usr/local/bin/scanopy"
 	rm -f "$root/backend/.scanopy-cli"
 	echo "Installed scanopy on the stand-in machine. Run the wizard's command from its second line."
