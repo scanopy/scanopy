@@ -589,7 +589,7 @@ pub struct PublicConfigResponse {
     #[schema(value_type = String, format = "email")]
     pub server_admin_contact_email: Option<EmailAddress>,
     /// Whether this deployment can sign license keys. False on any server
-    /// without a signing key, where the Settings License tab and the
+    /// without a signing key, where the license key card and the
     /// self-hosted plans would otherwise offer something the mint path
     /// refuses. Reads the built issuer rather than the config value, since a
     /// key can be present but unparseable.

@@ -78,7 +78,7 @@ impl BillingService {
 
     /// Start a license buyer's trial before they are handed a license key, so the key passes
     /// its first check-in: the entitlement needs the paid-through date the trial sets. Called
-    /// by every route that issues a key, so server setup, the License tab and the API follow
+    /// by every route that issues a key, so server setup and the API follow
     /// one rule.
     ///
     /// Does nothing when the org is not on a license plan or already has a subscription

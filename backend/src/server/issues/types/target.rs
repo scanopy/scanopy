@@ -18,7 +18,7 @@ pub enum IssueFixTarget {
 }
 
 /// Where a self-hosted server's license fixes happen.
-pub const LICENSE_PORTAL_URL: &str = "https://app.scanopy.net/?modal=settings&tab=license";
+pub const LICENSE_PORTAL_URL: &str = "https://app.scanopy.net/?modal=settings&tab=billing";
 
 impl Issue {
     /// Where this Issue's fix button leads. `cloud` says whether this server is Scanopy Cloud,
@@ -137,7 +137,7 @@ impl Issue {
             A::ManageLicenseServers if cloud => App("#servers".to_string()),
             A::RenewLicense | A::ManageLicenseServers | A::DownloadLicenseKey => {
                 if cloud {
-                    App("?modal=settings&tab=license".to_string())
+                    App("?modal=settings&tab=billing".to_string())
                 } else {
                     External(LICENSE_PORTAL_URL.to_string())
                 }

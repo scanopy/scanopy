@@ -6,9 +6,9 @@
 //! message, so they work anywhere in a body, including as a `cta_href` value
 //! handed to an email by `EmailService`.
 //!
-//! An org locked to Settings by a self-hosted plan lands on Settings → License
-//! whichever of these it follows (`ui/src/routes/+page.svelte` reopens Settings
-//! on the blocking tab), so emails to those orgs use [`SETTINGS_LICENSE`].
+//! An org locked to Settings by a self-hosted plan lands on Settings → Billing, where its license
+//! key is, whichever of these it follows (`ui/src/routes/+page.svelte` reopens Settings on the
+//! blocking tab), so emails to those orgs use [`SETTINGS_BILLING`].
 
 /// The app, on whatever tab it opens to.
 pub const APP_HOME: &str = "{base_url}/?{utm}";
@@ -24,9 +24,6 @@ pub const SETTINGS_BILLING: &str = "{base_url}/?modal=settings&tab=billing&{utm}
 
 /// The add-payment-method dialog, opened over the app.
 pub const ADD_PAYMENT_METHOD: &str = "{base_url}/?modal=payment-method&{utm}";
-
-/// Settings → License: the license key of an org on a self-hosted plan.
-pub const SETTINGS_LICENSE: &str = "{base_url}/?modal=settings&tab=license&{utm}";
 
 /// The server setup dialog of an org on a self-hosted plan: the install command with its key, and
 /// a wait for the first check-in.

@@ -26,6 +26,10 @@
 		settings_serverSetup_planAddsLinkText,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
+		settings_serverSetup_includedInPlan,
+		settings_serverSetup_serversInUse,
+		settings_serverSetup_switchesKeyForAll,
+		settings_serverSetup_usedOfLimit,
 		settings_serverSetup_outboundConnectionsHint,
 		settings_serverSetup_outboundConnectionsLinkText,
 		settings_serverSetup_planTrialStarts,
@@ -35,6 +39,7 @@
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
 	import { planTrial, selfHostedPlans } from './server-setup-plans.ts';
+	import type { InstanceUsage } from '#lib/features/servers/queries.ts';
 
 	/**
 	 * The setup's first step: which key the server runs on, each card with its plan's price and trial.
@@ -46,6 +51,7 @@
 		heldKeyType,
 		org,
 		trialPending,
+		instanceUsage,
 		onUpgradeForAirGapped,
 		onAddCardForAirGapped,
 		onChangePlan
@@ -55,6 +61,7 @@
 		heldKeyType: LicenseKeyType | null;
 		org: Organization | undefined;
 		trialPending: boolean;
+		instanceUsage: InstanceUsage | null;
 		onUpgradeForAirGapped: () => void;
 		onAddCardForAirGapped: () => void;
 		onChangePlan: () => void;
@@ -98,6 +105,16 @@
 	// The Online card's footer sentence, split where the link goes.
 	const outboundParts = settings_serverSetup_outboundConnectionsHint().split('%link%');
 
+	// Once the org holds a key, its plan already covers another server of that type: the card says
+	// so in place of a price, and only a card that changes the plan shows one.
+	function includedInPlan(planType: string | null): boolean {
+		return heldKeyType != null && planType != null && planType === orgPlanType;
+	}
+
+	function usedOf(used: number, limit: number | null | undefined): string {
+		return limit == null ? String(used) : settings_serverSetup_usedOfLimit({ used, limit });
+	}
+
 	/** The trial `plan` starts or is in, as its card's price line words it. */
 	function trialLabel(plan: BillingPlan): string | null {
 		const trial = planTrial(plan, org, trialPending);
@@ -123,6 +140,7 @@
 	{@const plan = plans.find((option) => option.type === planType) ?? null}
 	{@const trial = plan ? trialLabel(plan) : null}
 	{@const added = addedFeatures(planType)}
+	{@const included = includedInPlan(planType)}
 	<!-- Why a card can't be picked sits on a wrapper: a disabled input fires no pointer events. -->
 	<HoverPopover content={why.popover ?? null} class="flex">
 		<div
@@ -162,7 +180,11 @@
 								<span class="text-xs text-tertiary">{billingPlans.getName(plan.type)}</span>
 							{/if}
 						</div>
-						{#if plan}
+						{#if plan && included}
+							<p class="mt-1 text-sm text-success">
+								{settings_serverSetup_includedInPlan({ plan: billingPlans.getName(plan.type) })}
+							</p>
+						{:else if plan}
 							<p class="mt-1">
 								<span class="text-base font-medium text-primary"
 									>{wholeDollarPrice(plan.base_cents)}</span
@@ -177,6 +199,9 @@
 							</p>
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
+						{#if heldKeyType != null && type !== heldKeyType}
+							<p class="mt-1 text-sm text-warning">{settings_serverSetup_switchesKeyForAll()}</p>
+						{/if}
 					</div>
 					{@render details?.()}
 					{#if plan && added.length > 0}
@@ -209,7 +234,7 @@
 	</HoverPopover>
 {/snippet}
 
-<!-- The License tab's popover on its Air-gapped option, with the action that unlocks the key. -->
+<!-- The Air-gapped option's popover, with the action that unlocks the key. -->
 {#snippet airGappedPopover()}
 	{#if access.blocker}
 		<AirGappedBlockerNotice
@@ -259,6 +284,17 @@
 {/snippet}
 
 <div class="space-y-3">
+	{#if heldKeyType != null && instanceUsage}
+		<p class="text-sm text-secondary">
+			{settings_serverSetup_serversInUse({
+				production: usedOf(instanceUsage.active, instanceUsage.limit),
+				nonProduction: usedOf(
+					instanceUsage.non_production_active,
+					instanceUsage.non_production_limit
+				)
+			})}
+		</p>
+	{/if}
 	<div class="grid gap-3 sm:grid-cols-2">
 		{@render deploymentCard(
 			'Online',

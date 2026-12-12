@@ -79,7 +79,7 @@ copy() {
 	# zsh leaves a ~ after `DIR=` unexpanded, so expand it here.
 	dir="${dir/#\~/$HOME}"
 	[ -d "$dir" ] || { echo "Pass the scanopy folder the download command created."; exit 1; }
-	running || { echo "No stand-in machine is running."; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
 	docker cp "$dir" "$NAME:/root/"
 	echo "Copied to /root/$(basename "$dir") on the stand-in machine."
 }
@@ -89,7 +89,7 @@ copy() {
 # Linux build neither clobbers backend/target nor starts cold each time. It uses the dev profile:
 # the release profile's LTO and single codegen unit run Docker's VM out of memory.
 cli() {
-	running || { echo "No stand-in machine is running."; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
 	local root
 	root="$(cd "$(dirname "$0")/../.." && pwd)"
 	docker run --rm -v "$root/backend":/src -w /src \
@@ -104,7 +104,7 @@ cli() {
 # The compose file names docker.scanopy.net/scanopy/scanopy/server:latest and the install runs
 # `up` without pulling, so the image loaded here is the one that starts.
 server_image() {
-	running || { echo "No stand-in machine is running."; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
 	local root image=docker.scanopy.net/scanopy/scanopy/server:latest
 	root="$(cd "$(dirname "$0")/../.." && pwd)"
 	docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
@@ -114,7 +114,7 @@ server_image() {
 # New outbound connections are dropped for the machine and for any container it runs. Replies to
 # the Mac's requests to the UI port still leave, since those connections are already established.
 offline() {
-	running || { echo "No stand-in machine is running."; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
 	docker exec "$NAME" sh -c '
 		iptables -A OUTPUT -o eth0 -m conntrack --ctstate NEW -j DROP
 		iptables -N DOCKER-USER 2>/dev/null || true

@@ -132,7 +132,7 @@
 			: isReturningCustomer || plan.trial_days === 0 || cloudPlan;
 		if (plan.base_cents > 0 && needsCardFirst && !canPay(organization)) {
 			// Closed without the plan: nothing is bought yet, so the page must not lock
-			// onto the License tab over the dialog. The lock follows the webhook.
+			// onto Settings over the dialog. The lock follows the webhook.
 			onClose();
 			openBillingModal('payment-method', {
 				plan,

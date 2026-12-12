@@ -64,7 +64,7 @@ impl Email for SelfHostedLicenseResumed<'_> {
 
         Body::new()
             .content(content)
-            .cta(links::SETTINGS_LICENSE, "View license")
+            .cta(links::SETTINGS_BILLING, "View license")
             .render()
     }
 }

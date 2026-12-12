@@ -100,7 +100,7 @@ impl Email for SelfHostedTrialEnding<'_> {
                     } else {
                         "Your license key keeps working through the change. There is nothing to update on your server."
                     }),
-                links::SETTINGS_LICENSE,
+                links::SETTINGS_BILLING,
                 "View your license",
             )
         } else {

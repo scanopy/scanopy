@@ -828,7 +828,7 @@ mod tests {
         );
     }
 
-    /// The owner who opens the License tab is who a first key issue lands on, with their email.
+    /// The owner who opens server setup is who a first key issue lands on, with their email.
     #[test]
     fn a_license_key_issue_lands_on_the_owner_who_asked() {
         use crate::server::shared::types::examples;

@@ -29,6 +29,7 @@
 	import CancelSubscriptionModal from '#lib/features/billing/CancelSubscriptionModal.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
 	import InvoiceBillingCard from '#lib/features/billing/InvoiceBillingCard.svelte';
+	import LicenseKeyCard from './LicenseKeyCard.svelte';
 	import {
 		renewalLabel,
 		renewalSummary,
@@ -449,7 +450,7 @@
 
 	// Render the active save-offer discount chip only while the discount window is
 	// still in the future, and only on Stripe-managed plans — a coupon needs a
-	// Stripe sub to attach to. The License tab quotes the same numbers when it
+	// Stripe sub to attach to. Server setup quotes the same numbers when it
 	// charges a trial out, so the math lives in one place.
 	let activeDiscount = $derived(saveOfferDiscount(org));
 	let discountedPriceLabel = $derived(discountedPrice(org));
@@ -751,6 +752,8 @@
 						</div>
 					</svelte:fragment>
 				</InfoCard>
+
+				<LicenseKeyCard />
 
 				<!-- Usage -->
 				{#if hasAnyUsageRow && org.plan && !isLicensedPlan}

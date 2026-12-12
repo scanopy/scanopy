@@ -216,7 +216,7 @@
 		<button
 			type="button"
 			class="text-link underline hover:no-underline"
-			onclick={() => openModal('settings', { tab: 'license' })}
+			onclick={() => openModal('settings', { tab: 'billing' })}
 			>{license_problem_licenseLinkText()}</button
 		>
 	{:else if key === 'plans'}
