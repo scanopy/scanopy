@@ -1,4 +1,4 @@
-//! Payment-method & portal sessions, subscription status, plan changes, and invoice-payment failure handling.
+//! Payment methods, subscription status, plan changes, and invoice-payment failure handling.
 use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
@@ -48,7 +48,7 @@ impl BillingService {
     /// (which drives the `has_payment_method` mirror, the email, and analytics)
     /// is owned solely by the `payment_method.attached` webhook, so it fires
     /// exactly once. Callers that need an immediate, race-free "card on file?"
-    /// answer (the charge-vs-Checkout branch) read Stripe via
+    /// answer (the plan-choice routing) read Stripe via
     /// `customer_has_payment_method` rather than the event-sourced mirror.
     pub async fn finalize_payment_method(
         &self,
@@ -128,38 +128,6 @@ impl BillingService {
         Ok(())
     }
 
-    pub async fn create_portal_session(
-        &self,
-        organization_id: Uuid,
-        return_url: String,
-    ) -> Result<String, Error> {
-        // Get customer ID
-        let organization = self
-            .organization_service
-            .get_by_id(&organization_id)
-            .await?
-            .ok_or_else(|| anyhow!("Organization not found"))?;
-
-        let customer_id = organization
-            .base
-            .stripe_customer_id
-            .ok_or_else(|| anyhow!("No Stripe customer ID"))?;
-
-        let session = CreateBillingPortalSession::new()
-            .customer(CustomerId::from(customer_id.clone()))
-            .return_url(return_url)
-            .send(&self.stripe)
-            .await?;
-
-        tracing::info!(
-            organization_id = %organization_id,
-            customer_id = %customer_id,
-            "Created billing portal session"
-        );
-
-        Ok(session.url)
-    }
-
     /// Whether an org still has an active paid Stripe subscription that will
     /// keep billing them. Used to block destructive actions (e.g. org delete)
     /// that would leave Stripe charging an unreachable customer.
@@ -189,9 +157,9 @@ impl BillingService {
     /// Authoritative check (via Stripe, not the `has_payment_method` mirror) of
     /// whether the org's Stripe customer has at least one payment method on
     /// file. The mirror is event-sourced and lags the in-app SetupIntent flow
-    /// by an event-bus tick, so the synchronous charge-vs-Checkout branch in
-    /// `create_checkout_session` reads Stripe directly here — otherwise a user
-    /// who just added a card could be bounced to hosted Checkout to re-enter it.
+    /// by an event-bus tick, so the plan-choice routing in `choose_plan` reads
+    /// Stripe directly here; otherwise a user who just added a card would be
+    /// asked for one again.
     /// Returns `false` when the org has no Stripe customer yet. Tenant-isolated:
     /// the customer id comes from the org row, never request input.
     pub async fn customer_has_payment_method(&self, organization_id: Uuid) -> Result<bool, Error> {
@@ -271,7 +239,7 @@ impl BillingService {
         // switching plan mid-trial (a license trial, which needs none, moving
         // to a cloud plan keeps the trial running).
         if organization.is_in_trial(crate::server::shared::clock::now())
-            && target_plan.license_plan().is_none()
+            && target_plan.trial_needs_payment_method()
             && !self.customer_has_payment_method(organization_id).await?
         {
             return Err(ValidationError::new(

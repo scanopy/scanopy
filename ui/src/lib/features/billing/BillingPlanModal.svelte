@@ -121,17 +121,15 @@
 	});
 
 	async function handlePlanSelect(plan: BillingPlan) {
-		// A paid plan with no trial left and no way to pay on file would otherwise
-		// go to Stripe Checkout. The payment-method dialog collects the card here
-		// instead (and offers invoice billing on self-hosted plans), then the
-		// backend creates the subscription. Cloud and self-hosted behave alike.
-		// Every cloud trial needs the card first too, whether it starts here or an
-		// org already trialing (a license trial needs none) switches onto a cloud
-		// plan; the switch keeps the trial running.
+		// Every paid plan is bought in the app. The payment-method dialog collects the card
+		// first (and offers invoice billing on self-hosted plans) unless the plan starts with
+		// no card: a license trial the org can still take. A cloud trial converts on the
+		// card, so it needs one first, whether it starts here or an org already trialing
+		// switches onto a cloud plan; the switch keeps the trial running.
 		const cloudPlan = billingPlanHelpers.getMetadata(plan.type)?.license_plan == null;
 		const needsCardFirst = isCurrentlyTrialing
 			? cloudPlan
-			: isReturningCustomer || (cloudPlan && plan.trial_days > 0);
+			: isReturningCustomer || plan.trial_days === 0 || cloudPlan;
 		if (plan.base_cents > 0 && needsCardFirst && !canPay(organization)) {
 			// Closed without the plan: nothing is bought yet, so the page must not lock
 			// onto the License tab over the dialog. The lock follows the webhook.
@@ -151,23 +149,11 @@
 		}
 		confirming = null;
 
-		// Only an immediate-payment selection (paid plan, no trial, no card on file)
-		// redirects to Stripe Checkout; trial signups / Free / plan changes activate
-		// in-app via a plain API call. Pre-open the tab synchronously (inside the
-		// click, so popup blockers allow it) only when a redirect is expected — so we
-		// don't flash a blank tab for the in-app cases. A misprediction (e.g. a
-		// returning customer who already used their trial) falls back to a same-tab
-		// redirect below. (No 'noopener' — that makes window.open return null.)
 		// Poll until the selected plan lands, not just any active plan: a switch between
 		// two active plans (e.g. self-hosted ↔ cloud) would otherwise stop on the old one.
 		const planApplied = (org: Parameters<typeof isBillingPlanActive>[0]) =>
 			isBillingPlanActive(org) && org.plan?.type === plan.type;
-		const expectsStripeCheckout =
-			plan.base_cents > 0 && plan.trial_days === 0 && !canPay(organization);
-		const stripeTab = expectsStripeCheckout ? window.open('', '_blank') : null;
 		try {
-			// New tab — this tab stays put, so track immediately rather than stashing
-			// the event for a post-redirect flush.
 			const metadata = billingPlanHelpers.getMetadata(plan.type);
 			// The recommendation on the tab this plan's card sits on.
 			const recommendations = organization?.plan_recommendation;
@@ -182,43 +168,21 @@
 				followed_recommendation: recommendedPlan === plan.type
 			});
 
-			// Backend decides: new subscriber → checkout URL, existing → plan change message
-			const result = await checkoutMutation.mutateAsync(plan);
+			await checkoutMutation.mutateAsync(plan);
 			// The signup's hosting choice has opened the picker on its tab; from here
 			// the org's own plan does that.
 			onboardingStore.clearHosting();
-			if (result?.startsWith('http')) {
-				// First-time checkout: open Stripe in a new tab and close the modal. This
-				// tab converges once the checkout webhook activates the plan.
-				if (stripeTab) {
-					stripeTab.location.href = result;
-					onClose(plan);
-					// 500 ms steps: the Settings modal opens on the picked plan's intent flag
-					// and clears it when the org confirms, so the poll is what ends the
-					// provisional state. The default 2000 ms leaves it standing too long.
-					void waitForOrgUpdate(planApplied, { intervalMs: 500 });
-				} else {
-					// No pre-opened tab (redirect not anticipated, or popup blocked) —
-					// fall back to a same-tab redirect.
-					window.location.href = result;
-				}
-			} else {
-				// Direct activation needs no Stripe tab.
-				stripeTab?.close();
-				onClose(plan);
-				// Plan activated directly (Free or trial) is still webhook-driven, so a
-				// single refetch races the webhook and reads stale state (e.g. plan_status
-				// still null, so the Billing tab offers no card until a reload). Poll
-				// like the Stripe-redirect branch until the org reflects the activation.
-				// Closing first is safe: onClose sets planJustActivated, suppressing reopen.
-				// 500 ms steps: the Settings modal opens on the picked plan's intent flag
-				// and clears it when the org confirms, so the poll is what ends the
-				// provisional state. The default 2000 ms leaves it standing too long.
-				void waitForOrgUpdate(planApplied, { intervalMs: 500 });
-			}
+			onClose(plan);
+			// The plan lands through the subscription webhook, so a single refetch races it
+			// and reads stale state (e.g. plan_status still null, so the Billing tab offers no
+			// card until a reload). Poll until the org reflects the plan. Closing first is
+			// safe: onClose sets planJustActivated, suppressing reopen. 500 ms steps: the
+			// Settings modal opens on the picked plan's intent flag and clears it when the
+			// org confirms, so the poll is what ends the provisional state. The default
+			// 2000 ms leaves it standing too long.
+			void waitForOrgUpdate(planApplied, { intervalMs: 500 });
 		} catch {
 			// Error handled by mutation
-			stripeTab?.close();
 		}
 	}
 

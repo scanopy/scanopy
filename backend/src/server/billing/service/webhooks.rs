@@ -412,8 +412,8 @@ impl BillingService {
         // Detect plan changes — emit PlanChanged so the ledger reflects the
         // new plan as derived state. Skip if plan hasn't changed.
 
-        // Cancel duplicate subscriptions — when Stripe Checkout creates a new subscription
-        // for an existing customer, the old subscription still exists. Clean it up.
+        // Cancel duplicate subscriptions. An accepted quote creates a new subscription
+        // beside a running trial, and the trial must not stay live beside it.
         if let Some(customer_id) = &organization.base.stripe_customer_id {
             let all_subs = ListSubscription::new()
                 .customer(CustomerId::from(customer_id.clone()))

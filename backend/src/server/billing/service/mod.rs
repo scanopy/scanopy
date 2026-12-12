@@ -31,7 +31,6 @@ use chrono::{DateTime, Utc};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use stripe_billing::CancellationDetailsFeedback;
-use stripe_billing::billing_portal_session::CreateBillingPortalSession;
 use stripe_billing::subscription::CancelSubscription;
 use stripe_billing::subscription::CreateSubscription;
 use stripe_billing::subscription::CreateSubscriptionItems;
@@ -52,18 +51,6 @@ use stripe_billing::subscription::UpdateSubscriptionPauseCollectionBehavior;
 use stripe_billing::subscription::UpdateSubscriptionProrationBehavior;
 use stripe_billing::subscription::UpdateSubscriptionTrialEnd;
 use stripe_billing::{Subscription, SubscriptionStatus};
-use stripe_checkout::checkout_session::CreateCheckoutSessionCustomerUpdate;
-use stripe_checkout::checkout_session::CreateCheckoutSessionCustomerUpdateAddress;
-use stripe_checkout::checkout_session::CreateCheckoutSessionCustomerUpdateName;
-use stripe_checkout::checkout_session::CreateCheckoutSessionPaymentMethodCollection;
-use stripe_checkout::checkout_session::CreateCheckoutSessionSubscriptionData;
-use stripe_checkout::checkout_session::{
-    CreateCheckoutSession, CreateCheckoutSessionLineItems, CreateCheckoutSessionTaxIdCollection,
-    CreateCheckoutSessionTaxIdCollectionRequired,
-};
-use stripe_checkout::{
-    CheckoutSession, CheckoutSessionBillingAddressCollection, CheckoutSessionMode,
-};
 use stripe_client::RateLimitedStripe;
 use stripe_client_core::{
     IdempotencyKey, RequestBuilder, RequestStrategy, StripeMethod, StripeRequest,

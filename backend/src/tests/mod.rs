@@ -100,6 +100,7 @@ pub mod lldp_resolution;
 pub mod org_provisioning;
 pub mod org_reset;
 pub mod organization_writes;
+pub mod plan_choice;
 pub mod pooler;
 pub mod prepared_statements;
 pub mod provision_eligibility;

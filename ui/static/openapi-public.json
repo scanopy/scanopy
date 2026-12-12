@@ -19033,7 +19033,8 @@
                 "type": "object",
                 "required": [
                   "daemon_connected",
-                  "plan_recommendation"
+                  "plan_recommendation",
+                  "trial_available"
                 ],
                 "properties": {
                   "daemon_connected": {
@@ -19044,6 +19045,11 @@
                   "plan_recommendation": {
                     "$ref": "#/components/schemas/PlanRecommendations",
                     "description": "The plan the signup's intents call for on each hosting tab of the plan picker, with why.",
+                    "readOnly": true
+                  },
+                  "trial_available": {
+                    "type": "boolean",
+                    "description": "Whether the organization can start a trial: it has never trialed and never held a paid\nsubscription.",
                     "readOnly": true
                   }
                 }
@@ -25128,6 +25134,18 @@
           }
         }
       },
+      "ChoosePlanRequest": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/BillingPlan",
+            "description": "Plan to move to."
+          }
+        }
+      },
       "CidrLock": {
         "oneOf": [
           {
@@ -25615,23 +25633,6 @@
           }
         ],
         "description": "Input for creating a binding with a service.\n`service_id` and `site_id` are assigned by the server after the service is created."
-      },
-      "CreateCheckoutRequest": {
-        "type": "object",
-        "required": [
-          "plan",
-          "url"
-        ],
-        "properties": {
-          "plan": {
-            "$ref": "#/components/schemas/BillingPlan",
-            "description": "Plan to subscribe to."
-          },
-          "url": {
-            "type": "string",
-            "description": "URL to return the user to after checkout completes."
-          }
-        }
       },
       "CreateHostRequest": {
         "type": "object",
@@ -40931,7 +40932,8 @@
             "type": "object",
             "required": [
               "daemon_connected",
-              "plan_recommendation"
+              "plan_recommendation",
+              "trial_available"
             ],
             "properties": {
               "daemon_connected": {
@@ -40942,6 +40944,11 @@
               "plan_recommendation": {
                 "$ref": "#/components/schemas/PlanRecommendations",
                 "description": "The plan the signup's intents call for on each hosting tab of the plan picker, with why.",
+                "readOnly": true
+              },
+              "trial_available": {
+                "type": "boolean",
+                "description": "Whether the organization can start a trial: it has never trialed and never held a paid\nsubscription.",
                 "readOnly": true
               }
             }

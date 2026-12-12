@@ -935,13 +935,14 @@
         "tags": [
           "internal"
         ],
-        "summary": "Create checkout session",
-        "operationId": "create_checkout_session",
+        "summary": "Choose a plan",
+        "description": "Starts a trial, changes the plan in place, or starts a paid subscription, in the app. Refuses\nwhen a payment method is needed and none is on file.",
+        "operationId": "choose_plan",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateCheckoutRequest"
+                "$ref": "#/components/schemas/ChoosePlanRequest"
               }
             }
           },
@@ -949,7 +950,7 @@
         },
         "responses": {
           "200": {
-            "description": "Checkout session URL",
+            "description": "What changed, for the user",
             "content": {
               "application/json": {
                 "schema": {
@@ -1316,55 +1317,6 @@
           },
           "400": {
             "description": "Not a self-hosted plan or billing not enabled",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "user_api_key": []
-          },
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/billing/portal": {
-      "post": {
-        "tags": [
-          "internal"
-        ],
-        "summary": "Create billing portal session",
-        "operationId": "create_portal_session",
-        "requestBody": {
-          "content": {
-            "text/plain": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Portal session URL",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_String"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Billing not enabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -27689,7 +27641,8 @@
                 "type": "object",
                 "required": [
                   "daemon_connected",
-                  "plan_recommendation"
+                  "plan_recommendation",
+                  "trial_available"
                 ],
                 "properties": {
                   "daemon_connected": {
@@ -27700,6 +27653,11 @@
                   "plan_recommendation": {
                     "$ref": "#/components/schemas/PlanRecommendations",
                     "description": "The plan the signup's intents call for on each hosting tab of the plan picker, with why.",
+                    "readOnly": true
+                  },
+                  "trial_available": {
+                    "type": "boolean",
+                    "description": "Whether the organization can start a trial: it has never trialed and never held a paid\nsubscription.",
                     "readOnly": true
                   }
                 }
@@ -33784,6 +33742,18 @@
           }
         }
       },
+      "ChoosePlanRequest": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/BillingPlan",
+            "description": "Plan to move to."
+          }
+        }
+      },
       "CidrLock": {
         "oneOf": [
           {
@@ -34271,23 +34241,6 @@
           }
         ],
         "description": "Input for creating a binding with a service.\n`service_id` and `site_id` are assigned by the server after the service is created."
-      },
-      "CreateCheckoutRequest": {
-        "type": "object",
-        "required": [
-          "plan",
-          "url"
-        ],
-        "properties": {
-          "plan": {
-            "$ref": "#/components/schemas/BillingPlan",
-            "description": "Plan to subscribe to."
-          },
-          "url": {
-            "type": "string",
-            "description": "URL to return the user to after checkout completes."
-          }
-        }
       },
       "CreateHostRequest": {
         "type": "object",
@@ -49587,7 +49540,8 @@
             "type": "object",
             "required": [
               "daemon_connected",
-              "plan_recommendation"
+              "plan_recommendation",
+              "trial_available"
             ],
             "properties": {
               "daemon_connected": {
@@ -49598,6 +49552,11 @@
               "plan_recommendation": {
                 "$ref": "#/components/schemas/PlanRecommendations",
                 "description": "The plan the signup's intents call for on each hosting tab of the plan picker, with why.",
+                "readOnly": true
+              },
+              "trial_available": {
+                "type": "boolean",
+                "description": "Whether the organization can start a trial: it has never trialed and never held a paid\nsubscription.",
                 "readOnly": true
               }
             }

@@ -365,6 +365,12 @@ impl BillingPlan {
         )
     }
 
+    /// Whether a trial of this plan needs a payment method on file. A cloud trial converts on
+    /// the card when it ends; a license trial starts at the first key and needs none.
+    pub fn trial_needs_payment_method(&self) -> bool {
+        self.license_plan().is_none()
+    }
+
     /// The tier named in license keys minted for this plan. `Some` exactly for
     /// the self-hosted plans sold through the cloud app: orgs on them get
     /// license keys and entitlements, and are locked out of the cloud app's

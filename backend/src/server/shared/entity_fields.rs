@@ -905,6 +905,8 @@ const ORGANIZATION: &[F] = &[
     F::internal("daemon_connected").computed(),
     // On `OrganizationResponse`, derived from `intents` and the plans' features.
     F::internal("plan_recommendation").computed(),
+    // On `OrganizationResponse`, derived from the org's billing history.
+    F::internal("trial_available").computed(),
 ];
 
 const SNAPSHOT: &[F] = &[

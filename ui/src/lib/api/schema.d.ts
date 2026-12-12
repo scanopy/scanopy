@@ -385,8 +385,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create checkout session */
-        post: operations["create_checkout_session"];
+        /**
+         * Choose a plan
+         * @description Starts a trial, changes the plan in place, or starts a paid subscription, in the app. Refuses
+         *     when a payment method is needed and none is on file.
+         */
+        post: operations["choose_plan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -530,23 +534,6 @@ export interface paths {
          */
         put: operations["update_po_number"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/billing/portal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create billing portal session */
-        post: operations["create_portal_session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6260,6 +6247,11 @@ export interface components {
                 readonly daemon_connected: boolean;
                 /** @description The plan the signup's intents call for on each hosting tab of the plan picker, with why. */
                 readonly plan_recommendation: components["schemas"]["PlanRecommendations"];
+                /**
+                 * @description Whether the organization can start a trial: it has never trialed and never held a paid
+                 *     subscription.
+                 */
+                readonly trial_available: boolean;
             };
             /**
              * @description Not sent on a successful response. Failure messages arrive in an
@@ -9038,6 +9030,10 @@ export interface components {
             /** @description Whether the address has no account yet, and so can be registered. */
             available: boolean;
         };
+        ChoosePlanRequest: {
+            /** @description Plan to move to. */
+            plan: components["schemas"]["BillingPlan"];
+        };
         /** @description Why a subnet's range can't be changed by hand. `None` on a subnet means it can. */
         CidrLock: {
             /** @enum {string} */
@@ -9210,12 +9206,6 @@ export interface components {
             port_id: string;
             /** @enum {string} */
             type: "Port";
-        };
-        CreateCheckoutRequest: {
-            /** @description Plan to subscribe to. */
-            plan: components["schemas"]["BillingPlan"];
-            /** @description URL to return the user to after checkout completes. */
-            url: string;
         };
         /**
          * @description Request type for creating a host with its associated ip_addresses, ports, and services.
@@ -15499,6 +15489,11 @@ export interface components {
             readonly daemon_connected: boolean;
             /** @description The plan the signup's intents call for on each hosting tab of the plan picker, with why. */
             readonly plan_recommendation: components["schemas"]["PlanRecommendations"];
+            /**
+             * @description Whether the organization can start a trial: it has never trialed and never held a paid
+             *     subscription.
+             */
+            readonly trial_available: boolean;
         };
         /**
          * @description The OS family of a machine a credential's paths live on. Paths, sockets and the shell a script
@@ -20626,7 +20621,7 @@ export interface operations {
             };
         };
     };
-    create_checkout_session: {
+    choose_plan: {
         parameters: {
             query?: never;
             header?: never;
@@ -20635,11 +20630,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateCheckoutRequest"];
+                "application/json": components["schemas"]["ChoosePlanRequest"];
             };
         };
         responses: {
-            /** @description Checkout session URL */
+            /** @description What changed, for the user */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -20897,39 +20892,6 @@ export interface operations {
                 };
             };
             /** @description Not a self-hosted plan or billing not enabled */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    create_portal_session: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "text/plain": string;
-            };
-        };
-        responses: {
-            /** @description Portal session URL */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_String"];
-                };
-            };
-            /** @description Billing not enabled */
             400: {
                 headers: {
                     [name: string]: unknown;
