@@ -65,6 +65,7 @@ export const TAB_LABELS: Record<string, string> = {
 	tags: 'Tags',
 	'tag-groups': 'Tag Groups',
 	users: 'Users',
+	servers: 'Servers',
 	'api-keys': 'API Keys',
 	credentials: 'Credentials'
 };
@@ -154,8 +155,8 @@ export const entityUIConfig: Record<EntityDiscriminants, EntityUIConfig | null> 
 		modalName: 'user-api-key',
 		displayComponent: UserApiKeyDisplay
 	},
-	// Licensed servers are listed under Settings > Servers, which no entity URL opens.
-	Server: null,
+	// The setup modal opens one server: its install stages, command and confirmation.
+	Server: { tabId: 'servers', modalName: 'server-setup' },
 	Organization: null,
 	Invite: null
 };

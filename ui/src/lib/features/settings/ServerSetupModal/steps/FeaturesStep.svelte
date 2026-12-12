@@ -18,9 +18,11 @@
 		choiceFeatures: Feature[];
 		airGapped: boolean;
 		allServersTaken: boolean;
+		productionLocked: boolean;
 	}
 
-	let { form, onFeatures, choiceFeatures, airGapped, allServersTaken }: Props = $props();
+	let { form, onFeatures, choiceFeatures, airGapped, allServersTaken, productionLocked }: Props =
+		$props();
 </script>
 
 {#if allServersTaken}
@@ -34,7 +36,7 @@
 		{#each onFeatures as feature (feature.field)}
 			<form.Field name={feature.field}>
 				{#snippet children(field: AnyFieldApi)}
-					<FeatureRow {field} {...featureProps(feature, airGapped)} />
+					<FeatureRow {field} {...featureProps(feature, airGapped, productionLocked)} />
 				{/snippet}
 			</form.Field>
 		{/each}
@@ -46,7 +48,7 @@
 		{#each choiceFeatures as feature (feature.field)}
 			<form.Field name={feature.field}>
 				{#snippet children(field: AnyFieldApi)}
-					<FeatureCard {field} {...featureProps(feature, airGapped)} />
+					<FeatureCard {field} {...featureProps(feature, airGapped, productionLocked)} />
 				{/snippet}
 			</form.Field>
 		{/each}

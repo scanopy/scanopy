@@ -204,11 +204,20 @@ pub enum LicenseHomeTab {
     /// The org's members and invites, so a team can share the license key. Sites stay closed: a
     /// license org on Scanopy Cloud has none, so it invites only roles that reach every site.
     Users,
+    /// The servers set up with the license key: the list, its filters and export, the slots in use,
+    /// saving a setup, renaming, marking running and deleting.
+    Servers,
 }
 
 impl LicenseHomeTab {
     fn opens(self, method: &Method, path: &str) -> bool {
         match self {
+            LicenseHomeTab::Servers => {
+                path == "/api/v1/servers"
+                    || path
+                        .strip_prefix("/api/v1/servers/")
+                        .is_some_and(|rest| !rest.is_empty())
+            }
             LicenseHomeTab::Setup => {
                 (*method == Method::GET && path == "/api/v1/setup")
                     || (*method == Method::POST

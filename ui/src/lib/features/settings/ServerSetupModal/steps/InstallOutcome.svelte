@@ -4,7 +4,8 @@
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import type { ConnectionStatus } from '#lib/shared/components/setup/connection-status.ts';
-	import { openModal } from '#lib/shared/stores/modal-registry.ts';
+	import { closeModal } from '#lib/shared/stores/modal-registry.ts';
+	import { openTab } from '#lib/shared/stores/url-state.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 	import type { Server } from '#lib/features/servers/queries.ts';
@@ -148,7 +149,10 @@
 			<button
 				type="button"
 				class="text-sm text-link hover:underline"
-				onclick={() => openModal('settings', { tab: 'servers' })}
+				onclick={() => {
+					closeModal();
+					openTab('servers', new URLSearchParams());
+				}}
 			>
 				{settings_servers_manage()}
 			</button>

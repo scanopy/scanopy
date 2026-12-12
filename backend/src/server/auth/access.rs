@@ -14,6 +14,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::server::{
+    config::DeploymentType,
     shared::{
         product_area::ProductArea,
         types::{
@@ -58,6 +59,8 @@ pub enum Resource {
     Organization,
     Billing,
     License,
+    /// The self-hosted servers set up with the license key, recorded on Scanopy Cloud.
+    Server,
     /// Creating a site, which has no site to scope to. Updating and deleting one are `Site`.
     NewSite,
     /// Dismissing an optional step from the org's Setup list, which hides it for everyone.
@@ -176,9 +179,15 @@ impl Resource {
                 Viewer | Member | Admin => NONE,
                 Owner => RW,
             }),
-            // Deleting a licensed server frees its slot on the key.
             Resource::License => RoleTable::Organization(|role| match role {
                 Viewer | Member | Admin => NONE,
+                Owner => RWD,
+            }),
+            // Admins see each server's status and its Issues. Only the owner sets one up, since its
+            // install command carries the license key, or deletes one, which frees its slot.
+            Resource::Server => RoleTable::Organization(|role| match role {
+                Viewer | Member => NONE,
+                Admin => R,
                 Owner => RWD,
             }),
             Resource::NewSite => RoleTable::Organization(|role| match role {
@@ -224,7 +233,8 @@ impl Resource {
             | Resource::Credential
             | Resource::Tag
             | Resource::Member
-            | Resource::UserApiKey => true,
+            | Resource::UserApiKey
+            | Resource::Server => true,
             Resource::Site
             | Resource::NewSite
             | Resource::Setup
@@ -272,7 +282,8 @@ impl Resource {
             | Resource::Member
             | Resource::UserApiKey
             | Resource::Organization
-            | Resource::Setup => ProductArea::Platform,
+            | Resource::Setup
+            | Resource::Server => ProductArea::Platform,
             Resource::Billing | Resource::License => ProductArea::Billing,
         }
     }
@@ -284,6 +295,43 @@ impl Resource {
             self,
             Resource::Organization | Resource::Billing | Resource::License
         )
+    }
+
+    /// The deployments this resource exists on. The role comparison lists only these, so a
+    /// self-hosted server doesn't show billing, and Scanopy Cloud shows servers.
+    /// Exhaustive match: a new resource names where it exists.
+    pub fn deployments(self) -> &'static [DeploymentType] {
+        const EVERYWHERE: &[DeploymentType] = &[
+            DeploymentType::Cloud,
+            DeploymentType::Commercial,
+            DeploymentType::Community,
+        ];
+        match self {
+            Resource::Site
+            | Resource::Host
+            | Resource::Service
+            | Resource::Subnet
+            | Resource::Vlan
+            | Resource::Dependency
+            | Resource::Topology
+            | Resource::Share
+            | Resource::Discovery
+            | Resource::Daemon
+            | Resource::DaemonApiKey
+            | Resource::Credential
+            | Resource::Tag
+            | Resource::Member
+            | Resource::UserApiKey
+            | Resource::Organization
+            | Resource::NewSite
+            | Resource::Setup => EVERYWHERE,
+            // Plans are paid for on Scanopy Cloud only.
+            Resource::Billing => &[DeploymentType::Cloud],
+            // Scanopy Cloud issues keys for its license plans, and a commercial server runs one.
+            Resource::License => &[DeploymentType::Cloud, DeploymentType::Commercial],
+            // Only Scanopy Cloud records the servers a key is installed on.
+            Resource::Server => &[DeploymentType::Cloud],
+        }
     }
 }
 
@@ -324,6 +372,7 @@ impl TypeMetadataProvider for Resource {
             Resource::Organization => "Organization settings",
             Resource::Billing => "Billing",
             Resource::License => "Licenses",
+            Resource::Server => "Servers",
             Resource::NewSite => "New sites",
             Resource::Setup => "Setup steps",
         }
@@ -351,6 +400,7 @@ impl TypeMetadataProvider for Resource {
             Resource::Organization => "The organization's name and its deletion",
             Resource::Billing => "The plan, payment method and invoices",
             Resource::License => "Self-hosted license keys",
+            Resource::Server => "Self-hosted servers set up with the license key",
             Resource::NewSite => "Adding a site to the organization",
             Resource::Setup => "Dismissing optional steps from the Setup list",
         }
@@ -372,6 +422,7 @@ impl TypeMetadataProvider for Resource {
             "per_site": self.keying() == Keying::Site,
             "display_actions": display_actions,
             "writable_when_lapsed": self.writable_when_lapsed(),
+            "deployments": self.deployments(),
         })
     }
 }

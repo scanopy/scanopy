@@ -1,124 +1,198 @@
 <script lang="ts">
-	import { Trash2 } from '@lucide/svelte';
-	import InfoCard from '#lib/shared/components/data/InfoCard.svelte';
-	import Tag from '#lib/shared/components/data/Tag.svelte';
+	import { ArrowBigUp, CircleCheck, Terminal, Trash2 } from '@lucide/svelte';
+	import CreateButton from '#lib/shared/components/data/controls/CreateButton.svelte';
+	import DataControls from '#lib/shared/components/data/DataControls.svelte';
+	import {
+		hiddenWhen,
+		type RowAction,
+		type TableDefaults
+	} from '#lib/shared/components/data/types.ts';
+	import { listPageState } from '#lib/shared/components/data/listPage.svelte.ts';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
-	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
-	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
-	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
-	import { tooltip } from '#lib/shared/actions/tooltip.ts';
-	import { modalState, openModal } from '#lib/shared/stores/modal-registry.ts';
+	import Loading from '#lib/shared/components/feedback/Loading.svelte';
+	import EmptyState from '#lib/shared/components/layout/EmptyState.svelte';
+	import LoadFailedState from '#lib/shared/components/layout/LoadFailedState.svelte';
+	import { collectionLookup } from '#lib/shared/entity-fields/index.ts';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import { serverHealths } from '#lib/shared/stores/metadata.ts';
-	import { formatTimestamp } from '#lib/shared/utils/formatting.ts';
+	import type { TabProps } from '#lib/shared/types.ts';
+	import { downloadCsv } from '#lib/shared/utils/csvExport.ts';
+	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
+	import { useFieldValuesQuery } from '#lib/shared/api/field-values.ts';
+	import { refusedUnless, useCan } from '#lib/features/auth/access.ts';
+	import { useIssueRowBadges } from '#lib/features/issues/issue-chips.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { isPlanLapsed } from '#lib/features/organizations/types.ts';
+	import type { components } from '#lib/api/schema';
+	import { serverColumns } from './ServersTab.columns.ts';
 	import {
-		nonProductionSlotTaken,
-		productionSlotTaken
-	} from '#lib/features/settings/ServerSetupModal/server-setup-plans.ts';
-	import {
+		useBulkDeleteServersMutation,
 		useDeleteServerMutation,
-		useServersQuery,
+		useServerUsageQuery,
+		useServersListQuery,
 		useUpdateServerMutation,
-		type Server
+		type ServerSummary
 	} from './queries.ts';
 	import {
-		common_airGapped,
+		common_confirmBulkDelete,
+		common_confirmDeleteName,
+		common_create,
 		common_delete,
-		common_ipAddress,
-		common_nonProduction,
-		common_production,
-		settings_billing_license_addServer,
-		settings_billing_license_allServerSlotsTaken,
-		settings_billing_license_lastCheckIn,
+		common_noEntityYet,
+		common_servers,
+		common_upgrade,
 		settings_billing_license_nonProductionOverLimit,
-		settings_billing_license_olderServers,
 		settings_billing_license_overLimit,
-		settings_billing_license_serverDeleteConfirm,
-		settings_billing_license_serverDeleteTitle,
-		settings_billing_license_setUpServer,
-		settings_servers_empty,
+		settings_servers_alreadyConfirmed,
 		settings_servers_hint,
 		settings_servers_markRunning,
+		settings_servers_noSavedSetup,
 		settings_servers_showCommand,
-		settings_servers_upgrade,
-		settings_serverSetup_featureUpdateCheckLinkText
+		settings_servers_upToDate
 	} from '#lib/paraglide/messages.js';
 
-	let { enabled }: { enabled: boolean } = $props();
+	type ServerOrderField = components['schemas']['ServerOrderField'];
+
+	let { isActive = false }: TabProps = $props();
+	const can = useCan();
 
 	const organizationQuery = useOrganizationQuery();
 	let isLapsed = $derived(organizationQuery.data != null && isPlanLapsed(organizationQuery.data));
 
-	const serversQuery = useServersQuery(() => enabled);
+	const page = listPageState(() => isActive);
+	const serversPageQuery = useServersListQuery(() => page.params());
+	const usageQuery = useServerUsageQuery(() => isActive);
+	// Filter options: the values the organization's servers hold, counted by the server.
+	const fieldValuesQuery = useFieldValuesQuery(
+		'/api/v1/servers/field-values',
+		['key_type', 'non_production', 'server_version'],
+		undefined,
+		() => isActive
+	);
+
 	const updateMutation = useUpdateServerMutation();
 	const deleteMutation = useDeleteServerMutation();
+	const bulkDeleteMutation = useBulkDeleteServersMutation();
 
-	let servers = $derived(serversQuery.data?.servers ?? []);
-	let usage = $derived(serversQuery.data?.usage ?? null);
-	let allSlotsTaken = $derived(productionSlotTaken(usage) && nonProductionSlotTaken(usage));
-	let pendingDelete = $state<string | null>(null);
-	// The server an Issue link names, scrolled to once its card renders.
-	let focusedId = $derived($modalState.subEntityId);
-	$effect(() => {
-		if (!focusedId || !servers.some((s) => s.id === focusedId)) return;
-		document
-			.getElementById(`server-${focusedId}`)
-			?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-	});
+	let servers = $derived(serversPageQuery.data?.items ?? []);
+	let pagination = $derived(serversPageQuery.data?.pagination ?? null);
+	let usage = $derived(usageQuery.data ?? null);
+	let isLoading = $derived(serversPageQuery.isPending && !serversPageQuery.data);
+	let pageLoad = $derived(loadFailure(serversPageQuery));
 	// The upgrade guide the Outdated status's fix links.
 	const upgradeDocsUrl = serverHealths.getMetadata('outdated').issue_fix?.docs_url ?? null;
 
-	function label(server: Server): string | null {
-		if (server.name) return server.name;
-		if (server.key_type === 'offline') return common_airGapped();
-		return null;
+	function handleCreate() {
+		openModal('server-setup', { source: 'servers_tab' });
 	}
 
-	async function markRunning(server: Server) {
-		try {
-			await updateMutation.mutateAsync({ ...server, confirmed_running: true });
-		} catch {
-			// The API client toasts the error.
+	function handleDelete(server: ServerSummary) {
+		const name = server.name ?? server.instance_id ?? common_servers();
+		if (confirm(common_confirmDeleteName({ name }))) deleteMutation.mutate(server.id);
+	}
+
+	async function handleBulkDelete(ids: string[]) {
+		if (confirm(common_confirmBulkDelete({ count: ids.length, entity: common_servers() }))) {
+			await bulkDeleteMutation.mutateAsync(ids);
 		}
 	}
 
-	async function handleDelete() {
-		const id = pendingDelete;
-		pendingDelete = null;
-		if (!id) return;
-		try {
-			await deleteMutation.mutateAsync(id);
-		} catch {
-			// The API client toasts the error.
-		}
+	/**
+	 * Row actions: Mark as running and Upgrade when the status calls for them, then the install
+	 * command, which opens the server, and Delete on every row.
+	 */
+	function serverActions(server: ServerSummary): RowAction[] {
+		const { health, ...entity } = server;
+		const writeRefusal = refusedUnless(can('Server', 'Write'));
+		return [
+			{
+				label: settings_servers_markRunning(),
+				icon: CircleCheck,
+				tone: 'info',
+				onClick: () => updateMutation.mutate({ ...entity, confirmed_running: true }),
+				unavailable:
+					hiddenWhen(health !== 'unconfirmed', settings_servers_alreadyConfirmed()) ?? writeRefusal
+			},
+			{
+				label: common_upgrade(),
+				icon: ArrowBigUp,
+				tone: 'info',
+				onClick: () => {
+					if (upgradeDocsUrl) window.open(upgradeDocsUrl, '_blank', 'noopener');
+				},
+				unavailable: hiddenWhen(
+					health !== 'outdated' || upgradeDocsUrl == null,
+					settings_servers_upToDate()
+				)
+			},
+			// Opens the setup the server was installed with: its command, and for an install in
+			// progress, the stages it has reported.
+			{
+				label: settings_servers_showCommand(),
+				icon: Terminal,
+				isOpen: true,
+				onClick: () => openModal('server-setup', { id: server.id, source: 'servers_tab' }),
+				unavailable:
+					hiddenWhen(server.install_settings == null || isLapsed, settings_servers_noSavedSetup()) ??
+					writeRefusal
+			},
+			{
+				label: common_delete(),
+				icon: Trash2,
+				tone: 'danger',
+				isDelete: true,
+				onBulk: handleBulkDelete,
+				onClick: () => handleDelete(server),
+				unavailable: refusedUnless(can('Server', 'Delete'))
+			}
+		];
 	}
+
+	async function handleCsvExport() {
+		await downloadCsv('Server', page.listQuery);
+	}
+
+	const tableDefaults: TableDefaults<ServerOrderField> = {
+		group: 'status',
+		sort: { field: 'last_seen_at', direction: 'desc' }
+	};
+
+	// The registry's server fields reach no related entity.
+	const lookup = collectionLookup({});
+
+	let serverFields = $derived(
+		serverColumns({
+			lookup: () => lookup,
+			keyTypeValues: () => fieldValuesQuery.data?.key_type,
+			nonProductionValues: () => fieldValuesQuery.data?.non_production,
+			versionValues: () => fieldValuesQuery.data?.server_version
+		})
+	);
+
+	// A chip for each open Issue that names the row, from the summary the Bell counts.
+	const issueBadges = useIssueRowBadges();
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex-1 space-y-4 overflow-auto p-6">
-		<div class="flex flex-wrap items-start justify-between gap-4">
-			<p class="max-w-prose text-sm text-secondary">{settings_servers_hint()}</p>
-			{#if !isLapsed}
-				<!-- A disabled button fires no pointer events, so the tooltip sits on a wrapper. -->
-				<span
-					use:tooltip
-					data-tooltip={allSlotsTaken ? settings_billing_license_allServerSlotsTaken() : null}
-				>
-					<button
-						type="button"
-						class="btn-primary"
-						disabled={allSlotsTaken}
-						onclick={() => openModal('server-setup', { source: 'servers_tab' })}
-					>
-						{servers.length > 0
-							? settings_billing_license_addServer()
-							: settings_billing_license_setUpServer()}
-					</button>
-				</span>
-			{/if}
-		</div>
+<!-- The page's own actions, last in the table toolbar beside the filter and columns. -->
+{#snippet toolbarActions()}
+	{#if can('Server', 'Write') && !isLapsed}
+		<CreateButton onclick={handleCreate} />
+	{/if}
+{/snippet}
 
+<div class="space-y-6">
+	{#if pageLoad.failed}
+		<LoadFailedState onRetry={pageLoad.retry} />
+	{:else if isLoading}
+		<Loading />
+	{:else if page.isEmpty(serversPageQuery)}
+		<EmptyState
+			title={common_noEntityYet({ entity: common_servers() })}
+			subtitle={settings_servers_hint()}
+			onClick={can('Server', 'Write') && !isLapsed ? handleCreate : undefined}
+			cta={can('Server', 'Write') && !isLapsed ? common_create() : ''}
+		/>
+	{:else}
 		{#if usage && usage.limit != null && usage.active > usage.limit}
 			<InlineWarning
 				title={settings_billing_license_overLimit({ active: usage.active, limit: usage.limit })}
@@ -132,111 +206,24 @@
 				})}
 			/>
 		{/if}
-
-		{#if serversQuery.isSuccess && servers.length === 0}
-			<p class="text-sm text-tertiary">{settings_servers_empty()}</p>
-		{/if}
-
-		{#each servers as { health, ...server } (server.id)}
-			{@const tag = serverHealths.getTag(health)}
-			<div
-				id="server-{server.id}"
-				class="rounded-lg"
-				class:ring-2={server.id === focusedId}
-				style="--tw-ring-color: var(--color-primary)"
-			>
-				<InfoCard variant="compact">
-					<div class="flex items-start justify-between gap-4">
-						<div class="min-w-0 space-y-1">
-							<div class="flex min-w-0 flex-wrap items-center gap-2">
-								<p class="truncate text-sm font-medium text-primary">
-									{#if label(server)}
-										{label(server)}
-									{:else if server.instance_id}
-										<span class="font-mono">{server.instance_id}</span>
-									{:else}
-										{settings_billing_license_olderServers()}
-									{/if}
-								</p>
-								<Tag {...tag} />
-								<!-- Servers too old to declare a type carry no class tag. -->
-								{#if server.non_production === true}
-									<Tag label={common_nonProduction()} color="Gray" />
-								{:else if server.non_production === false}
-									<Tag label={common_production()} color="Blue" />
-								{/if}
-							</div>
-							<p class="text-xs text-secondary">{serverHealths.getDescription(health)}</p>
-							{#if server.last_seen_at}
-								<p class="text-xs text-secondary">
-									{#if server.last_seen_ip}
-										{common_ipAddress()}: <span class="font-mono">{server.last_seen_ip}</span> ·
-									{/if}
-									{#if server.server_version}
-										v{server.server_version} ·
-									{/if}
-									{settings_billing_license_lastCheckIn()}: {formatTimestamp(server.last_seen_at)}
-								</p>
-							{/if}
-							{#if health === 'outdated' && upgradeDocsUrl}
-								<DocsHint
-									text={settings_servers_upgrade()}
-									href={upgradeDocsUrl}
-									linkText={settings_serverSetup_featureUpdateCheckLinkText()}
-								/>
-							{/if}
-						</div>
-						<div class="flex shrink-0 items-center gap-2">
-							{#if server.install_settings && !isLapsed}
-								<button
-									type="button"
-									class="btn-secondary"
-									onclick={() =>
-										openModal('server-setup', { id: server.id, source: 'servers_tab' })}
-								>
-									{settings_servers_showCommand()}
-								</button>
-							{/if}
-							{#if health === 'unconfirmed'}
-								<button
-									type="button"
-									class="btn-secondary"
-									disabled={updateMutation.isPending}
-									onclick={() => markRunning(server)}
-								>
-									{settings_servers_markRunning()}
-								</button>
-							{/if}
-							<button
-								type="button"
-								class="btn-secondary flex items-center gap-2"
-								onclick={() => (pendingDelete = server.id)}
-								disabled={deleteMutation.isPending}
-							>
-								<Trash2 class="h-4 w-4" />
-								{common_delete()}
-							</button>
-						</div>
-					</div>
-					<!-- An online server that hasn't checked in and has reported a stage shows how far its install got. -->
-					{#if server.key_type === 'online' && !server.first_seen_at && server.install_report}
-						<div class="mt-3 border-t pt-3" style="border-color: var(--color-border)">
-							<InstallStages target="server" report={server.install_report} />
-						</div>
-					{/if}
-				</InfoCard>
-			</div>
-		{/each}
-	</div>
+		<DataControls
+			title={common_servers()}
+			subtitle={settings_servers_hint()}
+			{toolbarActions}
+			items={servers}
+			fields={serverFields}
+			storageKey="scanopy-servers-table-state"
+			defaults={tableDefaults}
+			entityType="Server"
+			getItemId={(item) => item.id}
+			serverPagination={pagination}
+			onPageChange={page.onPageChange}
+			onQueryChange={page.onQueryChange}
+			serverQuery={{ stale: false }}
+			onCsvExport={handleCsvExport}
+			getActions={serverActions}
+			getRowBadges={issueBadges}
+			entityLabel={common_servers()}
+		></DataControls>
+	{/if}
 </div>
-
-<ConfirmationDialog
-	isOpen={pendingDelete != null}
-	title={settings_billing_license_serverDeleteTitle()}
-	message={settings_billing_license_serverDeleteConfirm()}
-	confirmLabel={common_delete()}
-	variant="danger"
-	onConfirm={handleDelete}
-	onCancel={() => (pendingDelete = null)}
-	onClose={() => (pendingDelete = null)}
-/>

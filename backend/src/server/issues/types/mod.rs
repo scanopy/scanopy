@@ -547,9 +547,9 @@ impl Issue {
             Self::MissingPaymentMethod { .. }
             | Self::TrialEndingWithoutPayment { .. }
             | Self::BillingPastDue { .. } => entity.can(Resource::Billing, Action::Read),
+            Self::ServerHealth { .. } => entity.can(Resource::Server, Action::Read),
             Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::ServerHealth { .. }
             | Self::AirGappedKeyExpiring { .. }
             | Self::UpgradeAvailable { .. } => entity.can(Resource::License, Action::Read),
             // No role runs the server, and on a self-hosted server the org's owner does.

@@ -15,13 +15,16 @@ use serde::Deserialize;
 
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{DockerReady, Elevated, PortFree, ServiceManagerPresent};
-use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
-use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
+use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
+use crate::installer::runner::{
+    Install, InstallContext, InstallStep, Platform, Reporter, StepError,
+};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
     InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
+use crate::server::servers::handlers::ServerInstallReportRequest;
 use crate::server::shared::outbound::{self, OutboundConnection};
 
 /// The port the server listens on. The generated install keeps the default.
@@ -190,13 +193,9 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
     };
     let install = settings.steps();
     let mut ctx = InstallContext {
-        settings,
         platform: Platform::current(),
-        // Reports to Scanopy Cloud wait for the Terms and Privacy update that covers them. The
-        // reporter posts to `/api/v1/servers/install-report` with the key as a bearer token,
-        // unless `disable_install_reports` is set:
-        // reporter: install_reporter(&settings.args),
-        reporter: None,
+        reporter: install_reporter(&settings.args),
+        settings,
     };
     install.run(&mut ctx).await.map_err(|err| {
         anyhow::anyhow!(
@@ -208,63 +207,61 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
     Ok(())
 }
 
-// Reports to Scanopy Cloud wait for the Terms and Privacy update. Uncomment this with
-// `OutboundConnection::InstallReport` in `shared/outbound.rs`, and pass it in `run_install`.
-// /// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
-// /// the command turns reports off.
-// fn install_reporter(args: &ServerInstallArgs) -> Option<Box<dyn Reporter>> {
-//     if args.disable_install_reports {
-//         return None;
-//     }
-//     let base = args
-//         .license_server_url
-//         .as_deref()
-//         .unwrap_or(CLOUD_BASE_URL)
-//         .trim_end_matches('/')
-//         .to_string();
-//     let mut builder = outbound::client(OutboundConnection::InstallReport)
-//         .with(|b| b.timeout(Duration::from_secs(15)));
-//     if let Some(host) = reqwest::Url::parse(&base)
-//         .ok()
-//         .and_then(|url| url.host_str().map(str::to_owned))
-//     {
-//         builder = builder.allow_host(host);
-//     }
-//     Some(Box::new(CloudReporter {
-//         client: builder.build().ok()?,
-//         url: format!("{base}/api/v1/servers/install-report"),
-//         key: args.license_key.clone(),
-//         non_production: args.non_production,
-//     }))
-// }
-//
-// struct CloudReporter {
-//     client: outbound::Client,
-//     url: String,
-//     key: String,
-//     non_production: bool,
-// }
-//
-// #[async_trait]
-// impl Reporter for CloudReporter {
-//     async fn report(&self, report: InstallReportRequest) {
-//         let body = ServerInstallReportRequest {
-//             instance_id: None,
-//             non_production: self.non_production,
-//             report,
-//         };
-//         let sent = self
-//             .client
-//             .post(&self.url)
-//             .bearer_auth(&self.key)
-//             .json(&body)
-//             .send()
-//             .await;
-//         if !matches!(sent, Ok(ref r) if r.status().is_success()) {
-//             println!("    Couldn't send this step's report to Scanopy Cloud.");
-//         }
-//     }
-// }
+/// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
+/// the command turns reports off.
+fn install_reporter(args: &ServerInstallArgs) -> Option<Box<dyn Reporter>> {
+    if args.disable_install_reports {
+        return None;
+    }
+    let base = args
+        .license_server_url
+        .as_deref()
+        .unwrap_or(CLOUD_BASE_URL)
+        .trim_end_matches('/')
+        .to_string();
+    let mut builder = outbound::client(OutboundConnection::InstallReport)
+        .with(|b| b.timeout(Duration::from_secs(15)));
+    if let Some(host) = reqwest::Url::parse(&base)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+    {
+        builder = builder.allow_host(host);
+    }
+    Some(Box::new(CloudReporter {
+        client: builder.build().ok()?,
+        url: format!("{base}/api/v1/servers/install-report"),
+        key: args.license_key.clone(),
+        non_production: args.non_production,
+    }))
+}
+
+struct CloudReporter {
+    client: outbound::Client,
+    url: String,
+    key: String,
+    non_production: bool,
+}
+
+#[async_trait]
+impl Reporter for CloudReporter {
+    async fn report(&self, report: InstallReportRequest) {
+        let body = ServerInstallReportRequest {
+            instance_id: None,
+            non_production: self.non_production,
+            report,
+        };
+        let sent = self
+            .client
+            .post(&self.url)
+            .bearer_auth(&self.key)
+            .json(&body)
+            .send()
+            .await;
+        if !matches!(sent, Ok(ref r) if r.status().is_success()) {
+            println!("    Couldn't send this step's report to Scanopy Cloud.");
+        }
+    }
+}
 
 /// The server runs on Linux (Compose or Debian and Ubuntu with systemd) and Windows (as a
 /// service). Compose isn't offered on Windows.

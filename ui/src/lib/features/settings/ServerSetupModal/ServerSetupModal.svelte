@@ -5,7 +5,11 @@
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
-	import { useSaveServerSetupMutation, useServersQuery } from '#lib/features/servers/queries.ts';
+	import {
+		useSaveServerSetupMutation,
+		useServersQuery,
+		useServerUsageQuery
+	} from '#lib/features/servers/queries.ts';
 	import type { ConnectionStatus } from '#lib/shared/components/setup/connection-status.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import FeaturesStep from './steps/FeaturesStep.svelte';
@@ -157,8 +161,9 @@
 		if (addingServer == null && organizationQuery.data != null) addingServer = checkedIn;
 	});
 	const serversQuery = useServersQuery(() => isOpen);
-	let servers = $derived(serversQuery.data?.servers ?? []);
-	let instanceUsage = $derived(serversQuery.data?.usage ?? null);
+	const usageQuery = useServerUsageQuery(() => isOpen);
+	let servers = $derived(serversQuery.data ?? []);
+	let instanceUsage = $derived(usageQuery.data ?? null);
 	// The server this setup saved: the installing row an online install's first check-in lands on,
 	// or the air-gapped row the user marks running. The live-update stream refreshes it as the
 	// install reports each stage.
@@ -416,9 +421,7 @@
 			...(includedOrgs == null ? (['admin_contact'] as const) : []),
 			// Daemon hosts with no internet download from the server's daemon bundle, so the choice
 			// of internet host doesn't apply to them.
-			...(airGapped ? (['disable_download_gateway'] as const) : []),
-			// Shown only once the key's production servers are all running, locked on.
-			...(productionLocked ? [] : (['non_production'] as const))
+			...(airGapped ? (['disable_download_gateway'] as const) : [])
 		])
 	);
 
@@ -649,7 +652,7 @@
 			skip_update_check: values.disable_update_check || airGapped,
 			github_downloads:
 				values.disable_download_gateway && !hiddenFeatures.has('disable_download_gateway'),
-			non_production: productionLocked
+			non_production: values.non_production || productionLocked
 		};
 		trackEvent('server_setup_step_completed', {
 			step: 'features',
@@ -945,7 +948,14 @@
 					onChangePlan={changePlan}
 				/>
 			{:else if activeTab === 'features'}
-				<FeaturesStep {form} {onFeatures} {choiceFeatures} {airGapped} {allServersTaken} />
+				<FeaturesStep
+					{form}
+					{onFeatures}
+					{choiceFeatures}
+					{airGapped}
+					{allServersTaken}
+					{productionLocked}
+				/>
 			{:else if activeTab === 'configure'}
 				<ConfigureStep
 					{form}
