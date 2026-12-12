@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::{
-    DAEMON_BUNDLE_FOLDER, DownloadSource, daemon_bundle_download,
+    DAEMON_BUNDLE_FOLDER, DownloadSource, UNIX_CLI, WINDOWS_CLI, daemon_bundle_download,
 };
 
 /// Stands in for the license key in a built command.
@@ -93,6 +93,9 @@ pub struct ServerInstallSettings {
     /// No release check against GitHub.
     #[serde(default)]
     pub disable_update_check: bool,
+    /// No install progress reports to Scanopy Cloud.
+    #[serde(default)]
+    pub disable_install_reports: bool,
     /// Daemon install commands download from GitHub and ghcr.io instead of get.scanopy.net.
     #[serde(default)]
     pub disable_download_gateway: bool,
@@ -441,6 +444,9 @@ impl From<&ServerInstallSettings> for ServerCli {
             // download from the server's daemon bundle.
             disable_update_check: (settings.disable_update_check || settings.air_gapped)
                 .then_some(true),
+            // An air-gapped server has nowhere to report to.
+            disable_install_reports: (settings.disable_install_reports || settings.air_gapped)
+                .then_some(true),
             disable_download_gateway: settings.disable_download_gateway.then_some(true),
             non_production: settings.non_production.then_some(true),
             ..Default::default()
@@ -485,7 +491,7 @@ pub fn build_server_install_artifacts(
     settings: &ServerInstallSettings,
     source: DownloadSource,
 ) -> ServerInstallArtifacts {
-    build_server_install_artifacts_with_license_server(settings, source, None)
+    render_server_install(settings, source, None, &ServerInstallValues::placeholders())
 }
 
 /// [`build_server_install_artifacts`], with an online server told to check in at
@@ -497,6 +503,113 @@ pub fn build_server_install_artifacts_with_license_server(
     source: DownloadSource,
     license_server_url: Option<&str>,
 ) -> ServerInstallArtifacts {
+    let scripts = render_server_install(
+        settings,
+        source,
+        license_server_url,
+        &ServerInstallValues::placeholders(),
+    );
+    // An air-gapped server can't fetch its setup, so it runs the scripts from its bundle.
+    if settings.air_gapped {
+        return scripts;
+    }
+    let command = |docker: bool| ServerInstallCommand {
+        prepare: None,
+        install: cli_install_command(settings, source, license_server_url, docker),
+    };
+    ServerInstallArtifacts {
+        compose: scripts.compose.map(|_| command(true)),
+        binary: command(false),
+    }
+}
+
+/// `scanopy server install` for an online setup: the CLI's bootstrap, then the install, which
+/// fetches the saved settings and renders the script on the server's host. The passwords the
+/// settings need are placeholders, like the key.
+fn cli_install_command(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    license_server_url: Option<&str>,
+    docker: bool,
+) -> String {
+    use crate::installer::server::ServerInstallArgs;
+    let smtp_password = settings.smtp_relay.is_some() && settings.smtp_username.is_some();
+    let args = ServerInstallArgs {
+        license_key: LICENSE_KEY_PLACEHOLDER.to_string(),
+        non_production: settings.non_production,
+        docker,
+        smtp_password: smtp_password.then(|| SMTP_PASSWORD_PLACEHOLDER.to_string()),
+        database_password: settings
+            .external_database
+            .is_some()
+            .then(|| DATABASE_PASSWORD_PLACEHOLDER.to_string()),
+        license_server_url: license_server_url.map(str::to_string),
+        no_download_gateway: source == DownloadSource::Github,
+        disable_install_reports: settings.disable_install_reports,
+    };
+    match settings.os {
+        ServerOs::Linux => format!(
+            "{} && {UNIX_CLI} server install {}",
+            source.unix_cli_bootstrap(),
+            args.render_flags(|v| format!("'{}'", v.replace('\'', r"'\''")))
+        ),
+        ServerOs::Windows => format!(
+            "{}; {WINDOWS_CLI} server install {}",
+            source.windows_cli_bootstrap(),
+            args.render_flags(|v| format!("'{}'", v.replace('\'', "''")))
+        ),
+    }
+}
+
+/// The values a server install command carries that the setup settings don't: the license key,
+/// the passwords that never reach Scanopy Cloud, and the instance id the setup minted. The
+/// command shown in the browser holds placeholders; `scanopy server install` renders the real
+/// values on the server's host.
+#[derive(Debug, Clone)]
+pub struct ServerInstallValues {
+    pub license_key: String,
+    pub smtp_password: Option<String>,
+    pub database_password: Option<String>,
+    pub instance_id: Option<uuid::Uuid>,
+}
+
+impl ServerInstallValues {
+    pub fn placeholders() -> Self {
+        Self {
+            license_key: LICENSE_KEY_PLACEHOLDER.to_string(),
+            smtp_password: None,
+            database_password: None,
+            instance_id: None,
+        }
+    }
+
+    /// `cli` with these values in place of the placeholders.
+    fn apply(&self, cli: ServerCli) -> ServerCli {
+        let encode = |p: &str| urlencoding::encode(p).into_owned();
+        ServerCli {
+            license_key: Some(self.license_key.clone()),
+            smtp_password: cli
+                .smtp_password
+                .map(|placeholder| self.smtp_password.clone().unwrap_or(placeholder)),
+            database_url: match (cli.database_url, &self.database_password) {
+                (Some(url), Some(password)) => {
+                    Some(url.replace(DATABASE_PASSWORD_PLACEHOLDER, &encode(password)))
+                }
+                (url, _) => url,
+            },
+            instance_id: self.instance_id,
+            ..cli
+        }
+    }
+}
+
+/// [`build_server_install_artifacts_with_license_server`], rendering `values`.
+pub fn render_server_install(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    license_server_url: Option<&str>,
+    values: &ServerInstallValues,
+) -> ServerInstallArtifacts {
     // An air-gapped server never checks in, so its command leaves the address out.
     let license_server_url = license_server_url
         .filter(|_| !settings.air_gapped)
@@ -505,19 +618,21 @@ pub fn build_server_install_artifacts_with_license_server(
         ServerOs::Linux => NATIVE_DATABASE_URL,
         ServerOs::Windows => windows::WINDOWS_DATABASE_URL,
     };
-    let binary_env = env_file(&ServerCli {
-        license_server_url: license_server_url.clone(),
-        database_url: Some(
-            settings
-                .external_database
-                .as_ref()
-                .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
-        ),
-        integrated_daemon_url: settings
-            .integrated_daemon
-            .then(|| NATIVE_DAEMON_URL.to_string()),
-        ..ServerCli::from(settings)
-    });
+    let binary_env = env_file(
+        &values.apply(ServerCli {
+            license_server_url: license_server_url.clone(),
+            database_url: Some(
+                settings
+                    .external_database
+                    .as_ref()
+                    .map_or_else(|| local_database_url.to_string(), ExternalDatabase::url),
+            ),
+            integrated_daemon_url: settings
+                .integrated_daemon
+                .then(|| NATIVE_DAEMON_URL.to_string()),
+            ..ServerCli::from(settings)
+        }),
+    );
     let daemon = settings.integrated_daemon;
     let local_db = settings.external_database.is_none();
     if settings.os == ServerOs::Windows {
@@ -537,10 +652,10 @@ pub fn build_server_install_artifacts_with_license_server(
             binary: binary.in_powershell(),
         };
     }
-    let compose_env = env_file(&ServerCli {
+    let compose_env = env_file(&values.apply(ServerCli {
         license_server_url,
         ..ServerCli::from(settings)
-    });
+    }));
     let (compose, binary) = if settings.air_gapped {
         (
             ServerInstallCommand {

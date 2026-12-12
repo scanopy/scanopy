@@ -38,8 +38,8 @@ const CLI_SH_GATEWAY: &str = "curl -fsSL https://get.scanopy.net/latest/cli.sh";
 const CLI_SH_GITHUB: &str =
     "curl -fsSL https://github.com/scanopy/scanopy/releases/latest/download/cli.sh";
 /// How a command runs the installed CLI.
-const UNIX_CLI: &str = "sudo scanopy";
-const WINDOWS_CLI: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"";
+pub(crate) const UNIX_CLI: &str = "sudo scanopy";
+pub(crate) const WINDOWS_CLI: &str = "& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"";
 const CLI_PS1_GATEWAY: &str = "https://get.scanopy.net/latest/cli.ps1";
 const CLI_PS1_GITHUB: &str = "https://github.com/scanopy/scanopy/releases/latest/download/cli.ps1";
 /// Windows daemon exe through the Scarf gateway, which counts the download and redirects to the
@@ -115,7 +115,7 @@ impl DownloadSource {
     }
 
     /// Installs the `scanopy` CLI to `/usr/local/bin`.
-    fn unix_cli_bootstrap(self) -> String {
+    pub(crate) fn unix_cli_bootstrap(self) -> String {
         match self {
             Self::Scarf => format!("{CLI_SH_GATEWAY} | sudo sh"),
             Self::Github => format!("{CLI_SH_GITHUB} | sudo sh -s -- --no-download-gateway"),
@@ -124,7 +124,7 @@ impl DownloadSource {
 
     /// Installs the `scanopy` CLI to `%ProgramFiles%\Scanopy`. `Stop` halts the command when no
     /// download source answers.
-    fn windows_cli_bootstrap(self) -> String {
+    pub(crate) fn windows_cli_bootstrap(self) -> String {
         match self {
             Self::Scarf => format!("$ErrorActionPreference = 'Stop'; irm {CLI_PS1_GATEWAY} | iex"),
             Self::Github => format!(

@@ -24,6 +24,16 @@ pub enum Target {
     /// Install, upgrade and manage the Scanopy daemons on this host.
     #[command(subcommand)]
     Daemon(DaemonCommand),
+    /// Install a licensed Scanopy server on this host.
+    #[command(subcommand)]
+    Server(ServerCommand),
+}
+
+#[derive(Subcommand)]
+pub enum ServerCommand {
+    /// Fetch the setup saved in Scanopy Cloud for the license key, install the server with it,
+    /// and wait for it to start.
+    Install(crate::installer::server::ServerInstallArgs),
 }
 
 /// `DaemonCommand::Install` flattens every daemon flag; it is parsed once, so its size is harmless.
@@ -92,6 +102,9 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             DaemonCommand::Restart(args) => daemon::run_command(Engine::Restart(args)).await,
             DaemonCommand::List => daemon::run_command(Engine::List).await,
         },
+        Target::Server(ServerCommand::Install(args)) => {
+            crate::installer::server::run_install(args).await
+        }
     }
 }
 

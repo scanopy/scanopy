@@ -184,3 +184,24 @@ pub(crate) mod tests {
         });
     }
 }
+
+/// Appends an error that stopped the server before its logging started to `log_file`. A service's
+/// stdout goes nowhere, so without this a bad setting leaves the service stopped with no reason
+/// anywhere. Best effort: the error is returned either way.
+pub fn record_startup_error(log_file: Option<&Path>, err: &anyhow::Error) {
+    use std::io::Write;
+    let Some(path) = log_file else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(
+            file,
+            "{} ERROR The server stopped before it started: {err:#}",
+            crate::server::shared::clock::now().to_rfc3339()
+        );
+    }
+}

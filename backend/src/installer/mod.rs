@@ -11,4 +11,5 @@ pub mod network;
 pub mod preflight;
 pub mod report;
 pub mod runner;
+pub mod server;
 pub mod service_manager;

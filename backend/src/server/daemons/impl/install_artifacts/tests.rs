@@ -427,8 +427,6 @@ fn docker_reconfigure_yields_env_vars_not_a_compose() {
 /// in one go, and fails only on a real regression rather than a reworded command.
 #[test]
 fn emitted_command_parses_back_into_the_same_config() {
-    use clap::Parser;
-
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         // A path with a space is the case bare interpolation would break.
