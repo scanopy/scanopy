@@ -30,6 +30,7 @@ use crate::server::{
 /// its type is its identity.
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug, EnumDiscriminants)]
 #[strum_discriminants(derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Serialize,
     Deserialize,
     ToSchema,

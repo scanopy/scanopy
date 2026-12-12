@@ -286,7 +286,7 @@ impl BillingService {
                             reason_code: meta.scanopy_cancel_reason,
                             stripe_feedback: stripe_feedback.clone(),
                             stripe_reason: stripe_reason.clone(),
-                            comment: comment.clone(),
+                            comment: comment.clone().into(),
                             save_offer_shown: meta
                                 .scanopy_cancel_save_offer_shown
                                 .clone()
@@ -308,7 +308,7 @@ impl BillingService {
                             BillingOperation::CancellationFeedbackProvided {
                                 stripe_feedback,
                                 stripe_reason,
-                                comment,
+                                comment: comment.into(),
                             },
                             authentication,
                         ));
@@ -326,7 +326,7 @@ impl BillingService {
                         BillingOperation::CancellationFeedbackProvided {
                             stripe_feedback,
                             stripe_reason,
-                            comment,
+                            comment: comment.into(),
                         },
                         authentication,
                     ));
@@ -1027,8 +1027,8 @@ impl BillingService {
                     reason_code: None,
                     stripe_feedback,
                     stripe_reason,
-                    internal_reason,
-                    comment: cancel_comment,
+                    internal_reason: internal_reason.into(),
+                    comment: cancel_comment.into(),
                     period_end,
                     was_trialing,
                     mrr_amount_cents,

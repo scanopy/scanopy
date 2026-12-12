@@ -87,10 +87,9 @@ pub trait ClassifyFailure {
 pub fn record(dependency: Dependency, outcome: DependencyOutcome) {
     let dependency: &'static str = dependency.into();
     let outcome: &'static str = outcome.into();
-    metrics::counter!(
+    crate::server::metrics::counter(
         "scanopy_dependency_requests_total",
-        "dependency" => dependency,
-        "outcome" => outcome,
+        &[("dependency", &dependency), ("outcome", &outcome)],
     )
     .increment(1);
 }
@@ -101,9 +100,9 @@ pub fn record(dependency: Dependency, outcome: DependencyOutcome) {
 fn record_timed(dependency: Dependency, outcome: DependencyOutcome, started: Instant) {
     record(dependency, outcome);
     let dependency: &'static str = dependency.into();
-    metrics::histogram!(
+    crate::server::metrics::histogram(
         "scanopy_dependency_request_duration_seconds",
-        "dependency" => dependency,
+        &[("dependency", &dependency)],
     )
     .record(started.elapsed().as_secs_f64());
 }

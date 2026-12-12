@@ -179,7 +179,7 @@ async fn sign_up(state: &AppState, site: Option<PendingSiteSetup>) -> Uuid {
 
 fn head_office() -> Option<PendingSiteSetup> {
     Some(PendingSiteSetup {
-        name: "Head Office".to_string(),
+        name: "Head Office".to_string().into(),
         site_id: Uuid::new_v4(),
     })
 }

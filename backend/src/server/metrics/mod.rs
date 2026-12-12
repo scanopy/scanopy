@@ -1,8 +1,11 @@
 pub mod db;
 pub mod dependency;
 pub mod handlers;
+pub mod labels;
 pub mod service;
 pub mod subscriber;
+
+pub use labels::{DaemonVersionLabel, MetricLabel, counter, gauge, histogram};
 
 use metrics::{Unit, describe_counter, describe_gauge, describe_histogram};
 use metrics_exporter_prometheus::{Matcher, PrometheusBuilder};
@@ -230,18 +233,29 @@ mod tests {
         let recorder = prometheus_builder().build_recorder();
         let handle = recorder.handle();
         metrics::with_local_recorder(&recorder, || {
-            metrics::histogram!("http_request_duration_seconds", "path" => "/api/hosts")
-                .record(0.2);
-            metrics::histogram!("scanopy_link_resolution_duration_seconds", "protocol" => "lldp")
-                .record(3.0);
-            metrics::histogram!("http_response_size_bytes").record(2000.0);
-            metrics::histogram!("scanopy_db_pool_acquire_seconds", "scope" => "request")
-                .record(0.002);
-            metrics::histogram!("scanopy_lock_wait_seconds", "lock" => "host").record(0.3);
-            metrics::histogram!("scanopy_lock_hold_seconds", "lock" => "host").record(0.02);
-            metrics::histogram!(
+            crate::server::metrics::histogram(
+                "http_request_duration_seconds",
+                &[("path", &"/api/hosts")],
+            )
+            .record(0.2);
+            crate::server::metrics::histogram(
+                "scanopy_link_resolution_duration_seconds",
+                &[("protocol", &"lldp")],
+            )
+            .record(3.0);
+            crate::server::metrics::histogram("http_response_size_bytes", &[]).record(2000.0);
+            crate::server::metrics::histogram(
+                "scanopy_db_pool_acquire_seconds",
+                &[("scope", &"request")],
+            )
+            .record(0.002);
+            crate::server::metrics::histogram("scanopy_lock_wait_seconds", &[("lock", &"host")])
+                .record(0.3);
+            crate::server::metrics::histogram("scanopy_lock_hold_seconds", &[("lock", &"host")])
+                .record(0.02);
+            crate::server::metrics::histogram(
                 "scanopy_dependency_request_duration_seconds",
-                "dependency" => "stripe"
+                &[("dependency", &"stripe")],
             )
             .record(0.4);
         });
@@ -273,7 +287,8 @@ mod tests {
         let recorder = prometheus_builder().build_recorder();
         let handle = recorder.handle();
         metrics::with_local_recorder(&recorder, || {
-            metrics::histogram!("http_request_duration_seconds", "path" => "/x").record(3.5);
+            crate::server::metrics::histogram("http_request_duration_seconds", &[("path", &"/x")])
+                .record(3.5);
         });
         let rendered = handle.render();
         for (le, count) in [("2.5", 0), ("3", 0), ("4", 1), ("5", 1)] {

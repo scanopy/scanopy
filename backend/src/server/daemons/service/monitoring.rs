@@ -1,5 +1,6 @@
 //! Inactivity standby detection and the daemon version gauge.
 use super::*;
+use crate::server::metrics::DaemonVersionLabel;
 
 impl DaemonService {
     // ========================================================================
@@ -72,12 +73,13 @@ impl DaemonService {
     /// version that leaves the fleet stops reading its last count.
     pub async fn record_daemon_versions(
         &self,
-        previous: &mut std::collections::BTreeSet<String>,
+        previous: &mut std::collections::BTreeSet<DaemonVersionLabel>,
     ) -> Result<()> {
         let daemons = self.get_all(StorableFilter::<Daemon>::new()).await?;
         let counts = daemon_version_counts(&daemons, crate::server::shared::clock::now());
         for (label, count) in daemon_version_gauge_values(previous, &counts) {
-            metrics::gauge!("scanopy_daemons", "daemon_version" => label).set(count as f64);
+            crate::server::metrics::gauge("scanopy_daemons", &[("daemon_version", &label)])
+                .set(count as f64);
         }
         *previous = counts.into_keys().collect();
         Ok(())
@@ -90,19 +92,14 @@ impl DaemonService {
 pub(crate) fn daemon_version_counts(
     daemons: &[Daemon],
     now: DateTime<Utc>,
-) -> std::collections::BTreeMap<String, u64> {
-    use crate::server::daemons::r#impl::version::is_beyond_server_release_line;
+) -> std::collections::BTreeMap<DaemonVersionLabel, u64> {
     let mut counts = std::collections::BTreeMap::new();
     for daemon in daemons.iter().filter(|d| {
         d.base
             .last_seen
             .is_some_and(|seen| now - seen <= VERSION_GAUGE_WINDOW)
     }) {
-        let label = match &daemon.base.version {
-            None => "none".to_string(),
-            Some(v) if is_beyond_server_release_line(v) => "unknown".to_string(),
-            Some(v) => v.to_string(),
-        };
+        let label = DaemonVersionLabel::release(daemon.base.version.as_ref());
         *counts.entry(label).or_insert(0) += 1;
     }
     counts
@@ -111,9 +108,9 @@ pub(crate) fn daemon_version_counts(
 /// The values to set this pass: every current count, plus 0 for each label set last pass that
 /// has none now.
 fn daemon_version_gauge_values(
-    previous: &std::collections::BTreeSet<String>,
-    counts: &std::collections::BTreeMap<String, u64>,
-) -> Vec<(String, u64)> {
+    previous: &std::collections::BTreeSet<DaemonVersionLabel>,
+    counts: &std::collections::BTreeMap<DaemonVersionLabel, u64>,
+) -> Vec<(DaemonVersionLabel, u64)> {
     previous
         .iter()
         .filter(|label| !counts.contains_key(*label))
@@ -126,6 +123,10 @@ fn daemon_version_gauge_values(
 mod version_gauge_tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
+
+    fn release(version: &str) -> DaemonVersionLabel {
+        DaemonVersionLabel::Release(Version::parse(version).unwrap())
+    }
 
     fn seen(version: Option<&str>, hours_ago: i64, now: DateTime<Utc>) -> Daemon {
         let mut d = crate::tests::daemon(&Uuid::new_v4(), &Uuid::new_v4());
@@ -149,23 +150,20 @@ mod version_gauge_tests {
         assert_eq!(
             counts,
             BTreeMap::from([
-                ("0.17.4".to_string(), 2),
-                ("0.17.5".to_string(), 1),
-                ("none".to_string(), 1),
-                ("unknown".to_string(), 1),
+                (release("0.17.4"), 2),
+                (release("0.17.5"), 1),
+                (DaemonVersionLabel::None, 1),
+                (DaemonVersionLabel::Unknown, 1),
             ])
         );
     }
 
     #[test]
     fn a_version_gone_from_the_fleet_is_set_to_zero() {
-        let previous = BTreeSet::from(["0.16.2".to_string(), "0.17.4".to_string()]);
-        let counts = BTreeMap::from([("0.17.4".to_string(), 3)]);
+        let previous = BTreeSet::from([release("0.16.2"), release("0.17.4")]);
+        let counts = BTreeMap::from([(release("0.17.4"), 3)]);
         let mut values = daemon_version_gauge_values(&previous, &counts);
         values.sort();
-        assert_eq!(
-            values,
-            vec![("0.16.2".to_string(), 0), ("0.17.4".to_string(), 3)]
-        );
+        assert_eq!(values, vec![(release("0.16.2"), 0), (release("0.17.4"), 3)]);
     }
 }

@@ -23,6 +23,7 @@ use crate::{
         warnings::DiscoveryWarningCode,
     },
     server::{
+        credentials::r#impl::mapping::CredentialQueryPayloadDiscriminants,
         issues::types::IssueOperation,
         license::operation::LicenseOperation,
         metrics::service::MetricsService,
@@ -37,11 +38,10 @@ use crate::{
 };
 
 /// Per-entity-type counter (Host/Service/Subnet/etc. × Created/Updated/Deleted/...).
-fn record_entity(entity_type: &str, operation: impl std::fmt::Display) {
-    metrics::counter!(
+fn record_entity(entity_type: &'static str, operation: &'static str) {
+    super::counter(
         "scanopy_entity_events_total",
-        "entity_type" => entity_type.to_string(),
-        "operation" => operation.to_string(),
+        &[("entity_type", &entity_type), ("operation", &operation)],
     )
     .increment(1);
 }
@@ -49,11 +49,10 @@ fn record_entity(entity_type: &str, operation: impl std::fmt::Display) {
 /// Per-category counter for non-entity events (billing/setup/analytics/...).
 /// Kept distinct from entity events so per-host metrics aren't muddled with
 /// per-login metrics.
-fn record_event(category: &str, operation: impl std::fmt::Display) {
-    metrics::counter!(
+fn record_event(category: &'static str, operation: &'static str) {
+    super::counter(
         "scanopy_events_total",
-        "category" => category.to_string(),
-        "operation" => operation.to_string(),
+        &[("category", &category), ("operation", &operation)],
     )
     .increment(1);
 }
@@ -79,12 +78,14 @@ pub(crate) fn record_subscriber_error(
     let (subscriber, event_type) = name.split_once(':').unwrap_or((name, "unknown"));
     let outcome: &'static str = outcome.into();
     let reason: &'static str = reason.into();
-    metrics::counter!(
+    super::counter(
         "scanopy_event_subscriber_errors_total",
-        "subscriber" => subscriber,
-        "event_type" => event_type,
-        "outcome" => outcome,
-        "reason" => reason,
+        &[
+            ("subscriber", &subscriber),
+            ("event_type", &event_type),
+            ("outcome", &outcome),
+            ("reason", &reason),
+        ],
     )
     .increment(count);
 }
@@ -99,11 +100,15 @@ pub(crate) fn record_subscriber_error(
 ///
 /// Both labels are bounded discriminants: ~42 codes against 8 integrations plus `none`. Nothing an
 /// occurrence carries — no address, no host id, no library diagnostic — reaches a label.
-fn record_discovery_warning(code: DiscoveryWarningCode, integration: Option<impl ToString>) {
-    metrics::counter!(
+fn record_discovery_warning(
+    code: DiscoveryWarningCode,
+    integration: Option<CredentialQueryPayloadDiscriminants>,
+) {
+    let code: &'static str = code.into();
+    let integration: &'static str = integration.map_or("none", Into::into);
+    super::counter(
         "scanopy_discovery_warnings_total",
-        "code" => code.to_string(),
-        "integration" => integration.map(|i| i.to_string()).unwrap_or_else(|| "none".to_string()),
+        &[("code", &code), ("integration", &integration)],
     )
     .increment(1);
 }
@@ -118,10 +123,9 @@ fn record_discovery_warning(code: DiscoveryWarningCode, integration: Option<impl
 /// not counted. A queued session cancelled before dispatch publishes no event, so the cancel path
 /// records it directly.
 pub(crate) fn record_discovery_terminal(phase: DiscoveryPhase, reason: DiscoveryTerminalReason) {
-    metrics::counter!(
+    super::counter(
         "scanopy_discovery_terminal_total",
-        "phase" => phase.id(),
-        "reason" => reason.id(),
+        &[("phase", &phase.id()), ("reason", &reason.id())],
     )
     .increment(1);
 }
@@ -133,7 +137,7 @@ impl Subscriber<BillingOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<BillingOperation>>) -> Result<(), Error> {
         for event in events {
-            record_event("billing", event.operation);
+            record_event("billing", (&event.operation).into());
         }
         Ok(())
     }
@@ -150,7 +154,7 @@ impl Subscriber<SetupOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<SetupOperation>>) -> Result<(), Error> {
         for event in events {
-            record_event("setup", event.operation);
+            record_event("setup", (&event.operation).into());
         }
         Ok(())
     }
@@ -164,7 +168,7 @@ impl Subscriber<IssueOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<IssueOperation>>) -> Result<(), Error> {
         for event in events {
-            record_event("issue", event.operation);
+            record_event("issue", (&event.operation).into());
         }
         Ok(())
     }
@@ -178,7 +182,7 @@ impl Subscriber<LicenseOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<LicenseOperation>>) -> Result<(), Error> {
         for event in events {
-            record_event("license", event.operation);
+            record_event("license", (&event.operation).into());
         }
         Ok(())
     }
@@ -195,7 +199,7 @@ impl Subscriber<AnalyticsOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<AnalyticsOperation>>) -> Result<(), Error> {
         for event in events {
-            record_event("analytics", event.operation);
+            record_event("analytics", (&event.operation).into());
         }
         Ok(())
     }
@@ -212,7 +216,7 @@ impl Subscriber<AuthOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<AuthOperation>>) -> Result<(), Error> {
         for event in events {
-            record_event("auth", event.operation);
+            record_event("auth", (&event.operation).into());
         }
         Ok(())
     }
@@ -226,8 +230,8 @@ impl Subscriber<EntityOperation> for MetricsService {
     }
     async fn handle(&self, events: Vec<Event<EntityOperation>>) -> Result<(), Error> {
         for event in events {
-            let entity_type = event.scope.entity_type().discriminant().to_string();
-            record_entity(&entity_type, event.operation);
+            let entity_type: &'static str = event.scope.entity_type().discriminant().into();
+            record_entity(entity_type, (&event.operation).into());
         }
         Ok(())
     }

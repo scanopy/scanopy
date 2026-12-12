@@ -409,7 +409,7 @@ impl BillingOperation {
             }
             BillingOperation::StripeCustomerCreated { customer_id, .. } => {
                 if organization.base.stripe_customer_id.as_deref() != Some(customer_id.as_str()) {
-                    organization.base.stripe_customer_id = Some(customer_id.clone());
+                    organization.base.stripe_customer_id = Some(customer_id.0.clone());
                     changed = true;
                 }
             }

@@ -328,7 +328,7 @@ fn validate_setup_site(
     }
 
     Ok(Some(PendingSiteSetup {
-        name: name.to_string(),
+        name: name.to_string().into(),
         site_id: Uuid::new_v4(),
     }))
 }
@@ -504,7 +504,7 @@ pub(crate) async fn onboarding_state(
         let site_id = pending_setup.site.as_ref().map(|n| n.site_id);
         let site = pending_setup.site.map(|n| OnboardingSiteState {
             id: Some(n.site_id),
-            name: n.name,
+            name: n.name.into_inner(),
         });
         (Some(pending_setup.org_name), site, site_id)
     } else {
@@ -547,7 +547,7 @@ mod tests {
         let site = validate_setup_site(Some(&named), DeploymentType::Community)
             .unwrap()
             .unwrap();
-        assert_eq!(site.name, "Lab");
+        assert_eq!(site.name.0, "Lab");
     }
 
     fn step(

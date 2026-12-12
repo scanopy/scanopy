@@ -1,23 +1,46 @@
 //! What happened to an item on the Setup list, and the fields its events carry.
 
 use super::*;
+use crate::server::shared::telemetry::Redacted;
 
 /// The answers a question item collected.
-#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    Clone,
+    Debug,
+    PartialEq,
+)]
 #[serde(tag = "type")]
 pub enum SetupAnswers {
     Profile {
-        job_title: Option<String>,
-        company_size: Option<String>,
+        /// Typed by the user.
+        #[schema(value_type = Option<String>)]
+        job_title: Redacted<Option<String>>,
+        #[schema(value_type = Option<String>)]
+        company_size: Redacted<Option<String>>,
     },
     ReferralSource {
         referral_source: ReferralSource,
-        referral_source_other: Option<String>,
+        /// Typed by the user.
+        #[schema(value_type = Option<String>)]
+        referral_source_other: Redacted<Option<String>>,
     },
 }
 
 /// How a recorded step finished.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Serialize,
+    Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+)]
 pub enum SetupCompletion {
     /// The user did the step, or answered the question.
     Done,
@@ -26,7 +49,16 @@ pub enum SetupCompletion {
 }
 
 /// The state a step the sweep tracked as open is in when it leaves Open.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Serialize,
+    Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+)]
 pub enum SetupResolution {
     /// Recorded or shown done. `setup_completed` says whether it was done or dismissed.
     Done,
@@ -37,7 +69,17 @@ pub enum SetupResolution {
 }
 
 /// What happened to an item on an org's Setup list.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, strum::Display, EnumDiscriminants)]
+#[derive(
+    strum::IntoStaticStr,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Serialize,
+    Deserialize,
+    Clone,
+    Debug,
+    PartialEq,
+    strum::Display,
+    EnumDiscriminants,
+)]
 #[serde(tag = "type")]
 #[strum(serialize_all = "snake_case")]
 #[strum_discriminants(derive(

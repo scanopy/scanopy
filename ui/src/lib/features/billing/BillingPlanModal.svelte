@@ -9,7 +9,7 @@
 	import { useCheckoutMutation } from '#lib/features/billing/queries.ts';
 	import { onboardingStore } from '#lib/features/auth/stores/onboarding.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 	import type { PaymentFormSource } from '#lib/shared/billing/setup-payment.ts';
 	import { isPlanLapsed, isBillingPlanActive } from '#lib/features/organizations/types.ts';
@@ -178,7 +178,7 @@
 			trackEvent('plan_selected', {
 				plan: plan.type,
 				is_commercial: metadata?.is_commercial ?? false,
-				recommended_plan: recommendedPlan,
+				recommended_plan: recommendedPlan === null ? null : redacted(recommendedPlan),
 				followed_recommendation: recommendedPlan === plan.type
 			});
 

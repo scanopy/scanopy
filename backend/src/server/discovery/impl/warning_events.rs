@@ -63,7 +63,7 @@ impl EventScope for DiscoveryWarningScope {
 /// What leaves the server about a warning: which run, which failure mode, whose integration.
 /// Nothing that identifies a customer's network: no address, no host id, and not the library
 /// diagnostic on `detail`.
-#[derive(Serialize)]
+#[derive(crate::server::shared::telemetry::TelemetrySafe, Serialize)]
 struct DiscoveryWarningMetadata<'a> {
     session_id: Uuid,
     site_id: Uuid,
@@ -74,7 +74,7 @@ struct DiscoveryWarningMetadata<'a> {
     daemon_os: Option<DaemonOs>,
     code: DiscoveryWarningCode,
     /// `"none"` for scan-level findings, matching the metric label.
-    integration: String,
+    integration: &'static str,
 }
 
 impl Operation for DiscoveryWarningCode {
@@ -105,7 +105,7 @@ impl Operation for DiscoveryWarningCode {
         &'a self,
         scope: &'a DiscoveryWarningScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         DiscoveryWarningMetadata {
             session_id: scope.session_id,
             site_id: scope.site_id,
@@ -113,9 +113,7 @@ impl Operation for DiscoveryWarningCode {
             daemon_version: scope.daemon_version.as_ref(),
             daemon_os: scope.daemon_os,
             code: *self,
-            integration: scope
-                .integration
-                .map_or_else(|| "none".to_string(), |i| i.to_string()),
+            integration: scope.integration.map_or("none", Into::into),
         }
     }
 }

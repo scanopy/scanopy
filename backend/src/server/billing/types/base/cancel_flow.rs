@@ -9,6 +9,7 @@ use super::*;
 /// `CancellationInitiated` events. Mirrors the values surfaced in the
 /// in-app cancel flow (Phase 5).
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -94,6 +95,7 @@ impl TypeMetadataProvider for CancelReason {
 
 /// Save-offer choices presented during in-app cancellation (Phase 5).
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -162,7 +164,18 @@ impl TypeMetadataProvider for SaveOffer {
 
 /// Dimension hit when a `FeatureLimitHit` event fires.
 #[derive(
-    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Display, EnumIter, VariantNames,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    Display,
+    EnumIter,
+    VariantNames,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum LimitType {
@@ -175,7 +188,18 @@ pub enum LimitType {
 /// Origin of the request that triggered the limit hit. `Api` covers
 /// user-initiated requests; `Discovery` covers automated discovery flows.
 #[derive(
-    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Display, EnumIter, VariantNames,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    Display,
+    EnumIter,
+    VariantNames,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum LimitSource {

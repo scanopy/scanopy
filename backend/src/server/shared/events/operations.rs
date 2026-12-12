@@ -58,6 +58,15 @@ impl Operation for BillingOperation {
         self.to_string().into()
     }
 
+    /// The operation as it serializes: its type is [`TelemetrySafe`](crate::server::shared::telemetry::TelemetrySafe).
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a OrgScope,
+        _flags: &'a Self::Flags,
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
+        self
+    }
+
     /// The Stripe ids kept out of PostHog, on a line at the event's level.
     fn log(&self, _scope: &OrgScope) -> EventLog {
         match self.describe_log_only_fields() {
@@ -87,6 +96,15 @@ impl Operation for LicenseOperation {
         self.to_string().into()
     }
 
+    /// The operation as it serializes: its type is [`TelemetrySafe`](crate::server::shared::telemetry::TelemetrySafe).
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a OrgScope,
+        _flags: &'a Self::Flags,
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
+        self
+    }
+
     /// The fields kept out of PostHog, on a line at the event's level.
     fn log(&self, _scope: &OrgScope) -> EventLog {
         match self.describe_log_only_fields() {
@@ -113,7 +131,7 @@ impl Operation for SetupOperation {
         &'a self,
         _scope: &'a OrgScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         SetupOperation::metadata(self)
     }
 }
@@ -135,7 +153,7 @@ impl Operation for IssueOperation {
         &'a self,
         _scope: &'a OrgScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         IssueOperation::metadata(self)
     }
 }
@@ -162,6 +180,15 @@ impl Operation for AnalyticsOperation {
 
     fn event_name(&self, _scope: &OrgScope) -> Cow<'static, str> {
         self.to_string().into()
+    }
+
+    /// The operation as it serializes: its type is [`TelemetrySafe`](crate::server::shared::telemetry::TelemetrySafe).
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a OrgScope,
+        _flags: &'a Self::Flags,
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
+        self
     }
 
     /// An email goes to one user, so its send lands on the same person as their click; a share
@@ -209,6 +236,15 @@ impl Operation for AuthOperation {
         }
     }
 
+    /// The operation as it serializes: its type is [`TelemetrySafe`](crate::server::shared::telemetry::TelemetrySafe).
+    fn metadata<'a>(
+        &'a self,
+        _scope: &'a AuthScope,
+        _flags: &'a Self::Flags,
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
+        self
+    }
+
     /// The user the scope names: during login or registration nobody is authenticated yet.
     fn attribution(&self, scope: &AuthScope) -> Attribution {
         scope.user_id.map_or(Attribution::Actor, Attribution::User)
@@ -226,7 +262,7 @@ impl Operation for AuthOperation {
 }
 
 /// Entity events send the entity's id, never the entity.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct EntityMetadata {
     entity_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -289,7 +325,7 @@ impl Operation for EntityOperation {
         &'a self,
         scope: &'a EntityScope,
         flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         EntityMetadata {
             entity_id: scope.entity_id(),
             site_id: match scope {
@@ -307,7 +343,7 @@ impl Operation for EntityOperation {
 
 /// A discovery session's identifiers and outcome. `discovery_type` is the type's name only:
 /// the full value carries the scanned subnets and hosts.
-#[derive(Serialize)]
+#[derive(Serialize, crate::server::shared::telemetry::TelemetrySafe)]
 struct DiscoveryMetadata<'a> {
     session_id: Uuid,
     site_id: Uuid,
@@ -315,8 +351,8 @@ struct DiscoveryMetadata<'a> {
     discovery_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     discovery_subnet_scan: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error_reason: Option<&'a str>,
+    /// Sent as `has_error_reason`: the text is the daemon's and can name its network.
+    error_reason: &'a crate::server::shared::telemetry::Withheld<Option<String>>,
     /// Splits stalls from failures the daemon reported, which share `discovery_failed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<DiscoveryTerminalReason>,
@@ -341,7 +377,7 @@ impl Operation for DiscoveryPhase {
         &'a self,
         scope: &'a DiscoveryScope,
         _flags: &'a Self::Flags,
-    ) -> impl Serialize + Send + 'a {
+    ) -> impl crate::server::shared::telemetry::TelemetrySafe + Send + 'a {
         DiscoveryMetadata {
             session_id: scope.session_id,
             site_id: scope.site_id,
@@ -351,7 +387,7 @@ impl Operation for DiscoveryPhase {
                 DiscoveryType::Network { subnet_ids, .. } => Some(subnet_ids.is_some()),
                 _ => None,
             },
-            error_reason: scope.error_reason.as_deref(),
+            error_reason: &scope.error_reason,
             reason: scope.reason,
         }
     }
@@ -385,6 +421,7 @@ pub(crate) mod tests {
                 traits::{Event, EventProperties},
                 types::AuthMethod,
             },
+            telemetry::TelemetryJson,
             types::examples,
         },
         subnets::r#impl::correction_events::{SubnetCorrection, SubnetCorrectionScope},
@@ -397,7 +434,7 @@ pub(crate) mod tests {
     pub(crate) struct Sample {
         pub name: String,
         pub attribution: Attribution,
-        pub properties: EventProperties<Value>,
+        pub properties: EventProperties<TelemetryJson>,
     }
 
     pub(crate) fn sample<Op: Operation>(event: Event<Op>, organization_id: Uuid) -> Sample {
@@ -406,7 +443,7 @@ pub(crate) mod tests {
             attribution: event.attribution(),
             properties: event
                 .properties(Some(organization_id))
-                .map_metadata(|m| serde_json::to_value(m).expect("metadata serializes")),
+                .map_metadata(|m| TelemetryJson::new(&m).expect("metadata serializes")),
         }
     }
 
@@ -547,7 +584,7 @@ pub(crate) mod tests {
                         session_id,
                         daemon_id,
                         discovery_type: DiscoveryType::default(),
-                        error_reason: None,
+                        error_reason: Default::default(),
                         reason: None,
                         last_update_at: None,
                         previous_phase: None,
@@ -673,7 +710,7 @@ pub(crate) mod tests {
             session_id: Uuid::new_v4(),
             daemon_id: Uuid::new_v4(),
             discovery_type: DiscoveryType::default(),
-            error_reason: None,
+            error_reason: Default::default(),
             reason: None,
             last_update_at: None,
             previous_phase: None,

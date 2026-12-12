@@ -98,7 +98,7 @@
 
 	let checked = $state<Record<string, boolean>>({});
 	// Which checks people tick shows where a server that never checked in got stuck.
-	function toggle(id: string) {
+	function toggle(id: 'edition' | 'key' | 'reach' | 'logs') {
 		checked[id] = !checked[id];
 		if (checked[id]) {
 			trackEvent('server_setup_troubleshooting_checked', {

@@ -2,6 +2,8 @@
 use super::*;
 use strum::IntoEnumIterator;
 
+use crate::server::shared::telemetry::{Disclosed, Redacted, Withheld};
+
 // ===========================================================================
 // Domain invoice snapshot — typed projection of `stripe_billing::Invoice` for
 // event payloads. Carries exactly the fields the usage-summary email needs to
@@ -9,7 +11,17 @@ use strum::IntoEnumIterator;
 // ===========================================================================
 
 #[derive(
-    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Display, VariantNames,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+    Display,
+    VariantNames,
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -26,23 +38,45 @@ pub enum BillingReason {
     Other,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 pub struct BillingInvoiceLineItem {
-    pub description: Option<String>,
+    /// Stripe's line text, which can carry a custom description.
+    pub description: Redacted<Option<String>>,
     pub amount_cents: i64,
     pub period_start: DateTime<Utc>,
     pub period_end: DateTime<Utc>,
     /// Stripe product the line's price belongs to (`BillingPlan::stripe_product_id`
     /// for plan lines). `None` for a line without a price.
     #[serde(default)]
-    pub product: Option<String>,
+    #[telemetry(reason = "a Stripe product id")]
+    pub product: Disclosed<Option<String>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 pub struct BillingInvoice {
-    pub stripe_invoice_id: String,
+    #[telemetry(reason = "a Stripe invoice id")]
+    pub stripe_invoice_id: Disclosed<String>,
     pub amount_paid_cents: i64,
-    pub currency: String,
+    #[telemetry(reason = "an ISO 4217 currency code")]
+    pub currency: Disclosed<String>,
     pub created_at: DateTime<Utc>,
     pub period_start: DateTime<Utc>,
     pub period_end: DateTime<Utc>,
@@ -50,10 +84,12 @@ pub struct BillingInvoice {
     pub line_items: Vec<BillingInvoiceLineItem>,
     /// Public link to Stripe's rendered PDF for this invoice. Stripe generates
     /// it lazily, so it can be `None` immediately after payment.
-    pub invoice_pdf: Option<String>,
+    /// Sent as `has_invoice_pdf`: the URL opens the PDF without signing in.
+    pub invoice_pdf: Withheld<Option<String>>,
     /// Public link to Stripe's hosted invoice page — the fallback when the PDF
     /// isn't ready in time to attach.
-    pub hosted_invoice_url: Option<String>,
+    /// Sent as `has_hosted_invoice_url`.
+    pub hosted_invoice_url: Withheld<Option<String>>,
     /// How Stripe collects this invoice. Defaulted for events published
     /// before this field existed, all of which were card charges.
     #[serde(default)]
@@ -64,7 +100,7 @@ pub struct BillingInvoice {
     /// Purchase order number printed on this invoice, stamped from the
     /// customer's invoice custom fields when Stripe finalized it.
     #[serde(default)]
-    pub po_number: Option<String>,
+    pub po_number: Redacted<Option<String>>,
     /// What the customer actually owes on this invoice, as Stripe computed it.
     /// A proration that credits more than it charges comes to zero here, with
     /// the difference going to the customer's balance rather than a refund.
@@ -81,7 +117,18 @@ pub struct BillingInvoice {
 pub const PO_NUMBER_FIELD: &str = "PO Number";
 
 /// How Stripe collects payment for an invoice.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Hash,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum InvoiceCollection {
     /// Charged to the customer's saved payment method.
@@ -186,9 +233,14 @@ pub(crate) fn ts_to_chrono(ts: i64) -> DateTime<Utc> {
 impl From<&stripe_billing::Invoice> for BillingInvoice {
     fn from(inv: &stripe_billing::Invoice) -> Self {
         Self {
-            stripe_invoice_id: inv.id.as_ref().map(|id| id.to_string()).unwrap_or_default(),
+            stripe_invoice_id: inv
+                .id
+                .as_ref()
+                .map(|id| id.to_string())
+                .unwrap_or_default()
+                .into(),
             amount_paid_cents: inv.amount_paid,
-            currency: inv.currency.to_string(),
+            currency: inv.currency.to_string().into(),
             created_at: ts_to_chrono(inv.created),
             period_start: ts_to_chrono(inv.period_start),
             period_end: ts_to_chrono(inv.period_end),
@@ -199,15 +251,16 @@ impl From<&stripe_billing::Invoice> for BillingInvoice {
                 .iter()
                 .map(BillingInvoiceLineItem::from)
                 .collect(),
-            invoice_pdf: inv.invoice_pdf.clone(),
-            hosted_invoice_url: inv.hosted_invoice_url.clone(),
+            invoice_pdf: inv.invoice_pdf.clone().into(),
+            hosted_invoice_url: inv.hosted_invoice_url.clone().into(),
             collection: inv.collection_method.clone().into(),
             due_date: inv.due_date.map(ts_to_chrono),
             po_number: inv
                 .custom_fields
                 .as_ref()
                 .and_then(|fields| fields.iter().find(|field| field.name == PO_NUMBER_FIELD))
-                .map(|field| field.value.clone()),
+                .map(|field| field.value.clone())
+                .into(),
             amount_due_cents: inv.amount_due,
             total_cents: inv.total,
         }
@@ -217,7 +270,7 @@ impl From<&stripe_billing::Invoice> for BillingInvoice {
 impl From<&stripe_billing::InvoiceLineItem> for BillingInvoiceLineItem {
     fn from(item: &stripe_billing::InvoiceLineItem) -> Self {
         Self {
-            description: item.description.clone(),
+            description: item.description.clone().into(),
             amount_cents: item.amount,
             period_start: ts_to_chrono(item.period.start),
             period_end: ts_to_chrono(item.period.end),
@@ -225,7 +278,8 @@ impl From<&stripe_billing::InvoiceLineItem> for BillingInvoiceLineItem {
                 .pricing
                 .as_ref()
                 .and_then(|pricing| pricing.price_details.as_ref())
-                .map(|details| details.product.clone()),
+                .map(|details| details.product.clone())
+                .into(),
         }
     }
 }
@@ -250,29 +304,29 @@ mod tests {
 
     fn line(product: Option<String>, period_end: DateTime<Utc>) -> BillingInvoiceLineItem {
         BillingInvoiceLineItem {
-            description: None,
+            description: None.into(),
             amount_cents: 0,
             period_start: period_end - chrono::Duration::days(365),
             period_end,
-            product,
+            product: product.into(),
         }
     }
 
     fn invoice(line_items: Vec<BillingInvoiceLineItem>) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
-            stripe_invoice_id: "in_test".to_string(),
+            stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
-            currency: "usd".to_string(),
+            currency: "usd".to_string().into(),
             created_at: now,
             period_start: now,
             period_end: now,
             billing_reason: BillingReason::SubscriptionCreate,
             line_items,
-            invoice_pdf: None,
-            hosted_invoice_url: None,
+            invoice_pdf: None.into(),
+            hosted_invoice_url: None.into(),
             collection: InvoiceCollection::ChargeAutomatically,
-            po_number: None,
+            po_number: None.into(),
             amount_due_cents: 0,
             total_cents: 0,
             due_date: None,

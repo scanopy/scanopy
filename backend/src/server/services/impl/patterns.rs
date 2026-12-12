@@ -192,6 +192,7 @@ impl MatchConfidence {
 /// one — a variant nothing produces gives a service definition a pattern that can never match, and
 /// `every_client_probe_variant_has_a_producer` is what now says so.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,

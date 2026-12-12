@@ -483,7 +483,7 @@ impl BillingService {
                 },
                 BillingOperation::InvoiceFinalizationFailed {
                     invoice: snapshot,
-                    reason,
+                    reason: reason.into(),
                 },
                 AuthenticatedEntity::System,
             ))
@@ -1041,7 +1041,7 @@ pub(super) fn resumed_term_end(
 fn defaulted_license_invoices(open: &[BillingInvoice], as_of: DateTime<Utc>) -> Vec<String> {
     open.iter()
         .filter(|invoice| invoice.due_date.is_some_and(|due| due < as_of))
-        .map(|invoice| invoice.stripe_invoice_id.clone())
+        .map(|invoice| invoice.stripe_invoice_id.0.clone())
         .collect()
 }
 
@@ -1119,16 +1119,16 @@ mod tests {
     fn licensed_invoice(collection: InvoiceCollection, licensed: bool) -> BillingInvoice {
         let now = crate::server::shared::clock::now();
         BillingInvoice {
-            stripe_invoice_id: "in_test".to_string(),
+            stripe_invoice_id: "in_test".to_string().into(),
             amount_paid_cents: 0,
-            currency: "usd".to_string(),
+            currency: "usd".to_string().into(),
             created_at: now,
             period_start: now,
             period_end: now,
             billing_reason: BillingReason::SubscriptionCycle,
             line_items: vec![
                 crate::server::billing::types::base::BillingInvoiceLineItem {
-                    description: None,
+                    description: None.into(),
                     amount_cents: 400_000,
                     period_start: now,
                     period_end: now + chrono::Duration::days(365),
@@ -1136,14 +1136,15 @@ mod tests {
                         get_self_hosted_standard_plan().stripe_product_id()
                     } else {
                         get_enterprise_plan().stripe_product_id()
-                    }),
+                    })
+                    .into(),
                 },
             ],
-            invoice_pdf: None,
-            hosted_invoice_url: None,
+            invoice_pdf: None.into(),
+            hosted_invoice_url: None.into(),
             collection,
             due_date: Some(now + chrono::Duration::days(30)),
-            po_number: None,
+            po_number: None.into(),
             amount_due_cents: 400_000,
             total_cents: 400_000,
         }
@@ -1197,7 +1198,7 @@ mod tests {
         // what the caller passes: every timestamp here is one Stripe reported.
         let cancelled_at = crate::server::shared::clock::now();
         let with = |id: &str, due: Option<DateTime<Utc>>| BillingInvoice {
-            stripe_invoice_id: id.to_string(),
+            stripe_invoice_id: id.to_string().into(),
             due_date: due,
             ..licensed_invoice(InvoiceCollection::SendInvoice, true)
         };

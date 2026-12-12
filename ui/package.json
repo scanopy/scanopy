@@ -97,6 +97,7 @@
 		"ipaddr.js": "^2.2.0",
 		"jquery": "^3.7.1",
 		"just-throttle": "^4.2.0",
+		"linkifyjs": "^4.4.0",
 		"openapi-fetch": "^0.15.0",
 		"openapi-typescript": "^7.10.1",
 		"postcss": "^8.5.15",

@@ -62,7 +62,7 @@
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { billingPlans, entities } from '#lib/shared/stores/metadata.ts';
 	import { copyText } from '#lib/shared/utils/clipboard.ts';
-	import { trackEvent } from '#lib/shared/utils/analytics.ts';
+	import { redacted, trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -527,7 +527,7 @@
 		onSubmitInvalid: ({ formApi }) => {
 			const invalidFields = Object.entries(formApi.state.fieldMeta)
 				.filter(([, meta]) => (meta?.errors?.length ?? 0) > 0)
-				.map(([name]) => name);
+				.map(([name]) => redacted(name));
 			trackEvent('server_setup_step_blocked', { step: 'configure', invalid_fields: invalidFields });
 		},
 		onSubmit: ({ value }) => {
@@ -1121,7 +1121,7 @@
 		resetProgress();
 		resetCopied();
 		// Opened from a link carries no source.
-		trackEvent('server_setup_opened', { source: $modalState.source ?? 'link' });
+		trackEvent('server_setup_opened', { source: redacted($modalState.source ?? 'link') });
 	}
 
 	function handleClose() {

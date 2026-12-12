@@ -1,4 +1,5 @@
 import type { PostHog } from 'posthog-js';
+import { sanitizeUrl } from '#lib/shared/utils/telemetry-redaction.ts';
 
 /**
  * First-touch / session-entry attribution capture.
@@ -14,8 +15,21 @@ const FIRST_TOUCH_KEY = 'scanopy_first_touch';
 const SESSION_ENTRY_KEY = 'scanopy_session_entry';
 const LANDING_PAGEVIEW_DROPPED_KEY = 'scanopy_landing_pageview_dropped';
 
-const UTM_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'] as const;
-const CLICK_ID_PARAMS = ['gclid', 'fbclid', 'msclkid', 'ttclid', 'li_fat_id', 'twclid'] as const;
+export const UTM_PARAMS = [
+	'utm_source',
+	'utm_medium',
+	'utm_campaign',
+	'utm_term',
+	'utm_content'
+] as const;
+export const CLICK_ID_PARAMS = [
+	'gclid',
+	'fbclid',
+	'msclkid',
+	'ttclid',
+	'li_fat_id',
+	'twclid'
+] as const;
 
 export interface AttributionSnapshot {
 	landing_url: string;
@@ -37,7 +51,7 @@ export interface AttributionSnapshot {
 
 function buildSnapshot(): AttributionSnapshot {
 	const snapshot: AttributionSnapshot = {
-		landing_url: window.location.href,
+		landing_url: sanitizeUrl(window.location.href),
 		landing_path: window.location.pathname,
 		referrer: document.referrer,
 		ts: new Date().toISOString()

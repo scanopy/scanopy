@@ -429,7 +429,7 @@ impl DiscoveryUpdatePayload {
                 session_id: self.session_id,
                 daemon_id: self.daemon_id,
                 discovery_type: self.discovery_type.clone(),
-                error_reason: self.error.clone(),
+                error_reason: self.error.clone().into(),
                 reason: self.reason,
                 last_update_at: self.last_update_at,
                 previous_phase: None,

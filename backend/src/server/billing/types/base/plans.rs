@@ -9,6 +9,7 @@ use crate::server::license::types::LicensePlan;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -133,7 +134,19 @@ impl BillingPlan {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Default, Hash, ToSchema)]
+#[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    Copy,
+    PartialEq,
+    Eq,
+    Default,
+    Hash,
+    ToSchema,
+)]
 pub struct PlanConfig {
     /// Fixed charge per billing period, in cents.
     pub base_cents: i64,
@@ -193,7 +206,18 @@ pub enum PurchaseFlow {
 }
 
 #[derive(
-    Debug, Clone, Serialize, Deserialize, Display, Default, Copy, PartialEq, Eq, Hash, ToSchema,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    Display,
+    Default,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    ToSchema,
 )]
 pub enum BillingRate {
     #[default]

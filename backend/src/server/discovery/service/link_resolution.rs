@@ -87,10 +87,9 @@ fn record_pass(protocol: &'static str, outcome: ResolutionOutcome, started: std:
     let outcome: &'static str = outcome.into();
     // Neither a site nor a session label: the series would be unbounded, and the use of this
     // number is its distribution.
-    metrics::histogram!(
+    crate::server::metrics::histogram(
         "scanopy_link_resolution_duration_seconds",
-        "protocol" => protocol,
-        "outcome" => outcome,
+        &[("protocol", &protocol), ("outcome", &outcome)],
     )
     .record(started.elapsed().as_secs_f64());
 }

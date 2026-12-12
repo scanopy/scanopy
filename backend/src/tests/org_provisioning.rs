@@ -42,7 +42,7 @@ async fn sign_up(state: &AppState, email: &str) -> anyhow::Result<Uuid> {
             provision_org: ProvisionOrg::New(PendingSetup {
                 org_name: "Acme".to_string(),
                 site: Some(PendingSiteSetup {
-                    name: "Head Office".to_string(),
+                    name: "Head Office".to_string().into(),
                     site_id: Uuid::new_v4(),
                 }),
                 use_case: UseCase::InternalIt,

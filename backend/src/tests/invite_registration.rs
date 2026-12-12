@@ -282,7 +282,7 @@ async fn an_uninvited_sign_up_with_registration_enabled_creates_a_new_org() {
             crate::server::auth::r#impl::base::PendingSetup {
                 org_name: "Lab".to_string(),
                 site: Some(crate::server::auth::r#impl::base::PendingSiteSetup {
-                    name: "Home".to_string(),
+                    name: "Home".to_string().into(),
                     site_id: Uuid::new_v4(),
                 }),
                 use_case: crate::server::organizations::r#impl::base::UseCase::Other,
