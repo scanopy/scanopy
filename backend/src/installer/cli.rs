@@ -52,17 +52,31 @@ pub enum DaemonCommand {
     List,
 }
 
+/// Read when `--release-dir` isn't given, so a machine can point every install at one folder.
+const RELEASE_DIR_ENV: &str = "SCANOPY_RELEASE_DIR";
+
 #[derive(Args)]
 pub struct DownloadArgs {
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
+    /// Install from a folder holding release assets and their `SHA256SUMS` instead of
+    /// downloading. A local build is tested this way before it is released.
+    #[arg(long, hide = true)]
+    pub release_dir: Option<std::path::PathBuf>,
 }
 
 impl DownloadArgs {
     fn source(&self) -> ReleaseSource {
-        ReleaseSource::Online {
-            gateway: !self.no_download_gateway,
+        let dir = self
+            .release_dir
+            .clone()
+            .or_else(|| std::env::var_os(RELEASE_DIR_ENV).map(Into::into));
+        match dir {
+            Some(dir) => ReleaseSource::Dir(dir),
+            None => ReleaseSource::Online {
+                gateway: !self.no_download_gateway,
+            },
         }
     }
 }
@@ -140,5 +154,26 @@ mod tests {
         );
         assert_eq!(args.install.args.daemon_api_key.as_deref(), Some("key"));
         assert!(!args.download.no_download_gateway);
+    }
+
+    /// A local folder replaces the online download, so a build is installed with its checksums
+    /// checked before it is released.
+    #[test]
+    fn a_release_dir_installs_from_the_folder() {
+        let cli = Cli::try_parse_from([
+            "scanopy",
+            "daemon",
+            "install",
+            "--release-dir",
+            "/opt/scanopy-local",
+        ])
+        .unwrap();
+        let Target::Daemon(DaemonCommand::Install(args)) = cli.target else {
+            panic!("expected daemon install");
+        };
+        assert!(matches!(
+            args.download.source(),
+            ReleaseSource::Dir(dir) if dir == std::path::Path::new("/opt/scanopy-local")
+        ));
     }
 }

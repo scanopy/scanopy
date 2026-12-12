@@ -1,4 +1,4 @@
-.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms daemon-stall daemon-stall-clear help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-cli selfhosted-host-server-image selfhosted-host-down
+.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms daemon-stall daemon-stall-clear help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-load selfhosted-host-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -361,6 +361,7 @@ dev-server-selfhosted:
 	make generate-fixtures
 	@export DATABASE_URL="postgresql://postgres:password@localhost:5432/scanopy" && \
 	export SCANOPY_LICENSE_SERVER_URL="$$(tools/self-hosted-host/host.sh cloud-url)" && \
+	export SCANOPY_PUBLIC_URL="$$SCANOPY_LICENSE_SERVER_URL" && \
 	echo "Install commands will check in at $$SCANOPY_LICENSE_SERVER_URL" && \
 	cd backend && $(OP_RUN) cargo run --bin server -- --log-level debug
 
@@ -380,11 +381,10 @@ selfhosted-host-copy:
 selfhosted-host-offline:
 	@tools/self-hosted-host/host.sh offline
 
-selfhosted-host-cli:
-	@tools/self-hosted-host/host.sh cli
-
-selfhosted-host-server-image:
-	@tools/self-hosted-host/host.sh server-image
+# Builds the scanopy CLI, plus any of daemon, server-binary and server-image, into the stand-in.
+# Asks which unless WHAT names them, e.g. make selfhosted-host-load WHAT="daemon server-image".
+selfhosted-host-load:
+	@SCANOPY_BUILD_WRAPPER="$(SCANOPY_BUILD_WRAPPER)" tools/self-hosted-host/host.sh load $(WHAT)
 
 selfhosted-host-down:
 	@tools/self-hosted-host/host.sh down
