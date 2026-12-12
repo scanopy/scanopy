@@ -1,0 +1,466 @@
+//! The plan picker's one routing rule (`BillingService::choose_plan`) and the customer every
+//! route creates, against a stand-in Stripe that records what it receives. Cloud and license
+//! buyers follow the same rule; the only difference kept is that a cloud trial needs a card.
+
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::http::{Method, StatusCode, Uri};
+use email_address::EmailAddress;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::self_hosted_licensing::{reload, test_state_with_email_dir};
+use super::stripe_webhooks::{STRIPE_OUTAGE, billing_with, subscription_for};
+use super::{organization, user};
+use crate::server::auth::middleware::auth::AuthenticatedEntity;
+use crate::server::billing::plans::{
+    get_free_plan, get_purchasable_plans, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
+};
+use crate::server::billing::service::BillingService;
+use crate::server::billing::types::base::{BillingPlan, PlanStatus};
+use crate::server::config::AppState;
+use crate::server::organizations::r#impl::base::Organization;
+use crate::server::shared::events::types::UpdateReason;
+use crate::server::shared::services::traits::CrudService;
+use crate::server::users::r#impl::permissions::UserOrgPermissions;
+
+const CUSTOMER_ID: &str = "cus_PlanChoice";
+const PAYMENT_METHOD: &str =
+    include_str!("../server/billing/service/fixtures/payment_method_attached.dahlia.json");
+
+/// One request the stand-in received: method, path, and the form fields of its body.
+#[derive(Debug, Clone)]
+struct Received {
+    method: Method,
+    path: String,
+    form: Vec<(String, String)>,
+}
+
+impl Received {
+    fn field(&self, key: &str) -> Option<&str> {
+        self.form
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// What the stand-in Stripe holds for one org.
+#[derive(Clone)]
+struct Account {
+    org_id: Uuid,
+    /// A card is on the customer.
+    has_card: bool,
+    /// The org's live subscription, listed for the customer, as a trial of this plan.
+    live_trial: Option<BillingPlan>,
+}
+
+type Log = Arc<Mutex<Vec<Received>>>;
+
+fn list(data: Vec<Value>) -> String {
+    json!({"object": "list", "data": data, "has_more": false, "url": "/v1/list"}).to_string()
+}
+
+/// The recorded subscription for the account's org, as `status` on `plan`.
+fn subscription(org_id: Uuid, plan: BillingPlan, status: &str) -> Value {
+    let mut sub: Value = serde_json::from_str(&subscription_for(org_id)).unwrap();
+    let now = crate::server::shared::clock::now();
+    sub["customer"] = CUSTOMER_ID.into();
+    sub["metadata"]["plan"] = serde_json::to_string(&plan).unwrap().into();
+    sub["status"] = status.into();
+    sub["trial_start"] = now.timestamp().into();
+    sub["trial_end"] = (now + chrono::Duration::days(30)).timestamp().into();
+    sub
+}
+
+fn plan_of(form: &[(String, String)]) -> Option<BillingPlan> {
+    form.iter()
+        .find(|(k, _)| k == "metadata[plan]")
+        .and_then(|(_, v)| serde_json::from_str(v).ok())
+}
+
+/// A stand-in Stripe serving `account`, recording every request into `log`.
+fn stand_in(account: Account, log: Log) -> Router {
+    Router::new().fallback(move |method: Method, uri: Uri, body: Bytes| {
+        let account = account.clone();
+        let log = log.clone();
+        async move {
+            let form: Vec<(String, String)> =
+                url::form_urlencoded::parse(&body).into_owned().collect();
+            let path = uri.path().to_string();
+            log.lock().unwrap().push(Received {
+                method: method.clone(),
+                path: path.clone(),
+                form: form.clone(),
+            });
+            let fallback_plan = account
+                .live_trial
+                .unwrap_or_else(get_self_hosted_standard_plan);
+            let sub = |plan: BillingPlan, status: &str| {
+                subscription(account.org_id, plan, status).to_string()
+            };
+            let customer = json!({
+                "id": CUSTOMER_ID, "object": "customer", "created": 1_790_000_000, "livemode": false
+            })
+            .to_string();
+            let body = match (method.as_str(), path.as_str()) {
+                ("GET", "/v1/customers/search") => json!({
+                    "object": "search_result", "data": [], "has_more": false,
+                    "next_page": null, "url": "/v1/customers/search"
+                })
+                .to_string(),
+                ("POST", "/v1/customers") => customer,
+                ("POST", p) if p.starts_with("/v1/customers/") => customer,
+                ("GET", p) if p.ends_with("/payment_methods") => {
+                    let cards = if account.has_card {
+                        let event: Value = serde_json::from_str(PAYMENT_METHOD).unwrap();
+                        vec![event["data"]["object"].clone()]
+                    } else {
+                        vec![]
+                    };
+                    list(cards)
+                }
+                ("GET", p) if p.ends_with("/tax_ids") => list(vec![]),
+                ("GET", "/v1/prices/search") => {
+                    let price = subscription(account.org_id, fallback_plan, "active")["items"]
+                        ["data"][0]["price"]
+                        .clone();
+                    json!({
+                        "object": "search_result", "data": [price], "has_more": false,
+                        "next_page": null, "url": "/v1/prices/search"
+                    })
+                    .to_string()
+                }
+                ("GET", "/v1/subscriptions") => list(
+                    account
+                        .live_trial
+                        .map(|plan| vec![subscription(account.org_id, plan, "trialing")])
+                        .unwrap_or_default(),
+                ),
+                ("POST", "/v1/subscriptions") => {
+                    let status = if form.iter().any(|(k, _)| k == "trial_period_days") {
+                        "trialing"
+                    } else {
+                        "active"
+                    };
+                    sub(plan_of(&form).unwrap_or(fallback_plan), status)
+                }
+                (_, p) if p.starts_with("/v1/subscriptions/") => {
+                    sub(plan_of(&form).unwrap_or(fallback_plan), "trialing")
+                }
+                _ => return (StatusCode::NOT_FOUND, STRIPE_OUTAGE.to_string()),
+            };
+            (StatusCode::OK, body)
+        }
+    })
+}
+
+/// An org with an owner, shaped by `shape`, and billing against a stand-in serving `account`.
+async fn org_on_stand_in(
+    state: &AppState,
+    account: Account,
+    shape: impl Fn(&mut Organization),
+) -> (BillingService, Organization, Log) {
+    let log = Log::default();
+    let billing = billing_with(state, stand_in(account.clone(), log.clone())).await;
+
+    let mut org = organization();
+    org.id = account.org_id;
+    org.base.name = "Lone Oak Networks".to_string();
+    shape(&mut org);
+    let org = state
+        .services
+        .organization_service
+        .create(org, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let mut owner = user(&org.id);
+    owner.base.email = EmailAddress::new_unchecked(owner_email(org.id));
+    owner.base.permissions = UserOrgPermissions::Owner;
+    owner.base.email_verified = true;
+    state
+        .services
+        .user_service
+        .create(owner, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    // `create` leaves billing fields to their own writers; set them as the test needs.
+    let mut stored = reload(state, org.id).await;
+    shape(&mut stored);
+    let org = state
+        .services
+        .organization_service
+        .update(
+            &mut stored,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    (billing, org, log)
+}
+
+/// The owner's address for the org; unique, since an address belongs to one user.
+fn owner_email(org_id: Uuid) -> String {
+    format!("owner-{org_id}@example.test")
+}
+
+fn pro() -> BillingPlan {
+    get_purchasable_plans()
+        .into_iter()
+        .find(|plan| matches!(plan, BillingPlan::Pro(_)))
+        .unwrap()
+}
+
+fn requests(log: &Log, method: Method, path: &str) -> Vec<Received> {
+    log.lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r.method == method && r.path == path)
+        .cloned()
+        .collect()
+}
+
+fn created_subscriptions(log: &Log) -> Vec<Received> {
+    requests(log, Method::POST, "/v1/subscriptions")
+}
+
+fn no_hosted_page_requested(log: &Log) -> bool {
+    !log.lock()
+        .unwrap()
+        .iter()
+        .any(|r| r.path.starts_with("/v1/checkout") || r.path.starts_with("/v1/billing_portal"))
+}
+
+/// The license route (first key) and the cloud route (card dialog) both create the customer
+/// with the org's name, the owner's email and the org id, and record it on the org row.
+#[tokio::test]
+async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+
+    let license = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live_trial: None,
+    };
+    let (billing, org, log) = org_on_stand_in(&state, license.clone(), |org| {
+        org.base.plan = get_self_hosted_standard_plan();
+    })
+    .await;
+    billing
+        .ensure_license_trial(&org, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let license_create = requests(&log, Method::POST, "/v1/customers");
+
+    let cloud = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live_trial: None,
+    };
+    let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
+        org.base.plan = get_free_plan();
+    })
+    .await;
+    let details = serde_json::from_value(json!({
+        "name": "Lone Oak Networks LLC",
+        "address": {"line1": "1 Main St", "city": "Austin", "postal_code": "78701", "country": "US"}
+    }))
+    .unwrap();
+    billing
+        .save_card_billing_details(cloud.org_id, details, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let cloud_create = requests(&log, Method::POST, "/v1/customers");
+
+    for (create, org_id) in [
+        (license_create, license.org_id),
+        (cloud_create, cloud.org_id),
+    ] {
+        assert_eq!(create.len(), 1, "{create:?}");
+        let create = &create[0];
+        assert_eq!(create.field("name"), Some("Lone Oak Networks"));
+        assert_eq!(create.field("email"), Some(owner_email(org_id).as_str()));
+        assert_eq!(
+            create.field("metadata[organization_id]"),
+            Some(org_id.to_string().as_str())
+        );
+        assert_eq!(
+            reload(&state, org_id)
+                .await
+                .base
+                .stripe_customer_id
+                .as_deref(),
+            Some(CUSTOMER_ID)
+        );
+    }
+}
+
+/// A trial with a cancellation scheduled is still a trial: picking another plan changes the
+/// subscription in place, keeps the trial and clears the cancellation. It used to open a
+/// second subscription through Checkout.
+#[tokio::test]
+async fn a_trial_with_a_scheduled_cancellation_changes_plan_in_place() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let account = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live_trial: Some(get_self_hosted_standard_plan()),
+    };
+    let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
+        org.base.plan = get_self_hosted_standard_plan();
+        org.base.plan_status = Some(PlanStatus::PendingCancellation);
+        org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        org.base.trial_end_date =
+            Some(crate::server::shared::clock::now() + chrono::Duration::days(10));
+    })
+    .await;
+
+    billing
+        .choose_plan(
+            account.org_id,
+            get_self_hosted_plus_plan(),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    assert!(created_subscriptions(&log).is_empty());
+    let updates: Vec<_> = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r.method == Method::POST && r.path.starts_with("/v1/subscriptions/"))
+        .cloned()
+        .collect();
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(updates[0].field("cancel_at_period_end"), Some("false"));
+    assert_eq!(plan_of(&updates[0].form), Some(get_self_hosted_plus_plan()));
+    assert!(no_hosted_page_requested(&log));
+}
+
+/// With no trial available and no way to pay, the picker is refused and Stripe is asked to
+/// create nothing, for a license org that lapsed and for a cloud org that lapsed to Free.
+#[tokio::test]
+async fn an_org_with_no_way_to_pay_is_refused_and_nothing_is_created() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let lapsed: [(BillingPlan, fn(&mut Organization)); 2] = [
+        (get_self_hosted_standard_plan(), |org| {
+            org.base.plan = get_self_hosted_standard_plan();
+            org.base.plan_status = Some(PlanStatus::Cancelled);
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        }),
+        (pro(), |org| {
+            org.base.plan = get_free_plan();
+            org.base.last_downgrade_from_plan = Some(get_self_hosted_standard_plan());
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        }),
+    ];
+
+    for (target, shape) in lapsed {
+        let account = Account {
+            org_id: Uuid::new_v4(),
+            has_card: false,
+            live_trial: None,
+        };
+        let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
+
+        let error = billing
+            .choose_plan(account.org_id, target, AuthenticatedEntity::System)
+            .await
+            .unwrap_err();
+
+        assert!(error.to_string().contains("payment method"), "{error}");
+        assert!(created_subscriptions(&log).is_empty());
+        assert!(no_hosted_page_requested(&log));
+    }
+}
+
+/// An org that held a paid plan gets no second trial on either ladder: with a card, it gets
+/// a paid subscription straight away.
+#[tokio::test]
+async fn an_org_that_paid_before_gets_a_paid_subscription_and_no_trial() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+    let lapsed: [(BillingPlan, fn(&mut Organization)); 2] = [
+        (get_self_hosted_standard_plan(), |org| {
+            org.base.plan = get_self_hosted_standard_plan();
+            org.base.plan_status = Some(PlanStatus::Cancelled);
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        }),
+        (pro(), |org| {
+            org.base.plan = get_free_plan();
+            org.base.last_downgrade_from_plan = Some(get_self_hosted_standard_plan());
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        }),
+    ];
+
+    for (target, shape) in lapsed {
+        let account = Account {
+            org_id: Uuid::new_v4(),
+            has_card: true,
+            live_trial: None,
+        };
+        let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
+
+        billing
+            .choose_plan(account.org_id, target, AuthenticatedEntity::System)
+            .await
+            .unwrap();
+
+        let created = created_subscriptions(&log);
+        assert_eq!(created.len(), 1, "{created:?}");
+        assert_eq!(created[0].field("trial_period_days"), None);
+        assert_eq!(plan_of(&created[0].form), Some(target));
+        assert!(no_hosted_page_requested(&log));
+    }
+}
+
+/// A license signup trials from the picker with no card, and the trial lands on the org row.
+/// A new cloud org is refused until a card is on file, since its trial converts on it.
+#[tokio::test]
+async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+
+    let license = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live_trial: None,
+    };
+    let (billing, _, log) = org_on_stand_in(&state, license.clone(), |org| {
+        org.base.plan = get_self_hosted_standard_plan();
+    })
+    .await;
+    billing
+        .choose_plan(
+            license.org_id,
+            get_self_hosted_standard_plan(),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    let created = created_subscriptions(&log);
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert!(created[0].field("trial_period_days").is_some());
+    let org = reload(&state, license.org_id).await;
+    assert_eq!(org.base.plan_status, Some(PlanStatus::Trialing));
+    assert!(org.base.trial_end_date.is_some());
+
+    let cloud = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live_trial: None,
+    };
+    let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
+        org.base.plan = get_free_plan();
+    })
+    .await;
+    let error = billing
+        .choose_plan(cloud.org_id, pro(), AuthenticatedEntity::System)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("payment method"), "{error}");
+    assert!(created_subscriptions(&log).is_empty());
+    assert_eq!(reload(&state, cloud.org_id).await.base.plan_status, None);
+}

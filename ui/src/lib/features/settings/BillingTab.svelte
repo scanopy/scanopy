@@ -17,7 +17,6 @@
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { trackEvent, trackOncePerSession } from '#lib/shared/utils/analytics.ts';
 	import {
-		useCustomerPortalMutation,
 		useResumeSubscriptionMutation,
 		useReactivateSubscriptionMutation,
 		useInvoiceBillingStatusQuery,
@@ -56,7 +55,6 @@
 		settings_billing_currentPlan,
 		settings_billing_discount_active,
 		settings_billing_discount_active_yearly,
-		settings_billing_paymentAndInvoices,
 		settings_billing_needHelp,
 		settings_billing_pastDue,
 		settings_billing_cancelSubscription,
@@ -222,8 +220,6 @@
 		});
 	}
 
-	// Customer portal mutation
-	const customerPortalMutation = useCustomerPortalMutation();
 	const resumeMutation = useResumeSubscriptionMutation();
 	const reactivateMutation = useReactivateSubscriptionMutation();
 	const extendTrial = useExtendTrial();
@@ -285,9 +281,11 @@
 
 	// Cancel is available while on a live, manageable active/trial subscription.
 	let showCancelItem = $derived(hasManageableSubscription && (isActive || isTrialing));
-	// Stripe portal (invoices + card management) for any manageable sub except
-	// the states whose primary already opens the portal / has no portal value.
-	let showPortalItem = $derived(hasManageableSubscription && !isPastDue && !isPaused);
+	// Replacing the card on a live card subscription, in the payment dialog. Past due puts the
+	// same action in the primary slot.
+	let showUpdateCardItem = $derived(
+		hasManageableSubscription && (org?.has_payment_method ?? false) && !isPastDue
+	);
 
 	// The single primary action for the current state.
 	let primaryAction = $derived.by(() => {
@@ -320,7 +318,7 @@
 		if (isPastDue && openInvoiceUrl)
 			return { label: settings_billing_payInvoice(), onclick: handlePayInvoice };
 		if (isPastDue)
-			return { label: settings_billing_updatePaymentMethod(), onclick: handleManageSubscription };
+			return { label: settings_billing_updatePaymentMethod(), onclick: handleSetupPayment };
 		if (isPaused)
 			return {
 				label: settings_billing_resume_button(),
@@ -334,8 +332,8 @@
 				disabled: reactivateMutation.isPending
 			};
 		// An unpaid invoice is the outstanding thing to do, whether or not it
-		// has run past its due date yet, and the portal cannot pay a sent
-		// invoice, so this goes straight to the Stripe invoice. Below the
+		// has run past its due date yet, and a sent invoice is paid on its
+		// Stripe invoice page. Below the
 		// states above, which each have their own banner naming the button
 		// they expect: a pending cancellation is told to click Reactivate
 		// Subscription, and it has to be there.
@@ -381,10 +379,10 @@
 		// A license org runs Scanopy on its own server; this moves it to a cloud plan.
 		if (isLicensedPlan)
 			items.push({ label: settings_billing_license_useCloudInstead(), onclick: openCloudPlans });
-		if (showPortalItem)
+		if (showUpdateCardItem)
 			items.push({
-				label: settings_billing_paymentAndInvoices(),
-				onclick: handleManageSubscription
+				label: settings_billing_updatePaymentMethod(),
+				onclick: handleSetupPayment
 			});
 		// Withdrawing a quote is destructive but reversible (a new one can be
 		// requested), so it sits above cancelling the subscription.
@@ -507,43 +505,6 @@
 		});
 	}
 
-	async function handleManageSubscription() {
-		// New tab — this tab stays put, so track immediately rather than stashing
-		// the event for a post-redirect flush.
-		trackEvent('billing_portal_opened', { plan_type: org?.plan?.type });
-		// Snapshot the billing-relevant fields so the poller can detect whatever the
-		// user changes in the (open-ended) Stripe portal.
-		const before = {
-			plan_status: org?.plan_status,
-			plan_type: org?.plan?.type,
-			has_payment_method: org?.has_payment_method
-		};
-		// Open synchronously so popup blockers allow it; point it at Stripe once ready.
-		// (No 'noopener' — that makes window.open return null, losing the handle.)
-		const stripeTab = window.open('', '_blank');
-		try {
-			const url = await customerPortalMutation.mutateAsync();
-			if (!url) {
-				stripeTab?.close();
-				return;
-			}
-			if (stripeTab) {
-				stripeTab.location.href = url;
-				void waitForOrgUpdate(
-					(o) =>
-						o.plan_status !== before.plan_status ||
-						o.plan?.type !== before.plan_type ||
-						(o.has_payment_method ?? false) !== (before.has_payment_method ?? false)
-				);
-			} else {
-				window.location.href = url;
-			}
-		} catch {
-			stripeTab?.close();
-			// Error handling is done by the mutation's onError
-		}
-	}
-
 	function openCancelModal() {
 		trackEvent('cancel_modal_opened', { plan_type: org?.plan?.type });
 		showCancelModal = true;
@@ -609,11 +570,7 @@
 		const plan = org?.plan;
 		if (!plan) return;
 		try {
-			const result = await checkoutMutation.mutateAsync(plan);
-			if (result.startsWith('http')) {
-				window.location.href = result;
-				return;
-			}
+			await checkoutMutation.mutateAsync(plan);
 			continueSummary = null;
 			await waitForOrgUpdate((o) => o.plan_status === 'active', { intervalMs: 500 });
 		} catch {

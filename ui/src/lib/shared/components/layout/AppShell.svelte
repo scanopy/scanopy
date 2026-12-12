@@ -4,24 +4,15 @@
 	import type { Snippet } from 'svelte';
 	import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
-	import { fetchOrganization, useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import {
-		identifyUser,
-		trackEvent,
-		flushEventQueue,
-		flushStoredEvents
-	} from '#lib/shared/utils/analytics.ts';
+	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
+	import { identifyUser, flushEventQueue, flushStoredEvents } from '#lib/shared/utils/analytics.ts';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import { resolve } from '$app/paths';
 	import { resetTopologyOptions } from '#lib/features/topology/queries.ts';
-	import { pushError, pushSuccess } from '#lib/shared/stores/feedback.ts';
+	import { pushError } from '#lib/shared/stores/feedback.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { displaySettings } from '#lib/shared/stores/display-settings.svelte.ts';
-	import {
-		hasLicensedPlan,
-		isBillingPlanActive,
-		isPaidSubscriptionActive
-	} from '#lib/features/organizations/types.ts';
+	import { hasLicensedPlan } from '#lib/features/organizations/types.ts';
 	import { getRoute } from '#lib/shared/utils/navigation.ts';
 	import type { PostHog } from 'posthog-js';
 	import { browser } from '$app/env';
@@ -37,13 +28,6 @@
 	import LoadFailedState from './LoadFailedState.svelte';
 	import ServerUnreachableBanner from '#lib/shared/components/feedback/ServerUnreachableBanner.svelte';
 	import { serverUnreachable } from '#lib/api/server-reachability.ts';
-	import {
-		billing_paymentMethodAdded,
-		billing_subscriptionActivated,
-		billing_subscriptionDelayed
-	} from '#lib/paraglide/messages.js';
-	import { markPlanActivated } from '#lib/shared/billing/plan-activation-marker.ts';
-	import { waitForOrgUpdate } from '#lib/shared/billing/wait-for-org-update.ts';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -87,7 +71,6 @@
 	// Track if we've done initial setup
 	let hasInitialized = $state(false);
 	let previouslyAuthenticated = $state<boolean | null>(null);
-	let handlingStripeReturn = $state(false);
 
 	// Effect to handle logout (clear data when user goes from authenticated to not)
 	$effect(() => {
@@ -171,30 +154,6 @@
 		}
 	});
 
-	async function waitForBillingActivation(maxAttempts = 10) {
-		const ok = await waitForOrgUpdate(isBillingPlanActive, { maxAttempts });
-
-		if (ok) {
-			const orgData = await fetchOrganization();
-			trackEvent('billing_completed', {
-				plan: orgData?.plan?.type ?? 'unknown',
-				amount: orgData?.plan?.base_cents ?? 0,
-				plan_status: orgData?.plan_status
-			});
-			markPlanActivated();
-			// Only claim "activated" for a genuine paid subscription — not for
-			// downgrade-to-Free, pause, past_due, etc. (isBillingPlanActive, the
-			// poll target, is true for all of those).
-			if (orgData && isPaidSubscriptionActive(orgData)) {
-				pushSuccess(billing_subscriptionActivated());
-			}
-			return true;
-		}
-
-		pushError(billing_subscriptionDelayed());
-		return false;
-	}
-
 	// Handle routing after auth check completes
 	$effect(() => {
 		if (!authCheckComplete || hasInitialized) return;
@@ -252,60 +211,6 @@
 	$effect(() => {
 		if (!authCheckComplete || !isAuthenticated || !browser) return;
 		if (!organization) return;
-		if (handlingStripeReturn) return;
-
-		const billingFlow = page.url.searchParams.get('billing_flow');
-
-		// Handle Stripe checkout callback (new subscription activation)
-		if (billingFlow === 'checkout') {
-			const cleanUrl = new URL(page.url.href);
-			cleanUrl.searchParams.delete('billing_flow');
-			window.history.replaceState({}, '', cleanUrl.toString());
-
-			if (isBillingPlanActive(organization)) {
-				// Webhook already processed — fire event directly
-				trackEvent('billing_completed', {
-					plan: organization.plan?.type ?? 'unknown',
-					amount: organization.plan?.base_cents ?? 0,
-					plan_status: organization.plan_status
-				});
-				markPlanActivated();
-				// Only claim "activated" for a genuine paid subscription — a
-				// checkout return that lands on Free/paused/past_due shouldn't
-				// say "Subscription activated successfully!".
-				if (isPaidSubscriptionActive(organization)) {
-					pushSuccess(billing_subscriptionActivated());
-				}
-			} else {
-				// Webhook hasn't processed yet — poll until activation
-				handlingStripeReturn = true;
-				waitForBillingActivation()
-					.then((activated) => {
-						if (activated) {
-							goto(getRoute());
-						}
-					})
-					.finally(() => {
-						handlingStripeReturn = false;
-					});
-				return;
-			}
-		} else if (billingFlow === 'payment_setup') {
-			trackEvent('payment_method_setup_completed', {
-				plan_type: organization.plan?.type,
-				plan_status: organization.plan_status
-			});
-
-			const cleanUrl = new URL(page.url.href);
-			cleanUrl.searchParams.delete('billing_flow');
-			window.history.replaceState({}, '', cleanUrl.toString());
-
-			markPlanActivated();
-			pushSuccess(billing_paymentMethodAdded());
-
-			// Refresh org data to update has_payment_method
-			queryClient.invalidateQueries({ queryKey: queryKeys.organizations.current() });
-		}
 
 		// Check if current page matches where user should be
 		// Skip routing check for share pages and onboarding (which handles its own navigation)

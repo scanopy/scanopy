@@ -144,10 +144,12 @@ async fn organization_response(
         crate::server::billing::recommendation::PlanRecommendations::for_intents(
             organization.base.intents.as_deref(),
         );
+    let trial_available = organization.trial_available();
     Ok(OrganizationResponse {
         organization,
         daemon_connected,
         plan_recommendation,
+        trial_available,
     })
 }
 

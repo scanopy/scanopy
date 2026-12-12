@@ -468,6 +468,22 @@ impl Organization {
                 == Some(crate::server::billing::types::base::PlanStatus::Cancelled)
     }
 
+    /// Whether the org holds a paid subscription now, in any state but lapsed: the one the plan
+    /// picker changes in place rather than replacing.
+    pub fn has_live_subscription(&self) -> bool {
+        self.base.plan_status.is_some() && !self.base.plan.is_free() && !self.is_lapsed()
+    }
+
+    /// Whether the org can start a trial: it has never trialed and never held a paid
+    /// subscription, cloud or license. A cloud plan that ended lands on Free with
+    /// `last_downgrade_from_plan` set; a license plan that ended keeps its plan and a status.
+    /// The plan picker, the first license key and the app's trial offers all follow this.
+    pub fn trial_available(&self) -> bool {
+        let held_paid_plan = (self.base.plan_status.is_some() && !self.base.plan.is_free())
+            || self.base.last_downgrade_from_plan.is_some();
+        self.base.trial_end_date.is_none() && !held_paid_plan
+    }
+
     /// Whether the org is inside its trial at `now`. A trial with a cancellation scheduled is
     /// still a trial (Stripe keeps it `trialing`; we mirror `cancel_at` as `PendingCancellation`),
     /// so a plan switch keeps it running and still owes a card for a cloud plan.
@@ -843,6 +859,40 @@ mod tests {
         assert!(!with(Some(PlanStatus::Active), past).is_in_trial(now));
         assert!(!with(Some(PlanStatus::Cancelled), future).is_in_trial(now));
         assert!(!with(None, None).is_in_trial(now));
+    }
+
+    /// One trial per org, and none after a paid subscription of either kind: a license org
+    /// that lapsed keeps its plan and status, a cloud org that lapsed lands on Free with the
+    /// plan it left. A fresh cloud org on Free and a license signup with no status may trial.
+    #[test]
+    fn a_trial_is_offered_only_to_an_org_that_never_trialed_or_paid() {
+        use crate::server::billing::plans::{get_free_plan, get_self_hosted_standard_plan};
+        use crate::server::billing::types::base::PlanStatus;
+
+        let with = |plan: BillingPlan, status: Option<PlanStatus>| {
+            let mut org = Organization::default();
+            org.base.plan = plan;
+            org.base.plan_status = status;
+            org
+        };
+
+        assert!(with(get_free_plan(), None).trial_available());
+        assert!(with(get_self_hosted_standard_plan(), None).trial_available());
+        // A legacy $0 Free subscription is not a paid one.
+        assert!(with(get_free_plan(), Some(PlanStatus::Active)).trial_available());
+
+        let mut trialed = with(get_free_plan(), None);
+        trialed.base.trial_end_date = Some(crate::server::shared::clock::now());
+        assert!(!trialed.trial_available());
+
+        assert!(
+            !with(get_self_hosted_standard_plan(), Some(PlanStatus::Cancelled)).trial_available()
+        );
+        assert!(!with(get_self_hosted_standard_plan(), Some(PlanStatus::Active)).trial_available());
+
+        let mut lapsed_to_free = with(get_free_plan(), None);
+        lapsed_to_free.base.last_downgrade_from_plan = Some(get_self_hosted_standard_plan());
+        assert!(!lapsed_to_free.trial_available());
     }
 
     /// Two refusals read this: switching back to an online key, and changing

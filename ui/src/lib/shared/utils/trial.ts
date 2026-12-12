@@ -103,18 +103,13 @@ export function trialChargeDate(
 }
 
 /**
- * Whether the org has had a paid subscription or a trial, so it gets no trial offer. Mirrors the
- * backend's checkout rule (`billing/service/checkout.rs`); `trial_end_date` is set only by a
- * subscription with a trial period. An org mid-trial is not returning: it sees trial-aware UI
- * instead. A paid plan counts only once a subscription started on it: a license signup whose trial
- * never started is on Self-Hosted Standard with no status.
+ * Whether the org gets no trial offer, because it has trialed or held a paid subscription. The
+ * server decides (`trial_available`); an org mid-trial is not returning: it sees trial-aware UI
+ * instead.
  */
 export function isReturningCustomer(org: Organization | null | undefined): boolean {
 	if (!org || isInTrial(org)) return false;
-	return (
-		(org.plan_status != null && billingPlans.getMetadata(org.plan.type)?.is_free !== true) ||
-		!!org.trial_end_date
-	);
+	return !org.trial_available;
 }
 
 /**

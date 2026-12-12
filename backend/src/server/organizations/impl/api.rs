@@ -29,4 +29,8 @@ pub struct OrganizationResponse {
     /// The plan the signup's intents call for on each hosting tab of the plan picker, with why.
     #[schema(read_only)]
     pub plan_recommendation: crate::server::billing::recommendation::PlanRecommendations,
+    /// Whether the organization can start a trial: it has never trialed and never held a paid
+    /// subscription.
+    #[schema(read_only)]
+    pub trial_available: bool,
 }

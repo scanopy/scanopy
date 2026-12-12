@@ -138,7 +138,7 @@ impl StripeRequest for UpdateConfiguration {
 impl BillingService {
     /// Find or create the subscription configuration, bring its methods in
     /// line with [`SUBSCRIPTION_PAYMENT_METHODS`], and keep its id for the
-    /// SetupIntents and Checkout Sessions created after this.
+    /// SetupIntents created after this.
     pub(crate) async fn initialize_payment_method_configuration(&self) -> Result<(), Error> {
         let existing = ListPaymentMethodConfiguration::new()
             .limit(100)

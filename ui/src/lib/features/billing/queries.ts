@@ -34,16 +34,14 @@ export function useBillingPlansQuery() {
 }
 
 /**
- * Mutation hook for checkout
+ * Mutation hook for choosing a plan. The server starts a trial, changes the plan in place or
+ * starts a paid subscription, and answers with a message; it refuses when a payment method is
+ * needed and none is on file.
  */
 export function useCheckoutMutation() {
 	return createMutation(() => ({
 		mutationFn: async (plan: BillingPlan) => {
-			return unwrapData(
-				await apiClient.POST('/api/billing/checkout', {
-					body: { plan, url: window.location.origin }
-				})
-			);
+			return unwrapData(await apiClient.POST('/api/billing/checkout', { body: { plan } }));
 		},
 		onSuccess: (data: string) => {
 			// A plan change on an invoice-billed org voids the old invoice
@@ -51,25 +49,7 @@ export function useCheckoutMutation() {
 			// that cannot be paid. The void is synchronous inside /checkout,
 			// so this races no webhook.
 			invalidateInvoiceBilling();
-			// Non-URL response means plan was changed directly (existing subscriber)
-			if (!data.startsWith('http')) {
-				pushSuccess(data);
-			}
-		}
-	}));
-}
-
-/**
- * Mutation hook for opening customer portal
- */
-export function useCustomerPortalMutation() {
-	return createMutation(() => ({
-		mutationFn: async () => {
-			return unwrapData(
-				await apiClient.POST('/api/billing/portal', {
-					body: window.location.origin
-				})
-			);
+			pushSuccess(data);
 		}
 	}));
 }

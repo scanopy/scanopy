@@ -368,21 +368,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-stripe-checkout"
-version = "1.0.0-rc.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "022e3ef4d54938ba8a346c132e4df1298b453c2bf36f2ea8b1a4162fc7f89141"
-dependencies = [
- "async-stripe-client-core",
- "async-stripe-shared",
- "async-stripe-types",
- "miniserde",
- "serde",
- "smol_str",
- "tracing",
-]
-
-[[package]]
 name = "async-stripe-client-core"
 version = "1.0.0-rc.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7257,7 +7242,6 @@ dependencies = [
  "async-stream",
  "async-stripe",
  "async-stripe-billing",
- "async-stripe-checkout",
  "async-stripe-client-core",
  "async-stripe-core",
  "async-stripe-payment",
