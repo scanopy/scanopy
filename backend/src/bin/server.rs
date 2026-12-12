@@ -27,7 +27,10 @@ use scanopy::server::{
     billing::plans::get_purchasable_plans,
     config::{AppState, DeploymentType, ServerCli, ServerConfig, get_deployment_type},
     github::latest_release::run_latest_release_checks,
-    launch::{SERVICE_LOG_FILE, ServerCommand, ServerLaunch, enter_env_file, run_install},
+    launch::{
+        SERVICE_LOG_FILE, ServerCommand, ServerLaunch, enter_env_file, record_startup_error,
+        run_install,
+    },
     license::middleware::license_guard_middleware,
     organizations::r#impl::base::Organization,
     shared::handlers::factory::{create_public_share_routes, create_router},
@@ -60,23 +63,30 @@ fn main() -> anyhow::Result<()> {
     if let Some(ServerCommand::Install(args)) = &launch.command {
         return run_install(args);
     }
+    // Under the SCM stdout goes nowhere, so a service also logs to a file in its folder.
+    let log_file = launch.service.then(|| PathBuf::from(SERVICE_LOG_FILE));
     match &launch.env_file {
-        Some(env_file) => enter_env_file(env_file)?,
+        Some(env_file) => {
+            if let Err(err) = enter_env_file(env_file) {
+                // The folder may not be entered yet, so the log goes beside the env file.
+                let beside = env_file.with_file_name(SERVICE_LOG_FILE);
+                record_startup_error(launch.service.then_some(beside.as_path()), &err);
+                return Err(err);
+            }
+        }
         None => {
             let _ = dotenvy::dotenv();
         }
     }
-    // Under the SCM stdout goes nowhere, so a service also logs to a file in its folder.
-    let log_file = launch.service.then(|| PathBuf::from(SERVICE_LOG_FILE));
 
     // On Windows, when the Service Control Manager launched the binary (signalled by `--service`,
     // which `install` bakes into the service's command line), run under its dispatcher: it reports
     // RUNNING and STOPPED and maps the STOP control to a graceful shutdown.
     #[cfg(windows)]
     if launch.service {
-        use scanopy::server::{
-            launch::SERVICE_ID,
-            shared::windows_service::{Dispatch, try_dispatch},
+        use scanopy::{
+            installer::service_manager::windows_scm::{Dispatch, try_dispatch},
+            server::launch::SERVICE_ID,
         };
         let service_log_file = log_file.clone();
         let dispatch = try_dispatch(SERVICE_ID, move |shutdown| {
@@ -111,7 +121,9 @@ async fn run(
     shutdown: impl Future<Output = std::io::Result<()>>,
 ) -> anyhow::Result<()> {
     // Load configuration using figment
-    let config = ServerConfig::load(cli)?;
+    let config = ServerConfig::load(cli).inspect_err(|err| {
+        record_startup_error(log_file.as_deref(), err);
+    })?;
     let listen_addr = format!("0.0.0.0:{}", &config.server_port);
     let web_external_path = config.web_external_path.clone();
     let client_ip_source = config.client_ip_source()?;
@@ -347,10 +359,12 @@ async fn run(
     //
     // Organizations none of whose users signed in for 24 months are warned and then deleted, and
     // a license's check-ins are deleted 12 months after it ends. A self-hosted server never
-    // deletes organizations on its own.
+    // deletes organizations on its own. An installing server that never checked in is deleted
+    // 30 days after the setup form created it.
     if deployment_type == DeploymentType::Cloud {
         let silence_organizations = state.services.organization_service.clone();
         let lifecycle = state.services.organization_lifecycle_service.clone();
+        let servers = state.services.server_service.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(24 * 60 * 60));
             loop {
@@ -367,6 +381,9 @@ async fn run(
                 }
                 if let Err(e) = lifecycle.expire_license_check_ins(now).await {
                     tracing::error!(error = %e, "License check-in retention sweep failed");
+                }
+                if let Err(e) = servers.expire_installing(now).await {
+                    tracing::error!(error = %e, "Installing server retention sweep failed");
                 }
             }
         });

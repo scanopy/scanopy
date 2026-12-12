@@ -237,6 +237,7 @@ impl CrudService<Daemon> for DaemonService {
 }
 
 mod http;
+mod install_report;
 mod interface_refresh;
 pub(crate) use http::DaemonHttpError;
 mod lifecycle;

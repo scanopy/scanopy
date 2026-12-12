@@ -46,16 +46,9 @@ use crate::daemon::shared::config::{
 };
 use crate::server::daemons::r#impl::base::DaemonMode;
 
-#[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
-mod bsd;
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_family = "windows")]
-mod windows;
-
+pub mod install;
 mod prompt;
+pub mod upgrade;
 use prompt::{ambiguous_target_prompt, installed_summary};
 
 mod restart;
@@ -68,14 +61,7 @@ use uninstall::run_uninstall;
 #[cfg(test)]
 use uninstall::uninstall_targets;
 
-#[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
-use bsd as platform;
-#[cfg(target_os = "linux")]
-use linux as platform;
-#[cfg(target_os = "macos")]
-use macos as platform;
-#[cfg(target_family = "windows")]
-use windows as platform;
+use crate::installer::service_manager::{self as platform, ServiceSpec};
 
 /// The default slot; kept unnamespaced for backward compatibility (see
 /// [`AppConfig::get_config_path_for_name`]).
@@ -85,26 +71,6 @@ const DEFAULT_NAME: &str = "scanopy-daemon";
 const BINARY_FILE_NAME: &str = "scanopy-daemon.exe";
 #[cfg(not(target_family = "windows"))]
 const BINARY_FILE_NAME: &str = "scanopy-daemon";
-
-/// Identity and paths for the system service. The service runs
-/// `{bin_path} --config-dir {config_dir} --log-file {log_file}` and reads all other settings
-/// (including secrets, and its own name) from `config.json`. The explicit `--config-dir`/`--log-file`
-/// are what let the service (running under a different profile than the installer) find the config
-/// and logs the installer wrote — without depending on the runtime `$HOME`/`%APPDATA%`.
-pub struct ServiceSpec {
-    /// Service/unit identifier, e.g. `scanopy-daemon` or `scanopy-daemon-2`.
-    pub service_id: String,
-    /// Human-readable display name.
-    pub display_name: String,
-    /// Installed binary path the service should execute.
-    pub bin_path: std::path::PathBuf,
-    /// The slot this service belongs to. Drives the launchd label and the service id.
-    pub slot: String,
-    /// System config directory to bake into the launch command (`--config-dir`).
-    pub config_dir: std::path::PathBuf,
-    /// System log file to bake into the launch command (`--log-file`).
-    pub log_file: std::path::PathBuf,
-}
 
 /// One Scanopy daemon installed on this host, as discovered on disk.
 #[derive(Debug, Clone)]
@@ -196,7 +162,7 @@ impl Installed {
 
 /// Which slot an `install` command is for.
 #[derive(Debug, PartialEq, Eq)]
-enum InstallTarget {
+enum SlotTarget {
     /// An install that already exists, by index into the discovered list.
     Existing(usize),
     /// A slot that does not exist yet.
@@ -209,7 +175,7 @@ enum InstallTarget {
 /// route).
 #[derive(Debug, PartialEq, Eq)]
 enum Resolution {
-    Resolved(InstallTarget),
+    Resolved(SlotTarget),
     Ambiguous,
 }
 
@@ -231,7 +197,7 @@ fn resolve_install_target(
     if let Some(selector) = selector
         && let Some(index) = installed.iter().position(|i| i.matches(selector))
     {
-        return Ok(Resolution::Resolved(InstallTarget::Existing(index)));
+        return Ok(Resolution::Resolved(SlotTarget::Existing(index)));
     }
 
     // Back-compat: installs predating slots took their `--name` as the slot. While a name like
@@ -242,7 +208,7 @@ fn resolve_install_target(
     if let Some(name) = name
         && let Some(index) = installed.iter().position(|i| i.slot == name)
     {
-        return Ok(Resolution::Resolved(InstallTarget::Existing(index)));
+        return Ok(Resolution::Resolved(SlotTarget::Existing(index)));
     }
 
     if let Some(key) = api_key.filter(|k| !k.is_empty())
@@ -250,11 +216,11 @@ fn resolve_install_target(
             .iter()
             .position(|i| i.api_key.as_deref() == Some(key))
     {
-        return Ok(Resolution::Resolved(InstallTarget::Existing(index)));
+        return Ok(Resolution::Resolved(SlotTarget::Existing(index)));
     }
 
     if installed.is_empty() {
-        return Ok(Resolution::Resolved(InstallTarget::New(
+        return Ok(Resolution::Resolved(SlotTarget::New(
             DEFAULT_NAME.to_string(),
         )));
     }
@@ -320,7 +286,7 @@ fn describe_installed(installed: &[Installed]) -> String {
 /// Dispatch an `install`/`uninstall`/`restart`/`list`/`licenses` subcommand.
 pub async fn run_command(command: DaemonCommand) -> Result<()> {
     match command {
-        DaemonCommand::Install(args) => run_install(args).await,
+        DaemonCommand::Install(args) => install::run_install(args, None).await,
         DaemonCommand::Uninstall(args) => run_uninstall(args).await,
         DaemonCommand::Restart(args) => run_restart(args),
         DaemonCommand::List => run_list(),
@@ -363,158 +329,12 @@ fn run_list() -> Result<()> {
     Ok(())
 }
 
-async fn run_install(args: InstallArgs) -> Result<()> {
-    require_elevation("install")?;
-
-    let InstallArgs {
-        args: mut daemon_args,
-        no_service,
-        bin_dir,
-    } = args;
-
-    // Which daemon on this host is this command for? Resolved before anything is read or written,
-    // since every path below hangs off the answer.
-    let selector = daemon_args.instance.take();
-    let installed = installed_daemons();
-    if let Some(selector) = selector.as_deref()
-        && !installed.iter().any(|i| i.matches(selector))
-    {
-        println!(
-            "No daemon matching '{selector}' is installed here yet — continuing as a fresh install.{}",
-            describe_installed(&installed)
-        );
-    }
-    let slot = match resolve_install_target(
-        &installed,
-        selector.as_deref(),
-        daemon_args.name.as_deref(),
-        daemon_args.daemon_api_key.as_deref(),
-    )? {
-        Resolution::Resolved(InstallTarget::Existing(index)) => installed[index].slot.clone(),
-        Resolution::Resolved(InstallTarget::New(slot)) => slot,
-        Resolution::Ambiguous => choose_ambiguous_target(&installed)?,
-    };
-
-    // Whether the operator pinned a port. A ServerPoll command always carries one (the server
-    // dials that exact port), so it must never be second-guessed below.
-    let port_was_requested = daemon_args.daemon_port.is_some();
-
-    // Point the config load at the slot's own config.json, so re-running install against an
-    // existing daemon (the reconfigure command) layers over what is already there instead of
-    // rebuilding from defaults — which would blank its api key and cached identity. An explicit
-    // --config-dir still wins.
-    if daemon_args.config_dir.is_none() {
-        daemon_args.config_dir = Some(if no_service {
-            profile_config_dir(&slot)?
-        } else {
-            system_config_dir(&slot)
-        });
-    }
-    let config_dir = daemon_args
-        .config_dir
-        .clone()
-        .expect("config_dir was just set");
-
-    // Same config layering the daemon itself uses — single source of truth.
-    let identity_args = daemon_args.clone();
-    let mut config = AppConfig::load(daemon_args)?;
-
-    // Replacing an installed daemon with another daemon's key: the slot's cached identity is the
-    // old daemon's, and the server rejects it alongside the new key. Re-running install with the
-    // same key keeps it.
-    if let Some(existing) = installed.iter().find(|i| i.slot == slot)
-        && replaces_daemon(
-            existing.api_key.as_deref(),
-            identity_args.daemon_api_key.as_deref(),
-        )
-    {
-        config.forget_server_identity(&identity_args);
-    }
-
-    // Keep this daemon off a port another one on this host already listens on. The install command
-    // carries no port (identity and connectivity come from the key and the server url), so without
-    // this a second daemon installs cleanly and then crash-loops on "Address already in use",
-    // visible only as a daemon that never connects. A port the operator asked for is left alone —
-    // for ServerPoll it is the port the server dials, so moving it would break reachability.
-    if !port_was_requested && port_conflict(&installed, &slot, config.daemon_port) {
-        config.daemon_port = next_free_port(&installed, &slot);
-        println!(
-            "Port {} is already used by another daemon on this host; this one will listen on {}.",
-            AppConfig::default().daemon_port,
-            config.daemon_port
-        );
-    }
-
-    // Only DaemonPoll dials out and needs a server URL. ServerPoll is dialed by the
-    // server (installed with just --daemon-api-key), so it must not require one. Mode is
-    // already resolved (inferred from server_url presence) by AppConfig::load above.
-    if config.mode == DaemonMode::DaemonPoll
-        && config.server_url.is_none()
-        && config.server_target.is_none()
-    {
-        anyhow::bail!(
-            "Missing --server-url: a DaemonPoll daemon needs a server URL to connect to. \
-             Re-run: scanopy-daemon install --server-url <url> --daemon-api-key <key>"
-        );
-    }
-
-    if let Some(existing) = installed.iter().find(|i| i.slot == slot) {
-        println!("Reconfiguring installed daemon '{}'.", existing.label());
-    }
-
-    // 1. Place the binary.
-    let bin_dir = bin_dir.unwrap_or_else(platform::default_bin_dir);
-    let bin_path = bin_dir.join(BINARY_FILE_NAME);
-    place_binary(&bin_path)?;
-
-    // 2. Write config.json. A registered service runs under a different profile than this
-    //    installer, so its config must live at a fixed *system* path it can always resolve — not
-    //    the per-user $HOME/%APPDATA% path. `--no-service` installs keep the per-user path since
-    //    the user runs the daemon themselves.
-    let config_path = config_dir.join("config.json");
-    let store = ConfigStore::new(config_path.clone(), config.clone());
-    store
-        .persist()
-        .await
-        .context("Failed to write daemon config")?;
-    println!("Wrote config to {}", config_path.display());
-
-    // 3. Register the service. The launch command carries --config-dir/--log-file so the service
-    //    reads exactly what we just wrote, independent of its runtime profile.
-    let spec = ServiceSpec {
-        service_id: service_id(&slot),
-        display_name: display_name(&slot),
-        bin_path: bin_path.clone(),
-        slot: slot.clone(),
-        config_dir,
-        log_file: AppConfig::default_system_log_path(&slot),
-    };
-
-    if no_service {
-        println!(
-            "Skipping service registration (--no-service). Start the daemon manually with:\n  {} --config-dir {}",
-            bin_path.display(),
-            spec.config_dir.display()
-        );
-    } else {
-        platform::register_service(&spec).context("Failed to register the system service")?;
-        println!("Registered and started service '{}'.", spec.service_id);
-        // Tell the operator where to find the config and logs — the first thing they need
-        // when a freshly installed service isn't behaving.
-        println!("  Config: {}", config_path.display());
-        println!("  Logs:   {}", spec.log_file.display());
-    }
-
-    println!("Scanopy daemon installed successfully.");
-    Ok(())
-}
-
 /// Ask which daemon an ambiguous install command is for: an additional daemon alongside the
 /// existing install(s), or a replacement for one of them. With no terminal to ask on, take the
 /// only non-destructive option — a new slot — and say so, since the alternative would silently
 /// overwrite a working daemon's credentials.
-fn choose_ambiguous_target(installed: &[Installed]) -> Result<String> {
-    if !std::io::stdin().is_terminal() {
+fn choose_ambiguous_target(installed: &[Installed], interactive: bool) -> Result<String> {
+    if !interactive {
         let slot = next_free_slot(installed);
         println!(
             "{}\n\nThe API key in this command is for a different daemon, so it is installed as an \
@@ -617,7 +437,12 @@ fn remove_retired_binaries(bin_path: &Path) -> Vec<PathBuf> {
 /// daemon keeps the inode it started from and picks the new binary up when it next restarts.
 pub(crate) fn place_binary(dest: &Path) -> Result<()> {
     let src = std::env::current_exe().context("Failed to locate the running executable")?;
+    place_binary_from(&src, dest)
+}
 
+/// Install `src`, such as a binary the installer just downloaded, at `dest`, the same way as
+/// [`place_binary`].
+pub(crate) fn place_binary_from(src: &Path, dest: &Path) -> Result<()> {
     if let (Ok(s), Ok(d)) = (src.canonicalize(), dest.canonicalize())
         && s == d
     {
@@ -633,7 +458,7 @@ pub(crate) fn place_binary(dest: &Path) -> Result<()> {
     // Stage in the destination directory, so the rename below is same-filesystem (and therefore
     // atomic) rather than a cross-device copy.
     let staged = dest.with_extension("new");
-    std::fs::copy(&src, &staged)
+    std::fs::copy(src, &staged)
         .with_context(|| format!("Failed to copy binary to {}", staged.display()))?;
 
     #[cfg(unix)]
@@ -680,7 +505,7 @@ fn system_service_spec(slot: &str) -> ServiceSpec {
         service_id: service_id(slot),
         display_name: display_name(slot),
         bin_path: platform::default_bin_dir().join(BINARY_FILE_NAME),
-        slot: slot.to_string(),
+        launchd_label: launchd_label(slot),
         config_dir: system_config_dir(slot),
         log_file: AppConfig::default_system_log_path(slot),
     }
@@ -800,34 +625,6 @@ fn installed_in(base: &Path) -> Vec<Installed> {
     }
 
     found
-}
-
-/// The current command line, re-quoted well enough to paste after `sudo`.
-fn current_invocation() -> String {
-    std::env::args()
-        .map(|a| {
-            if a.is_empty() || a.contains(char::is_whitespace) {
-                format!("\"{a}\"")
-            } else {
-                a
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Run a command and fail if it exits non-zero. Shared by the Linux, macOS and BSD service modules;
-/// Windows registers through the shared `windows_service` module.
-#[cfg(not(windows))]
-fn run(cmd: &str, args: &[&str]) -> Result<()> {
-    let status = std::process::Command::new(cmd)
-        .args(args)
-        .status()
-        .with_context(|| format!("Failed to execute `{cmd}`"))?;
-    if !status.success() {
-        anyhow::bail!("`{cmd} {}` failed ({status})", args.join(" "));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

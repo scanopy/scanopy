@@ -57,14 +57,13 @@ pub struct SetupContext {
     pub license_server: Option<LicenseServerFacts>,
 }
 
-/// A license-plan org's own server, as Scanopy Cloud sees it from its key.
+/// A license-plan org's own servers, as Scanopy Cloud records them.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LicenseServerFacts {
-    /// Its online key is expected to check in: it is licensed and hasn't lapsed. An air-gapped
-    /// key never checks in.
-    pub expects_check_ins: bool,
-    /// A server has checked in with the key.
-    pub checked_in: bool,
+    /// The org is licensed and hasn't lapsed, so it is expected to run a server.
+    pub expects_server: bool,
+    /// A server has checked in with the key, or someone marked an air-gapped one running.
+    pub running: bool,
 }
 
 impl SetupContext {
@@ -233,7 +232,7 @@ impl SetupItemDiscriminants {
         match self {
             T::InstallServer => step(
                 ctx.license_server
-                    .is_some_and(|s| s.expects_check_ins || s.checked_in),
+                    .is_some_and(|s| s.expects_server || s.running),
                 false,
                 SetupItem::InstallServer,
             ),
@@ -320,7 +319,7 @@ impl SetupItemDiscriminants {
     /// answers).
     pub fn live_done(self, ctx: &SetupContext) -> bool {
         match self {
-            Self::InstallServer => ctx.license_server.is_some_and(|s| s.checked_in),
+            Self::InstallServer => ctx.license_server.is_some_and(|s| s.running),
             Self::InstallDaemon
             | Self::RunFirstScan
             | Self::OpenTopology

@@ -37,5 +37,6 @@ export const entityToExportPath: Record<EntityDiscriminants, string | null> = {
 	// No CSV export
 	Snapshot: null,
 	Organization: null,
+	Server: null,
 	Invite: null
 };

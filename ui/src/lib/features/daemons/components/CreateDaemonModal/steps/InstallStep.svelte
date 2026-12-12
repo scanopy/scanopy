@@ -15,6 +15,8 @@
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { useTestReachabilityMutation, useRetryDaemonConnectionMutation } from '../../../queries';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
+	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
+	import type { components } from '#lib/api/schema';
 	import OsSelector from '../../OsSelector.svelte';
 	import OfflineInstallChoice, {
 		offlineCommandsReady,
@@ -94,6 +96,8 @@
 		logFilePath?: string;
 		daemonUrl?: string;
 		provisionedDaemonId?: string;
+		/** The latest stage the install reported for the provisioned daemon. */
+		installReport?: components['schemas']['InstallReport'] | null;
 		onStartWaitingTimeout?: () => void;
 		onProgressComplete?: () => void;
 		onReviewCommands?: () => void;
@@ -129,6 +133,7 @@
 		logFilePath = '',
 		daemonUrl = '',
 		provisionedDaemonId = '',
+		installReport = null,
 		onStartWaitingTimeout,
 		onProgressComplete,
 		onReviewCommands,
@@ -324,6 +329,9 @@
 						</p>
 					</div>
 				{/if}
+				<div class="w-full max-w-xs text-left">
+					<InstallStages target="daemon" report={installReport} />
+				</div>
 			{/snippet}
 			{#snippet connected()}
 				<CheckCircle2 class="h-10 w-10 text-green-400" />
@@ -372,20 +380,27 @@
 						{/if}
 					</h3>
 				</div>
-				<TroubleshootingChecklist
-					mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
-					{serverUrl}
-					{daemonUrl}
-					{daemonName}
-					{selectedOS}
-					{linuxMethod}
-					{logFilePath}
-					onHealthCheck={handleHealthCheck}
-					{isCheckingHealth}
-					{healthResult}
-					{onReviewCommands}
-					{onEnableSelfSigned}
-				/>
+				<!-- A reported stage says how far the install got and, if it stopped, why. With none, the
+				     install couldn't reach the server, so the checklist and its logs command take over. -->
+				{#if installReport}
+					<InstallStages target="daemon" report={installReport} />
+				{/if}
+				{#if installReport?.outcome.type !== 'failed'}
+					<TroubleshootingChecklist
+						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
+						{serverUrl}
+						{daemonUrl}
+						{daemonName}
+						{selectedOS}
+						{linuxMethod}
+						{logFilePath}
+						onHealthCheck={handleHealthCheck}
+						{isCheckingHealth}
+						{healthResult}
+						{onReviewCommands}
+						{onEnableSelfSigned}
+					/>
+				{/if}
 			{/snippet}
 		</ConnectionWait>
 	{:else}

@@ -229,20 +229,20 @@ pub enum Issue {
         /// The servers of that kind the key covers.
         limit: u32,
     },
-    /// No server has checked in with the org's online key for 7 days. Scanopy Cloud only, for a
-    /// license-plan org.
-    #[schema(title = "LicenseServerSilent")]
-    LicenseServerSilent {
-        /// The key's last check-in.
-        last_check_in_at: DateTime<Utc>,
-        /// The release the server reported running, if it said.
-        #[schema(value_type = Option<String>, example = "0.18.0")]
-        server_version: Option<semver::Version>,
-        /// The address the last server to check in called from, if Cloud saw it.
-        #[schema(value_type = Option<String>, example = "203.0.113.7")]
-        last_seen_ip: Option<std::net::IpAddr>,
-        /// When the entitlement that server holds runs out and it turns read-only.
-        lockout_at: DateTime<Utc>,
+    /// A licensed server whose status needs someone to act: its install failed or stalled, it stopped
+    /// checking in, it is past the key's server limit, it runs an old release, or nobody confirmed an
+    /// air-gapped one is running. Scanopy Cloud only, for a license-plan org.
+    #[schema(title = "ServerHealth")]
+    ServerHealth {
+        /// The server.
+        server_id: Uuid,
+        /// The server's label.
+        name: String,
+        /// The server's status, the most severe that applies.
+        health: crate::server::servers::r#impl::health::ServerHealth,
+        /// For a server that stopped checking in: when its last entitlement runs out and it
+        /// turns read-only.
+        lockout_at: Option<DateTime<Utc>>,
     },
     /// The org's air-gapped key reaches the end of its paid period within 14 days. Scanopy Cloud
     /// only, for a license-plan org.
@@ -324,6 +324,7 @@ impl Issue {
         };
         match self {
             Self::DaemonHealth { daemon_id, .. } => entity(*daemon_id),
+            Self::ServerHealth { server_id, .. } => entity(*server_id),
             // One Issue per integration (`group_by_integration`), so the integration is its
             // identity. Its first host is not: two integrations can share it (GH #902).
             Self::UncoveredIntegration { integration, .. } => IssueKey::UncoveredIntegration {
@@ -353,7 +354,6 @@ impl Issue {
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
@@ -370,8 +370,14 @@ impl Issue {
         match self {
             Self::TrialEndingWithoutPayment { trial_end } => Some(*trial_end),
             Self::MissingPaymentMethod { renews_at } => Some(*renews_at),
-            Self::LicenseExpiring { lockout_at, .. }
-            | Self::LicenseServerSilent { lockout_at, .. } => Some(*lockout_at),
+            Self::LicenseExpiring { lockout_at, .. } => Some(*lockout_at),
+            // Only a silent server runs out: it turns read-only when its last entitlement does.
+            Self::ServerHealth {
+                health: crate::server::servers::r#impl::health::ServerHealth::NotCheckingIn,
+                lockout_at,
+                ..
+            } => *lockout_at,
+            Self::ServerHealth { .. } => None,
             Self::AirGappedKeyExpiring { valid_through } => Some(*valid_through),
             Self::DaemonHealth { sunset, .. } => *sunset,
             Self::UncoveredIntegration { .. }
@@ -419,7 +425,7 @@ impl Issue {
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicenseServerSilent { .. }
+            | Self::ServerHealth { .. }
             | Self::AirGappedKeyExpiring { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
@@ -443,6 +449,7 @@ impl Issue {
         };
         match self {
             Self::DaemonHealth { daemon_id, .. } => add(*daemon_id),
+            Self::ServerHealth { server_id, .. } => add(*server_id),
             Self::TargetlessCredential { credential_id, .. }
             | Self::CredentialUnansweredOnDaemonHost { credential_id, .. } => add(*credential_id),
             Self::SiteWithoutDaemon { site_id, .. } => add(*site_id),
@@ -470,7 +477,6 @@ impl Issue {
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicenseServerSilent { .. }
             | Self::AirGappedKeyExpiring { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
@@ -500,7 +506,7 @@ impl Issue {
             | Self::BillingPastDue { .. }
             | Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicenseServerSilent { .. }
+            | Self::ServerHealth { .. }
             | Self::AirGappedKeyExpiring { .. }
             | Self::UpgradeAvailable { .. }
             | Self::EmailDeliveryFailing { .. }
@@ -543,7 +549,7 @@ impl Issue {
             | Self::BillingPastDue { .. } => entity.can(Resource::Billing, Action::Read),
             Self::LicenseExpiring { .. }
             | Self::LicenseInstanceLimit { .. }
-            | Self::LicenseServerSilent { .. }
+            | Self::ServerHealth { .. }
             | Self::AirGappedKeyExpiring { .. }
             | Self::UpgradeAvailable { .. } => entity.can(Resource::License, Action::Read),
             // No role runs the server, and on a self-hosted server the org's owner does.
@@ -574,7 +580,7 @@ impl IssueDiscriminants {
             | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::LicenseInstanceLimit
-            | Self::LicenseServerSilent
+            | Self::ServerHealth
             | Self::AirGappedKeyExpiring
             | Self::UpgradeAvailable => IssueCategory::Account,
             Self::EmailDeliveryFailing
@@ -588,9 +594,10 @@ impl IssueDiscriminants {
     /// Whether an Issue of this type is reported stuck, and sent in the Issue email, when it
     /// crosses its priority's threshold. The billing, license-date and release Issues aren't:
     /// Stripe, trial, license and release emails already send the live warning. The server limit
-    /// and a silent server are: no other email covers them, and the server they name is, or
-    /// soon turns, read-only. Scanopy Cloud's sweep reads both for a license-plan org, and a
-    /// self-hosted server's sweep reads the limit from its own license.
+    /// and a licensed server's status are: no other email covers them, and a server past the
+    /// limit or silent is, or soon turns, read-only. Scanopy Cloud's sweep reads each server's
+    /// status for a license-plan org, and a self-hosted server's sweep reads the limit from its
+    /// own license.
     /// Server Issues aren't: with email failing the email can't arrive, and the rest are settings
     /// the operator changes at the server.
     pub fn alerts(self) -> bool {
@@ -605,7 +612,7 @@ impl IssueDiscriminants {
             | Self::UnconfirmedHosts
             | Self::UnconfirmedSubnets
             | Self::LicenseInstanceLimit
-            | Self::LicenseServerSilent => true,
+            | Self::ServerHealth => true,
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::BillingPastDue
@@ -626,7 +633,9 @@ impl IssueDiscriminants {
     /// cooldown).
     pub fn priority(self) -> IssuePriority {
         match self {
-            Self::FailedScans | Self::DaemonHealth => IssuePriority::Critical,
+            // A DaemonHealth or ServerHealth row takes its status's priority; the type's is the most
+            // severe a status reaches.
+            Self::FailedScans | Self::DaemonHealth | Self::ServerHealth => IssuePriority::Critical,
             Self::RunWarnings
             | Self::CredentialUnansweredOnDaemonHost
             | Self::SiteWithoutDaemon => IssuePriority::Degraded,
@@ -648,8 +657,6 @@ impl IssueDiscriminants {
             Self::MissingPaymentMethod
             | Self::TrialEndingWithoutPayment
             | Self::LicenseExpiring
-            // A silent server runs on its last entitlement until that runs out.
-            | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring => IssuePriority::Deadline,
         }
     }
@@ -658,6 +665,7 @@ impl IssueDiscriminants {
     fn subject(&self) -> EntityDiscriminants {
         match self {
             Self::DaemonHealth => EntityDiscriminants::Daemon,
+            Self::ServerHealth => EntityDiscriminants::Server,
             Self::UncoveredIntegration
             | Self::TargetlessCredential
             | Self::CredentialUnansweredOnDaemonHost => EntityDiscriminants::Credential,
@@ -670,7 +678,6 @@ impl IssueDiscriminants {
             | Self::BillingPastDue
             | Self::LicenseExpiring
             | Self::LicenseInstanceLimit
-            | Self::LicenseServerSilent
             | Self::AirGappedKeyExpiring
             | Self::UpgradeAvailable
             | Self::EmailDeliveryFailing
@@ -717,7 +724,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::BillingPastDue => "Payment past due",
             Self::LicenseExpiring => "Renew the license before the server turns read-only",
             Self::LicenseInstanceLimit => "License in use on too many servers",
-            Self::LicenseServerSilent => "Reconnect the server before it turns read-only",
+            Self::ServerHealth => "Server needs attention",
             Self::AirGappedKeyExpiring => {
                 "Set the renewed air-gapped key before its paid period ends"
             }
@@ -764,8 +771,8 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "Once the license runs out, the server keeps running for 7 more days, then turns read-only."
             }
             Self::LicenseInstanceLimit => "Servers past the plan's limit are read-only.",
-            Self::LicenseServerSilent => {
-                "A server that can't check in keeps running on its last license until that runs out, then turns read-only."
+            Self::ServerHealth => {
+                "A licensed server's install, check-ins or release need attention."
             }
             Self::AirGappedKeyExpiring => {
                 "The key on the server carries its own end date. Download the renewed key from Settings and set it as SCANOPY_LICENSE_KEY."
@@ -827,12 +834,6 @@ mod tests {
                 expires_at: at,
                 lockout_at: at,
             }),
-            IssueDiscriminants::LicenseServerSilent => Some(Issue::LicenseServerSilent {
-                last_check_in_at: at,
-                server_version: None,
-                last_seen_ip: None,
-                lockout_at: at,
-            }),
             IssueDiscriminants::AirGappedKeyExpiring => {
                 Some(Issue::AirGappedKeyExpiring { valid_through: at })
             }
@@ -860,5 +861,21 @@ mod tests {
         };
         assert_eq!(deprecated.priority(), IssuePriority::Deadline);
         assert!(deprecated.deadline().is_some());
+
+        // A server's Issue takes its status's priority, and only a silent server carries a date.
+        use crate::server::servers::r#impl::health::ServerHealth;
+        for health in ServerHealth::iter() {
+            let issue = Issue::ServerHealth {
+                server_id: Uuid::nil(),
+                name: String::new(),
+                health,
+                lockout_at: Some(crate::server::shared::clock::now()),
+            };
+            assert_eq!(
+                issue.priority() == IssuePriority::Deadline,
+                issue.deadline().is_some(),
+                "{health:?}"
+            );
+        }
     }
 }

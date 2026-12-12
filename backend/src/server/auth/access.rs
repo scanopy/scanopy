@@ -172,9 +172,14 @@ impl Resource {
                 Viewer | Member | Admin => R,
                 Owner => RWD,
             }),
-            Resource::Billing | Resource::License => RoleTable::Organization(|role| match role {
+            Resource::Billing => RoleTable::Organization(|role| match role {
                 Viewer | Member | Admin => NONE,
                 Owner => RW,
+            }),
+            // Deleting a licensed server frees its slot on the key.
+            Resource::License => RoleTable::Organization(|role| match role {
+                Viewer | Member | Admin => NONE,
+                Owner => RWD,
             }),
             Resource::NewSite => RoleTable::Organization(|role| match role {
                 Viewer | Member => NONE,

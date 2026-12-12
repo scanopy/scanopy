@@ -1,0 +1,76 @@
+<script lang="ts">
+	import { CircleCheck, CircleX, Circle, Loader2 } from '@lucide/svelte';
+	import type { components } from '#lib/api/schema';
+	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
+	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import { installFailures, installStages } from '#lib/shared/stores/metadata.ts';
+	import { common_docs, installStages_failedAt } from '#lib/paraglide/messages.js';
+
+	type InstallReport = components['schemas']['InstallReport'];
+	type InstallTarget = components['schemas']['InstallTarget'];
+
+	/**
+	 * The stages an install passes through, marked from its latest report: every stage before the
+	 * reported one passed, the reported one passed or failed, and the next one is under way. A failed
+	 * stage shows its coded cause and fix.
+	 */
+	interface Props {
+		target: InstallTarget;
+		report: InstallReport | null | undefined;
+	}
+
+	let { target, report }: Props = $props();
+
+	let stages = $derived(
+		installStages.getItems().filter((stage) => stage.metadata.targets.includes(target))
+	);
+	let reportedIndex = $derived(
+		report ? stages.findIndex((stage) => stage.id === report.stage) : -1
+	);
+	let failure = $derived(report?.outcome.type === 'failed' ? report.outcome.failure : null);
+
+	type StageState = 'passed' | 'failed' | 'running' | 'pending';
+	function stateOf(index: number): StageState {
+		if (index < reportedIndex) return 'passed';
+		if (index === reportedIndex) return failure ? 'failed' : 'passed';
+		if (index === reportedIndex + 1 && !failure) return 'running';
+		return 'pending';
+	}
+</script>
+
+<ol class="space-y-2">
+	{#each stages as stage, index (stage.id)}
+		{@const state = stateOf(index)}
+		<li class="flex items-center gap-2 text-sm">
+			{#if state === 'passed'}
+				<CircleCheck class="h-4 w-4 shrink-0 text-success" />
+			{:else if state === 'failed'}
+				<CircleX class="h-4 w-4 shrink-0 text-danger" />
+			{:else if state === 'running'}
+				<Loader2 class="h-4 w-4 shrink-0 animate-spin text-secondary" />
+			{:else}
+				<Circle class="h-4 w-4 shrink-0 text-tertiary" />
+			{/if}
+			<span class={state === 'pending' ? 'text-tertiary' : 'text-primary'}>
+				{installStages.getName(stage.id)}
+			</span>
+		</li>
+	{/each}
+</ol>
+
+{#if failure}
+	<div class="mt-4">
+		<InlineDanger
+			title={installStages_failedAt({ failure: installFailures.getName(failure.type) })}
+			body={installFailures.getDescription(failure.type)}
+		>
+			{#if installFailures.getMetadata(failure.type).docs_url}
+				<DocsHint
+					text="%link%"
+					href={installFailures.getMetadata(failure.type).docs_url ?? ''}
+					linkText={common_docs()}
+				/>
+			{/if}
+		</InlineDanger>
+	</div>
+{/if}

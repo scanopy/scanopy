@@ -172,7 +172,7 @@ impl IssueCsvRow {
             | Issue::BillingPastDue { .. }
             | Issue::LicenseExpiring { .. }
             | Issue::LicenseInstanceLimit { .. }
-            | Issue::LicenseServerSilent { .. }
+            | Issue::ServerHealth { .. }
             | Issue::AirGappedKeyExpiring { .. }
             | Issue::UpgradeAvailable { .. }
             | Issue::EmailDeliveryFailing { .. }

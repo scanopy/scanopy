@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::items::{LicenseServerFacts, SetupContext, SetupCounts};
 use super::types::{SetupCompletion, SetupItemDiscriminants, SetupListEntry, SetupOperation};
+use crate::server::servers::service::ServerService;
 use crate::server::{
     auth::{
         access::{Action, Resource},
@@ -39,6 +40,7 @@ pub struct SetupService {
     pub invite_service: Arc<InviteService>,
     pub tag_service: Arc<TagService>,
     pub organization_service: Arc<OrganizationService>,
+    pub server_service: Arc<ServerService>,
     pub deployment_type: DeploymentType,
 }
 
@@ -58,8 +60,13 @@ impl SetupService {
                 .collect::<BTreeSet<_>>()
         });
         // A license-plan org on Scanopy Cloud runs its app on its own server, so its one step is
-        // that server, read from its key, and none of its network is read.
+        // that server, read from Cloud's record of its servers, and none of its network is read.
         if cloud && org.base.plan.license_plan().is_some() {
+            let servers = self.server_service.list(org_id).await?;
+            let running = org.base.license_checkin_at.is_some()
+                || servers
+                    .iter()
+                    .any(|s| s.has_checked_in() || s.base.confirmed_running);
             return Ok(SetupContext {
                 recorded: org.base.setup.iter().copied().collect(),
                 has_daemon_awaiting_connection: false,
@@ -72,8 +79,8 @@ impl SetupService {
                 intents: Vec::new(),
                 can_write,
                 license_server: Some(LicenseServerFacts {
-                    expects_check_ins: org.expects_license_check_ins(),
-                    checked_in: org.base.license_checkin_at.is_some(),
+                    expects_server: !org.is_lapsed(),
+                    running,
                 }),
             });
         }

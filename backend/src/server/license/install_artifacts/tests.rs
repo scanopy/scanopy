@@ -17,6 +17,7 @@ fn settings() -> ServerInstallSettings {
         server_admin_contact_email: Some("it@example.com".into()),
         snapshot_retention_days_override: Some(14),
         disable_update_check: true,
+        disable_install_reports: false,
         disable_download_gateway: true,
         air_gapped: false,
         arch: ServerArch::Amd64,
@@ -25,6 +26,71 @@ fn settings() -> ServerInstallSettings {
         non_production: true,
         external_database: None,
         os: ServerOs::Linux,
+    }
+}
+
+/// The `scanopy server install` flags an online command runs, parsed by the CLI. Splits on
+/// spaces outside single quotes, the only quoting the command uses.
+fn cli_install_args(command: &str) -> crate::installer::server::ServerInstallArgs {
+    use crate::installer::cli::{Cli, ServerCommand, Target};
+    use clap::Parser;
+    let (_, flags) = command
+        .split_once(" server install ")
+        .expect("the command runs the CLI");
+    let mut words = vec![String::new()];
+    let mut quoted = false;
+    for c in flags.chars() {
+        match c {
+            '\'' => quoted = !quoted,
+            ' ' if !quoted => words.push(String::new()),
+            c => words.last_mut().unwrap().push(c),
+        }
+    }
+    let argv = ["scanopy", "server", "install"]
+        .into_iter()
+        .map(str::to_string)
+        .chain(words.into_iter().filter(|w| !w.is_empty()));
+    match Cli::try_parse_from(argv).unwrap().target {
+        Target::Server(ServerCommand::Install(args)) => args,
+        _ => panic!("expected server install"),
+    }
+}
+
+/// An online command installs through the CLI with the class, method and placeholders its
+/// settings need, on both operating systems.
+#[test]
+fn an_online_command_runs_the_cli_with_the_settings_flags() {
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        let settings = ServerInstallSettings {
+            os,
+            external_database: Some(ExternalDatabase {
+                host: "db.internal".into(),
+                port: None,
+                name: "scanopy".into(),
+                username: "scanopy".into(),
+            }),
+            ..settings()
+        };
+        let artifacts = build_server_install_artifacts_with_license_server(
+            &settings,
+            DownloadSource::Github,
+            None,
+        );
+        let args = cli_install_args(&artifacts.binary.install);
+        assert_eq!(args.license_key, LICENSE_KEY_PLACEHOLDER, "{os:?}");
+        assert!(args.non_production, "{os:?}");
+        assert!(!args.docker, "{os:?}");
+        assert!(args.no_download_gateway, "{os:?}");
+        assert_eq!(
+            args.smtp_password.as_deref(),
+            Some(SMTP_PASSWORD_PLACEHOLDER),
+            "{os:?}"
+        );
+        assert_eq!(
+            args.database_password.as_deref(),
+            Some(DATABASE_PASSWORD_PLACEHOLDER),
+            "{os:?}"
+        );
     }
 }
 
@@ -468,13 +534,9 @@ fn a_non_production_cloud_points_online_servers_at_itself() {
         Some(url),
     );
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
-        let env = heredoc_env(&online.command(method).unwrap().install);
-        let config = load_server_config(&env);
-        assert_eq!(
-            config.license_server_url.as_deref(),
-            Some(url),
-            "{method:?}"
-        );
+        let args = cli_install_args(&online.command(method).unwrap().install);
+        assert_eq!(args.license_server_url.as_deref(), Some(url), "{method:?}");
+        assert_eq!(args.docker, method == InstallMethod::Compose, "{method:?}");
     }
     let air_gapped = build_server_install_artifacts_with_license_server(
         &ServerInstallSettings {

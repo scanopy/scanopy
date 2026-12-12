@@ -46,6 +46,7 @@ pub(super) fn generate_daemons(
                 standby: false,
                 standby_cleared_at: None,
                 os: Some(DaemonOs::Linux),
+                install_report: None,
             },
         });
     }
@@ -65,6 +66,7 @@ pub(super) fn generate_daemons(
                 mode: DaemonMode::DaemonPoll,
                 standby_cleared_at: None,
                 os: Some(DaemonOs::Linux),
+                install_report: None,
                 name: "DC Daemon".to_string(),
                 tags: vec![],
                 // Current: the KVM Inventory credential needs a daemon newer than 0.19.5.

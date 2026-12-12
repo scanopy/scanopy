@@ -52,6 +52,7 @@ fn example(entity: EntityDiscriminants) -> Option<Value> {
         | E::UserApiKey
         | E::Credential
         | E::Invite
+        | E::Server
         | E::Topology
         | E::Snapshot
         | E::Share => return None,
@@ -325,6 +326,9 @@ fn every_entity_keeps_its_registry_contract() {
             E::Credential => registry_contract_breaks::<Credential>(entity),
             E::Organization => registry_contract_breaks::<Organization>(entity),
             E::Invite => registry_contract_breaks::<Invite>(entity),
+            E::Server => {
+                registry_contract_breaks::<crate::server::servers::r#impl::base::Server>(entity)
+            }
             E::Topology => registry_contract_breaks::<Topology>(entity),
             E::Snapshot => registry_contract_breaks::<Snapshot>(entity),
             E::Share => registry_contract_breaks::<Share>(entity),
@@ -422,6 +426,21 @@ const HANDLER_CHECKED: &[(&str, &str, &str)] = &[
         "CredentialRunResult",
         "credential_id",
         "scope_discovery_report",
+    ),
+    (
+        "EntitlementRequest",
+        "install_instance_id",
+        "record_check_in, by the key's org",
+    ),
+    (
+        "ServerInstallReportRequest",
+        "instance_id",
+        "record_install_report, by the key's org",
+    ),
+    (
+        "ServerSetupVerifiedRequest",
+        "server_id",
+        "server_setup_verified, by the caller's org",
     ),
     ("ScannedEntityIds", "binding_ids", "retain_scanned_on_site"),
     (

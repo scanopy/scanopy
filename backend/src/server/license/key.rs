@@ -3,7 +3,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use super::crypto::decoding_key;
 use super::mint::{LICENSE_ISSUER, LICENSE_SUBJECT, decode_online_key};
 use super::online::OnlineKeyClaims;
-use super::problem::LicenseProblem;
+use super::problem::{LicenseProblem, LicenseRefusal};
 use super::types::{LicenseClaims, LicenseKeyType, LicenseStatus};
 
 /// The key `SCANOPY_LICENSE_KEY` holds, told apart by the `sub` claim, with an
@@ -117,7 +117,7 @@ impl LicenseKey {
             }
             Err(e) => LicenseStatus::Invalid(format!(
                 "{}. Decoder error: {e}",
-                LicenseProblem::KeyMalformed.log_message()
+                LicenseProblem::Refusal(LicenseRefusal::KeyMalformed).log_message()
             )),
         }
     }

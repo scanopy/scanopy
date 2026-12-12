@@ -40,6 +40,9 @@ import ifOperStatusesJson from '#lib/data/if-oper-statuses.json';
 import interfaceTypesJson from '#lib/data/interface-types.json';
 import guestStatesJson from '#lib/data/guest-states.json';
 import daemonHealthsJson from '#lib/data/daemon-healths.json';
+import serverHealthsJson from '#lib/data/server-healths.json';
+import installStagesJson from '#lib/data/install-stages.json';
+import installFailuresJson from '#lib/data/install-failures.json';
 import runStatusesJson from '#lib/data/run-statuses.json';
 import setupItemsJson from '#lib/data/setup-items.json';
 import issueTypesJson from '#lib/data/issue-types.json';
@@ -170,6 +173,9 @@ export interface MetadataRegistry {
 	interface_types: TypeMetadata[];
 	guest_states: TypeMetadata[];
 	daemon_healths: TypeMetadata[];
+	server_healths: TypeMetadata[];
+	install_stages: TypeMetadata[];
+	install_failures: TypeMetadata[];
 	run_statuses: TypeMetadata[];
 	setup_items: TypeMetadata[];
 	issue_types: TypeMetadata[];
@@ -455,6 +461,9 @@ export const metadata = writable<MetadataRegistry>({
 	interface_types: interfaceTypesJson,
 	guest_states: guestStatesJson,
 	daemon_healths: daemonHealthsJson,
+	server_healths: serverHealthsJson,
+	install_stages: installStagesJson,
+	install_failures: installFailuresJson,
 	run_statuses: runStatusesJson,
 	setup_items: setupItemsJson,
 	issue_types: issueTypesJson,
@@ -731,6 +740,30 @@ export const guestStates = createTypeMetadataHelpers<'guest_states', object>('gu
 export const daemonHealths = createTypeMetadataHelpers<'daemon_healths', DaemonHealthMetadata>(
 	'daemon_healths'
 );
+/** A licensed server's status, the most severe that applies, keyed by `ServerHealth`. Fixture
+ *  order is severity order, most severe first. */
+export const serverHealths = createTypeMetadataHelpers<'server_healths', IssueOverridesMetadata>(
+	'server_healths'
+);
+export interface InstallStageMetadata {
+	/** The targets that pass through the stage. */
+	targets: components['schemas']['InstallTarget'][];
+}
+/** The stages an install passes through, in order, keyed by `InstallStage`. */
+export const installStages = createTypeMetadataHelpers<'install_stages', InstallStageMetadata>(
+	'install_stages'
+);
+export interface InstallFailureMetadata {
+	/** The stage the failure stops. */
+	stage: components['schemas']['InstallStage'];
+	/** The docs section with the fix, if any. */
+	docs_url: string | null;
+}
+/** The coded causes that stop an install, keyed by `InstallFailure`'s type. */
+export const installFailures = createTypeMetadataHelpers<
+	'install_failures',
+	InstallFailureMetadata
+>('install_failures');
 export interface RunStatusMetadata {
 	/** A plan change clears the status: its tag carries the paid-plan crown and opens the plans. */
 	upgrade: boolean;

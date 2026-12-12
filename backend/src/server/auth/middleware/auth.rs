@@ -792,6 +792,20 @@ impl AuthenticatedEntity {
                             )
                             .await;
 
+                            // A disabled or expired key bound to a daemon that has never connected: show
+                            // the refusal in its setup wizard.
+                            if let Some(daemon_id) = key_daemon_id {
+                                let daemon_service = app_state.services.daemon_service.clone();
+                                tokio::spawn(async move {
+                                    daemon_service
+                                        .record_install_refusal(
+                                            daemon_id,
+                                            crate::installer::report::InstallFailure::KeyRejected,
+                                        )
+                                        .await;
+                                });
+                            }
+
                             // Auto-disable expired keys
                             if api_key.is_expired() {
                                 api_key.set_is_enabled(false);

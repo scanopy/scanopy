@@ -1,18 +1,19 @@
-//! The Account Issues' conditions: the org's billing on Scanopy Cloud, a license-plan org's own
-//! server as Cloud sees it from its check-ins, and the server's license and release on a
+//! The Account Issues' conditions: the org's billing on Scanopy Cloud, a license-plan org's
+//! servers as Cloud records them, and the server's license and release on a
 //! self-hosted server. They replace the banners that didn't block the app, and
 //! each condition is the one its banner showed on.
 
 use chrono::{DateTime, Duration, Utc};
+use uuid::Uuid;
 
 use super::IssueContext;
 use crate::server::{
     billing::types::base::PlanStatus,
-    github::latest_release::{AvailableUpgrade, upgrade_available},
+    github::latest_release::AvailableUpgrade,
     issues::types::Issue,
     license::{online::InstanceUsage, types::LicenseStatus},
     organizations::r#impl::base::Organization,
-    release_notes::catalog::CHANGELOG_URL,
+    servers::r#impl::health::ServerHealth,
 };
 
 /// How many days before its user-visible expiry a license key is reported expiring.
@@ -48,28 +49,27 @@ pub struct BillingFacts {
     pub pending_quote: bool,
 }
 
-/// What Scanopy Cloud knows of a license-plan org's own server, from its key's check-ins.
+/// A license-plan org's server as the Issues list reads it, on Scanopy Cloud.
+#[derive(Debug, Clone)]
+pub struct IssueServer {
+    pub id: Uuid,
+    pub name: String,
+    pub health: ServerHealth,
+    /// When the server's last entitlement runs out: the date recorded at its check-in, else the
+    /// org's paid-through date plus the buffer and grace days.
+    pub lockout_at: Option<DateTime<Utc>>,
+    /// When the setup form created the server.
+    pub created_at: DateTime<Utc>,
+}
+
+/// What Scanopy Cloud knows of a license-plan org's servers.
 #[derive(Debug, Clone, Default)]
 pub struct CloudLicenseFacts {
-    /// The servers the key runs on against how many it covers: the count Settings > License
-    /// shows.
-    pub instances: InstanceUsage,
-    /// The key's last check-in, once it is 7 days old and a check-in is still expected
-    /// ([`Organization::license_silent_since`]).
-    pub silent_since: Option<DateTime<Utc>>,
-    /// The address the server that checked in last called from.
-    pub last_seen_ip: Option<std::net::IpAddr>,
-    /// When the entitlement that server holds runs out and it turns read-only: the date recorded
-    /// at its check-in, else the org's paid-through date plus the buffer and grace days.
-    pub lockout_at: Option<DateTime<Utc>>,
-    /// The highest release a server reported at a check-in.
-    pub server_version: Option<semver::Version>,
+    /// Every server the org set up or that checked in with its key.
+    pub servers: Vec<IssueServer>,
     /// The end of an air-gapped key's paid period, inside the 14 days its expiry email warns
     /// in ([`Organization::airgap_key_expiring`]).
     pub airgap_valid_through: Option<DateTime<Utc>>,
-    /// The release Scanopy Cloud runs, the newest one out: the release email goes to license
-    /// holders when Cloud starts running it.
-    pub latest_release: Option<semver::Version>,
 }
 
 impl BillingFacts {
@@ -200,15 +200,14 @@ pub(super) fn license_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
     }
 }
 
-/// A key active on more production servers than it covers, or else more non-production ones.
-/// On a self-hosted server, from its last check-in, and not for an invalid key, whose server is
-/// locked and says so. On Scanopy Cloud, from the check-ins Cloud recorded for a license-plan
-/// org, where its servers are deleted to free a slot.
+/// A key active on more production servers than it covers, or else more non-production ones, on
+/// a self-hosted server, from its last check-in. Not for an invalid key, whose server is locked
+/// and says so. Scanopy Cloud raises a ServerHealth Issue on each server past the limit instead.
 pub(super) fn instance_limit_items(ctx: &IssueContext) -> Vec<Issue> {
     let usage = match &ctx.license {
         Some(license) if matches!(license.status, LicenseStatus::Invalid(_)) => None,
         Some(license) => license.instances,
-        None => ctx.cloud_license.as_ref().map(|facts| facts.instances),
+        None => None,
     };
     let Some(usage) = usage else {
         return Vec::new();
@@ -224,24 +223,33 @@ pub(super) fn instance_limit_items(ctx: &IssueContext) -> Vec<Issue> {
         .collect()
 }
 
-/// A license-plan org's online key no server has checked in with for 7 days, read on Scanopy
-/// Cloud. The next check-in clears it.
-pub(super) fn server_silent_items(ctx: &IssueContext) -> Vec<Issue> {
+/// How long a server set up in the form may go without finishing its install before it raises an
+/// Issue: the setup sweep's Stuck threshold. A failed install raises one at once.
+const INSTALL_GRACE: chrono::Duration = chrono::Duration::hours(24);
+
+/// A license-plan org's server whose status needs someone to act, read on Scanopy Cloud.
+pub(super) fn server_health_items(ctx: &IssueContext) -> Vec<Issue> {
     let Some(facts) = &ctx.cloud_license else {
         return Vec::new();
     };
     facts
-        .silent_since
-        .zip(facts.lockout_at)
-        .map(
-            |(last_check_in_at, lockout_at)| Issue::LicenseServerSilent {
-                last_check_in_at,
-                server_version: facts.server_version.clone(),
-                last_seen_ip: facts.last_seen_ip,
-                lockout_at,
-            },
-        )
-        .into_iter()
+        .servers
+        .iter()
+        .filter(|server| server.health.needs_action())
+        .filter(|server| {
+            !matches!(
+                server.health,
+                ServerHealth::Installing | ServerHealth::AwaitingConnection
+            ) || ctx.now - server.created_at >= INSTALL_GRACE
+        })
+        .map(|server| Issue::ServerHealth {
+            server_id: server.id,
+            name: server.name.clone(),
+            health: server.health,
+            lockout_at: (server.health == ServerHealth::NotCheckingIn)
+                .then_some(server.lockout_at)
+                .flatten(),
+        })
         .collect()
 }
 
@@ -256,9 +264,8 @@ pub(super) fn airgap_expiring_items(ctx: &IssueContext) -> Vec<Issue> {
         .collect()
 }
 
-/// A newer release than the server runs. A self-hosted server learns it from its release check.
-/// On Scanopy Cloud, a license-plan org's server that reported an older release than the one
-/// Cloud runs, compared the way a self-hosted server compares its release check's answer.
+/// A newer release than the server runs, which a self-hosted server learns from its release check.
+/// Scanopy Cloud raises a ServerHealth Issue on each outdated server instead.
 pub(super) fn upgrade_items(ctx: &IssueContext) -> Vec<Issue> {
     if let Some(AvailableUpgrade {
         version,
@@ -275,18 +282,5 @@ pub(super) fn upgrade_items(ctx: &IssueContext) -> Vec<Issue> {
             release_notes_url: release_notes_url.clone(),
         }];
     }
-    let Some(facts) = &ctx.cloud_license else {
-        return Vec::new();
-    };
-    let (Some(running), Some(latest)) = (&facts.server_version, &facts.latest_release) else {
-        return Vec::new();
-    };
-    if !upgrade_available(running, latest) {
-        return Vec::new();
-    }
-    vec![Issue::UpgradeAvailable {
-        server_version: running.clone(),
-        version: latest.clone(),
-        release_notes_url: format!("{CHANGELOG_URL}/v{latest}"),
-    }]
+    Vec::new()
 }

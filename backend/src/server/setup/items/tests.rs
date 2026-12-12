@@ -335,14 +335,14 @@ fn intents_move_their_steps_up_without_unlocking_them() {
 }
 
 /// A license-plan org on Scanopy Cloud lists its server and the two questions: the server Open
-/// until a server checks in with its key, then Done. An air-gapped key, which never checks in,
-/// lists the questions alone, and no other org lists the server step.
+/// until a server checks in or is marked running, then Done. A lapsed org lists the questions
+/// alone, and no other org lists the server step.
 #[test]
 fn a_license_plan_org_on_cloud_lists_its_server_and_the_questions() {
-    let license = |expects_check_ins, checked_in| SetupContext {
+    let license = |expects_server, running| SetupContext {
         license_server: Some(LicenseServerFacts {
-            expects_check_ins,
-            checked_in,
+            expects_server,
+            running,
         }),
         ..ctx()
     };

@@ -57,6 +57,12 @@ impl Issue {
                 daemon.map(|id| format!("?modal=daemon-troubleshoot&id={id}#issues")),
             ),
             A::TroubleshootLicenseCheckIn => App("?modal=server-troubleshoot#issues".to_string()),
+            A::OpenServer => App(match self {
+                Issue::ServerHealth { server_id, .. } => {
+                    format!("?modal=settings&tab=servers&subEntityId={server_id}")
+                }
+                _ => "?modal=settings&tab=servers".to_string(),
+            }),
             A::UpgradeDaemon | A::UpgradeDaemonBeforeSunset => tab_or(
                 "daemons",
                 daemon.map(|id| format!("?modal=upgrade-daemon&id={id}#daemons")),
@@ -128,6 +134,7 @@ impl Issue {
             A::ReviewUnconfirmedSubnets => review_inferred("subnets", self.site_ids().first()),
             A::AddPaymentMethod => App("?modal=payment-method".to_string()),
             A::OpenBilling => App("?modal=settings&tab=billing".to_string()),
+            A::ManageLicenseServers if cloud => App("?modal=settings&tab=servers".to_string()),
             A::RenewLicense | A::ManageLicenseServers | A::DownloadLicenseKey => {
                 if cloud {
                     App("?modal=settings&tab=license".to_string())

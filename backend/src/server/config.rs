@@ -102,6 +102,12 @@ pub struct ServerCli {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     pub(crate) disable_update_check: Option<bool>,
 
+    /// Stop reporting install progress to Scanopy Cloud. With an online license key, the installer
+    /// and the server's first start send the step reached and the coded cause of a failure, so
+    /// the setup page shows it. Air-gapped installs never report.
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    pub(crate) disable_install_reports: Option<bool>,
+
     /// Have the daemon install and upgrade commands this server generates download from GitHub
     /// and ghcr.io instead of get.scanopy.net and docker.scanopy.net. Community Edition servers
     /// already download from GitHub.
@@ -210,6 +216,11 @@ pub struct ServerCli {
     #[arg(long, hide = true)]
     pub license_server_url: Option<String>,
 
+    /// The id Scanopy Cloud minted when the server's setup was saved. `scanopy server install`
+    /// writes it; a server starting on an empty database takes it as its own.
+    #[arg(long, hide = true)]
+    pub instance_id: Option<uuid::Uuid>,
+
     /// Mark this server as non-production (staging, testing or disaster recovery). It takes a
     /// non-production slot on the license key and shows a banner saying so.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
@@ -245,6 +256,7 @@ impl ServerCli {
             disable_registration,
             disable_password_login,
             disable_update_check,
+            disable_install_reports,
             disable_download_gateway,
             stripe_key: _,            // Cloud only
             stripe_secret: _,         // Cloud only
@@ -269,6 +281,7 @@ impl ServerCli {
             web_external_path: _, // A path on the host; the Docker image sets its own
             license_key,
             license_server_url,
+            instance_id,
             non_production,
             server_admin_contact_email,
             snapshot_retention_days_override,
@@ -296,6 +309,7 @@ impl ServerCli {
             disable_registration,
             disable_password_login,
             disable_update_check,
+            disable_install_reports,
             disable_download_gateway,
             smtp_relay,
             smtp_port,
@@ -310,6 +324,7 @@ impl ServerCli {
             oidc_providers,
             metrics_token,
             license_server_url,
+            instance_id,
             non_production,
             server_admin_contact_email,
             snapshot_retention_days_override,
@@ -336,6 +351,9 @@ pub struct ServerConfig {
     /// `SCANOPY_DISABLE_UPDATE_CHECK`: no GitHub release check, no upgrade banner.
     #[serde(default)]
     pub disable_update_check: bool,
+    /// `SCANOPY_DISABLE_INSTALL_REPORTS`: no install progress reports to Scanopy Cloud.
+    #[serde(default)]
+    pub disable_install_reports: bool,
     /// `SCANOPY_DISABLE_DOWNLOAD_GATEWAY`: generated daemon downloads come from GitHub and GHCR.
     #[serde(default)]
     pub disable_download_gateway: bool,
@@ -411,6 +429,12 @@ pub struct ServerConfig {
     /// slot on the key.
     #[serde(default)]
     pub non_production: bool,
+
+    /// The instance id Scanopy Cloud minted when the server's setup was saved, from
+    /// `SCANOPY_INSTANCE_ID`, which `scanopy server install` writes. A server starting on an empty
+    /// database takes it as its own, so its first check-in lands on the server the setup created.
+    #[serde(default)]
+    pub instance_id: Option<uuid::Uuid>,
 
     /// Ed25519 PEM private key the cloud signs license keys and entitlements
     /// with, from `SCANOPY_LICENSE_SIGNING_KEY`. Cloud only; never set on
@@ -599,6 +623,7 @@ impl Default for ServerConfig {
             disable_registration: false,
             disable_password_login: false,
             disable_update_check: false,
+            disable_install_reports: false,
             disable_download_gateway: false,
             stripe_key: None,
             stripe_secret: None,
@@ -623,6 +648,7 @@ impl Default for ServerConfig {
             external_service_allowed_ips: HashMap::new(),
             license_key: None,
             non_production: false,
+            instance_id: None,
             license_signing_key: None,
             license_server_url: None,
             server_admin_contact_email: None,
@@ -758,6 +784,9 @@ impl ServerConfig {
         if let Some(disable_update_check) = cli_args.disable_update_check {
             figment = figment.merge(("disable_update_check", disable_update_check));
         }
+        if let Some(disable_install_reports) = cli_args.disable_install_reports {
+            figment = figment.merge(("disable_install_reports", disable_install_reports));
+        }
         if let Some(disable_download_gateway) = cli_args.disable_download_gateway {
             figment = figment.merge(("disable_download_gateway", disable_download_gateway));
         }
@@ -775,6 +804,9 @@ impl ServerConfig {
         }
         if let Some(license_server_url) = cli_args.license_server_url {
             figment = figment.merge(("license_server_url", license_server_url));
+        }
+        if let Some(instance_id) = cli_args.instance_id {
+            figment = figment.merge(("instance_id", instance_id));
         }
         if let Some(non_production) = cli_args.non_production {
             figment = figment.merge(("non_production", non_production));

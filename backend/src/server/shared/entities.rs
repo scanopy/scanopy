@@ -4,6 +4,7 @@ use crate::server::interfaces::r#impl::base::Interface;
 use crate::server::invites::r#impl::base::Invite;
 use crate::server::ip_addresses::r#impl::base::IPAddress;
 use crate::server::ports::r#impl::base::Port;
+use crate::server::servers::r#impl::base::Server;
 use crate::server::services::r#impl::base::Service;
 use crate::server::shares::r#impl::base::Share;
 use crate::server::snapshots::types::base::Snapshot;
@@ -100,6 +101,7 @@ pub enum Entity {
     UserApiKey(UserApiKey),
     Organization(Organization),
     Invite(Invite),
+    Server(Server),
 }
 
 impl HasId for EntityDiscriminants {
@@ -122,6 +124,10 @@ impl Entity {
             Entity::Invite(_) => (
                 <Invite as EntityTrait>::ENTITY_NAME_SINGULAR,
                 <Invite as EntityTrait>::ENTITY_NAME_PLURAL,
+            ),
+            Entity::Server(_) => (
+                <Server as EntityTrait>::ENTITY_NAME_SINGULAR,
+                <Server as EntityTrait>::ENTITY_NAME_PLURAL,
             ),
             Entity::Share(_) => (
                 <Share as EntityTrait>::ENTITY_NAME_SINGULAR,
@@ -234,6 +240,7 @@ impl Entity {
             Entity::Credential(_) => <Credential as EntityTrait>::product_area(),
             Entity::Organization(_) => <Organization as EntityTrait>::product_area(),
             Entity::Invite(_) => <Invite as EntityTrait>::product_area(),
+            Entity::Server(_) => <Server as EntityTrait>::product_area(),
             Entity::Topology(_) => <Topology as EntityTrait>::product_area(),
             Entity::Snapshot(_) => <Snapshot as EntityTrait>::product_area(),
             Entity::Share(_) => <Share as EntityTrait>::product_area(),
@@ -269,6 +276,7 @@ impl EntityDiscriminants {
             EntityDiscriminants::Credential => Resource::Credential,
             EntityDiscriminants::Tag | EntityDiscriminants::TagGroup => Resource::Tag,
             EntityDiscriminants::User | EntityDiscriminants::Invite => Resource::Member,
+            EntityDiscriminants::Server => Resource::License,
             EntityDiscriminants::UserApiKey => Resource::UserApiKey,
             EntityDiscriminants::Organization => Resource::Organization,
         }
@@ -318,6 +326,7 @@ impl EntityDiscriminants {
             EntityDiscriminants::UserApiKey => of::<UserApiKey>(),
             EntityDiscriminants::Organization => of::<Organization>(),
             EntityDiscriminants::Invite => of::<Invite>(),
+            EntityDiscriminants::Server => of::<Server>(),
         }
     }
 }
@@ -347,6 +356,7 @@ impl EntityDiscriminants {
             | EntityDiscriminants::Vlan => true,
             EntityDiscriminants::Organization
             | EntityDiscriminants::Invite
+            | EntityDiscriminants::Server
             | EntityDiscriminants::Share
             | EntityDiscriminants::User
             | EntityDiscriminants::Tag
@@ -370,7 +380,8 @@ impl EntityDiscriminants {
             | EntityDiscriminants::Discovery
             | EntityDiscriminants::DaemonApiKey
             | EntityDiscriminants::UserApiKey
-            | EntityDiscriminants::Invite => true,
+            | EntityDiscriminants::Invite
+            | EntityDiscriminants::Server => true,
             EntityDiscriminants::Host
             | EntityDiscriminants::Service
             | EntityDiscriminants::Subnet
@@ -416,6 +427,7 @@ impl EntityDiscriminants {
             | EntityDiscriminants::Site
             | EntityDiscriminants::User
             | EntityDiscriminants::Invite
+            | EntityDiscriminants::Server
             | EntityDiscriminants::Share
             | EntityDiscriminants::Tag
             | EntityDiscriminants::TagGroup
@@ -447,6 +459,7 @@ impl EntityDiscriminants {
             | EntityDiscriminants::Site
             | EntityDiscriminants::User
             | EntityDiscriminants::Invite
+            | EntityDiscriminants::Server
             | EntityDiscriminants::Share
             | EntityDiscriminants::Tag
             | EntityDiscriminants::TagGroup
@@ -480,6 +493,7 @@ impl EntityDiscriminants {
             | EntityDiscriminants::Site
             | EntityDiscriminants::User
             | EntityDiscriminants::Invite
+            | EntityDiscriminants::Server
             | EntityDiscriminants::Share
             | EntityDiscriminants::Tag
             | EntityDiscriminants::TagGroup
@@ -515,6 +529,7 @@ impl EntityMetadataProvider for EntityDiscriminants {
             EntityDiscriminants::Site => Color::Blue,
             EntityDiscriminants::User => Color::Blue,
             EntityDiscriminants::Invite => Color::Sky,
+            EntityDiscriminants::Server => Color::Indigo,
 
             EntityDiscriminants::Tag => Color::Yellow,
             EntityDiscriminants::TagGroup => Color::Yellow,
@@ -553,6 +568,7 @@ impl EntityMetadataProvider for EntityDiscriminants {
             EntityDiscriminants::Tag => Icon::Tag,
             EntityDiscriminants::TagGroup => Icon::Tags,
             EntityDiscriminants::Invite => Icon::UserPlus,
+            EntityDiscriminants::Server => Icon::ServerCog,
             EntityDiscriminants::Share => Icon::Share2,
             EntityDiscriminants::DaemonApiKey => Icon::Key,
             EntityDiscriminants::UserApiKey => Icon::Key,
@@ -633,6 +649,7 @@ impl Entity {
         match self {
             Self::Organization(e) => e.id(),
             Self::Invite(e) => e.id(),
+            Self::Server(e) => e.id(),
             Self::Share(e) => e.id(),
             Self::Site(e) => e.id(),
             Self::DaemonApiKey(e) => e.id(),
@@ -667,6 +684,12 @@ impl From<Organization> for Entity {
 impl From<Invite> for Entity {
     fn from(value: Invite) -> Self {
         Self::Invite(value)
+    }
+}
+
+impl From<Server> for Entity {
+    fn from(value: Server) -> Self {
+        Self::Server(value)
     }
 }
 
@@ -814,6 +837,7 @@ impl From<EntityDiscriminants> for Entity {
             EntityDiscriminants::Organization => Entity::Organization(Organization::default()),
             EntityDiscriminants::User => Entity::User(User::default()),
             EntityDiscriminants::Invite => Entity::Invite(Invite::default()),
+            EntityDiscriminants::Server => Entity::Server(Server::default()),
             EntityDiscriminants::Share => Entity::Share(Share::default()),
             EntityDiscriminants::Discovery => Entity::Discovery(Discovery::default()),
             EntityDiscriminants::Daemon => Entity::Daemon(Daemon::default()),

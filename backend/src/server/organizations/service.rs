@@ -1,11 +1,11 @@
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::billing::types::base::BillingPlan;
-use crate::server::license::instances::service::{CheckIn, RecordedCheckIn};
 use crate::server::license::mint::MintError;
 use crate::server::license::operation::{LicenseKeyIssue, LicenseOperation};
 use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::demo_status::DemoPopulateStatus;
 use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
+use crate::server::servers::service::{CheckIn, RecordedCheckIn};
 use crate::server::setup::types::SetupOperation;
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{Event, OrgScope};

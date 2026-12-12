@@ -9,7 +9,8 @@
 		Mail,
 		Settings,
 		Monitor,
-		LifeBuoy
+		LifeBuoy,
+		ServerCog
 	} from '@lucide/svelte';
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
@@ -31,6 +32,7 @@
 	import OrganizationTab from './OrganizationTab.svelte';
 	import BillingTab from './BillingTab.svelte';
 	import LicenseTab from './LicenseTab.svelte';
+	import ServersTab from '#lib/features/servers/ServersTab.svelte';
 	import EmailTab from './EmailTab.svelte';
 	import SystemTab from './SystemTab.svelte';
 	import SupportTab from './SupportTab.svelte';
@@ -42,6 +44,7 @@
 		common_email,
 		common_license,
 		common_organization,
+		common_servers,
 		common_settings,
 		common_support,
 		common_system,
@@ -102,6 +105,7 @@
 		{ id: 'organization', label: common_organization(), icon: Building2 },
 		{ id: 'billing', label: common_billing(), icon: CreditCard },
 		{ id: 'license', label: common_license(), icon: KeyRound },
+		{ id: 'servers', label: common_servers(), icon: ServerCog },
 		{ id: 'system', label: common_system(), icon: Monitor },
 		{ id: 'support', label: common_support(), icon: LifeBuoy }
 	]);
@@ -118,6 +122,15 @@
 					isCloudDeployment,
 					signingAvailable: isLicenseSigningOn
 				});
+			// Servers are recorded only on Scanopy Cloud, for an org whose plan carries a license key.
+			if (tab.id === 'servers')
+				return (
+					can('License', 'Read') &&
+					isCloudDeployment &&
+					!isDemoOrg &&
+					org != null &&
+					hasLicensedPlan(org)
+				);
 			return true;
 		})
 	);
@@ -215,6 +228,8 @@
 			<BillingTab {isOpen} onClose={handleClose} />
 		{:else if activeTab === 'license'}
 			<LicenseTab onClose={handleClose} {licensedPlanPending} />
+		{:else if activeTab === 'servers'}
+			<ServersTab enabled={org != null && hasLicensedPlan(org)} />
 		{:else if activeTab === 'system'}
 			<SystemTab />
 		{:else if activeTab === 'support'}

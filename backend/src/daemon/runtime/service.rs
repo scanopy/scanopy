@@ -434,6 +434,12 @@ impl DaemonRuntimeService {
             return Ok(StartupOutcome::Ok);
         }
 
+        // The last run crashed: tell the server, so a daemon that never gets as far as connecting
+        // shows why in its setup wizard. Best effort, and only the fact that it crashed.
+        if crate::daemon::runtime::crash_log::take_crash_marker() {
+            self.report_crash().await;
+        }
+
         let mut daemon_id = self.config.get_id().await?;
 
         match self.announce_startup(daemon_id).await {
@@ -693,6 +699,25 @@ impl DaemonRuntimeService {
     /// - Report daemon version to server
     /// - Receive server capabilities and deprecation warnings
     /// - Update last_seen timestamp
+    /// Report that the last run crashed, as an install report on this daemon.
+    async fn report_crash(&self) {
+        use crate::installer::report::{InstallFailure, InstallReportRequest};
+        let Ok(client) = self.server_client() else {
+            return;
+        };
+        let report = InstallReportRequest::failed(InstallFailure::Crashed);
+        if let Err(e) = client
+            .post_no_data(
+                crate::installer::daemon::install::INSTALL_REPORT_PATH,
+                &report,
+                "Crash report failed",
+            )
+            .await
+        {
+            tracing::debug!(target: LOG_TARGET, error = %e, "Couldn't report the last crash to the server");
+        }
+    }
+
     pub async fn announce_startup(&self, daemon_id: Uuid) -> Result<()> {
         let path = format!("/api/daemons/{}/startup", daemon_id);
 

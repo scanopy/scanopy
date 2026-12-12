@@ -1,0 +1,513 @@
+//! `scanopy server install`: fetch the setup saved in Scanopy Cloud for a license key, check the
+//! host, then install the server by Docker Compose or as a service, and wait for it to answer.
+//!
+//! The method's own work (the compose file, PostgreSQL, the service) runs the script the setup
+//! page shows, rendered here with the real key, passwords and instance id, so the browser's
+//! command and the CLI install the same thing. The steps around it classify what fails.
+
+use std::process::Command;
+use std::time::Duration;
+
+use anyhow::Result;
+use async_trait::async_trait;
+use clap::Args;
+use serde::Deserialize;
+
+use crate::installer::network::{NetworkProblem, error_chain};
+use crate::installer::preflight::{DockerReady, Elevated, PortFree, ServiceManagerPresent};
+use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
+use crate::installer::runner::{Install, InstallContext, InstallStep, Platform, StepError};
+use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
+use crate::server::license::install_artifacts::{
+    InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, render_server_install,
+};
+use crate::server::license::service::CLOUD_BASE_URL;
+use crate::server::shared::outbound::{self, OutboundConnection};
+
+/// The port the server listens on. The generated install keeps the default.
+const SERVER_PORT: u16 = 60072;
+/// How long the server gets to answer its health check after the install starts it. A first start
+/// runs every migration.
+const HEALTH_WAIT: Duration = Duration::from_secs(180);
+const HEALTH_POLL: Duration = Duration::from_secs(5);
+
+#[derive(Args, Debug, Clone)]
+pub struct ServerInstallArgs {
+    /// The online license key from Settings > License in Scanopy Cloud.
+    #[arg(long)]
+    pub license_key: String,
+    /// Install the non-production server set up in Scanopy Cloud (staging, testing or recovery).
+    #[arg(long)]
+    pub non_production: bool,
+    /// Install with Docker Compose instead of as a system service.
+    #[arg(long)]
+    pub docker: bool,
+    /// The SMTP password, when the setup sends email through a relay that asks for one.
+    #[arg(long)]
+    pub smtp_password: Option<String>,
+    /// The password of the existing PostgreSQL database the setup names.
+    #[arg(long)]
+    pub database_password: Option<String>,
+    /// Fetch the setup from this Scanopy Cloud in place of app.scanopy.net. A dev or staging
+    /// Cloud writes its own address here.
+    #[arg(long, hide = true)]
+    pub license_server_url: Option<String>,
+    /// Download from GitHub only, skipping get.scanopy.net.
+    #[arg(long)]
+    pub no_download_gateway: bool,
+    /// Send no install progress reports to Scanopy Cloud.
+    #[arg(long)]
+    pub disable_install_reports: bool,
+}
+
+impl ServerInstallArgs {
+    /// The command's flags, each value quoted by `quote` for the shell it is pasted into. The
+    /// setup page renders its command only through this.
+    ///
+    /// Exhaustive destructure (no `..`): a new flag fails to compile until it is rendered or bound
+    /// to `_` with the reason it can't be.
+    pub fn render_flags(&self, quote: impl Fn(&str) -> String) -> String {
+        let Self {
+            license_key,
+            non_production,
+            docker,
+            smtp_password,
+            database_password,
+            license_server_url,
+            no_download_gateway,
+            disable_install_reports,
+        } = self;
+        let mut flags = vec![format!("--license-key {}", quote(license_key))];
+        let switches = [
+            (*non_production, "--non-production"),
+            (*docker, "--docker"),
+            (*no_download_gateway, "--no-download-gateway"),
+            (*disable_install_reports, "--disable-install-reports"),
+        ];
+        flags.extend(
+            switches
+                .into_iter()
+                .filter(|(on, _)| *on)
+                .map(|(_, flag)| flag.to_string()),
+        );
+        let values = [
+            ("--smtp-password", smtp_password),
+            ("--database-password", database_password),
+            ("--license-server-url", license_server_url),
+        ];
+        flags.extend(
+            values.into_iter().filter_map(|(flag, value)| {
+                value.as_deref().map(|v| format!("{flag} {}", quote(v)))
+            }),
+        );
+        flags.join(" ")
+    }
+}
+
+/// What Scanopy Cloud returns for the key's saved setup.
+#[derive(Debug, Clone, Deserialize)]
+struct FetchedInstall {
+    instance_id: uuid::Uuid,
+    settings: ServerInstallSettings,
+}
+
+#[derive(Debug, Deserialize)]
+struct Envelope<T> {
+    data: Option<T>,
+}
+
+/// What the server's install steps read and fill in.
+pub struct ServerInstall {
+    args: ServerInstallArgs,
+    fetched: Option<FetchedInstall>,
+}
+
+impl ServerInstall {
+    fn cloud_url(&self) -> &str {
+        self.args
+            .license_server_url
+            .as_deref()
+            .unwrap_or(CLOUD_BASE_URL)
+            .trim_end_matches('/')
+    }
+
+    fn method(&self) -> InstallMethod {
+        InstallMethod::from_docker(self.args.docker)
+    }
+
+    /// The install script for the fetched setup and the chosen method, with the real values.
+    /// `None` before the setup is fetched, or when the server's OS doesn't offer the method.
+    fn script(&self) -> Option<String> {
+        let fetched = self.fetched.as_ref()?;
+        let source = if self.args.no_download_gateway || fetched.settings.disable_download_gateway {
+            DownloadSource::Github
+        } else {
+            DownloadSource::Scarf
+        };
+        let values = ServerInstallValues {
+            license_key: self.args.license_key.clone(),
+            smtp_password: self.args.smtp_password.clone(),
+            database_password: self.args.database_password.clone(),
+            instance_id: Some(fetched.instance_id),
+        };
+        render_server_install(
+            &fetched.settings,
+            source,
+            self.args.license_server_url.as_deref(),
+            &values,
+        )
+        .command(self.method())
+        .map(|command| command.install.clone())
+    }
+
+    fn steps(&self) -> Install<Self> {
+        let mut steps: Vec<Box<dyn InstallStep<Self>>> =
+            vec![Box::new(Elevated), Box::new(SupportedHost)];
+        if self.args.docker {
+            steps.push(Box::new(DockerReady));
+        } else {
+            steps.push(Box::new(ServiceManagerPresent));
+        }
+        steps.push(Box::new(PortFree {
+            port: |_: &Self| SERVER_PORT,
+        }));
+        steps.push(Box::new(FetchSettings));
+        steps.push(Box::new(CheckSecrets));
+        steps.push(Box::new(RunInstall));
+        steps.push(Box::new(WaitHealthy));
+        Install {
+            target: InstallTarget::Server,
+            steps,
+        }
+    }
+}
+
+/// Install a server on this host: `scanopy server install`.
+pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
+    let settings = ServerInstall {
+        args,
+        fetched: None,
+    };
+    let install = settings.steps();
+    let mut ctx = InstallContext {
+        settings,
+        platform: Platform::current(),
+        // Reports to Scanopy Cloud wait for the Terms and Privacy update that covers them. The
+        // reporter posts to `/api/v1/servers/install-report` with the key as a bearer token,
+        // unless `disable_install_reports` is set:
+        // reporter: install_reporter(&settings.args),
+        reporter: None,
+    };
+    install.run(&mut ctx).await.map_err(|err| {
+        anyhow::anyhow!(
+            "The install stopped: {}",
+            <&'static str>::from(err.failure).replace('_', " ")
+        )
+    })?;
+    println!("Scanopy server installed. It answers at http://localhost:{SERVER_PORT}.");
+    Ok(())
+}
+
+// Reports to Scanopy Cloud wait for the Terms and Privacy update. Uncomment this with
+// `OutboundConnection::InstallReport` in `shared/outbound.rs`, and pass it in `run_install`.
+// /// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
+// /// the command turns reports off.
+// fn install_reporter(args: &ServerInstallArgs) -> Option<Box<dyn Reporter>> {
+//     if args.disable_install_reports {
+//         return None;
+//     }
+//     let base = args
+//         .license_server_url
+//         .as_deref()
+//         .unwrap_or(CLOUD_BASE_URL)
+//         .trim_end_matches('/')
+//         .to_string();
+//     let mut builder = outbound::client(OutboundConnection::InstallReport)
+//         .with(|b| b.timeout(Duration::from_secs(15)));
+//     if let Some(host) = reqwest::Url::parse(&base)
+//         .ok()
+//         .and_then(|url| url.host_str().map(str::to_owned))
+//     {
+//         builder = builder.allow_host(host);
+//     }
+//     Some(Box::new(CloudReporter {
+//         client: builder.build().ok()?,
+//         url: format!("{base}/api/v1/servers/install-report"),
+//         key: args.license_key.clone(),
+//         non_production: args.non_production,
+//     }))
+// }
+//
+// struct CloudReporter {
+//     client: outbound::Client,
+//     url: String,
+//     key: String,
+//     non_production: bool,
+// }
+//
+// #[async_trait]
+// impl Reporter for CloudReporter {
+//     async fn report(&self, report: InstallReportRequest) {
+//         let body = ServerInstallReportRequest {
+//             instance_id: None,
+//             non_production: self.non_production,
+//             report,
+//         };
+//         let sent = self
+//             .client
+//             .post(&self.url)
+//             .bearer_auth(&self.key)
+//             .json(&body)
+//             .send()
+//             .await;
+//         if !matches!(sent, Ok(ref r) if r.status().is_success()) {
+//             println!("    Couldn't send this step's report to Scanopy Cloud.");
+//         }
+//     }
+// }
+
+/// The server runs on Linux (Compose or Debian and Ubuntu with systemd) and Windows (as a
+/// service). Compose isn't offered on Windows.
+struct SupportedHost;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for SupportedHost {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Checking this host can run the server"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let docker = ctx.settings.args.docker;
+        let supported = match std::env::consts::OS {
+            "linux" => docker || std::path::Path::new("/etc/debian_version").exists(),
+            "windows" => !docker,
+            _ => false,
+        };
+        if supported {
+            return Ok(());
+        }
+        Err(StepError::new(
+            InstallFailure::UnsupportedPlatform,
+            if docker {
+                "Docker Compose installs run on Linux"
+            } else {
+                "service installs run on Debian, Ubuntu or Windows; use --docker on other Linux"
+            },
+        ))
+    }
+}
+
+/// The setup saved in Scanopy Cloud for the key and class.
+struct FetchSettings;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for FetchSettings {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Fetching the server setup from Scanopy Cloud"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let settings = &mut ctx.settings;
+        let base = settings.cloud_url().to_string();
+        let mut builder = outbound::client(OutboundConnection::InstallerSettings)
+            .with(|b| b.timeout(Duration::from_secs(30)));
+        if let Some(host) = reqwest::Url::parse(&base)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+        {
+            builder = builder.allow_host(host);
+        }
+        let client = builder
+            .build()
+            .map_err(|e| StepError::new(InstallFailure::CommandInvalid, e))?;
+        let response = client
+            .get(format!("{base}/api/v1/servers/install"))
+            .query(&[("non_production", settings.args.non_production)])
+            .bearer_auth(&settings.args.license_key)
+            .send()
+            .await
+            .map_err(|e| {
+                StepError::new(
+                    InstallFailure::Unreachable(NetworkProblem::from_transport(&e)),
+                    error_chain(&e),
+                )
+            })?;
+        let status = response.status();
+        let failure = match status.as_u16() {
+            200..=299 => None,
+            404 => Some(InstallFailure::SettingsMissing),
+            400 | 401 | 403 => Some(InstallFailure::KeyRejected),
+            _ => Some(InstallFailure::Unreachable(NetworkProblem::from_status(
+                status,
+            ))),
+        };
+        if let Some(failure) = failure {
+            return Err(StepError::new(
+                failure,
+                format!("Scanopy Cloud answered {status}"),
+            ));
+        }
+        let fetched = response
+            .json::<Envelope<FetchedInstall>>()
+            .await
+            .ok()
+            .and_then(|envelope| envelope.data)
+            .ok_or_else(|| {
+                StepError::new(
+                    InstallFailure::Unreachable(NetworkProblem::ServerError),
+                    "Scanopy Cloud's answer carried no setup",
+                )
+            })?;
+        if (fetched.settings.os == ServerOs::Windows) != cfg!(windows) {
+            return Err(StepError::new(
+                InstallFailure::OsMismatch,
+                "the setup in Scanopy Cloud is for another operating system",
+            ));
+        }
+        settings.fetched = Some(fetched);
+        Ok(())
+    }
+}
+
+/// The passwords the setup asks for, which stay off Scanopy Cloud, are on the command.
+struct CheckSecrets;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for CheckSecrets {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the command carries the passwords the setup needs"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let settings = &ctx.settings;
+        let Some(fetched) = &settings.fetched else {
+            return Ok(());
+        };
+        missing_secret(&fetched.settings, &settings.args).map_or(Ok(()), |flag| {
+            Err(StepError::new(
+                InstallFailure::CommandInvalid,
+                format!("the setup needs {flag}"),
+            ))
+        })
+    }
+}
+
+/// The flag the setup needs and the command lacks, if any.
+fn missing_secret(
+    settings: &ServerInstallSettings,
+    args: &ServerInstallArgs,
+) -> Option<&'static str> {
+    if settings.external_database.is_some() && args.database_password.is_none() {
+        return Some("--database-password");
+    }
+    if settings.smtp_relay.is_some()
+        && settings.smtp_username.is_some()
+        && args.smtp_password.is_none()
+    {
+        return Some("--smtp-password");
+    }
+    None
+}
+
+/// The method's script: the compose file and `docker compose up`, or the binary, PostgreSQL and
+/// the service.
+struct RunInstall;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for RunInstall {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Service
+    }
+    fn describe(&self) -> &'static str {
+        "Installing the server"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let script = ctx.settings.script().ok_or_else(|| {
+            StepError::new(
+                InstallFailure::UnsupportedPlatform,
+                "the setup's operating system offers no install by this method",
+            )
+        })?;
+        let mut command = if cfg!(windows) {
+            let mut command = Command::new("powershell");
+            command.args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &script,
+            ]);
+            command
+        } else {
+            let mut command = Command::new("bash");
+            command.args(["-c", &script]);
+            command
+        };
+        let status = tokio::task::spawn_blocking(move || command.status())
+            .await
+            .map_err(|e| StepError::new(InstallFailure::ServiceRegisterFailed, e))?
+            .map_err(|e| StepError::new(InstallFailure::ServiceRegisterFailed, e))?;
+        if status.success() {
+            return Ok(());
+        }
+        let failure = if ctx.settings.args.docker {
+            // The compose script's last step starts the containers. Anything before it is a
+            // download, which reports its own line above.
+            InstallFailure::Crashed
+        } else {
+            InstallFailure::ServiceRegisterFailed
+        };
+        Err(StepError::new(
+            failure,
+            format!("the install script stopped ({status}); its output is above"),
+        ))
+    }
+}
+
+/// The server answers its health check.
+struct WaitHealthy;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for WaitHealthy {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Start
+    }
+    fn describe(&self) -> &'static str {
+        "Waiting for the server to start"
+    }
+    async fn run(&self, _ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let client = outbound::local_client()
+            .timeout(HEALTH_POLL)
+            .build()
+            .map_err(|e| StepError::new(InstallFailure::Crashed, e))?;
+        let url = format!("http://127.0.0.1:{SERVER_PORT}/api/health");
+        let deadline = tokio::time::Instant::now() + HEALTH_WAIT;
+        loop {
+            if let Ok(response) = client.get(&url).send().await
+                && response.status().is_success()
+            {
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(StepError::new(
+                    InstallFailure::Crashed,
+                    format!(
+                        "the server didn't answer on port {SERVER_PORT} within {} minutes; its \
+                         log says why",
+                        HEALTH_WAIT.as_secs() / 60
+                    ),
+                ));
+            }
+            tokio::time::sleep(HEALTH_POLL).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

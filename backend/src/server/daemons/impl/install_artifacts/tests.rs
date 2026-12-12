@@ -19,6 +19,7 @@ fn daemon(mode: DaemonMode, url: &str) -> Daemon {
         standby: false,
         standby_cleared_at: None,
         os: None,
+        install_report: None,
     })
 }
 
@@ -71,6 +72,15 @@ fn parse_unix_install(artifacts: &InstallArtifacts) -> DaemonArgs {
         .nth(1)
         .unwrap_or(&artifacts.linux)
         .trim_start_matches("sudo ");
+    // From the internet the `scanopy` CLI installs the daemon; otherwise the daemon binary does.
+    if install.starts_with("scanopy daemon install") {
+        use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+        let parsed = Cli::parse_from(shell_split(install));
+        let Target::Daemon(CliCommand::Install(args)) = parsed.target else {
+            panic!("expected `scanopy daemon install`, got {install}");
+        };
+        return args.install.args;
+    }
     let parsed = DaemonCli::parse_from(shell_split(install));
     let Some(DaemonCommand::Install(args)) = parsed.command else {
         panic!("expected an install subcommand, got {install}");
@@ -164,6 +174,8 @@ fn commands_targeting_an_existing_install_carry_a_selector_for_it() {
 /// provision, and a first install has no existing install to select.
 fn allowed_install_settings(mode: DaemonMode) -> Vec<&'static str> {
     let mut allowed = vec!["--daemon-api-key", "SCANOPY_DAEMON_API_KEY"];
+    // Tells the installer CLI to download from GitHub only, for a server without the gateway.
+    allowed.push("--no-download-gateway");
     match mode {
         DaemonMode::DaemonPoll => allowed.extend(["--server-url", "SCANOPY_SERVER_URL"]),
         DaemonMode::ServerPoll => allowed.extend(["--daemon-port", "SCANOPY_DAEMON_PORT"]),
@@ -415,8 +427,6 @@ fn docker_reconfigure_yields_env_vars_not_a_compose() {
 /// in one go, and fails only on a real regression rather than a reworded command.
 #[test]
 fn emitted_command_parses_back_into_the_same_config() {
-    use clap::Parser;
-
     let config = DaemonArgs {
         log_level: Some("debug".to_string()),
         // A path with a space is the case bare interpolation would break.
@@ -436,13 +446,7 @@ fn emitted_command_parses_back_into_the_same_config() {
         InstallCommandType::Install,
         DownloadSource::Scarf,
     );
-    // Take the `scanopy-daemon install ...` half of the `bootstrap && install` one-liner.
-    let install = artifacts.linux.split("&& sudo ").nth(1).unwrap();
-    let parsed = DaemonCli::parse_from(shell_split(install));
-    let Some(DaemonCommand::Install(install_args)) = parsed.command else {
-        panic!("expected an install subcommand, got {install}");
-    };
-    let args = install_args.args;
+    let args = parse_unix_install(&artifacts);
 
     assert_eq!(args.log_level.as_deref(), Some("debug"));
     assert_eq!(args.log_file.as_deref(), Some("/var/log/my daemon/d.log"));
@@ -808,7 +812,7 @@ fn step(steps: &[UpgradeStep], r#type: UpgradeStepType) -> &str {
 /// matching and service naming, for each shape of install a host can hold.
 #[test]
 fn upgrade_restart_resolves_to_the_installed_slots_service() {
-    use crate::daemon::install::{Installed, restart_target};
+    use crate::installer::daemon::{Installed, restart_target};
     use clap::Parser;
 
     let install = |slot: &str| Installed {
@@ -863,7 +867,7 @@ fn legacy_upgrade_restart_passes_the_service_name_as_one_argument() {
     let restart = shell_split(step(&artifacts.linux, UpgradeStepType::Restart));
     assert_eq!(
         restart.last().unwrap(),
-        &crate::daemon::install::service_id("DC Daemon")
+        &crate::installer::daemon::service_id("DC Daemon")
     );
 }
 
@@ -937,7 +941,8 @@ fn generated_downloads(plan: &BillingPlan) -> Vec<String> {
 
 /// A Community Edition server downloads straight from GitHub and GHCR. Cloud and commercial
 /// self-hosted servers download through Scarf: every download names a Scarf host, or passes
-/// `--gateway` to install.sh, which then fetches from get.scanopy.net.
+/// `--gateway` to install.sh, which then fetches from get.scanopy.net. The installer CLI's own
+/// downloads follow its bootstrap: get.scanopy.net, or GitHub with `--no-download-gateway`.
 #[test]
 fn only_community_servers_download_outside_scarf() {
     use crate::server::billing::types::base::PlanConfig;
@@ -1209,4 +1214,46 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
             assert!(load < up, "{calls:?}");
         }
     }
+}
+
+/// A daemon installed by the `scanopy` CLI upgrades through it, and the upgrade names that daemon
+/// and keeps the download source: GitHub only when the server has the download gateway off.
+#[test]
+fn cli_upgrade_targets_the_daemon_through_its_download_source() {
+    use crate::installer::cli::{Cli, DaemonCommand as CliCommand, Target};
+    use crate::server::daemons::r#impl::version::last_without_installer_cli;
+    use clap::Parser;
+
+    let floor = last_without_installer_cli();
+    let first = format!("{}.{}.{}", floor.major, floor.minor, floor.patch + 1);
+    let daemon = daemon_at(Some(&first), "edge");
+
+    for (source, gateway_off) in [
+        (DownloadSource::Scarf, false),
+        (DownloadSource::Github, true),
+    ] {
+        let artifacts = build_upgrade_artifacts(&daemon, source);
+        let unix = step(&artifacts.linux, UpgradeStepType::Restart)
+            .strip_prefix("sudo ")
+            .unwrap()
+            .to_string();
+        let windows = step(&artifacts.windows, UpgradeStepType::Restart)
+            .replace("& \"$env:ProgramFiles\\Scanopy\\scanopy.exe\"", "scanopy");
+        for command in [unix, windows] {
+            let Target::Daemon(CliCommand::Upgrade(args)) =
+                Cli::parse_from(shell_split(&command)).target
+            else {
+                panic!("not a CLI upgrade: {command}");
+            };
+            assert_eq!(args.instance, Some(daemon.id.to_string()), "{command}");
+            assert_eq!(args.download.no_download_gateway, gateway_off, "{command}");
+        }
+    }
+
+    // The release before the CLI keeps the daemon binary's own restart.
+    let older = build_upgrade_artifacts(
+        &daemon_at(Some(&floor.to_string()), "edge"),
+        DownloadSource::Scarf,
+    );
+    assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
 }

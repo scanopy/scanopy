@@ -26,7 +26,7 @@ pub fn default_bin_dir() -> PathBuf {
 }
 
 fn label(spec: &ServiceSpec) -> String {
-    super::launchd_label(&spec.slot)
+    spec.launchd_label.clone()
 }
 
 fn plist_path(spec: &ServiceSpec) -> PathBuf {
@@ -124,4 +124,9 @@ pub fn deregister_service(spec: &ServiceSpec) -> Result<bool> {
     }
 
     Ok(existed)
+}
+
+/// launchd is PID 1 on every macOS.
+pub fn service_manager_present() -> bool {
+    true
 }

@@ -5,10 +5,11 @@ use reqwest::StatusCode;
 
 use super::super::key::LicenseKey;
 use super::super::key::test_support::{ORG_ID, online_key};
-use super::super::problem::LicenseProblem;
+use super::super::problem::{LicenseProblem, LicenseRefusal};
 use super::super::types::{LicensePlan, LicenseStatus};
 use super::LicenseService;
 use super::tests::{cloud, entitlement_cloud, unreachable_cloud, unreachable_org_service};
+use crate::installer::network::NetworkProblem;
 use crate::server::shared::outbound::{self, OutboundConnection};
 use crate::server::shared::trusted_ca::test_support::serve_test_tls;
 use crate::server::shared::types::api::ApiError;
@@ -91,24 +92,30 @@ async fn a_truncated_key_names_the_problem_and_never_reads_as_online() {
     .await;
 
     assert!(!license.is_online());
-    assert_eq!(license.problem().await, Some(LicenseProblem::KeyMalformed));
+    assert_eq!(
+        license.problem().await,
+        Some(LicenseProblem::Refusal(LicenseRefusal::KeyMalformed))
+    );
     let LicenseStatus::Invalid(reason) = license.current_status().await else {
         panic!("a truncated key should be invalid");
     };
-    assert!(reason.contains(LicenseProblem::KeyMalformed.log_message()));
+    assert!(reason.contains(LicenseRefusal::KeyMalformed.log_message()));
 }
 
 #[tokio::test]
 async fn an_unresolvable_host_is_a_dns_problem() {
     let (problem, status) = problem_after_check_in("http://scanopy-license.invalid").await;
-    assert_eq!(problem, Some(LicenseProblem::Dns));
+    assert_eq!(problem, Some(LicenseProblem::Network(NetworkProblem::Dns)));
     assert!(matches!(status, LicenseStatus::Pending));
 }
 
 #[tokio::test]
 async fn a_refused_port_is_a_connect_problem() {
     let (problem, status) = problem_after_check_in(&unreachable_cloud().await).await;
-    assert_eq!(problem, Some(LicenseProblem::Connect));
+    assert_eq!(
+        problem,
+        Some(LicenseProblem::Network(NetworkProblem::Connect))
+    );
     assert!(matches!(status, LicenseStatus::Pending));
 }
 
@@ -129,14 +136,22 @@ async fn no_answer_in_time_is_a_timeout() {
         .unwrap();
     license.check_in(&format!("http://{addr}")).await;
 
-    assert_eq!(license.problem().await, Some(LicenseProblem::Timeout));
+    assert_eq!(
+        license.problem().await,
+        Some(LicenseProblem::Network(NetworkProblem::Timeout))
+    );
 }
 
 #[tokio::test]
 async fn an_intercepted_tls_connection_is_an_untrusted_certificate() {
     let port = serve_test_tls().await;
     let (problem, status) = problem_after_check_in(&format!("https://localhost:{port}")).await;
-    assert_eq!(problem, Some(LicenseProblem::UntrustedCertificate));
+    assert_eq!(
+        problem,
+        Some(LicenseProblem::Network(
+            NetworkProblem::UntrustedCertificate
+        ))
+    );
     assert!(matches!(status, LicenseStatus::Pending));
 }
 
@@ -162,7 +177,10 @@ async fn a_proxy_refusing_the_tunnel_is_a_proxy_problem() {
         .unwrap();
     license.check_in("https://license.test").await;
 
-    assert_eq!(license.problem().await, Some(LicenseProblem::Proxy));
+    assert_eq!(
+        license.problem().await,
+        Some(LicenseProblem::Network(NetworkProblem::Proxy))
+    );
 }
 
 #[tokio::test]
@@ -170,10 +188,16 @@ async fn statuses_that_say_nothing_about_the_key_leave_it_pending() {
     for (status, expected) in [
         (
             StatusCode::PROXY_AUTHENTICATION_REQUIRED,
-            LicenseProblem::Proxy,
+            LicenseProblem::Network(NetworkProblem::Proxy),
         ),
-        (StatusCode::TOO_MANY_REQUESTS, LicenseProblem::RateLimited),
-        (StatusCode::SERVICE_UNAVAILABLE, LicenseProblem::ServerError),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            LicenseProblem::Network(NetworkProblem::RateLimited),
+        ),
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            LicenseProblem::Network(NetworkProblem::ServerError),
+        ),
     ] {
         let base_url = cloud(move || (status, "nope").into_response()).await;
         let (problem, license_status) = problem_after_check_in(&base_url).await;
@@ -217,7 +241,10 @@ async fn a_proxy_403_keeps_a_licensed_server_licensed() {
 async fn a_200_block_page_is_a_proxy_problem() {
     let base_url = cloud(|| axum::response::Html("<h1>Sign in</h1>").into_response()).await;
     let (problem, status) = problem_after_check_in(&base_url).await;
-    assert_eq!(problem, Some(LicenseProblem::Proxy));
+    assert_eq!(
+        problem,
+        Some(LicenseProblem::Network(NetworkProblem::Proxy))
+    );
     assert!(matches!(status, LicenseStatus::Pending));
 }
 
@@ -226,19 +253,19 @@ async fn cloud_refusals_name_their_cause() {
     for (refusal, expected) in [
         (
             ApiError::license_key_regenerated as fn() -> ApiError,
-            LicenseProblem::KeyRegenerated,
+            LicenseProblem::Refusal(LicenseRefusal::KeyRegenerated),
         ),
         (
             ApiError::license_organization_missing,
-            LicenseProblem::OrganizationMissing,
+            LicenseProblem::Refusal(LicenseRefusal::OrganizationMissing),
         ),
         (
             ApiError::license_plan_has_no_key,
-            LicenseProblem::PlanHasNoKey,
+            LicenseProblem::Refusal(LicenseRefusal::PlanHasNoKey),
         ),
         (
             || ApiError::forbidden("Some other refusal"),
-            LicenseProblem::KeyRefused,
+            LicenseProblem::Refusal(LicenseRefusal::KeyRefused),
         ),
     ] {
         let base_url = cloud(move || refusal().into_response()).await;
@@ -252,7 +279,10 @@ async fn cloud_refusals_name_their_cause() {
 async fn a_successful_check_in_clears_the_problem() {
     let license = online_license().await;
     license.check_in(&unreachable_cloud().await).await;
-    assert_eq!(license.problem().await, Some(LicenseProblem::Connect));
+    assert_eq!(
+        license.problem().await,
+        Some(LicenseProblem::Network(NetworkProblem::Connect))
+    );
 
     license
         .check_in(&entitlement_cloud(LicensePlan::Plus, 30).await)
