@@ -82,6 +82,7 @@ pub struct IssueService {
     /// Reads the servers a license-plan org's key checked in from, which Scanopy Cloud counts
     /// against the plan's limit, and the facts a self-hosted server recorded about itself.
     pub license_instance_service: Arc<LicenseInstanceService>,
+    pub server_service: Arc<crate::server::servers::service::ServerService>,
     /// Sends the Issue emails. A server with email set up only.
     pub email_service: Option<Arc<EmailService>>,
     /// The server's settings, which the Server Issues read.
@@ -132,14 +133,14 @@ impl IssueService {
         // under Settings > License on Cloud.
         if billing.account_only() {
             // Most recent first.
-            let instances = self.license_instance_service.list(org_id).await?;
+            let instances = self.server_service.list(org_id).await?;
             let last_server = instances.first().map(|instance| &instance.base);
             let cloud_license = CloudLicenseFacts {
                 last_seen_ip: last_server.and_then(|server| server.last_seen_ip),
                 lockout_at: last_server
                     .and_then(|server| server.entitlement_expires_at)
                     .or_else(|| org.license_lockout_at()),
-                instances: crate::server::license::instances::usage(
+                instances: crate::server::servers::r#impl::slots::usage(
                     &instances,
                     org.license_instance_limits(),
                     now,

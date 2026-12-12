@@ -171,6 +171,9 @@ impl TryFrom<Entity> for SearchHit {
             Entity::TagGroup(_) => {
                 return Err(anyhow::anyhow!("tag groups are not searched"));
             }
+            Entity::Server(_) => {
+                return Err(anyhow::anyhow!("servers are not searched"));
+            }
             Entity::Invite(e) => SearchHit::Invite(e),
             Entity::Share(e) => SearchHit::Share(e),
             Entity::Site(e) => SearchHit::Site(e),

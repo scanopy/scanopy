@@ -31,12 +31,12 @@ use crate::server::config::{AppState, DeploymentType};
 use crate::server::email::messages::Email;
 use crate::server::email::service::EmailService;
 use crate::server::email::transport::EmailTransport;
-use crate::server::license::instances::service::CheckIn;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::r#impl::inactivity::{
     FINAL_NOTICE_DAYS, FIRST_NOTICE_DAYS, inactive_at,
 };
 use crate::server::organizations::lifecycle::OrganizationLifecycleService;
+use crate::server::servers::service::CheckIn;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
 use crate::server::shared::storage::traits::{Storable, Storage};
@@ -84,7 +84,7 @@ fn lifecycle_with(
         user_api_key_service: services.user_api_key_service.clone(),
         invite_service: services.invite_service.clone(),
         credential_service: services.credential_service.clone(),
-        license_instance_service: services.license_instance_service.clone(),
+        server_service: services.server_service.clone(),
         email_service: Some(Arc::new(email_service)),
         billing_service: None,
         event_bus: services.event_bus.clone(),
@@ -545,7 +545,7 @@ async fn license_check_ins_are_deleted_twelve_months_after_the_license_ends() {
             .unwrap();
         state
             .services
-            .license_instance_service
+            .server_service
             .record_check_in(
                 CheckIn {
                     organization_id: org.id,
@@ -565,14 +565,7 @@ async fn license_check_ins_are_deleted_twelve_months_after_the_license_ends() {
     let instances = |org: &Organization| {
         let state = state.clone();
         let id = org.id;
-        async move {
-            state
-                .services
-                .license_instance_service
-                .list(id)
-                .await
-                .unwrap()
-        }
+        async move { state.services.server_service.list(id).await.unwrap() }
     };
 
     let long_ago = &ended[0];

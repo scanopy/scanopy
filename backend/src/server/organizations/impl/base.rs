@@ -14,15 +14,12 @@ use crate::server::shared::types::api::{
 };
 use crate::server::{
     billing::types::base::{BillingPlan, PlanStatus},
-    license::{
-        instances::{
-            InstanceLimits,
-            service::{CheckIn, RecordedCheckIn},
-        },
-        online::InstanceUsage,
-        operation::LicenseOperation,
-    },
+    license::{online::InstanceUsage, operation::LicenseOperation},
     organizations::r#impl::intent::SignupIntent,
+    servers::{
+        r#impl::slots::InstanceLimits,
+        service::{CheckIn, RecordedCheckIn},
+    },
     setup::types::SetupItemDiscriminants,
     shared::{
         entities::ChangeTriggersTopologyStaleness,

@@ -37,7 +37,7 @@ impl OrganizationLifecycleService {
             if org.license_lockout_at().is_none_or(|ended| ended > cutoff) {
                 continue;
             }
-            let count = self.license_instance_service.delete_all(org.id).await?;
+            let count = self.server_service.delete_all(org.id).await?;
             if count > 0 {
                 tracing::info!(
                     organization_id = %org.id,

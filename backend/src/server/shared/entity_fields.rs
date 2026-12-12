@@ -19,6 +19,7 @@ use crate::server::{
     ip_addresses::r#impl::base::IPAddress,
     organizations::r#impl::base::Organization,
     ports::r#impl::base::Port,
+    servers::r#impl::base::Server,
     services::r#impl::base::Service,
     shared::entities::EntityDiscriminants as E,
     shared::relations as R,
@@ -927,6 +928,41 @@ const INVITE: &[F] = &[
     F::internal("created_by"),
 ];
 
+const SERVER: &[F] = &[
+    F::new("name", "Name", G::Identity).summary().searchable(),
+    // Set when the setup form creates the server: an online key checks in, an offline key never does.
+    F::new("key_type", "License key", G::Configuration).immutable(pin!(Server, base.key_type)),
+    // Reported by each check-in; the setup form sets it on a server that has not checked in yet.
+    F::new("non_production", "Non-production", G::Configuration)
+        .server_owned(pin!(Server, base.non_production)),
+    // Everything below is written by the server's check-ins.
+    F::new("server_version", "Version", G::Status)
+        .summary()
+        .server_owned(pin!(Server, base.server_version)),
+    F::new("last_seen_at", "Last check-in", G::Status)
+        .format(TIMESTAMP)
+        .server_owned(pin!(Server, base.last_seen_at)),
+    F::new("last_seen_ip", "Last address", G::Status).server_owned(pin!(Server, base.last_seen_ip)),
+    F::new("first_seen_at", "First check-in", G::Status)
+        .format(TIMESTAMP)
+        .server_owned(pin!(Server, base.first_seen_at)),
+    F::new("entitlement_expires_at", "Entitlement expires", G::Status)
+        .format(TIMESTAMP)
+        .server_owned(pin!(Server, base.entitlement_expires_at)),
+    F::internal("instance_id").server_owned(pin!(Server, base.instance_id)),
+    F::internal("active_since").server_owned(pin!(Server, base.active_since)),
+    // Offline-key servers only: "Mark as running" sets it.
+    F::internal("confirmed_running"),
+    // Saved by the setup form, read by `scanopy server install`.
+    F::internal("install_settings"),
+    // Written from the installer's reports.
+    F::internal("install_report").server_owned(pin!(Server, base.install_report)),
+    ORGANIZATION_ID,
+    F::column("health", "Status", G::Status).computed(),
+    CREATED_AT,
+    UPDATED_AT,
+];
+
 /// An id one entity holds for another, and where it sits on the entity's serialized form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntityReference {
@@ -992,6 +1028,7 @@ impl E {
             E::Credential => CREDENTIAL,
             E::Organization => ORGANIZATION,
             E::Invite => INVITE,
+            E::Server => SERVER,
             E::Topology => TOPOLOGY,
             E::Snapshot => SNAPSHOT,
             E::Share => SHARE,
@@ -1031,6 +1068,7 @@ impl E {
             | E::UserApiKey
             | E::Credential
             | E::Organization
+            | E::Server
             | E::Share
             | E::Dependency => &["name"],
         }

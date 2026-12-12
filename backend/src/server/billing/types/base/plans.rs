@@ -4,8 +4,8 @@ use crate::server::auth::middleware::billing::LicenseHomeTab;
 use crate::server::billing::plans::{
     SELF_HOSTED_NON_PRODUCTION_INSTANCES, SELF_HOSTED_PRODUCTION_INSTANCES,
 };
-use crate::server::license::instances::InstanceLimits;
 use crate::server::license::types::LicensePlan;
+use crate::server::servers::r#impl::slots::InstanceLimits;
 use crate::server::users::r#impl::permissions::UserOrgPermissions;
 
 #[derive(

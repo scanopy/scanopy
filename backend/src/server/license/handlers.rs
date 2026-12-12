@@ -21,8 +21,6 @@ use super::install_artifacts::{
     InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings,
     build_server_install_artifacts_with_license_server,
 };
-use super::instances::LicenseInstance;
-use super::instances::service::CheckIn;
 use super::mint::{LicenseIssuer, MintError};
 use super::online::{
     EntitlementRequest, EntitlementResponse, InstanceUsage, SERVER_VERSION_HEADER,
@@ -40,6 +38,7 @@ use crate::server::email::messages::install_command::InstallTarget;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
 use crate::server::organizations::service::SwitchKeyTypeError;
+use crate::server::servers::service::CheckIn;
 use crate::server::shared::events::install_command::{InstallCommandStep, ServerInstallChoices};
 use crate::server::shared::events::traits::{Event, OrgScope};
 use crate::server::shared::events::types::AnalyticsOperation;
@@ -59,8 +58,6 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(server_setup_verified))
         .routes(routes!(create_license_key))
         .routes(routes!(rotate_license_key))
-        .routes(routes!(list_license_instances))
-        .routes(routes!(delete_license_instance))
 }
 
 /// The license key to mint.
@@ -265,7 +262,7 @@ pub async fn get_entitlement(
     };
     let recorded = state
         .services
-        .license_instance_service
+        .server_service
         .record_check_in(check_in.clone(), organization.license_instance_limits())
         .await?;
     service
@@ -813,107 +810,4 @@ pub async fn rotate_license_key(
         key,
         key_type,
     })))
-}
-
-/// The server instances an organization's online key is running on.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LicenseInstancesResponse {
-    /// Every instance that has checked in, most recent first, including ones
-    /// silent long enough to no longer count.
-    pub instances: Vec<LicenseInstanceSummary>,
-    /// Instances counting against the limit now, and the limit.
-    pub usage: InstanceUsage,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LicenseInstanceSummary {
-    pub instance: LicenseInstance,
-    /// Whether the instance counts against the limit: it checked in within
-    /// the last week.
-    pub active: bool,
-    /// Whether the instance is past its class's limit and refused its
-    /// entitlement, so it is read-only.
-    pub refused: bool,
-}
-
-/// List license instances
-///
-/// The server instances running this organization's license key.
-/// An instance counts against the limit while it has checked in within the
-/// last week.
-#[utoipa::path(
-    get,
-    path = "/instances",
-    tags = [api_tags::INTERNAL],
-    responses(
-        (status = 200, description = "The organization's server instances", body = ApiResponse<LicenseInstancesResponse>),
-        (status = 403, description = "Not an owner", body = ApiErrorResponse),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-pub async fn list_license_instances(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<License, Read>>,
-) -> ApiResult<Json<ApiResponse<LicenseInstancesResponse>>> {
-    let organization_id = auth.require_organization_id()?;
-    let organization = load_organization(&state, organization_id).await?;
-    let instances = state
-        .services
-        .license_instance_service
-        .list(organization_id)
-        .await?;
-    let now = crate::server::shared::clock::now();
-    let limits = organization.license_instance_limits();
-    let usage = super::instances::usage(&instances, limits, now);
-    let summaries = instances
-        .iter()
-        .map(|instance| LicenseInstanceSummary {
-            active: instance.is_active_at(now),
-            refused: super::instances::is_refused(&instances, instance, limits, now),
-            instance: instance.clone(),
-        })
-        .collect();
-
-    Ok(Json(ApiResponse::success(LicenseInstancesResponse {
-        instances: summaries,
-        usage,
-    })))
-}
-
-/// Delete license instance
-///
-/// Removes a server instance from this organization's license key.
-/// Frees its slot. A server that is still running is listed again at its next
-/// check-in; rotating the key is what stops one.
-#[utoipa::path(
-    delete,
-    path = "/instances/{id}",
-    tags = [api_tags::INTERNAL],
-    params(("id" = Uuid, Path, description = "License instance ID")),
-    responses(
-        (status = 200, description = "Instance deleted", body = EmptyApiResponse),
-        (status = 403, description = "Not an owner", body = ApiErrorResponse),
-        (status = 404, description = "No such instance in this organization", body = ApiErrorResponse),
-    ),
-    security(("user_api_key" = []), ("session" = []))
-)]
-pub async fn delete_license_instance(
-    State(state): State<Arc<AppState>>,
-    auth: Authorized<Can<License, Write>>,
-    Path(id): Path<Uuid>,
-) -> ApiResult<Json<EmptyApiResponse>> {
-    let organization_id = auth.require_organization_id()?;
-    load_organization(&state, organization_id).await?;
-    let deleted = state
-        .services
-        .license_instance_service
-        .delete(organization_id, id)
-        .await?;
-    if !deleted {
-        return Err(ApiError::not_found(format!(
-            "License instance {id} not found"
-        )));
-    }
-
-    Ok(Json(ApiResponse::success(())))
 }

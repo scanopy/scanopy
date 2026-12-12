@@ -176,7 +176,7 @@ async fn the_cloud_sweep_records_a_license_plan_orgs_billing_issue() {
 
 /// Check `servers` production servers in with the org's key, as each would on Scanopy Cloud.
 async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) {
-    use crate::server::license::instances::service::CheckIn;
+    use crate::server::servers::service::CheckIn;
 
     let services = &state.services;
     let org = services
@@ -187,7 +187,7 @@ async fn check_in_servers(state: &AppState, org_id: uuid::Uuid, servers: usize) 
         .unwrap();
     for _ in 0..servers {
         services
-            .license_instance_service
+            .server_service
             .record_check_in(
                 CheckIn {
                     organization_id: org_id,

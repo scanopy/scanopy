@@ -431,6 +431,10 @@ pub enum SqlValue {
     OptionalOsFamily(Option<OsFamily>),
     OptionalDaemonOs(Option<DaemonOs>),
     OptionalInstallReport(Option<crate::installer::report::InstallReport>),
+    OptionalServerInstallSettings(
+        Option<crate::server::license::install_artifacts::ServerInstallSettings>,
+    ),
+    ServerKeyType(crate::server::servers::r#impl::base::ServerKeyType),
     OptionalHostOs(Option<HostOs>),
     OptionalSpanningTree(Option<SpanningTree>),
     Nodes(std::collections::HashMap<TopologyView, Vec<Node>>),
@@ -700,6 +704,10 @@ impl_db_enum_contributor_via_variant_names!(
 
 impl_db_enum_contributor_via_variant_names!(
     EntitySource,
+    crate::server::license::install_artifacts::ServerOs,
+    crate::server::license::install_artifacts::ServerArch,
+    crate::server::license::install_artifacts::ServerDistro,
+    crate::server::servers::r#impl::base::ServerKeyType,
     ClientProbe,
     ServiceVirtualization,
     DiscoveryType,
@@ -904,6 +912,17 @@ impl SqlValue {
             // can't decode as none, so a binary that meets a newer failure code loses only that
             // install's last report.
             SqlValueDiscriminants::OptionalInstallReport => {}
+            SqlValueDiscriminants::OptionalServerInstallSettings => {
+                use crate::server::license::install_artifacts::{
+                    ServerArch, ServerDistro, ServerOs,
+                };
+                ServerOs::contribute(out);
+                ServerArch::contribute(out);
+                ServerDistro::contribute(out);
+            }
+            SqlValueDiscriminants::ServerKeyType => {
+                crate::server::servers::r#impl::base::ServerKeyType::contribute(out)
+            }
             SqlValueDiscriminants::OptionalHostOs => HostOsFamily::contribute(out),
             SqlValueDiscriminants::OptionalSpanningTree => {
                 SpanningTreePortState::contribute(out);

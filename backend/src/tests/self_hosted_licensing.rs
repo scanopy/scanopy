@@ -462,7 +462,7 @@ async fn a_cloud_plan_check_in_is_refused_and_not_recorded() {
     assert!(
         state
             .services
-            .license_instance_service
+            .server_service
             .list(org.id)
             .await
             .unwrap()

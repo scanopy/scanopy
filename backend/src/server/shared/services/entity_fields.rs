@@ -100,6 +100,7 @@ impl RelatedSource for ServiceSource<'_> {
             E::Credential => self.fetch(&*s.credential_service, column, ids).await,
             E::Organization => self.fetch(&*s.organization_service, column, ids).await,
             E::Invite => self.fetch(&*s.invite_service, column, ids).await,
+            E::Server => self.fetch(&*s.server_service, column, ids).await,
             E::Topology => self.fetch(&*s.topology_service, column, ids).await,
             E::Snapshot => self.fetch(&*s.snapshot_service, column, ids).await,
             E::Share => self.fetch(&*s.share_service, column, ids).await,

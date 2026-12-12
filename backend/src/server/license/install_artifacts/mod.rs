@@ -67,7 +67,7 @@ const BINARY_GUIDE: &str = "https://scanopy.net/docs/self-hosted-server/installa
 
 /// The settings the server starts with. Each server setting is named after the `ServerCli` flag
 /// it sets, which also names its `SCANOPY_*` variable. Unset settings keep the server's default.
-#[derive(Deserialize, Serialize, Debug, Clone, Default, ToSchema)]
+#[derive(Deserialize, Serialize, Debug, Clone, Default, PartialEq, Eq, Hash, ToSchema)]
 pub struct ServerInstallSettings {
     /// The address users reach the server at. Invite links, email links and Daemon Poll install
     /// commands are built from it.
@@ -127,7 +127,19 @@ pub struct ServerInstallSettings {
 }
 
 /// An operating system the server is installed on.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    strum::VariantNames,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerOs {
     /// bash, with systemd and apt for the binary.
@@ -140,7 +152,7 @@ pub enum ServerOs {
 }
 
 /// An existing PostgreSQL database for the server, without its password.
-#[derive(Deserialize, Serialize, Debug, Clone, ToSchema)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq, Hash, ToSchema)]
 pub struct ExternalDatabase {
     /// Hostname or IPv4 address of the PostgreSQL server.
     pub host: String,
@@ -166,7 +178,19 @@ impl ExternalDatabase {
 }
 
 /// A CPU architecture the server is published for.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    strum::VariantNames,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerArch {
     #[default]
@@ -194,7 +218,19 @@ impl ServerArch {
 
 /// The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
 /// downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    strum::VariantNames,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerDistro {
     #[default]

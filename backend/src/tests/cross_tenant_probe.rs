@@ -25,6 +25,7 @@ use crate::server::config::AppState;
 use crate::server::invites::r#impl::base::{Invite, InviteBase};
 use crate::server::organizations::demo_data::DemoData;
 use crate::server::organizations::demo_seed::insert_demo_data;
+use crate::server::servers::r#impl::base::{Server, ServerBase};
 use crate::server::shared::attribution::AttributeSource;
 use crate::server::shared::entities::EntityDiscriminants as E;
 use crate::server::shared::handlers::factory::{create_public_share_routes, create_router};
@@ -45,10 +46,6 @@ const EXEMPT: &[(&str, &str)] = &[
     (
         "/api/v1/invites/{id}/accept",
         "the invite id is the capability",
-    ),
-    (
-        "/api/v1/licenses/instances/{id}",
-        "no row without a server check-in; `license_instance_service.delete` keys on the org too",
     ),
 ];
 
@@ -92,6 +89,7 @@ const ORG_KEYED: &[E] = &[
     E::UserApiKey,
     E::Credential,
     E::Invite,
+    E::Server,
 ];
 
 /// Serve the whole API with `caller` as the authenticated entity of every request.
@@ -300,6 +298,20 @@ async fn seed_org(state: &Arc<AppState>) -> SeededOrg {
                 created_by: owner.id,
                 expires_at: crate::server::shared::clock::now() + chrono::Duration::days(7),
                 ..InviteBase::default()
+            }),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    state
+        .services
+        .server_service
+        .create(
+            Server::new(ServerBase {
+                organization_id: target.id,
+                non_production: Some(false),
+                ..ServerBase::default()
             }),
             AuthenticatedEntity::System,
         )

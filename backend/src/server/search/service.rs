@@ -73,6 +73,8 @@ fn search_type<'a>(
         // A group is found through the Tags page, where its tags are listed with it.
         E::TagGroup => async { Ok(empty()) }.boxed(),
         E::Invite => listed(&*s.invite_service, scope, query),
+        // Servers are listed on the Servers tab, where the license key's owner sees them.
+        E::Server => async { Ok(empty()) }.boxed(),
         E::Share => listed(&*s.share_service, scope, query),
         E::Site => listed(&*s.site_service, scope, query),
         // Daemon keys are searched from their own list, not the palette.
