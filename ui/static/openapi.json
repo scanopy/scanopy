@@ -5846,53 +5846,6 @@
         ]
       }
     },
-    "/api/v1/daemons/install-command-copied": {
-      "post": {
-        "tags": [
-          "internal"
-        ],
-        "summary": "Record a copied daemon install command",
-        "description": "Telemetry: the user copied a daemon's install command. Publishes\n`install_command_copied` with the org's plan.",
-        "operationId": "daemon_install_command_copied",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DaemonInstallCommandCopiedRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Recorded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "User session required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/api/v1/daemons/provision": {
       "post": {
         "tags": [
@@ -13069,63 +13022,6 @@
         ]
       }
     },
-    "/api/v1/licenses/install-command-copied": {
-      "post": {
-        "tags": [
-          "internal"
-        ],
-        "summary": "Record a copied server install command",
-        "description": "Telemetry: the user copied one of the server setup's commands. Publishes\n`install_command_copied` with the org's plan and key type.",
-        "operationId": "server_install_command_copied",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerInstallCommandCopiedRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Recorded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an owner, or the plan has no license key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The organization has no license key yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/api/v1/licenses/instances": {
       "get": {
         "tags": [
@@ -13392,63 +13288,6 @@
           {
             "user_api_key": []
           },
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/v1/licenses/server-verified": {
-      "post": {
-        "tags": [
-          "internal"
-        ],
-        "summary": "Record whether an air-gapped server is running",
-        "description": "Telemetry: after running an air-gapped server's install command, the user\nsaid whether it runs. An air-gapped server never contacts Scanopy, so this\nis the only sign it started. Publishes `server_setup_verified`.",
-        "operationId": "server_setup_verified",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerSetupVerifiedRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Recorded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an owner, or the plan has no license key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The organization has no license key yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
           {
             "session": []
           }
@@ -24665,7 +24504,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.4"
+            "example": "0.20.5"
           }
         },
         "example": {
@@ -27969,6 +27808,7 @@
               "public_url",
               "public_url_configured",
               "public_url_mismatched",
+              "posthog_test_mode",
               "needs_cookie_consent",
               "deployment_type",
               "non_production",
@@ -28142,6 +27982,10 @@
                   "null"
                 ],
                 "description": "Public analytics key, when analytics is enabled."
+              },
+              "posthog_test_mode": {
+                "type": "boolean",
+                "description": "Log analytics events to the browser console instead of sending them."
               },
               "public_url": {
                 "type": "string",
@@ -36052,22 +35896,6 @@
           "url": {
             "type": "string",
             "description": "URL the daemon is reachable at, as it sees itself."
-          }
-        }
-      },
-      "DaemonInstallCommandCopiedRequest": {
-        "type": "object",
-        "description": "Request for [`daemon_install_command_copied`].",
-        "required": [
-          "os",
-          "method"
-        ],
-        "properties": {
-          "method": {
-            "$ref": "#/components/schemas/InstallMethod"
-          },
-          "os": {
-            "$ref": "#/components/schemas/DaemonOs"
           }
         }
       },
@@ -44640,14 +44468,6 @@
           }
         }
       },
-      "InstallCommandStep": {
-        "type": "string",
-        "description": "Which of an install's commands. Only an air-gapped server has a download step.",
-        "enum": [
-          "download",
-          "install"
-        ]
-      },
       "InstallCommandType": {
         "type": "string",
         "description": "What the caller wants the command to do — the one axis that actually varies.\n\n`install` brings a new daemon up: it carries the api-key placeholder, fetches the binary, and\nspells out the connectivity + advanced config, and nothing else. `rekey` is the same command\nfor a daemon that already exists on a host (a legacy daemon getting its first bound key), so\nonce that daemon has connected it also names the install to act on. `reconfigure` adjusts an\nalready-installed daemon in place: no key, no fetch, just the server-held connectivity —\n`scanopy-daemon install` layers it over the existing `config.json`.\n\n`install` and `rekey` are separate because the record can't tell them apart: a daemon created\nin the wizard has `last_seen` set as soon as it connects, and the wizard refetches its command\nafter that, which must not change shape.",
@@ -49635,7 +49455,7 @@
           "server_version": {
             "type": "string",
             "description": "Server version (semver)",
-            "example": "0.20.4"
+            "example": "0.20.5"
           }
         },
         "example": {
@@ -52432,6 +52252,7 @@
           "public_url",
           "public_url_configured",
           "public_url_mismatched",
+          "posthog_test_mode",
           "needs_cookie_consent",
           "deployment_type",
           "non_production",
@@ -52605,6 +52426,10 @@
               "null"
             ],
             "description": "Public analytics key, when analytics is enabled."
+          },
+          "posthog_test_mode": {
+            "type": "boolean",
+            "description": "Log analytics events to the browser console instead of sending them."
           },
           "public_url": {
             "type": "string",
@@ -53763,42 +53588,6 @@
           }
         }
       },
-      "ServerInstallChoices": {
-        "type": "object",
-        "description": "The choices a server install command was built from. The architecture and distribution are\nasked only for an air-gapped server, so they are `None` for an online one.",
-        "required": [
-          "os",
-          "method"
-        ],
-        "properties": {
-          "arch": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ServerArch"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "distro": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ServerDistro"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "method": {
-            "$ref": "#/components/schemas/InstallMethod"
-          },
-          "os": {
-            "$ref": "#/components/schemas/ServerOs"
-          }
-        }
-      },
       "ServerInstallCommand": {
         "type": "object",
         "description": "One method's command. An air-gapped install has a download step to run first.",
@@ -53818,25 +53607,6 @@
             "description": "Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory\nit creates to the server."
           }
         }
-      },
-      "ServerInstallCommandCopiedRequest": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ServerInstallChoices"
-          },
-          {
-            "type": "object",
-            "required": [
-              "step"
-            ],
-            "properties": {
-              "step": {
-                "$ref": "#/components/schemas/InstallCommandStep"
-              }
-            }
-          }
-        ],
-        "description": "Request for [`server_install_command_copied`]."
       },
       "ServerInstallSettings": {
         "type": "object",
@@ -53955,26 +53725,6 @@
           "linux",
           "windows"
         ]
-      },
-      "ServerSetupVerifiedRequest": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ServerInstallChoices"
-          },
-          {
-            "type": "object",
-            "required": [
-              "running"
-            ],
-            "properties": {
-              "running": {
-                "type": "boolean",
-                "description": "The user's answer: the server is running, or they need troubleshooting."
-              }
-            }
-          }
-        ],
-        "description": "Request for [`server_setup_verified`]."
       },
       "Service": {
         "allOf": [

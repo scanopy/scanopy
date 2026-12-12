@@ -1,4 +1,4 @@
-use super::install_command::{InstallCommandStep, InstallCommandTarget};
+use super::install_command::InstallCommandTarget;
 use crate::server::{
     auth::r#impl::{base::PendingSiteSetup, oidc::OidcProviderMetadata},
     billing::types::base::{
@@ -1238,25 +1238,10 @@ pub enum AnalyticsOperation {
     InactiveOrganizationDeletionCancelled {
         reason: InactivityDeletionCancelReason,
     },
-    /// A user copied an install command for a server or a daemon. Published as that user.
-    InstallCommandCopied {
-        plan: BillingPlan,
-        step: InstallCommandStep,
-        target: InstallCommandTarget,
-    },
     /// A user had an install command emailed to themselves. The email carries every step.
     /// Published as that user.
     InstallCommandEmailed {
         plan: BillingPlan,
-        target: InstallCommandTarget,
-    },
-    /// After running an air-gapped server's install command, the user said whether the server
-    /// is running. An air-gapped server never contacts Scanopy, so this answer is the only
-    /// sign it started: the counterpart of an online key's first check-in,
-    /// `license_activated`. Published as that user.
-    ServerSetupVerified {
-        plan: BillingPlan,
-        running: bool,
         target: InstallCommandTarget,
     },
 }

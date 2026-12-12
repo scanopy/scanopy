@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CaptureResult } from 'posthog-js';
-import { beforeSend, redact, sanitizeUrl } from '#lib/shared/utils/telemetry-redaction.ts';
+import {
+	beforeSend,
+	logInsteadOfSend,
+	redact,
+	sanitizeUrl
+} from '#lib/shared/utils/telemetry-redaction.ts';
 
 /** One value of each category that must not reach PostHog. */
 const POISON = {
@@ -53,27 +58,40 @@ describe('sanitizeUrl', () => {
 	});
 });
 
+function poisonedEvent(): CaptureResult {
+	return {
+		uuid: 'e',
+		event: '$autocapture',
+		properties: {
+			$current_url: `https://app.scanopy.net/hosts?search=${POISON.hostname}`,
+			$referrer: `https://${POISON.urlUser}@intranet.example/?q=${POISON.ipv4}`,
+			$el_text: `${POISON.hostname} ${POISON.ipv4} ${POISON.mac}`,
+			$elements: [{ $el_text: POISON.publicDomain, attr__href: `/hosts?ip=${POISON.ipv4}` }],
+			$exception_list: [
+				{
+					type: 'Error',
+					value: `fetch http://${POISON.ipv4}/snmp?community=${POISON.community} failed`
+				}
+			]
+		},
+		$set_once: { initial_landing_url: `https://app.scanopy.net/login?token=${POISON.resetToken}` }
+	} as unknown as CaptureResult;
+}
+
 describe('beforeSend', () => {
 	it('cleans URLs, autocapture text and exceptions on an event', () => {
-		const event = {
-			uuid: 'e',
-			event: '$autocapture',
-			properties: {
-				$current_url: `https://app.scanopy.net/hosts?search=${POISON.hostname}`,
-				$referrer: `https://${POISON.urlUser}@intranet.example/?q=${POISON.ipv4}`,
-				$el_text: `${POISON.hostname} ${POISON.ipv4} ${POISON.mac}`,
-				$elements: [{ $el_text: POISON.publicDomain, attr__href: `/hosts?ip=${POISON.ipv4}` }],
-				$exception_list: [
-					{
-						type: 'Error',
-						value: `fetch http://${POISON.ipv4}/snmp?community=${POISON.community} failed`
-					}
-				]
-			},
-			$set_once: { initial_landing_url: `https://app.scanopy.net/login?token=${POISON.resetToken}` }
-		} as unknown as CaptureResult;
-		const sent = beforeSend(event);
+		const sent = beforeSend(poisonedEvent());
 		assertClean(JSON.stringify(sent));
 		expect(sent?.properties.$current_url).toBe('https://app.scanopy.net/hosts');
+	});
+});
+
+describe('logInsteadOfSend', () => {
+	it('logs the cleaned event and sends nothing', () => {
+		const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+		expect(logInsteadOfSend(poisonedEvent())).toBeNull();
+		expect(log).toHaveBeenCalledOnce();
+		assertClean(JSON.stringify(log.mock.calls[0]));
+		log.mockRestore();
 	});
 });

@@ -219,7 +219,8 @@
 
 			// Track onboarding modal completion
 			trackEvent('onboarding_modal_completed', {
-				site_count: formData.site ? 1 : 0
+				site_count: formData.site ? 1 : 0,
+				use_case: useCase
 			});
 
 			requestedStep = 'register';

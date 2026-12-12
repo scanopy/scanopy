@@ -386,6 +386,11 @@ pub struct ServerConfig {
     pub stripe_secret: Option<String>,
     pub stripe_webhook_secret: Option<String>,
     pub posthog_key: Option<String>,
+    /// Log each PostHog event, after redaction, instead of sending it: the server logs at info with
+    /// target `posthog_test_mode`, the browser to its console. From `SCANOPY_POSTHOG_TEST_MODE`.
+    /// Overrides `posthog_key`, so nothing leaves.
+    #[serde(default)]
+    pub posthog_test_mode: bool,
 
     /// Enforce plan limits on a self-hosted server, from
     /// `SCANOPY_ENFORCE_PLAN_LIMITS_FOR_TESTING` (or the older
@@ -513,6 +518,8 @@ pub struct PublicConfigResponse {
     pub public_url_mismatched: bool,
     /// Public analytics key, when analytics is enabled.
     pub posthog_key: Option<String>,
+    /// Log analytics events to the browser console instead of sending them.
+    pub posthog_test_mode: bool,
     /// Whether the client should show a cookie-consent prompt.
     pub needs_cookie_consent: bool,
     /// How this instance is run: cloud, commercial self-hosted, or community.
@@ -618,6 +625,7 @@ impl Default for ServerConfig {
             client_ip_source: None,
             oidc_providers: None,
             posthog_key: None,
+            posthog_test_mode: false,
             enforce_plan_limits_for_testing: false,
             metrics_token: None,
             external_service_allowed_ips: HashMap::new(),
@@ -1137,7 +1145,9 @@ pub async fn get_public_config(
             public_url_configured: state.config.public_url_configured,
             public_url_mismatched: state.config.public_url_mismatched(origin.as_deref()),
             posthog_key: state.config.posthog_key.clone(),
-            needs_cookie_consent: state.config.posthog_key.is_some(),
+            posthog_test_mode: state.config.posthog_test_mode,
+            needs_cookie_consent: state.config.posthog_key.is_some()
+                || state.config.posthog_test_mode,
             deployment_type,
             license_status,
             license_key_type,
@@ -1176,6 +1186,8 @@ mod tests {
         "email_log_dir",
         // Testing only.
         "enforce_plan_limits_for_testing",
+        // Testing only.
+        "posthog_test_mode",
         // Cloud only.
         "license_signing_key",
         // A family of `SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS` variables, not one field.

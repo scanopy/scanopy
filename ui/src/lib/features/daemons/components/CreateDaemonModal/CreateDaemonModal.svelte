@@ -33,7 +33,6 @@
 		useProvisionDaemonMutation,
 		useDaemonQuery,
 		useDaemonInstallCommandQuery,
-		useDaemonInstallCommandCopiedMutation,
 		useEmailInstallCommandMutation,
 		useProvisionEligibilityQuery,
 		type InstallCommandParams
@@ -222,9 +221,12 @@
 	let windowsMethod = $state<'exe' | 'msi'>('exe');
 	let isDockerInstall = $derived(selectedOS === 'linux' && linuxMethod === 'docker');
 
-	const copiedMutation = useDaemonInstallCommandCopiedMutation();
 	function recordCopy() {
-		copiedMutation.mutate({ os: selectedOS, method: isDockerInstall ? 'compose' : 'binary' });
+		trackEvent('daemon_install_command_copied', {
+			os: selectedOS,
+			method: isDockerInstall ? 'compose' : 'binary',
+			plan: org?.plan?.type ?? null
+		});
 	}
 	let installCtaLabel = $derived(
 		isDockerInstall ? daemons_installIveStartedDocker() : daemons_installIveRunCommand()

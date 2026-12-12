@@ -5,12 +5,7 @@
 	import { queryClient, queryKeys } from '#lib/api/query-client.ts';
 	import { useCurrentUserQuery } from '#lib/features/auth/queries.ts';
 	import { fetchOrganization, useOrganizationQuery } from '#lib/features/organizations/queries.ts';
-	import {
-		identifyUser,
-		trackEvent,
-		flushEventQueue,
-		flushStoredEvents
-	} from '#lib/shared/utils/analytics.ts';
+	import { identifyUser, flushEventQueue, flushStoredEvents } from '#lib/shared/utils/analytics.ts';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
 	import { resolve } from '$app/paths';
 	import { resetTopologyOptions } from '#lib/features/topology/queries.ts';
@@ -32,7 +27,7 @@
 		applyAttributionToPosthog,
 		markLandingPageviewDropped
 	} from '#lib/shared/utils/first-touch.ts';
-	import { beforeSend } from '#lib/shared/utils/telemetry-redaction.ts';
+	import { beforeSend, logInsteadOfSend } from '#lib/shared/utils/telemetry-redaction.ts';
 	import PaymentMethodModal from '#lib/features/billing/PaymentMethodModal.svelte';
 	import LoadFailedState from './LoadFailedState.svelte';
 	import ServerUnreachableBanner from '#lib/shared/components/feedback/ServerUnreachableBanner.svelte';
@@ -110,7 +105,8 @@
 	$effect(() => {
 		if (!configData) return;
 
-		const posthogKey = configData.posthog_key;
+		const testMode = configData.posthog_test_mode;
+		const posthogKey = configData.posthog_key ?? (testMode ? 'phc_test_mode' : null);
 
 		const isShareRoute = page.url.pathname.startsWith('/share/');
 
@@ -119,7 +115,9 @@
 			// Lazy-load posthog-js to avoid blocking initial bundle
 			import('posthog-js').then(({ default: posthog }) => {
 				posthog.init(posthogKey, {
-					api_host: 'https://ph.scanopy.net',
+					// Test mode logs every event to the console and sends none; requests the SDK still
+					// makes go to this server, not PostHog.
+					api_host: testMode ? window.location.origin : 'https://ph.scanopy.net',
 					ui_host: 'https://us.posthog.com',
 					defaults: '2025-11-30',
 					secure_cookie: true,
@@ -130,7 +128,16 @@
 					capture_pageleave: true,
 					// Every event leaves through this hook: URLs keep only allowlisted query keys, and
 					// autocapture text and exception messages lose addresses and credentials.
-					before_send: beforeSend,
+					before_send: testMode ? logInsteadOfSend : beforeSend,
+					...(testMode && {
+						advanced_disable_flags: true,
+						disable_session_recording: true,
+						disable_surveys: true,
+						disable_external_dependency_loading: true,
+						disable_web_experiments: true,
+						disable_product_tours: true,
+						disable_conversations: true
+					}),
 					// Replays mask everything under .ph-sensitive (device, address and credential
 					// views), which autocapture already skips, and every input.
 					session_recording: {
@@ -176,11 +183,6 @@
 
 		if (ok) {
 			const orgData = await fetchOrganization();
-			trackEvent('billing_completed', {
-				plan: orgData?.plan?.type ?? 'unknown',
-				amount: orgData?.plan?.base_cents ?? 0,
-				plan_status: orgData?.plan_status
-			});
 			markPlanActivated();
 			// Only claim "activated" for a genuine paid subscription — not for
 			// downgrade-to-Free, pause, past_due, etc. (isBillingPlanActive, the
@@ -263,12 +265,7 @@
 			window.history.replaceState({}, '', cleanUrl.toString());
 
 			if (isBillingPlanActive(organization)) {
-				// Webhook already processed — fire event directly
-				trackEvent('billing_completed', {
-					plan: organization.plan?.type ?? 'unknown',
-					amount: organization.plan?.base_cents ?? 0,
-					plan_status: organization.plan_status
-				});
+				// Webhook already processed
 				markPlanActivated();
 				// Only claim "activated" for a genuine paid subscription — a
 				// checkout return that lands on Free/paused/past_due shouldn't
@@ -291,11 +288,6 @@
 				return;
 			}
 		} else if (billingFlow === 'payment_setup') {
-			trackEvent('payment_method_setup_completed', {
-				plan_type: organization.plan?.type,
-				plan_status: organization.plan_status
-			});
-
 			const cleanUrl = new URL(page.url.href);
 			cleanUrl.searchParams.delete('billing_flow');
 			window.history.replaceState({}, '', cleanUrl.toString());

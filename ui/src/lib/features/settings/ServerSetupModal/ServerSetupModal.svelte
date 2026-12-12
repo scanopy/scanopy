@@ -77,8 +77,6 @@
 		useCurrentLicenseKeyQuery,
 		useLicenseInstancesQuery,
 		useEmailServerInstallCommandMutation,
-		useServerInstallCommandCopiedMutation,
-		useServerSetupVerifiedMutation,
 		useServerInstallCommandQuery,
 		type ServerArch,
 		type ServerDistro,
@@ -385,9 +383,6 @@
 	// Set when an unverified user asks for the email. The server would refuse it, so the click
 	// shows how to verify instead; the notice clears itself once the address is verified.
 	let emailAskedUnverified = $state(false);
-	const copiedMutation = useServerInstallCommandCopiedMutation();
-	const verifiedMutation = useServerSetupVerifiedMutation();
-
 	type Step = 'deployment' | 'features' | 'configure' | 'install';
 	let activeTab = $state<Step>('deployment');
 	// How the server is installed, and for air-gapped its architecture and OS: each starts unset, so
@@ -450,7 +445,12 @@
 
 	function answerVerify(running: boolean) {
 		verifyResult = running ? 'running' : 'trouble';
-		if (method != null) verifiedMutation.mutate({ running, method, ...platform });
+		trackEvent('server_setup_verified', {
+			running,
+			method,
+			...platform,
+			plan: organizationQuery.data?.plan?.type ?? null
+		});
 	}
 
 	// Built as soon as the form is submitted, so a setting the backend refuses keeps the user on
@@ -1045,14 +1045,24 @@
 	function onPrepareCopied() {
 		copiedPrepare = true;
 		pushSuccess(common_copied());
-		if (method != null) copiedMutation.mutate({ step: 'download', method, ...platform });
+		trackCopy('download');
 	}
 
 	// The install command carries the key, so a copy of it is a copy of the key.
 	function onCopied() {
 		hasCopied = true;
 		pushSuccess(common_copied());
-		if (method != null) copiedMutation.mutate({ step: 'install', method, ...platform });
+		trackCopy('install');
+	}
+
+	function trackCopy(step: 'download' | 'install') {
+		trackEvent('server_setup_command_copied', {
+			step,
+			method,
+			air_gapped: airGapped,
+			...platform,
+			plan: organizationQuery.data?.plan?.type ?? null
+		});
 	}
 
 	function handleEmail() {

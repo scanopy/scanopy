@@ -629,7 +629,10 @@ impl ServiceFactory {
             license_service.clone(),
         ));
 
-        let posthog_service = if let Some(api_key) = config.posthog_key {
+        let posthog_service = if config.posthog_test_mode {
+            tracing::info!("PostHog test mode: events are logged, not sent");
+            Some(Arc::new(PosthogService::test_mode(site_service.clone())))
+        } else if let Some(api_key) = config.posthog_key {
             Some(Arc::new(
                 PosthogService::new(api_key, site_service.clone()).await,
             ))

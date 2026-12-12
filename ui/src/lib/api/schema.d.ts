@@ -1391,27 +1391,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/daemons/install-command-copied": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Record a copied daemon install command
-         * @description Telemetry: the user copied a daemon's install command. Publishes
-         *     `install_command_copied` with the org's plan.
-         */
-        post: operations["daemon_install_command_copied"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/daemons/provision": {
         parameters: {
             query?: never;
@@ -2661,27 +2640,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/licenses/install-command-copied": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Record a copied server install command
-         * @description Telemetry: the user copied one of the server setup's commands. Publishes
-         *     `install_command_copied` with the org's plan and key type.
-         */
-        post: operations["server_install_command_copied"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/licenses/instances": {
         parameters: {
             query?: never;
@@ -2787,28 +2745,6 @@ export interface paths {
          *     403 from the entitlement endpoint and needs the new key, which this returns.
          */
         post: operations["rotate_license_key"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/licenses/server-verified": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Record whether an air-gapped server is running
-         * @description Telemetry: after running an air-gapped server's install command, the user
-         *     said whether it runs. An air-gapped server never contacts Scanopy, so this
-         *     is the only sign it started. Publishes `server_setup_verified`.
-         */
-        post: operations["server_setup_verified"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6521,6 +6457,8 @@ export interface components {
                 org_limit_reached: boolean;
                 /** @description Public analytics key, when analytics is enabled. */
                 posthog_key?: string | null;
+                /** @description Log analytics events to the browser console instead of sending them. */
+                posthog_test_mode: boolean;
                 /**
                  * Format: uri
                  * @description Base URL this server is reachable at, as configured by the operator.
@@ -9957,11 +9895,6 @@ export interface components {
             name: string;
             /** @description URL the daemon is reachable at, as it sees itself. */
             url: string;
-        };
-        /** @description Request for [`daemon_install_command_copied`]. */
-        DaemonInstallCommandCopiedRequest: {
-            method: components["schemas"]["InstallMethod"];
-            os: components["schemas"]["DaemonOs"];
         };
         /**
          * @description Daemon operating mode that determines the communication pattern.
@@ -13451,11 +13384,6 @@ export interface components {
             purpose: components["schemas"]["InstallCommandType"];
         };
         /**
-         * @description Which of an install's commands. Only an air-gapped server has a download step.
-         * @enum {string}
-         */
-        InstallCommandStep: "download" | "install";
-        /**
          * @description What the caller wants the command to do — the one axis that actually varies.
          *
          *     `install` brings a new daemon up: it carries the api-key placeholder, fetches the binary, and
@@ -16858,6 +16786,8 @@ export interface components {
             org_limit_reached: boolean;
             /** @description Public analytics key, when analytics is enabled. */
             posthog_key?: string | null;
+            /** @description Log analytics events to the browser console instead of sending them. */
+            posthog_test_mode: boolean;
             /**
              * Format: uri
              * @description Base URL this server is reachable at, as configured by the operator.
@@ -17401,16 +17331,6 @@ export interface components {
             binary: components["schemas"]["ServerInstallCommand"];
             compose?: components["schemas"]["ServerInstallCommand"] | null;
         };
-        /**
-         * @description The choices a server install command was built from. The architecture and distribution are
-         *     asked only for an air-gapped server, so they are `None` for an online one.
-         */
-        ServerInstallChoices: {
-            arch?: components["schemas"]["ServerArch"] | null;
-            distro?: components["schemas"]["ServerDistro"] | null;
-            method: components["schemas"]["InstallMethod"];
-            os: components["schemas"]["ServerOs"];
-        };
         /** @description One method's command. An air-gapped install has a download step to run first. */
         ServerInstallCommand: {
             /** @description Run on the server. */
@@ -17420,10 +17340,6 @@ export interface components {
              *     it creates to the server.
              */
             prepare?: string | null;
-        };
-        /** @description Request for [`server_install_command_copied`]. */
-        ServerInstallCommandCopiedRequest: components["schemas"]["ServerInstallChoices"] & {
-            step: components["schemas"]["InstallCommandStep"];
         };
         /**
          * @description The settings the server starts with. Each server setting is named after the `ServerCli` flag
@@ -17496,11 +17412,6 @@ export interface components {
          * @enum {string}
          */
         ServerOs: "linux" | "windows";
-        /** @description Request for [`server_setup_verified`]. */
-        ServerSetupVerifiedRequest: components["schemas"]["ServerInstallChoices"] & {
-            /** @description The user's answer: the server is running, or they need troubleshooting. */
-            running: boolean;
-        };
         /**
          * @example {
          *       "bindings": [
@@ -22883,39 +22794,6 @@ export interface operations {
             };
         };
     };
-    daemon_install_command_copied: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DaemonInstallCommandCopiedRequest"];
-            };
-        };
-        responses: {
-            /** @description Recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse"];
-                };
-            };
-            /** @description User session required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
     provision_daemon: {
         parameters: {
             query?: never;
@@ -26210,48 +26088,6 @@ export interface operations {
             };
         };
     };
-    server_install_command_copied: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ServerInstallCommandCopiedRequest"];
-            };
-        };
-        responses: {
-            /** @description Recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse"];
-                };
-            };
-            /** @description Not an owner, or the plan has no license key */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description The organization has no license key yet */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
     list_license_instances: {
         parameters: {
             query?: never;
@@ -26440,48 +26276,6 @@ export interface operations {
             };
             /** @description Not an owner, or the plan has no license key */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    server_setup_verified: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ServerSetupVerifiedRequest"];
-            };
-        };
-        responses: {
-            /** @description Recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse"];
-                };
-            };
-            /** @description Not an owner, or the plan has no license key */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description The organization has no license key yet */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
