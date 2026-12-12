@@ -17,6 +17,7 @@ use crate::server::shared::types::{
 
 /// What an install is installing.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -41,6 +42,7 @@ pub enum InstallTarget {
 /// The declaration order is the order the wizards list the stages in, so a report of a later
 /// stage means every earlier stage that applies to its target passed.
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
@@ -104,7 +106,17 @@ impl InstallStage {
 
 /// The coded cause an install stage failed with.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, IntoStaticStr,
+    crate::server::shared::telemetry::TelemetrySafe,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    IntoStaticStr,
 )]
 #[serde(tag = "type", content = "problem", rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]

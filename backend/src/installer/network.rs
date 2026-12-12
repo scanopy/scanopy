@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::server::shared::trusted_ca::certificate_error;
 
 #[derive(
+    crate::server::shared::telemetry::TelemetrySafe,
     Debug,
     Clone,
     Copy,
