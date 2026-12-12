@@ -89,7 +89,7 @@ const ALLOWED: Record<string, string> = {
 		'one value, or the MACs deduplicated through a Set',
 	'lib/features/release-notes/ReleaseNotesModal.svelte::release.version': 'one entry per release',
 	'lib/features/settings/ServerSetupModal/steps/InstallOutcome.svelte::link.href': STATIC,
-	'lib/features/settings/ServerSetupModal/ServerSetupModal.svelte::feature.field': STATIC,
+	'lib/features/settings/ServerSetupModal/steps/FeaturesStep.svelte::feature.field': STATIC,
 	'lib/features/settings/ServerSetupModal/ServerTroubleshootingChecklist.svelte::problem': STATIC,
 	'lib/features/settings/SupportTab.svelte::option.description': STATIC,
 	'lib/features/settings/SystemTab.svelte::credit.name': STATIC,

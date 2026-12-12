@@ -5,12 +5,10 @@
 	import type { ModalTab } from '#lib/shared/components/layout/GenericModal.svelte';
 	import type { ModalAction } from '#lib/shared/components/layout/modalActions.ts';
 	import ModalHeaderIcon from '#lib/shared/components/layout/ModalHeaderIcon.svelte';
-	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import { useSaveServerSetupMutation, useServersQuery } from '#lib/features/servers/queries.ts';
 	import type { ConnectionStatus } from '#lib/shared/components/setup/connection-status.ts';
-	import FeatureCard from './FeatureCard.svelte';
-	import FeatureRow from './FeatureRow.svelte';
 	import ServerTypeStep from './ServerTypeStep.svelte';
+	import FeaturesStep from './steps/FeaturesStep.svelte';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
 	import InstallOutcome from './steps/InstallOutcome.svelte';
 	import InstallCommand from './steps/InstallCommand.svelte';
@@ -25,12 +23,7 @@
 		singleQuoted,
 		type SetupFormValues
 	} from './server-setup-form.ts';
-	import {
-		featureProps,
-		featureSections,
-		type Feature,
-		type FeatureField
-	} from './server-setup-features.ts';
+	import { featureSections, type FeatureField } from './server-setup-features.ts';
 	import { joinList } from '#lib/i18n/list.ts';
 	import {
 		useKeyTypeAccess,
@@ -106,10 +99,7 @@
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_composeDescription,
 		settings_serverSetup_dockerCompose,
-		settings_serverSetup_allServerSlotsTaken,
 		settings_serverSetup_titleAddServer,
-		settings_serverSetup_alreadyOnTitle,
-		settings_serverSetup_choicesTitle,
 		settings_serverSetup_installDocsHint,
 		settings_serverSetup_sizingDocsHint,
 		settings_serverSetup_sizingLinkText,
@@ -913,18 +903,6 @@
 	}
 </script>
 
-{#snippet featureCards(features: Feature[])}
-	<div class="grid gap-3">
-		{#each features as feature (feature.field)}
-			<form.Field name={feature.field}>
-				{#snippet children(field)}
-					<FeatureCard {field} {...featureProps(feature, airGapped)} />
-				{/snippet}
-			</form.Field>
-		{/each}
-	</div>
-{/snippet}
-
 <GenericModal
 	{isOpen}
 	name="server-setup"
@@ -967,27 +945,7 @@
 					onChangePlan={changePlan}
 				/>
 			{:else if activeTab === 'features'}
-				{#if allServersTaken}
-					<InlineWarning title={settings_serverSetup_allServerSlotsTaken()} />
-				{/if}
-				<section class="space-y-2">
-					<h3 class="text-sm font-semibold text-primary">
-						{settings_serverSetup_alreadyOnTitle()}
-					</h3>
-					<div class="card-static card divide-y divide-gray-200 p-0 dark:divide-gray-700">
-						{#each onFeatures as feature (feature.field)}
-							<form.Field name={feature.field}>
-								{#snippet children(field)}
-									<FeatureRow {field} {...featureProps(feature, airGapped)} />
-								{/snippet}
-							</form.Field>
-						{/each}
-					</div>
-				</section>
-				<section class="space-y-2">
-					<h3 class="text-sm font-semibold text-primary">{settings_serverSetup_choicesTitle()}</h3>
-					{@render featureCards(choiceFeatures)}
-				</section>
+				<FeaturesStep {form} {onFeatures} {choiceFeatures} {airGapped} {allServersTaken} />
 			{:else if activeTab === 'configure'}
 				<ConfigureStep
 					{form}
