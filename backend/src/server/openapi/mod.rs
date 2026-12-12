@@ -121,6 +121,9 @@ pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
         VlanOrderField,
         UserApiKeyOrderField,
         DaemonApiKeyOrderField,
+        crate::server::servers::handlers::ServerOrderField,
+        // A row of the servers list. The paged list response names it inline, so it is listed here.
+        crate::server::servers::handlers::ServerSummary,
         SiteOrderField,
         TagGroupOrderField,
         MemberOrderField,
