@@ -49,8 +49,8 @@ help:
 	@echo "  make seed-target    - Start a new worktree's backend/target from the main checkout's third-party crates"
 	@echo "  make generate-types  - Generate TypeScript types from Rust"
 	@echo "  make generate-messages - Generate i18n message functions from messages/*.json"
-	@echo "  make generate-fixtures - Regenerate ui/src/lib/data/*.json, email icon tiles and logos from backend; skipped when backend/ is unchanged"
-	@echo "  make generate-fixtures FORCE=1 - Regenerate everything and re-download every logo"
+	@echo "  make generate-fixtures - Regenerate ui/src/lib/data/*.json, email icon tiles and logos from backend; each step skips what is unchanged"
+	@echo "  make generate-fixtures FORCE=1 - Regenerate everything and re-download every logo. FORCE=1 also reruns every generate-types step"
 	@echo "  make generate-schema - Generate database schema diagram (requires tbls)"
 	@echo "  make issue-license  - Issue a signed Scanopy license key (requires LICENSE_SECRET_CMD + LICENSE_SECRET_REF env vars; PLAN defaults to standard, DAYS to 365)"
 	@echo "  make new-terms-update - Create a terms update file (cloud emails users notice of it); prompts for the effective date and documents"
@@ -458,22 +458,24 @@ lint:
 	@echo "Linting migrations..."
 	@$(MAKE) lint-migrations
 
+# Every generator step records what it built its outputs from (ui/scripts/build-cache.js) and
+# skips the outputs whose inputs and files are unchanged. The records live in the gitignored
+# .generate-cache/. A cargo step keys on every file under backend/ except target/, `rustc -V` and
+# its command, so a backend edit still reruns it (its output can't be known without building), but
+# a rerun that writes the same bytes leaves the steps after it skipped. FORCE=1 rebuilds
+# everything, and CI (GitHub sets CI=true) never reads a record.
+CACHE_FLAG := $(if $(or $(CI),$(filter 1,$(FORCE))),--force)
+CARGO_STEP = node ../ui/scripts/build-cache.js cargo $(1) $(CACHE_FLAG) -- $(SCANOPY_BUILD_WRAPPER) cargo run --bin $(2) --
+
 generate-types: generate-api-types generate-error-codes
-	@echo "All types generated successfully"
 
 generate-api-types:
-	@echo "Exporting OpenAPI spec from backend..."
-	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-openapi
-	@echo "Generating TypeScript types from OpenAPI spec..."
-	cd ui && $(SCANOPY_BUILD_WRAPPER) npm run generate:api
-	@echo "TypeScript types exported to ui/src/lib/api/schema.d.ts"
+	@cd backend && $(call CARGO_STEP,openapi,generate-openapi)
+	@cd ui && $(SCANOPY_BUILD_WRAPPER) npm run --silent generate:api -- $(CACHE_FLAG)
 
 generate-error-codes:
-	@echo "Generating error codes from Rust enum..."
-	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-error-codes
-	@echo "Merging error messages into en.json..."
-	cd ui && node scripts/merge-error-messages.js
-	@echo "Error codes generated and merged"
+	@cd backend && $(call CARGO_STEP,error-codes,generate-error-codes)
+	@cd ui && node scripts/merge-error-messages.js $(CACHE_FLAG)
 
 generate-schema:
 	@command -v tbls >/dev/null 2>&1 || { echo "Install tbls: brew install k1low/tap/tbls"; exit 1; }
@@ -488,39 +490,16 @@ generate-messages:
 	cd ui && npx paraglide-js compile --outdir ./src/lib/paraglide --silent
 	@echo "Messages generated successfully"
 
-# The generator links the whole backend crate, which also embeds files outside src/ (assets/,
-# build.rs, Cargo.lock), so every file under backend/ counts as an input. A change anywhere reruns
-# it; the rerun rewrites only fixtures whose content changed and fetches only new or moved logos.
-# The stamp lives in the gitignored output dir, so deleting that dir forces a run, as does a
-# missing logo cache record. The stamp is taken before the run, so an input edited mid-run
-# triggers one more run next time.
-FIXTURE_STAMP := ui/src/lib/data/.fixtures-stamp
-LOGO_CACHE_RECORDS := ui/static/logos/catalog/.logo-cache.json
-FIXTURE_INPUTS = $(shell find backend -path backend/target -prune -o -type f -print) \
-	ui/scripts/generate-meta-messages.js ui/scripts/generate-email-icons.js messages/en.json
-
-ifeq ($(FORCE),1)
-.PHONY: $(FIXTURE_STAMP)
-endif
-ifneq ($(words $(wildcard $(LOGO_CACHE_RECORDS))),$(words $(LOGO_CACHE_RECORDS)))
-.PHONY: $(FIXTURE_STAMP)
-endif
-
 # CI (GitHub sets CI=true) checks the committed logo catalog and downloads nothing.
 LOGO_SYNC_ARG := $(if $(CI),--verify-logos,$(if $(filter 1,$(FORCE)),--force))
 
-generate-fixtures: $(FIXTURE_STAMP)
-	@echo "✅ Metadata fixtures in ui/src/lib/data/ are up to date"
-
-$(FIXTURE_STAMP): $(FIXTURE_INPUTS)
-	@echo "Generating metadata fixtures from backend..."
-	@mkdir -p $(@D) && touch $@.next
-	cd backend && $(SCANOPY_BUILD_WRAPPER) cargo run --bin generate-fixtures -- $(LOGO_SYNC_ARG)
-	@echo "Syncing meta_* i18n keys into en.json..."
-	cd ui && node scripts/generate-meta-messages.js
-	@echo "Rendering the email icon tiles..."
-	cd ui && node scripts/generate-email-icons.js
-	@mv $@.next $@
+# The generator records the fixtures, README.md and the logo catalog only after every logo
+# downloaded, so a failed download runs it again next time. The meta_* keys rebuild when a fixture
+# they read changes, and each email PNG when its own source does.
+generate-fixtures:
+	@cd backend && $(call CARGO_STEP,fixtures,generate-fixtures) $(LOGO_SYNC_ARG)
+	@cd ui && node scripts/generate-meta-messages.js $(CACHE_FLAG)
+	@cd ui && node scripts/generate-email-icons.js $(CACHE_FLAG)
 
 refresh-vendored-data:
 	@echo "Refreshing vendored data assets (IEEE MAC registries, disposable email domains)..."

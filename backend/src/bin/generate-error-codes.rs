@@ -1,8 +1,9 @@
 //! Generates TypeScript types and JSON messages from the ErrorCode enum.
 //!
-//! Run with: cargo run --bin generate-error-codes
+//! Run with: cargo run --bin generate-error-codes [-- --cache-record <path> --cache-key <key>]
 //! Or via: make generate-error-codes
 
+use scanopy::server::shared::build_cache::CacheArgs;
 use scanopy::server::shared::types::error_codes::ErrorCode;
 use scanopy::server::shared::types::metadata::extract_slots;
 use std::collections::BTreeMap;
@@ -41,6 +42,10 @@ fn main() {
     let json_path = Path::new("../ui/src/lib/generated/error-messages.json");
     fs::write(json_path, json_content).expect("Failed to write JSON file");
     println!("Generated: {}", json_path.display());
+
+    if let Some(cache) = CacheArgs::from_args(&std::env::args().collect::<Vec<_>>()) {
+        cache.record_outputs(&[ts_path.to_path_buf(), json_path.to_path_buf()]);
+    }
 
     println!("Done!");
 }
