@@ -9,7 +9,7 @@
 # 60072 on the Mac. A self-hosted server's UI on a container is at http://localhost:60082.
 set -euo pipefail
 
-NAME=scanopy-selfhosted-host
+NAME=scanopy-install-test
 UI_PORT=60082
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
@@ -76,14 +76,14 @@ up() {
 	local arch
 	arch=$(docker exec "$NAME" uname -m)
 	echo "Stand-in machine is up ($1, $arch)."
-	echo "  Paste the wizard's command into: make selfhosted-host-shell"
+	echo "  Paste the wizard's command into: make install-test-shell"
 	echo "  Its UI, once installed:          http://localhost:$UI_PORT"
 	[ "$arch" = aarch64 ] && echo "  Air-gapped: pick ARM64 (and Debian 12 for the binary) in the wizard."
 	true
 }
 
 shell() {
-	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose"; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
 	# A login shell, so the release folder `load` sets applies.
 	docker exec -it -w /root "$NAME" bash -l
 }
@@ -93,7 +93,7 @@ copy() {
 	# zsh leaves a ~ after `DIR=` unexpanded, so expand it here.
 	dir="${dir/#\~/$HOME}"
 	[ -d "$dir" ] || { echo "Pass the scanopy folder the download command created."; exit 1; }
-	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
 	docker cp "$dir" "$NAME:/root/"
 	echo "Copied to /root/$(basename "$dir") on the stand-in machine."
 }
@@ -135,7 +135,7 @@ WRAPPER
 # backend/target nor starts cold each time. It uses the dev profile: the release profile's LTO and
 # single codegen unit run Docker's VM out of memory.
 load() {
-	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
 	local picks=("$@")
 	if [ ${#picks[@]} -eq 0 ]; then
 		echo "Build and load into the stand-in (the CLI is always built):"
@@ -207,13 +207,13 @@ load() {
 	if $server_binary; then loaded="$loaded, server binary"; fi
 	if $server_image; then loaded="$loaded, server image"; fi
 	echo "Loaded into the stand-in: $loaded."
-	echo "Paste the wizard's command, unchanged, into: make selfhosted-host-shell"
+	echo "Paste the wizard's command, unchanged, into: make install-test-shell"
 }
 
 # New outbound connections are dropped for the machine and for any container it runs. Replies to
 # the Mac's requests to the UI port still leave, since those connections are already established.
 offline() {
-	running || { echo "No stand-in machine is running. Start one with: make selfhosted-host-compose (or selfhosted-host-binary)"; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
 	docker exec "$NAME" sh -c '
 		iptables -A OUTPUT -o eth0 -m conntrack --ctstate NEW -j DROP
 		iptables -N DOCKER-USER 2>/dev/null || true
@@ -336,7 +336,7 @@ Set-Content -Encoding ascii "$dir\SHA256SUMS" $sums
 # Every PowerShell session loads this, through the all-users profile.
 $hook = 'C:\ProgramData\scanopy-local.ps1'
 $body = @'
-# Written by tools/self-hosted-host/host.sh in the Scanopy repo. A release download of a file that
+# Written by tools/install/install-test-env.sh in the Scanopy repo. A release download of a file that
 # C:\scanopy-local holds reads that file instead, so a pasted install command uses the local build.
 function Get-ScanopyLocal($Arguments) {
     $uri = $Arguments | Where-Object { $_ -is [string] -and $_ -match '^https?://' } | Select-Object -First 1
