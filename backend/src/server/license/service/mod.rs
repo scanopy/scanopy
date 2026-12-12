@@ -7,7 +7,7 @@ use tokio::sync::RwLock;
 use super::instances::service::LicenseInstanceService;
 use super::key::{ConfiguredKey, LicenseKey};
 use super::online::InstanceUsage;
-use super::problem::LicenseProblem;
+use super::problem::{LicenseProblem, LicenseRefusal};
 use super::types::{LicenseKeyType, LicenseStatus};
 use crate::server::billing::plans::{get_community_plan, plan_for_license};
 use crate::server::billing::types::base::BillingPlan;
@@ -200,7 +200,7 @@ impl LicenseService {
         // A key that fails verification takes the offline path and never checks
         // in, so this is the only place that can name the problem.
         if matches!(state.status, LicenseStatus::Invalid(_)) {
-            state.problem = Some(LicenseProblem::KeyMalformed);
+            state.problem = Some(LicenseProblem::Refusal(LicenseRefusal::KeyMalformed));
         }
 
         let base_url = base_url.unwrap_or_else(|| CLOUD_BASE_URL.to_string());

@@ -1,0 +1,495 @@
+//! What an install reports: the stage it reached, or the coded cause that stopped it.
+//!
+//! Every value here is a bounded enum or a timestamp. A report never carries error text, an
+//! address, a hostname, a path or a key, so it can travel to the daemon's server or to Scanopy
+//! Cloud and be shown on any page that may show the install.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
+use utoipa::ToSchema;
+
+use crate::installer::network::NetworkProblem;
+use crate::server::shared::types::{
+    Color, Icon,
+    metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
+};
+
+/// What an install is installing.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    EnumIter,
+    IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum InstallTarget {
+    Daemon,
+    Server,
+}
+
+/// A step of an install, in the order an install passes through them.
+///
+/// The declaration order is the order the wizards list the stages in, so a report of a later
+/// stage means every earlier stage that applies to its target passed.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    EnumIter,
+    IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum InstallStage {
+    /// Checks run before anything is written: privileges, ports, the service manager, Docker, and
+    /// whether the remote this install depends on answers.
+    Preflight,
+    /// The server's setup settings fetched from Scanopy Cloud.
+    Settings,
+    /// The binary or image downloaded and checked against the release's checksums.
+    Download,
+    /// The server's PostgreSQL installed and its role and database created.
+    Database,
+    /// The binary in place, or the compose file written.
+    Place,
+    /// The configuration written.
+    WriteConfig,
+    /// The system service registered, or the compose project started.
+    Service,
+    /// The process started: configuration loaded and, for the server, the database migrated and
+    /// the port bound.
+    Start,
+    /// The daemon registered with its server, or the server checked in with its license.
+    Connect,
+}
+
+impl InstallStage {
+    /// The targets that pass through this stage.
+    pub fn targets(self) -> &'static [InstallTarget] {
+        use InstallTarget::*;
+        match self {
+            Self::Settings | Self::Database => &[Server],
+            Self::Preflight
+            | Self::Download
+            | Self::Place
+            | Self::WriteConfig
+            | Self::Service
+            | Self::Start
+            | Self::Connect => &[Daemon, Server],
+        }
+    }
+
+    /// The stages a target passes through, in order.
+    pub fn for_target(target: InstallTarget) -> impl Iterator<Item = Self> {
+        Self::iter().filter(move |s| s.targets().contains(&target))
+    }
+}
+
+/// The coded cause an install stage failed with.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, IntoStaticStr,
+)]
+#[serde(tag = "type", content = "problem", rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum InstallFailure {
+    /// The install isn't running with administrator or root rights.
+    NotElevated,
+    /// This OS or CPU architecture has no release.
+    UnsupportedPlatform,
+    /// The port the process listens on is taken by another process.
+    PortInUse,
+    /// systemd, launchd, rc.d or the Windows service manager isn't available.
+    ServiceManagerMissing,
+    /// Docker isn't installed.
+    DockerMissing,
+    /// Docker is installed without the Compose v2 plugin.
+    ComposeMissing,
+    /// The installing user can't reach the Docker daemon's socket.
+    DockerPermission,
+    /// The remote this install depends on didn't answer usably.
+    Unreachable(NetworkProblem),
+    /// The download source refused or failed the download.
+    DownloadFailed(NetworkProblem),
+    /// The downloaded file didn't match the release's checksum.
+    ChecksumMismatch,
+    /// Scanopy Cloud has no setup settings for this key and server type.
+    SettingsMissing,
+    /// PostgreSQL couldn't be installed from the system's package manager.
+    DatabaseInstallFailed,
+    /// PostgreSQL refused the configured credentials.
+    DatabaseAuth,
+    /// PostgreSQL didn't answer.
+    DatabaseUnreachable,
+    /// A database migration failed on first start.
+    MigrationFailed,
+    /// A file couldn't be written: no space, or no permission on its folder.
+    WriteFailed,
+    /// The service manager refused to register or start the service.
+    ServiceRegisterFailed,
+    /// The configuration didn't load.
+    ConfigInvalid,
+    /// The process exited or crashed after it started.
+    Crashed,
+    /// The server refused the daemon's key, or Scanopy Cloud refused the license key.
+    KeyRejected,
+    /// The daemon's version is older than its server accepts.
+    VersionTooOld,
+    /// The daemon runs on another OS than it was set up for.
+    OsMismatch,
+}
+
+impl InstallFailure {
+    /// Every failure, for metadata and the property test. Variants holding a
+    /// [`NetworkProblem`] appear once per class.
+    pub fn all() -> Vec<Self> {
+        use InstallFailure::*;
+        let mut all = vec![
+            NotElevated,
+            UnsupportedPlatform,
+            PortInUse,
+            ServiceManagerMissing,
+            DockerMissing,
+            ComposeMissing,
+            DockerPermission,
+            ChecksumMismatch,
+            SettingsMissing,
+            DatabaseInstallFailed,
+            DatabaseAuth,
+            DatabaseUnreachable,
+            MigrationFailed,
+            WriteFailed,
+            ServiceRegisterFailed,
+            ConfigInvalid,
+            Crashed,
+            KeyRejected,
+            VersionTooOld,
+            OsMismatch,
+        ];
+        for problem in NetworkProblem::iter() {
+            all.push(Unreachable(problem));
+            all.push(DownloadFailed(problem));
+        }
+        all
+    }
+
+    /// The stage this failure stops.
+    pub fn stage(self) -> InstallStage {
+        use InstallFailure::*;
+        match self {
+            NotElevated
+            | UnsupportedPlatform
+            | PortInUse
+            | ServiceManagerMissing
+            | DockerMissing
+            | ComposeMissing
+            | DockerPermission
+            | Unreachable(_) => InstallStage::Preflight,
+            SettingsMissing => InstallStage::Settings,
+            DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
+            DatabaseInstallFailed => InstallStage::Database,
+            WriteFailed => InstallStage::WriteConfig,
+            ServiceRegisterFailed => InstallStage::Service,
+            ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed => {
+                InstallStage::Start
+            }
+            KeyRejected | VersionTooOld | OsMismatch => InstallStage::Connect,
+        }
+    }
+
+    /// The docs section that explains this failure.
+    pub fn docs_url(self) -> &'static str {
+        use InstallFailure::*;
+        const DAEMON: &str = "https://scanopy.net/docs/troubleshooting/daemon-setup/";
+        match self {
+            DownloadFailed(_) | ChecksumMismatch | DockerMissing | ComposeMissing
+            | DockerPermission => {
+                "https://scanopy.net/docs/troubleshooting/daemon-setup/#docker-pull-or-download-fails"
+            }
+            PortInUse => {
+                "https://scanopy.net/docs/troubleshooting/self-hosted-server/#port-already-in-use"
+            }
+            Unreachable(_) | KeyRejected => {
+                "https://scanopy.net/docs/troubleshooting/daemon-setup/#daemon-not-connecting-to-server"
+            }
+            SettingsMissing
+            | DatabaseInstallFailed
+            | DatabaseAuth
+            | DatabaseUnreachable
+            | MigrationFailed => "https://scanopy.net/docs/troubleshooting/self-hosted-server/",
+            VersionTooOld => "https://scanopy.net/docs/reference/daemon-status/",
+            NotElevated
+            | UnsupportedPlatform
+            | ServiceManagerMissing
+            | WriteFailed
+            | ServiceRegisterFailed
+            | ConfigInvalid
+            | Crashed
+            | OsMismatch => DAEMON,
+        }
+    }
+}
+
+/// How far a stage got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "type", content = "failure", rename_all = "snake_case")]
+pub enum InstallOutcome {
+    /// The stage passed.
+    Reached,
+    /// The stage failed with this cause.
+    Failed(InstallFailure),
+}
+
+/// The latest stage an install reported, and how it went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct InstallReport {
+    pub stage: InstallStage,
+    pub outcome: InstallOutcome,
+    pub at: DateTime<Utc>,
+}
+
+impl InstallReport {
+    pub fn reached(stage: InstallStage) -> Self {
+        Self {
+            stage,
+            outcome: InstallOutcome::Reached,
+            at: crate::server::shared::clock::now(),
+        }
+    }
+
+    pub fn failed(failure: InstallFailure) -> Self {
+        Self {
+            stage: failure.stage(),
+            outcome: InstallOutcome::Failed(failure),
+            at: crate::server::shared::clock::now(),
+        }
+    }
+
+    pub fn failure(&self) -> Option<InstallFailure> {
+        match self.outcome {
+            InstallOutcome::Failed(failure) => Some(failure),
+            InstallOutcome::Reached => None,
+        }
+    }
+}
+
+/// What a daemon or the installer sends: the stage and its outcome. The server stamps the time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct InstallReportRequest {
+    pub stage: InstallStage,
+    pub outcome: InstallOutcome,
+}
+
+impl InstallReportRequest {
+    /// The report to store, or `None` when a failure names a stage other than its own, which
+    /// only a hand-made request can do.
+    pub fn into_report(self) -> Option<InstallReport> {
+        if let InstallOutcome::Failed(failure) = self.outcome
+            && failure.stage() != self.stage
+        {
+            return None;
+        }
+        Some(InstallReport {
+            stage: self.stage,
+            outcome: self.outcome,
+            at: crate::server::shared::clock::now(),
+        })
+    }
+}
+
+impl HasId for InstallFailure {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for InstallFailure {
+    fn color(&self) -> Color {
+        Color::Red
+    }
+
+    fn icon(&self) -> Icon {
+        use InstallFailure::*;
+        match self {
+            NotElevated | KeyRejected => Icon::ShieldX,
+            UnsupportedPlatform | OsMismatch => Icon::Cpu,
+            PortInUse => Icon::Plug,
+            ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
+            DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
+            Unreachable(_) => Icon::WifiOff,
+            DownloadFailed(_) | ChecksumMismatch => Icon::Download,
+            SettingsMissing | ConfigInvalid => Icon::FileX,
+            DatabaseInstallFailed | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
+                Icon::Database
+            }
+            WriteFailed => Icon::HardDrive,
+            Crashed => Icon::Bug,
+            VersionTooOld => Icon::CircleArrowUp,
+        }
+    }
+}
+
+impl TypeMetadataProvider for InstallFailure {
+    fn name(&self) -> &'static str {
+        use InstallFailure::*;
+        match self {
+            NotElevated => "Not run as administrator",
+            UnsupportedPlatform => "Unsupported platform",
+            PortInUse => "Port already in use",
+            ServiceManagerMissing => "No service manager",
+            DockerMissing => "Docker not installed",
+            ComposeMissing => "Docker Compose not installed",
+            DockerPermission => "No access to Docker",
+            Unreachable(_) => "Can't reach the server",
+            DownloadFailed(_) => "Download failed",
+            ChecksumMismatch => "Download corrupted",
+            SettingsMissing => "No setup settings",
+            DatabaseInstallFailed => "PostgreSQL install failed",
+            DatabaseAuth => "Database password rejected",
+            DatabaseUnreachable => "Database not answering",
+            MigrationFailed => "Database migration failed",
+            WriteFailed => "Couldn't write files",
+            ServiceRegisterFailed => "Service didn't start",
+            ConfigInvalid => "Configuration invalid",
+            Crashed => "Crashed after starting",
+            KeyRejected => "Key rejected",
+            VersionTooOld => "Version too old",
+            OsMismatch => "Wrong operating system",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        use InstallFailure::*;
+        match self {
+            NotElevated => {
+                "Run the install command again with sudo, or from an administrator terminal on Windows."
+            }
+            UnsupportedPlatform => {
+                "Scanopy has no release for this operating system or CPU. Install on a supported host."
+            }
+            PortInUse => {
+                "Another process listens on the port. Stop it, or set a different port and run the install again."
+            }
+            ServiceManagerMissing => {
+                "Install on a host with systemd, launchd or the Windows service manager, or run the binary yourself."
+            }
+            DockerMissing => "Install Docker, then run the install command again.",
+            ComposeMissing => {
+                "Install the Docker Compose plugin (docker compose), then run the install command again."
+            }
+            DockerPermission => {
+                "Run the install command with sudo, or add your user to the docker group."
+            }
+            Unreachable(_) => {
+                "The host couldn't reach the server. Check its DNS, firewall, proxy and clock."
+            }
+            DownloadFailed(_) => {
+                "The download failed. Check the host's internet access and proxy, then run the install again."
+            }
+            ChecksumMismatch => {
+                "The downloaded file didn't match the release. Something on the network altered it. Run the install again."
+            }
+            SettingsMissing => {
+                "Save the server's settings in the setup form, then run the install command again."
+            }
+            DatabaseInstallFailed => {
+                "PostgreSQL couldn't be installed. Install PostgreSQL yourself, or use the Docker Compose method."
+            }
+            DatabaseAuth => {
+                "PostgreSQL rejected the database password. Check the password in the install command."
+            }
+            DatabaseUnreachable => {
+                "PostgreSQL didn't answer. Check that it's running and reachable from the server."
+            }
+            MigrationFailed => {
+                "The database couldn't be migrated. Report a bug with the server's log."
+            }
+            WriteFailed => {
+                "The installer couldn't write its files. Check free disk space and folder permissions."
+            }
+            ServiceRegisterFailed => {
+                "The service manager didn't start the service. Check its logs."
+            }
+            ConfigInvalid => {
+                "The configuration didn't load. Run the install command again to rewrite it."
+            }
+            Crashed => {
+                "The process stopped after it started. Check its logs, and report a bug with them."
+            }
+            KeyRejected => {
+                "The key was refused. Copy the install command again from the setup page."
+            }
+            VersionTooOld => {
+                "This version is older than the server accepts. Install the current release."
+            }
+            OsMismatch => {
+                "It was set up for another operating system. Set it up again for this one."
+            }
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({
+            "stage": self.stage(),
+            "docs_url": self.docs_url(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every failure stops a stage its own target passes through, so the wizard can always place
+    /// it in the list it shows.
+    #[test]
+    fn every_failure_lands_on_a_stage_of_a_target() {
+        for failure in InstallFailure::all() {
+            assert!(
+                !failure.stage().targets().is_empty(),
+                "{failure:?} stops a stage no target passes through"
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_naming_another_stage_than_its_failure_is_refused() {
+        let request = InstallReportRequest {
+            stage: InstallStage::Download,
+            outcome: InstallOutcome::Failed(InstallFailure::PortInUse),
+        };
+        assert_eq!(request.into_report(), None);
+
+        let request = InstallReportRequest {
+            stage: InstallStage::Preflight,
+            outcome: InstallOutcome::Failed(InstallFailure::PortInUse),
+        };
+        assert!(request.into_report().is_some());
+    }
+
+    #[test]
+    fn a_report_round_trips_through_json() {
+        let report = InstallReport::failed(InstallFailure::Unreachable(NetworkProblem::Dns));
+        let json = serde_json::to_value(report).unwrap();
+        assert_eq!(
+            serde_json::from_value::<InstallReport>(json).unwrap(),
+            report
+        );
+    }
+}
