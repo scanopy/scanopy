@@ -15,7 +15,7 @@ use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Requir
 use crate::server::config::AppState;
 use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::ServerInstallSettings;
-use crate::server::license::licensed_server::LicensedServer;
+use crate::server::license::licensed_server::{LicensedInstall, LicensedServer};
 use crate::server::license::online::InstanceUsage;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
@@ -270,8 +270,8 @@ pub struct ServerInstall {
 
 /// Get server install settings
 ///
-/// For `scanopy server install`, authenticated by the online license key as
-/// `Authorization: Bearer <key>`. Returns the settings saved in the setup form for the class, and
+/// For `scanopy server install`, and for `scanopy server download` of an air-gapped server,
+/// authenticated by the online or air-gapped license key as `Authorization: Bearer <key>`. Returns the settings saved in the setup form for the class, and
 /// the instance id the new server takes.
 #[utoipa::path(
     get,
@@ -281,14 +281,14 @@ pub struct ServerInstall {
     responses(
         (status = 200, description = "The saved setup", body = ApiResponse<ServerInstall>),
         (status = 401, description = "No license key", body = ApiErrorResponse),
-        (status = 403, description = "Key was regenerated, or the plan has no license key", body = ApiErrorResponse),
+        (status = 403, description = "Key was regenerated or has expired, or the plan has no license key", body = ApiErrorResponse),
         (status = 404, description = "No setup saved for this class", body = ApiErrorResponse),
         (status = 429, description = "Too many requests for this organization", body = ApiErrorResponse),
     )
 )]
 pub async fn get_server_install(
     State(state): State<Arc<AppState>>,
-    licensed: LicensedServer,
+    licensed: LicensedInstall,
     Query(query): Query<ServerInstallQuery>,
 ) -> ApiResult<Json<ApiResponse<ServerInstall>>> {
     let not_saved = || {

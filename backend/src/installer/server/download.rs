@@ -1,19 +1,19 @@
-//! `scanopy server download`: on a machine with internet access, fetch everything an air-gapped
-//! server installs from into a `scanopy` folder, with the setup in `settings.json`. The server
-//! then installs from the copied folder with `scanopy server install --release-dir .`.
+//! `scanopy server download`: on a machine with internet access, fetch an air-gapped server's
+//! setup from Scanopy Cloud with its license key, and everything it installs from, into a
+//! `scanopy` folder with the setup in `settings.json`. The server then installs from the copied
+//! folder with `scanopy server install --release-dir .`.
 
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use base64ct::{Base64UrlUnpadded, Encoding};
 use clap::Args;
 
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, daemon_bundle_script,
-    render_server_install,
+    InstallMethod, ServerInstallValues, ServerOs, daemon_bundle_script, render_server_install,
 };
+use crate::server::license::service::CLOUD_BASE_URL;
 
 /// The folder the download step fills, which is copied to the server.
 pub const DOWNLOAD_DIR: &str = "scanopy";
@@ -22,12 +22,18 @@ pub const SETTINGS_FILE: &str = "settings.json";
 
 #[derive(Args, Debug, Clone, PartialEq, Eq)]
 pub struct ServerDownloadArgs {
-    /// The air-gapped server's setup, as the setup page encodes it.
+    /// The air-gapped license key from Settings > License in Scanopy Cloud.
     #[arg(long)]
-    pub setup: String,
+    pub license_key: String,
+    /// Download for the non-production server set up in Scanopy Cloud.
+    #[arg(long)]
+    pub non_production: bool,
     /// Download the Docker Compose file and images instead of the server binary.
     #[arg(long)]
     pub docker: bool,
+    /// Fetch the setup from this Scanopy Cloud in place of app.scanopy.net.
+    #[arg(long, hide = true)]
+    pub license_server_url: Option<String>,
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
@@ -43,13 +49,16 @@ impl ServerDownloadArgs {
     /// Exhaustive destructure (no `..`): a new flag fails to compile until it is rendered.
     pub fn render_flags(&self, quote: impl Fn(&str) -> String) -> String {
         let Self {
-            setup,
+            license_key,
+            non_production,
             docker,
+            license_server_url,
             no_download_gateway,
             all_daemons,
         } = self;
-        let mut flags = vec![format!("--setup {}", quote(setup))];
+        let mut flags = vec![format!("--license-key {}", quote(license_key))];
         let switches = [
+            (*non_production, "--non-production"),
             (*docker, "--docker"),
             (*no_download_gateway, "--no-download-gateway"),
             (*all_daemons, "--all-daemons"),
@@ -60,26 +69,21 @@ impl ServerDownloadArgs {
                 .filter(|(on, _)| *on)
                 .map(|(_, flag)| flag.to_string()),
         );
+        if let Some(url) = license_server_url {
+            flags.push(format!("--license-server-url {}", quote(url)));
+        }
         flags.join(" ")
     }
 }
 
-/// `settings` as one command-line value. The settings hold no secret: the passwords and the key
-/// go on the install command.
-pub fn encode_setup(settings: &ServerInstallSettings) -> String {
-    let json = serde_json::to_vec(settings).expect("install settings serialize");
-    Base64UrlUnpadded::encode_string(&json)
-}
-
-pub fn decode_setup(setup: &str) -> Result<ServerInstallSettings> {
-    let json = Base64UrlUnpadded::decode_vec(setup.trim())
-        .map_err(|_| anyhow::anyhow!("--setup isn't a setup from the Scanopy setup page"))?;
-    serde_json::from_slice(&json).context("--setup isn't a setup from the Scanopy setup page")
-}
-
 /// Download an air-gapped server's files: `scanopy server download`.
 pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
-    let settings = decode_setup(&args.setup)?;
+    let cloud = args.license_server_url.as_deref().unwrap_or(CLOUD_BASE_URL);
+    println!("Fetching the server setup from Scanopy Cloud");
+    let settings = super::fetch_setup(cloud, args.license_key.trim(), args.non_production)
+        .await
+        .map_err(|e| anyhow::anyhow!(crate::installer::runner::failure_line(&e)))?
+        .settings;
     if !settings.air_gapped {
         bail!("this setup installs online. Run the install command on the server instead.");
     }
@@ -167,22 +171,17 @@ mod tests {
     }
 
     #[test]
-    fn the_rendered_download_command_parses_back_to_the_same_setup() {
-        let settings = ServerInstallSettings {
-            public_url: Some("https://scanopy.example.com".to_string()),
-            air_gapped: true,
-            integrated_daemon: true,
-            ..Default::default()
-        };
+    fn the_rendered_download_command_parses_back_to_the_same_args() {
         let args = ServerDownloadArgs {
-            setup: encode_setup(&settings),
+            license_key: "key".to_string(),
+            non_production: true,
             docker: true,
+            license_server_url: Some("https://dev.example.com".to_string()),
             no_download_gateway: true,
             all_daemons: true,
         };
         let line = format!("scanopy {}", args.render_flags(|v| v.to_string()));
         let parsed = Cli::try_parse_from(line.split_whitespace()).unwrap().args;
         assert_eq!(parsed, args);
-        assert_eq!(decode_setup(&parsed.setup).unwrap(), settings);
     }
 }

@@ -102,8 +102,7 @@ impl DaemonService {
 
         // SSRF guard: in cloud mode, refuse to call a daemon URL that resolves
         // to an internal address (no-op for self-hosted LAN deployments).
-        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.deployment_type)
-            .await?;
+        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
 
         let response = self
             .client
@@ -163,8 +162,7 @@ impl DaemonService {
         // SSRF guard: in cloud mode, refuse to POST (including credential-bearing
         // discovery payloads) to a daemon URL that resolves to an internal
         // address (no-op for self-hosted LAN deployments).
-        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.deployment_type)
-            .await?;
+        crate::server::daemons::ssrf::guard_daemon_url(&daemon.base.url, self.daemon_urls).await?;
 
         (|| async {
             let mut request = self.client.post(&url).json(&body_json);

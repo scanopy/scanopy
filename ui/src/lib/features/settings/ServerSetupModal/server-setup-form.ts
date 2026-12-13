@@ -14,18 +14,6 @@ export const SMTP_PASSWORD_PLACEHOLDER = '<SMTP_PASSWORD>';
 /** Mirrors the backend's `DATABASE_PASSWORD_PLACEHOLDER`, inside the database URL. */
 export const DATABASE_PASSWORD_PLACEHOLDER = '<DATABASE_PASSWORD>';
 
-/**
- * The password as it sits in the database URL: every character but letters, digits and `-._~`
- * percent-encoded, so `@`, `/` or `:` can't end it early and a quote, `$` or space can't change
- * the env file or heredoc it's written in. Any password then works.
- */
-export function encodeUrlPassword(password: string): string {
-	return encodeURIComponent(password).replace(
-		/[!'()*]/g,
-		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
-	);
-}
-
 /** `value` as it goes inside a single-quoted argument in bash, or in PowerShell on Windows. */
 export function singleQuoted(value: string, windows: boolean): string {
 	return windows ? value.replaceAll("'", "''") : value.replaceAll("'", "'\\''");

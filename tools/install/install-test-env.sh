@@ -6,11 +6,15 @@
 #   windows  the Windows VM in VMware Fusion, for the Windows commands
 # `start` asks which, builds what you pick, starts the dev server when it isn't running, and opens
 # a shell on the machine to paste the wizard's command into, unchanged. The dev server keeps port
-# 60072 on the Mac. A self-hosted server's UI on a container is at http://localhost:60082.
+# 60072 on the Mac. A self-hosted server's UI on a container is at http://localhost:60082, and a
+# Server Poll daemon on it at http://localhost:60083 (`daemon-url` prints the URL for each machine).
 set -euo pipefail
 
 NAME=scanopy-install-test
 UI_PORT=60082
+# The stand-in's daemon port 60073, published so the dev server on this Mac can poll a Server Poll
+# daemon on it.
+DAEMON_PORT=60083
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../dev/ask.sh
 . "$ROOT/tools/dev/ask.sh"
@@ -33,7 +37,9 @@ Usage: $0 <command>
   windows-shell       Open PowerShell on the Windows VM
   down                Remove the container and everything installed on it, and stop the dev
                       server `start` ran
-  dev-server-url           The dev server's address, which this Mac and the stand-ins all reach
+  dev-server-url      The dev server's address, which this Mac and the stand-ins all reach
+  daemon-url [windows]  The Daemon URL to enter for a Server Poll daemon on the stand-in, or on
+                      the Windows VM
 EOF
 	exit 1
 }
@@ -48,6 +54,23 @@ dev_server_url() {
 	echo "http://${ip}:60072"
 }
 
+# The Daemon URL to enter in the Create Daemon wizard for a Server Poll daemon, for each server that
+# polls it. `windows` gives the Windows VM's, which the Mac reaches at its own address.
+daemon_url() {
+	if [ "${1:-}" = windows ]; then
+		[ -n "$WIN_HOST" ] || win_find
+		echo "Server Poll Daemon URL for the dev server: http://$WIN_HOST:60073"
+		echo "The VM's firewall blocks the port until you allow it, in an administrator PowerShell:"
+		echo "  New-NetFirewallRule -DisplayName \"Scanopy daemon\" -Direction Inbound -Protocol TCP -LocalPort 60073 -Action Allow"
+		return
+	fi
+	echo "Server Poll Daemon URL for the dev server: http://localhost:$DAEMON_PORT"
+	echo "For a self-hosted server on the stand-in itself: http://127.0.0.1:60073"
+	if running && ! docker port "$NAME" 60073 >/dev/null 2>&1; then
+		echo "This stand-in predates the daemon port. Run make install-test FRESH=1 to publish it."
+	fi
+}
+
 running() {
 	docker ps --format '{{.Names}}' | grep -qx "$NAME"
 }
@@ -55,16 +78,19 @@ running() {
 up() {
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
 	local holder
-	holder=$(docker ps --filter "publish=$UI_PORT" --format '{{.Names}}' | head -1)
-	if [ -n "$holder" ]; then
-		echo "Container $holder holds port $UI_PORT, which the test machine's UI needs."
-		echo "Remove it, with everything installed on it, to go on: docker rm -f $holder"
-		exit 1
-	fi
+	local port
+	for port in "$UI_PORT" "$DAEMON_PORT"; do
+		holder=$(docker ps --filter "publish=$port" --format '{{.Names}}' | head -1)
+		if [ -n "$holder" ]; then
+			echo "Container $holder holds port $port, which the test machine needs."
+			echo "Remove it, with everything installed on it, to go on: docker rm -f $holder"
+			exit 1
+		fi
+	done
 	case "${1:-}" in
 	compose)
 		docker run -d --name "$NAME" --label scanopy.machine=compose --privileged --hostname scanopy-host \
-			-p "$UI_PORT:60072" docker:27-dind >/dev/null
+			-p "$UI_PORT:60072" -p "$DAEMON_PORT:60073" docker:27-dind >/dev/null
 		until docker exec "$NAME" docker info >/dev/null 2>&1; do sleep 1; done
 		# The wizard's commands use bash, curl, sed and sudo.
 		docker exec "$NAME" apk add --no-cache bash curl iptables sudo >/dev/null
@@ -72,7 +98,7 @@ up() {
 	binary)
 		docker run -d --name "$NAME" --label scanopy.machine=binary --privileged --cgroupns=host --hostname scanopy-host \
 			-v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
-			-p "$UI_PORT:60072" geerlingguy/docker-debian12-ansible:latest >/dev/null
+			-p "$UI_PORT:60072" -p "$DAEMON_PORT:60073" geerlingguy/docker-debian12-ansible:latest >/dev/null
 		until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done
 		# The command expects curl, iptables and sudo, which this image leaves out.
 		docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo netcat-openbsd >/dev/null'
@@ -509,6 +535,7 @@ start() {
 		win_load cli ${picks[@]+"${picks[@]}"}
 		ensure_dev_server
 		trap - EXIT
+		daemon_url windows
 		notify "Install test ready" "PowerShell on the Windows VM is open. Paste the wizard's command."
 		echo "Opening PowerShell on the VM. Paste the wizard's Windows command."
 		win_shell
@@ -519,6 +546,7 @@ start() {
 	load cli ${picks[@]+"${picks[@]}"}
 	ensure_dev_server
 	trap - EXIT
+	daemon_url
 	notify "Install test ready" "The $machine machine's shell is open. Paste the wizard's command."
 	echo "Opening a shell on the stand-in. Paste the wizard's command."
 	shell
@@ -537,5 +565,6 @@ down)
 	stop_dev_server
 	;;
 dev-server-url) dev_server_url ;;
+daemon-url) daemon_url "${2:-}" ;;
 *) usage ;;
 esac

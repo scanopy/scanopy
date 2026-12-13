@@ -575,7 +575,7 @@ pub fn build_server_install_artifacts_with_license_server(
     // the server installs from.
     let command = |docker: bool| {
         if settings.air_gapped {
-            air_gapped_cli_commands(settings, source, docker)
+            air_gapped_cli_commands(settings, source, license_server_url, docker)
         } else {
             ServerInstallCommand {
                 prepare: None,
@@ -647,17 +647,21 @@ fn cli_install_command(
 }
 
 /// An air-gapped install's two commands. On a machine with internet access, `scanopy server
-/// download` fetches the files into a `scanopy` folder with the setup. On the server, the CLI the
-/// folder holds installs from it.
+/// download` fetches the setup from `license_server_url` (Scanopy Cloud when `None`) with the
+/// air-gapped key, and the files, into a `scanopy` folder. On the server, the CLI the folder holds
+/// installs from it, and the server itself never connects out.
 fn air_gapped_cli_commands(
     settings: &ServerInstallSettings,
     source: DownloadSource,
+    license_server_url: Option<&str>,
     docker: bool,
 ) -> ServerInstallCommand {
-    use crate::installer::server::download::{ServerDownloadArgs, encode_setup};
+    use crate::installer::server::download::ServerDownloadArgs;
     let download = ServerDownloadArgs {
-        setup: encode_setup(settings),
+        license_key: LICENSE_KEY_PLACEHOLDER.to_string(),
+        non_production: settings.non_production,
         docker,
+        license_server_url: license_server_url.map(str::to_string),
         no_download_gateway: source == DownloadSource::Github,
         all_daemons: false,
     };

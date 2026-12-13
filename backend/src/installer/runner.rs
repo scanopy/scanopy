@@ -152,7 +152,7 @@ async fn send<S>(ctx: &InstallContext<S>, stage: InstallStage, outcome: InstallO
     }
 }
 
-fn failure_line(err: &StepError) -> String {
+pub(crate) fn failure_line(err: &StepError) -> String {
     use crate::server::shared::types::metadata::TypeMetadataProvider;
     format!(
         "{} ({}). {}\n    Details: {}\n    Help: {}",

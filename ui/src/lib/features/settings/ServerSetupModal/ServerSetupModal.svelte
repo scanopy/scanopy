@@ -32,7 +32,6 @@
 		DEFAULT_VALUES,
 		LICENSE_KEY_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER,
-		encodeUrlPassword,
 		formValuesFrom,
 		singleQuoted,
 		type SetupFormValues
@@ -406,13 +405,11 @@
 		let filled = key ? text.replaceAll(LICENSE_KEY_PLACEHOLDER, key) : text;
 		if (smtpPassword) filled = filled.replaceAll(SMTP_PASSWORD_PLACEHOLDER, smtpPassword);
 		if (databasePassword)
+			// Both commands pass it to `scanopy server install` in single quotes, and the CLI encodes it
+			// for the database URL.
 			filled = filled.replaceAll(
 				DATABASE_PASSWORD_PLACEHOLDER,
-				// The air-gapped scripts carry it inside the database URL. The online command passes
-				// it to `scanopy server install` in single quotes, and the CLI encodes it for the URL.
-				airGapped
-					? encodeUrlPassword(databasePassword)
-					: singleQuoted(databasePassword, os === 'windows')
+				singleQuoted(databasePassword, os === 'windows')
 			);
 		return filled;
 	}
@@ -423,7 +420,10 @@
 			return null;
 		const chosen = artifacts[method];
 		if (!chosen) return null;
-		return { prepare: chosen.prepare ?? null, install: withSecrets(chosen.install) };
+		return {
+			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
+			install: withSecrets(chosen.install)
+		};
 	});
 
 	const form = createForm(() => ({

@@ -346,56 +346,12 @@ impl InstallStep<ServerInstall> for FetchSettings {
     }
     async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
         let settings = &mut ctx.settings;
-        let base = settings.cloud_url().to_string();
-        let mut builder = outbound::client(OutboundConnection::InstallerSettings)
-            .with(|b| b.timeout(Duration::from_secs(30)));
-        if let Some(host) = reqwest::Url::parse(&base)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_owned))
-        {
-            builder = builder.allow_host(host);
-        }
-        let client = builder
-            .build()
-            .map_err(|e| StepError::new(InstallFailure::CommandInvalid, e))?;
-        let response = client
-            .get(format!("{base}/api/v1/servers/install"))
-            .query(&[("non_production", settings.args.non_production)])
-            .bearer_auth(&settings.args.license_key)
-            .send()
-            .await
-            .map_err(|e| {
-                StepError::new(
-                    InstallFailure::Unreachable(NetworkProblem::from_transport(&e)),
-                    error_chain(&e),
-                )
-            })?;
-        let status = response.status();
-        let failure = match status.as_u16() {
-            200..=299 => None,
-            404 => Some(InstallFailure::SettingsMissing),
-            400 | 401 | 403 => Some(InstallFailure::KeyRejected),
-            _ => Some(InstallFailure::Unreachable(NetworkProblem::from_status(
-                status,
-            ))),
-        };
-        if let Some(failure) = failure {
-            return Err(StepError::new(
-                failure,
-                format!("Scanopy Cloud answered {status}"),
-            ));
-        }
-        let fetched = response
-            .json::<Envelope<FetchedInstall>>()
-            .await
-            .ok()
-            .and_then(|envelope| envelope.data)
-            .ok_or_else(|| {
-                StepError::new(
-                    InstallFailure::Unreachable(NetworkProblem::ServerError),
-                    "Scanopy Cloud's answer carried no setup",
-                )
-            })?;
+        let fetched = fetch_setup(
+            settings.cloud_url(),
+            &settings.args.license_key,
+            settings.args.non_production,
+        )
+        .await?;
         if (fetched.settings.os == ServerOs::Windows) != cfg!(windows) {
             return Err(StepError::new(
                 InstallFailure::OsMismatch,
@@ -405,6 +361,65 @@ impl InstallStep<ServerInstall> for FetchSettings {
         settings.fetched = Some(fetched);
         Ok(())
     }
+}
+
+/// The setup saved in Scanopy Cloud at `cloud_url` for `license_key` and the class, which an
+/// online key or an air-gapped key can read.
+async fn fetch_setup(
+    cloud_url: &str,
+    license_key: &str,
+    non_production: bool,
+) -> Result<FetchedInstall, StepError> {
+    let base = cloud_url.trim_end_matches('/');
+    let mut builder = outbound::client(OutboundConnection::InstallerSettings)
+        .with(|b| b.timeout(Duration::from_secs(30)));
+    if let Some(host) = reqwest::Url::parse(base)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+    {
+        builder = builder.allow_host(host);
+    }
+    let client = builder
+        .build()
+        .map_err(|e| StepError::new(InstallFailure::CommandInvalid, e))?;
+    let response = client
+        .get(format!("{base}/api/v1/servers/install"))
+        .query(&[("non_production", non_production)])
+        .bearer_auth(license_key)
+        .send()
+        .await
+        .map_err(|e| {
+            StepError::new(
+                InstallFailure::Unreachable(NetworkProblem::from_transport(&e)),
+                error_chain(&e),
+            )
+        })?;
+    let status = response.status();
+    let failure = match status.as_u16() {
+        200..=299 => None,
+        404 => Some(InstallFailure::SettingsMissing),
+        400 | 401 | 403 => Some(InstallFailure::KeyRejected),
+        _ => Some(InstallFailure::Unreachable(NetworkProblem::from_status(
+            status,
+        ))),
+    };
+    if let Some(failure) = failure {
+        return Err(StepError::new(
+            failure,
+            format!("Scanopy Cloud answered {status}"),
+        ));
+    }
+    response
+        .json::<Envelope<FetchedInstall>>()
+        .await
+        .ok()
+        .and_then(|envelope| envelope.data)
+        .ok_or_else(|| {
+            StepError::new(
+                InstallFailure::Unreachable(NetworkProblem::ServerError),
+                "Scanopy Cloud's answer carried no setup",
+            )
+        })
 }
 
 /// The setup `scanopy server download` wrote into the copied folder of an air-gapped server.
