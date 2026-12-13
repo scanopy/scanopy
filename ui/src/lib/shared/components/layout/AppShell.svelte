@@ -114,9 +114,12 @@
 					opt_out_capturing_persistence_type: 'localStorage', // Respect opt-out choice
 					capture_pageview: true,
 					capture_pageleave: true,
-					// Every event leaves through this hook: URLs keep only allowlisted query keys, and
-					// autocapture text and exception messages lose addresses and credentials.
+					// Every event leaves through this hook: unlisted posthog-js properties are dropped,
+					// and every value loses addresses and credentials.
 					before_send: testMode ? logInsteadOfSend : beforeSend,
+					// Autocapture reads no element attributes (title, href, data-*), where device
+					// names and addresses sit.
+					mask_all_element_attributes: true,
 					...(testMode && {
 						advanced_disable_flags: true,
 						disable_session_recording: true,
