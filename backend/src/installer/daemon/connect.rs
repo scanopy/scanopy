@@ -139,6 +139,7 @@ impl InstallStep<DaemonInstall> for DaemonStarts {
                             START_WAIT.as_secs()
                         ),
                         &ctx.settings.spec().log_file,
+                        ctx.settings.log_start,
                     ),
                 ));
             }
@@ -208,6 +209,7 @@ impl InstallStep<DaemonInstall> for DaemonConnects {
                 return Err(connect_timed_out(
                     recorded_problem(&spec.config_dir),
                     &spec.log_file,
+                    ctx.settings.log_start,
                 ));
             }
             tokio::time::sleep(POLL).await;
@@ -224,7 +226,11 @@ fn recorded_problem(config_dir: &Path) -> Option<NetworkProblem> {
 
 /// The failure for a daemon that didn't connect in time: named by the problem it recorded, or the
 /// plain timeout when it recorded none.
-fn connect_timed_out(problem: Option<NetworkProblem>, log_file: &Path) -> StepError {
+fn connect_timed_out(
+    problem: Option<NetworkProblem>,
+    log_file: &Path,
+    log_start: u64,
+) -> StepError {
     let minutes = CONNECT_WAIT.as_secs() / 60;
     match problem {
         Some(problem) => StepError::new(
@@ -235,6 +241,7 @@ fn connect_timed_out(problem: Option<NetworkProblem>, log_file: &Path) -> StepEr
                     problem.cause("the server", "this host")
                 ),
                 log_file,
+                log_start,
             ),
         ),
         None => StepError::new(
@@ -242,17 +249,28 @@ fn connect_timed_out(problem: Option<NetworkProblem>, log_file: &Path) -> StepEr
             with_log_tail(
                 format!("the daemon didn't connect to the server within {minutes} minutes"),
                 log_file,
+                log_start,
             ),
         ),
     }
 }
 
-/// `detail`, followed by the last lines of the daemon's log, which say why it stopped.
-fn with_log_tail(detail: String, log_file: &Path) -> String {
-    let Ok(log) = std::fs::read_to_string(log_file) else {
+/// `detail`, followed by the last lines the daemon wrote to its log since this install started it
+/// (`log_start` bytes in), which say why it stopped. An earlier install's lines are left out.
+fn with_log_tail(detail: String, log_file: &Path, log_start: u64) -> String {
+    let Ok(log) = std::fs::read(log_file) else {
         return format!("{detail}; its log is at {}", log_file.display());
     };
-    let lines: Vec<&str> = log.lines().collect();
+    let since =
+        usize::try_from(log_start).map_or(&[][..], |start| log.get(start..).unwrap_or(&log));
+    let since = String::from_utf8_lossy(since);
+    if since.trim().is_empty() {
+        return format!(
+            "{detail}. It wrote nothing to {} after it started",
+            log_file.display()
+        );
+    }
+    let lines: Vec<&str> = since.lines().collect();
     let tail = lines[lines.len().saturating_sub(LOG_TAIL_LINES)..].join("\n");
     format!("{detail}. The end of {}:\n{tail}", log_file.display())
 }
@@ -262,13 +280,31 @@ mod tests {
     use super::*;
     use crate::daemon::shared::api_client::record_connection_problem;
 
+    /// A log kept from an earlier install holds that install's lines, which say nothing about this
+    /// start, so a failure shows only what came after this install started the service.
+    #[test]
+    fn a_failure_shows_only_the_log_written_since_this_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("daemon.log");
+        std::fs::write(&log, "earlier install rejected\n").unwrap();
+        let start = std::fs::metadata(&log).unwrap().len();
+
+        let silent = with_log_tail("stopped".into(), &log, start);
+        assert!(!silent.contains("earlier install"), "{silent}");
+
+        std::fs::write(&log, "earlier install rejected\nthis start panicked\n").unwrap();
+        let tail = with_log_tail("stopped".into(), &log, start);
+        assert!(tail.contains("this start panicked"), "{tail}");
+        assert!(!tail.contains("earlier install"), "{tail}");
+    }
+
     /// What the daemon records on a failed attempt is what the Connect step names when the wait
     /// runs out, and a cleared or never-written record leaves the plain timeout.
     #[test]
     fn the_connect_step_names_the_problem_the_daemon_recorded() {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("daemon.log");
-        let failure = |dir: &Path| connect_timed_out(recorded_problem(dir), &log).failure;
+        let failure = |dir: &Path| connect_timed_out(recorded_problem(dir), &log, 0).failure;
 
         assert_eq!(failure(dir.path()), InstallFailure::ConnectTimeout);
         for problem in <NetworkProblem as strum::IntoEnumIterator>::iter() {

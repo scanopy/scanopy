@@ -36,6 +36,9 @@ pub struct DaemonInstall {
     /// Offers a ServerPoll install's reports on the daemon's port for the server to collect.
     /// `None` when the command names a server to send them to, or has no key.
     pub(super) port_report: Option<Arc<PortReport>>,
+    /// The daemon log's length before this install started the service. A failure prints only what
+    /// came after it, since an earlier install's lines stay in a kept log.
+    pub(super) log_start: u64,
 }
 
 /// What resolving the command against this host settled.
@@ -61,6 +64,7 @@ impl DaemonInstall {
             download_dir: None,
             plan: None,
             port_report,
+            log_start: 0,
         }
     }
 
@@ -527,6 +531,7 @@ impl InstallStep<DaemonInstall> for RegisterService {
             return Ok(());
         }
         // The daemon binds its port when the service starts.
+        ctx.settings.log_start = std::fs::metadata(&spec.log_file).map_or(0, |m| m.len());
         if let Some(port_report) = &ctx.settings.port_report {
             port_report.release().await;
         }
