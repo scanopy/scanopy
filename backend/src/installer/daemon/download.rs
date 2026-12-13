@@ -125,7 +125,7 @@ pub async fn run_download(args: DaemonDownloadArgs) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!(failure_line(&e)))?;
     println!(
-        "Downloaded the daemon into {DAEMON_BUNDLE_FOLDER}. Copy that folder to the daemon's host, then run the install command next to it."
+        "Downloaded the daemon into {DAEMON_BUNDLE_FOLDER}. Copy that folder to the daemon's host, then run the install command next to it, in the directory that holds it."
     );
     Ok(())
 }

@@ -267,7 +267,7 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!(failure_line(&e)))?;
     println!(
-        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, then run the install command inside it."
+        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, then run the install command next to it, in the directory that holds it."
     );
     Ok(())
 }
