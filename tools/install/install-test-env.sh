@@ -52,6 +52,13 @@ running() {
 
 up() {
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
+	local holder
+	holder=$(docker ps --filter "publish=$UI_PORT" --format '{{.Names}}' | head -1)
+	if [ -n "$holder" ]; then
+		echo "Container $holder holds port $UI_PORT, which the test machine's UI needs."
+		echo "Remove it, with everything installed on it, to go on: docker rm -f $holder"
+		exit 1
+	fi
 	case "${1:-}" in
 	compose)
 		docker run -d --name "$NAME" --label scanopy.machine=compose --privileged --hostname scanopy-host \
@@ -427,6 +434,11 @@ stop_cloud() {
 	rm -f "$CLOUD_PID"
 }
 
+# A macOS notification with a sound.
+notify() {
+	osascript -e "display notification \"$2\" with title \"$1\" sound name \"Glass\"" >/dev/null 2>&1 || true
+}
+
 # Prints the names of the picked builds, from a numbered list of `options`.
 ask_builds() {
 	local options=("$@") answer pick i
@@ -458,30 +470,41 @@ start() {
 	*) echo "Unknown machine: $machine"; exit 1 ;;
 	esac
 
-	local picks=()
+	# Every question comes first, so the rest runs unattended.
+	local fresh=yes
+	if [ "$machine" != windows ] && running &&
+		[ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
+		read -r -p "A $machine stand-in is already running. Start it fresh, removing what's installed on it? [y/N] " fresh || true
+	fi
+	local options=(daemon server-binary) picks=() pick option known
+	[ "$machine" = compose ] && options=(daemon server-image)
+	while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds "${options[@]}")
+	for pick in ${picks[@]+"${picks[@]}"}; do
+		known=false
+		for option in "${options[@]}"; do [ "$pick" = "$option" ] && known=true; done
+		$known || { echo "Unknown pick: $pick"; exit 1; }
+	done
+	echo "Setting up. Nothing else to answer until the shell opens. A notification says when it's ready."
+	# A failure from here on is reported the same way, since nobody is watching the terminal.
+	trap 'notify "Install test setup failed" "See the terminal for the error."' EXIT
+
 	if [ "$machine" = windows ]; then
 		win_find
 		echo "Windows VM: $WIN_HOST"
-		while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds daemon server-binary)
 		win_load cli ${picks[@]+"${picks[@]}"}
 		ensure_cloud
+		trap - EXIT
+		notify "Install test ready" "PowerShell on the Windows VM is open. Paste the wizard's command."
 		echo "Opening PowerShell on the VM. Paste the wizard's Windows command."
 		win_shell
 		return
 	fi
 
-	if running && [ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
-		local fresh
-		read -r -p "A $machine stand-in is already running. Start it fresh, removing what's installed on it? [y/N] " fresh || true
-		case "$fresh" in [yY]*) up "$machine" ;; esac
-	else
-		up "$machine"
-	fi
-	local options=(daemon server-binary)
-	[ "$machine" = compose ] && options=(daemon server-image)
-	while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds "${options[@]}")
+	case "$fresh" in [yY]*) up "$machine" ;; esac
 	load cli ${picks[@]+"${picks[@]}"}
 	ensure_cloud
+	trap - EXIT
+	notify "Install test ready" "The $machine machine's shell is open. Paste the wizard's command."
 	echo "Opening a shell on the stand-in. Paste the wizard's command."
 	shell
 }
