@@ -434,6 +434,11 @@ stop_cloud() {
 	rm -f "$CLOUD_PID"
 }
 
+# A macOS notification with a sound.
+notify() {
+	osascript -e "display notification \"$2\" with title \"$1\" sound name \"Glass\"" >/dev/null 2>&1 || true
+}
+
 # Prints the names of the picked builds, from a numbered list of `options`.
 ask_builds() {
 	local options=("$@") answer pick i
@@ -479,13 +484,17 @@ start() {
 		for option in "${options[@]}"; do [ "$pick" = "$option" ] && known=true; done
 		$known || { echo "Unknown pick: $pick"; exit 1; }
 	done
-	echo "Setting up. Nothing else to answer until the shell opens."
+	echo "Setting up. Nothing else to answer until the shell opens. A notification says when it's ready."
+	# A failure from here on is reported the same way, since nobody is watching the terminal.
+	trap 'notify "Install test setup failed" "See the terminal for the error."' EXIT
 
 	if [ "$machine" = windows ]; then
 		win_find
 		echo "Windows VM: $WIN_HOST"
 		win_load cli ${picks[@]+"${picks[@]}"}
 		ensure_cloud
+		trap - EXIT
+		notify "Install test ready" "PowerShell on the Windows VM is open. Paste the wizard's command."
 		echo "Opening PowerShell on the VM. Paste the wizard's Windows command."
 		win_shell
 		return
@@ -494,6 +503,8 @@ start() {
 	case "$fresh" in [yY]*) up "$machine" ;; esac
 	load cli ${picks[@]+"${picks[@]}"}
 	ensure_cloud
+	trap - EXIT
+	notify "Install test ready" "The $machine machine's shell is open. Paste the wizard's command."
 	echo "Opening a shell on the stand-in. Paste the wizard's command."
 	shell
 }
