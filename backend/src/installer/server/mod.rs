@@ -269,6 +269,7 @@ fn install_reporter(args: &ServerInstallArgs) -> Option<Box<dyn Reporter>> {
         url: format!("{base}/api/v1/servers/install-report"),
         key: args.license_key.clone(),
         non_production: args.non_production,
+        gate: Default::default(),
     }))
 }
 
@@ -277,11 +278,15 @@ struct CloudReporter {
     url: String,
     key: String,
     non_production: bool,
+    gate: crate::installer::runner::ReportGate,
 }
 
 #[async_trait]
 impl Reporter for CloudReporter {
     async fn report(&self, report: InstallReportRequest) {
+        if self.gate.closed() {
+            return;
+        }
         let body = ServerInstallReportRequest {
             instance_id: None,
             non_production: self.non_production,
@@ -294,9 +299,8 @@ impl Reporter for CloudReporter {
             .json(&body)
             .send()
             .await;
-        if !matches!(sent, Ok(ref r) if r.status().is_success()) {
-            println!("    Couldn't send this step's report to Scanopy Cloud.");
-        }
+        self.gate
+            .record(sent.ok().map(|r| r.status()), "Scanopy Cloud");
     }
 }
 

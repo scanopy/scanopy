@@ -109,8 +109,8 @@ if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{down
 }
 
 /// Writes the env file, installs the server as a service that starts at boot (after PostgreSQL,
-/// when it is local), opens its port, installs the integrated daemon when chosen, and waits for
-/// the server.
+/// when it is local), opens its port, waits for the server, and then installs the integrated
+/// daemon when chosen, so the daemon finds the server running.
 fn configure(env: &str, files: Files, daemon: bool, local_db: bool) -> String {
     let depends_on = if local_db {
         format!(" --depends-on {POSTGRES_SERVICE}")
@@ -142,8 +142,8 @@ if ($LASTEXITCODE -ne 0) {{ throw "Restricting server.env to administrators fail
 .\{SERVER_EXE} install --env-file "{WINDOWS_ENV_FILE}"{depends_on}
 if ($LASTEXITCODE -ne 0) {{ throw "Installing the server service failed" }}
 # Let other machines reach the server on port {SERVER_PORT}
-if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}{daemon_step}
-{WAIT_AND_VERIFY}"#
+if (-not (Get-NetFirewallRule -Name {SERVICE_ID} -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -Name {SERVICE_ID} -DisplayName 'Scanopy Server' -Direction Inbound -Protocol TCP -LocalPort {SERVER_PORT} -Action Allow | Out-Null }}
+{WAIT_AND_VERIFY}{daemon_step}"#
     )
 }
 

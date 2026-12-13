@@ -28,6 +28,7 @@
 		settings_serverSetup_airGappedBinaryExistingDbDescription,
 		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
+		settings_serverSetup_airGappedCopyStep,
 		settings_serverSetup_airGappedDaemonBundle,
 		settings_serverSetup_airGappedInstallLabel,
 		settings_serverSetup_airGappedPrepareLabel,
@@ -235,7 +236,6 @@
 	{#if methodDescription}
 		<p class="text-sm text-secondary">
 			{methodDescription}
-			{#if command.prepare}{settings_serverSetup_airGappedDaemonBundle()}{/if}
 			{installDocsParts[0]}<a
 				href={docsUrl(
 					windows
@@ -278,6 +278,8 @@
 			code={command.prepare}
 			onCopy={onPrepareCopied}
 		/>
+		<p class="text-sm text-secondary">{settings_serverSetup_airGappedDaemonBundle()}</p>
+		<p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedCopyStep()}</p>
 		<p class="text-sm font-medium text-primary">
 			{settings_serverSetup_airGappedInstallLabel()}
 		</p>

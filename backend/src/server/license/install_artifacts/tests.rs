@@ -1023,3 +1023,81 @@ fn a_failed_step_ends_the_wrapped_script_with_its_status() {
 
     assert!(run("echo done").status.success());
 }
+
+/// The integrated daemon waits for its server to answer, so every script that installs one
+/// starts the server and waits for it first.
+#[test]
+fn the_integrated_daemon_installs_after_the_server_answers() {
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            let chosen = ServerInstallSettings {
+                os,
+                air_gapped,
+                integrated_daemon: true,
+                ..settings()
+            };
+            let script = render_server_install(
+                &chosen,
+                DownloadSource::Scarf,
+                None,
+                &ServerInstallValues::placeholders(),
+            )
+            .command(InstallMethod::Binary)
+            .unwrap()
+            .install
+            .clone();
+            let wait = script
+                .find("Wait up to 3 minutes for the server to start")
+                .unwrap_or_else(|| panic!("{os:?} air_gapped={air_gapped}: no server wait"));
+            let daemon = script
+                .find("daemon, which scans this host")
+                .or_else(|| script.find("daemon that scans this host"))
+                .unwrap_or_else(|| panic!("{os:?} air_gapped={air_gapped}: no daemon step"));
+            assert!(
+                wait < daemon,
+                "{os:?} air_gapped={air_gapped}: the daemon installs before the server answers"
+            );
+        }
+    }
+}
+
+/// A note on what a script supports reads as a comment, not a step the script announces.
+#[test]
+fn platform_notes_are_not_announced_as_steps() {
+    for external in [false, true] {
+        let chosen = ServerInstallSettings {
+            external_database: external.then(|| ExternalDatabase {
+                host: "db.example.com".into(),
+                port: None,
+                name: "scanopy".into(),
+                username: "scanopy".into(),
+            }),
+            ..settings()
+        };
+        let script = render_server_install(
+            &chosen,
+            DownloadSource::Scarf,
+            None,
+            &ServerInstallValues::placeholders(),
+        )
+        .command(InstallMethod::Binary)
+        .unwrap()
+        .install
+        .clone();
+        let announced: Vec<_> = script
+            .lines()
+            .filter(|line| line.starts_with(&format!("echo '{STEP_PREFIX}")))
+            .collect();
+        assert!(
+            announced
+                .iter()
+                .all(|line| !line.contains("Other distributions") && !line.contains("Any Linux")),
+            "{announced:?}"
+        );
+        assert!(
+            announced
+                .iter()
+                .any(|line| line.contains("Create the scanopy user and folders"))
+        );
+    }
+}
