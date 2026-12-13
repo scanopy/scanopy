@@ -39,8 +39,9 @@
 	}: Props = $props();
 
 	let startedAt = $state(0);
+	// The wait counts from when it starts running, so a flow that holds it first gets the full time.
 	$effect(() => {
-		if (status === 'waiting') startedAt = Date.now();
+		if (status === 'waiting' && progressing) startedAt = Date.now();
 	});
 	$effect(() => {
 		if (status !== 'waiting' || !progressing || startedAt === 0) return;

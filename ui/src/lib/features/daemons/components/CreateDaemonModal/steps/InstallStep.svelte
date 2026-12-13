@@ -99,6 +99,8 @@
 		provisionedDaemonId?: string;
 		/** The latest stage the install reported for the provisioned daemon. */
 		installReport?: components['schemas']['InstallReport'] | null;
+		/** Whether the connection wait runs. ServerPoll holds it until the server reaches the daemon. */
+		waitProgressing?: boolean;
 		onStartWaitingTimeout?: () => void;
 		onProgressComplete?: () => void;
 		onReviewCommands?: () => void;
@@ -135,6 +137,7 @@
 		daemonUrl = '',
 		provisionedDaemonId = '',
 		installReport = null,
+		waitProgressing = true,
 		onStartWaitingTimeout,
 		onProgressComplete,
 		onReviewCommands,
@@ -278,7 +281,12 @@
 
 <div class="space-y-4">
 	{#if showWaitingUI}
-		<ConnectionWait report={installReport} status={connectionStatus} onTimeout={onProgressComplete}>
+		<ConnectionWait
+			report={installReport}
+			status={connectionStatus}
+			progressing={waitProgressing}
+			onTimeout={onProgressComplete}
+		>
 			{#snippet waiting()}
 				{#if isServerPoll && (isCheckingHealth || healthResult)}
 					<!-- ServerPoll: the result of a reachability test the user ran. -->
