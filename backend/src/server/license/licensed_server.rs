@@ -16,8 +16,8 @@ use super::mint::LicenseIssuer;
 use super::online::OnlineKeyClaims;
 use super::types::LicenseStatus;
 use crate::server::config::AppState;
+use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::Organization;
-use crate::server::servers::r#impl::base::ServerKeyType;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiError;
 
@@ -135,7 +135,7 @@ where
 pub struct LicensedInstall {
     pub organization: Organization,
     /// The key presented: online, or air-gapped. A setup is read for the key type it was saved for.
-    pub key_type: ServerKeyType,
+    pub key_type: LicenseKeyType,
 }
 
 /// Which kind of key a setup read presents, from its signature alone.
@@ -192,7 +192,7 @@ impl LicensedInstall {
                     LicensedServer::verify(state, key, LicensedRequest::Install).await?;
                 return Ok(Self {
                     organization,
-                    key_type: ServerKeyType::Online,
+                    key_type: LicenseKeyType::Online,
                 });
             }
             InstallKey::AirGapped(id) => id,
@@ -215,7 +215,7 @@ impl LicensedInstall {
         check_air_gapped_plan(&organization)?;
         Ok(Self {
             organization,
-            key_type: ServerKeyType::Offline,
+            key_type: LicenseKeyType::Offline,
         })
     }
 }

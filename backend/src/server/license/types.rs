@@ -12,8 +12,9 @@ pub enum LicensePlan {
     Plus,
 }
 
-/// The two keys an org owner can copy for a self-hosted server. An
-/// organization has one of these issued at a time, stored on the org row.
+/// The two keys an org owner can copy for a self-hosted server, and the key a licensed server
+/// runs on. An organization has one of these issued at a time, stored on the org row, and each of
+/// its servers records the one it installed with.
 ///
 /// Serde keeps the API spelling (`"Online"` / `"Offline"`); strum supplies the
 /// snake_case text the column is stored as, the way `PlanStatus` does.
@@ -29,6 +30,9 @@ pub enum LicensePlan {
     Default,
     strum_macros::Display,
     strum_macros::EnumString,
+    strum_macros::EnumIter,
+    strum_macros::IntoStaticStr,
+    strum_macros::VariantNames,
     utoipa::ToSchema,
 )]
 #[strum(serialize_all = "snake_case")]

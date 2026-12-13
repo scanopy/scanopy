@@ -5,12 +5,13 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::base::{Server, ServerKeyType};
+use super::base::Server;
 use super::slots::{InstanceLimits, is_refused};
 use crate::installer::report::InstallOutcome;
 use crate::server::issues::types::{
     IssueAction, IssueFix, IssueOverrides, IssuePriority, docs as fix_docs,
 };
+use crate::server::license::types::LicenseKeyType;
 use crate::server::shared::types::{
     Color, Icon,
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
@@ -73,7 +74,7 @@ impl ServerHealth {
             matches!((reported, latest), (Some(reported), Some(latest)) if reported < *latest)
         };
 
-        if server.base.key_type == ServerKeyType::Offline {
+        if server.base.key_type == LicenseKeyType::Offline {
             return if !server.base.confirmed_running {
                 Self::Unconfirmed
             } else if outdated() {
@@ -332,7 +333,7 @@ mod tests {
     #[test]
     fn an_offline_server_needs_confirming() {
         let mut server = installing(None);
-        server.base.key_type = ServerKeyType::Offline;
+        server.base.key_type = LicenseKeyType::Offline;
         assert_eq!(health(&server, &[]), ServerHealth::Unconfirmed);
         assert!(ServerHealth::Unconfirmed.needs_action());
 

@@ -17,9 +17,10 @@ use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::ServerInstallSettings;
 use crate::server::license::licensed_server::{LicensedInstall, LicensedServer};
 use crate::server::license::online::InstanceUsage;
+use crate::server::license::types::LicenseKeyType;
 use crate::server::openapi::tags as api_tags;
 use crate::server::organizations::r#impl::base::Organization;
-use crate::server::servers::r#impl::base::{Server, ServerKeyType};
+use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::r#impl::health::ServerHealth;
 use crate::server::servers::r#impl::slots::usage;
 use crate::server::shared::handlers::ordering::OrderField;
@@ -75,7 +76,7 @@ impl OrderField for ServerOrderField {
             Self::Name => "servers.name",
             Self::UpdatedAt => "servers.updated_at",
             Self::LastSeenAt => "servers.last_seen_at",
-            Self::KeyType => "servers.key_type",
+            Self::KeyType => key_type_sql(),
             Self::NonProduction => "servers.non_production",
             // What the version filter's options count. The list orders it in memory.
             Self::ServerVersion => "servers.server_version",
@@ -92,13 +93,32 @@ impl OrderField for ServerOrderField {
     }
 }
 
+/// The key type column in the API's spelling (`Online`), not the stored one (`online`), so the
+/// filter options field values count match `Server.key_type` and parse as `key_types`.
+fn key_type_sql() -> &'static str {
+    static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SQL.get_or_init(|| {
+        use strum::IntoEnumIterator;
+        let arms: String = LicenseKeyType::iter()
+            .map(|key_type| {
+                let api = serde_json::to_value(key_type)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                format!(" WHEN '{}' THEN '{api}'", <&str>::from(key_type))
+            })
+            .collect();
+        format!("CASE servers.key_type{arms} END")
+    })
+}
+
 /// Query parameters for filtering and ordering servers.
 #[derive(Deserialize, Default, Debug, Clone, IntoParams)]
 pub struct ServerFilterQuery {
     /// Only servers in one of these statuses. Repeat for several.
     pub statuses: Option<Vec<ServerHealth>>,
     /// Only servers with one of these key types. Repeat for several.
-    pub key_types: Option<Vec<ServerKeyType>>,
+    pub key_types: Option<Vec<LicenseKeyType>>,
     /// Only non-production servers (`true`), production ones (`false`), or both (repeat it).
     #[serde(default, deserialize_with = "deserialize_bool_values")]
     pub non_production: Option<Vec<bool>>,
@@ -365,7 +385,7 @@ pub async fn report_server_install(
         None => servers
             .installing(
                 organization_id,
-                ServerKeyType::Online,
+                LicenseKeyType::Online,
                 request.non_production,
             )
             .await?
