@@ -14,8 +14,9 @@ use crate::installer::report::{InstallReport, InstallTarget};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::license::install_artifacts::ServerInstallSettings;
 use crate::server::license::online::InstanceUsage;
+use crate::server::license::types::LicenseKeyType;
 use crate::server::live_updates::types::LiveServerUpdate;
-use crate::server::servers::r#impl::base::{Server, ServerBase, ServerKeyType};
+use crate::server::servers::r#impl::base::{Server, ServerBase};
 use crate::server::servers::r#impl::slots::{InstanceLimits, is_refused, usage};
 use crate::server::shared::events::bus::EventBus;
 use crate::server::shared::events::traits::{Event, OrgScope};
@@ -165,7 +166,7 @@ impl ServerService {
         // Offline-key servers never check in, so a check-in only ever matches an online one. A row the
         // setup form created holds the id Scanopy Cloud minted for the install, so the first check-in
         // finds it here and turns it into a checked-in server.
-        let online = |i: &Server| i.base.key_type == ServerKeyType::Online;
+        let online = |i: &Server| i.base.key_type == LicenseKeyType::Online;
         let matching = instances
             .iter()
             .position(|i| online(i) && i.base.instance_id == check_in.instance_id)
@@ -202,7 +203,7 @@ impl ServerService {
                     .storage
                     .create(&Server::new(ServerBase {
                         organization_id: check_in.organization_id,
-                        key_type: ServerKeyType::Online,
+                        key_type: LicenseKeyType::Online,
                         instance_id: check_in.instance_id,
                         server_version,
                         last_seen_ip: check_in.ip,
@@ -295,23 +296,16 @@ impl ServerService {
         authentication: AuthenticatedEntity,
     ) -> Result<Server> {
         let key_type = if settings.air_gapped {
-            ServerKeyType::Offline
+            LicenseKeyType::Offline
         } else {
-            ServerKeyType::Online
+            LicenseKeyType::Online
         };
         let non_production = settings.non_production;
         let waiting = self
             .list(organization_id)
             .await?
             .into_iter()
-            .find(|server| {
-                server.base.key_type == key_type
-                    && server.is_non_production() == non_production
-                    && match key_type {
-                        ServerKeyType::Online => !server.has_checked_in(),
-                        ServerKeyType::Offline => !server.base.confirmed_running,
-                    }
-            });
+            .find(|server| server.awaits_install(key_type, non_production));
         match waiting {
             Some(mut server) => {
                 server.base.install_settings = Some(settings);
@@ -324,7 +318,7 @@ impl ServerService {
                         Server::new(ServerBase {
                             organization_id,
                             key_type,
-                            instance_id: (key_type == ServerKeyType::Online).then(Uuid::new_v4),
+                            instance_id: (key_type == LicenseKeyType::Online).then(Uuid::new_v4),
                             non_production: Some(non_production),
                             install_settings: Some(settings),
                             ..Default::default()
@@ -349,22 +343,20 @@ impl ServerService {
         Ok(instances)
     }
 
-    /// The installing server the setup form saved for the organization's `non_production` class,
-    /// whose settings and instance id the installer fetches. `None` until a setup is saved.
+    /// The installing server the setup form saved for the organization's key type and
+    /// `non_production` class, whose settings (and, online, instance id) the installer fetches.
+    /// `None` until a setup is saved.
     pub async fn installing(
         &self,
         organization_id: Uuid,
+        key_type: LicenseKeyType,
         non_production: bool,
     ) -> Result<Option<Server>> {
         Ok(self
             .list(organization_id)
             .await?
             .into_iter()
-            .find(|server| {
-                server.base.key_type == ServerKeyType::Online
-                    && !server.has_checked_in()
-                    && server.is_non_production() == non_production
-            }))
+            .find(|server| server.awaits_install(key_type, non_production)))
     }
 
     /// Store the latest report from a server's installer, or from its first start, on the

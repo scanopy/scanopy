@@ -30,6 +30,7 @@ fn fetched(settings: ServerInstallSettings) -> ServerInstall {
             instance_id: Some(uuid::Uuid::from_u128(7)),
             settings,
         }),
+        instance_id: Default::default(),
     }
 }
 
@@ -129,6 +130,7 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
     let settings = ServerInstall {
         args: args(&["--docker", "--release-dir", release_dir]),
         fetched: None,
+        instance_id: Default::default(),
     };
     assert!(settings.offline_folder().is_some());
     let mut ctx = InstallContext {

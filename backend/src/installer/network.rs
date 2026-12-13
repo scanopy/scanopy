@@ -12,6 +12,10 @@ use rustls::CertificateError;
 use serde::{Deserialize, Serialize};
 
 use crate::server::shared::trusted_ca::certificate_error;
+use crate::server::shared::types::{
+    Color, Icon,
+    metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
+};
 
 #[derive(
     crate::server::shared::telemetry::TelemetrySafe,
@@ -106,6 +110,60 @@ impl NetworkProblem {
             StatusCode::TOO_MANY_REQUESTS => Self::RateLimited,
             StatusCode::UNAUTHORIZED | StatusCode::PROXY_AUTHENTICATION_REQUIRED => Self::Proxy,
             _ => Self::ServerError,
+        }
+    }
+}
+
+impl HasId for NetworkProblem {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for NetworkProblem {
+    fn color(&self) -> Color {
+        Color::Red
+    }
+
+    fn icon(&self) -> Icon {
+        Icon::WifiOff
+    }
+}
+
+/// The fix an install view shows under a failure that carries this problem. The host is the
+/// machine the install runs on, and the remote is what it was reaching.
+impl TypeMetadataProvider for NetworkProblem {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Dns => "Hostname didn't resolve",
+            Self::Connect => "Connection refused or blocked",
+            Self::Timeout => "No answer in time",
+            Self::UntrustedCertificate => "Certificate not trusted",
+            Self::CertificateDates => "Certificate outside its dates",
+            Self::Proxy => "Something else answered",
+            Self::ServerError => "The remote returned an error",
+            Self::RateLimited => "Rate limited",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Dns => "Check the hostname in the URL, and the host's DNS settings.",
+            Self::Connect => {
+                "Check the remote is running on that address and port, and that the host's firewall allows the connection."
+            }
+            Self::Timeout => {
+                "A firewall between the host and the remote drops the traffic. Allow the host through to the remote's port, or set HTTPS_PROXY if this network requires a proxy."
+            }
+            Self::UntrustedCertificate => {
+                "The certificate is self-signed, or this network intercepts TLS. Set SCANOPY_TRUSTED_CA_BUNDLE to your CA's PEM file."
+            }
+            Self::CertificateDates => "Check the host's clock.",
+            Self::Proxy => {
+                "A proxy, firewall or other service answered in place of Scanopy. Check the URL, and allow the host through to it."
+            }
+            Self::ServerError => "The remote failed handling the request. Try again shortly.",
+            Self::RateLimited => "Wait a few minutes, then try again.",
         }
     }
 }

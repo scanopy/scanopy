@@ -505,8 +505,18 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
         .save_setup(org, online_setup(), AuthenticatedEntity::System)
         .await
         .unwrap();
-    assert!(service.installing(org, true).await.unwrap().is_none());
-    let installing = service.installing(org, false).await.unwrap().unwrap();
+    assert!(
+        service
+            .installing(org, LicenseKeyType::Online, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let installing = service
+        .installing(org, LicenseKeyType::Online, false)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(installing.id, saved.id);
 
     service
@@ -524,7 +534,122 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
     assert_eq!(servers.len(), 1);
     assert_eq!(servers[0].id, saved.id);
     assert!(servers[0].has_checked_in());
-    assert!(service.installing(org, false).await.unwrap().is_none());
+    assert!(
+        service
+            .installing(org, LicenseKeyType::Online, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// The air-gapped download reads the air-gapped setup with its key, and an online key doesn't see
+/// it. Marking the server running ends the wait.
+#[tokio::test]
+async fn an_air_gapped_setup_is_read_with_an_air_gapped_key_until_marked_running() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let saved = service
+        .save_setup(
+            org,
+            ServerInstallSettings {
+                air_gapped: true,
+                ..online_setup()
+            },
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        service
+            .installing(org, LicenseKeyType::Online, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let mut installing = service
+        .installing(org, LicenseKeyType::Offline, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(installing.id, saved.id);
+    assert!(installing.base.install_settings.is_some());
+
+    installing.base.confirmed_running = true;
+    service
+        .update(
+            &mut installing,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .installing(org, LicenseKeyType::Offline, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// The Servers tab's key type filter offers the values field values count, and sends them back as
+/// `key_types`: each counted value parses as a filter value that finds its servers.
+#[tokio::test]
+async fn every_counted_key_type_filters_back_to_its_servers() {
+    use crate::server::servers::handlers::{ServerFilterQuery, ServerOrderField};
+    use crate::server::shared::handlers::ordering::OrderField;
+    use crate::server::shared::handlers::query::FilterQueryExtractor;
+    use crate::server::shared::storage::filter::StorableFilter;
+    use crate::server::shared::storage::traits::Storage;
+
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    for air_gapped in [false, true] {
+        service
+            .save_setup(
+                org,
+                ServerInstallSettings {
+                    air_gapped,
+                    ..online_setup()
+                },
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+    }
+
+    let counted = storage
+        .servers
+        .count_by_group(
+            StorableFilter::<Server>::new_from_org_id(&org),
+            ServerOrderField::KeyType.to_sql(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(counted.len(), 2);
+    for (value, count) in counted {
+        let value = value.unwrap();
+        let key_type: LicenseKeyType = serde_json::from_value(serde_json::json!(value)).unwrap();
+        let query = ServerFilterQuery {
+            key_types: Some(vec![key_type]),
+            ..Default::default()
+        };
+        let found = storage
+            .servers
+            .get_all(query.apply_to_filter(
+                StorableFilter::<Server>::new_from_org_id(&org),
+                &[],
+                org,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(found.len() as u64, count);
+        assert!(found.iter().all(|s| s.base.key_type == key_type));
+    }
 }
 
 /// A reinstall onto a database that already has an id checks in with that id, and the row the

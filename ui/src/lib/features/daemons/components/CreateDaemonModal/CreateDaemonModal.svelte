@@ -282,7 +282,8 @@
 		() => provisionedDaemonId || null,
 		() => ({
 			...(committedInstallParams ?? { purpose: 'install' }),
-			offline: offlineInstall.ready
+			offline: offlineInstall.ready,
+			copied_folder: copiedFolder
 		}),
 		{ enabled: () => !!provisionedDaemonId && !!committedInstallParams }
 	);
@@ -302,7 +303,8 @@
 		if (currentInstallCommand) installStepShown = true;
 	});
 	let connectionStatus = $state<DaemonConnectionStatus>('idle');
-	let troubleTimeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
+	// Whether the connection wait runs. ServerPoll holds it until the server reaches the daemon.
+	let waitProgressing = $state(false);
 
 	// Daemon-specific queries for connection detection
 	const queryClient = useQueryClient();
@@ -379,6 +381,8 @@
 
 	// Reactive form values (form.state.values is NOT tracked by $derived)
 	let formValues = $state<Record<string, string | number | boolean>>(buildDefaultValues());
+	// A copied folder is offered only for Server Poll: a Daemon Poll daemon dials out anyway.
+	let copiedFolder = $derived(offlineInstall.copiedFolder && formValues.mode === 'server_poll');
 
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
@@ -644,14 +648,7 @@
 
 	// --- Connection waiting ---
 	function startWaitingTimeout() {
-		if (troubleTimeoutId) return; // already started
-		troubleTimeoutId = setTimeout(() => {
-			if (connectionStatus === 'waiting') {
-				connectionStatus = 'trouble';
-				daemonSetupState.set({ connectionStatus: 'trouble' });
-				trackEvent('daemon_connection_timeout');
-			}
-		}, 45_000);
+		waitProgressing = true;
 	}
 
 	function getCopiedToastMessage(): string {
@@ -726,10 +723,7 @@
 		// pages, which still hold the daemon as never seen. Refetch rather than patch: the server
 		// derives its status.
 		queryClient.invalidateQueries({ queryKey: queryKeys.daemons.all });
-		if (troubleTimeoutId) {
-			clearTimeout(troubleTimeoutId);
-			troubleTimeoutId = null;
-		}
+		waitProgressing = false;
 		confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
 		trackEvent('daemon_connected');
 	}
@@ -766,10 +760,7 @@
 
 		daemonSetupState.set({ connectionStatus: 'idle' });
 
-		if (troubleTimeoutId) {
-			clearTimeout(troubleTimeoutId);
-			troubleTimeoutId = null;
-		}
+		waitProgressing = false;
 
 		// The key and the daemon it is bound to go together: keeping the daemon id while dropping
 		// the key left a reopened wizard skipping provisioning with no key to show.
@@ -848,6 +839,7 @@
 				daemon_id: provisionedDaemonId,
 				...committedInstallParams,
 				offline: offlineInstall.ready,
+				copied_folder: copiedFolder,
 				os: selectedOS,
 				docker: isDockerInstall,
 				api_key: keyState
@@ -1021,6 +1013,10 @@
 							command={currentInstallCommand ?? ''}
 							offline={offlineInstall.offline}
 							onOfflineChange={offlineInstall.setOffline}
+							{copiedFolder}
+							onCopiedFolderChange={formValues.mode === 'server_poll'
+								? offlineInstall.setCopiedFolder
+								: undefined}
 							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}
@@ -1039,6 +1035,7 @@
 							)}
 							{provisionedDaemonId}
 							installReport={provisionedDaemonQuery.data?.install_report ?? null}
+							{waitProgressing}
 							onStartWaitingTimeout={startWaitingTimeout}
 							onProgressComplete={handleProgressComplete}
 							onReviewCommands={handleReviewCommandsFromTrouble}

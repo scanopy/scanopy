@@ -9,6 +9,8 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use clap::Args;
 
+use crate::installer::preflight::DockerState;
+use crate::installer::runner::StepError;
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
     InstallMethod, ServerInstallValues, ServerOs, daemon_bundle_script, render_server_install,
@@ -37,10 +39,6 @@ pub struct ServerDownloadArgs {
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
-    /// Also download the daemon for every platform, for installing daemons on other hosts of the
-    /// air-gapped network.
-    #[arg(long)]
-    pub all_daemons: bool,
 }
 
 impl ServerDownloadArgs {
@@ -54,14 +52,12 @@ impl ServerDownloadArgs {
             docker,
             license_server_url,
             no_download_gateway,
-            all_daemons,
         } = self;
         let mut flags = vec![format!("--license-key {}", quote(license_key))];
         let switches = [
             (*non_production, "--non-production"),
             (*docker, "--docker"),
             (*no_download_gateway, "--no-download-gateway"),
-            (*all_daemons, "--all-daemons"),
         ];
         flags.extend(
             switches
@@ -78,6 +74,14 @@ impl ServerDownloadArgs {
 
 /// Download an air-gapped server's files: `scanopy server download`.
 pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
+    // Every download saves the daemon images into the bundle, so it needs Docker. Checked first,
+    // before anything is fetched.
+    if let Some(failure) = DockerState::probe_engine().failure() {
+        bail!(crate::installer::runner::failure_line(&StepError::new(
+            failure,
+            "the download saves Docker images, so it runs only where Docker does".to_string(),
+        )));
+    }
     let cloud = args.license_server_url.as_deref().unwrap_or(CLOUD_BASE_URL);
     println!("Fetching the server setup from Scanopy Cloud");
     let settings = super::fetch_setup(cloud, args.license_key.trim(), args.non_production)
@@ -120,10 +124,9 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
         .context("this server's operating system offers no install by this method")?;
     run_script(&prepare, Path::new("."))?;
 
+    // The daemon for every platform, which the server offers daemon hosts on its network.
     let dir = Path::new(DOWNLOAD_DIR);
-    if args.all_daemons {
-        run_script(&daemon_bundle_script(settings.os), dir)?;
-    }
+    run_script(&daemon_bundle_script(settings.os), dir)?;
     std::fs::write(
         dir.join(SETTINGS_FILE),
         serde_json::to_vec_pretty(&settings)?,
@@ -178,7 +181,6 @@ mod tests {
             docker: true,
             license_server_url: Some("https://dev.example.com".to_string()),
             no_download_gateway: true,
-            all_daemons: true,
         };
         let line = format!("scanopy {}", args.render_flags(|v| v.to_string()));
         let parsed = Cli::try_parse_from(line.split_whitespace()).unwrap().args;

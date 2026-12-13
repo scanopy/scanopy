@@ -109,7 +109,6 @@
 		settings_serverSetup_databasePasswordNote,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedInstallLabel,
-		settings_serverSetup_airGappedDaemonBundle,
 		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_archLabel,
 		settings_serverSetup_methodLabel,
@@ -422,7 +421,9 @@
 		if (!chosen) return null;
 		return {
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
-			install: withSecrets(chosen.install)
+			install: withSecrets(chosen.install),
+			prepareRequires: chosen.prepare_requires,
+			installRequires: chosen.install_requires
 		};
 	});
 

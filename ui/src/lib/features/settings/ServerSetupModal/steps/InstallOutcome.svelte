@@ -4,7 +4,7 @@
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import {
-		connectionChecklistApplies,
+		connectionChecklist,
 		type ConnectionStatus
 	} from '#lib/shared/components/setup/connection-status.ts';
 	import { closeModal } from '#lib/shared/stores/modal-registry.ts';
@@ -172,7 +172,7 @@
 			{#if report}
 				<InstallStages target="server" {report} />
 			{/if}
-			{#if connectionChecklistApplies(report)}
+			{#if connectionChecklist(report) !== 'none'}
 				<ServerTroubleshootingChecklist {method} {os} airGapped={false} />
 			{/if}
 		{/snippet}

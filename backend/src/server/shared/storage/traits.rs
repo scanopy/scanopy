@@ -434,7 +434,7 @@ pub enum SqlValue {
     OptionalServerInstallSettings(
         Option<crate::server::license::install_artifacts::ServerInstallSettings>,
     ),
-    ServerKeyType(crate::server::servers::r#impl::base::ServerKeyType),
+    LicenseKeyType(crate::server::license::types::LicenseKeyType),
     OptionalHostOs(Option<HostOs>),
     OptionalSpanningTree(Option<SpanningTree>),
     Nodes(std::collections::HashMap<TopologyView, Vec<Node>>),
@@ -707,7 +707,7 @@ impl_db_enum_contributor_via_variant_names!(
     crate::server::license::install_artifacts::ServerOs,
     crate::server::license::install_artifacts::ServerArch,
     crate::server::license::install_artifacts::ServerDistro,
-    crate::server::servers::r#impl::base::ServerKeyType,
+    crate::server::license::types::LicenseKeyType,
     ClientProbe,
     ServiceVirtualization,
     DiscoveryType,
@@ -920,8 +920,8 @@ impl SqlValue {
                 ServerArch::contribute(out);
                 ServerDistro::contribute(out);
             }
-            SqlValueDiscriminants::ServerKeyType => {
-                crate::server::servers::r#impl::base::ServerKeyType::contribute(out)
+            SqlValueDiscriminants::LicenseKeyType => {
+                crate::server::license::types::LicenseKeyType::contribute(out)
             }
             SqlValueDiscriminants::OptionalHostOs => HostOsFamily::contribute(out),
             SqlValueDiscriminants::OptionalSpanningTree => {

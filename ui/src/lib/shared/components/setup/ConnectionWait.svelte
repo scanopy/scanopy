@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Loader2 } from '@lucide/svelte';
 	import type { components } from '#lib/api/schema';
 	import { CONNECTION_WAIT_MS, troubleAt, type ConnectionStatus } from './connection-status';
 
@@ -11,8 +10,8 @@
 	 * `progressing`, it calls `onTimeout` when the install's reports say to stop waiting: at once on
 	 * a failed stage, after a stage stalls, or after `durationMs` with no report at all. The caller
 	 * owns the status: it moves to `waiting` when the user ran the command, to `connected` on
-	 * arrival, and to `trouble` from `onTimeout`. Progress is the caller's install stages, so the
-	 * view shows a spinner only while no report has arrived.
+	 * arrival, and to `trouble` from `onTimeout`. Progress is the caller's install stages, whose
+	 * running stage spins, so the view adds no spinner of its own.
 	 */
 	interface Props {
 		status: ConnectionStatus;
@@ -39,8 +38,9 @@
 	}: Props = $props();
 
 	let startedAt = $state(0);
+	// The wait counts from when it starts running, so a flow that holds it first gets the full time.
 	$effect(() => {
-		if (status === 'waiting') startedAt = Date.now();
+		if (status === 'waiting' && progressing) startedAt = Date.now();
 	});
 	$effect(() => {
 		if (status !== 'waiting' || !progressing || startedAt === 0) return;
@@ -52,9 +52,6 @@
 
 {#if status === 'waiting'}
 	<div class="flex flex-col items-center gap-4 py-8 text-center">
-		{#if !report}
-			<Loader2 class="h-6 w-6 animate-spin text-secondary" />
-		{/if}
 		{@render waiting()}
 	</div>
 {:else if status === 'connected'}

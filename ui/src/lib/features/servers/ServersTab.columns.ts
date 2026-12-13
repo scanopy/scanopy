@@ -12,7 +12,7 @@ import {
 import type { ServerSummary } from './queries.ts';
 
 type ServerOrderField = components['schemas']['ServerOrderField'];
-type ServerKeyType = components['schemas']['ServerKeyType'];
+type LicenseKeyType = components['schemas']['LicenseKeyType'];
 /** The server list endpoint's query params, which the filters are sent and linked as. */
 type ServerListParam = keyof NonNullable<operations['list_servers']['parameters']['query']>;
 
@@ -24,8 +24,8 @@ export interface ServerColumnsContext {
 	versionValues: () => FieldValueCount[] | undefined;
 }
 
-const keyTypeLabel = (type: ServerKeyType | string) =>
-	type === 'offline' ? common_airGapped() : common_online();
+const keyTypeLabel = (type: LicenseKeyType | string) =>
+	type === 'Offline' ? common_airGapped() : common_online();
 
 const classLabel = (nonProduction: boolean | null | undefined) =>
 	nonProduction == null ? null : nonProduction ? common_nonProduction() : common_production();

@@ -12,54 +12,17 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use sqlx::postgres::PgRow;
-use strum::{IntoStaticStr, VariantNames};
 use utoipa::ToSchema;
 use uuid::Uuid;
 use validator::Validate;
 
 use crate::installer::report::InstallReport;
 use crate::server::license::install_artifacts::ServerInstallSettings;
+use crate::server::license::types::LicenseKeyType;
 use crate::server::organizations::r#impl::base::LICENSE_SILENCE_THRESHOLD_DAYS;
 use crate::server::shared::entities::{ChangeTriggersTopologyStaleness, EntityDiscriminants};
 use crate::server::shared::product_area::ProductArea;
 use crate::server::shared::storage::traits::{Entity, SqlValue, Storable};
-
-/// How a server's license key reaches it.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    ToSchema,
-    IntoStaticStr,
-    VariantNames,
-)]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum ServerKeyType {
-    /// The server checks in with Scanopy Cloud for its entitlement.
-    #[default]
-    Online,
-    /// The key carries the entitlement, so the server never checks in. Air-gapped servers use one.
-    Offline,
-}
-
-impl std::str::FromStr for ServerKeyType {
-    type Err = anyhow::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "online" => Ok(Self::Online),
-            "offline" => Ok(Self::Offline),
-            other => Err(anyhow::anyhow!("unknown server key type {other}")),
-        }
-    }
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 pub struct ServerBase {
@@ -68,7 +31,7 @@ pub struct ServerBase {
     /// A label for the server. Unset shows the server's class and version.
     pub name: Option<String>,
     /// Whether the server checks in with Scanopy Cloud.
-    pub key_type: ServerKeyType,
+    pub key_type: LicenseKeyType,
     /// The id the server's database holds. An online server created by the setup form gets one
     /// from Scanopy Cloud, which `scanopy server install` passes to it. `None` on the one row
     /// shared by servers too old to send an id, and on offline-key servers.
@@ -176,9 +139,9 @@ impl Server {
             return name.to_string();
         }
         match (self.base.key_type, self.is_non_production()) {
-            (ServerKeyType::Offline, _) => "Air-gapped server",
-            (ServerKeyType::Online, true) => "Non-production server",
-            (ServerKeyType::Online, false) => "Production server",
+            (LicenseKeyType::Offline, _) => "Air-gapped server",
+            (LicenseKeyType::Online, true) => "Non-production server",
+            (LicenseKeyType::Online, false) => "Production server",
         }
         .to_string()
     }
@@ -200,6 +163,18 @@ impl Server {
     /// The class whose slots the server takes. Servers that don't say are production.
     pub fn is_non_production(&self) -> bool {
         self.base.non_production.unwrap_or(false)
+    }
+
+    /// Whether this row is a saved setup still waiting for its install: one of this key type and
+    /// class, from an online server that hasn't checked in yet, or an air-gapped one nobody has
+    /// marked running.
+    pub fn awaits_install(&self, key_type: LicenseKeyType, non_production: bool) -> bool {
+        self.base.key_type == key_type
+            && self.is_non_production() == non_production
+            && match key_type {
+                LicenseKeyType::Online => !self.has_checked_in(),
+                LicenseKeyType::Offline => !self.base.confirmed_running,
+            }
     }
 }
 
@@ -291,7 +266,7 @@ impl Storable for Server {
                 SqlValue::Uuid(id),
                 SqlValue::Uuid(organization_id),
                 SqlValue::OptionalString(name),
-                SqlValue::ServerKeyType(key_type),
+                SqlValue::LicenseKeyType(key_type),
                 SqlValue::OptionalUuid(instance_id),
                 SqlValue::OptionalString(server_version),
                 SqlValue::OptionalIpAddr(last_seen_ip),

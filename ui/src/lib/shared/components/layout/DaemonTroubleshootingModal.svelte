@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { connectionChecklistApplies } from '#lib/shared/components/setup/connection-status.ts';
+	import { connectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
 	import GenericModal from './GenericModal.svelte';
 	import TroubleshootingChecklist from '#lib/features/daemons/components/TroubleshootingChecklist.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
@@ -73,8 +73,9 @@
 			{#if daemon.last_seen == null && daemon.install_report}
 				<InstallStages target="daemon" report={daemon.install_report} />
 			{/if}
-			{#if daemon.last_seen != null || connectionChecklistApplies(daemon.install_report)}
+			{#if daemon.last_seen != null || connectionChecklist(daemon.install_report) !== 'none'}
 				<TroubleshootingChecklist
+					scope={daemon.last_seen != null ? 'all' : connectionChecklist(daemon.install_report)}
 					mode={daemon.mode}
 					serverUrl={configQuery.data?.public_url ?? ''}
 					daemonUrl={daemon.url}

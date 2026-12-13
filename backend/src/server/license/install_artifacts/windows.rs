@@ -87,8 +87,8 @@ fn local_database(files: Files) -> String {
         Files::Copied => String::new(),
     };
     format!(
-        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user with a
-# generated password. A later run keeps the password the first one wrote.
+        r#"# Install PostgreSQL 17 as a Windows service, then create the scanopy database and its user with a generated password
+## A later run keeps the password the first one wrote.
 {NEW_SECRET}
 $DbPassword = $null
 $Written = if (Test-Path "{WINDOWS_ENV_FILE}") {{ Select-String -Path "{WINDOWS_ENV_FILE}" -Pattern '^SCANOPY_DATABASE_URL=postgresql://scanopy:([0-9a-f]+)@' }}
@@ -170,7 +170,8 @@ pub(super) fn windows_install(
     };
     format!(
         r#"{REQUIRE_ADMIN}
-# Download the server into a scanopy folder under TEMP. An administrator PowerShell starts in System32.
+# Download the server into a scanopy folder under TEMP
+## An administrator PowerShell starts in System32, so the download goes to its own folder.
 New-Item -ItemType Directory -Force "$env:TEMP\scanopy" | Out-Null
 Set-Location "$env:TEMP\scanopy"
 {}{database}

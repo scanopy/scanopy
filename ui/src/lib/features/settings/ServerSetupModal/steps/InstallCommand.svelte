@@ -7,6 +7,9 @@
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
+	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
+	import CopiedFolderSteps from '#lib/shared/components/setup/CopiedFolderSteps.svelte';
+	import type { components } from '#lib/api/schema';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type {
@@ -29,9 +32,7 @@
 		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedCopyStep,
-		settings_serverSetup_airGappedDaemonBundle,
 		settings_serverSetup_airGappedInstallLabel,
-		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_airGappedWindowsDescription,
 		settings_serverSetup_airGappedWindowsExistingDbDescription,
 		settings_serverSetup_archLabel,
@@ -60,6 +61,8 @@
 		settings_serverSetup_windowsNoCompose
 	} from '#lib/paraglide/messages.js';
 
+	type InstallPrerequisite = components['schemas']['InstallPrerequisite'];
+
 	/** The server's OS, method and, air-gapped, its architecture and release, then the command. */
 	interface Props {
 		os: ServerOs;
@@ -71,7 +74,12 @@
 		asksOs: boolean;
 		existingDatabase: boolean;
 		/** The command with the key and passwords filled in, once every choice is made. */
-		command: { prepare: string | null; install: string } | null;
+		command: {
+			prepare: string | null;
+			install: string;
+			prepareRequires: InstallPrerequisite[];
+			installRequires: InstallPrerequisite[];
+		} | null;
 		/** What the user still has to pick before the command shows. */
 		pickHint: string | null;
 		/** The key matches the deployment chosen, so the command can carry it. */
@@ -267,22 +275,21 @@
 		<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
 	{/if}
 	{#if command.prepare}
-		<p class="text-sm font-medium text-primary">
-			{settings_serverSetup_airGappedPrepareLabel()}
-		</p>
-		<CodeContainer
-			language={windows ? 'powershell' : 'bash'}
-			expandable={false}
-			maxHeight=""
-			showLineNumbers={false}
-			code={command.prepare}
-			onCopy={onPrepareCopied}
+		<CopiedFolderSteps
+			download={command.prepare}
+			{windows}
+			prepareRequires={command.prepareRequires}
+			installRequires={command.installRequires}
+			copyStep={settings_serverSetup_airGappedCopyStep()}
+			installLabel={settings_serverSetup_airGappedInstallLabel()}
+			onDownloadCopied={onPrepareCopied}
 		/>
-		<p class="text-sm text-secondary">{settings_serverSetup_airGappedDaemonBundle()}</p>
-		<p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedCopyStep()}</p>
-		<p class="text-sm font-medium text-primary">
-			{settings_serverSetup_airGappedInstallLabel()}
-		</p>
+	{:else}
+		<InstallPrerequisites
+			prepare={command.prepareRequires}
+			install={command.installRequires}
+			{windows}
+		/>
 	{/if}
 	<CodeContainer
 		language={windows ? 'powershell' : 'bash'}
@@ -316,9 +323,9 @@
 				{#key generateLabel}<span>{generateLabel}</span>{/key}
 			</button>
 			{#if trialNote}
-				<div class="max-w-md text-center text-xs">
-					<p class="text-success">{trialNote.until}</p>
-					<p class="text-secondary">{trialNote.then}</p>
+				<div class="max-w-md space-y-0.5 text-center">
+					<p class="text-sm font-semibold text-success">{trialNote.until}</p>
+					<p class="text-xs text-secondary">{trialNote.then}</p>
 				</div>
 			{/if}
 			{#if keyNotes.length > 0}

@@ -1,5 +1,7 @@
 use crate::daemon::shared::config::ConfigStore;
 use crate::daemon::shared::forward_compat::DaemonResponse;
+use crate::installer::network::NetworkProblem;
+use crate::installer::report::DAEMON_CONNECTION_PROBLEM_FILE;
 use crate::server::daemons::r#impl::base::DaemonMode;
 use crate::server::shared::legacy::rewrite_from_server_wire;
 use crate::server::shared::trusted_ca::{TrustedCaBundle, is_untrusted_certificate};
@@ -78,6 +80,50 @@ impl ConnectionError {
             }
             Self::Other { .. } => "Fix: check the server URL and network configuration.",
         }
+    }
+
+    /// The install's name for this failure. `None` for one it has no fix for.
+    pub fn network_problem(&self) -> Option<NetworkProblem> {
+        match self {
+            Self::Timeout { .. } => Some(NetworkProblem::Timeout),
+            Self::ConnectionRefused { .. } | Self::ConnectionReset { .. } => {
+                Some(NetworkProblem::Connect)
+            }
+            Self::Tls { .. } => Some(NetworkProblem::UntrustedCertificate),
+            Self::DnsOrConnect { .. } => Some(NetworkProblem::Dns),
+            Self::Other { .. } => None,
+        }
+    }
+}
+
+/// Why a startup attempt couldn't reach the server, as the install's Connect step names it: a
+/// connection that failed, or an answer that didn't come from Scanopy.
+pub fn connection_problem(error: &Error) -> Option<NetworkProblem> {
+    if let Some(connection) = error.downcast_ref::<ConnectionError>() {
+        return connection.network_problem();
+    }
+    error
+        .downcast_ref::<ServerResponseError>()
+        .filter(|e| matches!(e.r#type, ServerResponseErrorType::NotScanopy { .. }))
+        .map(|_| NetworkProblem::Proxy)
+}
+
+/// Records the latest startup connection problem in `dir`, for the install's Connect step to name
+/// when the daemon doesn't connect. `None` clears it: the daemon connected, or the failure has no
+/// name the install knows.
+pub fn record_connection_problem(dir: &std::path::Path, problem: Option<NetworkProblem>) {
+    let path = dir.join(DAEMON_CONNECTION_PROBLEM_FILE);
+    let result = match problem {
+        Some(problem) => serde_json::to_vec(&problem)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| std::fs::write(&path, bytes)),
+        None => match std::fs::remove_file(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        },
+    };
+    if let Err(e) = result {
+        tracing::debug!(path = %path.display(), error = %e, "Couldn't record the connection problem");
     }
 }
 

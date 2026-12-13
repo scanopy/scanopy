@@ -14,6 +14,7 @@ export function useOfflineInstall() {
 		enabled: () => !!configQuery.data && !isCloudDeployment
 	});
 	let choice = $state(false);
+	let copiedFolderChoice = $state(false);
 
 	const bundle = $derived(isCloudDeployment ? null : bundleQuery.data);
 	const publicUrl = $derived(configQuery.data?.public_url ?? '');
@@ -40,12 +41,20 @@ export function useOfflineInstall() {
 		get ready() {
 			return ready;
 		},
+		/** The host makes no outbound connections and installs from a copied folder. The caller
+		 * offers it only for Server Poll. */
+		get copiedFolder() {
+			return copiedFolderChoice;
+		},
 		/** Offline, with no bundle or address: show how to add one, and no commands. */
 		get blocked() {
 			return offline && !ready;
 		},
 		setOffline(value: boolean) {
 			choice = value;
+		},
+		setCopiedFolder(value: boolean) {
+			copiedFolderChoice = value;
 		}
 	};
 }

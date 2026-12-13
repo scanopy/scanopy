@@ -21,6 +21,10 @@ use crate::server::shared::types::{
 pub const DAEMON_INSTALL_REPORT_PATH: &str = "/api/install-report";
 pub const DAEMON_INSTALL_REPORT_FILE: &str = "install-report.json";
 
+/// The daemon's latest startup connection problem, a [`NetworkProblem`](crate::installer::network::NetworkProblem),
+/// in its config folder. The Connect step names it when the daemon doesn't connect.
+pub const DAEMON_CONNECTION_PROBLEM_FILE: &str = "connection-problem.json";
+
 /// What an install is installing.
 #[derive(
     crate::server::shared::telemetry::TelemetrySafe,
@@ -199,6 +203,9 @@ pub enum InstallFailure {
     /// The daemon started but didn't connect to its server in time.
     #[schema(title = "ConnectTimeout")]
     ConnectTimeout,
+    /// The daemon started, and every attempt to reach its server failed for this reason.
+    #[schema(title = "DaemonCantReach")]
+    DaemonCantReach(NetworkProblem),
     /// The server didn't reach a ServerPoll daemon on its port in time.
     #[schema(title = "ServerCantReach")]
     ServerCantReach,
@@ -237,6 +244,7 @@ impl InstallFailure {
         for problem in NetworkProblem::iter() {
             all.push(Unreachable(problem));
             all.push(DownloadFailed(problem));
+            all.push(DaemonCantReach(problem));
         }
         all
     }
@@ -265,7 +273,7 @@ impl InstallFailure {
             ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed => {
                 InstallStage::Start
             }
-            ConnectTimeout | ServerCantReach => InstallStage::Connect,
+            ConnectTimeout | DaemonCantReach(_) | ServerCantReach => InstallStage::Connect,
         }
     }
 
@@ -287,7 +295,8 @@ impl InstallFailure {
             PortInUse => {
                 "https://scanopy.net/docs/troubleshooting/self-hosted-server/#port-already-in-use"
             }
-            Unreachable(_) | KeyRejected | ConnectTimeout | ServerCantReach => {
+            Unreachable(_) | KeyRejected | ConnectTimeout | DaemonCantReach(_)
+            | ServerCantReach => {
                 "https://scanopy.net/docs/troubleshooting/daemon-setup/#daemon-not-connecting-to-server"
             }
             SettingsMissing
@@ -464,7 +473,7 @@ impl EntityMetadataProvider for InstallFailure {
             PortInUse => Icon::Plug,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
-            Unreachable(_) | ConnectTimeout | ServerCantReach => Icon::WifiOff,
+            Unreachable(_) | ConnectTimeout | DaemonCantReach(_) | ServerCantReach => Icon::WifiOff,
             DownloadFailed(_) | ChecksumMismatch => Icon::Download,
             SettingsMissing | ConfigInvalid => Icon::FileX,
             DatabaseInstallFailed | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
@@ -505,6 +514,7 @@ impl TypeMetadataProvider for InstallFailure {
             VersionTooOld => "Version too old",
             OsMismatch => "Wrong operating system",
             ConnectTimeout => "Didn't connect",
+            DaemonCantReach(_) => "Can't reach the server",
             ServerCantReach => "Server can't reach the daemon",
         }
     }
@@ -581,6 +591,9 @@ impl TypeMetadataProvider for InstallFailure {
             }
             ConnectTimeout => {
                 "The daemon started but didn't connect to the server. Check the host can reach the server, then check the daemon's log."
+            }
+            DaemonCantReach(_) => {
+                "The daemon couldn't reach the server. Fix the network problem, then run the install command again."
             }
             ServerCantReach => {
                 "The server couldn't reach the daemon on its port. Allow the server through the host's firewall to that port."

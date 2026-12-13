@@ -178,13 +178,17 @@ impl DaemonService {
     /// The poll loop is how a ServerPoll session reaches its outcome, so a daemon it can no longer
     /// reach has none coming. Left alone the session sits until the stall sweep, and says it
     /// stalled when what happened is that its daemon went away.
+    ///
+    /// `Starting` counts: the poll has run out of retries, so a dispatch still on its way can't land,
+    /// and the daemon leaves the poll, so nothing else would end it. It would otherwise block
+    /// deleting the daemon with no scan on the Discovery page to cancel.
     async fn fail_sessions_on_unreachable(&self, daemon_id: Uuid) {
         let sessions = self
             .discovery_service
             .get_sessions_for_daemon(&daemon_id)
             .await;
 
-        for session_id in dispatched_sessions(&sessions) {
+        for session_id in handed_out_sessions(&sessions) {
             self.discovery_service
                 .fail_session(
                     session_id,
@@ -811,9 +815,10 @@ fn dispatched_sessions(sessions: &[DiscoveryUpdatePayload]) -> Vec<Uuid> {
         .collect()
 }
 
-/// The sessions a DaemonPoll daemon was handed and has not finished: the dispatched ones, and
-/// `Starting`, which for a DaemonPoll daemon means a work response already carried it (see
-/// [`DaemonService::fail_sessions_lost_to_restart`]).
+/// The sessions a daemon was handed and has not finished: the dispatched ones, and `Starting`.
+/// For a DaemonPoll daemon a work response already carried a `Starting` session (see
+/// [`DaemonService::fail_sessions_lost_to_restart`]). For a ServerPoll daemon the server gave up
+/// on, it can no longer land (see [`DaemonService::fail_sessions_on_unreachable`]).
 fn handed_out_sessions(sessions: &[DiscoveryUpdatePayload]) -> Vec<Uuid> {
     sessions
         .iter()
@@ -988,8 +993,7 @@ mod tests {
         assert!(restarted_sessions(true, true, true, &sessions).is_empty());
     }
 
-    /// The same rule decides what a restart lost and what an unreachable daemon is holding, so a
-    /// phase admitted to one is admitted to the other.
+    /// What a ServerPoll daemon holds: `Starting` is still on its way to it.
     #[test]
     fn a_daemon_holds_exactly_the_sessions_it_was_told_to_run() {
         let scanning = session(DiscoveryPhase::Scanning);

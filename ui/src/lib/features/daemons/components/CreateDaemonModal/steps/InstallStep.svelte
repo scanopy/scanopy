@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { connectionChecklistApplies } from '#lib/shared/components/setup/connection-status.ts';
+	import { connectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
 	import type { Snippet } from 'svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import { daemonReachProblems } from '#lib/shared/stores/metadata.ts';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
@@ -24,6 +25,7 @@
 		type DaemonBundleStatus
 	} from '../../OfflineInstallChoice.svelte';
 	import InternetAccessControl from '../../InternetAccessControl.svelte';
+	import CopiedFolderSteps from '#lib/shared/components/setup/CopiedFolderSteps.svelte';
 	import {
 		Download,
 		Loader2,
@@ -52,7 +54,9 @@
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
+		daemons_troubleshoot_waitingTitleServerPoll,
 		daemons_troubleshoot_waitingDesc,
+		daemons_troubleshoot_waitingDescServerPoll,
 		daemons_troubleshoot_troubleTitle,
 		daemons_troubleshoot_troubleTitleServerPoll,
 		daemons_troubleshoot_connectedTitle,
@@ -66,7 +70,9 @@
 		daemons_troubleshoot_healthPartial,
 		daemons_troubleshoot_healthPartialDesc,
 		daemons_troubleshoot_healthUnreachable,
-		daemons_troubleshoot_healthUnreachableDesc
+		daemons_troubleshoot_healthUnreachableDesc,
+		daemons_copiedFolder_copyStep,
+		daemons_copiedFolder_installLabel
 	} from '#lib/paraglide/messages.js';
 
 	type LinuxMethod = 'binary' | 'docker';
@@ -99,6 +105,8 @@
 		provisionedDaemonId?: string;
 		/** The latest stage the install reported for the provisioned daemon. */
 		installReport?: components['schemas']['InstallReport'] | null;
+		/** Whether the connection wait runs. ServerPoll holds it until the server reaches the daemon. */
+		waitProgressing?: boolean;
 		onStartWaitingTimeout?: () => void;
 		onProgressComplete?: () => void;
 		onReviewCommands?: () => void;
@@ -107,6 +115,10 @@
 		/** The daemon host has no internet access. */
 		offline?: boolean;
 		onOfflineChange?: (offline: boolean) => void;
+		/** The host makes no outbound connections: it installs from a copied folder. */
+		copiedFolder?: boolean;
+		/** Offers the copied folder. Server Poll only. */
+		onCopiedFolderChange?: (copiedFolder: boolean) => void;
 		/** The server's daemon bundle. `null` on Scanopy Cloud. */
 		bundle?: DaemonBundleStatus | null;
 		/** Shown under the install command, such as why emailing it was refused. */
@@ -135,6 +147,7 @@
 		daemonUrl = '',
 		provisionedDaemonId = '',
 		installReport = null,
+		waitProgressing = true,
 		onStartWaitingTimeout,
 		onProgressComplete,
 		onReviewCommands,
@@ -142,6 +155,8 @@
 		onCopied,
 		offline = false,
 		onOfflineChange,
+		copiedFolder = false,
+		onCopiedFolderChange,
 		bundle = null,
 		belowCommand
 	}: Props = $props();
@@ -173,9 +188,20 @@
 	// ServerPoll health check
 	const healthCheckMutation = useTestReachabilityMutation();
 	const retryConnectionMutation = useRetryDaemonConnectionMutation();
-	let healthResult = $state<{ reachable: boolean; health?: boolean; error?: string } | null>(null);
+	type DaemonReachProblem = components['schemas']['DaemonReachProblem'];
+	let healthResult = $state<{
+		reachable: boolean;
+		health?: boolean;
+		error?: string;
+		problem?: DaemonReachProblem;
+	} | null>(null);
 	let isCheckingHealth = $state(false);
 	let isServerPoll = $derived(daemonMode === 'server_poll');
+	// ServerPoll with no install report: the server's own attempt names why it can't reach the
+	// daemon, which replaces the checklist.
+	let reachProblem = $derived(
+		isServerPoll && !installReport ? (healthResult?.problem ?? null) : null
+	);
 
 	async function handleHealthCheck() {
 		if (!daemonUrl) return;
@@ -278,7 +304,12 @@
 
 <div class="space-y-4">
 	{#if showWaitingUI}
-		<ConnectionWait report={installReport} status={connectionStatus} onTimeout={onProgressComplete}>
+		<ConnectionWait
+			report={installReport}
+			status={connectionStatus}
+			progressing={waitProgressing}
+			onTimeout={onProgressComplete}
+		>
 			{#snippet waiting()}
 				{#if isServerPoll && (isCheckingHealth || healthResult)}
 					<!-- ServerPoll: the result of a reachability test the user ran. -->
@@ -319,10 +350,14 @@
 				{:else}
 					<div>
 						<h3 class="text-base font-semibold text-primary">
-							{daemons_troubleshoot_waitingTitle()}
+							{isServerPoll
+								? daemons_troubleshoot_waitingTitleServerPoll()
+								: daemons_troubleshoot_waitingTitle()}
 						</h3>
 						<p class="mt-1 text-sm text-secondary">
-							{daemons_troubleshoot_waitingDesc()}
+							{isServerPoll
+								? daemons_troubleshoot_waitingDescServerPoll()
+								: daemons_troubleshoot_waitingDesc()}
 						</p>
 					</div>
 				{/if}
@@ -382,8 +417,22 @@
 				{#if installReport}
 					<InstallStages target="daemon" report={installReport} />
 				{/if}
-				{#if connectionChecklistApplies(installReport)}
+				{#if reachProblem}
+					<InlineDanger
+						title={daemonReachProblems.getName(reachProblem)}
+						body={daemonReachProblems.getDescription(reachProblem)}
+					/>
+					<button
+						type="button"
+						class="btn-secondary self-start text-sm"
+						disabled={isCheckingHealth}
+						onclick={handleHealthCheck}
+					>
+						{daemons_troubleshoot_testReachability()}
+					</button>
+				{:else if connectionChecklist(installReport) !== 'none'}
 					<TroubleshootingChecklist
+						scope={connectionChecklist(installReport)}
 						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
 						{serverUrl}
 						{daemonUrl}
@@ -410,14 +459,20 @@
 		{:else}
 			{#snippet internetAccess()}
 				{#if onOfflineChange}
-					<InternetAccessControl {offline} {onOfflineChange} />
+					<InternetAccessControl
+						{offline}
+						{onOfflineChange}
+						airGappedOffered={!!bundle}
+						{copiedFolder}
+						{onCopiedFolderChange}
+					/>
 				{/if}
 			{/snippet}
 			<OsSelector
 				{selectedOS}
 				onOsSelect={handleOsSelect}
 				showOs={false}
-				controls={onOfflineChange && bundle ? internetAccess : undefined}
+				controls={onOfflineChange && (bundle || onCopiedFolderChange) ? internetAccess : undefined}
 				{linuxMethod}
 				onLinuxMethodChange={(method) => onLinuxMethodChange?.(method)}
 				{windowsMethod}
@@ -450,6 +505,18 @@
 				{/snippet}
 				{#if onOfflineChange}
 					<OfflineInstallChoice {offline} {bundle} publicUrl={serverUrl} {publicUrlConfigured} />
+				{/if}
+				{#if copiedFolder && artifacts?.copied_folder}
+					<CopiedFolderSteps
+						download={selectedOS === 'windows'
+							? artifacts.copied_folder.windows
+							: artifacts.copied_folder.unix}
+						windows={selectedOS === 'windows'}
+						prepareRequires={artifacts.copied_folder.requires}
+						installRequires={[]}
+						copyStep={daemons_copiedFolder_copyStep()}
+						installLabel={daemons_copiedFolder_installLabel()}
+					/>
 				{/if}
 				{#if offlineBlocked}
 					<!-- OfflineInstallChoice says how to add the bundle. -->

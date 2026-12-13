@@ -8,9 +8,9 @@ use crate::server::auth::middleware::permissions::{
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemon_api_keys::r#impl::base::DaemonApiKey;
 use crate::server::daemons::r#impl::api::{
-    DaemonHealth, DaemonHeartbeatPayload, DaemonInstallCheck, DaemonWorkResponse,
-    ProvisionDaemonRequest, ProvisionDaemonResponse, ProvisionEligibility, TestReachabilityRequest,
-    TestReachabilityResponse,
+    DaemonHealth, DaemonHeartbeatPayload, DaemonInstallCheck, DaemonReachProblem,
+    DaemonWorkResponse, ProvisionDaemonRequest, ProvisionDaemonResponse, ProvisionEligibility,
+    TestReachabilityRequest, TestReachabilityResponse,
 };
 use crate::server::daemons::r#impl::base::DaemonOs;
 use crate::server::license::install_artifacts::InstallMethod;
@@ -348,6 +348,10 @@ pub struct InstallCommandQuery {
     /// Refused on Scanopy Cloud and on a server with no bundle.
     #[serde(default)]
     pub offline: bool,
+    /// The daemon host has no outbound access: install from a `daemon-bundle` folder downloaded
+    /// elsewhere and copied to it. The response carries that download. Not with `offline`.
+    #[serde(default)]
+    pub copied_folder: bool,
 }
 
 /// Query for [`get_upgrade_command`].
@@ -442,7 +446,7 @@ async fn get_install_command(
         Some(&install_config),
         &query.credential_refs(),
         query.purpose,
-        DaemonDownload::for_request(&state, query.offline).await?,
+        DaemonDownload::for_request(&state, query.offline, query.copied_folder).await?,
     );
 
     Ok(Json(ApiResponse::success(artifacts)))
@@ -484,7 +488,7 @@ async fn get_upgrade_command(
 
     Ok(Json(ApiResponse::success(build_upgrade_artifacts(
         &daemon,
-        DaemonDownload::for_request(&state, query.offline).await?,
+        DaemonDownload::for_request(&state, query.offline, false).await?,
     ))))
 }
 
@@ -788,7 +792,8 @@ async fn email_install_command(
         Some(&request.query.install_config()),
         &request.query.credential_refs(),
         request.query.purpose,
-        DaemonDownload::for_request(&state, request.query.offline).await?,
+        DaemonDownload::for_request(&state, request.query.offline, request.query.copied_folder)
+            .await?,
     );
     let command = artifacts
         .command(request.os, request.docker)
@@ -1628,18 +1633,18 @@ async fn check_reachability(
         _ => 80,
     });
 
-    // Resolve hostname to IP for SSRF check
+    // Resolve hostname to IP for SSRF check. A name that doesn't resolve is a reachability
+    // answer, not a bad request: it's what the wizard shows.
     let addr_str = format!("{}:{}", host, port);
-    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host(&addr_str)
-        .await
-        .map_err(|_| ApiError::bad_request(&format!("Could not resolve host: {}", host)))?
-        .collect();
-
+    let addrs: Vec<std::net::SocketAddr> = match tokio::net::lookup_host(&addr_str).await {
+        Ok(addrs) => addrs.collect(),
+        Err(_) => Vec::new(),
+    };
     if addrs.is_empty() {
-        return Err(ApiError::bad_request(&format!(
-            "Could not resolve host: {}",
-            host
-        )));
+        return Ok(Json(ApiResponse::success(unreachable(
+            DaemonReachProblem::Dns,
+            format!("Could not resolve host: {host}"),
+        ))));
     }
 
     // SSRF protection: reject private IPs in cloud mode only.
@@ -1654,52 +1659,11 @@ async fn check_reachability(
         }
     }
 
-    // TCP connection test with 5s timeout. The server testing a daemon URL, not a probe.
-    #[allow(clippy::disallowed_methods)]
-    let tcp_result = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        tokio::net::TcpStream::connect(addrs.as_slice()),
-    )
-    .await;
-
-    let reachable = match tcp_result {
-        Ok(Ok(_stream)) => true,
-        Ok(Err(e)) => {
-            let message = match e.kind() {
-                std::io::ErrorKind::ConnectionRefused => {
-                    format!(
-                        "Connection refused — no service is listening on port {} at {}",
-                        port, host
-                    )
-                }
-                std::io::ErrorKind::TimedOut => {
-                    format!(
-                        "Connection timed out — {}:{} may be unreachable or a firewall is blocking the port",
-                        host, port
-                    )
-                }
-                std::io::ErrorKind::AddrNotAvailable => {
-                    format!("Address not available — {}", host)
-                }
-                _ => format!("Connection failed: {}", e),
-            };
-            return Ok(Json(ApiResponse::success(TestReachabilityResponse {
-                reachable: false,
-                error: Some(message),
-                health: None,
-            })));
-        }
-        Err(_) => {
-            return Ok(Json(ApiResponse::success(TestReachabilityResponse {
-                reachable: false,
-                error: Some(format!(
-                    "Connection timed out after 5 seconds — could not reach {}:{}",
-                    host, port
-                )),
-                health: None,
-            })));
-        }
-    };
+    if let Err((problem, message)) =
+        dial(&addrs, host, port, std::time::Duration::from_secs(5)).await
+    {
+        return Ok(Json(ApiResponse::success(unreachable(problem, message))));
+    }
 
     // Optional health check
     let health = if request.check_health {
@@ -1727,8 +1691,88 @@ async fn check_reachability(
     };
 
     Ok(Json(ApiResponse::success(TestReachabilityResponse {
-        reachable,
+        reachable: true,
         error: None,
         health,
+        problem: (health == Some(false)).then_some(DaemonReachProblem::NotScanopy),
     })))
+}
+
+fn unreachable(problem: DaemonReachProblem, message: String) -> TestReachabilityResponse {
+    TestReachabilityResponse {
+        reachable: false,
+        error: Some(message),
+        health: None,
+        problem: Some(problem),
+    }
+}
+
+/// Opens a TCP connection to the daemon's address, the way the server's poll does, and names why
+/// it failed.
+async fn dial(
+    addrs: &[std::net::SocketAddr],
+    host: &str,
+    port: u16,
+    timeout: std::time::Duration,
+) -> Result<(), (DaemonReachProblem, String)> {
+    // The server testing a daemon URL, not a probe.
+    #[allow(clippy::disallowed_methods)]
+    let result = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addrs)).await;
+    let error = match result {
+        Ok(Ok(_stream)) => return Ok(()),
+        Ok(Err(e)) => e,
+        Err(_) => {
+            return Err((
+                DaemonReachProblem::TimedOut,
+                format!(
+                    "Connection timed out after {} seconds — could not reach {host}:{port}",
+                    timeout.as_secs()
+                ),
+            ));
+        }
+    };
+    Err(match error.kind() {
+        std::io::ErrorKind::ConnectionRefused => (
+            DaemonReachProblem::Refused,
+            format!("Connection refused — no service is listening on port {port} at {host}"),
+        ),
+        std::io::ErrorKind::TimedOut => (
+            DaemonReachProblem::TimedOut,
+            format!(
+                "Connection timed out — {host}:{port} may be unreachable or a firewall is blocking the port"
+            ),
+        ),
+        std::io::ErrorKind::AddrNotAvailable
+        | std::io::ErrorKind::HostUnreachable
+        | std::io::ErrorKind::NetworkUnreachable => (
+            DaemonReachProblem::AddressUnavailable,
+            format!("Address not available — {host}"),
+        ),
+        _ => (
+            DaemonReachProblem::Other,
+            format!("Connection failed: {error}"),
+        ),
+    })
+}
+
+#[cfg(test)]
+mod reachability_tests {
+    use super::*;
+
+    /// A host that answers with nothing on the port is refused, not timed out: the fix is to wait
+    /// for the install, not to open a firewall.
+    #[tokio::test]
+    async fn a_closed_port_is_refused() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = closed.local_addr().unwrap();
+        drop(closed);
+        let refused = dial(
+            &[addr],
+            "127.0.0.1",
+            addr.port(),
+            std::time::Duration::from_secs(2),
+        )
+        .await;
+        assert_eq!(refused.unwrap_err().0, DaemonReachProblem::Refused);
+    }
 }
