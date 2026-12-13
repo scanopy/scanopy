@@ -134,7 +134,12 @@ struct Envelope<T> {
 pub struct ServerInstall {
     args: ServerInstallArgs,
     fetched: Option<FetchedInstall>,
+    /// The instance id the fetched setup names, shared with the reporter. The server checks in as
+    /// soon as it starts, after which Cloud matches the install's reports by this id only.
+    instance_id: InstanceId,
 }
+
+type InstanceId = std::sync::Arc<std::sync::OnceLock<uuid::Uuid>>;
 
 impl ServerInstall {
     fn cloud_url(&self) -> &str {
@@ -223,6 +228,7 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
     let settings = ServerInstall {
         args,
         fetched: None,
+        instance_id: InstanceId::default(),
     };
     let install = settings.steps();
     let mut ctx = InstallContext {
@@ -230,7 +236,7 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
         // An air-gapped server makes no outbound connections, reports included.
         reporter: match settings.offline_folder() {
             Some(_) => None,
-            None => install_reporter(&settings.args),
+            None => install_reporter(&settings.args, settings.instance_id.clone()),
         },
         settings,
     };
@@ -246,7 +252,10 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
 
 /// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
 /// the command turns reports off.
-fn install_reporter(args: &ServerInstallArgs) -> Option<Box<dyn Reporter>> {
+fn install_reporter(
+    args: &ServerInstallArgs,
+    instance_id: InstanceId,
+) -> Option<Box<dyn Reporter>> {
     if args.disable_install_reports {
         return None;
     }
@@ -270,6 +279,7 @@ fn install_reporter(args: &ServerInstallArgs) -> Option<Box<dyn Reporter>> {
         key: args.license_key.clone(),
         non_production: args.non_production,
         gate: Default::default(),
+        instance_id,
     }))
 }
 
@@ -279,6 +289,7 @@ struct CloudReporter {
     key: String,
     non_production: bool,
     gate: crate::installer::runner::ReportGate,
+    instance_id: InstanceId,
 }
 
 #[async_trait]
@@ -288,7 +299,7 @@ impl Reporter for CloudReporter {
             return;
         }
         let body = ServerInstallReportRequest {
-            instance_id: None,
+            instance_id: self.instance_id.get().copied(),
             non_production: self.non_production,
             report,
         };
@@ -361,6 +372,9 @@ impl InstallStep<ServerInstall> for FetchSettings {
                 InstallFailure::OsMismatch,
                 "the setup in Scanopy Cloud is for another operating system",
             ));
+        }
+        if let Some(id) = fetched.instance_id {
+            let _ = settings.instance_id.set(id);
         }
         settings.fetched = Some(fetched);
         Ok(())

@@ -66,8 +66,8 @@ pub(super) fn compose_prepare(source: DownloadSource, arch: ServerArch, daemon: 
         r#"# Download the compose file into a scanopy folder
 mkdir -p scanopy && cd scanopy
 curl -fsSLO {compose_url}
-# Pull the {platform} images and save them to {IMAGES_ARCHIVE}. Compose reads the file only
-# with a license key set, and any value works for this step.
+# Pull the {platform} images and save them to {IMAGES_ARCHIVE}
+## Compose reads the file only with a license key set, and any value works for this step.
 export SCANOPY_LICENSE_KEY=unused{profile}
 DOCKER_DEFAULT_PLATFORM=linux/{platform} docker compose -f {COMPOSE_FILE} pull
 docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
@@ -174,7 +174,7 @@ pub(super) fn local_database() -> String {
         r#"# Start PostgreSQL, then create the scanopy database and its user with a generated password
 sudo systemctl enable --now postgresql
 DB_PASSWORD="$({GENERATE_PASSWORD})"
-# From /, since the postgres user can't open a folder in /root
+## From /, since the postgres user can't open a folder in /root
 (cd / && sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'scanopy') THEN CREATE ROLE scanopy LOGIN; END IF; END \$\$" -c "ALTER ROLE scanopy PASSWORD '$DB_PASSWORD'")
 (cd / && sudo -u postgres createdb --owner=scanopy scanopy 2>/dev/null) || true
 "#
@@ -299,9 +299,10 @@ pub(super) fn binary_offline_install(
             r#"# Check the files were downloaded for this server's architecture and OS
 . /etc/os-release
 if [ "$(uname -m)" != "{uname}" ] || [ "$ID $VERSION_ID" != "{os_release}" ]; then echo "This server is $(uname -m) on $PRETTY_NAME. Pick those in the Scanopy setup and run the download again."; else
-# Install PostgreSQL from the copied packages, skipping any this server already has so nothing
-# installed is upgraded or removed. apt reads only the copied files, as root, since it can't
-# reach its usual sources and its _apt user can't read a folder in /root.
+# Install PostgreSQL from the copied packages
+## Skips any package this server already has, so nothing installed is upgraded or removed. apt
+## reads only the copied files, as root, since it can't reach its usual sources and its _apt user
+## can't read a folder in /root.
 PACKAGES=()
 for deb in ./postgresql/*.deb; do
   dpkg-query -W -f='${{Status}}' "$(dpkg-deb -f "$deb" Package)" 2>/dev/null | grep -q 'ok installed' || PACKAGES+=("$deb")
