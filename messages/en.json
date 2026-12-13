@@ -3701,6 +3701,8 @@
 	"settings_serverSetup_allServerSlotsTaken": "Your plan's production and non-production servers are all in use, so this server starts read-only. To make room, remove a server you no longer run in Settings > Servers.",
 	"settings_serverSetup_alreadyOnTitle": "Already on",
 	"settings_serverSetup_archLabel": "Server architecture",
+	"settings_serverSetup_archArm64": "ARM64 (aarch64)",
+	"settings_serverSetup_archX86": "x86-64 (x86_64)",
 	"settings_serverSetup_binaryDescription": "Paste this into a terminal on the Debian or Ubuntu machine that will run Scanopy, as a user who can run sudo. It installs PostgreSQL, the server and a systemd service, with your license key set.",
 	"settings_serverSetup_binaryExistingDbDescription": "Paste this into a terminal on the Linux machine that will run Scanopy, as a user who can run sudo. It installs the server and a systemd service, with your license key and database set.",
 	"settings_serverSetup_checkEditionBinary": "\"commercial\" means the key reached the server, and license_problem names what stops it connecting. \"community\" means it didn't: check that /etc/scanopy/server.env holds SCANOPY_LICENSE_KEY, then run sudo systemctl restart scanopy-server.",

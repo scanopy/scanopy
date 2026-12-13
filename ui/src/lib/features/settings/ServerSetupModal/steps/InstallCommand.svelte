@@ -21,9 +21,7 @@
 		SMTP_PASSWORD_PLACEHOLDER
 	} from '../server-setup-form.ts';
 	import {
-		common_arm64,
 		common_other,
-		common_x86,
 		daemons_verifyEmailToEmailCommand,
 		settings_billing_license_installLinkText,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -36,6 +34,8 @@
 		settings_serverSetup_airGappedWindowsDescription,
 		settings_serverSetup_airGappedWindowsExistingDbDescription,
 		settings_serverSetup_archLabel,
+		settings_serverSetup_archArm64,
+		settings_serverSetup_archX86,
 		settings_serverSetup_binaryDescription,
 		settings_serverSetup_binaryExistingDbDescription,
 		settings_serverSetup_composeDescription,
@@ -127,8 +127,8 @@
 		{ value: 'binary', label: settings_serverSetup_linuxBinary() }
 	];
 	const archOptions: { value: ServerArch; label: string }[] = [
-		{ value: 'amd64', label: common_x86() },
-		{ value: 'arm64', label: common_arm64() }
+		{ value: 'amd64', label: settings_serverSetup_archX86() },
+		{ value: 'arm64', label: settings_serverSetup_archArm64() }
 	];
 	const distroOptions: { value: ServerDistro; label: string }[] = [
 		{ value: 'debian12', label: settings_serverSetup_osDebian12() },
