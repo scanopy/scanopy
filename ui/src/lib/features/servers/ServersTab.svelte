@@ -133,8 +133,10 @@
 				isOpen: true,
 				onClick: () => openModal('server-setup', { id: server.id, source: 'servers_tab' }),
 				unavailable:
-					hiddenWhen(server.install_settings == null || isLapsed, settings_servers_noSavedSetup()) ??
-					writeRefusal
+					hiddenWhen(
+						server.install_settings == null || isLapsed,
+						settings_servers_noSavedSetup()
+					) ?? writeRefusal
 			},
 			{
 				label: common_delete(),

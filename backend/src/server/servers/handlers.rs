@@ -28,8 +28,8 @@ use crate::server::shared::handlers::query::{
 };
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::storage::filter::StorableFilter;
-use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::storage::traits::Entity;
+use crate::server::shared::storage::traits::Storable;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiJson, ApiResponse, ApiResult, EmptyApiResponse,
 };

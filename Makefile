@@ -1,4 +1,4 @@
-.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms daemon-stall daemon-stall-clear help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted selfhosted-host-compose selfhosted-host-binary selfhosted-host-shell selfhosted-host-copy selfhosted-host-offline selfhosted-host-load selfhosted-host-down
+.PHONY: daemon-build daemon-rebuild daemon-dev daemon-fix-perms daemon-stall daemon-stall-clear help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices seed-dev set-plan-community set-plan-starter set-plan-pro set-plan-team set-plan-business set-plan-enterprise set-plan-self-hosted-standard set-plan-self-hosted-plus test-plan test-merge test-results install-dev-mac install-dev-linux install-dev-windows snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update daemon-clean daemon-purge daemon-logs daemon-restart daemon-stop daemon-start daemon-config dev-server-selfhosted install-test install-test-compose install-test-binary install-test-shell install-test-windows-shell install-test-copy install-test-offline install-test-load install-test-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -355,39 +355,48 @@ dev-ui:
 	cd ui && npm run dev
 
 # The dev Cloud for running the server setup wizard end to end against a stand-in customer
-# machine (tools/self-hosted-host/host.sh). Online install commands it builds tell the server to
+# machine (tools/install/install-test-env.sh). Online install commands it builds tell the server to
 # check in here, at the address the stand-in machine reaches this Mac at.
 dev-server-selfhosted:
 	make generate-fixtures
 	@export DATABASE_URL="postgresql://postgres:password@localhost:5432/scanopy" && \
-	export SCANOPY_LICENSE_SERVER_URL="$$(tools/self-hosted-host/host.sh cloud-url)" && \
+	export SCANOPY_LICENSE_SERVER_URL="$$(tools/install/install-test-env.sh cloud-url)" && \
 	export SCANOPY_PUBLIC_URL="$$SCANOPY_LICENSE_SERVER_URL" && \
 	echo "Install commands will check in at $$SCANOPY_LICENSE_SERVER_URL" && \
 	cd backend && $(OP_RUN) cargo run --bin server -- --log-level debug
 
-selfhosted-host-compose:
-	@tools/self-hosted-host/host.sh up compose
+# Asks which machine (Linux binary, Docker Compose or the Windows VM) and which local builds to
+# load, starts the machine and the dev Cloud, then opens a shell on the machine to paste the
+# wizard's command into. make install-test-down stops both.
+install-test:
+	@SCANOPY_BUILD_WRAPPER="$(SCANOPY_BUILD_WRAPPER)" tools/install/install-test-env.sh start
 
-selfhosted-host-binary:
-	@tools/self-hosted-host/host.sh up binary
+install-test-compose:
+	@tools/install/install-test-env.sh up compose
 
-selfhosted-host-shell:
-	@tools/self-hosted-host/host.sh shell
+install-test-binary:
+	@tools/install/install-test-env.sh up binary
 
-# Air-gapped: make selfhosted-host-copy DIR=path/to/scanopy, then make selfhosted-host-offline.
-selfhosted-host-copy:
-	@tools/self-hosted-host/host.sh copy "$(DIR)"
+install-test-shell:
+	@tools/install/install-test-env.sh shell
 
-selfhosted-host-offline:
-	@tools/self-hosted-host/host.sh offline
+install-test-windows-shell:
+	@tools/install/install-test-env.sh windows-shell
+
+# Air-gapped: make install-test-copy DIR=path/to/scanopy, then make install-test-offline.
+install-test-copy:
+	@tools/install/install-test-env.sh copy "$(DIR)"
+
+install-test-offline:
+	@tools/install/install-test-env.sh offline
 
 # Builds the scanopy CLI, plus any of daemon, server-binary and server-image, into the stand-in.
-# Asks which unless WHAT names them, e.g. make selfhosted-host-load WHAT="daemon server-image".
-selfhosted-host-load:
-	@SCANOPY_BUILD_WRAPPER="$(SCANOPY_BUILD_WRAPPER)" tools/self-hosted-host/host.sh load $(WHAT)
+# Asks which unless WHAT names them, e.g. make install-test-load WHAT="daemon server-image".
+install-test-load:
+	@SCANOPY_BUILD_WRAPPER="$(SCANOPY_BUILD_WRAPPER)" tools/install/install-test-env.sh load $(WHAT)
 
-selfhosted-host-down:
-	@tools/self-hosted-host/host.sh down
+install-test-down:
+	@tools/install/install-test-env.sh down
 
 dev-container:
 	docker compose -f docker-compose.test.yml up

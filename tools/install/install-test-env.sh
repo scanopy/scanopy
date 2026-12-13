@@ -1,0 +1,503 @@
+#!/usr/bin/env bash
+# A stand-in customer machine for running the server and daemon install commands end to end
+# against the dev Cloud on this Mac, with builds from this checkout. The machine is one of:
+#   binary   a Debian 12 container with systemd, for the Linux binary and daemon commands
+#   compose  a Docker-in-Docker container, for the Docker Compose command
+#   windows  the Windows VM in VMware Fusion, for the Windows commands
+# `start` asks which, builds what you pick, starts the dev Cloud when it isn't running, and opens
+# a shell on the machine to paste the wizard's command into, unchanged. The dev Cloud keeps port
+# 60072 on the Mac. A self-hosted server's UI on a container is at http://localhost:60082.
+set -euo pipefail
+
+NAME=scanopy-install-test
+UI_PORT=60082
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+
+# The dev Cloud `start` runs in the background: its process group and its log.
+CLOUD_PID="${TMPDIR:-/tmp}/scanopy-dev-cloud.pid"
+CLOUD_LOG="${TMPDIR:-/tmp}/scanopy-dev-cloud.log"
+
+usage() {
+	cat <<EOF
+Usage: $0 <command>
+  start               Ask which machine and builds, then set everything up and open its shell
+  up compose|binary   Start the stand-in machine (replaces a running one)
+  shell               Open a shell on it, to paste the wizard's command into
+  copy <dir>          Copy an air-gapped download folder (scanopy/) into /root on it
+  offline             Cut its internet access, keeping the UI reachable from the Mac
+  load [what...]      Build from this checkout and load into it: the scanopy CLI always, plus
+                      any of daemon, server-binary, server-image (asks when none are given).
+                      Pasted install commands then use these builds in place of the release.
+  windows-shell       Open PowerShell on the Windows VM
+  down                Remove the container and everything installed on it, and stop the dev
+                      Cloud `start` ran
+  cloud-url           The dev Cloud's address, which this Mac and the stand-ins all reach
+EOF
+	exit 1
+}
+
+# The Mac's LAN address, which its browser and the stand-in both reach, so a command the dev Cloud
+# builds works pasted into either. Off a network, what host.docker.internal resolves to inside a
+# container, which only containers reach.
+cloud_url() {
+	local ip
+	ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+	[ -n "$ip" ] || ip=$(docker run --rm alpine:3 getent hosts host.docker.internal | awk '{print $1}')
+	echo "http://${ip}:60072"
+}
+
+running() {
+	docker ps --format '{{.Names}}' | grep -qx "$NAME"
+}
+
+up() {
+	docker rm -f "$NAME" >/dev/null 2>&1 || true
+	case "${1:-}" in
+	compose)
+		docker run -d --name "$NAME" --label scanopy.machine=compose --privileged --hostname scanopy-host \
+			-p "$UI_PORT:60072" docker:27-dind >/dev/null
+		until docker exec "$NAME" docker info >/dev/null 2>&1; do sleep 1; done
+		# The wizard's commands use bash, curl, sed and sudo.
+		docker exec "$NAME" apk add --no-cache bash curl iptables sudo >/dev/null
+		;;
+	binary)
+		docker run -d --name "$NAME" --label scanopy.machine=binary --privileged --cgroupns=host --hostname scanopy-host \
+			-v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+			-p "$UI_PORT:60072" geerlingguy/docker-debian12-ansible:latest >/dev/null
+		until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done
+		# The command expects curl, iptables and sudo, which this image leaves out.
+		docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo >/dev/null'
+		# The image stops installed packages from starting services, which a real server doesn't.
+		docker exec "$NAME" rm -f /usr/sbin/policy-rc.d
+		;;
+	*) usage ;;
+	esac
+	install_curl_wrapper
+	local arch
+	arch=$(docker exec "$NAME" uname -m)
+	echo "Stand-in machine is up ($1, $arch)."
+	echo "  Paste the wizard's command into: make install-test-shell"
+	echo "  Its UI, once installed:          http://localhost:$UI_PORT"
+	[ "$arch" = aarch64 ] && echo "  Air-gapped: pick ARM64 (and Debian 12 for the binary) in the wizard."
+	true
+}
+
+shell() {
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
+	# A login shell, so the release folder `load` sets applies.
+	docker exec -it -w /root "$NAME" bash -l
+}
+
+copy() {
+	local dir="${1:-}"
+	# zsh leaves a ~ after `DIR=` unexpanded, so expand it here.
+	dir="${dir/#\~/$HOME}"
+	[ -d "$dir" ] || { echo "Pass the scanopy folder the download command created."; exit 1; }
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
+	docker cp "$dir" "$NAME:/root/"
+	echo "Copied to /root/$(basename "$dir") on the stand-in machine."
+}
+
+# Where `load` puts local builds on the stand-in, under their release asset names.
+LOCAL_DIR=/opt/scanopy-local
+
+# Release downloads come from the local builds when there are some. Every install command fetches
+# through curl from get.scanopy.net/latest or GitHub's latest release. This wrapper sits ahead of
+# the real curl on PATH and on sudo's secure_path, and serves a file `load` placed in place of its
+# URL. Anything not built locally downloads as usual.
+install_curl_wrapper() {
+	docker exec -i "$NAME" sh -c 'cat > /usr/local/sbin/curl && chmod +x /usr/local/sbin/curl' <<WRAPPER
+#!/bin/sh
+n=\$#
+i=0
+while [ "\$i" -lt "\$n" ]; do
+	arg=\$1
+	shift
+	name=
+	case "\$arg" in
+	https://get.scanopy.net/latest/*) name=\${arg#https://get.scanopy.net/latest/} ;;
+	https://github.com/scanopy/scanopy/releases/latest/download/*) name=\${arg#https://github.com/scanopy/scanopy/releases/latest/download/} ;;
+	esac
+	if [ -n "\$name" ] && [ -f "$LOCAL_DIR/\$name" ]; then
+		arg="file://$LOCAL_DIR/\$name"
+	fi
+	set -- "\$@" "\$arg"
+	i=\$((i + 1))
+done
+exec /usr/bin/curl "\$@"
+WRAPPER
+}
+
+# Builds from this checkout and loads them into the stand-in: the scanopy CLI always, and whichever
+# of the daemon, the server binary and the server image are picked. The Linux binaries build in one
+# cargo run in a container, as static musl builds for this Mac's architecture, which is the
+# stand-in's too. Its target directory is a Docker volume, so the build neither clobbers
+# backend/target nor starts cold each time. It uses the dev profile: the release profile's LTO and
+# single codegen unit run Docker's VM out of memory.
+load() {
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
+	local picks=("$@")
+	if [ ${#picks[@]} -eq 0 ]; then
+		echo "Build and load into the stand-in (the CLI is always built):"
+		echo "  1) daemon   2) server-binary   3) server-image"
+		read -r -p "Pick any, separated by spaces (Enter for none): " -a picks || true
+	fi
+	local daemon=false server_binary=false server_image=false pick
+	for pick in ${picks[@]+"${picks[@]}"}; do
+		case "$pick" in
+		1 | daemon) daemon=true ;;
+		2 | server-binary) server_binary=true ;;
+		3 | server-image) server_image=true ;;
+		cli) ;;
+		*) echo "Unknown pick: $pick (daemon, server-binary or server-image)"; exit 1 ;;
+		esac
+	done
+
+	local root=$ROOT stage arch wrap=${SCANOPY_BUILD_WRAPPER:-}
+	arch=$(docker exec "$NAME" uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+
+	# The server binary embeds the UI, which builds on the Mac.
+	if $server_binary; then
+		(cd "$root/ui" && $wrap npm run build)
+	fi
+
+	local bins="--bin scanopy" features=""
+	if $daemon; then bins="$bins --bin daemon"; fi
+	if $server_binary; then
+		bins="$bins --bin server"
+		features="--features embed-ui"
+	fi
+	stage=$(mktemp -d)
+	$wrap docker run --rm -v "$root":/src -w /src/backend -v "$stage":/out \
+		-v scanopy-cli-target:/src/backend/target -v scanopy-cli-cargo:/usr/local/cargo/registry \
+		rust:alpine sh -c "apk add --no-cache musl-dev build-base perl >/dev/null &&
+			cargo build $bins $features &&
+			cp target/debug/scanopy /out/scanopy-linux-$arch &&
+			{ ! $daemon || cp target/debug/daemon /out/scanopy-daemon-linux-$arch; } &&
+			{ ! $server_binary || cp target/debug/server /out/scanopy-server-linux-$arch; }"
+	cp "$root/cli.sh" "$stage/cli.sh"
+
+	# A stand-in started before the wrapper existed gets it here.
+	install_curl_wrapper
+	# A fresh folder each time, so a build not picked now downloads from the release again.
+	docker exec "$NAME" sh -c "rm -rf $LOCAL_DIR /etc/profile.d/scanopy-local.sh /etc/sudoers.d/scanopy-local && mkdir -p $LOCAL_DIR"
+	docker cp "$stage/." "$NAME:$LOCAL_DIR/"
+	rm -rf "$stage"
+	docker exec "$NAME" sh -c "cd $LOCAL_DIR && sha256sum * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS SHA256SUMS"
+
+	# `scanopy daemon install` downloads through its own client, not curl, so it is pointed at the
+	# folder directly, under the command's sudo too.
+	if $daemon; then
+		docker exec "$NAME" sh -c "
+			echo 'export SCANOPY_RELEASE_DIR=$LOCAL_DIR' > /etc/profile.d/scanopy-local.sh
+			echo 'Defaults env_keep += \"SCANOPY_RELEASE_DIR\"' > /etc/sudoers.d/scanopy-local
+			chmod 440 /etc/sudoers.d/scanopy-local"
+	fi
+
+	# The compose file names docker.scanopy.net/scanopy/scanopy/server:latest and the install runs
+	# `up` without pulling, so the image loaded here is the one that starts.
+	if $server_image; then
+		local image=docker.scanopy.net/scanopy/scanopy/server:latest
+		$wrap docker build -f "$root/backend/Dockerfile" -t "$image" "$root"
+		docker save "$image" | docker exec -i "$NAME" docker load
+	fi
+
+	local loaded="CLI"
+	if $daemon; then loaded="$loaded, daemon"; fi
+	if $server_binary; then loaded="$loaded, server binary"; fi
+	if $server_image; then loaded="$loaded, server image"; fi
+	echo "Loaded into the stand-in: $loaded."
+	echo "Paste the wizard's command, unchanged, into: make install-test-shell"
+}
+
+# New outbound connections are dropped for the machine and for any container it runs. Replies to
+# the Mac's requests to the UI port still leave, since those connections are already established.
+offline() {
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
+	docker exec "$NAME" sh -c '
+		iptables -A OUTPUT -o eth0 -m conntrack --ctstate NEW -j DROP
+		iptables -N DOCKER-USER 2>/dev/null || true
+		iptables -I DOCKER-USER -o eth0 -m conntrack --ctstate NEW -j DROP
+	'
+	if docker exec "$NAME" curl -s -m 5 -o /dev/null https://get.scanopy.net; then
+		echo "Still online: the block didn't take."
+		exit 1
+	fi
+	echo "The stand-in machine is offline. Its UI stays at http://localhost:$UI_PORT."
+}
+
+# The Windows VM in VMware Fusion: Windows 11 ARM64 with the Visual Studio Build Tools, the Npcap
+# SDK and Rust. It builds x64, the architecture of the released Windows binaries, which it runs
+# under emulation. Its sshd runs PowerShell as the shell.
+WIN_USER=mayaf
+WIN_SSH=(-i "$HOME/.ssh/scanopy-vm" -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o ConnectTimeout=5
+	-o BatchMode=yes -o StrictHostKeyChecking=accept-new)
+WIN_HOST=
+WIN_LOCAL_DIR='C:\scanopy-local'
+
+# Its address. VMware's NAT leases it a new one now and then, so this tries each address vmnet8 has
+# leased, newest first, and takes the one where the key signs in to Windows. SCANOPY_WIN_HOST
+# skips the search.
+win_find() {
+	if [ -n "${SCANOPY_WIN_HOST:-}" ]; then WIN_HOST=$SCANOPY_WIN_HOST; return; fi
+	local ip
+	for ip in $(awk '/^lease /{ip=$2} /^[[:space:]]+starts /{print $3, $4, ip}' \
+		/var/db/vmware/vmnet-dhcpd-vmnet8.leases 2>/dev/null | sort -r | awk '!seen[$3]++ {print $3}'); do
+		nc -z -G 2 "$ip" 22 >/dev/null 2>&1 || continue
+		if ssh "${WIN_SSH[@]}" "$WIN_USER@$ip" 'echo $env:OS' 2>/dev/null | grep -q Windows_NT; then
+			WIN_HOST=$ip
+			return
+		fi
+	done
+	echo "The Windows VM isn't answering. Start it in VMware Fusion and wait for the sign-in screen, then run this again."
+	echo "If it is running, set SCANOPY_WIN_HOST to its address (arp -an | grep 172.16.173)."
+	exit 1
+}
+
+# Runs the PowerShell script on stdin on the VM. An encoded command, because quotes nested inside
+# an ssh command don't survive the trip.
+win_ps() {
+	local b64
+	b64=$(iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
+	ssh "${WIN_SSH[@]}" "$WIN_USER@$WIN_HOST" "powershell -NoProfile -NonInteractive -EncodedCommand $b64" 2>&1 |
+		tr -d '\r' | { grep -iv 'clixml\|<objs\|progress\|preparing' || true; }
+}
+
+# `load` for the Windows VM: the source goes over, and the VM builds the scanopy CLI plus the
+# picked binaries into C:\scanopy-local under their release names, with cli.ps1 and SHA256SUMS. A
+# profile script for every PowerShell session then serves those files in place of their release
+# URLs, the way the curl wrapper does on Linux. The server install sets up the integrated daemon
+# from the same folder, so picking the server also builds the daemon.
+win_load() {
+	local daemon=false server=false pick
+	for pick in "$@"; do
+		case "$pick" in
+		1 | daemon) daemon=true ;;
+		2 | server-binary) server=true daemon=true ;;
+		cli) ;;
+		*) echo "Unknown pick: $pick (daemon or server-binary)"; exit 1 ;;
+		esac
+	done
+	if $server; then
+		(cd "$ROOT/ui" && ${SCANOPY_BUILD_WRAPPER:-} npm run build)
+	fi
+
+	local stage paths=(backend cli.ps1) bins="--bin scanopy"
+	if $daemon; then bins="$bins --bin daemon"; fi
+	if $server; then
+		paths+=(ui/build)
+		bins="$bins --bin server --features embed-ui"
+	fi
+	stage=$(mktemp -d)
+	COPYFILE_DISABLE=1 tar czf "$stage/src.tgz" -C "$ROOT" --exclude backend/target "${paths[@]}"
+	echo "Copying the source to the Windows VM ($WIN_HOST)..."
+	echo "put $stage/src.tgz scanopy-src.tgz" | sftp -b - "${WIN_SSH[@]}" "$WIN_USER@$WIN_HOST" >/dev/null
+	rm -rf "$stage"
+
+	echo "Building on the Windows VM. A first build takes about 10 minutes."
+	{
+		echo "\$bins = '$bins'; \$daemon = \$$daemon; \$server = \$$server; \$dir = '$WIN_LOCAL_DIR'"
+		cat <<'PS'
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$src = "$env:USERPROFILE\scanopy-src"
+if (Test-Path $src) { Remove-Item -Recurse -Force $src }
+New-Item -ItemType Directory $src | Out-Null
+# -m stamps every file with now, so cargo rebuilds what changed even when the Mac's copy is older
+# than the last build.
+tar -xzmf "$env:USERPROFILE\scanopy-src.tgz" -C $src
+if ($LASTEXITCODE) { exit 1 }
+$bat = "$env:USERPROFILE\scanopy-local-build.bat"
+Set-Content -Encoding ascii $bat @"
+@echo off
+call "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" arm64_amd64 >nul || exit /b 1
+set LIB=C:\npcap-sdk\Lib\x64;%LIB%
+set CARGO_TARGET_DIR=%USERPROFILE%\scanopy-target
+set CARGO_PROFILE_DEV_DEBUG=0
+cd /d %USERPROFILE%\scanopy-src\backend
+"%USERPROFILE%\.cargo\bin\rustup.exe" target add x86_64-pc-windows-msvc >nul 2>&1
+"%USERPROFILE%\.cargo\bin\cargo.exe" build --target x86_64-pc-windows-msvc $bins
+"@
+cmd /c $bat
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+$out = "$env:USERPROFILE\scanopy-target\x86_64-pc-windows-msvc\debug"
+if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+New-Item -ItemType Directory $dir | Out-Null
+Copy-Item "$out\scanopy.exe" "$dir\scanopy-windows-amd64.exe"
+if ($daemon) { Copy-Item "$out\daemon.exe" "$dir\scanopy-daemon-windows-amd64.exe" }
+if ($server) { Copy-Item "$out\server.exe" "$dir\scanopy-server-windows-amd64.exe" }
+Copy-Item "$src\cli.ps1" "$dir\cli.ps1"
+$sums = Get-ChildItem $dir | ForEach-Object {
+    '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $_.Name
+}
+Set-Content -Encoding ascii "$dir\SHA256SUMS" $sums
+
+# Every PowerShell session loads this, through the all-users profile.
+$hook = 'C:\ProgramData\scanopy-local.ps1'
+$body = @'
+# Written by tools/install/install-test-env.sh in the Scanopy repo. A release download of a file that
+# C:\scanopy-local holds reads that file instead, so a pasted install command uses the local build.
+function Get-ScanopyLocal($Arguments) {
+    $uri = $Arguments | Where-Object { $_ -is [string] -and $_ -match '^https?://' } | Select-Object -First 1
+    foreach ($base in 'https://get.scanopy.net/latest/', 'https://github.com/scanopy/scanopy/releases/latest/download/') {
+        if ($uri -and $uri.StartsWith($base)) {
+            $file = Join-Path 'C:\scanopy-local' $uri.Substring($base.Length)
+            if (Test-Path -PathType Leaf $file) { return $file }
+        }
+    }
+}
+function Copy-ScanopyLocal($File, $Arguments) {
+    $i = [array]::IndexOf(@($Arguments), '-OutFile')
+    if ($i -ge 0) { Copy-Item $File $Arguments[$i + 1] } else { Get-Content -Raw $File }
+}
+function Invoke-WebRequest {
+    $local = Get-ScanopyLocal $args
+    if ($local) { return Copy-ScanopyLocal $local $args }
+    Microsoft.PowerShell.Utility\Invoke-WebRequest @args
+}
+function Invoke-RestMethod {
+    $local = Get-ScanopyLocal $args
+    if ($local) { return Copy-ScanopyLocal $local $args }
+    Microsoft.PowerShell.Utility\Invoke-RestMethod @args
+}
+'@
+# `scanopy daemon install` and the server install's own script download without PowerShell's
+# cmdlets, so the CLI reads the folder from this variable.
+if ($daemon) { $body += "`n`$env:SCANOPY_RELEASE_DIR = '$dir'`n" }
+Set-Content -Encoding utf8 $hook $body
+$all = "$PSHOME\Profile.ps1"
+$line = "if (Test-Path '$hook') { . '$hook' }"
+if (-not ((Test-Path $all) -and (Select-String -Quiet -SimpleMatch $line $all))) { Add-Content $all $line }
+# A profile runs only where scripts may, which Windows' default policy refuses.
+try { Set-ExecutionPolicy -Scope LocalMachine RemoteSigned -Force } catch {}
+PS
+	} | win_ps
+
+	local loaded="CLI"
+	if $daemon; then loaded="$loaded, daemon"; fi
+	if $server; then loaded="$loaded, server binary"; fi
+	echo "Loaded into the Windows VM: $loaded."
+}
+
+# PowerShell on the Windows VM, signed in over SSH. An administrator's SSH session runs elevated,
+# as the install commands need.
+win_shell() {
+	[ -n "$WIN_HOST" ] || win_find
+	ssh -t "${WIN_SSH[@]/BatchMode=yes/BatchMode=no}" "$WIN_USER@$WIN_HOST"
+}
+
+cloud_up() {
+	curl -s -m 2 -o /dev/null http://localhost:60072/api/health
+}
+
+# Starts `make dev-server-selfhosted` in the background when nothing answers on 60072, and waits
+# for it. It keeps running after the shell closes, so the next `start` reuses it, and `down` stops
+# it.
+ensure_cloud() {
+	if cloud_up; then
+		echo "Using the dev Cloud already running on localhost:60072."
+		[ -f "$CLOUD_PID" ] || echo "  Started outside this script: daemon commands reach the stand-in only if it was started with make dev-server-selfhosted."
+		return
+	fi
+	echo "Starting the dev Cloud (make dev-server-selfhosted). Its log: $CLOUD_LOG"
+	# Job control puts it in its own process group, which `down` stops as a whole.
+	set -m
+	(cd "$ROOT" && exec nohup make dev-server-selfhosted) >"$CLOUD_LOG" 2>&1 </dev/null &
+	echo $! >"$CLOUD_PID"
+	set +m
+	local waited=0
+	until cloud_up; do
+		if ! kill -0 "$(cat "$CLOUD_PID")" 2>/dev/null; then
+			rm -f "$CLOUD_PID"
+			echo "The dev Cloud exited. The end of its log:"
+			tail -20 "$CLOUD_LOG"
+			exit 1
+		fi
+		sleep 3
+		waited=$((waited + 3))
+		if [ $((waited % 60)) -eq 0 ]; then echo "  Still starting ($((waited / 60)) min)..."; fi
+	done
+	echo "The dev Cloud is up: http://localhost:60072"
+}
+
+stop_cloud() {
+	[ -f "$CLOUD_PID" ] || return 0
+	kill -TERM -- "-$(cat "$CLOUD_PID")" 2>/dev/null && echo "Stopped the dev Cloud." || true
+	rm -f "$CLOUD_PID"
+}
+
+# Prints the names of the picked builds, from a numbered list of `options`.
+ask_builds() {
+	local options=("$@") answer pick i
+	echo "Build from this checkout (the scanopy CLI is always built):" >&2
+	for i in "${!options[@]}"; do echo "  $((i + 1))) ${options[$i]}" >&2; done
+	read -r -p "Pick any, separated by spaces (Enter for none): " -a answer || true
+	for pick in ${answer[@]+"${answer[@]}"}; do
+		if [[ "$pick" =~ ^[0-9]+$ ]] && [ "$pick" -ge 1 ] && [ "$pick" -le ${#options[@]} ]; then
+			echo "${options[$((pick - 1))]}"
+		else
+			echo "$pick"
+		fi
+	done
+}
+
+# The one command: asks which machine and which builds, then starts the machine, loads the builds,
+# starts the dev Cloud and opens a shell on the machine.
+start() {
+	local machine
+	echo "Which machine?"
+	echo "  1) Linux, binary install (Debian 12 with systemd)"
+	echo "  2) Linux, Docker Compose install"
+	echo "  3) Windows (the VMware VM)"
+	read -r -p "Machine [1]: " machine || true
+	case "${machine:-1}" in
+	1 | binary) machine=binary ;;
+	2 | compose) machine=compose ;;
+	3 | windows) machine=windows ;;
+	*) echo "Unknown machine: $machine"; exit 1 ;;
+	esac
+
+	local picks=()
+	if [ "$machine" = windows ]; then
+		win_find
+		echo "Windows VM: $WIN_HOST"
+		while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds daemon server-binary)
+		win_load cli ${picks[@]+"${picks[@]}"}
+		ensure_cloud
+		echo "Opening PowerShell on the VM. Paste the wizard's Windows command."
+		win_shell
+		return
+	fi
+
+	if running && [ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
+		local fresh
+		read -r -p "A $machine stand-in is already running. Start it fresh, removing what's installed on it? [y/N] " fresh || true
+		case "$fresh" in [yY]*) up "$machine" ;; esac
+	else
+		up "$machine"
+	fi
+	local options=(daemon server-binary)
+	[ "$machine" = compose ] && options=(daemon server-image)
+	while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds "${options[@]}")
+	load cli ${picks[@]+"${picks[@]}"}
+	ensure_cloud
+	echo "Opening a shell on the stand-in. Paste the wizard's command."
+	shell
+}
+
+case "${1:-}" in
+start) start ;;
+up) up "${2:-}" ;;
+shell) shell ;;
+windows-shell) win_shell ;;
+copy) copy "${2:-}" ;;
+offline) offline ;;
+load) shift; load "$@" ;;
+down)
+	docker rm -f "$NAME" >/dev/null 2>&1 && echo "Removed the stand-in machine." || echo "No stand-in machine to remove."
+	stop_cloud
+	;;
+cloud-url) cloud_url ;;
+*) usage ;;
+esac
