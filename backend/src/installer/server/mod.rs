@@ -5,13 +5,15 @@
 //! page shows, rendered here with the real key, passwords and instance id, so the browser's
 //! command and the CLI install the same thing. The steps around it classify what fails.
 
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anyhow::Result;
 use async_trait::async_trait;
 use clap::Args;
 use serde::Deserialize;
+
+pub mod download;
 
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{DockerReady, Elevated, PortFree, ServiceManagerPresent};
@@ -21,7 +23,8 @@ use crate::installer::runner::{
 };
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, render_server_install,
+    InstallMethod, STEP_PREFIX, ServerInstallSettings, ServerInstallValues, ServerOs,
+    render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::servers::handlers::ServerInstallReportRequest;
@@ -114,10 +117,11 @@ impl ServerInstallArgs {
     }
 }
 
-/// What Scanopy Cloud returns for the key's saved setup.
+/// What Scanopy Cloud returns for the key's saved setup, or what an air-gapped server's folder
+/// holds, which has no instance id: the server never checks in.
 #[derive(Debug, Clone, Deserialize)]
 struct FetchedInstall {
-    instance_id: uuid::Uuid,
+    instance_id: Option<uuid::Uuid>,
     settings: ServerInstallSettings,
 }
 
@@ -141,6 +145,13 @@ impl ServerInstall {
             .trim_end_matches('/')
     }
 
+    /// The copied folder an air-gapped server installs from: the release folder, when it holds the
+    /// setup `scanopy server download` wrote.
+    fn offline_folder(&self) -> Option<std::path::PathBuf> {
+        crate::installer::download::release_dir(self.args.release_dir.as_deref())
+            .filter(|dir| dir.join(download::SETTINGS_FILE).is_file())
+    }
+
     fn method(&self) -> InstallMethod {
         InstallMethod::from_docker(self.args.docker)
     }
@@ -158,7 +169,7 @@ impl ServerInstall {
             license_key: self.args.license_key.clone(),
             smtp_password: self.args.smtp_password.clone(),
             database_password: self.args.database_password.clone(),
-            instance_id: Some(fetched.instance_id),
+            instance_id: fetched.instance_id,
         };
         let script = render_server_install(
             &fetched.settings,
@@ -168,6 +179,10 @@ impl ServerInstall {
         )
         .command(self.method())
         .map(|command| command.install.clone())?;
+        // An air-gapped script reads the copied folder's files and downloads nothing.
+        if fetched.settings.air_gapped {
+            return Some(script);
+        }
         Some(
             match crate::installer::download::release_dir(self.args.release_dir.as_deref()) {
                 Some(dir) => crate::installer::download::localize_downloads(&script, &dir),
@@ -187,7 +202,12 @@ impl ServerInstall {
         steps.push(Box::new(PortFree {
             port: |_: &Self| SERVER_PORT,
         }));
-        steps.push(Box::new(FetchSettings));
+        if self.offline_folder().is_some() {
+            steps.push(Box::new(LoadSettings));
+            steps.push(Box::new(FolderMatchesHost));
+        } else {
+            steps.push(Box::new(FetchSettings));
+        }
         steps.push(Box::new(CheckSecrets));
         steps.push(Box::new(RunInstall));
         steps.push(Box::new(WaitHealthy));
@@ -207,7 +227,11 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
     let install = settings.steps();
     let mut ctx = InstallContext {
         platform: Platform::current(),
-        reporter: install_reporter(&settings.args),
+        // An air-gapped server makes no outbound connections, reports included.
+        reporter: match settings.offline_folder() {
+            Some(_) => None,
+            None => install_reporter(&settings.args),
+        },
         settings,
     };
     install.run(&mut ctx).await.map_err(|err| {
@@ -383,6 +407,92 @@ impl InstallStep<ServerInstall> for FetchSettings {
     }
 }
 
+/// The setup `scanopy server download` wrote into the copied folder of an air-gapped server.
+struct LoadSettings;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for LoadSettings {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Reading the server setup from the copied folder"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let settings = &mut ctx.settings;
+        let path = settings
+            .offline_folder()
+            .map(|dir| dir.join(download::SETTINGS_FILE))
+            .ok_or_else(|| {
+                StepError::new(InstallFailure::SettingsMissing, "the folder holds no setup")
+            })?;
+        let setup = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<ServerInstallSettings>(&bytes).ok())
+            .filter(|setup| setup.air_gapped)
+            .ok_or_else(|| {
+                StepError::new(
+                    InstallFailure::SettingsMissing,
+                    format!(
+                        "{} isn't an air-gapped setup. Run the download command again and copy its folder over.",
+                        path.display()
+                    ),
+                )
+            })?;
+        if (setup.os == ServerOs::Windows) != cfg!(windows) {
+            return Err(StepError::new(
+                InstallFailure::OsMismatch,
+                "the folder was downloaded for another operating system",
+            ));
+        }
+        settings.fetched = Some(FetchedInstall {
+            instance_id: None,
+            settings: setup,
+        });
+        Ok(())
+    }
+}
+
+/// The copied folder's files are for this host's architecture, and its PostgreSQL packages for
+/// this host's release.
+struct FolderMatchesHost;
+
+#[async_trait]
+impl InstallStep<ServerInstall> for FolderMatchesHost {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the folder was downloaded for this server"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+        let Some(fetched) = &ctx.settings.fetched else {
+            return Ok(());
+        };
+        let os_release = std::fs::read_to_string("/etc/os-release")
+            .ok()
+            .and_then(|text| os_release_id(&text));
+        match fetched.settings.offline_host_mismatch(
+            ctx.settings.method(),
+            std::env::consts::ARCH,
+            os_release.as_deref(),
+        ) {
+            Some(detail) => Err(StepError::new(InstallFailure::UnsupportedPlatform, detail)),
+            None => Ok(()),
+        }
+    }
+}
+
+/// `$ID $VERSION_ID` from the text of `/etc/os-release`.
+fn os_release_id(text: &str) -> Option<String> {
+    let field = |name: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .map(|value| value.trim().trim_matches('"').to_string())
+    };
+    Some(format!("{} {}", field("ID")?, field("VERSION_ID")?))
+}
+
 /// The passwords the setup asks for, which stay off Scanopy Cloud, are on the command.
 struct CheckSecrets;
 
@@ -459,24 +569,55 @@ impl InstallStep<ServerInstall> for RunInstall {
             command.args(["-c", &script]);
             command
         };
-        let status = tokio::task::spawn_blocking(move || command.status())
+        if let Some(folder) = ctx.settings.offline_folder() {
+            command.current_dir(folder);
+        }
+        let script_runner =
+            move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {
+                use std::io::{BufRead, BufReader};
+                let mut child = command.stdout(Stdio::piped()).spawn()?;
+                // The script announces each step as it starts. The last one announced is the one
+                // that stopped it, which the failure names.
+                let mut last_step = None;
+                if let Some(stdout) = child.stdout.take() {
+                    for line in BufReader::new(stdout).lines() {
+                        let line = line?;
+                        println!("{line}");
+                        if let Some(step) = line.strip_prefix(STEP_PREFIX) {
+                            last_step = Some(step.to_string());
+                        }
+                    }
+                }
+                Ok((child.wait()?, last_step))
+            };
+        let (status, last_step) = tokio::task::spawn_blocking(script_runner)
             .await
             .map_err(|e| StepError::new(InstallFailure::ServiceRegisterFailed, e))?
             .map_err(|e| StepError::new(InstallFailure::ServiceRegisterFailed, e))?;
         if status.success() {
             return Ok(());
         }
-        let failure = if ctx.settings.args.docker {
-            // The compose script's last step starts the containers. Anything before it is a
-            // download, which reports its own line above.
-            InstallFailure::Crashed
-        } else {
-            InstallFailure::ServiceRegisterFailed
+        let failure = script_failure(last_step.as_deref(), ctx.settings.args.docker);
+        let details = match last_step {
+            Some(step) => {
+                format!("the install script stopped at \"{step}\" ({status}); its output is above")
+            }
+            None => format!("the install script stopped ({status}); its output is above"),
         };
-        Err(StepError::new(
-            failure,
-            format!("the install script stopped ({status}); its output is above"),
-        ))
+        Err(StepError::new(failure, details))
+    }
+}
+
+/// What a script that stopped at `last_step` failed at. A PostgreSQL step failed installing the
+/// database. Otherwise the compose script's work after its downloads is starting the containers,
+/// and the binary script's is placing and registering services.
+fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
+    if last_step.is_some_and(|step| step.contains("PostgreSQL")) {
+        InstallFailure::DatabaseInstallFailed
+    } else if docker {
+        InstallFailure::Crashed
+    } else {
+        InstallFailure::ServiceRegisterFailed
     }
 }
 

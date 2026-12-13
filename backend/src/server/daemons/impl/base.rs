@@ -140,7 +140,8 @@ impl DaemonBase {
     /// before: a daemon that already reported it from an OS-reporting version is held to it, and a
     /// daemon reporting for the first time after an upgrade adopts what it reports, because the
     /// pick it was created with was never verified and refusing would lock a working daemon out.
-    /// A daemon that has never connected is held to its pick: it is being installed now.
+    /// A daemon that has never connected adopts what it reports too: its OS was a pick in the setup
+    /// wizard, which defaults to the browser's, and the Linux and macOS install commands are the same.
     pub fn accept_reported_os(
         &mut self,
         reported: Option<DaemonOs>,
@@ -155,8 +156,8 @@ impl DaemonBase {
         if expected == actual {
             return Ok(ReportedOsOutcome::Unchanged);
         }
-        let verified_before = self.last_seen.is_none()
-            || crate::server::daemons::r#impl::version::supports_os_reporting(
+        let verified_before = self.last_seen.is_some()
+            && crate::server::daemons::r#impl::version::supports_os_reporting(
                 self.version.as_ref(),
             );
         if verified_before {
@@ -506,16 +507,16 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_being_installed_on_another_os_is_refused() {
-        let mut base = daemon(Some(DaemonOs::Windows), None, false);
+    fn a_daemon_being_installed_on_another_os_adopts_it() {
+        // The wizard picked macOS from the browser, and the same command installed it on Linux.
+        let mut base = daemon(Some(DaemonOs::MacOS), None, false);
         assert_eq!(
             base.accept_reported_os(Some(DaemonOs::Linux)),
-            Err(DaemonOsMismatch {
-                expected: DaemonOs::Windows,
-                actual: DaemonOs::Linux,
+            Ok(ReportedOsOutcome::Adopted {
+                picked: DaemonOs::MacOS
             })
         );
-        assert_eq!(base.os, Some(DaemonOs::Windows));
+        assert_eq!(base.os, Some(DaemonOs::Linux));
     }
 
     #[test]

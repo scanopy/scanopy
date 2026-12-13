@@ -55,7 +55,11 @@ impl DaemonService {
         let stored = daemon.clone();
         let before = daemon.base.clone();
 
-        self.check_reported_os(&mut daemon, status.os)?;
+        if let Err(e) = self.check_reported_os(&mut daemon, status.os) {
+            self.record_install_refusal(daemon_id, InstallFailure::OsMismatch)
+                .await;
+            return Err(e);
+        }
 
         daemon.base.last_seen = Some(crate::server::shared::clock::now());
         // NOTE: We intentionally do NOT update URL from status.

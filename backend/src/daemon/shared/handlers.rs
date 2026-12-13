@@ -1,3 +1,8 @@
+use crate::installer::report::{
+    DAEMON_INSTALL_REPORT_FILE, DAEMON_INSTALL_REPORT_PATH, InstallOutcome, InstallReportRequest,
+    InstallStage,
+};
+use crate::server::shared::types::api::ApiError;
 use crate::{
     daemon::{
         discovery::handlers as discovery_handlers,
@@ -51,6 +56,7 @@ pub fn create_router(state: Arc<DaemonAppState>, mode: DaemonMode) -> Router<Arc
     let authenticated_routes = Router::new()
         .route("/api/status", get(get_status))
         .route("/api/first-contact", post(handle_first_contact))
+        .route(DAEMON_INSTALL_REPORT_PATH, get(get_install_report))
         .route("/api/poll", get(get_discovery_poll))
         .route(
             "/api/discovery/entities-created",
@@ -198,6 +204,16 @@ async fn handle_first_contact(
 
     state.config.set_capabilities(capabilities).await?;
 
+    // The install that set this daemon up waits for this contact as its last stage.
+    write_install_report(
+        &state,
+        InstallReportRequest {
+            stage: InstallStage::Connect,
+            outcome: InstallOutcome::Reached,
+        },
+    )
+    .await;
+
     // Return current status (saves an extra round-trip)
     let status = state.services.daemon_state.get_status().await;
     Ok(Json(ApiResponse::success(status)))
@@ -289,4 +305,31 @@ async fn receive_created_entities(
     Ok(Json(ApiResponse::success(
         "Created entities acknowledged".to_string(),
     )))
+}
+
+/// The install report the installer left in this daemon's config folder, for the server to
+/// collect on its poll. Only a ServerPoll install leaves one.
+async fn get_install_report(
+    State(state): State<Arc<DaemonAppState>>,
+) -> ApiResult<Json<ApiResponse<InstallReportRequest>>> {
+    let path = state.config.dir().join(DAEMON_INSTALL_REPORT_FILE);
+    let report = tokio::fs::read(&path)
+        .await
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<InstallReportRequest>(&bytes).ok())
+        .ok_or_else(|| ApiError::not_found("No install report".to_string()))?;
+    Ok(Json(ApiResponse::success(report)))
+}
+
+/// Replace the installer's report with `report`, when the installer left one.
+async fn write_install_report(state: &DaemonAppState, report: InstallReportRequest) {
+    let path = state.config.dir().join(DAEMON_INSTALL_REPORT_FILE);
+    if !path.exists() {
+        return;
+    }
+    if let Ok(bytes) = serde_json::to_vec(&report)
+        && let Err(e) = tokio::fs::write(&path, bytes).await
+    {
+        tracing::warn!(target: LOG_TARGET, error = %e, "Couldn't update the install report");
+    }
 }

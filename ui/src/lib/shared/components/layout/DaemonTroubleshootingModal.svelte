@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { connectionChecklistApplies } from '#lib/shared/components/setup/connection-status.ts';
 	import GenericModal from './GenericModal.svelte';
 	import TroubleshootingChecklist from '#lib/features/daemons/components/TroubleshootingChecklist.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
@@ -67,11 +68,12 @@
 	{#if daemon}
 		<div class="min-h-0 flex-1 space-y-4 overflow-auto p-6">
 			<!-- A daemon that never connected may still have reported how far its install got, and
-			     why it stopped. A failed install's cause replaces the connection checklist. -->
+			     why it stopped. Each stage's failure carries its own fix, so the connection
+			     checklist shows only when the install stopped at connecting, or never reported. -->
 			{#if daemon.last_seen == null && daemon.install_report}
 				<InstallStages target="daemon" report={daemon.install_report} />
 			{/if}
-			{#if !(daemon.last_seen == null && daemon.install_report?.outcome.type === 'failed')}
+			{#if daemon.last_seen != null || connectionChecklistApplies(daemon.install_report)}
 				<TroubleshootingChecklist
 					mode={daemon.mode}
 					serverUrl={configQuery.data?.public_url ?? ''}

@@ -2,6 +2,7 @@
 //! daemon's first connection. The setup wizard shows them as the install's progress.
 use super::*;
 use crate::installer::report::{InstallFailure, InstallReport, InstallTarget};
+use crate::server::daemons::r#impl::api::DaemonInstallCheck;
 use crate::server::live_updates::types::LiveDaemonUpdate;
 use crate::server::shared::events::types::AnalyticsOperation;
 
@@ -22,6 +23,14 @@ impl DaemonService {
             .await?
             .filter(|d| d.base.site_id == site_id)
             .ok_or_else(|| ApiError::entity_not_found::<Daemon>(daemon_id))?;
+        if daemon.base.install_report.is_some_and(|current| {
+            // The server collects a ServerPoll install's report on every poll, so the same
+            // report arrives again and again. It keeps the time it first arrived.
+            (current.stage == report.stage && current.outcome == report.outcome)
+                || !current.replaced_by(&report)
+        }) {
+            return Ok(());
+        }
         daemon.base.install_report = Some(report);
         let daemon = self
             .update(
@@ -33,6 +42,34 @@ impl DaemonService {
         self.announce_install_report(&daemon);
         self.publish_install_reported(&daemon, &report, auth).await;
         Ok(())
+    }
+
+    /// What this daemon's first connection would meet, for `scanopy daemon install` to check
+    /// before it installs anything and to watch for the connection after: the refusal the server
+    /// would answer with, and whether the daemon has connected. Changes nothing.
+    pub async fn install_check(
+        &self,
+        daemon_id: Uuid,
+        site_id: Uuid,
+        version: &Version,
+        os: Option<DaemonOs>,
+    ) -> Result<DaemonInstallCheck, ApiError> {
+        let daemon = self
+            .get_by_id(&daemon_id)
+            .await?
+            .filter(|d| d.base.site_id == site_id)
+            .ok_or_else(|| ApiError::entity_not_found::<Daemon>(daemon_id))?;
+        let refusal = if DaemonVersionPolicy::default().rejects(version) {
+            Some(InstallFailure::VersionTooOld)
+        } else if daemon.base.clone().accept_reported_os(os).is_err() {
+            Some(InstallFailure::OsMismatch)
+        } else {
+            None
+        };
+        Ok(DaemonInstallCheck {
+            refusal,
+            connected: daemon.base.last_seen.is_some(),
+        })
     }
 
     /// Record why the server refused a daemon that has never connected, so the setup wizard shows

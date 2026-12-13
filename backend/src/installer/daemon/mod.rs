@@ -46,7 +46,9 @@ use crate::daemon::shared::config::{
 };
 use crate::server::daemons::r#impl::base::DaemonMode;
 
+mod connect;
 pub mod install;
+mod port_report;
 mod prompt;
 pub mod upgrade;
 use prompt::{ambiguous_target_prompt, installed_summary};

@@ -27,7 +27,7 @@ fn fetched(settings: ServerInstallSettings) -> ServerInstall {
             "smtp",
         ]),
         fetched: Some(FetchedInstall {
-            instance_id: uuid::Uuid::from_u128(7),
+            instance_id: Some(uuid::Uuid::from_u128(7)),
             settings,
         }),
     }
@@ -103,4 +103,78 @@ fn a_setup_needing_a_password_the_command_lacks_is_refused() {
         missing_secret(&settings, &args(&["--database-password", "p"])),
         None
     );
+}
+
+/// An air-gapped install reads the setup `scanopy server download` left in the folder, makes no
+/// report, and runs the offline script, which reads the folder's files.
+#[tokio::test]
+async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let setup = ServerInstallSettings {
+        public_url: Some("https://scanopy.example.com".to_string()),
+        air_gapped: true,
+        os: if cfg!(windows) {
+            ServerOs::Windows
+        } else {
+            ServerOs::Linux
+        },
+        ..Default::default()
+    };
+    std::fs::write(
+        folder.path().join(download::SETTINGS_FILE),
+        serde_json::to_vec(&setup).unwrap(),
+    )
+    .unwrap();
+    let release_dir = folder.path().to_str().unwrap();
+    let settings = ServerInstall {
+        args: args(&["--docker", "--release-dir", release_dir]),
+        fetched: None,
+    };
+    assert!(settings.offline_folder().is_some());
+    let mut ctx = InstallContext {
+        platform: Platform::current(),
+        reporter: None,
+        settings,
+    };
+    LoadSettings.run(&mut ctx).await.unwrap();
+    let fetched = ctx.settings.fetched.as_ref().unwrap();
+    assert_eq!(fetched.settings, setup);
+    assert_eq!(fetched.instance_id, None);
+
+    let offline = render_server_install(
+        &setup,
+        DownloadSource::Scarf,
+        None,
+        &ServerInstallValues {
+            license_key: "key".to_string(),
+            ..ServerInstallValues::placeholders()
+        },
+    );
+    let expected = offline
+        .command(InstallMethod::Compose)
+        .map(|command| command.install.clone());
+    assert!(expected.is_some());
+    assert_eq!(ctx.settings.script(), expected);
+}
+
+#[test]
+fn a_folder_downloaded_for_another_host_is_refused() {
+    let setup = ServerInstallSettings {
+        air_gapped: true,
+        arch: crate::server::license::install_artifacts::ServerArch::Arm64,
+        ..Default::default()
+    };
+    assert!(
+        setup
+            .offline_host_mismatch(InstallMethod::Compose, "x86_64", None)
+            .is_some()
+    );
+    assert!(
+        setup
+            .offline_host_mismatch(InstallMethod::Compose, "aarch64", None)
+            .is_none()
+    );
+    let release =
+        os_release_id("PRETTY_NAME=\"Debian GNU/Linux 12\"\nID=debian\nVERSION_ID=\"12\"\n");
+    assert_eq!(release.as_deref(), Some("debian 12"));
 }

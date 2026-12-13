@@ -542,6 +542,16 @@ pub struct DaemonStartupRequest {
     pub os: Option<DaemonOs>,
 }
 
+/// What a daemon's first connection would meet, checked by its installer before it installs
+/// anything and watched after it starts the daemon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct DaemonInstallCheck {
+    /// Why the server would refuse this daemon, or none.
+    pub refusal: Option<crate::installer::report::InstallFailure>,
+    /// Whether the daemon has connected.
+    pub connected: bool,
+}
+
 /// Server capabilities returned on startup/registration
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ServerCapabilities {

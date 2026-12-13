@@ -93,7 +93,12 @@
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
 		settings_serverSetup_trialStarted,
-		settings_serverSetup_trialPriceNote,
+		settings_serverSetup_trialThenPrice,
+		settings_serverSetup_planTrialUntil,
+		settings_serverSetup_keyMovesPlanAndReplacesKey,
+		settings_serverSetup_airGappedSwitchesPlan,
+		settings_serverSetup_airGappedSwitchesPlanTerms,
+		settings_serverSetup_switchesKeyForAll,
 		settings_serverSetup_airGappedTrialLock,
 		settings_serverSetup_airGappedCommitment,
 		billing_rateYearly,
@@ -208,19 +213,10 @@
 	// Why the last key request failed, said beside the button: the trial couldn't start (the
 	// button retries), or the plan change didn't come through.
 	let generateError = $state<string | null>(null);
-	// Beside the button that issues the key: when the trial ends, what the plan costs after it,
-	// and what happens to the server without a payment method. Starting the trial is where the
-	// price matters, so it is said there, not first learned when the trial ends.
-	// Beside the same button, for an air-gapped key: it holds the plan and the key type until its
-	// period ends, the trial's end and then each paid period's (`license_paid_through`). A key that
-	// moves the org to another plan says so, with its date, on its card instead.
-	let keyLockNote = $derived.by(() => {
-		if (!airGapped || !access.available || access.switchesPlan) return null;
-		return access.isTrialing || trialPending
-			? settings_serverSetup_airGappedTrialLock()
-			: settings_serverSetup_airGappedCommitment();
-	});
-	let trialPriceNote = $derived.by(() => {
+	// Under the button that issues the key, what issuing it commits the org to: the trial's end
+	// and the price after it, then what the key changes. Issuing the key is where these take
+	// effect, so they are said there rather than on the cards.
+	let trialNote = $derived.by(() => {
 		const org = organizationQuery.data;
 		const planType = keyPlanType(airGapped, access, org);
 		const plan = selfHostedPlans(purchasablePlans, org?.plan?.rate ?? 'Year').find(
@@ -230,10 +226,52 @@
 		const end = trialEndDate(planTrial(plan, org, trialPending));
 		if (!end) return null;
 		const rate = plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly();
-		return settings_serverSetup_trialPriceNote({
-			date: formatLongDate(end),
-			price: `${wholeDollarPrice(plan.base_cents)}${rate}`
-		});
+		return {
+			until: settings_serverSetup_planTrialUntil({ date: formatLongDate(end) }),
+			then: settings_serverSetup_trialThenPrice({
+				price: `${wholeDollarPrice(plan.base_cents)}${rate}`
+			})
+		};
+	});
+	// What the key changes: the plan an air-gapped key moves the org to, the key every server
+	// needs when the type changes, and how long an air-gapped key holds the plan and the type (the
+	// trial's end, then each paid period's `license_paid_through`).
+	let keyNotes = $derived.by<string[]>(() => {
+		const org = organizationQuery.data;
+		const orgPlanType = org?.plan?.type ?? null;
+		const replacesKey = heldKeyType != null && heldKeyType !== deployment;
+		const movesTo =
+			airGapped && access.available && access.switchesPlan && access.airGappedPlan
+				? access.airGappedPlan
+				: null;
+		const notes: string[] = [];
+		if (movesTo) {
+			const plan = billingPlans.getName(movesTo.type);
+			notes.push(
+				replacesKey
+					? settings_serverSetup_keyMovesPlanAndReplacesKey({ plan })
+					: settings_serverSetup_airGappedSwitchesPlan({ plan })
+			);
+			const end = trialEndDate(planTrial(movesTo, org, trialPending));
+			if (orgPlanType && end) {
+				notes.push(
+					settings_serverSetup_airGappedSwitchesPlanTerms({
+						current: billingPlans.getName(orgPlanType),
+						date: formatLongDate(end)
+					})
+				);
+			}
+			return notes;
+		}
+		if (replacesKey) notes.push(settings_serverSetup_switchesKeyForAll());
+		if (airGapped && access.available) {
+			notes.push(
+				access.isTrialing || trialPending
+					? settings_serverSetup_airGappedTrialLock()
+					: settings_serverSetup_airGappedCommitment()
+			);
+		}
+		return notes;
 	});
 	// The key type chosen for this server. The install step issues a key of this type.
 	let deployment = $state<LicenseKeyType>('Online');
@@ -272,7 +310,13 @@
 	// The command is fetched as soon as the settings are, so the step opens without waiting. Until
 	// the user picks, the architecture and OS it's fetched for are placeholders it doesn't show.
 	let requestSettings = $derived(
-		settings && { ...settings, os, arch: arch ?? 'amd64', distro: distro ?? 'debian12' }
+		settings && {
+			...settings,
+			os,
+			arch: arch ?? 'amd64',
+			distro: distro ?? 'debian12',
+			method
+		}
 	);
 	// On an existing database the binary installs no PostgreSQL, so the server's OS doesn't matter.
 	let existingDatabase = $derived(settings?.external_database != null);
@@ -556,7 +600,8 @@
 			...saved,
 			os,
 			arch: arch ?? 'amd64',
-			distro: distro ?? 'debian12'
+			distro: distro ?? 'debian12',
+			method
 		});
 		advancing = true;
 	});
@@ -566,6 +611,7 @@
 		os = saved.os ?? 'linux';
 		arch = saved.air_gapped ? (saved.arch ?? null) : null;
 		distro = saved.air_gapped ? (saved.distro ?? null) : null;
+		method = saved.os === 'windows' ? 'binary' : (saved.method ?? null);
 		for (const [name, value] of Object.entries(formValuesFrom(saved))) {
 			form.setFieldValue(name as keyof SetupFormValues, value as never);
 		}
@@ -1045,8 +1091,8 @@
 					{pickHint}
 					{keyMatches}
 					{generateError}
-					{trialPriceNote}
-					{keyLockNote}
+					{trialNote}
+					{keyNotes}
 					generateLabel={trialPending
 						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
 						: settings_serverSetup_generateKey()}

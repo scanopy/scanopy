@@ -71,9 +71,18 @@ curl -fsSLO {compose_url}
 export SCANOPY_LICENSE_KEY=unused{profile}
 DOCKER_DEFAULT_PLATFORM=linux/{platform} docker compose -f {COMPOSE_FILE} pull
 docker save -o {IMAGES_ARCHIVE} $(docker compose -f {COMPOSE_FILE} config --images)
-{}
-# Copy this scanopy directory to the server, then run the server command inside it."#,
-        daemon_bundle()
+{}"#,
+        cli_download(source, arch)
+    )
+}
+
+/// Downloads the `scanopy` CLI for the server's architecture into the folder, which installs the
+/// server from it.
+fn cli_download(source: DownloadSource, arch: ServerArch) -> String {
+    format!(
+        "# Download the scanopy CLI the server installs with\ncurl -fsSL -o scanopy \"{}-{}\" && chmod +x scanopy",
+        source.cli_url(),
+        arch.slug()
     )
 }
 
@@ -185,10 +194,9 @@ pub(super) fn binary_install(
     local_db: bool,
 ) -> String {
     let binary_url = source.server_binary_url();
-    let daemon_url = source.daemon_binary_url();
     let daemon_step = if daemon {
         format!(
-            "\n# Install the daemon that scans this host's networks, as a systemd service\ncurl -fsSL -o /tmp/scanopy-daemon \"{daemon_url}-$ARCH\"\nchmod +x /tmp/scanopy-daemon\nsudo /tmp/scanopy-daemon install {NATIVE_DAEMON_INSTALL}"
+            "\n# Install the daemon that scans this host's networks, as a systemd service\nsudo scanopy daemon install {NATIVE_DAEMON_INSTALL}"
         )
     } else {
         String::new()
@@ -240,10 +248,7 @@ pub(super) fn binary_prepare(
     } else {
         String::new()
     };
-    let copy = format!(
-        "{}\n# Copy this scanopy directory to the server, then run the server command inside it.",
-        daemon_bundle()
-    );
+    let copy = cli_download(source, arch);
     match distro.packaged(arch).filter(|_| local_db) {
         Some(PackagedRelease {
             image, apt_sources, ..
@@ -316,9 +321,9 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
         r#"{}
 {checks}
 {BINARY_USER_AND_DIRS}
-# Install the copied server binary, and the daemon files it gives daemon hosts
+# Install the copied server binary, and the daemon files it gives daemon hosts when the download fetched them
 sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
-sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/
+if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
 sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
 {}
 fi"#,

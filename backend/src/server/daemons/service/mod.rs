@@ -79,6 +79,10 @@ pub(crate) const WEEKLY_SUNDAY_MIDNIGHT_CRON: &str = "0 0 0 * * 0";
 
 /// Default polling interval in seconds
 const DEFAULT_POLL_INTERVAL_SECS: u64 = 30;
+/// How often a ServerPoll daemon is polled while its setup waits on its install.
+const INSTALL_WATCH_POLL_SECS: u64 = 5;
+/// How long a setup's request to watch an install keeps the short interval.
+const INSTALL_WATCH_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 /// Number of consecutive failures before marking daemon as unreachable
 const UNREACHABLE_THRESHOLD: usize = 5;
@@ -160,6 +164,10 @@ pub struct DaemonService {
     /// Per daemon, the interface fingerprint its interfaced subnets were last classified from.
     /// See `interface_refresh`.
     classified_interfaces: tokio::sync::RwLock<std::collections::HashMap<Uuid, String>>,
+    /// Never-connected ServerPoll daemons a setup is waiting on, polled every
+    /// [`INSTALL_WATCH_POLL_SECS`] until the time each maps to. Held in memory: a restart drops it,
+    /// and the setup asks again.
+    install_watch: tokio::sync::RwLock<std::collections::HashMap<Uuid, tokio::time::Instant>>,
     // Check-ins that changed a daemon's version or health, for the live-update stream.
     live_update_tx:
         tokio::sync::broadcast::Sender<crate::server::live_updates::types::LiveDaemonUpdate>,

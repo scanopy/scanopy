@@ -15,6 +15,12 @@ use crate::server::shared::types::{
     metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
 };
 
+/// Where a ServerPoll daemon's install report waits for its server to collect it: the path the
+/// server polls on the daemon's port, served by the installer while it holds the port and by the
+/// daemon after, and the file in the daemon's config folder the daemon serves it from.
+pub const DAEMON_INSTALL_REPORT_PATH: &str = "/api/install-report";
+pub const DAEMON_INSTALL_REPORT_FILE: &str = "install-report.json";
+
 /// What an install is installing.
 #[derive(
     crate::server::shared::telemetry::TelemetrySafe,
@@ -190,6 +196,12 @@ pub enum InstallFailure {
     /// The daemon runs on another OS than it was set up for.
     #[schema(title = "OsMismatch")]
     OsMismatch,
+    /// The daemon started but didn't connect to its server in time.
+    #[schema(title = "ConnectTimeout")]
+    ConnectTimeout,
+    /// The server didn't reach a ServerPoll daemon on its port in time.
+    #[schema(title = "ServerCantReach")]
+    ServerCantReach,
 }
 
 impl InstallFailure {
@@ -219,6 +231,8 @@ impl InstallFailure {
             KeyRejected,
             VersionTooOld,
             OsMismatch,
+            ConnectTimeout,
+            ServerCantReach,
         ];
         for problem in NetworkProblem::iter() {
             all.push(Unreachable(problem));
@@ -239,7 +253,10 @@ impl InstallFailure {
             | DockerMissing
             | ComposeMissing
             | DockerPermission
-            | Unreachable(_) => InstallStage::Preflight,
+            | Unreachable(_)
+            | KeyRejected
+            | VersionTooOld
+            | OsMismatch => InstallStage::Preflight,
             SettingsMissing => InstallStage::Settings,
             DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
             DatabaseInstallFailed => InstallStage::Database,
@@ -248,8 +265,14 @@ impl InstallFailure {
             ConfigInvalid | DatabaseAuth | DatabaseUnreachable | MigrationFailed | Crashed => {
                 InstallStage::Start
             }
-            KeyRejected | VersionTooOld | OsMismatch => InstallStage::Connect,
+            ConnectTimeout | ServerCantReach => InstallStage::Connect,
         }
+    }
+
+    /// Whether this failure is Scanopy's fault rather than the host's, so the fix is a bug report.
+    pub fn is_bug(self) -> bool {
+        use InstallFailure::*;
+        matches!(self, Crashed | MigrationFailed | ConfigInvalid)
     }
 
     /// The docs section that explains this failure.
@@ -264,7 +287,7 @@ impl InstallFailure {
             PortInUse => {
                 "https://scanopy.net/docs/troubleshooting/self-hosted-server/#port-already-in-use"
             }
-            Unreachable(_) | KeyRejected => {
+            Unreachable(_) | KeyRejected | ConnectTimeout | ServerCantReach => {
                 "https://scanopy.net/docs/troubleshooting/daemon-setup/#daemon-not-connecting-to-server"
             }
             SettingsMissing
@@ -329,6 +352,17 @@ impl InstallReport {
             InstallOutcome::Failed(failure) => Some(failure),
             InstallOutcome::Reached => None,
         }
+    }
+
+    /// Whether `next` replaces this report. A run of the install starts at Preflight, so a
+    /// Preflight report always does. Otherwise a stage passing never replaces a failure at a later
+    /// stage: that failure came from the same run, recorded by the server while the installer's
+    /// report for the earlier stage was on its way.
+    pub fn replaced_by(&self, next: &InstallReport) -> bool {
+        next.stage == InstallStage::Preflight
+            || next.failure().is_some()
+            || self.failure().is_none()
+            || next.stage >= self.stage
     }
 }
 
@@ -430,7 +464,7 @@ impl EntityMetadataProvider for InstallFailure {
             PortInUse => Icon::Plug,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
-            Unreachable(_) => Icon::WifiOff,
+            Unreachable(_) | ConnectTimeout | ServerCantReach => Icon::WifiOff,
             DownloadFailed(_) | ChecksumMismatch => Icon::Download,
             SettingsMissing | ConfigInvalid => Icon::FileX,
             DatabaseInstallFailed | DatabaseAuth | DatabaseUnreachable | MigrationFailed => {
@@ -470,6 +504,8 @@ impl TypeMetadataProvider for InstallFailure {
             KeyRejected => "Key rejected",
             VersionTooOld => "Version too old",
             OsMismatch => "Wrong operating system",
+            ConnectTimeout => "Didn't connect",
+            ServerCantReach => "Server can't reach the daemon",
         }
     }
 
@@ -543,6 +579,12 @@ impl TypeMetadataProvider for InstallFailure {
             OsMismatch => {
                 "It was set up for another operating system. Set it up again for this one."
             }
+            ConnectTimeout => {
+                "The daemon started but didn't connect to the server. Check the host can reach the server, then check the daemon's log."
+            }
+            ServerCantReach => {
+                "The server couldn't reach the daemon on its port. Allow the server through the host's firewall to that port."
+            }
         }
     }
 
@@ -550,6 +592,7 @@ impl TypeMetadataProvider for InstallFailure {
         serde_json::json!({
             "stage": self.stage(),
             "docs_url": self.docs_url(),
+            "bug": self.is_bug(),
         })
     }
 }
@@ -592,6 +635,19 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<InstallReport>(json).unwrap(),
             report
+        );
+    }
+
+    /// The installer's report for a stage can arrive after the server recorded a later stage's
+    /// failure in the same run. It must not hide the failure, while a new run must.
+    #[test]
+    fn a_late_stage_report_keeps_the_failure_and_a_new_run_replaces_it() {
+        let refused = InstallReport::failed(InstallFailure::ConnectTimeout);
+        assert!(!refused.replaced_by(&InstallReport::reached(InstallStage::Service)));
+        assert!(refused.replaced_by(&InstallReport::reached(InstallStage::Preflight)));
+        assert!(
+            InstallReport::reached(InstallStage::Service)
+                .replaced_by(&InstallReport::reached(InstallStage::Start))
         );
     }
 }
