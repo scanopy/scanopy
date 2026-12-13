@@ -271,6 +271,12 @@
 	const discoveriesQuery = useDiscoveriesQuery();
 	const updateDiscoveryMutation = useUpdateDiscoveryMutation();
 
+	// Reactive form values (form.state.values is NOT tracked by $derived)
+	let formValues = $state<Record<string, string | number | boolean>>(buildDefaultValues());
+	// A copied folder is offered only for Server Poll: a Daemon Poll daemon dials out anyway.
+	// Declared before installCommandQuery, which reads it when the query is created.
+	let copiedFolder = $derived(offlineInstall.copiedFolder && formValues.mode === 'server_poll');
+
 	// Advanced settings committed for the install-command builder. Set at provision and on
 	// leaving the Advanced panel — the builder is a pure read, so changing these re-fetches the
 	// command without re-minting the key.
@@ -378,11 +384,6 @@
 			// No-op; submission is handled by step navigation
 		}
 	}));
-
-	// Reactive form values (form.state.values is NOT tracked by $derived)
-	let formValues = $state<Record<string, string | number | boolean>>(buildDefaultValues());
-	// A copied folder is offered only for Server Poll: a Daemon Poll daemon dials out anyway.
-	let copiedFolder = $derived(offlineInstall.copiedFolder && formValues.mode === 'server_poll');
 
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
