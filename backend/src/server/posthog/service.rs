@@ -83,7 +83,7 @@ impl PosthogService {
         let client = match &self.delivery {
             Delivery::Send(client) => client,
             Delivery::Log => {
-                tracing::info!(target: "posthog_test_mode", event = %test_mode_line(&event), "PostHog event not sent");
+                tracing::info!(event =%test_mode_line(&event), "PostHog event not sent");
                 return Ok(());
             }
         };
