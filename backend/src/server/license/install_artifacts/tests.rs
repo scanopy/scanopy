@@ -193,11 +193,11 @@ fn an_air_gapped_server_always_skips_release_checks() {
     }
 }
 
-/// The air-gapped download fetches the CLI the server installs with, and the daemon bundle only
-/// on request, into the folder the server reads it from: next to the compose file, or copied to
-/// the binary's working directory when present.
+/// The air-gapped download fetches the CLI the server installs with, and the CLI fetches the daemon
+/// bundle into the folder the server reads it from: next to the compose file, or copied to the
+/// binary's working directory.
 #[test]
-fn an_air_gapped_server_gets_the_daemon_bundle_on_request() {
+fn an_air_gapped_server_gets_the_daemon_bundle() {
     let artifacts = build_server_install_artifacts(
         &ServerInstallSettings {
             air_gapped: true,
@@ -1099,5 +1099,65 @@ fn platform_notes_are_not_announced_as_steps() {
                 .iter()
                 .any(|line| line.contains("Create the scanopy user and folders"))
         );
+    }
+}
+
+/// Each command lists Docker exactly where what it runs calls Docker, so the setup shows Docker as
+/// a step before a command that needs it, and never before one that doesn't. An air-gapped
+/// download also runs the daemon bundle, which saves the daemon's images.
+#[test]
+fn a_command_needs_docker_exactly_where_it_runs_docker() {
+    let calls_docker = |script: &str| {
+        script
+            .lines()
+            .any(|line| line.split_whitespace().any(|word| word == "docker"))
+    };
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            for external_database in [None, Some(existing_database())] {
+                for distro in [ServerDistro::Debian12, ServerDistro::Other] {
+                    for integrated_daemon in [false, true] {
+                        let settings = ServerInstallSettings {
+                            os,
+                            air_gapped,
+                            external_database: external_database.clone(),
+                            distro,
+                            integrated_daemon,
+                            ..settings()
+                        };
+                        let scripts = render_server_install(
+                            &settings,
+                            DownloadSource::Scarf,
+                            None,
+                            &ServerInstallValues::placeholders(),
+                        );
+                        for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                            let Some(command) = scripts.command(method) else {
+                                continue;
+                            };
+                            let mut download = command.prepare.clone().unwrap_or_default();
+                            if air_gapped {
+                                download.push_str(&daemon_bundle_script(os));
+                            }
+                            let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
+                            assert_eq!(
+                                command
+                                    .prepare_requires
+                                    .contains(&InstallPrerequisite::Docker),
+                                calls_docker(&download),
+                                "download, {case}"
+                            );
+                            assert_eq!(
+                                command
+                                    .install_requires
+                                    .contains(&InstallPrerequisite::DockerCompose),
+                                calls_docker(&command.install),
+                                "install, {case}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

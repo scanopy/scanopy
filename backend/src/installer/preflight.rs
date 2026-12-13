@@ -99,7 +99,17 @@ pub enum DockerState {
 }
 
 impl DockerState {
+    /// Docker, the Compose v2 plugin and access to the Docker socket.
     pub fn probe() -> Self {
+        Self::probe_with(true)
+    }
+
+    /// Docker and access to its socket, without Compose: for pulling and saving images.
+    pub fn probe_engine() -> Self {
+        Self::probe_with(false)
+    }
+
+    fn probe_with(compose: bool) -> Self {
         let ok = |args: &[&str]| {
             Command::new("docker")
                 .args(args)
@@ -112,7 +122,7 @@ impl DockerState {
             Err(_) | Ok(false) => return Self::Missing,
             Ok(true) => {}
         }
-        if !matches!(ok(&["compose", "version"]), Ok(true)) {
+        if compose && !matches!(ok(&["compose", "version"]), Ok(true)) {
             return Self::ComposeMissing;
         }
         // `docker info` talks to the daemon over its socket, so it fails without access to it.

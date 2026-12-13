@@ -17,6 +17,10 @@ use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::{
     DAEMON_BUNDLE_FOLDER, DownloadSource, UNIX_CLI, WINDOWS_CLI, daemon_bundle_download,
 };
+use crate::server::shared::types::{
+    Color, Icon,
+    metadata::{EntityMetadataProvider, HasId, TypeMetadataProvider},
+};
 
 /// Stands in for the license key in a built command.
 pub const LICENSE_KEY_PLACEHOLDER: &str = "<LICENSE_KEY>";
@@ -360,6 +364,108 @@ pub struct ServerInstallCommand {
     pub prepare: Option<String>,
     /// Run on the server.
     pub install: String,
+    /// What the machine running `prepare` needs before it runs.
+    pub prepare_requires: Vec<InstallPrerequisite>,
+    /// What the server needs before `install` runs.
+    pub install_requires: Vec<InstallPrerequisite>,
+}
+
+impl ServerInstallCommand {
+    /// The command for `method`, with what each machine needs before it runs.
+    fn new(
+        settings: &ServerInstallSettings,
+        method: InstallMethod,
+        prepare: Option<String>,
+        install: String,
+    ) -> Self {
+        let (prepare_requires, install_requires) = settings.requirements(method);
+        Self {
+            prepare,
+            install,
+            prepare_requires,
+            install_requires,
+        }
+    }
+}
+
+/// Something the user installs before running a command, which the setup shows as its own step.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum InstallPrerequisite {
+    /// Docker, to pull and save images.
+    Docker,
+    /// Docker with the Compose v2 plugin, to run the server's containers.
+    DockerCompose,
+}
+
+impl HasId for InstallPrerequisite {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for InstallPrerequisite {
+    fn color(&self) -> Color {
+        Color::Blue
+    }
+
+    fn icon(&self) -> Icon {
+        Icon::Container
+    }
+}
+
+impl TypeMetadataProvider for InstallPrerequisite {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Docker => "Docker",
+            Self::DockerCompose => "Docker with Docker Compose",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Docker => "Docker Desktop on macOS and Windows, or Docker Engine on Linux.",
+            Self::DockerCompose => {
+                "Docker Engine with the Compose plugin (docker compose). Docker Desktop includes it."
+            }
+        }
+    }
+
+    fn metadata(&self) -> serde_json::Value {
+        serde_json::json!({ "docs_url": "https://docs.docker.com/get-started/get-docker/" })
+    }
+}
+
+impl ServerInstallSettings {
+    /// What the download machine and the server need before their commands run, for `method`.
+    /// Every air-gapped download saves the daemon's images into the bundle, so it needs Docker.
+    fn requirements(
+        &self,
+        method: InstallMethod,
+    ) -> (Vec<InstallPrerequisite>, Vec<InstallPrerequisite>) {
+        let prepare = if self.air_gapped {
+            vec![InstallPrerequisite::Docker]
+        } else {
+            Vec::new()
+        };
+        let install = match method {
+            InstallMethod::Compose => vec![InstallPrerequisite::DockerCompose],
+            InstallMethod::Binary => Vec::new(),
+        };
+        (prepare, install)
+    }
 }
 
 /// The ready-to-paste install command for each method.
@@ -563,10 +669,12 @@ pub fn build_server_install_artifacts_with_license_server(
         if settings.air_gapped {
             air_gapped_cli_commands(settings, source, license_server_url, docker)
         } else {
-            ServerInstallCommand {
-                prepare: None,
-                install: cli_install_command(settings, source, license_server_url, docker),
-            }
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::from_docker(docker),
+                None,
+                cli_install_command(settings, source, license_server_url, docker),
+            )
         }
     };
     ServerInstallArtifacts {
@@ -649,34 +757,39 @@ fn air_gapped_cli_commands(
         docker,
         license_server_url: license_server_url.map(str::to_string),
         no_download_gateway: source == DownloadSource::Github,
-        all_daemons: false,
     };
     let install = install_args(settings, source, None, docker);
-    match settings.os {
-        ServerOs::Linux => ServerInstallCommand {
-            prepare: Some(format!(
+    let (prepare, install) = match settings.os {
+        ServerOs::Linux => (
+            format!(
                 "{} && scanopy server download {}",
                 source.unix_cli_bootstrap(),
                 download.render_flags(quote_bash)
-            )),
-            install: format!(
+            ),
+            format!(
                 "cd scanopy && sudo ./scanopy server install --release-dir . {}",
                 install.render_flags(quote_bash)
             ),
-        },
-        ServerOs::Windows => ServerInstallCommand {
-            prepare: Some(format!(
+        ),
+        ServerOs::Windows => (
+            format!(
                 "{}; {WINDOWS_CLI} server download {}",
                 source.windows_cli_bootstrap(),
                 download.render_flags(quote_powershell)
-            )),
-            install: format!(
+            ),
+            format!(
                 "Set-Location scanopy; .\\{} server install --release-dir . {}",
                 windows::CLI_EXE,
                 install.render_flags(quote_powershell)
             ),
-        },
-    }
+        ),
+    };
+    ServerInstallCommand::new(
+        settings,
+        InstallMethod::from_docker(docker),
+        Some(prepare),
+        install,
+    )
 }
 
 /// The script that downloads the daemon bundle, for every platform a daemon runs on, into the
@@ -766,15 +879,19 @@ pub fn render_server_install(
     let local_db = settings.external_database.is_none();
     if settings.os == ServerOs::Windows {
         let binary = if settings.air_gapped {
-            ServerInstallCommand {
-                prepare: Some(windows::windows_prepare(source, daemon, local_db)),
-                install: windows::windows_offline_install(&binary_env, daemon, local_db),
-            }
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::Binary,
+                Some(windows::windows_prepare(source, daemon, local_db)),
+                windows::windows_offline_install(&binary_env, daemon, local_db),
+            )
         } else {
-            ServerInstallCommand {
-                prepare: None,
-                install: windows::windows_install(&binary_env, source, daemon, local_db),
-            }
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::Binary,
+                None,
+                windows::windows_install(&binary_env, source, daemon, local_db),
+            )
         };
         return ServerInstallArtifacts {
             compose: None,
@@ -787,37 +904,45 @@ pub fn render_server_install(
     }));
     let (compose, binary) = if settings.air_gapped {
         (
-            ServerInstallCommand {
-                prepare: Some(compose_prepare(source, settings.arch, daemon)),
-                install: compose_offline_install(&compose_env, settings.arch, daemon, local_db),
-            },
-            ServerInstallCommand {
-                prepare: Some(binary_prepare(
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::Compose,
+                Some(compose_prepare(source, settings.arch, daemon)),
+                compose_offline_install(&compose_env, settings.arch, daemon, local_db),
+            ),
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::Binary,
+                Some(binary_prepare(
                     source,
                     settings.arch,
                     settings.distro,
                     daemon,
                     local_db,
                 )),
-                install: binary_offline_install(
+                binary_offline_install(
                     &binary_env,
                     settings.arch,
                     settings.distro,
                     daemon,
                     local_db,
                 ),
-            },
+            ),
         )
     } else {
         (
-            ServerInstallCommand {
-                prepare: None,
-                install: compose_install(&compose_env, source, daemon, local_db),
-            },
-            ServerInstallCommand {
-                prepare: None,
-                install: binary_install(&binary_env, source, daemon, local_db),
-            },
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::Compose,
+                None,
+                compose_install(&compose_env, source, daemon, local_db),
+            ),
+            ServerInstallCommand::new(
+                settings,
+                InstallMethod::Binary,
+                None,
+                binary_install(&binary_env, source, daemon, local_db),
+            ),
         )
     };
     ServerInstallArtifacts {
@@ -841,6 +966,7 @@ impl ServerInstallCommand {
         Self {
             prepare: self.prepare.as_deref().map(run),
             install: run(&self.install),
+            ..self
         }
     }
 
@@ -850,6 +976,7 @@ impl ServerInstallCommand {
         Self {
             prepare: self.prepare.as_deref().map(run),
             install: run(&self.install),
+            ..self
         }
     }
 }

@@ -7,6 +7,8 @@
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
+	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
+	import type { components } from '#lib/api/schema';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
 	import type {
@@ -29,7 +31,6 @@
 		settings_serverSetup_airGappedBinaryOtherDescription,
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedCopyStep,
-		settings_serverSetup_airGappedDaemonBundle,
 		settings_serverSetup_airGappedInstallLabel,
 		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_airGappedWindowsDescription,
@@ -60,6 +61,8 @@
 		settings_serverSetup_windowsNoCompose
 	} from '#lib/paraglide/messages.js';
 
+	type InstallPrerequisite = components['schemas']['InstallPrerequisite'];
+
 	/** The server's OS, method and, air-gapped, its architecture and release, then the command. */
 	interface Props {
 		os: ServerOs;
@@ -71,7 +74,12 @@
 		asksOs: boolean;
 		existingDatabase: boolean;
 		/** The command with the key and passwords filled in, once every choice is made. */
-		command: { prepare: string | null; install: string } | null;
+		command: {
+			prepare: string | null;
+			install: string;
+			prepareRequires: InstallPrerequisite[];
+			installRequires: InstallPrerequisite[];
+		} | null;
 		/** What the user still has to pick before the command shows. */
 		pickHint: string | null;
 		/** The key matches the deployment chosen, so the command can carry it. */
@@ -266,6 +274,11 @@
 	{#if command.install.includes(DATABASE_PASSWORD_PLACEHOLDER)}
 		<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
 	{/if}
+	<InstallPrerequisites
+		prepare={command.prepareRequires}
+		install={command.installRequires}
+		{windows}
+	/>
 	{#if command.prepare}
 		<p class="text-sm font-medium text-primary">
 			{settings_serverSetup_airGappedPrepareLabel()}
@@ -278,7 +291,6 @@
 			code={command.prepare}
 			onCopy={onPrepareCopied}
 		/>
-		<p class="text-sm text-secondary">{settings_serverSetup_airGappedDaemonBundle()}</p>
 		<p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedCopyStep()}</p>
 		<p class="text-sm font-medium text-primary">
 			{settings_serverSetup_airGappedInstallLabel()}
