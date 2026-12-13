@@ -1,8 +1,8 @@
 //! The daemon bundle: the daemon release files a self-hosted server serves on its LAN, so a daemon
 //! host with no internet access installs and upgrades from the server.
 //!
-//! The server's air-gapped download step (`license::install_artifacts`) fetches the bundle into a
-//! `daemon-bundle` folder next to the server. The folder is read from the filesystem on each
+//! `scanopy daemon download` and the air-gapped server download (`installer::bundle`) fetch the
+//! bundle into a `daemon-bundle` folder next to the server. The folder is read from the filesystem on each
 //! request, never stored. Only the names in [`DaemonBundleFile`] are ever served.
 
 use std::path::{Path, PathBuf};
@@ -17,7 +17,8 @@ use utoipa::ToSchema;
 
 use super::super::base::DaemonOs;
 use super::super::version::own_version;
-use super::{DAEMON_IMAGE_GHCR_REPO, DownloadSource};
+use super::{DAEMON_IMAGE_GHCR_REPO, DownloadSource, UNIX_CLI, WINDOWS_CLI};
+use crate::installer::daemon::download::DaemonDownloadArgs;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
 use crate::server::license::install_artifacts::InstallPrerequisite;
 use crate::server::shared::types::api::ApiError;
@@ -27,10 +28,15 @@ use crate::server::shared::types::api::ApiError;
 pub const DAEMON_BUNDLE_FOLDER: &str = "daemon-bundle";
 /// Holds the release tag the bundle was downloaded for. The download step writes it last, so the
 /// file exists only when every other file arrived.
-const VERSION_FILE: &str = "version";
+pub const DAEMON_BUNDLE_VERSION_FILE: &str = "version";
+
+/// The daemon image for the release `tag`, which the bundle saves.
+pub fn daemon_image(tag: &str) -> String {
+    format!("{DAEMON_IMAGE_GHCR_REPO}:{tag}")
+}
+
 /// The route a daemon host downloads bundle files from.
 pub const DAEMON_BUNDLE_ROUTE: &str = "/api/daemon-bundle";
-const RELEASE_DOWNLOAD_URL: &str = "https://github.com/scanopy/scanopy/releases/download";
 
 /// A CPU architecture daemon files are published for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +94,13 @@ impl DaemonBundleFile {
     /// the download step saves them from the daemon image.
     pub fn is_release_asset(self) -> bool {
         self.image_arch().is_none()
+    }
+
+    /// The Docker platform an image archive is saved for (`linux/amd64`), or `None` for a release
+    /// asset.
+    pub fn image_platform(self) -> Option<String> {
+        self.image_arch()
+            .map(|arch| format!("linux/{}", arch.slug()))
     }
 
     /// The architecture an image archive holds, or `None` for a release asset.
@@ -174,6 +187,8 @@ pub enum DaemonDownload {
     /// copied to the daemon's host, for a host with no outbound access at all.
     Folder {
         version: Version,
+        /// Where the download machine gets the `scanopy` CLI that downloads the bundle.
+        source: DownloadSource,
     },
 }
 
@@ -193,6 +208,7 @@ impl DaemonDownload {
             }
             return Ok(Self::Folder {
                 version: own_version(),
+                source: DownloadSource::for_server(state).await,
             });
         }
         if !offline {
@@ -203,10 +219,7 @@ impl DaemonDownload {
                 "Scanopy Cloud has no daemon bundle. Install with the commands that download from the internet.",
             ));
         }
-        match DaemonBundleStatus::read(&daemon_bundle_dir())
-            .await
-            .contents
-        {
+        match DaemonBundleContents::read(&daemon_bundle_dir()).await {
             DaemonBundleContents::Present { version } => Ok(Self::Server {
                 url: state.config.public_url.trim_end_matches('/').to_string(),
                 version,
@@ -263,102 +276,59 @@ pub struct DaemonBundleStatus {
 }
 
 impl DaemonBundleStatus {
-    /// Reads the bundle folder at `dir`.
-    pub async fn read(dir: &Path) -> Self {
-        let version = tokio::fs::read_to_string(dir.join(VERSION_FILE))
-            .await
-            .ok()
-            .and_then(|tag| Version::parse(tag.trim().trim_start_matches('v')).ok());
+    /// Reads the bundle folder at `dir`. `source` is where the download machine gets the CLI.
+    pub async fn read(dir: &Path, source: DownloadSource) -> Self {
         let server_version = own_version();
+        let args = DaemonDownloadArgs {
+            tag: format!("v{server_version}"),
+            server_url: None,
+            daemon_api_key: None,
+            allow_self_signed_certs: false,
+            release_dir: None,
+        };
+        let (unix, windows) = daemon_download_commands(source, &args);
         Self {
             path: dir.display().to_string(),
             // A Windows server's bundle is downloaded on a Windows machine, in PowerShell.
-            download_command: if cfg!(windows) {
-                crate::server::license::install_artifacts::in_powershell(
-                    &daemon_bundle_download_powershell(&format!("v{server_version}")),
-                )
-            } else {
-                crate::server::license::install_artifacts::in_bash(&daemon_bundle_download(
-                    &format!("v{server_version}"),
-                ))
-            },
+            download_command: if cfg!(windows) { windows } else { unix },
             server_version,
-            contents: match version {
-                Some(version) => DaemonBundleContents::Present { version },
-                None => DaemonBundleContents::Absent,
-            },
+            contents: DaemonBundleContents::read(dir).await,
         }
     }
 }
 
-/// Shell that downloads the bundle for the release tag `tag` (a literal, or a shell variable such
-/// as `$TAG`) into `./daemon-bundle`. Run under `set -e`: the `version` file is removed first and
-/// written last, so a run that stops partway leaves no bundle the server would offer.
-pub fn daemon_bundle_download(tag: &str) -> String {
-    let image = format!("{DAEMON_IMAGE_GHCR_REPO}:{tag}");
-    let mut lines = vec![
-        "# Download the daemon files the server gives daemon hosts with no internet access"
-            .to_string(),
-        "command -v docker >/dev/null || { echo \"Install Docker to download the daemon image, then run this again.\"; exit 1; }".to_string(),
-        format!("mkdir -p {DAEMON_BUNDLE_FOLDER} && rm -f {DAEMON_BUNDLE_FOLDER}/{VERSION_FILE}"),
-    ];
-    for file in DaemonBundleFile::iter() {
-        let out = format!("{DAEMON_BUNDLE_FOLDER}/{file}");
-        match file.image_arch() {
-            None => lines.push(format!(
-                "curl -fsSL -o {out} \"{RELEASE_DOWNLOAD_URL}/{tag}/{file}\""
-            )),
-            Some(arch) => {
-                let platform = arch.slug();
-                lines.push(format!("docker pull --platform linux/{platform} {image}"));
-                lines.push(format!(
-                    "docker save --platform linux/{platform} -o {out} {image}"
-                ));
-            }
+impl DaemonBundleContents {
+    /// Whether the folder at `dir` holds a complete bundle, from its version file.
+    pub async fn read(dir: &Path) -> Self {
+        let version = tokio::fs::read_to_string(dir.join(DAEMON_BUNDLE_VERSION_FILE))
+            .await
+            .ok()
+            .and_then(|tag| Version::parse(tag.trim().trim_start_matches('v')).ok());
+        match version {
+            Some(version) => Self::Present { version },
+            None => Self::Absent,
         }
     }
-    lines.push(format!(
-        "echo \"{tag}\" > {DAEMON_BUNDLE_FOLDER}/{VERSION_FILE}"
-    ));
-    lines.join("\n")
 }
 
-/// PowerShell that downloads the bundle for the release tag `tag` (a literal, or a PowerShell
-/// variable such as `$Tag`) into `.\daemon-bundle`, the counterpart of [`daemon_bundle_download`]
-/// for a Windows machine. Run under `$ErrorActionPreference = 'Stop'`, with each `docker` call
-/// checked, since PowerShell doesn't stop on a native command's exit code.
-pub fn daemon_bundle_download_powershell(tag: &str) -> String {
-    let image = format!("{DAEMON_IMAGE_GHCR_REPO}:{tag}");
-    let mut lines = vec![
-        "# Download the daemon files the server gives daemon hosts with no internet access"
-            .to_string(),
-        "if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host \"Install Docker to download the daemon image, then run this again.\"; return }".to_string(),
-        format!("New-Item -ItemType Directory -Force {DAEMON_BUNDLE_FOLDER} | Out-Null"),
+/// `scanopy daemon download` with `args`, after the CLI's bootstrap from `source`: Bash for Linux
+/// and macOS, then PowerShell for Windows.
+pub(crate) fn daemon_download_commands(
+    source: DownloadSource,
+    args: &DaemonDownloadArgs,
+) -> (String, String) {
+    (
         format!(
-            "Remove-Item -Force -ErrorAction SilentlyContinue {DAEMON_BUNDLE_FOLDER}\\{VERSION_FILE}"
+            "{} && {UNIX_CLI} daemon download {}",
+            source.unix_cli_bootstrap(),
+            args.render_flags(super::quote_posix)
         ),
-    ];
-    for file in DaemonBundleFile::iter() {
-        let out = format!("{DAEMON_BUNDLE_FOLDER}\\{file}");
-        match file.image_arch() {
-            None => lines.push(format!(
-                "Invoke-WebRequest -UseBasicParsing -Uri \"{RELEASE_DOWNLOAD_URL}/{tag}/{file}\" -OutFile {out}"
-            )),
-            Some(arch) => {
-                let platform = arch.slug();
-                lines.push(format!(
-                    "docker pull --platform linux/{platform} \"{image}\"; if ($LASTEXITCODE -ne 0) {{ throw \"docker pull failed\" }}"
-                ));
-                lines.push(format!(
-                    "docker save --platform linux/{platform} -o {out} \"{image}\"; if ($LASTEXITCODE -ne 0) {{ throw \"docker save failed\" }}"
-                ));
-            }
-        }
-    }
-    lines.push(format!(
-        "Set-Content -Path {DAEMON_BUNDLE_FOLDER}\\{VERSION_FILE} -Value \"{tag}\" -Encoding ASCII"
-    ));
-    lines.join("\n")
+        format!(
+            "{}; {WINDOWS_CLI} daemon download {}",
+            source.windows_cli_bootstrap(),
+            args.render_flags(super::quote_powershell)
+        ),
+    )
 }
 
 /// Streams one bundle file from `dir`. Only a [`DaemonBundleFile`] name resolves.
@@ -390,9 +360,27 @@ pub async fn serve_bundle_file(dir: &Path, name: &str) -> Result<Response, ApiEr
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    /// The flags an emitted `scanopy daemon download` command runs with, after the CLI's bootstrap.
+    /// Values are single-quoted only when they hold a character the shell reads.
+    pub(in super::super) fn download_args(command: &str) -> DaemonDownloadArgs {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(flatten)]
+            args: DaemonDownloadArgs,
+        }
+        let (_, flags) = command
+            .split_once(" daemon download ")
+            .expect("the command runs scanopy daemon download");
+        let words = flags.split_whitespace().map(|w| w.trim_matches('\''));
+        Cli::try_parse_from(std::iter::once("scanopy").chain(words))
+            .expect("the emitted flags parse")
+            .args
+    }
 
     /// The daemon assets the release workflow publishes: each build-matrix `binary:` entry and the
     /// MSI's artifact `name:`.
@@ -421,91 +409,27 @@ mod tests {
         assert_eq!(bundled, released_daemon_assets());
     }
 
-    /// The download step fetches every file the server serves, and marks the bundle complete only
-    /// after the last one, so a bundle the server reads as present has them all.
-    #[test]
-    fn the_download_fetches_every_file_before_marking_the_bundle_complete() {
-        let download = daemon_bundle_download("$TAG");
-        let version_line = download
-            .lines()
-            .position(|line| line.contains("> daemon-bundle/version"))
-            .expect("the download writes the version file");
-        assert_eq!(version_line, download.lines().count() - 1);
-        let docker_check = download
-            .lines()
-            .position(|line| line.starts_with("command -v docker"))
-            .unwrap();
-        for file in DaemonBundleFile::iter() {
-            let fetch = download
-                .lines()
-                .position(|line| line.contains(&format!("-o daemon-bundle/{file} ")))
-                .unwrap_or_else(|| panic!("{file} is not downloaded"));
-            assert!(docker_check < fetch && fetch < version_line, "{file}");
-            // Without --platform, a containerd image store saves every platform pulled so far,
-            // and the tar's manifest.json names the last one.
-            if let Some(arch) = file.image_arch() {
-                let save = download.lines().nth(fetch).unwrap();
-                assert!(
-                    save.contains(&format!("docker save --platform linux/{} ", arch.slug())),
-                    "{save}"
-                );
-            }
-        }
-        assert!(download.contains(&format!("{RELEASE_DOWNLOAD_URL}/$TAG/")));
-        assert!(download.contains(&format!("{DAEMON_IMAGE_GHCR_REPO}:$TAG")));
-    }
-
-    /// The PowerShell download fetches the same files, stops at a failed docker step, and marks
-    /// the bundle complete only after the last file.
-    #[test]
-    fn the_powershell_download_fetches_every_file_before_marking_the_bundle_complete() {
-        let download = daemon_bundle_download_powershell("$Tag");
-        let lines: Vec<_> = download.lines().collect();
-        let version_line = lines
-            .iter()
-            .position(|line| line.starts_with("Set-Content -Path daemon-bundle\\version"))
-            .expect("the download writes the version file");
-        assert_eq!(version_line, lines.len() - 1);
-        let docker_check = lines
-            .iter()
-            .position(|line| line.contains("Get-Command docker"))
-            .unwrap();
-        for file in DaemonBundleFile::iter() {
-            let fetch = lines
-                .iter()
-                .position(|line| {
-                    line.contains(&format!("-OutFile daemon-bundle\\{file}"))
-                        || line.contains(&format!("-o daemon-bundle\\{file} "))
-                })
-                .unwrap_or_else(|| panic!("{file} is not downloaded"));
-            assert!(docker_check < fetch && fetch < version_line, "{file}");
-        }
-        for docker in lines.iter().filter(|line| line.starts_with("docker ")) {
-            assert!(
-                docker.contains("if ($LASTEXITCODE -ne 0) { throw"),
-                "{docker}"
-            );
-        }
-        assert!(download.contains(&format!("{RELEASE_DOWNLOAD_URL}/$Tag/")));
-    }
-
     #[tokio::test]
     async fn a_bundle_is_present_only_with_its_version_file() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("nothing-here");
         assert_eq!(
-            DaemonBundleStatus::read(&missing).await.contents,
+            DaemonBundleStatus::read(&missing, DownloadSource::Scarf)
+                .await
+                .contents,
             DaemonBundleContents::Absent
         );
 
         std::fs::write(dir.path().join("scanopy-daemon-linux-amd64"), b"daemon").unwrap();
         assert_eq!(
-            DaemonBundleStatus::read(dir.path()).await.contents,
+            DaemonBundleStatus::read(dir.path(), DownloadSource::Scarf)
+                .await
+                .contents,
             DaemonBundleContents::Absent
         );
 
-        std::fs::write(dir.path().join(VERSION_FILE), "v0.18.2\n").unwrap();
-        let status = DaemonBundleStatus::read(dir.path()).await;
+        std::fs::write(dir.path().join(DAEMON_BUNDLE_VERSION_FILE), "v0.18.2\n").unwrap();
+        let status = DaemonBundleStatus::read(dir.path(), DownloadSource::Scarf).await;
         assert_eq!(
             status.contents,
             DaemonBundleContents::Present {
@@ -513,11 +437,10 @@ mod tests {
             }
         );
         assert_eq!(status.server_version, own_version());
-        assert!(
-            status
-                .download_command
-                .contains(&format!("/v{}/", own_version()))
-        );
+        // The download fetches this server's release, and reports on no daemon.
+        let args = download_args(&status.download_command);
+        assert_eq!(args.tag, format!("v{}", own_version()));
+        assert_eq!(args.daemon_api_key, None);
     }
 
     #[tokio::test]
@@ -546,7 +469,7 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(root.path().join("secret"), b"secret").unwrap();
         std::fs::write(dir.join("notes.txt"), b"notes").unwrap();
-        std::fs::write(dir.join(VERSION_FILE), "v0.18.2").unwrap();
+        std::fs::write(dir.join(DAEMON_BUNDLE_VERSION_FILE), "v0.18.2").unwrap();
 
         for name in [
             "../secret",
@@ -672,16 +595,27 @@ pub struct CopiedFolderDownload {
 
 impl DaemonDownload {
     /// The download for a copied folder, of this server's version. `None` for the other sources.
-    pub(super) fn copied_folder_download(&self) -> Option<CopiedFolderDownload> {
-        let Self::Folder { version } = self else {
+    /// With the daemon's key, the download reports its progress to `public_url`, so the setup
+    /// wizard shows it. The key is the [`super::API_KEY_PLACEHOLDER`], filled in client-side.
+    pub(super) fn copied_folder_download(
+        &self,
+        public_url: &str,
+        allow_self_signed_certs: bool,
+    ) -> Option<CopiedFolderDownload> {
+        let Self::Folder { version, source } = self else {
             return None;
         };
-        let tag = format!("v{version}");
+        let args = DaemonDownloadArgs {
+            tag: format!("v{version}"),
+            server_url: Some(public_url.to_string()),
+            daemon_api_key: Some(super::API_KEY_PLACEHOLDER.to_string()),
+            allow_self_signed_certs,
+            release_dir: None,
+        };
+        let (unix, windows) = daemon_download_commands(*source, &args);
         Some(CopiedFolderDownload {
-            unix: crate::server::license::install_artifacts::in_bash(&daemon_bundle_download(&tag)),
-            windows: crate::server::license::install_artifacts::in_powershell(
-                &daemon_bundle_download_powershell(&tag),
-            ),
+            unix,
+            windows,
             // The bundle saves the daemon's images.
             requires: vec![InstallPrerequisite::Docker],
         })

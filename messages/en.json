@@ -1523,6 +1523,7 @@
 	"inspector_noDependencies": "No dependencies",
 	"inspector_nodeDetailsUnavailable": "Unable to display node details",
 	"inspector_servicesBoundTo": "Services bound to {address}",
+	"installStages_downloaded": "Downloaded. Copy the folder over, then run the install command.",
 	"installStages_failedAt": "Install stopped: {failure}",
 	"installStages_stalled": "No progress for 10 minutes",
 	"installStages_stalledHint": "The install stopped reporting. Check the terminal it ran in, or run the install command again.",

@@ -1091,6 +1091,7 @@
 					onChoiceChange={resetCopied}
 					{onCopied}
 					{onPrepareCopied}
+					report={setupServer?.install_report ?? null}
 				/>
 			{/if}
 		</form>

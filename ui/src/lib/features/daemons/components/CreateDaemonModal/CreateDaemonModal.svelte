@@ -311,9 +311,14 @@
 	// its declaration, because the query's `enabled` reads this on creation.
 	// eslint-disable-next-line svelte/prefer-writable-derived
 	let findingNetworks = $state(false);
+	// The copied-folder download reports its stages on the daemon, which the install step shows.
+	let downloadCopied = $state(false);
 	const provisionedDaemonQuery = useDaemonQuery(() => provisionedDaemonId || null, {
 		enabled: () =>
-			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
+			(connectionStatus === 'waiting' ||
+				connectionStatus === 'trouble' ||
+				findingNetworks ||
+				downloadCopied) &&
 			!!provisionedDaemonId
 	});
 
@@ -790,6 +795,7 @@
 
 	function handleOpen() {
 		trackEvent('daemon_wizard_opened');
+		downloadCopied = false;
 		nameManuallyEdited = false;
 		activeTab = 'configure';
 		furthestReached = 0;
@@ -1015,6 +1021,7 @@
 							onCopiedFolderChange={formValues.mode === 'server_poll'
 								? offlineInstall.setCopiedFolder
 								: undefined}
+							onCopiedFolderDownloadCopied={() => (downloadCopied = true)}
 							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}

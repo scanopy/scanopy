@@ -1262,6 +1262,7 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
 fn from_folder() -> DaemonDownload {
     DaemonDownload::Folder {
         version: semver::Version::new(0, 18, 2),
+        source: DownloadSource::Scarf,
     }
 }
 
@@ -1290,11 +1291,13 @@ fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
         .copied_folder
         .as_ref()
         .expect("a folder has a download");
-    assert!(
-        download
-            .unix
-            .contains(&format!("mkdir -p {DAEMON_BUNDLE_FOLDER}"))
-    );
+    // The download fetches this server's release and reports on this daemon.
+    for command in [&download.unix, &download.windows] {
+        let args = bundle::tests::download_args(command);
+        assert_eq!(args.tag, "v0.18.2");
+        assert_eq!(args.daemon_api_key.as_deref(), Some(API_KEY_PLACEHOLDER));
+        assert!(args.server_url.is_some());
+    }
 
     let work = tempfile::tempdir().unwrap();
     let stubs = tempfile::tempdir().unwrap();

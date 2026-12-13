@@ -515,9 +515,13 @@ async fn get_daemon_bundle(
 ) -> ApiResult<Json<ApiResponse<Option<DaemonBundleStatus>>>> {
     let status = match get_deployment_type(&state.config) {
         DeploymentType::Cloud => None,
-        DeploymentType::Commercial | DeploymentType::Community => {
-            Some(DaemonBundleStatus::read(&daemon_bundle_dir()).await)
-        }
+        DeploymentType::Commercial | DeploymentType::Community => Some(
+            DaemonBundleStatus::read(
+                &daemon_bundle_dir(),
+                DownloadSource::for_server(&state).await,
+            )
+            .await,
+        ),
     };
     Ok(Json(ApiResponse::success(status)))
 }

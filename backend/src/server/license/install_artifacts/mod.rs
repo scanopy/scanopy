@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use crate::server::config::ServerCli;
 use crate::server::daemons::r#impl::install_artifacts::{
-    DAEMON_BUNDLE_FOLDER, DownloadSource, UNIX_CLI, WINDOWS_CLI, daemon_bundle_download,
+    DAEMON_BUNDLE_FOLDER, DownloadSource, UNIX_CLI, WINDOWS_CLI,
 };
 use crate::server::shared::types::{
     Color, Icon,
@@ -757,6 +757,7 @@ fn air_gapped_cli_commands(
         docker,
         license_server_url: license_server_url.map(str::to_string),
         no_download_gateway: source == DownloadSource::Github,
+        disable_install_reports: settings.disable_install_reports,
     };
     let install = install_args(settings, source, None, docker);
     let (prepare, install) = match settings.os {
@@ -790,17 +791,6 @@ fn air_gapped_cli_commands(
         Some(prepare),
         install,
     )
-}
-
-/// The script that downloads the daemon bundle, for every platform a daemon runs on, into the
-/// current folder, wrapped for the shell of `os`.
-pub(crate) fn daemon_bundle_script(os: ServerOs) -> String {
-    match os {
-        ServerOs::Linux => in_bash(&announce_steps_bash(&daemon_bundle())),
-        ServerOs::Windows => {
-            in_powershell(&announce_steps_powershell(&windows::windows_daemon_bundle()))
-        }
-    }
 }
 
 /// The values a server install command carries that the setup settings don't: the license key,

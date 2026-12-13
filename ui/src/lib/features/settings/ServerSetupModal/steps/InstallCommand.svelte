@@ -100,6 +100,8 @@
 		onChoiceChange: () => void;
 		onCopied: () => void;
 		onPrepareCopied: () => void;
+		/** The latest report on the setup's server, which an air-gapped download sends. */
+		report: components['schemas']['InstallReport'] | null;
 	}
 
 	let {
@@ -124,7 +126,8 @@
 		onOsSelect,
 		onChoiceChange,
 		onCopied,
-		onPrepareCopied
+		onPrepareCopied,
+		report
 	}: Props = $props();
 
 	const INSTALL_GUIDE = '/docs/self-hosted-server/installation/?edition=commercial';
@@ -282,6 +285,8 @@
 			installRequires={command.installRequires}
 			copyStep={settings_serverSetup_airGappedCopyStep()}
 			installLabel={settings_serverSetup_airGappedInstallLabel()}
+			target="server"
+			{report}
 			onDownloadCopied={onPrepareCopied}
 		/>
 	{:else}

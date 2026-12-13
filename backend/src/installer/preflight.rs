@@ -101,17 +101,18 @@ pub enum DockerState {
 impl DockerState {
     /// Docker, the Compose v2 plugin and access to the Docker socket.
     pub fn probe() -> Self {
-        Self::probe_with(true)
+        Self::probe_with(std::path::Path::new("docker"), true)
     }
 
-    /// Docker and access to its socket, without Compose: for pulling and saving images.
-    pub fn probe_engine() -> Self {
-        Self::probe_with(false)
+    /// `docker` at `program`, and access to its socket, without Compose: for pulling and saving
+    /// images.
+    pub fn probe_engine(program: &std::path::Path) -> Self {
+        Self::probe_with(program, false)
     }
 
-    fn probe_with(compose: bool) -> Self {
+    fn probe_with(program: &std::path::Path, compose: bool) -> Self {
         let ok = |args: &[&str]| {
-            Command::new("docker")
+            Command::new(program)
                 .args(args)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())

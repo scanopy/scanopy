@@ -14,6 +14,8 @@ pub const CHECKSUMS_ASSET: &str = "SHA256SUMS";
 
 const GATEWAY_LATEST: &str = "https://get.scanopy.net/latest";
 const GITHUB_LATEST: &str = "https://github.com/scanopy/scanopy/releases/latest/download";
+/// A tagged release's assets, under `/<tag>`.
+const GITHUB_RELEASES: &str = "https://github.com/scanopy/scanopy/releases/download";
 
 /// Where release assets come from.
 #[derive(Debug, Clone)]
@@ -21,15 +23,19 @@ pub enum ReleaseSource {
     /// The latest release online: get.scanopy.net first, then GitHub. With the gateway off, GitHub
     /// only.
     Online { gateway: bool },
+    /// The release tagged `tag` (`v0.20.5`), from GitHub. The daemon bundle is for a version, the
+    /// server's, rather than the latest.
+    Tag(String),
     /// A folder holding the assets and `SHA256SUMS`, copied from an online machine.
     Dir(PathBuf),
 }
 
 impl ReleaseSource {
-    fn bases(&self) -> Vec<&'static str> {
+    fn bases(&self) -> Vec<String> {
         match self {
-            Self::Online { gateway: true } => vec![GATEWAY_LATEST, GITHUB_LATEST],
-            Self::Online { gateway: false } => vec![GITHUB_LATEST],
+            Self::Online { gateway: true } => vec![GATEWAY_LATEST.into(), GITHUB_LATEST.into()],
+            Self::Online { gateway: false } => vec![GITHUB_LATEST.into()],
+            Self::Tag(tag) => vec![format!("{GITHUB_RELEASES}/{tag}")],
             Self::Dir(_) => Vec::new(),
         }
     }
@@ -64,7 +70,7 @@ impl ReleaseSource {
         .map_err(|e| StepError::new(InstallFailure::DownloadFailed(NetworkProblem::Connect), e))?;
         let mut last = None;
         for base in self.bases() {
-            match fetch_from(&client, base, asset).await {
+            match fetch_from(&client, &base, asset).await {
                 Ok((sums, bytes)) => {
                     verify(&sums, asset, &bytes)?;
                     write(&dest, &bytes)?;
@@ -82,6 +88,37 @@ impl ReleaseSource {
             detail,
         ))
     }
+}
+
+/// The latest release's tag (`v0.20.5`), from where GitHub redirects `releases/latest`. The air-gapped
+/// server download takes the server from `latest`, and the daemon bundle has to match it.
+pub async fn latest_tag() -> Result<String, StepError> {
+    use crate::server::shared::outbound::{OutboundConnection, Redirects, client};
+    let failed =
+        |problem, detail: String| StepError::new(InstallFailure::DownloadFailed(problem), detail);
+    let http = client(OutboundConnection::InstallerDownload)
+        .redirects(Redirects::None)
+        .build()
+        .map_err(|e| failed(NetworkProblem::Connect, e.to_string()))?;
+    let url = "https://github.com/scanopy/scanopy/releases/latest";
+    let response = http
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| failed(NetworkProblem::from_transport(&e), error_chain(&e)))?;
+    response
+        .headers()
+        .get(reqwest::header::LOCATION)
+        .and_then(|location| location.to_str().ok())
+        .and_then(|location| location.rsplit('/').next())
+        .filter(|tag| tag.starts_with('v'))
+        .map(str::to_string)
+        .ok_or_else(|| {
+            failed(
+                NetworkProblem::from_status(response.status()),
+                format!("{url} answered {} with no release", response.status()),
+            )
+        })
 }
 
 async fn fetch_from(

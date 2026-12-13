@@ -45,6 +45,9 @@ pub enum ServerCommand {
 pub enum DaemonCommand {
     /// Download the daemon, install it as a system service and connect it to its server.
     Install(CliInstallArgs),
+    /// Download the daemon for every platform into a `daemon-bundle` folder, for a host with no
+    /// outbound access to install from.
+    Download(crate::installer::daemon::download::DaemonDownloadArgs),
     /// Download the latest daemon and restart the daemons on this host onto it.
     Upgrade(UpgradeArgs),
     /// Stop and remove a daemon's system service and delete its configuration.
@@ -106,6 +109,7 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                 let source = args.download.source();
                 daemon::install::run_install(args.install, Some(source)).await
             }
+            DaemonCommand::Download(args) => daemon::download::run_download(args).await,
             DaemonCommand::Upgrade(args) => {
                 daemon::upgrade::run_upgrade(args.instance, args.download.source()).await
             }

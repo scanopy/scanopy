@@ -15,7 +15,7 @@ use crate::server::auth::middleware::permissions::{Authorized, Can, Read, Requir
 use crate::server::config::AppState;
 use crate::server::license::handlers::load_licensed_organization;
 use crate::server::license::install_artifacts::ServerInstallSettings;
-use crate::server::license::licensed_server::{LicensedInstall, LicensedServer};
+use crate::server::license::licensed_server::LicensedInstall;
 use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
 use crate::server::openapi::tags as api_tags;
@@ -352,7 +352,8 @@ pub struct ServerInstallReportRequest {
 
 /// Report server install progress
 ///
-/// Authenticated by the online license key as `Authorization: Bearer <key>`. Stores the stage
+/// Authenticated by the license key as `Authorization: Bearer <key>`: an online server's install, or
+/// an air-gapped server's download on a machine with internet access. Stores the stage
 /// on the organization's server with that instance id, so the setup modal and the Servers tab
 /// show how far the install got.
 #[utoipa::path(
@@ -371,7 +372,7 @@ pub struct ServerInstallReportRequest {
 )]
 pub async fn report_server_install(
     State(state): State<Arc<AppState>>,
-    licensed: LicensedServer,
+    licensed: LicensedInstall,
     ApiJson(request): ApiJson<ServerInstallReportRequest>,
 ) -> ApiResult<Json<EmptyApiResponse>> {
     let report = request
@@ -380,14 +381,15 @@ pub async fn report_server_install(
         .ok_or_else(|| ApiError::bad_request("The failure doesn't stop the reported stage"))?;
     let organization_id = licensed.organization.id;
     let servers = &state.services.server_service;
-    let instance_id = match request.instance_id {
+    // An air-gapped key can't be revoked, so it reports on its own setup's server and names no other.
+    let named = match licensed.key_type {
+        LicenseKeyType::Online => request.instance_id,
+        LicenseKeyType::Offline => None,
+    };
+    let instance_id = match named {
         Some(id) => Some(id),
         None => servers
-            .installing(
-                organization_id,
-                LicenseKeyType::Online,
-                request.non_production,
-            )
+            .installing(organization_id, licensed.key_type, request.non_production)
             .await?
             .and_then(|server| server.base.instance_id),
     };

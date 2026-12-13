@@ -1,8 +1,6 @@
 use super::*;
 use crate::server::config::ServerConfig;
-use crate::server::daemons::r#impl::install_artifacts::{
-    DaemonBundleFile, daemon_bundle_download_powershell,
-};
+use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use std::collections::HashMap;
 
 fn settings() -> ServerInstallSettings {
@@ -205,18 +203,10 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
         },
         DownloadSource::Scarf,
     );
-    let bundle = announce_steps_bash(&daemon_bundle_download("$TAG"));
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
         assert!(prepare.contains("-o scanopy "), "{method:?}");
-        assert!(!prepare.contains(&bundle), "{method:?}");
     }
-    let requested = daemon_bundle_script(ServerOs::Linux);
-    let tag = requested.find("TAG=").expect("the latest tag is resolved");
-    let download = requested
-        .find(&bundle)
-        .expect("the bundle is downloaded for that tag");
-    assert!(tag < download);
     let compose = include_str!("../../../../../docker-compose.commercial.yml");
     assert!(compose.contains(&format!(
         "./{DAEMON_BUNDLE_FOLDER}:/app/{DAEMON_BUNDLE_FOLDER}"
@@ -615,9 +605,7 @@ fn the_integrated_daemon_is_opt_in() {
             DownloadSource::Scarf,
         );
         for method in [InstallMethod::Compose, InstallMethod::Binary] {
-            // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let off_text = all_text(off.command(method).unwrap())
-                .replace(&announce_steps_bash(&daemon_bundle()), "");
+            let off_text = all_text(off.command(method).unwrap());
             let on_text = all_text(on.command(method).unwrap());
             assert!(
                 !off_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
@@ -910,11 +898,6 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
     }
     assert!(prepare.contains(windows::POSTGRES_INSTALLER_URL));
     assert!(prepare.contains(&format!("-OutFile \"{}\"", windows::CLI_EXE)));
-    assert!(
-        daemon_bundle_script(ServerOs::Windows).contains(&announce_steps_powershell(
-            &daemon_bundle_download_powershell("$Tag")
-        ))
-    );
     // The license URL and release check are off, as on Linux.
     let config = load_server_config(&herestring_env(&command.install));
     assert!(config.disable_update_check);
@@ -991,11 +974,7 @@ fn every_windows_step_runs_as_one_script_block() {
                     "exit would close the console"
                 );
             }
-            // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let text = all_text(&command).replace(
-                &announce_steps_powershell(&windows::windows_daemon_bundle()),
-                "",
-            );
+            let text = all_text(&command);
             assert_eq!(
                 text.contains("scanopy-daemon"),
                 integrated_daemon,
@@ -1135,16 +1114,14 @@ fn a_command_needs_docker_exactly_where_it_runs_docker() {
                             let Some(command) = scripts.command(method) else {
                                 continue;
                             };
-                            let mut download = command.prepare.clone().unwrap_or_default();
-                            if air_gapped {
-                                download.push_str(&daemon_bundle_script(os));
-                            }
+                            let download = command.prepare.clone().unwrap_or_default();
                             let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
                             assert_eq!(
                                 command
                                     .prepare_requires
                                     .contains(&InstallPrerequisite::Docker),
-                                calls_docker(&download),
+                                // An air-gapped download also saves the daemon images into the bundle.
+                                calls_docker(&download) || air_gapped,
                                 "download, {case}"
                             );
                             assert_eq!(

@@ -120,7 +120,7 @@ impl ServerInstallArgs {
 /// What Scanopy Cloud returns for the key's saved setup, or what an air-gapped server's folder
 /// holds, which has no instance id: the server never checks in.
 #[derive(Debug, Clone, Deserialize)]
-struct FetchedInstall {
+pub(super) struct FetchedInstall {
     instance_id: Option<uuid::Uuid>,
     settings: ServerInstallSettings,
 }
@@ -139,7 +139,7 @@ pub struct ServerInstall {
     instance_id: InstanceId,
 }
 
-type InstanceId = std::sync::Arc<std::sync::OnceLock<uuid::Uuid>>;
+pub(super) type InstanceId = std::sync::Arc<std::sync::OnceLock<uuid::Uuid>>;
 
 impl ServerInstall {
     fn cloud_url(&self) -> &str {
@@ -236,32 +236,44 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
         // An air-gapped server makes no outbound connections, reports included.
         reporter: match settings.offline_folder() {
             Some(_) => None,
-            None => install_reporter(&settings.args, settings.instance_id.clone()),
+            None => install_reporter(
+                (!settings.args.disable_install_reports).then(|| ReportTo {
+                    cloud_url: settings.args.license_server_url.as_deref(),
+                    license_key: &settings.args.license_key,
+                    non_production: settings.args.non_production,
+                }),
+                settings.instance_id.clone(),
+            ),
         },
         settings,
     };
     install.run(&mut ctx).await.map_err(|err| {
-        anyhow::anyhow!(
-            "The install stopped: {}",
-            <&'static str>::from(err.failure).replace('_', " ")
-        )
+        anyhow::anyhow!("The install stopped: {}.", {
+            use crate::server::shared::types::metadata::TypeMetadataProvider;
+            err.failure.name()
+        })
     })?;
     println!("Scanopy server installed. It answers at http://localhost:{SERVER_PORT}.");
     Ok(())
 }
 
+/// Where a server install or download reports: the Scanopy Cloud it fetched the setup from, with
+/// the key it fetched it with.
+pub(super) struct ReportTo<'a> {
+    cloud_url: Option<&'a str>,
+    license_key: &'a str,
+    non_production: bool,
+}
+
 /// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
 /// the command turns reports off.
-fn install_reporter(
-    args: &ServerInstallArgs,
+pub(super) fn install_reporter(
+    to: Option<ReportTo<'_>>,
     instance_id: InstanceId,
 ) -> Option<Box<dyn Reporter>> {
-    if args.disable_install_reports {
-        return None;
-    }
-    let base = args
-        .license_server_url
-        .as_deref()
+    let to = to?;
+    let base = to
+        .cloud_url
         .unwrap_or(CLOUD_BASE_URL)
         .trim_end_matches('/')
         .to_string();
@@ -276,8 +288,8 @@ fn install_reporter(
     Some(Box::new(CloudReporter {
         client: builder.build().ok()?,
         url: format!("{base}/api/v1/servers/install-report"),
-        key: args.license_key.clone(),
-        non_production: args.non_production,
+        key: to.license_key.trim().to_string(),
+        non_production: to.non_production,
         gate: Default::default(),
         instance_id,
     }))
@@ -383,7 +395,7 @@ impl InstallStep<ServerInstall> for FetchSettings {
 
 /// The setup saved in Scanopy Cloud at `cloud_url` for `license_key` and the class, which an
 /// online key or an air-gapped key can read.
-async fn fetch_setup(
+pub(super) async fn fetch_setup(
     cloud_url: &str,
     license_key: &str,
     non_production: bool,

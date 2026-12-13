@@ -47,6 +47,7 @@ use crate::daemon::shared::config::{
 use crate::server::daemons::r#impl::base::DaemonMode;
 
 mod connect;
+pub mod download;
 pub mod install;
 mod port_report;
 mod prompt;
