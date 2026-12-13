@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # A stand-in customer machine for running the server and daemon install commands end to end
-# against the dev Cloud on this Mac, with builds from this checkout. The machine is one of:
+# against the dev server on this Mac, with builds from this checkout. The machine is one of:
 #   binary   a Debian 12 container with systemd, for the Linux binary and daemon commands
 #   compose  a Docker-in-Docker container, for the Docker Compose command
 #   windows  the Windows VM in VMware Fusion, for the Windows commands
-# `start` asks which, builds what you pick, starts the dev Cloud when it isn't running, and opens
-# a shell on the machine to paste the wizard's command into, unchanged. The dev Cloud keeps port
+# `start` asks which, builds what you pick, starts the dev server when it isn't running, and opens
+# a shell on the machine to paste the wizard's command into, unchanged. The dev server keeps port
 # 60072 on the Mac. A self-hosted server's UI on a container is at http://localhost:60082.
 set -euo pipefail
 
 NAME=scanopy-install-test
 UI_PORT=60082
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../dev/ask.sh
+. "$ROOT/tools/dev/ask.sh"
 
-# The dev Cloud `start` runs in the background: its process group and its log.
-CLOUD_PID="${TMPDIR:-/tmp}/scanopy-dev-cloud.pid"
-CLOUD_LOG="${TMPDIR:-/tmp}/scanopy-dev-cloud.log"
+# The dev server `start` runs in the background: its process group and its log.
+DEV_SERVER_PID="${TMPDIR:-/tmp}/scanopy-dev-server.pid"
+DEV_SERVER_LOG="${TMPDIR:-/tmp}/scanopy-dev-server.log"
 
 usage() {
 	cat <<EOF
@@ -30,16 +32,16 @@ Usage: $0 <command>
                       Pasted install commands then use these builds in place of the release.
   windows-shell       Open PowerShell on the Windows VM
   down                Remove the container and everything installed on it, and stop the dev
-                      Cloud `start` ran
-  cloud-url           The dev Cloud's address, which this Mac and the stand-ins all reach
+                      server `start` ran
+  dev-server-url           The dev server's address, which this Mac and the stand-ins all reach
 EOF
 	exit 1
 }
 
-# The Mac's LAN address, which its browser and the stand-in both reach, so a command the dev Cloud
+# The Mac's LAN address, which its browser and the stand-in both reach, so a command the dev server
 # builds works pasted into either. Off a network, what host.docker.internal resolves to inside a
 # container, which only containers reach.
-cloud_url() {
+dev_server_url() {
 	local ip
 	ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
 	[ -n "$ip" ] || ip=$(docker run --rm alpine:3 getent hosts host.docker.internal | awk '{print $1}')
@@ -145,9 +147,12 @@ load() {
 	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
 	local picks=("$@")
 	if [ ${#picks[@]} -eq 0 ]; then
-		echo "Build and load into the stand-in (the CLI is always built):"
-		echo "  1) daemon   2) server-binary   3) server-image"
-		read -r -p "Pick any, separated by spaces (Enter for none): " -a picks || true
+		local picked
+		picked=$(choose_many "" \
+			"Build and load into the test machine (the CLI is always built):" \
+			"Usage: make install-test-load WHAT=\"<daemon server-binary server-image>\"" \
+			daemon server-binary server-image)
+		while IFS= read -r pick; do if [ -n "$pick" ]; then picks+=("$pick"); fi; done <<<"$picked"
 	fi
 	local daemon=false server_binary=false server_image=false pick
 	for pick in ${picks[@]+"${picks[@]}"}; do
@@ -191,6 +196,8 @@ load() {
 	docker cp "$stage/." "$NAME:$LOCAL_DIR/"
 	rm -rf "$stage"
 	docker exec "$NAME" sh -c "cd $LOCAL_DIR && sha256sum * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS SHA256SUMS"
+	# Where cli.sh installs it, so a command pasted without the cli.sh line runs the local CLI too.
+	docker exec "$NAME" install -m 755 "$LOCAL_DIR/scanopy-linux-$arch" /usr/local/bin/scanopy
 
 	# `scanopy daemon install` downloads through its own client, not curl, so it is pointed at the
 	# folder directly, under the command's sudo too.
@@ -339,6 +346,9 @@ $sums = Get-ChildItem $dir | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $_.Name
 }
 Set-Content -Encoding ascii "$dir\SHA256SUMS" $sums
+# Where cli.ps1 installs it, so a command pasted without the cli.ps1 line runs the local CLI too.
+New-Item -ItemType Directory -Force "$env:ProgramFiles\Scanopy" | Out-Null
+Copy-Item "$dir\scanopy-windows-amd64.exe" "$env:ProgramFiles\Scanopy\scanopy.exe"
 
 # Every PowerShell session loads this, through the all-users profile.
 $hook = 'C:\ProgramData\scanopy-local.ps1'
@@ -394,44 +404,58 @@ win_shell() {
 	ssh -t "${WIN_SSH[@]/BatchMode=yes/BatchMode=no}" "$WIN_USER@$WIN_HOST"
 }
 
-cloud_up() {
+dev_server_up() {
 	curl -s -m 2 -o /dev/null http://localhost:60072/api/health
 }
 
-# Starts `make dev-server-selfhosted` in the background when nothing answers on 60072, and waits
+# Set by `start` when the running dev server's commands name an address the test machines can't
+# reach.
+RESTART_DEV_SERVER=false
+
+# Whether the dev server on 60072 builds commands for an address the test machines reach. Only
+# `make dev-server TEST_MACHINES=1` sets its public URL to one.
+dev_server_reachable() {
+	curl -s -m 2 http://localhost:60072/api/config | grep -qF "\"public_url\":\"$(dev_server_url)\""
+}
+
+# Starts `make dev-server TEST_MACHINES=1` in the background when nothing answers on 60072, and waits
 # for it. It keeps running after the shell closes, so the next `start` reuses it, and `down` stops
 # it.
-ensure_cloud() {
-	if cloud_up; then
-		echo "Using the dev Cloud already running on localhost:60072."
-		[ -f "$CLOUD_PID" ] || echo "  Started outside this script: daemon commands reach the stand-in only if it was started with make dev-server-selfhosted."
+ensure_dev_server() {
+	if dev_server_up && $RESTART_DEV_SERVER; then
+		echo "Stopping the dev server on 60072, to start it with the test machines' address."
+		kill -TERM $(lsof -ti tcp:60072 -sTCP:LISTEN) 2>/dev/null || true
+		while dev_server_up; do sleep 1; done
+	fi
+	if dev_server_up; then
+		echo "Using the dev server already running on localhost:60072."
 		return
 	fi
-	echo "Starting the dev Cloud (make dev-server-selfhosted). Its log: $CLOUD_LOG"
+	echo "Starting the dev server (make dev-server TEST_MACHINES=1). Its log: $DEV_SERVER_LOG"
 	# Job control puts it in its own process group, which `down` stops as a whole.
 	set -m
-	(cd "$ROOT" && exec nohup make dev-server-selfhosted) >"$CLOUD_LOG" 2>&1 </dev/null &
-	echo $! >"$CLOUD_PID"
+	(cd "$ROOT" && exec nohup make dev-server TEST_MACHINES=1) >"$DEV_SERVER_LOG" 2>&1 </dev/null &
+	echo $! >"$DEV_SERVER_PID"
 	set +m
 	local waited=0
-	until cloud_up; do
-		if ! kill -0 "$(cat "$CLOUD_PID")" 2>/dev/null; then
-			rm -f "$CLOUD_PID"
-			echo "The dev Cloud exited. The end of its log:"
-			tail -20 "$CLOUD_LOG"
+	until dev_server_up; do
+		if ! kill -0 "$(cat "$DEV_SERVER_PID")" 2>/dev/null; then
+			rm -f "$DEV_SERVER_PID"
+			echo "The dev server exited. The end of its log:"
+			tail -20 "$DEV_SERVER_LOG"
 			exit 1
 		fi
 		sleep 3
 		waited=$((waited + 3))
 		if [ $((waited % 60)) -eq 0 ]; then echo "  Still starting ($((waited / 60)) min)..."; fi
 	done
-	echo "The dev Cloud is up: http://localhost:60072"
+	echo "The dev server is up: http://localhost:60072"
 }
 
-stop_cloud() {
-	[ -f "$CLOUD_PID" ] || return 0
-	kill -TERM -- "-$(cat "$CLOUD_PID")" 2>/dev/null && echo "Stopped the dev Cloud." || true
-	rm -f "$CLOUD_PID"
+stop_dev_server() {
+	[ -f "$DEV_SERVER_PID" ] || return 0
+	kill -TERM -- "-$(cat "$DEV_SERVER_PID")" 2>/dev/null && echo "Stopped the dev server." || true
+	rm -f "$DEV_SERVER_PID"
 }
 
 # A macOS notification with a sound.
@@ -439,51 +463,42 @@ notify() {
 	osascript -e "display notification \"$2\" with title \"$1\" sound name \"Glass\"" >/dev/null 2>&1 || true
 }
 
-# Prints the names of the picked builds, from a numbered list of `options`.
-ask_builds() {
-	local options=("$@") answer pick i
-	echo "Build from this checkout (the scanopy CLI is always built):" >&2
-	for i in "${!options[@]}"; do echo "  $((i + 1))) ${options[$i]}" >&2; done
-	read -r -p "Pick any, separated by spaces (Enter for none): " -a answer || true
-	for pick in ${answer[@]+"${answer[@]}"}; do
-		if [[ "$pick" =~ ^[0-9]+$ ]] && [ "$pick" -ge 1 ] && [ "$pick" -le ${#options[@]} ]; then
-			echo "${options[$((pick - 1))]}"
-		else
-			echo "$pick"
-		fi
-	done
-}
-
 # The one command: asks which machine and which builds, then starts the machine, loads the builds,
-# starts the dev Cloud and opens a shell on the machine.
+# starts the dev server and opens a shell on the machine.
+#
+# MACHINE, FRESH, BUILDS and RESTART answer its questions, so it runs without a terminal:
+#   make install-test MACHINE=binary FRESH=1 BUILDS="daemon server-binary" RESTART=1
 start() {
+	local usage='Usage: make install-test MACHINE=<binary|compose|windows> [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
 	local machine
-	echo "Which machine?"
-	echo "  1) Linux, binary install (Debian 12 with systemd)"
-	echo "  2) Linux, Docker Compose install"
-	echo "  3) Windows (the VMware VM)"
-	read -r -p "Machine [1]: " machine || true
-	case "${machine:-1}" in
-	1 | binary) machine=binary ;;
-	2 | compose) machine=compose ;;
-	3 | windows) machine=windows ;;
-	*) echo "Unknown machine: $machine"; exit 1 ;;
-	esac
+	machine=$(choose "${MACHINE:-}" "Which machine?" "$usage" \
+		$'binary\tLinux, binary install (Debian 12 with systemd)' \
+		$'compose\tLinux, Docker Compose install' \
+		$'windows\tWindows (the VMware VM)')
 
 	# Every question comes first, so the rest runs unattended.
-	local fresh=yes
+	local fresh=true
 	if [ "$machine" != windows ] && running &&
 		[ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
-		read -r -p "A $machine stand-in is already running. Start it fresh, removing what's installed on it? [y/N] " fresh || true
+		confirm "${FRESH:-}" "A $machine test machine is already running. Start it fresh, removing what's installed on it?" "$usage" ||
+			fresh=false
 	fi
-	local options=(daemon server-binary) picks=() pick option known
+	local options=(daemon server-binary) picks=() pick
 	[ "$machine" = compose ] && options=(daemon server-image)
-	while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds "${options[@]}")
-	for pick in ${picks[@]+"${picks[@]}"}; do
-		known=false
-		for option in "${options[@]}"; do [ "$pick" = "$option" ] && known=true; done
-		$known || { echo "Unknown pick: $pick"; exit 1; }
-	done
+	local picked
+	picked=$(choose_many "${BUILDS:-}" \
+		"Build from this checkout (the scanopy CLI is always built):" "$usage" "${options[@]}")
+	while IFS= read -r pick; do if [ -n "$pick" ]; then picks+=("$pick"); fi; done <<<"$picked"
+	if dev_server_up && ! dev_server_reachable; then
+		local url
+		url=$(dev_server_url)
+		echo "The dev server running on 60072 puts localhost in install commands, which the test machine can't reach."
+		if confirm "${RESTART:-}" "Restart it for test machines, at $url?" "$usage" y; then
+			RESTART_DEV_SERVER=true
+		else
+			echo "Keeping it. Replace localhost:60072 in pasted commands with ${url#http://}."
+		fi
+	fi
 	echo "Setting up. Nothing else to answer until the shell opens. A notification says when it's ready."
 	# A failure from here on is reported the same way, since nobody is watching the terminal.
 	trap 'notify "Install test setup failed" "See the terminal for the error."' EXIT
@@ -492,7 +507,7 @@ start() {
 		win_find
 		echo "Windows VM: $WIN_HOST"
 		win_load cli ${picks[@]+"${picks[@]}"}
-		ensure_cloud
+		ensure_dev_server
 		trap - EXIT
 		notify "Install test ready" "PowerShell on the Windows VM is open. Paste the wizard's command."
 		echo "Opening PowerShell on the VM. Paste the wizard's Windows command."
@@ -500,9 +515,9 @@ start() {
 		return
 	fi
 
-	case "$fresh" in [yY]*) up "$machine" ;; esac
+	if $fresh; then up "$machine"; fi
 	load cli ${picks[@]+"${picks[@]}"}
-	ensure_cloud
+	ensure_dev_server
 	trap - EXIT
 	notify "Install test ready" "The $machine machine's shell is open. Paste the wizard's command."
 	echo "Opening a shell on the stand-in. Paste the wizard's command."
@@ -519,8 +534,8 @@ offline) offline ;;
 load) shift; load "$@" ;;
 down)
 	docker rm -f "$NAME" >/dev/null 2>&1 && echo "Removed the stand-in machine." || echo "No stand-in machine to remove."
-	stop_cloud
+	stop_dev_server
 	;;
-cloud-url) cloud_url ;;
+dev-server-url) dev_server_url ;;
 *) usage ;;
 esac

@@ -59,7 +59,7 @@ impl DiscoveryOps {
     }
 }
 
-/// The file that makes a debug daemon stall at a phase. Written by `make daemon-stall`.
+/// The file that makes a debug daemon stall at a phase. Written by `make daemon DO=stall`.
 #[cfg(debug_assertions)]
 const STALL_FILE: &str = "debug-stall-phase";
 

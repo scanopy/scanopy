@@ -225,7 +225,7 @@ pub async fn get_server_usage(
 #[utoipa::path(
     post,
     path = "/setup",
-    tag = Server::ENTITY_NAME_PLURAL,
+    tags = [Server::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
     request_body = ServerInstallSettings,
     responses(
         (status = 200, description = "The server the install will create", body = ApiResponse<Server>),
@@ -329,7 +329,7 @@ pub struct ServerInstallReportRequest {
     pub report: InstallReportRequest,
 }
 
-/// Report a server install stage
+/// Report server install progress
 ///
 /// Authenticated by the online license key as `Authorization: Bearer <key>`. Stores the stage
 /// on the organization's server with that instance id, so the setup modal and the Servers tab
