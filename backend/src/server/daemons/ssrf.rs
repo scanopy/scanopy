@@ -41,14 +41,33 @@ pub(crate) fn is_private_ip(addr: &IpAddr) -> bool {
     }
 }
 
-/// In cloud deployments, reject a daemon URL whose host resolves to any internal
-/// address. No-op for self-hosted deployments. Call before issuing a
-/// server-originated request to a daemon-controlled URL.
-pub(crate) async fn guard_daemon_url(
-    url: &str,
-    deployment_type: DeploymentType,
-) -> anyhow::Result<()> {
-    if deployment_type != DeploymentType::Cloud {
+/// Which daemon addresses this server may call: any on a self-hosted server, public ones only on
+/// Scanopy Cloud, unless a test setup allows private ones.
+#[derive(Debug, Clone, Copy)]
+pub struct DaemonUrlPolicy {
+    pub deployment_type: DeploymentType,
+    /// See `ServerConfig::allow_private_daemon_urls_for_testing`.
+    pub allow_private_for_testing: bool,
+}
+
+impl DaemonUrlPolicy {
+    pub fn from_config(config: &crate::server::config::ServerConfig) -> Self {
+        Self {
+            deployment_type: crate::server::config::get_deployment_type(config),
+            allow_private_for_testing: config.allow_private_daemon_urls_for_testing,
+        }
+    }
+
+    /// Whether a daemon URL must resolve to public addresses only.
+    pub fn requires_public(self) -> bool {
+        self.deployment_type == DeploymentType::Cloud && !self.allow_private_for_testing
+    }
+}
+
+/// When `policy` requires public addresses, reject a daemon URL whose host resolves to any
+/// internal address. Call before issuing a server-originated request to a daemon-controlled URL.
+pub(crate) async fn guard_daemon_url(url: &str, policy: DaemonUrlPolicy) -> anyhow::Result<()> {
+    if !policy.requires_public() {
         return Ok(());
     }
 
@@ -79,6 +98,13 @@ mod tests {
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
+    }
+
+    fn policy(deployment_type: DeploymentType, allow_private_for_testing: bool) -> DaemonUrlPolicy {
+        DaemonUrlPolicy {
+            deployment_type,
+            allow_private_for_testing,
+        }
     }
 
     #[test]
@@ -130,7 +156,7 @@ mod tests {
         // must never block them, even for a private URL.
         for dt in [DeploymentType::Commercial, DeploymentType::Community] {
             assert!(
-                guard_daemon_url("http://192.168.1.50:8080", dt)
+                guard_daemon_url("http://192.168.1.50:8080", policy(dt, false))
                     .await
                     .is_ok(),
                 "guard must be a no-op for {dt:?}"
@@ -142,14 +168,17 @@ mod tests {
     async fn guard_blocks_private_literal_in_cloud() {
         // A private IP literal resolves to itself, so cloud mode must reject it.
         assert!(
-            guard_daemon_url("http://127.0.0.1:8080", DeploymentType::Cloud)
-                .await
-                .is_err()
+            guard_daemon_url(
+                "http://127.0.0.1:8080",
+                policy(DeploymentType::Cloud, false)
+            )
+            .await
+            .is_err()
         );
         assert!(
             guard_daemon_url(
                 "http://169.254.169.254/latest/meta-data",
-                DeploymentType::Cloud
+                policy(DeploymentType::Cloud, false)
             )
             .await
             .is_err()
@@ -159,9 +188,24 @@ mod tests {
     #[tokio::test]
     async fn guard_allows_public_literal_in_cloud() {
         assert!(
-            guard_daemon_url("http://8.8.8.8:443", DeploymentType::Cloud)
+            guard_daemon_url("http://8.8.8.8:443", policy(DeploymentType::Cloud, false))
                 .await
                 .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cloud_test_setup_allowing_private_urls_reaches_a_lan_daemon() {
+        let url = "http://127.0.0.1:60083";
+        assert!(
+            guard_daemon_url(url, policy(DeploymentType::Cloud, true))
+                .await
+                .is_ok()
+        );
+        assert!(
+            guard_daemon_url(url, policy(DeploymentType::Cloud, false))
+                .await
+                .is_err()
         );
     }
 }

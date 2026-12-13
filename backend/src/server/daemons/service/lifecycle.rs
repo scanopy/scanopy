@@ -18,7 +18,7 @@ impl DaemonService {
         organization_service: Arc<OrganizationService>,
         user_service: Arc<UserService>,
         daemon_api_key_service: Arc<DaemonApiKeyService>,
-        deployment_type: crate::server::config::DeploymentType,
+        daemon_urls: crate::server::daemons::ssrf::DaemonUrlPolicy,
         trusted_ca: Option<&TrustedCaBundle>,
         has_email_service: bool,
     ) -> Self {
@@ -43,7 +43,8 @@ impl DaemonService {
             daemon_api_key_service,
             host_service: std::sync::OnceLock::new(),
             poll_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_POLLS)),
-            deployment_type,
+            deployment_type: daemon_urls.deployment_type,
+            daemon_urls,
             has_email_service,
             classified_interfaces: Default::default(),
             install_watch: Default::default(),

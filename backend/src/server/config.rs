@@ -412,6 +412,13 @@ pub struct ServerConfig {
     #[serde(default)]
     pub enforce_plan_limits_for_testing: bool,
 
+    /// Poll and test daemons on private addresses on Scanopy Cloud, from
+    /// `SCANOPY_ALLOW_PRIVATE_DAEMON_URLS_FOR_TESTING`. `make dev-server TEST_MACHINES=1` sets it, so
+    /// the dev server, which runs as Cloud, can poll a Server Poll daemon on a test machine. Never
+    /// set in production: Cloud refuses private daemon addresses to stop server-side request forgery.
+    #[serde(default)]
+    pub allow_private_daemon_urls_for_testing: bool,
+
     // Metrics
     pub metrics_token: Option<String>,
 
@@ -644,6 +651,7 @@ impl Default for ServerConfig {
             oidc_providers: None,
             posthog_key: None,
             enforce_plan_limits_for_testing: false,
+            allow_private_daemon_urls_for_testing: false,
             metrics_token: None,
             external_service_allowed_ips: HashMap::new(),
             license_key: None,
@@ -1208,6 +1216,7 @@ mod tests {
         "email_log_dir",
         // Testing only.
         "enforce_plan_limits_for_testing",
+        "allow_private_daemon_urls_for_testing",
         // Cloud only.
         "license_signing_key",
         // A family of `SCANOPY_EXTERNAL_SERVICE_<NAME>_ALLOWED_IPS` variables, not one field.

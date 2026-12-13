@@ -447,6 +447,11 @@ impl ServiceFactory {
         };
         let has_email_service = email_transport.is_some();
 
+        if config.allow_private_daemon_urls_for_testing {
+            tracing::warn!(
+                "SCANOPY_ALLOW_PRIVATE_DAEMON_URLS_FOR_TESTING is on: this server polls daemons on private addresses. Never set it in production."
+            );
+        }
         // Create DaemonService with most dependencies directly (not host_service - circular)
         let daemon_service = Arc::new(DaemonService::new(
             storage.daemons.clone(),
@@ -461,7 +466,7 @@ impl ServiceFactory {
             organization_service.clone(),
             user_service.clone(),
             daemon_api_key_service.clone(),
-            crate::server::config::get_deployment_type(&config),
+            crate::server::daemons::ssrf::DaemonUrlPolicy::from_config(&config),
             trusted_ca.as_deref(),
             has_email_service,
         ));

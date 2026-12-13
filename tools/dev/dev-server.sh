@@ -27,6 +27,9 @@ if $test_machines; then
 	SCANOPY_PUBLIC_URL="$(tools/install/install-test-env.sh dev-server-url)"
 	export SCANOPY_PUBLIC_URL
 	export SCANOPY_LICENSE_SERVER_URL="$SCANOPY_PUBLIC_URL"
+	# The dev server runs as Cloud, which refuses to poll a daemon on a private address. Every test
+	# machine has one, so a Server Poll daemon on it needs this.
+	export SCANOPY_ALLOW_PRIVATE_DAEMON_URLS_FOR_TESTING=true
 	echo "Install commands will name $SCANOPY_PUBLIC_URL, which test machines reach."
 fi
 cd backend

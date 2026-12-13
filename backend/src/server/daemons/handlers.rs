@@ -1684,10 +1684,7 @@ async fn check_reachability(
 
     // SSRF protection: reject private IPs in cloud mode only.
     // Self-hosted deployments (Commercial/Community) need to reach LAN daemons.
-    let deployment_type = crate::server::config::get_deployment_type(&state.config);
-    let is_cloud = deployment_type == crate::server::config::DeploymentType::Cloud;
-
-    if is_cloud {
+    if crate::server::daemons::ssrf::DaemonUrlPolicy::from_config(&state.config).requires_public() {
         for addr in &addrs {
             if crate::server::daemons::ssrf::is_private_ip(&addr.ip()) {
                 return Err(ApiError::bad_request(
