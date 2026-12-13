@@ -49,11 +49,19 @@ pub enum SetupItem {
     /// Installing the org's own server, for a license-plan org on Scanopy Cloud: its only step
     /// there, since the rest are worked on that server.
     #[schema(title = "InstallServer")]
-    InstallServer,
+    InstallServer {
+        /// The org's oldest server that has never run, while none has. The step shows its
+        /// install and leads to its setup dialog, in place of its ServerHealth Issue.
+        pending_server_id: Option<Uuid>,
+    },
     /// Installing a daemon.
     #[schema(title = "InstallDaemon")]
     #[strum_discriminants(serde(alias = "FirstDaemonRegistered"))]
-    InstallDaemon,
+    InstallDaemon {
+        /// The org's oldest daemon that has never connected, while none has. The step shows its
+        /// state and leads to its troubleshooting, in place of its DaemonHealth Issue.
+        pending_daemon_id: Option<Uuid>,
+    },
     /// The first scan.
     #[schema(title = "RunFirstScan")]
     #[strum_discriminants(serde(alias = "FirstDiscoveryCompleted"))]

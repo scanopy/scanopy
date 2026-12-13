@@ -67,6 +67,10 @@ pub struct IssueServer {
 pub struct CloudLicenseFacts {
     /// Every server the org set up or that checked in with its key.
     pub servers: Vec<IssueServer>,
+    /// Whether the org's InstallServer Setup step is done without reading its servers
+    /// ([`Organization::install_server_step_done`]). Until a server runs, the step shows the first
+    /// server's state in place of its ServerHealth Issue.
+    pub install_server_step_done: bool,
     /// The end of an air-gapped key's paid period, inside the 14 days its expiry email warns
     /// in ([`Organization::airgap_key_expiring`]).
     pub airgap_valid_through: Option<DateTime<Utc>>,
@@ -232,10 +236,15 @@ pub(super) fn server_health_items(ctx: &IssueContext) -> Vec<Issue> {
     let Some(facts) = &ctx.cloud_license else {
         return Vec::new();
     };
+    // The org's first server, before any has run, shows its state on the InstallServer step.
+    let pending = ServerHealth::pending_first_server(
+        facts.install_server_step_done,
+        facts.servers.iter().map(|s| (s.id, s.created_at, s.health)),
+    );
     facts
         .servers
         .iter()
-        .filter(|server| server.health.needs_action())
+        .filter(|server| server.health.needs_action() && pending != Some(server.id))
         .filter(|server| {
             !matches!(
                 server.health,

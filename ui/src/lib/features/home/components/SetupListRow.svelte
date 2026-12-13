@@ -11,7 +11,9 @@
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { followAppPath } from '#lib/shared/stores/url-state.ts';
 	import type { SetupListEntry } from '../setup-list';
-	import { setupRowView } from '../setup-row-view';
+	import { pendingTag, setupRowView, type PendingInstall } from '../setup-row-view';
+	import Tag from '#lib/shared/components/data/Tag.svelte';
+	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import SetupItemSummary from './SetupItemSummary.svelte';
 
 	type DiscoveryUpdatePayload = components['schemas']['DiscoveryUpdatePayload'];
@@ -19,11 +21,14 @@
 	let {
 		entry,
 		session = null,
+		pending = null,
 		hasEmail = false
 	}: {
 		entry: SetupListEntry;
 		/** The running first scan, for a RunFirstScan row. */
 		session?: DiscoveryUpdatePayload | null;
+		/** The daemon or server an InstallDaemon or InstallServer row names, before it connects or runs. */
+		pending?: PendingInstall | null;
 		hasEmail?: boolean;
 	} = $props();
 
@@ -43,7 +48,7 @@
 	let Icon = $derived(setupItems.getIconComponent(item.type));
 	let iconColors = $derived(setupItems.getColorHelper(item.type));
 
-	let view = $derived(setupRowView(item));
+	let view = $derived(setupRowView(item, done ? null : pending));
 
 	function runFix() {
 		trackEvent('setup_item_action_clicked', { item_type: item.type });
@@ -68,6 +73,16 @@
 	</div>
 	<div class="min-w-0 flex-1 space-y-1">
 		<SetupItemSummary {view} {done} />
+		{#if !done && pending}
+			<!-- The pending daemon's or server's status, and how far its install got. Its stages
+			     keep their own links, over the card's button. -->
+			<div class="pointer-events-auto relative z-10 space-y-2 pt-1">
+				<Tag {...pendingTag(pending)} />
+				{#if pending.report}
+					<InstallStages target={pending.target} report={pending.report} />
+				{/if}
+			</div>
+		{/if}
 		{#if running && session}
 			<div class="space-y-1 pt-1">
 				<DiscoveryEstimation

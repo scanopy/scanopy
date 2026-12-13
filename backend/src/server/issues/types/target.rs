@@ -17,6 +17,18 @@ pub enum IssueFixTarget {
     External(String),
 }
 
+/// Where a daemon that isn't connecting is fixed: its troubleshooting dialog. Its DaemonHealth
+/// Issue and, for the org's first daemon, the InstallDaemon step both lead here.
+pub fn troubleshoot_daemon_path(daemon_id: Uuid) -> String {
+    format!("?modal=daemon-troubleshoot&id={daemon_id}#issues")
+}
+
+/// Where a license-plan org's server is set up and its install read. Its ServerHealth Issue and,
+/// for the org's first server, the InstallServer step both lead here.
+pub fn server_setup_path(server_id: Uuid) -> String {
+    format!("?modal=server-setup&id={server_id}#servers")
+}
+
 /// Where a self-hosted server's license fixes happen.
 pub const LICENSE_PORTAL_URL: &str = "https://app.scanopy.net/?modal=settings&tab=billing";
 
@@ -52,15 +64,10 @@ impl Issue {
                 "daemons",
                 daemon.map(|id| format!("?modal=daemon-editor&id={id}#daemons")),
             ),
-            A::TroubleshootConnection => tab_or(
-                "daemons",
-                daemon.map(|id| format!("?modal=daemon-troubleshoot&id={id}#issues")),
-            ),
+            A::TroubleshootConnection => tab_or("daemons", daemon.map(troubleshoot_daemon_path)),
             A::TroubleshootLicenseCheckIn => App("?modal=server-troubleshoot#issues".to_string()),
             A::OpenServer => App(match self {
-                Issue::ServerHealth { server_id, .. } => {
-                    format!("?modal=server-setup&id={server_id}#servers")
-                }
+                Issue::ServerHealth { server_id, .. } => server_setup_path(*server_id),
                 _ => "#servers".to_string(),
             }),
             A::UpgradeDaemon | A::UpgradeDaemonBeforeSunset => tab_or(

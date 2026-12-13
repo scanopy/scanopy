@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::base::{Server, ServerKeyType};
 use super::slots::{InstanceLimits, is_refused};
@@ -105,6 +106,47 @@ impl ServerHealth {
     /// Whether the status needs someone to act, and so raises an Issue.
     pub fn needs_action(self) -> bool {
         !matches!(self, Self::Healthy | Self::Confirmed)
+    }
+
+    /// The server has never run: its install hasn't reported, is under way or failed, or nobody
+    /// has confirmed an offline-key server running. No wildcard: the InstallServer step owns these
+    /// states for the org's first server.
+    pub fn is_before_first_run(self) -> bool {
+        match self {
+            Self::InstallFailed
+            | Self::Unconfirmed
+            | Self::Installing
+            | Self::AwaitingConnection => true,
+            Self::OverLimit
+            | Self::NotCheckingIn
+            | Self::Outdated
+            | Self::Confirmed
+            | Self::Healthy => false,
+        }
+    }
+
+    /// The server the InstallServer step names, from the org's servers as `(id, created_at,
+    /// status)`: the oldest that has never run, while none has. `None` once any server has run, or
+    /// once the step is done (`step_done`: recorded, or the org's key has checked in), whose row no
+    /// longer shows a server. The step shows that server's state, so it raises no ServerHealth
+    /// Issue.
+    pub fn pending_first_server(
+        step_done: bool,
+        servers: impl IntoIterator<Item = (Uuid, DateTime<Utc>, ServerHealth)>,
+    ) -> Option<Uuid> {
+        if step_done {
+            return None;
+        }
+        let mut oldest: Option<(Uuid, DateTime<Utc>)> = None;
+        for (id, created_at, health) in servers {
+            if !health.is_before_first_run() {
+                return None;
+            }
+            if oldest.is_none_or(|(_, at)| created_at < at) {
+                oldest = Some((id, created_at));
+            }
+        }
+        oldest.map(|(id, _)| id)
     }
 }
 

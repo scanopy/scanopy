@@ -447,6 +447,13 @@ impl Organization {
         self.base.setup.contains(&item_type)
     }
 
+    /// Whether a license-plan org's InstallServer step is done without reading its servers:
+    /// recorded, or its key has checked in.
+    pub fn install_server_step_done(&self) -> bool {
+        self.has_setup(SetupItemDiscriminants::InstallServer)
+            || self.base.license_checkin_at.is_some()
+    }
+
     /// Whether the org has a way to pay its next invoice: a card on file, or a
     /// subscription billed by sent invoice. Payment prompts and the paths that
     /// check Stripe for a card both read this, so neither asks an

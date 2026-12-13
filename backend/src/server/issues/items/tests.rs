@@ -125,18 +125,71 @@ fn a_daemon_row_follows_its_health_priority() {
     }
 }
 
-/// A daemon created and never connected is an AwaitingConnection Issue.
+/// Before any daemon connects, the first daemon's state shows on the InstallDaemon Setup step,
+/// so it raises no Issue. A daemon that never connects after another has is an Issue.
 #[test]
-fn a_never_connected_daemon_is_an_issue() {
+fn a_never_connected_daemon_is_an_issue_only_after_the_first_connection() {
     let mut ctx = ctx();
-    ctx.daemons = vec![daemon(ctx.sites[0].id, DaemonHealth::AwaitingConnection)];
+    ctx.install_daemon_recorded = false;
+    let site_id = ctx.sites[0].id;
+    for unconnected in DaemonHealth::iter().filter(|h| h.is_unconnected()) {
+        ctx.daemons = vec![daemon(site_id, unconnected)];
+        assert_eq!(count(T::DaemonHealth, &ctx), 0, "{unconnected:?}");
+    }
+
+    let second = daemon(site_id, DaemonHealth::AwaitingConnection);
+    ctx.daemons = vec![daemon(site_id, DaemonHealth::Healthy), second.clone()];
+    ctx.install_daemon_recorded = true;
     assert!(matches!(
         items(T::DaemonHealth, &ctx).as_slice(),
         [Issue::DaemonHealth {
+            daemon_id,
             health: DaemonHealth::AwaitingConnection,
             ..
-        }]
+        }] if *daemon_id == second.id
     ));
+}
+
+/// The DaemonHealth Issue and the InstallDaemon step lead to the same place for the same daemon,
+/// and so do the ServerHealth Issue and the InstallServer step for the same server.
+#[test]
+fn a_step_and_its_issue_share_a_fix_path() {
+    use crate::server::issues::types::IssueFixTarget;
+    use crate::server::setup::types::SetupItem;
+    let site_id = ctx().sites[0].id;
+    let pending = daemon(site_id, DaemonHealth::AwaitingConnection);
+    let issue = Issue::DaemonHealth {
+        daemon_id: pending.id,
+        name: pending.name.clone(),
+        site_id,
+        health: pending.health,
+        sunset: None,
+    };
+    let step = SetupItem::InstallDaemon {
+        pending_daemon_id: Some(pending.id),
+    };
+    assert_eq!(
+        issue.fix_target(true),
+        IssueFixTarget::App(step.fix_path(false))
+    );
+
+    let server_id = Uuid::new_v4();
+    for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
+        let issue = Issue::ServerHealth {
+            server_id,
+            name: "scanopy-prod".to_string(),
+            health,
+            lockout_at: None,
+        };
+        let step = SetupItem::InstallServer {
+            pending_server_id: Some(server_id),
+        };
+        assert_eq!(
+            issue.fix_target(true),
+            IssueFixTarget::App(step.fix_path(false)),
+            "{health:?}"
+        );
+    }
 }
 
 #[test]
@@ -736,7 +789,22 @@ fn server(health: ServerHealth, age: chrono::Duration) -> IssueServer {
 fn cloud_license() -> CloudLicenseFacts {
     CloudLicenseFacts {
         servers: vec![server(ServerHealth::Healthy, chrono::Duration::days(30))],
+        install_server_step_done: false,
         airgap_valid_through: None,
+    }
+}
+
+/// Before any server runs, the first server's install, failed install or unconfirmed state shows
+/// on the InstallServer Setup step, so it raises no Issue, however long it has waited.
+#[test]
+fn the_first_server_before_its_first_run_raises_no_issue() {
+    let mut ctx = ctx();
+    for health in ServerHealth::iter().filter(|h| h.is_before_first_run()) {
+        ctx.cloud_license = Some(CloudLicenseFacts {
+            servers: vec![server(health, chrono::Duration::days(3))],
+            ..cloud_license()
+        });
+        assert!(items(T::ServerHealth, &ctx).is_empty(), "{health:?}");
     }
 }
 
@@ -772,14 +840,16 @@ fn a_cloud_license_server_raises_its_status_issue() {
     assert!(account_types(&ctx).is_empty());
 }
 
-/// A server set up in the form gets a day to finish installing before it raises an Issue. A
-/// failed install raises one at once.
+/// Once a server has run, another server set up in the form gets a day to finish installing
+/// before it raises an Issue. A failed install raises one at once.
 #[test]
-fn an_unfinished_install_raises_its_issue_after_a_day() {
+fn a_later_unfinished_install_raises_its_issue_after_a_day() {
     let mut ctx = ctx();
     let fresh = |health| server(health, chrono::Duration::hours(1));
+    let running = server(ServerHealth::Healthy, chrono::Duration::days(30));
     ctx.cloud_license = Some(CloudLicenseFacts {
         servers: vec![
+            running.clone(),
             fresh(ServerHealth::AwaitingConnection),
             fresh(ServerHealth::Installing),
         ],
@@ -790,7 +860,7 @@ fn an_unfinished_install_raises_its_issue_after_a_day() {
     let stalled = server(ServerHealth::Installing, chrono::Duration::hours(25));
     let failed = fresh(ServerHealth::InstallFailed);
     ctx.cloud_license = Some(CloudLicenseFacts {
-        servers: vec![stalled.clone(), failed.clone()],
+        servers: vec![running, stalled.clone(), failed.clone()],
         ..cloud_license()
     });
     let raised: Vec<Uuid> = items(T::ServerHealth, &ctx)
