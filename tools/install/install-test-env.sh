@@ -208,6 +208,7 @@ load() {
 	stage=$(mktemp -d)
 	$wrap docker run --rm -v "$root":/src -w /src/backend -v "$stage":/out \
 		-v scanopy-cli-target:/src/backend/target -v scanopy-cli-cargo:/usr/local/cargo/registry \
+		-v scanopy-cli-rustup:/usr/local/rustup \
 		rust:alpine sh -c "apk add --no-cache musl-dev build-base perl >/dev/null &&
 			cargo build $bins $features &&
 			cp target/debug/scanopy /out/scanopy-linux-$arch &&
