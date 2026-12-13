@@ -191,6 +191,8 @@ load() {
 	docker cp "$stage/." "$NAME:$LOCAL_DIR/"
 	rm -rf "$stage"
 	docker exec "$NAME" sh -c "cd $LOCAL_DIR && sha256sum * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS SHA256SUMS"
+	# Where cli.sh installs it, so a command pasted without the cli.sh line runs the local CLI too.
+	docker exec "$NAME" install -m 755 "$LOCAL_DIR/scanopy-linux-$arch" /usr/local/bin/scanopy
 
 	# `scanopy daemon install` downloads through its own client, not curl, so it is pointed at the
 	# folder directly, under the command's sudo too.
@@ -339,6 +341,9 @@ $sums = Get-ChildItem $dir | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $_.Name
 }
 Set-Content -Encoding ascii "$dir\SHA256SUMS" $sums
+# Where cli.ps1 installs it, so a command pasted without the cli.ps1 line runs the local CLI too.
+New-Item -ItemType Directory -Force "$env:ProgramFiles\Scanopy" | Out-Null
+Copy-Item "$dir\scanopy-windows-amd64.exe" "$env:ProgramFiles\Scanopy\scanopy.exe"
 
 # Every PowerShell session loads this, through the all-users profile.
 $hook = 'C:\ProgramData\scanopy-local.ps1'
@@ -398,13 +403,27 @@ cloud_up() {
 	curl -s -m 2 -o /dev/null http://localhost:60072/api/health
 }
 
+# Set by `start` when the running dev Cloud's commands name an address the test machines can't
+# reach.
+RESTART_CLOUD=false
+
+# Whether the dev Cloud on 60072 builds commands for an address the test machines reach. Only
+# `make dev-server-selfhosted` sets its public URL to one.
+cloud_reachable() {
+	curl -s -m 2 http://localhost:60072/api/config | grep -qF "\"public_url\":\"$(cloud_url)\""
+}
+
 # Starts `make dev-server-selfhosted` in the background when nothing answers on 60072, and waits
 # for it. It keeps running after the shell closes, so the next `start` reuses it, and `down` stops
 # it.
 ensure_cloud() {
+	if cloud_up && $RESTART_CLOUD; then
+		echo "Stopping the dev Cloud on 60072, to start it with the test machines' address."
+		kill -TERM $(lsof -ti tcp:60072 -sTCP:LISTEN) 2>/dev/null || true
+		while cloud_up; do sleep 1; done
+	fi
 	if cloud_up; then
 		echo "Using the dev Cloud already running on localhost:60072."
-		[ -f "$CLOUD_PID" ] || echo "  Started outside this script: daemon commands reach the stand-in only if it was started with make dev-server-selfhosted."
 		return
 	fi
 	echo "Starting the dev Cloud (make dev-server-selfhosted). Its log: $CLOUD_LOG"
@@ -484,6 +503,16 @@ start() {
 		for option in "${options[@]}"; do [ "$pick" = "$option" ] && known=true; done
 		$known || { echo "Unknown pick: $pick"; exit 1; }
 	done
+	if cloud_up && ! cloud_reachable; then
+		local restart url
+		url=$(cloud_url)
+		echo "The dev Cloud running on 60072 puts localhost in install commands, which the test machine can't reach."
+		read -r -p "Restart it as make dev-server-selfhosted, at $url? [Y/n] " restart || true
+		case "$restart" in
+		[nN]*) echo "Keeping it. Replace localhost:60072 in pasted commands with ${url#http://}." ;;
+		*) RESTART_CLOUD=true ;;
+		esac
+	fi
 	echo "Setting up. Nothing else to answer until the shell opens. A notification says when it's ready."
 	# A failure from here on is reported the same way, since nobody is watching the terminal.
 	trap 'notify "Install test setup failed" "See the terminal for the error."' EXIT
