@@ -505,8 +505,18 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
         .save_setup(org, online_setup(), AuthenticatedEntity::System)
         .await
         .unwrap();
-    assert!(service.installing(org, true).await.unwrap().is_none());
-    let installing = service.installing(org, false).await.unwrap().unwrap();
+    assert!(
+        service
+            .installing(org, ServerKeyType::Online, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let installing = service
+        .installing(org, ServerKeyType::Online, false)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(installing.id, saved.id);
 
     service
@@ -524,7 +534,65 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
     assert_eq!(servers.len(), 1);
     assert_eq!(servers[0].id, saved.id);
     assert!(servers[0].has_checked_in());
-    assert!(service.installing(org, false).await.unwrap().is_none());
+    assert!(
+        service
+            .installing(org, ServerKeyType::Online, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// The air-gapped download reads the air-gapped setup with its key, and an online key doesn't see
+/// it. Marking the server running ends the wait.
+#[tokio::test]
+async fn an_air_gapped_setup_is_read_with_an_air_gapped_key_until_marked_running() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let saved = service
+        .save_setup(
+            org,
+            ServerInstallSettings {
+                air_gapped: true,
+                ..online_setup()
+            },
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        service
+            .installing(org, ServerKeyType::Online, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let mut installing = service
+        .installing(org, ServerKeyType::Offline, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(installing.id, saved.id);
+    assert!(installing.base.install_settings.is_some());
+
+    installing.base.confirmed_running = true;
+    service
+        .update(
+            &mut installing,
+            AuthenticatedEntity::System,
+            UpdateReason::EntityRequested,
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .installing(org, ServerKeyType::Offline, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// A reinstall onto a database that already has an id checks in with that id, and the row the

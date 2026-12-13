@@ -17,6 +17,7 @@ use super::online::OnlineKeyClaims;
 use super::types::LicenseStatus;
 use crate::server::config::AppState;
 use crate::server::organizations::r#impl::base::Organization;
+use crate::server::servers::r#impl::base::ServerKeyType;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::ApiError;
 
@@ -133,6 +134,8 @@ where
 #[derive(Debug, Clone)]
 pub struct LicensedInstall {
     pub organization: Organization,
+    /// The key presented: online, or air-gapped. A setup is read for the key type it was saved for.
+    pub key_type: ServerKeyType,
 }
 
 /// Which kind of key a setup read presents, from its signature alone.
@@ -187,7 +190,10 @@ impl LicensedInstall {
             InstallKey::Online => {
                 let LicensedServer { organization, .. } =
                     LicensedServer::verify(state, key, LicensedRequest::Install).await?;
-                return Ok(Self { organization });
+                return Ok(Self {
+                    organization,
+                    key_type: ServerKeyType::Online,
+                });
             }
             InstallKey::AirGapped(id) => id,
         };
@@ -207,7 +213,10 @@ impl LicensedInstall {
             .await?
             .ok_or_else(ApiError::license_organization_missing)?;
         check_air_gapped_plan(&organization)?;
-        Ok(Self { organization })
+        Ok(Self {
+            organization,
+            key_type: ServerKeyType::Offline,
+        })
     }
 }
 

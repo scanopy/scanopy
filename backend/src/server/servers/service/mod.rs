@@ -304,14 +304,7 @@ impl ServerService {
             .list(organization_id)
             .await?
             .into_iter()
-            .find(|server| {
-                server.base.key_type == key_type
-                    && server.is_non_production() == non_production
-                    && match key_type {
-                        ServerKeyType::Online => !server.has_checked_in(),
-                        ServerKeyType::Offline => !server.base.confirmed_running,
-                    }
-            });
+            .find(|server| server.awaits_install(key_type, non_production));
         match waiting {
             Some(mut server) => {
                 server.base.install_settings = Some(settings);
@@ -349,22 +342,20 @@ impl ServerService {
         Ok(instances)
     }
 
-    /// The installing server the setup form saved for the organization's `non_production` class,
-    /// whose settings and instance id the installer fetches. `None` until a setup is saved.
+    /// The installing server the setup form saved for the organization's key type and
+    /// `non_production` class, whose settings (and, online, instance id) the installer fetches.
+    /// `None` until a setup is saved.
     pub async fn installing(
         &self,
         organization_id: Uuid,
+        key_type: ServerKeyType,
         non_production: bool,
     ) -> Result<Option<Server>> {
         Ok(self
             .list(organization_id)
             .await?
             .into_iter()
-            .find(|server| {
-                server.base.key_type == ServerKeyType::Online
-                    && !server.has_checked_in()
-                    && server.is_non_production() == non_production
-            }))
+            .find(|server| server.awaits_install(key_type, non_production)))
     }
 
     /// Store the latest report from a server's installer, or from its first start, on the

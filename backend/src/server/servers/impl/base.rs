@@ -201,6 +201,18 @@ impl Server {
     pub fn is_non_production(&self) -> bool {
         self.base.non_production.unwrap_or(false)
     }
+
+    /// Whether this row is a saved setup still waiting for its install: one of this key type and
+    /// class, from an online server that hasn't checked in yet, or an air-gapped one nobody has
+    /// marked running.
+    pub fn awaits_install(&self, key_type: ServerKeyType, non_production: bool) -> bool {
+        self.base.key_type == key_type
+            && self.is_non_production() == non_production
+            && match key_type {
+                ServerKeyType::Online => !self.has_checked_in(),
+                ServerKeyType::Offline => !self.base.confirmed_running,
+            }
+    }
 }
 
 impl Display for Server {

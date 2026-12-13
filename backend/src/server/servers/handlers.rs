@@ -261,9 +261,9 @@ pub struct ServerInstallQuery {
 /// What an installer needs from the setup saved in Scanopy Cloud.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct ServerInstall {
-    /// The id the new server takes, so its install reports and first check-in land on the row the
-    /// setup created.
-    pub instance_id: Uuid,
+    /// The id a new online server takes, so its install reports and first check-in land on the row
+    /// the setup created. `None` for an air-gapped setup, whose server never contacts Cloud.
+    pub instance_id: Option<Uuid>,
     /// The settings saved in the setup form. They carry no passwords.
     pub settings: ServerInstallSettings,
 }
@@ -271,8 +271,9 @@ pub struct ServerInstall {
 /// Get server install settings
 ///
 /// For `scanopy server install`, and for `scanopy server download` of an air-gapped server,
-/// authenticated by the online or air-gapped license key as `Authorization: Bearer <key>`. Returns the settings saved in the setup form for the class, and
-/// the instance id the new server takes.
+/// authenticated by the online or air-gapped license key as `Authorization: Bearer <key>`. Returns
+/// the settings saved in the setup form for the key's type and class, and, for an online key, the
+/// instance id the new server takes.
 #[utoipa::path(
     get,
     path = "/install",
@@ -300,16 +301,16 @@ pub async fn get_server_install(
     let server = state
         .services
         .server_service
-        .installing(licensed.organization.id, query.non_production)
+        .installing(
+            licensed.organization.id,
+            licensed.key_type,
+            query.non_production,
+        )
         .await?
         .ok_or_else(not_saved)?;
-    let (Some(instance_id), Some(settings)) =
-        (server.base.instance_id, server.base.install_settings)
-    else {
-        return Err(not_saved());
-    };
+    let settings = server.base.install_settings.ok_or_else(not_saved)?;
     Ok(Json(ApiResponse::success(ServerInstall {
-        instance_id,
+        instance_id: server.base.instance_id,
         settings,
     })))
 }
@@ -362,7 +363,11 @@ pub async fn report_server_install(
     let instance_id = match request.instance_id {
         Some(id) => Some(id),
         None => servers
-            .installing(organization_id, request.non_production)
+            .installing(
+                organization_id,
+                ServerKeyType::Online,
+                request.non_production,
+            )
             .await?
             .and_then(|server| server.base.instance_id),
     };
