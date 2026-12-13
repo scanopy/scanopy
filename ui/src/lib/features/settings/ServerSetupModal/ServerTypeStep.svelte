@@ -18,10 +18,8 @@
 		common_airGapped,
 		common_online,
 		settings_billing_license_onlineLockedUntil,
-		settings_serverSetup_airGappedCommitment,
 		settings_serverSetup_airGappedSwitchesPlan,
 		settings_serverSetup_airGappedSwitchesPlanTerms,
-		settings_serverSetup_airGappedTrialLock,
 		settings_serverSetup_planAddsHint,
 		settings_serverSetup_planAddsLinkText,
 		settings_serverSetup_deploymentAirGappedDescription,
@@ -245,8 +243,7 @@
 	{/if}
 {/snippet}
 
-<!-- Once picked, what an air-gapped key commits the org to. On a trial, the key runs until the
-     trial ends. -->
+<!-- Once picked, the plan an air-gapped key moves the org to, and until when. -->
 {#snippet airGappedDetails()}
 	{#if airGapped && heldKeyType !== 'Offline' && access.available}
 		{#if access.switchesPlan && access.airGappedPlan && orgPlanType && switchTrialEnd}
@@ -259,12 +256,6 @@
 					date: switchTrialEnd
 				})}
 			/>
-		{:else if access.isTrialing || trialPending}
-			<!-- The key locks the plan and the key type until its period ends: the trial's end, then
-			     each paid period's (`license_paid_through`). -->
-			<InlineInfo title={settings_serverSetup_airGappedTrialLock()} />
-		{:else}
-			<InlineInfo title={settings_serverSetup_airGappedCommitment()} />
 		{/if}
 	{/if}
 {/snippet}

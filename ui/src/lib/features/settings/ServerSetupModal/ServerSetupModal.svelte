@@ -95,6 +95,8 @@
 		settings_serverSetup_planSwitchPending,
 		settings_serverSetup_trialStarted,
 		settings_serverSetup_trialPriceNote,
+		settings_serverSetup_airGappedTrialLock,
+		settings_serverSetup_airGappedCommitment,
 		billing_rateYearly,
 		billing_rateMonthly,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -209,6 +211,15 @@
 	// Beside the button that issues the key: when the trial ends, what the plan costs after it,
 	// and what happens to the server without a payment method. Starting the trial is where the
 	// price matters, so it is said there, not first learned when the trial ends.
+	// Beside the same button, for an air-gapped key: it holds the plan and the key type until its
+	// period ends, the trial's end and then each paid period's (`license_paid_through`). A key that
+	// moves the org to another plan says so, with its date, on its card instead.
+	let keyLockNote = $derived.by(() => {
+		if (!airGapped || !access.available || access.switchesPlan) return null;
+		return access.isTrialing || trialPending
+			? settings_serverSetup_airGappedTrialLock()
+			: settings_serverSetup_airGappedCommitment();
+	});
 	let trialPriceNote = $derived.by(() => {
 		const org = organizationQuery.data;
 		const planType = keyPlanType(airGapped, access, org);
@@ -1021,6 +1032,7 @@
 					{keyMatches}
 					{generateError}
 					{trialPriceNote}
+					{keyLockNote}
 					generateLabel={trialPending
 						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
 						: settings_serverSetup_generateKey()}

@@ -78,6 +78,8 @@
 		generateError: string | null;
 		/** When the trial ends and what the plan costs after it, said before the key is issued. */
 		trialPriceNote: string | null;
+		/** What an air-gapped key holds the org to, said before it is issued. */
+		keyLockNote: string | null;
 		/** The button that issues the key: the step's one action until the key exists. */
 		generateLabel: string;
 		generating: boolean;
@@ -104,6 +106,7 @@
 		keyMatches,
 		generateError,
 		trialPriceNote,
+		keyLockNote,
 		generateLabel,
 		generating,
 		generateDisabled,
@@ -309,6 +312,9 @@
 			</button>
 			{#if trialPriceNote}
 				<p class="max-w-md text-center text-xs text-secondary">{trialPriceNote}</p>
+			{/if}
+			{#if keyLockNote}
+				<p class="max-w-md text-center text-xs text-secondary">{keyLockNote}</p>
 			{/if}
 		</div>
 		{#if generateError}
