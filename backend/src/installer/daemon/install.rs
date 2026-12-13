@@ -172,6 +172,7 @@ impl DaemonInstall {
             client,
             url: format!("{base}{INSTALL_REPORT_PATH}"),
             key,
+            gate: Default::default(),
         }))
     }
 }
@@ -197,11 +198,15 @@ struct ServerReporter {
     client: reqwest::Client,
     url: String,
     key: String,
+    gate: crate::installer::runner::ReportGate,
 }
 
 #[async_trait]
 impl Reporter for ServerReporter {
     async fn report(&self, report: InstallReportRequest) {
+        if self.gate.closed() {
+            return;
+        }
         let sent = self
             .client
             .post(&self.url)
@@ -210,14 +215,8 @@ impl Reporter for ServerReporter {
             .json(&report)
             .send()
             .await;
-        match sent {
-            Ok(response) if response.status().is_success() => {}
-            Ok(response) => println!(
-                "    Couldn't send this step's report to the server ({}).",
-                response.status()
-            ),
-            Err(_) => println!("    Couldn't send this step's report to the server."),
-        }
+        self.gate
+            .record(sent.ok().map(|r| r.status()), "the server");
     }
 }
 

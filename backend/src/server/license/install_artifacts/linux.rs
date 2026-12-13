@@ -203,12 +203,12 @@ pub(super) fn binary_install(
     };
     let (platform, postgres) = if local_db {
         (
-            format!("# Debian or Ubuntu. Other distributions: {BINARY_GUIDE}"),
+            format!("## Debian or Ubuntu. Other distributions: {BINARY_GUIDE}"),
             "\n# Install PostgreSQL\nsudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql",
         )
     } else {
         (
-            "# Any Linux with systemd, on your existing PostgreSQL database".to_string(),
+            "## Any Linux with systemd, on your existing PostgreSQL database".to_string(),
             "",
         )
     };
@@ -219,8 +219,8 @@ pub(super) fn binary_install(
 ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
 sudo curl -fsSL -o /opt/scanopy/scanopy-server "{binary_url}-$ARCH"
 sudo chmod +x /opt/scanopy/scanopy-server
-sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}{postgres}
-{}"#,
+sudo chown -R scanopy:scanopy /opt/scanopy{postgres}
+{}{daemon_step}"#,
         binary_configure(env, local_db)
     )
 }
@@ -324,8 +324,8 @@ if [ "$(uname -m)" != "{uname}" ]; then echo "This server is $(uname -m). Pick t
 # Install the copied server binary, and the daemon files it gives daemon hosts when the download fetched them
 sudo install -m 755 scanopy-server /opt/scanopy/scanopy-server
 if [ -d {DAEMON_BUNDLE_FOLDER} ]; then sudo rm -rf /opt/scanopy/{DAEMON_BUNDLE_FOLDER} && sudo cp -r {DAEMON_BUNDLE_FOLDER} /opt/scanopy/; fi
-sudo chown -R scanopy:scanopy /opt/scanopy{daemon_step}
-{}
+sudo chown -R scanopy:scanopy /opt/scanopy
+{}{daemon_step}
 fi"#,
         copied_folder_check("scanopy-server"),
         binary_configure(env, local_db)

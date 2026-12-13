@@ -144,6 +144,37 @@ impl<S: Send> Install<S> {
     }
 }
 
+/// Stops an install's reports once their destination can't be reached. Without it each later step
+/// waits out the connect timeout again, which a dropped port makes 10 seconds a step.
+#[derive(Debug, Default)]
+pub struct ReportGate {
+    unreachable: std::sync::atomic::AtomicBool,
+}
+
+impl ReportGate {
+    /// The destination didn't answer an earlier report, so this one isn't sent.
+    pub fn closed(&self) -> bool {
+        self.unreachable.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Record one send to `destination`: the status it answered, or `None` when it didn't answer.
+    pub fn record(&self, status: Option<reqwest::StatusCode>, destination: &str) {
+        match status {
+            Some(status) if status.is_success() => {}
+            Some(status) => {
+                println!("    Couldn't send this step's report to {destination} ({status}).")
+            }
+            None => {
+                self.unreachable
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                println!(
+                    "    Can't reach {destination}, so this install won't report its remaining steps."
+                );
+            }
+        }
+    }
+}
+
 async fn send<S>(ctx: &InstallContext<S>, stage: InstallStage, outcome: InstallOutcome) {
     if let Some(reporter) = &ctx.reporter {
         reporter
@@ -174,6 +205,19 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+
+    #[test]
+    fn reports_stop_once_the_destination_does_not_answer_but_not_on_an_error_status() {
+        let gate = ReportGate::default();
+        gate.record(Some(reqwest::StatusCode::OK), "the server");
+        gate.record(
+            Some(reqwest::StatusCode::INTERNAL_SERVER_ERROR),
+            "the server",
+        );
+        assert!(!gate.closed());
+        gate.record(None, "the server");
+        assert!(gate.closed());
+    }
 
     struct Recorder(Arc<Mutex<Vec<InstallReportRequest>>>);
 
