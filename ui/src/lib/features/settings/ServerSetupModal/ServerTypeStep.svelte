@@ -34,11 +34,12 @@
 		settings_serverSetup_outboundConnectionsLinkText,
 		settings_serverSetup_planTrialStarts,
 		settings_serverSetup_planTrialUntil,
+		settings_serverSetup_thenPrice,
 		settings_serverSetup_plusTax
 	} from '#lib/paraglide/messages.js';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
-	import { planTrial, selfHostedPlans } from './server-setup-plans.ts';
+	import { keyPlanType, planTrial, selfHostedPlans, trialEndDate } from './server-setup-plans.ts';
 	import type { InstanceUsage } from '#lib/features/servers/queries.ts';
 
 	/**
@@ -73,18 +74,13 @@
 	let plans = $derived(selfHostedPlans(purchasablePlans, rate));
 	// The plan an air-gapped key needs: the org's own when it includes one, otherwise the one the
 	// key moves it to.
-	let airGappedPlanType = $derived(
-		access.airGappedIncluded ? orgPlanType : (access.airGappedPlan?.type ?? null)
-	);
+	let airGappedPlanType = $derived(keyPlanType(true, access, org));
 	// A plan switch happens only on a trial, and the air-gapped key holds the org to the new plan
 	// until the trial ends: the running trial's end, or a trial still to start, its full length.
 	let switchTrialEnd = $derived.by(() => {
 		const plan = access.airGappedPlan;
-		const trial = plan ? planTrial(plan, org, trialPending) : null;
-		if (trial?.type === 'until') return formatLongDate(trial.date);
-		if (trial?.type === 'starts')
-			return formatLongDate(new Date(Date.now() + trial.days * 86_400_000).toISOString());
-		return null;
+		const end = plan ? trialEndDate(planTrial(plan, org, trialPending)) : null;
+		return end ? formatLongDate(end) : null;
 	});
 
 	/**
@@ -185,18 +181,21 @@
 								{settings_serverSetup_includedInPlan({ plan: billingPlans.getName(plan.type) })}
 							</p>
 						{:else if plan}
-							<p class="mt-1">
-								<span class="text-base font-medium text-primary"
-									>{wholeDollarPrice(plan.base_cents)}</span
-								><span class="text-sm text-tertiary"
-									>{plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}
-									{settings_serverSetup_plusTax()}</span
-								>
-								{#if trial}
-									<span class="text-sm text-tertiary">·</span>
-									<span class="text-sm text-success">{trial}</span>
-								{/if}
-							</p>
+							{@const price = `${wholeDollarPrice(plan.base_cents)}${plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly()}`}
+							<!-- A trial leads: what this costs now is nothing. The price after it follows, so it
+							     is never news when the trial ends. -->
+							{#if trial}
+								<p class="mt-1 text-base font-medium text-success">{trial}</p>
+								<p class="text-sm text-tertiary">
+									{settings_serverSetup_thenPrice({ price })}
+									{settings_serverSetup_plusTax()}
+								</p>
+							{:else}
+								<p class="mt-1">
+									<span class="text-base font-medium text-primary">{price}</span>
+									<span class="text-sm text-tertiary">{settings_serverSetup_plusTax()}</span>
+								</p>
+							{/if}
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
 						{#if heldKeyType != null && type !== heldKeyType}

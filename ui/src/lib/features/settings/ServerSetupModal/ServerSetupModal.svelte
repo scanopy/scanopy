@@ -16,7 +16,16 @@
 	import ConfigureStep from './steps/ConfigureStep.svelte';
 	import InstallOutcome from './steps/InstallOutcome.svelte';
 	import InstallCommand from './steps/InstallCommand.svelte';
-	import { nonProductionSlotTaken, productionSlotTaken } from './server-setup-plans.ts';
+	import {
+		keyPlanType,
+		nonProductionSlotTaken,
+		planTrial,
+		productionSlotTaken,
+		selfHostedPlans,
+		trialEndDate
+	} from './server-setup-plans.ts';
+	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
+	import { wholeDollarPrice } from '#lib/features/billing/renewal.ts';
 	import {
 		DATABASE_PASSWORD_PLACEHOLDER,
 		DEFAULT_VALUES,
@@ -85,6 +94,9 @@
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
 		settings_serverSetup_trialStarted,
+		settings_serverSetup_trialPriceNote,
+		billing_rateYearly,
+		billing_rateMonthly,
 		settings_serverSetup_airGappedBinaryDescription,
 		settings_serverSetup_airGappedBinaryExistingDbDescription,
 		settings_serverSetup_airGappedBinaryOtherDescription,
@@ -194,6 +206,24 @@
 	// Why the last key request failed, said beside the button: the trial couldn't start (the
 	// button retries), or the plan change didn't come through.
 	let generateError = $state<string | null>(null);
+	// Beside the button that issues the key: when the trial ends, what the plan costs after it,
+	// and what happens to the server without a payment method. Starting the trial is where the
+	// price matters, so it is said there, not first learned when the trial ends.
+	let trialPriceNote = $derived.by(() => {
+		const org = organizationQuery.data;
+		const planType = keyPlanType(airGapped, access, org);
+		const plan = selfHostedPlans(purchasablePlans, org?.plan?.rate ?? 'Year').find(
+			(option) => option.type === planType
+		);
+		if (!plan) return null;
+		const end = trialEndDate(planTrial(plan, org, trialPending));
+		if (!end) return null;
+		const rate = plan.rate === 'Year' ? billing_rateYearly() : billing_rateMonthly();
+		return settings_serverSetup_trialPriceNote({
+			date: formatLongDate(end),
+			price: `${wholeDollarPrice(plan.base_cents)}${rate}`
+		});
+	});
 	// The key type chosen for this server. The install step issues a key of this type.
 	let deployment = $state<LicenseKeyType>('Online');
 	let airGapped = $derived(deployment === 'Offline');
@@ -1002,6 +1032,7 @@
 					{pickHint}
 					{keyMatches}
 					{generateError}
+					{trialPriceNote}
 					{emailAskedUnverified}
 					onOsSelect={selectOs}
 					onChoiceChange={resetCopied}

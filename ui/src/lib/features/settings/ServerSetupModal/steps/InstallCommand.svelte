@@ -76,6 +76,8 @@
 		/** The key matches the deployment chosen, so the command can carry it. */
 		keyMatches: boolean;
 		generateError: string | null;
+		/** When the trial ends and what the plan costs after it, said before the key is issued. */
+		trialPriceNote: string | null;
 		emailAskedUnverified: boolean;
 		onOsSelect: (os: ServerOs) => void;
 		/** A choice changed the command, so it has to be copied again. */
@@ -96,6 +98,7 @@
 		pickHint,
 		keyMatches,
 		generateError,
+		trialPriceNote,
 		emailAskedUnverified,
 		onOsSelect,
 		onChoiceChange,
@@ -281,6 +284,9 @@
 {:else}
 	{#if pickHint}
 		<p class="text-sm text-secondary">{pickHint}</p>
+	{/if}
+	{#if !keyMatches && trialPriceNote}
+		<p class="text-sm text-secondary">{trialPriceNote}</p>
 	{/if}
 	<!-- The key is issued here, by the footer's button, so why it failed shows beside it. -->
 	{#if !keyMatches && generateError}

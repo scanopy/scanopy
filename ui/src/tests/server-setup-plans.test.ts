@@ -3,6 +3,7 @@ import type { components } from '#lib/api/schema';
 import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 import type { Organization } from '#lib/features/organizations/types.ts';
 import {
+	keyPlanType,
 	nonProductionSlotTaken,
 	planTrial,
 	productionSlotTaken,
@@ -67,6 +68,29 @@ describe('planTrial', () => {
 
 	it('names no trial on a paid plan', () => {
 		expect(planTrial(plan, { plan_status: 'active' } as Organization, false)).toBeNull();
+	});
+});
+
+describe('keyPlanType', () => {
+	const [standard, plus] = selfHostedPlans(purchasablePlans, 'Year');
+	const org = { plan: { type: standard.type } } as Organization;
+
+	it("keeps an online key on the org's plan", () => {
+		expect(keyPlanType(false, { airGappedIncluded: false, airGappedPlan: plus }, org)).toBe(
+			standard.type
+		);
+	});
+
+	it('moves an air-gapped key to the plan that includes it', () => {
+		expect(keyPlanType(true, { airGappedIncluded: false, airGappedPlan: plus }, org)).toBe(
+			plus.type
+		);
+	});
+
+	it('keeps an air-gapped key on a plan that already includes it', () => {
+		expect(keyPlanType(true, { airGappedIncluded: true, airGappedPlan: null }, org)).toBe(
+			standard.type
+		);
 	});
 });
 
