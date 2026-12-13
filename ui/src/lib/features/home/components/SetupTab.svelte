@@ -38,6 +38,8 @@
 	import type { TabProps } from '#lib/shared/types.ts';
 	import { daemonSetupState } from '#lib/features/daemons/stores/daemon-setup.ts';
 	import { useActiveSessionsQuery } from '#lib/features/discovery/queries.ts';
+	import { useDaemonsQuery } from '#lib/features/daemons/queries.ts';
+	import { useServersQuery } from '#lib/features/servers/queries.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { isPlanLapsed, isSelfHostedPlanLocked } from '#lib/features/organizations/types.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
@@ -62,6 +64,7 @@
 		type SetupItem,
 		type SetupListEntry
 	} from '../setup-list';
+	import type { PendingInstall } from '../setup-row-view';
 
 	let { isActive = false }: TabProps = $props();
 
@@ -97,6 +100,37 @@
 			(s) => s.discovery_type?.type === 'Network' || s.discovery_type?.type === 'Unified'
 		);
 		return scans.find((s) => s.daemon_id === item.daemon_id) ?? scans[0] ?? null;
+	}
+
+	// The first daemon or server a first step names, read from the lists that show its status.
+	const daemonsQuery = useDaemonsQuery({ enabled: () => networkReadable });
+	const serversQuery = useServersQuery(() => !networkReadable);
+
+	/** The daemon an InstallDaemon row, or the server an InstallServer row, names. */
+	function pendingInstall(item: SetupItem): PendingInstall | null {
+		if (item.type === 'InstallDaemon' && item.pending_daemon_id) {
+			const daemon = (daemonsQuery.data ?? []).find((d) => d.id === item.pending_daemon_id);
+			return daemon
+				? {
+						target: 'daemon',
+						name: daemon.name,
+						health: daemon.health,
+						report: daemon.install_report ?? null
+					}
+				: null;
+		}
+		if (item.type === 'InstallServer' && item.pending_server_id) {
+			const server = (serversQuery.data ?? []).find((s) => s.id === item.pending_server_id);
+			return server
+				? {
+						target: 'server',
+						name: server.name ?? server.instance_id ?? '',
+						health: server.health,
+						report: server.install_report ?? null
+					}
+				: null;
+		}
+		return null;
 	}
 
 	let demoTopologyDismissed = $state(false);
@@ -157,7 +191,12 @@
 </script>
 
 {#snippet row(entry: SetupListEntry)}
-	<SetupListRow {entry} session={firstScanSession(entry.item)} {hasEmail} />
+	<SetupListRow
+		{entry}
+		session={firstScanSession(entry.item)}
+		pending={pendingInstall(entry.item)}
+		{hasEmail}
+	/>
 {/snippet}
 
 <div class="space-y-6">

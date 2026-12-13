@@ -761,11 +761,41 @@ impl DaemonHealth {
     }
 
     /// The daemon has never connected: its install hasn't run, is under way, or failed.
+    /// No wildcard: a new status has to say whether it is one of these, since the InstallDaemon
+    /// step owns these states for the org's first daemon.
     pub fn is_unconnected(self) -> bool {
-        matches!(
-            self,
-            Self::InstallFailed | Self::Installing | Self::AwaitingConnection
-        )
+        match self {
+            Self::InstallFailed | Self::Installing | Self::AwaitingConnection => true,
+            Self::Unsupported
+            | Self::Unreachable
+            | Self::NotCheckingIn
+            | Self::Standby
+            | Self::Deprecated
+            | Self::Outdated
+            | Self::Unknown
+            | Self::Healthy => false,
+        }
+    }
+
+    /// The daemon the InstallDaemon step names, from the org's daemons as `(id, status)`, oldest
+    /// first: the oldest that has never connected, while no daemon in the org has connected.
+    /// `None` once any has, or once the step is recorded done (`step_done`), whose row no longer
+    /// shows a daemon. The step shows that daemon's state, so it raises no DaemonHealth Issue.
+    pub fn pending_first_daemon(
+        step_done: bool,
+        daemons: impl IntoIterator<Item = (Uuid, DaemonHealth)>,
+    ) -> Option<Uuid> {
+        if step_done {
+            return None;
+        }
+        let mut pending = None;
+        for (id, health) in daemons {
+            if !health.is_unconnected() {
+                return None;
+            }
+            pending.get_or_insert(id);
+        }
+        pending
     }
 
     /// The server has no working connection to the daemon: it lost it, or never had one.

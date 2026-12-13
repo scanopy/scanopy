@@ -103,6 +103,7 @@ pub struct FailedScanRun {
 /// The facts every Issue type's condition reads.
 #[derive(Debug, Clone)]
 pub struct IssueContext {
+    /// The org's daemons, oldest first.
     pub daemons: Vec<IssueDaemon>,
     pub sites: Vec<IssueSite>,
     pub targetless_credentials: Vec<TargetlessCredential>,
@@ -120,7 +121,8 @@ pub struct IssueContext {
     /// The names of the hosts and credentials the Issues name, which their chips show.
     pub subject_names: crate::server::issues::types::SubjectNames,
     /// Whether the org has recorded the InstallDaemon Setup step: its first daemon connected.
-    /// Before then the step already asks for a daemon, so no site is reported without one.
+    /// Before then the step already asks for a daemon, so no site is reported without one, and
+    /// the step shows the first daemon's state in place of its DaemonHealth Issue.
     pub install_daemon_recorded: bool,
     /// The resources the user may write. `None` in the sweep, which acts for the whole org and
     /// passes every write check.
@@ -183,21 +185,28 @@ impl IssueDiscriminants {
     pub fn items(self, ctx: &IssueContext) -> Vec<Issue> {
         use IssueDiscriminants as T;
         match self {
-            T::DaemonHealth => ctx
-                .daemons
-                .iter()
-                .filter(|d| d.health != DaemonHealth::Healthy)
-                .map(|d| Issue::DaemonHealth {
-                    daemon_id: d.id,
-                    name: d.name.clone(),
-                    site_id: d.site_id,
-                    health: d.health,
-                    sunset: (d.health == DaemonHealth::Deprecated)
-                        .then(|| applicable_sunset(d.version.as_ref()))
-                        .flatten()
-                        .map(|(_, sunset)| sunset),
-                })
-                .collect(),
+            // The org's first daemon, before any has connected, shows its state on the
+            // InstallDaemon Setup step instead.
+            T::DaemonHealth => {
+                let pending = DaemonHealth::pending_first_daemon(
+                    ctx.install_daemon_recorded,
+                    ctx.daemons.iter().map(|d| (d.id, d.health)),
+                );
+                ctx.daemons
+                    .iter()
+                    .filter(|d| d.health != DaemonHealth::Healthy && pending != Some(d.id))
+                    .map(|d| Issue::DaemonHealth {
+                        daemon_id: d.id,
+                        name: d.name.clone(),
+                        site_id: d.site_id,
+                        health: d.health,
+                        sunset: (d.health == DaemonHealth::Deprecated)
+                            .then(|| applicable_sunset(d.version.as_ref()))
+                            .flatten()
+                            .map(|(_, sunset)| sunset),
+                    })
+                    .collect()
+            }
             T::UncoveredIntegration => ctx
                 .uncovered_integrations
                 .iter()

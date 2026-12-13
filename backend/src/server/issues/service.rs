@@ -149,6 +149,7 @@ impl IssueService {
                         created_at: server.created_at,
                     })
                     .collect(),
+                install_server_step_done: org.install_server_step_done(),
                 airgap_valid_through: org.airgap_key_expiring(now),
             };
             return Ok(IssueContext::account_only(billing, cloud_license, now));

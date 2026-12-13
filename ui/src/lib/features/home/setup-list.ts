@@ -11,7 +11,11 @@ export function openEntries(entries: SetupListEntry[]): SetupListEntry[] {
 	return entries.filter((entry) => entry.state === 'Open');
 }
 
-/** The Setup steps waiting on an earlier step, shown disabled after the open ones. */
+/**
+ * The Setup steps waiting on an earlier step, shown disabled after the open ones. A step is Locked
+ * only while the step it follows is listed and not Done, so a Locked step always has an Open step
+ * above it that holds the action.
+ */
 export function lockedEntries(entries: SetupListEntry[]): SetupListEntry[] {
 	return entries.filter((entry) => entry.state === 'Locked');
 }
@@ -28,8 +32,9 @@ export function setupProgress(entries: SetupListEntry[]): { done: number; total:
 
 /**
  * The Setup steps an org has left: the Open ones, which the user can act on now. Locked steps wait
- * on an earlier one and don't count. The Setup tab shows while there are any. A lapsed org has none:
- * it keeps its plan's feature flags but can act on none of them. The Setup digest counts the same.
+ * on an earlier Open one and don't count, so a list with steps left always counts at least one.
+ * The Setup tab shows while there are any. A lapsed org has none: it keeps its plan's feature
+ * flags but can act on none of them. The Setup digest counts the same.
  */
 export function setupStepsLeft(entries: SetupListEntry[], lapsed: boolean): number {
 	if (lapsed) return 0;
