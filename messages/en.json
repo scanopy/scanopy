@@ -3806,6 +3806,8 @@
 	"settings_serverSetup_planSwitchPending": "Your plan change hasn't come through yet. Try again.",
 	"settings_serverSetup_planTrialStarts": "{days}-day free trial, no card required",
 	"settings_serverSetup_planTrialUntil": "Free trial until {date}",
+	"settings_serverSetup_thenPrice": "Then {price}",
+	"settings_serverSetup_trialPriceNote": "Free until {date}, then {price} plus tax. Add a payment method by then, or the server turns read-only after the trial.",
 	"settings_serverSetup_plusTax": "+ tax",
 	"settings_serverSetup_problemsIntro": "What each license_problem value means:",
 	"settings_serverSetup_productionTaken": "Your plan's production server is already running. To replace it, remove the old one in Settings > Servers first.",
