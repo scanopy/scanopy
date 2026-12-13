@@ -3670,7 +3670,7 @@
 	"settings_billing_usageUpgradeToAddMore": "Upgrade to add more",
 	"settings_email_digestDescription": "After each discovery scan completes, send a summary of new, vanished, and changed hosts on sites you have access to.",
 	"settings_email_digestLabel": "Discovery scan summary",
-	"settings_email_issueAlertsDescription": "Emails you when an Issue opens that needs fixing, such as a server or daemon that stops connecting, or a scan that can't finish.",
+	"settings_email_issueAlertsDescription": "Emails you when an Issue opens that needs fixing.",
 	"settings_email_issueAlertsLabel": "Issue alerts",
 	"settings_email_issueDigestDescription": "Sends a weekly summary of the Issues still open.",
 	"settings_email_issueDigestLabel": "Weekly Issue summary",
