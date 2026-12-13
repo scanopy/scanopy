@@ -465,11 +465,25 @@ start() {
 	*) echo "Unknown machine: $machine"; exit 1 ;;
 	esac
 
-	local picks=()
+	# Every question comes first, so the rest runs unattended.
+	local fresh=yes
+	if [ "$machine" != windows ] && running &&
+		[ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
+		read -r -p "A $machine stand-in is already running. Start it fresh, removing what's installed on it? [y/N] " fresh || true
+	fi
+	local options=(daemon server-binary) picks=() pick option known
+	[ "$machine" = compose ] && options=(daemon server-image)
+	while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds "${options[@]}")
+	for pick in ${picks[@]+"${picks[@]}"}; do
+		known=false
+		for option in "${options[@]}"; do [ "$pick" = "$option" ] && known=true; done
+		$known || { echo "Unknown pick: $pick"; exit 1; }
+	done
+	echo "Setting up. Nothing else to answer until the shell opens."
+
 	if [ "$machine" = windows ]; then
 		win_find
 		echo "Windows VM: $WIN_HOST"
-		while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds daemon server-binary)
 		win_load cli ${picks[@]+"${picks[@]}"}
 		ensure_cloud
 		echo "Opening PowerShell on the VM. Paste the wizard's Windows command."
@@ -477,16 +491,7 @@ start() {
 		return
 	fi
 
-	if running && [ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
-		local fresh
-		read -r -p "A $machine stand-in is already running. Start it fresh, removing what's installed on it? [y/N] " fresh || true
-		case "$fresh" in [yY]*) up "$machine" ;; esac
-	else
-		up "$machine"
-	fi
-	local options=(daemon server-binary)
-	[ "$machine" = compose ] && options=(daemon server-image)
-	while IFS= read -r pick; do picks+=("$pick"); done < <(ask_builds "${options[@]}")
+	case "$fresh" in [yY]*) up "$machine" ;; esac
 	load cli ${picks[@]+"${picks[@]}"}
 	ensure_cloud
 	echo "Opening a shell on the stand-in. Paste the wizard's command."
