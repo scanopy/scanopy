@@ -110,50 +110,73 @@ impl InstallStage {
 #[strum(serialize_all = "snake_case")]
 pub enum InstallFailure {
     /// The install command is missing a required flag, or a flag has a value that can't be used.
+    #[schema(title = "CommandInvalid")]
     CommandInvalid,
     /// The install isn't running with administrator or root rights.
+    #[schema(title = "NotElevated")]
     NotElevated,
     /// This OS or CPU architecture has no release.
+    #[schema(title = "UnsupportedPlatform")]
     UnsupportedPlatform,
     /// The port the process listens on is taken by another process.
+    #[schema(title = "PortInUse")]
     PortInUse,
     /// systemd, launchd, rc.d or the Windows service manager isn't available.
+    #[schema(title = "ServiceManagerMissing")]
     ServiceManagerMissing,
     /// Docker isn't installed.
+    #[schema(title = "DockerMissing")]
     DockerMissing,
     /// Docker is installed without the Compose v2 plugin.
+    #[schema(title = "ComposeMissing")]
     ComposeMissing,
     /// The installing user can't reach the Docker daemon's socket.
+    #[schema(title = "DockerPermission")]
     DockerPermission,
     /// The remote this install depends on didn't answer usably.
+    #[schema(title = "Unreachable")]
     Unreachable(NetworkProblem),
     /// The download source refused or failed the download.
+    #[schema(title = "DownloadFailed")]
     DownloadFailed(NetworkProblem),
     /// The downloaded file didn't match the release's checksum.
+    #[schema(title = "ChecksumMismatch")]
     ChecksumMismatch,
     /// Scanopy Cloud has no setup settings for this key and server type.
+    #[schema(title = "SettingsMissing")]
     SettingsMissing,
     /// PostgreSQL couldn't be installed from the system's package manager.
+    #[schema(title = "DatabaseInstallFailed")]
     DatabaseInstallFailed,
     /// PostgreSQL refused the configured credentials.
+    #[schema(title = "DatabaseAuth")]
     DatabaseAuth,
     /// PostgreSQL didn't answer.
+    #[schema(title = "DatabaseUnreachable")]
     DatabaseUnreachable,
     /// A database migration failed on first start.
+    #[schema(title = "MigrationFailed")]
     MigrationFailed,
     /// A file couldn't be written: no space, or no permission on its folder.
+    #[schema(title = "WriteFailed")]
     WriteFailed,
     /// The service manager refused to register or start the service.
+    #[schema(title = "ServiceRegisterFailed")]
     ServiceRegisterFailed,
     /// The configuration didn't load.
+    #[schema(title = "ConfigInvalid")]
     ConfigInvalid,
     /// The process exited or crashed after it started.
+    #[schema(title = "Crashed")]
     Crashed,
     /// The server refused the daemon's key, or Scanopy Cloud refused the license key.
+    #[schema(title = "KeyRejected")]
     KeyRejected,
     /// The daemon's version is older than its server accepts.
+    #[schema(title = "VersionTooOld")]
     VersionTooOld,
     /// The daemon runs on another OS than it was set up for.
+    #[schema(title = "OsMismatch")]
     OsMismatch,
 }
 
@@ -256,8 +279,10 @@ impl InstallFailure {
 #[serde(tag = "type", content = "failure", rename_all = "snake_case")]
 pub enum InstallOutcome {
     /// The stage passed.
+    #[schema(title = "Reached")]
     Reached,
     /// The stage failed with this cause.
+    #[schema(title = "Failed")]
     Failed(InstallFailure),
 }
 
@@ -266,6 +291,7 @@ pub enum InstallOutcome {
 pub struct InstallReport {
     pub stage: InstallStage,
     pub outcome: InstallOutcome,
+    /// When the install sent this report.
     pub at: DateTime<Utc>,
 }
 

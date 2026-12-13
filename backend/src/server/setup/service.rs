@@ -109,7 +109,8 @@ impl SetupService {
                 &d.base,
                 &policy.evaluate(d.base.version.as_ref()),
                 org.base.plan.is_demo(),
-            ) == DaemonHealth::AwaitingConnection
+            )
+            .is_unconnected()
         });
 
         let now = crate::server::shared::clock::now();

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import GenericModal from './GenericModal.svelte';
 	import TroubleshootingChecklist from '#lib/features/daemons/components/TroubleshootingChecklist.svelte';
+	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
 	import {
 		useRetryDaemonConnectionMutation,
 		useTestReachabilityMutation
@@ -64,18 +65,25 @@
 	size="xl"
 >
 	{#if daemon}
-		<div class="min-h-0 flex-1 overflow-auto p-6">
-			<TroubleshootingChecklist
-				mode={daemon.mode}
-				serverUrl={configQuery.data?.public_url ?? ''}
-				daemonUrl={daemon.url}
-				daemonName={daemon.name}
-				selectedOS={daemon.os ?? 'linux'}
-				daemonId={daemon.id}
-				onHealthCheck={handleHealthCheck}
-				{isCheckingHealth}
-				{healthResult}
-			/>
+		<div class="min-h-0 flex-1 space-y-4 overflow-auto p-6">
+			<!-- A daemon that never connected may still have reported how far its install got, and
+			     why it stopped. A failed install's cause replaces the connection checklist. -->
+			{#if daemon.last_seen == null && daemon.install_report}
+				<InstallStages target="daemon" report={daemon.install_report} />
+			{/if}
+			{#if !(daemon.last_seen == null && daemon.install_report?.outcome.type === 'failed')}
+				<TroubleshootingChecklist
+					mode={daemon.mode}
+					serverUrl={configQuery.data?.public_url ?? ''}
+					daemonUrl={daemon.url}
+					daemonName={daemon.name}
+					selectedOS={daemon.os ?? 'linux'}
+					daemonId={daemon.id}
+					onHealthCheck={handleHealthCheck}
+					{isCheckingHealth}
+					{healthResult}
+				/>
+			{/if}
 		</div>
 	{/if}
 </GenericModal>
