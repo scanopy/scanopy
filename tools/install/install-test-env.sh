@@ -75,7 +75,7 @@ up() {
 			-p "$UI_PORT:60072" geerlingguy/docker-debian12-ansible:latest >/dev/null
 		until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done
 		# The command expects curl, iptables and sudo, which this image leaves out.
-		docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo >/dev/null'
+		docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo netcat-openbsd >/dev/null'
 		# The image stops installed packages from starting services, which a real server doesn't.
 		docker exec "$NAME" rm -f /usr/sbin/policy-rc.d
 		;;
