@@ -25,6 +25,7 @@
 		type DaemonBundleStatus
 	} from '../../OfflineInstallChoice.svelte';
 	import InternetAccessControl from '../../InternetAccessControl.svelte';
+	import CopiedFolderSteps from '#lib/shared/components/setup/CopiedFolderSteps.svelte';
 	import {
 		Download,
 		Loader2,
@@ -69,7 +70,9 @@
 		daemons_troubleshoot_healthPartial,
 		daemons_troubleshoot_healthPartialDesc,
 		daemons_troubleshoot_healthUnreachable,
-		daemons_troubleshoot_healthUnreachableDesc
+		daemons_troubleshoot_healthUnreachableDesc,
+		daemons_copiedFolder_copyStep,
+		daemons_copiedFolder_installLabel
 	} from '#lib/paraglide/messages.js';
 
 	type LinuxMethod = 'binary' | 'docker';
@@ -112,6 +115,10 @@
 		/** The daemon host has no internet access. */
 		offline?: boolean;
 		onOfflineChange?: (offline: boolean) => void;
+		/** The host makes no outbound connections: it installs from a copied folder. */
+		copiedFolder?: boolean;
+		/** Offers the copied folder. Server Poll only. */
+		onCopiedFolderChange?: (copiedFolder: boolean) => void;
 		/** The server's daemon bundle. `null` on Scanopy Cloud. */
 		bundle?: DaemonBundleStatus | null;
 		/** Shown under the install command, such as why emailing it was refused. */
@@ -148,6 +155,8 @@
 		onCopied,
 		offline = false,
 		onOfflineChange,
+		copiedFolder = false,
+		onCopiedFolderChange,
 		bundle = null,
 		belowCommand
 	}: Props = $props();
@@ -186,13 +195,13 @@
 		error?: string;
 		problem?: DaemonReachProblem;
 	} | null>(null);
+	let isCheckingHealth = $state(false);
+	let isServerPoll = $derived(daemonMode === 'server_poll');
 	// ServerPoll with no install report: the server's own attempt names why it can't reach the
 	// daemon, which replaces the checklist.
 	let reachProblem = $derived(
 		isServerPoll && !installReport ? (healthResult?.problem ?? null) : null
 	);
-	let isCheckingHealth = $state(false);
-	let isServerPoll = $derived(daemonMode === 'server_poll');
 
 	async function handleHealthCheck() {
 		if (!daemonUrl) return;
@@ -450,14 +459,20 @@
 		{:else}
 			{#snippet internetAccess()}
 				{#if onOfflineChange}
-					<InternetAccessControl {offline} {onOfflineChange} />
+					<InternetAccessControl
+						{offline}
+						{onOfflineChange}
+						airGappedOffered={!!bundle}
+						{copiedFolder}
+						{onCopiedFolderChange}
+					/>
 				{/if}
 			{/snippet}
 			<OsSelector
 				{selectedOS}
 				onOsSelect={handleOsSelect}
 				showOs={false}
-				controls={onOfflineChange && bundle ? internetAccess : undefined}
+				controls={onOfflineChange && (bundle || onCopiedFolderChange) ? internetAccess : undefined}
 				{linuxMethod}
 				onLinuxMethodChange={(method) => onLinuxMethodChange?.(method)}
 				{windowsMethod}
@@ -490,6 +505,18 @@
 				{/snippet}
 				{#if onOfflineChange}
 					<OfflineInstallChoice {offline} {bundle} publicUrl={serverUrl} {publicUrlConfigured} />
+				{/if}
+				{#if copiedFolder && artifacts?.copied_folder}
+					<CopiedFolderSteps
+						download={selectedOS === 'windows'
+							? artifacts.copied_folder.windows
+							: artifacts.copied_folder.unix}
+						windows={selectedOS === 'windows'}
+						prepareRequires={artifacts.copied_folder.requires}
+						installRequires={[]}
+						copyStep={daemons_copiedFolder_copyStep()}
+						installLabel={daemons_copiedFolder_installLabel()}
+					/>
 				{/if}
 				{#if offlineBlocked}
 					<!-- OfflineInstallChoice says how to add the bundle. -->

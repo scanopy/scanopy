@@ -28,10 +28,17 @@
 
 	let items = $derived([
 		...prepare.map((p) => ({
+			id: `prepare-${p}`,
 			prerequisite: p,
-			line: settings_serverSetup_prerequisiteOnDownloadMachine
+			line: settings_serverSetup_prerequisiteOnDownloadMachine({
+				name: installPrerequisites.getName(p)
+			})
 		})),
-		...install.map((p) => ({ prerequisite: p, line: settings_serverSetup_prerequisiteOnServer }))
+		...install.map((p) => ({
+			id: `install-${p}`,
+			prerequisite: p,
+			line: settings_serverSetup_prerequisiteOnServer({ name: installPrerequisites.getName(p) })
+		}))
 	]);
 	// Every prerequisite is Docker in some form, so the OS notes apply to each.
 	let osNotes = $derived(
@@ -44,9 +51,9 @@
 {#if items.length > 0}
 	<div class="space-y-2">
 		<p class="text-sm font-medium text-primary">{settings_serverSetup_beforeYouStart()}</p>
-		{#each items as { prerequisite, line }, i (i)}
+		{#each items as { id, prerequisite, line } (id)}
 			<p class="text-sm text-secondary">
-				{line({ name: installPrerequisites.getName(prerequisite) })}
+				{line}
 				{installPrerequisites.getDescription(prerequisite)}
 				<a
 					href={installPrerequisites.getMetadata(prerequisite)?.docs_url}
@@ -60,7 +67,7 @@
 			</p>
 		{/each}
 		<ul class="list-disc space-y-1 pl-5 text-sm text-tertiary">
-			{#each osNotes as note (note)}
+			{#each osNotes as note, i (i)}
 				<li>{note}</li>
 			{/each}
 		</ul>

@@ -19,6 +19,7 @@ use super::super::base::DaemonOs;
 use super::super::version::own_version;
 use super::{DAEMON_IMAGE_GHCR_REPO, DownloadSource};
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
+use crate::server::license::install_artifacts::InstallPrerequisite;
 use crate::server::shared::types::api::ApiError;
 
 /// The bundle folder, relative to the server's working directory: `/app` in the Docker image, and
@@ -169,12 +170,31 @@ pub enum DaemonDownload {
         url: String,
         version: Version,
     },
+    /// A `daemon-bundle` folder for `version`, downloaded on a machine with internet access and
+    /// copied to the daemon's host, for a host with no outbound access at all.
+    Folder {
+        version: Version,
+    },
 }
 
 impl DaemonDownload {
     /// The source for a request. `offline` asks for the server's bundle, which Cloud never has and
     /// a self-hosted server has only once the download step's folder is in place.
-    pub async fn for_request(state: &AppState, offline: bool) -> Result<Self, ApiError> {
+    pub async fn for_request(
+        state: &AppState,
+        offline: bool,
+        copied_folder: bool,
+    ) -> Result<Self, ApiError> {
+        if copied_folder {
+            if offline {
+                return Err(ApiError::bad_request(
+                    "Pick one place the daemon files come from: this server or a copied folder.",
+                ));
+            }
+            return Ok(Self::Folder {
+                version: own_version(),
+            });
+        }
         if !offline {
             return Ok(Self::Internet(DownloadSource::for_server(state).await));
         }
@@ -597,5 +617,73 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.status, axum::http::StatusCode::NOT_FOUND);
         assert!(error.message.contains("scanopy-daemon-image-arm64.tar"));
+    }
+}
+
+/// Shell that sets `ARCH` to the host's architecture as the bundle's file names spell it, for a
+/// command that reads the bundle from a folder rather than through the server, which resolves
+/// `uname -m` spellings itself.
+pub(super) fn folder_arch_shell() -> String {
+    let arms: String = [BundleArch::Amd64, BundleArch::Arm64]
+        .into_iter()
+        .flat_map(|arch| {
+            arch.uname_aliases()
+                .iter()
+                .map(move |alias| format!(" {alias}) ARCH={};;", arch.slug()))
+        })
+        .collect();
+    format!("ARCH=$(uname -m); case \"$ARCH\" in{arms} esac")
+}
+
+/// The name of `file` with `$ARCH` in place of its architecture, for after [`folder_arch_shell`].
+fn for_folder_arch(file: DaemonBundleFile) -> String {
+    match file.arch() {
+        Some(arch) => file
+            .to_string()
+            .replacen(&format!("-{}", arch.slug()), "-$ARCH", 1),
+        None => file.to_string(),
+    }
+}
+
+/// The Unix binary for `os` in the copied folder, named with `$ARCH`.
+pub(super) fn unix_binary_in_folder(os: DaemonOs) -> String {
+    DaemonBundleFile::iter()
+        .find(|file| file.unix_binary().is_some_and(|(file_os, _)| file_os == os))
+        .map(for_folder_arch)
+        .expect("every Unix OS has a daemon binary")
+}
+
+/// The daemon image archive in the copied folder, named with `$ARCH`.
+pub(super) fn image_in_folder() -> String {
+    for_folder_arch(DaemonBundleFile::ImageAmd64)
+}
+
+/// The download a copied-folder install runs first, on a machine with internet access. It fills a
+/// `daemon-bundle` folder with every platform's daemon, so one folder serves any host.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CopiedFolderDownload {
+    /// Bash, on Linux or macOS.
+    pub unix: String,
+    /// PowerShell, on Windows.
+    pub windows: String,
+    /// What the machine running the download needs.
+    pub requires: Vec<InstallPrerequisite>,
+}
+
+impl DaemonDownload {
+    /// The download for a copied folder, of this server's version. `None` for the other sources.
+    pub(super) fn copied_folder_download(&self) -> Option<CopiedFolderDownload> {
+        let Self::Folder { version } = self else {
+            return None;
+        };
+        let tag = format!("v{version}");
+        Some(CopiedFolderDownload {
+            unix: crate::server::license::install_artifacts::in_bash(&daemon_bundle_download(&tag)),
+            windows: crate::server::license::install_artifacts::in_powershell(
+                &daemon_bundle_download_powershell(&tag),
+            ),
+            // The bundle saves the daemon's images.
+            requires: vec![InstallPrerequisite::Docker],
+        })
     }
 }

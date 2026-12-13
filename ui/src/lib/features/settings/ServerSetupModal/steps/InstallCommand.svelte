@@ -8,6 +8,7 @@
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
+	import CopiedFolderSteps from '#lib/shared/components/setup/CopiedFolderSteps.svelte';
 	import type { components } from '#lib/api/schema';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
@@ -32,7 +33,6 @@
 		settings_serverSetup_airGappedComposeDescription,
 		settings_serverSetup_airGappedCopyStep,
 		settings_serverSetup_airGappedInstallLabel,
-		settings_serverSetup_airGappedPrepareLabel,
 		settings_serverSetup_airGappedWindowsDescription,
 		settings_serverSetup_airGappedWindowsExistingDbDescription,
 		settings_serverSetup_archLabel,
@@ -274,27 +274,22 @@
 	{#if command.install.includes(DATABASE_PASSWORD_PLACEHOLDER)}
 		<InlineWarning title={settings_serverSetup_databasePasswordNote()} />
 	{/if}
-	<InstallPrerequisites
-		prepare={command.prepareRequires}
-		install={command.installRequires}
-		{windows}
-	/>
 	{#if command.prepare}
-		<p class="text-sm font-medium text-primary">
-			{settings_serverSetup_airGappedPrepareLabel()}
-		</p>
-		<CodeContainer
-			language={windows ? 'powershell' : 'bash'}
-			expandable={false}
-			maxHeight=""
-			showLineNumbers={false}
-			code={command.prepare}
-			onCopy={onPrepareCopied}
+		<CopiedFolderSteps
+			download={command.prepare}
+			{windows}
+			prepareRequires={command.prepareRequires}
+			installRequires={command.installRequires}
+			copyStep={settings_serverSetup_airGappedCopyStep()}
+			installLabel={settings_serverSetup_airGappedInstallLabel()}
+			onDownloadCopied={onPrepareCopied}
 		/>
-		<p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedCopyStep()}</p>
-		<p class="text-sm font-medium text-primary">
-			{settings_serverSetup_airGappedInstallLabel()}
-		</p>
+	{:else}
+		<InstallPrerequisites
+			prepare={command.prepareRequires}
+			install={command.installRequires}
+			{windows}
+		/>
 	{/if}
 	<CodeContainer
 		language={windows ? 'powershell' : 'bash'}

@@ -25,9 +25,9 @@ use crate::server::license::service::self_hosted_plan;
 
 mod bundle;
 pub use bundle::{
-    DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DaemonBundleContents, DaemonBundleFile,
-    DaemonBundleStatus, DaemonDownload, daemon_bundle_dir, daemon_bundle_download,
-    daemon_bundle_download_powershell, serve_bundle_file,
+    CopiedFolderDownload, DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DaemonBundleContents,
+    DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
+    daemon_bundle_download, daemon_bundle_download_powershell, serve_bundle_file,
 };
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
@@ -67,7 +67,7 @@ const DAEMON_IMAGE_GHCR_REPO: &str = "ghcr.io/scanopy/scanopy/daemon";
 const DOCKER_PULL_HELP: &str = "# Pull fails? https://scanopy.net/docs/troubleshooting/daemon-setup/#docker-pull-or-download-fails";
 /// Above the image line when the image comes from the server's bundle. The name carries the
 /// registry the download step saved it from, though compose never contacts it.
-const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host from your Scanopy server. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
+const DOCKER_LOADED_IMAGE_NOTE: &str = "# docker load put this image on the host. pull_policy: never\n# keeps compose from downloading it, so the registry in its name is never contacted.";
 /// The folder the Docker install command writes its compose file into.
 const DOCKER_INSTALL_DIR: &str = "scanopy-daemon";
 /// Ends the compose file's heredoc inside the Docker install command.
@@ -238,6 +238,13 @@ impl DaemonDownload {
                 Self::curl_insecure(insecure),
                 Self::file_url(url, &bundle::unix_binary_for_host(os)),
             ),
+            Self::Folder { .. } => {
+                let binary = bundle::unix_binary_in_folder(os);
+                format!(
+                    "cd {DAEMON_BUNDLE_FOLDER} && {} && chmod +x \"{binary}\" && sudo \"./{binary}\" install {flags}",
+                    bundle::folder_arch_shell()
+                )
+            }
         }
     }
 
@@ -251,6 +258,11 @@ impl DaemonDownload {
                 "sudo curl -fsSL -o {UNIX_BIN}.new \"{}\" && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
                 Self::file_url(url, &bundle::unix_binary_for_host(os)),
             ),
+            Self::Folder { .. } => format!(
+                "{} && sudo cp \"{DAEMON_BUNDLE_FOLDER}/{}\" {UNIX_BIN}.new && sudo chmod +x {UNIX_BIN}.new && sudo mv -f {UNIX_BIN}.new {UNIX_BIN}",
+                bundle::folder_arch_shell(),
+                bundle::unix_binary_in_folder(os),
+            ),
         }
     }
 
@@ -263,6 +275,10 @@ impl DaemonDownload {
             Self::Server { .. } => format!(
                 "$ErrorActionPreference = 'Stop'; {}; .\\scanopy-daemon-windows-amd64.exe install {flags}",
                 self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
+            ),
+            Self::Folder { .. } => format!(
+                "$ErrorActionPreference = 'Stop'; Set-Location {DAEMON_BUNDLE_FOLDER}; .\\{} install {flags}",
+                DaemonBundleFile::WindowsExe
             ),
         }
     }
@@ -280,6 +296,10 @@ impl DaemonDownload {
                 },
                 Self::file_url(url, &DaemonBundleFile::WindowsExe.to_string()),
             ),
+            Self::Folder { .. } => format!(
+                "Copy-Item \"{DAEMON_BUNDLE_FOLDER}\\{}\" \"{out_file}\" -ErrorAction Stop",
+                DaemonBundleFile::WindowsExe
+            ),
         }
     }
 
@@ -288,7 +308,7 @@ impl DaemonDownload {
     fn daemon_image_lines(&self, internet_tag: &str) -> Vec<String> {
         match self {
             Self::Internet(source) => source.daemon_image_lines(internet_tag),
-            Self::Server { version, .. } => vec![
+            Self::Server { version, .. } | Self::Folder { version } => vec![
                 DOCKER_LOADED_IMAGE_NOTE.to_string(),
                 format!("image: {DAEMON_IMAGE_GHCR_REPO}:v{version}"),
                 "pull_policy: never".to_string(),
@@ -299,7 +319,7 @@ impl DaemonDownload {
     /// From the server: the MSI's path on it, which the browser resolves against its own origin.
     fn msi_download_path(&self) -> Option<String> {
         match self {
-            Self::Internet(_) => None,
+            Self::Internet(_) | Self::Folder { .. } => None,
             Self::Server { .. } => Some(format!(
                 "{DAEMON_BUNDLE_ROUTE}/{}",
                 DaemonBundleFile::WindowsMsi
@@ -307,13 +327,19 @@ impl DaemonDownload {
         }
     }
 
-    /// From the server: loads the daemon image for this host's architecture. `None` from the
-    /// internet, where compose pulls it.
+    /// Loads the daemon image for this host's architecture, from the server or the copied folder,
+    /// with the comment line that says which. `None` from the internet, where compose pulls it.
+    /// Runs in the daemon's compose folder, next to the copied `daemon-bundle` folder.
     fn docker_load(&self, insecure: bool) -> Option<String> {
         match self {
             Self::Internet(_) => None,
+            Self::Folder { .. } => Some(format!(
+                "# Load the daemon image from the copied {DAEMON_BUNDLE_FOLDER} folder\n{} && docker load -i \"../{DAEMON_BUNDLE_FOLDER}/{}\"",
+                bundle::folder_arch_shell(),
+                bundle::image_in_folder(),
+            )),
             Self::Server { url, .. } => Some(format!(
-                "curl -fsSL{} -o {DOCKER_IMAGE_ARCHIVE} \"{}\" && docker load -i {DOCKER_IMAGE_ARCHIVE} && rm -f {DOCKER_IMAGE_ARCHIVE}",
+                "# Load the daemon image from your Scanopy server\ncurl -fsSL{} -o {DOCKER_IMAGE_ARCHIVE} \"{}\" && docker load -i {DOCKER_IMAGE_ARCHIVE} && rm -f {DOCKER_IMAGE_ARCHIVE}",
                 Self::curl_insecure(insecure),
                 Self::file_url(url, &bundle::image_for_host()),
             )),
@@ -371,6 +397,9 @@ pub struct InstallArtifacts {
     pub docker: DockerInstall,
     /// Windows installer package.
     pub msi: MsiInstall,
+    /// For a host with no outbound access: the download that fills the folder to copy to it. The
+    /// commands above then install from that folder.
+    pub copied_folder: Option<CopiedFolderDownload>,
 }
 
 impl InstallArtifacts {
@@ -679,12 +708,10 @@ fn docker_env_lines(args: &DaemonArgs, seed_credential_refs: &[IntegrationTarget
 }
 
 /// The Docker install as one paste: write `compose` into a `scanopy-daemon` folder and start it,
-/// after `load` when the image comes from the server. Run again, it rewrites the file and
+/// after `load` when the image comes from the server or a copied folder. Run again, it rewrites the file and
 /// recreates the container.
 fn docker_install_command(compose: &str, load: Option<&str>) -> String {
-    let load = load
-        .map(|load| format!("# Load the daemon image from your Scanopy server\n{load}\n"))
-        .unwrap_or_default();
+    let load = load.map(|load| format!("{load}\n")).unwrap_or_default();
     crate::server::license::install_artifacts::in_bash(&format!(
         "# Make a folder for the daemon's compose file\nmkdir -p {DOCKER_INSTALL_DIR} && cd {DOCKER_INSTALL_DIR}\n{load}# Write the compose file\ncat > docker-compose.yml <<'{COMPOSE_END}'\n{compose}\n{COMPOSE_END}\n# Start the daemon\ndocker compose up -d"
     ))
@@ -812,6 +839,7 @@ pub fn build_install_artifacts(
             omitted_config_keys: msi_omitted_config_keys,
             download_path: source.msi_download_path(),
         },
+        copied_folder: source.copied_folder_download(),
     }
 }
 
@@ -1016,7 +1044,7 @@ pub fn build_upgrade_artifacts(
             load: source.docker_load(false),
             pull: match source {
                 DaemonDownload::Internet(_) => "docker compose pull\ndocker compose up -d",
-                DaemonDownload::Server { .. } => "docker compose up -d",
+                DaemonDownload::Server { .. } | DaemonDownload::Folder { .. } => "docker compose up -d",
             }
             .to_string(),
             // On Scarf the swap-in moves a daemon still on `ghcr.io` onto Scarf, so it carries the

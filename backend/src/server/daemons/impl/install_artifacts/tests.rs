@@ -1185,6 +1185,7 @@ fn a_docker_install_command_writes_its_compose_and_starts_it() {
     for (source, loads) in [
         (DaemonDownload::from(DownloadSource::Scarf), false),
         (from_server(), true),
+        (from_folder(), true),
     ] {
         let install = build_install_artifacts(
             SERVER_URL,
@@ -1256,4 +1257,98 @@ fn cli_upgrade_targets_the_daemon_through_its_download_source() {
         DownloadSource::Scarf,
     );
     assert!(step(&older.linux, UpgradeStepType::Restart).starts_with("sudo scanopy-daemon "));
+}
+
+fn from_folder() -> DaemonDownload {
+    DaemonDownload::Folder {
+        version: semver::Version::new(0, 18, 2),
+    }
+}
+
+/// A copied-folder install runs the daemon for the host's architecture out of the
+/// `daemon-bundle` folder, under the name the bundle download saves it as, and passes it the same
+/// config the online command does.
+#[test]
+fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
+    use clap::Parser;
+
+    let daemon = daemon(DaemonMode::ServerPoll, "http://10.0.0.5:60073");
+    let build = |source: DaemonDownload| {
+        build_install_artifacts(
+            SERVER_URL,
+            &daemon,
+            Some(&changed_advanced_config()),
+            &[],
+            InstallCommandType::Install,
+            source,
+        )
+    };
+    let online = build(DaemonDownload::from(DownloadSource::Scarf));
+    let folder = build(from_folder());
+    assert!(online.copied_folder.is_none());
+    let download = folder
+        .copied_folder
+        .as_ref()
+        .expect("a folder has a download");
+    assert!(
+        download
+            .unix
+            .contains(&format!("mkdir -p {DAEMON_BUNDLE_FOLDER}"))
+    );
+
+    let work = tempfile::tempdir().unwrap();
+    let stubs = tempfile::tempdir().unwrap();
+    let bundle = work.path().join(DAEMON_BUNDLE_FOLDER);
+    std::fs::create_dir(&bundle).unwrap();
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        _ => "amd64",
+    };
+    let received = work.path().join("args");
+    // Not executable: a copy can lose the mode, so the command sets it.
+    std::fs::write(
+        bundle.join(format!(
+            "{}-{arch}",
+            DaemonBundleFile::LinuxAmd64
+                .to_string()
+                .trim_end_matches("-amd64")
+        )),
+        format!(
+            "#!/bin/bash\nprintf '%s\\n' \"$@\" > \"{}\"\n",
+            received.display()
+        ),
+    )
+    .unwrap();
+    let sudo = stubs.path().join("sudo");
+    std::fs::write(&sudo, "#!/bin/bash\nexec \"$@\"\n").unwrap();
+    let mut permissions = std::fs::metadata(&sudo).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(&sudo, permissions).unwrap();
+
+    let output = std::process::Command::new("/bin/bash")
+        .arg("-c")
+        // The wizard fills the key in before the command is run.
+        .arg(folder.linux.replace(API_KEY_PLACEHOLDER, "test-key"))
+        .current_dir(work.path())
+        .env("PATH", format!("{}:/usr/bin:/bin", stubs.path().display()))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let args: Vec<String> = std::fs::read_to_string(&received)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let parsed = DaemonCli::parse_from(std::iter::once("scanopy-daemon".to_string()).chain(args));
+    let Some(DaemonCommand::Install(installed)) = parsed.command else {
+        panic!("expected an install subcommand");
+    };
+    assert_eq!(
+        format!("{:?}", installed.args).replace("test-key", API_KEY_PLACEHOLDER),
+        format!("{:?}", parse_unix_install(&online))
+    );
 }

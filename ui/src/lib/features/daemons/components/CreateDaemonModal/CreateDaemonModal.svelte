@@ -280,7 +280,8 @@
 		() => provisionedDaemonId || null,
 		() => ({
 			...(committedInstallParams ?? { purpose: 'install' }),
-			offline: offlineInstall.ready
+			offline: offlineInstall.ready,
+			copied_folder: copiedFolder
 		}),
 		{ enabled: () => !!provisionedDaemonId && !!committedInstallParams }
 	);
@@ -378,6 +379,8 @@
 
 	// Reactive form values (form.state.values is NOT tracked by $derived)
 	let formValues = $state<Record<string, string | number | boolean>>(buildDefaultValues());
+	// A copied folder is offered only for Server Poll: a Daemon Poll daemon dials out anyway.
+	let copiedFolder = $derived(offlineInstall.copiedFolder && formValues.mode === 'server_poll');
 
 	$effect(() => {
 		const { unsubscribe } = form.store.subscribe(() => {
@@ -834,6 +837,7 @@
 				daemon_id: provisionedDaemonId,
 				...committedInstallParams,
 				offline: offlineInstall.ready,
+				copied_folder: copiedFolder,
 				os: selectedOS,
 				docker: isDockerInstall,
 				api_key: keyState
@@ -1007,6 +1011,10 @@
 							command={currentInstallCommand ?? ''}
 							offline={offlineInstall.offline}
 							onOfflineChange={offlineInstall.setOffline}
+							{copiedFolder}
+							onCopiedFolderChange={formValues.mode === 'server_poll'
+								? offlineInstall.setCopiedFolder
+								: undefined}
 							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}

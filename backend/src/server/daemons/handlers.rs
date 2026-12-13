@@ -348,6 +348,10 @@ pub struct InstallCommandQuery {
     /// Refused on Scanopy Cloud and on a server with no bundle.
     #[serde(default)]
     pub offline: bool,
+    /// The daemon host has no outbound access: install from a `daemon-bundle` folder downloaded
+    /// elsewhere and copied to it. The response carries that download. Not with `offline`.
+    #[serde(default)]
+    pub copied_folder: bool,
 }
 
 /// Query for [`get_upgrade_command`].
@@ -442,7 +446,7 @@ async fn get_install_command(
         Some(&install_config),
         &query.credential_refs(),
         query.purpose,
-        DaemonDownload::for_request(&state, query.offline).await?,
+        DaemonDownload::for_request(&state, query.offline, query.copied_folder).await?,
     );
 
     Ok(Json(ApiResponse::success(artifacts)))
@@ -484,7 +488,7 @@ async fn get_upgrade_command(
 
     Ok(Json(ApiResponse::success(build_upgrade_artifacts(
         &daemon,
-        DaemonDownload::for_request(&state, query.offline).await?,
+        DaemonDownload::for_request(&state, query.offline, false).await?,
     ))))
 }
 
@@ -788,7 +792,8 @@ async fn email_install_command(
         Some(&request.query.install_config()),
         &request.query.credential_refs(),
         request.query.purpose,
-        DaemonDownload::for_request(&state, request.query.offline).await?,
+        DaemonDownload::for_request(&state, request.query.offline, request.query.copied_folder)
+            .await?,
     );
     let command = artifacts
         .command(request.os, request.docker)
