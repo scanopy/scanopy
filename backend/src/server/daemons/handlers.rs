@@ -8,8 +8,8 @@ use crate::server::auth::middleware::permissions::{
 use crate::server::credentials::r#impl::mapping::IntegrationTarget;
 use crate::server::daemon_api_keys::r#impl::base::DaemonApiKey;
 use crate::server::daemons::r#impl::api::{
-    DaemonHealth, DaemonHeartbeatPayload, DaemonWorkResponse, ProvisionDaemonRequest,
-    ProvisionDaemonResponse, ProvisionEligibility, TestReachabilityRequest,
+    DaemonHealth, DaemonHeartbeatPayload, DaemonInstallCheck, DaemonWorkResponse,
+    ProvisionDaemonRequest, ProvisionDaemonResponse, ProvisionEligibility, TestReachabilityRequest,
     TestReachabilityResponse,
 };
 use crate::server::daemons::r#impl::base::DaemonOs;
@@ -953,6 +953,39 @@ async fn receive_install_report(
     Ok(Json(ApiResponse::success(())))
 }
 
+/// Check a daemon install against the server
+///
+/// Internal endpoint for `scanopy daemon install`: whether the server would refuse the daemon
+/// the key belongs to, given the version and OS the installer is about to install, and whether
+/// that daemon has connected. Changes nothing.
+#[utoipa::path(
+    post,
+    path = "/install-check",
+    tags = [Daemon::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    request_body = DaemonStartupRequest,
+    responses(
+        (status = 200, description = "What the daemon's connection would meet", body = ApiResponse<DaemonInstallCheck>),
+        (status = 404, description = "Daemon not found", body = ApiErrorResponse),
+    ),
+    security(("daemon_api_key" = []))
+)]
+async fn check_install(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<IsDaemon>,
+    ApiJson(request): ApiJson<DaemonStartupRequest>,
+) -> ApiResult<Json<ApiResponse<DaemonInstallCheck>>> {
+    let entity = auth.into_entity();
+    let (Some(daemon_id), Some(site_id)) = (entity.daemon_id(), entity.daemon_site_id()) else {
+        return Err(ApiError::not_authenticated());
+    };
+    let check = state
+        .services
+        .daemon_service
+        .install_check(daemon_id, site_id, &request.daemon_version, request.os)
+        .await?;
+    Ok(Json(ApiResponse::success(check)))
+}
+
 /// User-facing daemon management endpoints (versioned at /api/v1/daemons)
 pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
@@ -978,6 +1011,7 @@ pub fn create_internal_router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(register_daemon))
         .routes(routes!(receive_install_report))
+        .routes(routes!(check_install))
         .routes(routes!(daemon_startup))
         .routes(routes!(update_capabilities))
         .routes(routes!(receive_work_request))

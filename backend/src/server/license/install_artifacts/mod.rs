@@ -34,6 +34,10 @@ const BINARY_GITHUB_URL: &str =
 const DAEMON_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-daemon-linux";
 const DAEMON_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-daemon-linux";
+/// The `scanopy` CLI, which an air-gapped server installs with from its copied folder.
+const CLI_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-linux";
+const CLI_GITHUB_URL: &str =
+    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-linux";
 /// The compose profile that runs the integrated daemon. Off unless `.env` names it.
 const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
 /// Where the server reaches the integrated daemon: from its container, and on the host.
@@ -43,7 +47,7 @@ const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
 /// it, on the port the server dials. The command carries no API key, so without `--instance` a
 /// second run finds a daemon already installed and asks whether to add another one.
 const NATIVE_DAEMON_INSTALL: &str =
-    "--server-url http://127.0.0.1:60072 --daemon-port 60073 --instance scanopy-daemon";
+    "--server-url http://127.0.0.1:60072 --daemon-port 60073 --instance scanopy-integrated-daemon";
 /// The air-gapped compose install carries its images in this file.
 const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
@@ -127,6 +131,9 @@ pub struct ServerInstallSettings {
     /// The server's operating system, which picks the commands' shell and service manager.
     #[serde(default)]
     pub os: ServerOs,
+    /// The install method last picked for this server, so its command can be shown again as it was.
+    #[serde(default)]
+    pub method: Option<InstallMethod>,
 }
 
 /// An operating system the server is installed on.
@@ -219,6 +226,40 @@ impl ServerArch {
     }
 }
 
+impl ServerInstallSettings {
+    /// Why a folder downloaded for these air-gapped settings can't install on a host whose machine
+    /// is `arch` (what `uname -m` prints) running `os_release` (`$ID $VERSION_ID`), or `None` when
+    /// it can. The images and binaries are for one architecture, and the binary method's
+    /// PostgreSQL packages for one release.
+    pub(crate) fn offline_host_mismatch(
+        &self,
+        method: InstallMethod,
+        arch: &str,
+        os_release: Option<&str>,
+    ) -> Option<String> {
+        if self.os == ServerOs::Windows {
+            return None;
+        }
+        let expected = self.arch.uname();
+        if arch != expected {
+            return Some(format!(
+                "this server is {arch} and the folder was downloaded for {expected}. Pick {arch} in the Scanopy setup and run the download again."
+            ));
+        }
+        let packages = self
+            .distro
+            .packaged(self.arch)
+            .filter(|_| method == InstallMethod::Binary && self.external_database.is_none())?;
+        (os_release != Some(packages.os_release)).then(|| {
+            format!(
+                "this server runs {} and the folder's PostgreSQL packages are for {}. Pick this server's release in the Scanopy setup and run the download again.",
+                os_release.unwrap_or("an unrecognized release"),
+                packages.os_release
+            )
+        })
+    }
+}
+
 /// The server's OS for the air-gapped binary install. A Debian or Ubuntu release gets PostgreSQL
 /// downloaded with the binary. On any other OS, the user installs PostgreSQL themselves.
 #[derive(
@@ -294,7 +335,7 @@ impl ServerDistro {
 }
 
 /// How a server or a daemon is installed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallMethod {
     /// Docker Compose. A server runs the commercial compose file.
@@ -484,6 +525,13 @@ impl DownloadSource {
             Self::Github => DAEMON_GITHUB_URL,
         }
     }
+
+    fn cli_url(self) -> &'static str {
+        match self {
+            Self::Scarf => CLI_SCARF_URL,
+            Self::Github => CLI_GITHUB_URL,
+        }
+    }
 }
 
 /// Builds both install commands from `settings`. Call [`ServerInstallSettings::validate`] first.
@@ -509,13 +557,17 @@ pub fn build_server_install_artifacts_with_license_server(
         license_server_url,
         &ServerInstallValues::placeholders(),
     );
-    // An air-gapped server can't fetch its setup, so it runs the scripts from its bundle.
-    if settings.air_gapped {
-        return scripts;
-    }
-    let command = |docker: bool| ServerInstallCommand {
-        prepare: None,
-        install: cli_install_command(settings, source, license_server_url, docker),
+    // An air-gapped server can't fetch its setup, so the download step carries it to the folder
+    // the server installs from.
+    let command = |docker: bool| {
+        if settings.air_gapped {
+            air_gapped_cli_commands(settings, source, docker)
+        } else {
+            ServerInstallCommand {
+                prepare: None,
+                install: cli_install_command(settings, source, license_server_url, docker),
+            }
+        }
     };
     ServerInstallArtifacts {
         compose: scripts.compose.map(|_| command(true)),
@@ -523,18 +575,16 @@ pub fn build_server_install_artifacts_with_license_server(
     }
 }
 
-/// `scanopy server install` for an online setup: the CLI's bootstrap, then the install, which
-/// fetches the saved settings and renders the script on the server's host. The passwords the
-/// settings need are placeholders, like the key.
-fn cli_install_command(
+/// The `scanopy server install` flags for `settings`. The passwords the settings need are
+/// placeholders, like the key.
+fn install_args(
     settings: &ServerInstallSettings,
     source: DownloadSource,
     license_server_url: Option<&str>,
     docker: bool,
-) -> String {
-    use crate::installer::server::ServerInstallArgs;
+) -> crate::installer::server::ServerInstallArgs {
     let smtp_password = settings.smtp_relay.is_some() && settings.smtp_username.is_some();
-    let args = ServerInstallArgs {
+    crate::installer::server::ServerInstallArgs {
         license_key: LICENSE_KEY_PLACEHOLDER.to_string(),
         non_production: settings.non_production,
         docker,
@@ -544,21 +594,95 @@ fn cli_install_command(
             .is_some()
             .then(|| DATABASE_PASSWORD_PLACEHOLDER.to_string()),
         license_server_url: license_server_url.map(str::to_string),
-        no_download_gateway: source == DownloadSource::Github,
-        disable_install_reports: settings.disable_install_reports,
+        // An air-gapped install downloads nothing and reports nothing.
+        no_download_gateway: !settings.air_gapped && source == DownloadSource::Github,
+        disable_install_reports: !settings.air_gapped && settings.disable_install_reports,
         release_dir: None,
-    };
+    }
+}
+
+fn quote_bash(value: &str) -> String {
+    format!("'{}'", value.replace('\'', r"'\''"))
+}
+
+fn quote_powershell(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+/// `scanopy server install` for an online setup: the CLI's bootstrap, then the install, which
+/// fetches the saved settings and renders the script on the server's host.
+fn cli_install_command(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    license_server_url: Option<&str>,
+    docker: bool,
+) -> String {
+    let args = install_args(settings, source, license_server_url, docker);
     match settings.os {
         ServerOs::Linux => format!(
             "{} && {UNIX_CLI} server install {}",
             source.unix_cli_bootstrap(),
-            args.render_flags(|v| format!("'{}'", v.replace('\'', r"'\''")))
+            args.render_flags(quote_bash)
         ),
         ServerOs::Windows => format!(
             "{}; {WINDOWS_CLI} server install {}",
             source.windows_cli_bootstrap(),
-            args.render_flags(|v| format!("'{}'", v.replace('\'', "''")))
+            args.render_flags(quote_powershell)
         ),
+    }
+}
+
+/// An air-gapped install's two commands. On a machine with internet access, `scanopy server
+/// download` fetches the files into a `scanopy` folder with the setup. On the server, the CLI the
+/// folder holds installs from it.
+fn air_gapped_cli_commands(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    docker: bool,
+) -> ServerInstallCommand {
+    use crate::installer::server::download::{ServerDownloadArgs, encode_setup};
+    let download = ServerDownloadArgs {
+        setup: encode_setup(settings),
+        docker,
+        no_download_gateway: source == DownloadSource::Github,
+        all_daemons: false,
+    };
+    let install = install_args(settings, source, None, docker);
+    match settings.os {
+        ServerOs::Linux => ServerInstallCommand {
+            prepare: Some(format!(
+                "{} && scanopy server download {}",
+                source.unix_cli_bootstrap(),
+                download.render_flags(quote_bash)
+            )),
+            install: format!(
+                "cd scanopy && sudo ./scanopy server install --release-dir . {}",
+                install.render_flags(quote_bash)
+            ),
+        },
+        ServerOs::Windows => ServerInstallCommand {
+            prepare: Some(format!(
+                "{}; {WINDOWS_CLI} server download {}",
+                source.windows_cli_bootstrap(),
+                download.render_flags(quote_powershell)
+            )),
+            install: format!(
+                "Set-Location scanopy; .\\{} server install --release-dir . {}",
+                windows::CLI_EXE,
+                install.render_flags(quote_powershell)
+            ),
+        },
+    }
+}
+
+/// The script that downloads the daemon bundle, for every platform a daemon runs on, into the
+/// current folder, wrapped for the shell of `os`.
+pub(crate) fn daemon_bundle_script(os: ServerOs) -> String {
+    match os {
+        ServerOs::Linux => in_bash(&announce_steps_bash(&daemon_bundle())),
+        ServerOs::Windows => {
+            in_powershell(&announce_steps_powershell(&windows::windows_daemon_bundle()))
+        }
     }
 }
 
@@ -726,17 +850,20 @@ impl ServerInstallCommand {
     }
 }
 
+/// What starts the line a script prints as each step starts.
+pub(crate) const STEP_PREFIX: &str = "==> ";
+
 /// [`announce_steps`] for a bash script.
 pub(super) fn announce_steps_bash(script: &str) -> String {
     announce_steps(script, |step| {
-        format!("echo '==> {}'", step.replace('\'', r"'\''"))
+        format!("echo '{STEP_PREFIX}{}'", step.replace('\'', r"'\''"))
     })
 }
 
 /// [`announce_steps`] for a PowerShell script.
 pub(super) fn announce_steps_powershell(script: &str) -> String {
     announce_steps(script, |step| {
-        format!("Write-Host '==> {}'", step.replace('\'', "''"))
+        format!("Write-Host '{STEP_PREFIX}{}'", step.replace('\'', "''"))
     })
 }
 
@@ -764,9 +891,11 @@ fn announce_steps(script: &str, print: impl Fn(&str) -> String) -> String {
     lines.join("\n")
 }
 
+/// Ends with the script's own exit status, so whatever runs it sees a step that failed. `(exit N)` sets
+/// the status in a subshell, so a terminal the command is pasted into stays open.
 pub(crate) fn in_bash(script: &str) -> String {
     format!(
-        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\""
+        "SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'{SCRIPT_END}'\n# Stop at the first command that fails\nset -e\n{script}\n{SCRIPT_END}\nbash \"$SCANOPY_SCRIPT_FILE\"; SCANOPY_STATUS=$?; rm -f \"$SCANOPY_SCRIPT_FILE\"; (exit $SCANOPY_STATUS)"
     )
 }
 

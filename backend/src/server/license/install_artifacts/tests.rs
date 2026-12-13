@@ -26,6 +26,7 @@ fn settings() -> ServerInstallSettings {
         non_production: true,
         external_database: None,
         os: ServerOs::Linux,
+        method: None,
     }
 }
 
@@ -192,10 +193,11 @@ fn an_air_gapped_server_always_skips_release_checks() {
     }
 }
 
-/// The air-gapped download fetches the daemon bundle into the folder the server reads it
-/// from: next to the compose file, or copied to the binary's working directory.
+/// The air-gapped download fetches the CLI the server installs with, and the daemon bundle only
+/// on request, into the folder the server reads it from: next to the compose file, or copied to
+/// the binary's working directory when present.
 #[test]
-fn an_air_gapped_server_gets_the_daemon_bundle() {
+fn an_air_gapped_server_gets_the_daemon_bundle_on_request() {
     let artifacts = build_server_install_artifacts(
         &ServerInstallSettings {
             air_gapped: true,
@@ -203,14 +205,18 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
         },
         DownloadSource::Scarf,
     );
+    let bundle = announce_steps_bash(&daemon_bundle_download("$TAG"));
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
-        let tag = prepare.find("TAG=").expect("the latest tag is resolved");
-        let bundle = prepare
-            .find(&announce_steps_bash(&daemon_bundle_download("$TAG")))
-            .expect("the bundle is downloaded for that tag");
-        assert!(tag < bundle, "{method:?}");
+        assert!(prepare.contains("-o scanopy "), "{method:?}");
+        assert!(!prepare.contains(&bundle), "{method:?}");
     }
+    let requested = daemon_bundle_script(ServerOs::Linux);
+    let tag = requested.find("TAG=").expect("the latest tag is resolved");
+    let download = requested
+        .find(&bundle)
+        .expect("the bundle is downloaded for that tag");
+    assert!(tag < download);
     let compose = include_str!("../../../../../docker-compose.commercial.yml");
     assert!(compose.contains(&format!(
         "./{DAEMON_BUNDLE_FOLDER}:/app/{DAEMON_BUNDLE_FOLDER}"
@@ -577,9 +583,10 @@ fn every_step_runs_in_bash_from_any_shell() {
                         &"SCANOPY_SCRIPT_FILE=\"$(mktemp)\" && cat > \"$SCANOPY_SCRIPT_FILE\" <<'SCANOPY_SCRIPT'"
                     )
                 );
-                assert_eq!(
-                    lines.last(),
-                    Some(&"bash \"$SCANOPY_SCRIPT_FILE\"; rm -f \"$SCANOPY_SCRIPT_FILE\"")
+                assert!(
+                    lines
+                        .last()
+                        .is_some_and(|line| line.starts_with("bash \"$SCANOPY_SCRIPT_FILE\";"))
                 );
                 assert_eq!(lines.iter().filter(|line| **line == SCRIPT_END).count(), 1);
             }
@@ -628,8 +635,7 @@ fn the_integrated_daemon_is_opt_in() {
         assert!(compose.contains(COMPOSE_DAEMON_URL));
         let binary = all_text(&on.binary);
         assert!(binary.contains(NATIVE_DAEMON_URL));
-        assert!(binary.contains(&format!("scanopy-daemon install {NATIVE_DAEMON_INSTALL}")));
-        assert!(binary.contains("scanopy-daemon-linux-"));
+        assert!(binary.contains(&format!("daemon install {NATIVE_DAEMON_INSTALL}")));
     }
 }
 
@@ -883,7 +889,7 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
         }
     }
     assert!(command.install.contains(&format!(
-        "Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} \"$env:ProgramData\\Scanopy\\{DAEMON_BUNDLE_FOLDER}\""
+        "if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} \"$env:ProgramData\\Scanopy\\{DAEMON_BUNDLE_FOLDER}\" }}"
     )));
     assert!(
         command
@@ -903,9 +909,12 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
         assert!(command.install.contains(&format!(".\\{file}")), "{file}");
     }
     assert!(prepare.contains(windows::POSTGRES_INSTALLER_URL));
-    assert!(prepare.contains(&announce_steps_powershell(
-        &daemon_bundle_download_powershell("$Tag")
-    )));
+    assert!(prepare.contains(&format!("-OutFile \"{}\"", windows::CLI_EXE)));
+    assert!(
+        daemon_bundle_script(ServerOs::Windows).contains(&announce_steps_powershell(
+            &daemon_bundle_download_powershell("$Tag")
+        ))
+    );
     // The license URL and release check are off, as on Linux.
     let config = load_server_config(&herestring_env(&command.install));
     assert!(config.disable_update_check);
@@ -994,4 +1003,23 @@ fn every_windows_step_runs_as_one_script_block() {
             );
         }
     }
+}
+
+/// A step that fails stops the script, and whatever runs the wrapped script sees the failure, so
+/// the installer reports it instead of waiting on a server nothing started.
+#[cfg(unix)]
+#[test]
+fn a_failed_step_ends_the_wrapped_script_with_its_status() {
+    let run = |script: &str| {
+        std::process::Command::new("bash")
+            .args(["-c", &in_bash(script)])
+            .output()
+            .unwrap()
+    };
+    let failed = run("echo first\nfalse\necho after");
+    assert!(!failed.status.success());
+    let out = String::from_utf8_lossy(&failed.stdout);
+    assert!(out.contains("first") && !out.contains("after"), "{out}");
+
+    assert!(run("echo done").status.success());
 }

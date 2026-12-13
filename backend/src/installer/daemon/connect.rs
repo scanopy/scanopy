@@ -1,0 +1,230 @@
+//! The daemon install's last checks: before anything is installed, that the server will accept
+//! the daemon; after the service starts, that the daemon is running and has connected. The
+//! install reports success only once the daemon has connected, so the installer and the setup
+//! wizard can't disagree about the outcome.
+
+use std::path::Path;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use semver::Version;
+use serde::Deserialize;
+
+use super::install::DaemonInstall;
+use crate::installer::report::{InstallFailure, InstallStage};
+use crate::installer::runner::{InstallContext, InstallStep, StepError};
+use crate::server::daemons::r#impl::api::{DaemonInstallCheck, DaemonStartupRequest};
+use crate::server::daemons::r#impl::base::DaemonOs;
+
+pub const INSTALL_CHECK_PATH: &str = "/api/daemons/install-check";
+/// How long the daemon gets to answer on its port after its service starts.
+const START_WAIT: Duration = Duration::from_secs(60);
+/// How long the daemon gets to connect to its server after it starts.
+const CONNECT_WAIT: Duration = Duration::from_secs(120);
+const POLL: Duration = Duration::from_secs(3);
+/// How much of the daemon's log a Start or Connect failure carries.
+const LOG_TAIL_LINES: usize = 20;
+
+/// What the server answered to the install check.
+enum CheckAnswer {
+    Check(DaemonInstallCheck),
+    KeyRejected,
+    /// The server didn't answer the check: unreachable, too old to have it, or erroring. The
+    /// reachability step already warned about an unreachable server.
+    NoAnswer,
+}
+
+#[derive(Deserialize)]
+struct CheckResponse {
+    data: Option<DaemonInstallCheck>,
+}
+
+async fn check(settings: &DaemonInstall) -> Option<CheckAnswer> {
+    let request = settings.server_post(INSTALL_CHECK_PATH)?;
+    let body = DaemonStartupRequest {
+        daemon_version: Version::parse(env!("CARGO_PKG_VERSION")).ok()?,
+        os: Some(DaemonOs::current()),
+    };
+    let answer = match request.json(&body).send().await {
+        Ok(response)
+            if matches!(
+                response.status(),
+                reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+            ) =>
+        {
+            CheckAnswer::KeyRejected
+        }
+        Ok(response) if response.status().is_success() => {
+            match response
+                .json::<CheckResponse>()
+                .await
+                .ok()
+                .and_then(|r| r.data)
+            {
+                Some(check) => CheckAnswer::Check(check),
+                None => CheckAnswer::NoAnswer,
+            }
+        }
+        _ => CheckAnswer::NoAnswer,
+    };
+    Some(answer)
+}
+
+fn refused(failure: InstallFailure) -> StepError {
+    StepError::new(failure, "the server would refuse this daemon's connection")
+}
+
+/// The server accepts this daemon: its key, version and operating system. A ServerPoll daemon's
+/// command names no server, so the check is skipped.
+pub struct ServerAccepts;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for ServerAccepts {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Preflight
+    }
+    fn describe(&self) -> &'static str {
+        "Checking the server accepts this daemon"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        match check(&ctx.settings).await {
+            Some(CheckAnswer::Check(DaemonInstallCheck {
+                refusal: Some(failure),
+                ..
+            })) => Err(refused(failure)),
+            Some(CheckAnswer::KeyRejected) => Err(refused(InstallFailure::KeyRejected)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The started service answers on the daemon's port.
+pub struct DaemonStarts;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for DaemonStarts {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Start
+    }
+    fn describe(&self) -> &'static str {
+        "Waiting for the daemon to start"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        if ctx.settings.no_service {
+            return Ok(());
+        }
+        let url = format!("http://127.0.0.1:{}/api/health", ctx.settings.daemon_port());
+        let client = crate::server::shared::outbound::local_client()
+            .timeout(POLL)
+            .build()
+            .map_err(|e| StepError::new(InstallFailure::Crashed, e))?;
+        let deadline = tokio::time::Instant::now() + START_WAIT;
+        loop {
+            if client
+                .get(&url)
+                .send()
+                .await
+                .is_ok_and(|r| r.status().is_success())
+            {
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(StepError::new(
+                    InstallFailure::Crashed,
+                    with_log_tail(
+                        format!(
+                            "the daemon didn't answer on port {} within {} seconds",
+                            ctx.settings.daemon_port(),
+                            START_WAIT.as_secs()
+                        ),
+                        &ctx.settings.spec().log_file,
+                    ),
+                ));
+            }
+            tokio::time::sleep(POLL).await;
+        }
+    }
+}
+
+/// The daemon has connected to its server. A ServerPoll daemon's server dials it instead, which
+/// its own step waits for.
+pub struct DaemonConnects;
+
+#[async_trait]
+impl InstallStep<DaemonInstall> for DaemonConnects {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Connect
+    }
+    fn describe(&self) -> &'static str {
+        "Waiting for the daemon to connect to the server"
+    }
+    async fn run(&self, ctx: &mut InstallContext<DaemonInstall>) -> Result<(), StepError> {
+        if ctx.settings.no_service {
+            return Ok(());
+        }
+        let deadline = tokio::time::Instant::now() + CONNECT_WAIT;
+        // A ServerPoll daemon marks its install report connected when the server first reaches it.
+        if let Some(port_report) = ctx.settings.port_report.clone()
+            && port_report.is_targeted()
+        {
+            loop {
+                if port_report
+                    .file_report()
+                    .is_some_and(|r| r.stage == InstallStage::Connect)
+                {
+                    return Ok(());
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    let port = ctx.settings.daemon_port();
+                    return Err(StepError::new(
+                        InstallFailure::ServerCantReach,
+                        format!(
+                            "the server didn't reach the daemon on port {port} within {} minutes. Allow the server through this host's firewall to port {port}, and check the daemon URL the server dials.",
+                            CONNECT_WAIT.as_secs() / 60
+                        ),
+                    ));
+                }
+                tokio::time::sleep(POLL).await;
+            }
+        }
+        loop {
+            match check(&ctx.settings).await {
+                None => return Ok(()),
+                Some(CheckAnswer::Check(DaemonInstallCheck {
+                    refusal: Some(failure),
+                    ..
+                })) => return Err(refused(failure)),
+                Some(CheckAnswer::Check(DaemonInstallCheck {
+                    connected: true, ..
+                })) => return Ok(()),
+                Some(CheckAnswer::KeyRejected) => {
+                    return Err(refused(InstallFailure::KeyRejected));
+                }
+                Some(_) => {}
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(StepError::new(
+                    InstallFailure::ConnectTimeout,
+                    with_log_tail(
+                        format!(
+                            "the daemon didn't connect to the server within {} minutes",
+                            CONNECT_WAIT.as_secs() / 60
+                        ),
+                        &ctx.settings.spec().log_file,
+                    ),
+                ));
+            }
+            tokio::time::sleep(POLL).await;
+        }
+    }
+}
+
+/// `detail`, followed by the last lines of the daemon's log, which say why it stopped.
+fn with_log_tail(detail: String, log_file: &Path) -> String {
+    let Ok(log) = std::fs::read_to_string(log_file) else {
+        return format!("{detail}; its log is at {}", log_file.display());
+    };
+    let lines: Vec<&str> = log.lines().collect();
+    let tail = lines[lines.len().saturating_sub(LOG_TAIL_LINES)..].join("\n");
+    format!("{detail}. The end of {}:\n{tail}", log_file.display())
+}

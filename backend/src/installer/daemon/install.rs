@@ -2,9 +2,12 @@
 //! server.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 
+use super::connect::{DaemonConnects, DaemonStarts, ServerAccepts};
+use super::port_report::{PortReport, PortReporter};
 use super::*;
 use crate::daemon::shared::config::DaemonArgs;
 use crate::installer::download::ReleaseSource;
@@ -30,6 +33,9 @@ pub struct DaemonInstall {
     binary: Option<PathBuf>,
     download_dir: Option<tempfile::TempDir>,
     plan: Option<Plan>,
+    /// Offers a ServerPoll install's reports on the daemon's port for the server to collect.
+    /// `None` when the command names a server to send them to, or has no key.
+    pub(super) port_report: Option<Arc<PortReport>>,
 }
 
 /// What resolving the command against this host settled.
@@ -42,6 +48,10 @@ struct Plan {
 
 impl DaemonInstall {
     pub fn new(args: InstallArgs, download: Option<ReleaseSource>) -> Self {
+        let port_report = match (&args.args.server_url, &args.args.daemon_api_key) {
+            (None, Some(key)) if !key.is_empty() => Some(Arc::new(PortReport::new(key))),
+            _ => None,
+        };
         Self {
             args: args.args,
             no_service: args.no_service,
@@ -50,6 +60,7 @@ impl DaemonInstall {
             binary: None,
             download_dir: None,
             plan: None,
+            port_report,
         }
     }
 
@@ -66,7 +77,7 @@ impl DaemonInstall {
             .join(BINARY_FILE_NAME)
     }
 
-    fn spec(&self) -> ServiceSpec {
+    pub(super) fn spec(&self) -> ServiceSpec {
         let plan = self.plan();
         ServiceSpec {
             service_id: service_id(&plan.slot),
@@ -92,12 +103,15 @@ impl DaemonInstall {
         steps.push(Box::new(preflight::RemoteReachable {
             request: |s: &DaemonInstall| s.server_request("/api/health"),
         }));
+        steps.push(Box::new(ServerAccepts));
         if self.download.is_some() {
             steps.push(Box::new(Download));
         }
         steps.push(Box::new(PlaceBinary));
         steps.push(Box::new(WriteConfig));
         steps.push(Box::new(RegisterService));
+        steps.push(Box::new(DaemonStarts));
+        steps.push(Box::new(DaemonConnects));
         Install {
             target: InstallTarget::Daemon,
             steps,
@@ -107,15 +121,42 @@ impl DaemonInstall {
     /// A request to the daemon's server with the client the daemon itself would use. `None`
     /// for a ServerPoll daemon, which the server dials instead.
     fn server_request(&self, path: &str) -> Option<reqwest::RequestBuilder> {
+        self.server_url_request(reqwest::Method::GET, path)
+    }
+
+    /// A POST to the daemon's server with the command's key, as the daemon sends its own
+    /// requests. `None` for a ServerPoll daemon or a command without a key.
+    pub(super) fn server_post(&self, path: &str) -> Option<reqwest::RequestBuilder> {
+        let key = self.args.daemon_api_key.clone().filter(|k| !k.is_empty())?;
+        Some(
+            self.server_url_request(reqwest::Method::POST, path)?
+                .bearer_auth(key)
+                .header("X-Daemon-Version", env!("CARGO_PKG_VERSION")),
+        )
+    }
+
+    fn server_url_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+    ) -> Option<reqwest::RequestBuilder> {
         let config = self.plan.as_ref().map(|p| &p.config)?;
         let base = config.server_url.as_deref()?.trim_end_matches('/');
         let client = server_client(config.allow_self_signed_certs, config.trusted_ca.as_deref())?;
-        Some(client.get(format!("{base}{path}")))
+        Some(client.request(method, format!("{base}{path}")))
     }
 
-    /// Sends reports to the server named in the command, with the command's key. `None` when
-    /// the command names no server or key.
+    /// The port the installed daemon listens on.
+    pub(super) fn daemon_port(&self) -> u16 {
+        self.plan().config.daemon_port
+    }
+
+    /// Sends reports to the server named in the command, with the command's key, or offers them
+    /// on the daemon's port for a ServerPoll server to collect. `None` when the command has no key.
     pub fn reporter(&self) -> Option<Box<dyn Reporter>> {
+        if let Some(port_report) = &self.port_report {
+            return Some(Box::new(PortReporter(port_report.clone())));
+        }
         let base = self.args.server_url.as_deref()?.trim_end_matches('/');
         let key = self.args.daemon_api_key.clone().filter(|k| !k.is_empty())?;
         let trusted_ca = self
@@ -191,7 +232,13 @@ pub async fn run_install(args: InstallArgs, download: Option<ReleaseSource>) -> 
         platform: Platform::current(),
         reporter,
     };
-    install.run(&mut ctx).await.map_err(|err| {
+    let result = install.run(&mut ctx).await;
+    if result.is_err()
+        && let Some(port_report) = &ctx.settings.port_report
+    {
+        port_report.wait_for_collection().await;
+    }
+    result.map_err(|err| {
         anyhow::anyhow!(
             "The install stopped: {}",
             <&'static str>::from(err.failure).replace('_', " ")
@@ -305,6 +352,11 @@ impl InstallStep<DaemonInstall> for ResolveTarget {
             println!("Reconfiguring installed daemon '{}'.", existing.label());
         }
 
+        if config.mode == DaemonMode::ServerPoll
+            && let Some(port_report) = &settings.port_report
+        {
+            port_report.target(config.daemon_port, config_dir.clone());
+        }
         settings.plan = Some(Plan {
             slot,
             installed,
@@ -460,6 +512,10 @@ impl InstallStep<DaemonInstall> for RegisterService {
                 spec.config_dir.display()
             );
             return Ok(());
+        }
+        // The daemon binds its port when the service starts.
+        if let Some(port_report) = &ctx.settings.port_report {
+            port_report.release().await;
         }
         platform::register_service(&spec).or_fail(InstallFailure::ServiceRegisterFailed)?;
         println!("    Registered and started service '{}'.", spec.service_id);

@@ -15,6 +15,11 @@ const SERVER_EXE_SCARF_URL: &str =
     "https://get.scanopy.net/latest/scanopy-server-windows-amd64.exe";
 const SERVER_EXE_GITHUB_URL: &str =
     "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-server-windows-amd64.exe";
+/// The `scanopy` CLI, which an air-gapped server installs with from its copied folder.
+pub(super) const CLI_EXE: &str = "scanopy.exe";
+const CLI_EXE_SCARF_URL: &str = "https://get.scanopy.net/latest/scanopy-windows-amd64.exe";
+const CLI_EXE_GITHUB_URL: &str =
+    "https://github.com/scanopy/scanopy/releases/latest/download/scanopy-windows-amd64.exe";
 /// The EnterpriseDB PostgreSQL 17 installer. EnterpriseDB publishes no `latest` link, so the
 /// version is pinned: bump it to the newest 17.x when a release goes out.
 pub(super) const POSTGRES_INSTALLER_URL: &str =
@@ -58,7 +63,7 @@ foreach ($i in 1..36) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127
 /// Opens both install steps. Without elevation the PostgreSQL installer, the ACL-restricted `server.env`
 /// and the service registration all fail partway, so stop before anything runs and say why.
 const REQUIRE_ADMIN: &str = r#"# Check this PowerShell was opened with Run as administrator
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again."; return }"#;
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "This needs Administrator rights. Open PowerShell with Run as administrator, then run the command again." }"#;
 
 /// A 48-character hex secret from the system's cryptographic random source.
 const NEW_SECRET: &str = r#"function New-Secret { $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString('x2') }) }"#;
@@ -98,8 +103,7 @@ if (-not (Get-Service {POSTGRES_SERVICE} -ErrorAction SilentlyContinue)) {{{down
   if ($LASTEXITCODE -ne 0) {{ throw "Creating the scanopy database failed" }}
   Remove-Item Env:PGPASSWORD
 }} elseif (-not $DbPassword) {{
-  Write-Host "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
-  return
+  throw "PostgreSQL 17 is already installed on this server. Run the Scanopy setup again with your existing database chosen, and enter its details."
 }}"#
     )
 }
@@ -200,10 +204,10 @@ pub(super) fn windows_prepare(source: DownloadSource, daemon: bool, local_db: bo
 New-Item -ItemType Directory -Force scanopy | Out-Null
 Set-Location scanopy
 {}{postgres}{daemon_download}
-{}
-# Copy this scanopy folder to the server, then run the server command inside it."#,
+# Download the scanopy CLI the server installs with
+{}"#,
         source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
-        windows_daemon_bundle()
+        source.windows_download(CLI_EXE_SCARF_URL, CLI_EXE_GITHUB_URL, CLI_EXE)
     )
 }
 
@@ -233,11 +237,11 @@ pub(super) fn windows_offline_install(env: &str, daemon: bool, local_db: bool) -
     format!(
         r#"{REQUIRE_ADMIN}
 # Check this runs inside the scanopy folder you copied over
-if (-not (Test-Path .\{SERVER_EXE})) {{ Write-Host "Run this inside the scanopy folder you copied over: cd into it, then run the command again."; return }}{database}
-# Copy the daemon files the server gives daemon hosts
+if (-not (Test-Path .\{SERVER_EXE})) {{ throw "Run this inside the scanopy folder you copied over: cd into it, then run the command again." }}{database}
+# Copy the daemon files the server gives daemon hosts, when the download fetched them
 New-Item -ItemType Directory -Force "{WINDOWS_DATA_DIR}" | Out-Null
 if (Test-Path "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}") {{ Remove-Item -Recurse -Force "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
-Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}"
+if (Test-Path {DAEMON_BUNDLE_FOLDER}) {{ Copy-Item -Recurse {DAEMON_BUNDLE_FOLDER} "{WINDOWS_DATA_DIR}\{DAEMON_BUNDLE_FOLDER}" }}
 {}"#,
         configure(env, Files::Copied, daemon, local_db)
     )

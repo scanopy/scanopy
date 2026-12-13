@@ -34,6 +34,9 @@ pub enum ServerCommand {
     /// Fetch the setup saved in Scanopy Cloud for the license key, install the server with it,
     /// and wait for it to start.
     Install(crate::installer::server::ServerInstallArgs),
+    /// Download what an air-gapped server installs from into a scanopy folder, on a machine with
+    /// internet access.
+    Download(crate::installer::server::download::ServerDownloadArgs),
 }
 
 /// `DaemonCommand::Install` flattens every daemon flag; it is parsed once, so its size is harmless.
@@ -112,6 +115,9 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         },
         Target::Server(ServerCommand::Install(args)) => {
             crate::installer::server::run_install(args).await
+        }
+        Target::Server(ServerCommand::Download(args)) => {
+            crate::installer::server::download::run_download(args).await
         }
     }
 }

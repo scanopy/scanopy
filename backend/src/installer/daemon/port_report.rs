@@ -1,0 +1,245 @@
+//! A ServerPoll install's reports, offered on the daemon's port for the server to collect.
+//!
+//! The server dials a ServerPoll daemon, so its install can't send the server anything. Until the
+//! daemon starts, the installer holds the daemon's port and answers the server's install-report
+//! poll with the latest report, to requests carrying the daemon's key. From the service step on,
+//! the daemon holds the port, and the report goes to a file in its config folder that the daemon
+//! serves on the same path.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::{Json, Router, extract::State, http::HeaderMap, routing::get};
+
+use crate::installer::report::{
+    DAEMON_INSTALL_REPORT_FILE, DAEMON_INSTALL_REPORT_PATH, InstallOutcome, InstallReportRequest,
+};
+use crate::installer::runner::Reporter;
+use crate::server::shared::api_key_common::hash_api_key;
+use crate::server::shared::types::api::{ApiError, ApiResponse, ApiResult};
+
+/// How long a failed install waits for the server to collect its report.
+const COLLECT_WAIT: Duration = Duration::from_secs(120);
+
+pub struct PortReport {
+    key_hash: String,
+    shared: Arc<Mutex<Shared>>,
+    serving: tokio::sync::Mutex<Option<Serving>>,
+}
+
+/// What the responder and the installer both read.
+#[derive(Default)]
+struct Shared {
+    /// The daemon's port and config folder, once the command is resolved as a ServerPoll install.
+    target: Option<(u16, PathBuf)>,
+    latest: Option<InstallReportRequest>,
+    /// The server has fetched the latest report.
+    collected: bool,
+    /// The installer has handed the port to the daemon.
+    released: bool,
+}
+
+struct Serving {
+    shutdown: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl PortReport {
+    pub fn new(key: &str) -> Self {
+        Self {
+            key_hash: hash_api_key(key),
+            shared: Arc::default(),
+            serving: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    /// Offer reports on `port`, and later in `config_dir`. Until this is called, reports stay in
+    /// this terminal: the command isn't yet resolved as a ServerPoll install.
+    pub fn target(&self, port: u16, config_dir: PathBuf) {
+        self.shared.lock().expect("lock").target = Some((port, config_dir));
+    }
+
+    /// Whether the command resolved as a ServerPoll install.
+    pub fn is_targeted(&self) -> bool {
+        self.shared.lock().expect("lock").target.is_some()
+    }
+
+    /// The report the daemon's file holds, which the daemon replaces with Connect when the server
+    /// first reaches it.
+    pub fn file_report(&self) -> Option<InstallReportRequest> {
+        let path = self.file_path()?;
+        let bytes = std::fs::read(path).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    fn file_path(&self) -> Option<PathBuf> {
+        let shared = self.shared.lock().expect("lock");
+        shared
+            .target
+            .as_ref()
+            .map(|(_, dir)| dir.join(DAEMON_INSTALL_REPORT_FILE))
+    }
+
+    /// Hand the port to the daemon: stop answering on it, and move the latest report to the file
+    /// the daemon serves.
+    pub async fn release(&self) {
+        if let Some(serving) = self.serving.lock().await.take() {
+            let _ = serving.shutdown.send(());
+            let _ = serving.task.await;
+        }
+        let latest = {
+            let mut shared = self.shared.lock().expect("lock");
+            shared.released = true;
+            shared.latest
+        };
+        if let Some(report) = latest {
+            self.write_file(report);
+        }
+    }
+
+    /// After a failure the installer still holds the port: keep answering until the server has
+    /// collected the failure, for up to two minutes or until Ctrl-C.
+    pub async fn wait_for_collection(&self) {
+        let pending = |shared: &Shared| {
+            !shared.released
+                && !shared.collected
+                && matches!(
+                    shared.latest,
+                    Some(InstallReportRequest {
+                        outcome: InstallOutcome::Failed(_),
+                        ..
+                    })
+                )
+        };
+        if self.serving.lock().await.is_none() || !pending(&self.shared.lock().expect("lock")) {
+            return;
+        }
+        println!("Waiting for the server to collect this report. Press Ctrl-C to skip.");
+        let deadline = tokio::time::Instant::now() + COLLECT_WAIT;
+        loop {
+            if !pending(&self.shared.lock().expect("lock"))
+                || tokio::time::Instant::now() >= deadline
+            {
+                break;
+            }
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => break,
+                _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+            }
+        }
+        self.release().await;
+    }
+
+    fn write_file(&self, report: InstallReportRequest) {
+        let Some(path) = self.file_path() else {
+            return;
+        };
+        if let Ok(bytes) = serde_json::to_vec(&report)
+            && let Err(e) = std::fs::write(&path, bytes)
+        {
+            println!("    Couldn't save this step's report for the server ({e}).");
+        }
+    }
+
+    /// Start answering on the daemon's port, if the command is resolved and the port is free.
+    /// A busy port keeps the report in this terminal: the port check has already said why.
+    async fn serve(&self) {
+        let mut serving = self.serving.lock().await;
+        let port = {
+            let shared = self.shared.lock().expect("lock");
+            match (&shared.target, shared.released) {
+                (Some((port, _)), false) => *port,
+                _ => return,
+            }
+        };
+        if serving.is_some() {
+            return;
+        }
+        let Ok(listener) = tokio::net::TcpListener::bind(("0.0.0.0", port)).await else {
+            return;
+        };
+        let app = Router::new()
+            .route(DAEMON_INSTALL_REPORT_PATH, get(answer))
+            .with_state(Responder {
+                key_hash: self.key_hash.clone(),
+                shared: self.shared.clone(),
+            });
+        let (shutdown, stop) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let _ = axum::serve(listener, app)
+                .with_graceful_shutdown(async {
+                    let _ = stop.await;
+                })
+                .await;
+        });
+        *serving = Some(Serving { shutdown, task });
+    }
+}
+
+#[derive(Clone)]
+struct Responder {
+    key_hash: String,
+    shared: Arc<Mutex<Shared>>,
+}
+
+/// The latest report, to the server presenting the daemon's key.
+async fn answer(
+    State(responder): State<Responder>,
+    headers: HeaderMap,
+) -> ApiResult<Json<ApiResponse<InstallReportRequest>>> {
+    if !authorized(&headers, &responder.key_hash) {
+        return Err(ApiError::unauthorized("Invalid API key".to_string()));
+    }
+    let mut shared = responder.shared.lock().expect("lock");
+    let report = shared
+        .latest
+        .ok_or_else(|| ApiError::not_found("No install report yet".to_string()))?;
+    shared.collected = true;
+    Ok(Json(ApiResponse::success(report)))
+}
+
+fn authorized(headers: &HeaderMap, key_hash: &str) -> bool {
+    headers
+        .get("Authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|token| hash_api_key(token) == key_hash)
+}
+
+/// Reports through the port while the installer holds it, then through the daemon's file.
+pub struct PortReporter(pub Arc<PortReport>);
+
+#[async_trait]
+impl Reporter for PortReporter {
+    async fn report(&self, report: InstallReportRequest) {
+        let released = {
+            let mut shared = self.0.shared.lock().expect("lock");
+            shared.latest = Some(report);
+            shared.collected = false;
+            shared.released
+        };
+        if released {
+            self.0.write_file(report);
+        } else {
+            self.0.serve().await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_daemons_key_gets_the_report() {
+        let key_hash = hash_api_key("daemon-key");
+        let mut headers = HeaderMap::new();
+        assert!(!authorized(&headers, &key_hash));
+        headers.insert("Authorization", "Bearer another-key".parse().unwrap());
+        assert!(!authorized(&headers, &key_hash));
+        headers.insert("Authorization", "Bearer daemon-key".parse().unwrap());
+        assert!(authorized(&headers, &key_hash));
+    }
+}

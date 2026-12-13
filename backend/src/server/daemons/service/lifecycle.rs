@@ -46,6 +46,7 @@ impl DaemonService {
             deployment_type,
             has_email_service,
             classified_interfaces: Default::default(),
+            install_watch: Default::default(),
             live_update_tx: tokio::sync::broadcast::channel(100).0,
         }
     }
@@ -411,13 +412,20 @@ impl DaemonService {
     }
 
     /// Marks an unreachable ServerPoll daemon reachable again, so the poll loop tries it on its
-    /// next pass. A no-op for a daemon that is already reachable. The caller has checked that the
-    /// daemon polls in ServerPoll mode.
+    /// next pass. A daemon that has never connected is being installed, so it is also polled on
+    /// the short install interval for a while, and its install report and first contact arrive
+    /// within seconds. The caller has checked that the daemon polls in ServerPoll mode.
     pub async fn retry_connection(
         &self,
         daemon: &mut Daemon,
         authentication: AuthenticatedEntity,
     ) -> Result<(), anyhow::Error> {
+        if daemon.base.last_seen.is_none() {
+            self.install_watch.write().await.insert(
+                daemon.id,
+                tokio::time::Instant::now() + INSTALL_WATCH_WINDOW,
+            );
+        }
         if !daemon.base.is_unreachable {
             return Ok(());
         }
