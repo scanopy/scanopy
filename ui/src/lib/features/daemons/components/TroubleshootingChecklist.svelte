@@ -9,6 +9,7 @@
 	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
 	import { daemonLogCommand, daemonLogPath, type DaemonOS } from '../utils';
 	import type { DaemonMode } from '../types/base';
+	import type { ConnectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
 	import {
 		daemons_troubleshoot_isDaemonRunning,
 		daemons_troubleshoot_isDaemonRunningDesc,
@@ -82,6 +83,8 @@
 		onEnableSelfSigned?: () => void;
 		/** The daemon, once it exists, so a bug report names it. */
 		daemonId?: string | null;
+		/** `reach` shows only whether the daemon can reach the server: the install established the rest. */
+		scope?: ConnectionChecklist;
 	}
 
 	let {
@@ -97,7 +100,8 @@
 		healthResult = null,
 		onReviewCommands,
 		onEnableSelfSigned,
-		daemonId = null
+		daemonId = null,
+		scope = 'all'
 	}: Props = $props();
 
 	let reportingBug = $state(false);
@@ -252,22 +256,24 @@
 			{/snippet}
 		</ChecklistItem>
 	{:else}
-		<ChecklistItem
-			label={daemons_troubleshoot_isDaemonRunning()}
-			checked={!!checked['running']}
-			onToggle={() => toggle('running')}
-		>
-			{#snippet detail()}
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_isDaemonRunningDesc()}</p>
-				<CopyableValue value={processCheckCommand} />
-				<p class="text-sm text-tertiary">{daemons_troubleshoot_processNotFound()}</p>
-				{#if onReviewCommands}
-					<button type="button" class="btn-secondary text-xs" onclick={onReviewCommands}>
-						{daemons_troubleshoot_reviewInstallCommand()}
-					</button>
-				{/if}
-			{/snippet}
-		</ChecklistItem>
+		{#if scope === 'all'}
+			<ChecklistItem
+				label={daemons_troubleshoot_isDaemonRunning()}
+				checked={!!checked['running']}
+				onToggle={() => toggle('running')}
+			>
+				{#snippet detail()}
+					<p class="text-sm text-tertiary">{daemons_troubleshoot_isDaemonRunningDesc()}</p>
+					<CopyableValue value={processCheckCommand} />
+					<p class="text-sm text-tertiary">{daemons_troubleshoot_processNotFound()}</p>
+					{#if onReviewCommands}
+						<button type="button" class="btn-secondary text-xs" onclick={onReviewCommands}>
+							{daemons_troubleshoot_reviewInstallCommand()}
+						</button>
+					{/if}
+				{/snippet}
+			</ChecklistItem>
+		{/if}
 
 		<ChecklistItem
 			label={daemons_troubleshoot_canReachServer()}
@@ -287,118 +293,120 @@
 		</ChecklistItem>
 	{/if}
 
-	<!-- Check logs (both modes) -->
-	<ChecklistItem
-		label={daemons_troubleshoot_checkLogs()}
-		checked={!!checked['logs']}
-		onToggle={() => toggle('logs')}
-	>
-		{#snippet detail()}
-			<p class="text-sm text-tertiary">{daemons_troubleshoot_checkLogsDesc()}</p>
-			{#if isDocker}
-				<p class="mt-2 text-sm font-medium text-secondary">
-					{daemons_troubleshoot_logFileDocker()}
-				</p>
-				<CopyableValue value={logCommand} />
-				<p class="mt-2 text-sm font-medium text-secondary">
-					{daemons_troubleshoot_logFileMounted()}
-				</p>
-				<CopyableValue value={`tail -50 ${dockerHostLogPath}`} />
-			{:else}
-				{#if hasCustomLogPath}
+	<!-- Check logs (both modes). A daemon that started and timed out already printed its log. -->
+	{#if scope === 'all'}
+		<ChecklistItem
+			label={daemons_troubleshoot_checkLogs()}
+			checked={!!checked['logs']}
+			onToggle={() => toggle('logs')}
+		>
+			{#snippet detail()}
+				<p class="text-sm text-tertiary">{daemons_troubleshoot_checkLogsDesc()}</p>
+				{#if isDocker}
 					<p class="mt-2 text-sm font-medium text-secondary">
-						{daemons_troubleshoot_logFileCustom({ path: effectiveLogPath })}
+						{daemons_troubleshoot_logFileDocker()}
 					</p>
+					<CopyableValue value={logCommand} />
+					<p class="mt-2 text-sm font-medium text-secondary">
+						{daemons_troubleshoot_logFileMounted()}
+					</p>
+					<CopyableValue value={`tail -50 ${dockerHostLogPath}`} />
 				{:else}
-					<p class="mt-2 text-sm font-medium text-secondary">
-						{daemons_troubleshoot_logFileAt({ path: effectiveLogPath })}
-					</p>
+					{#if hasCustomLogPath}
+						<p class="mt-2 text-sm font-medium text-secondary">
+							{daemons_troubleshoot_logFileCustom({ path: effectiveLogPath })}
+						</p>
+					{:else}
+						<p class="mt-2 text-sm font-medium text-secondary">
+							{daemons_troubleshoot_logFileAt({ path: effectiveLogPath })}
+						</p>
+					{/if}
+					<CopyableValue value={logCommand} />
+					{#if journalCommand}
+						<p class="mt-2 text-sm font-medium text-secondary">
+							{daemons_troubleshoot_logFileOrJournal()}
+						</p>
+						<CopyableValue value={journalCommand} />
+					{/if}
 				{/if}
-				<CopyableValue value={logCommand} />
-				{#if journalCommand}
-					<p class="mt-2 text-sm font-medium text-secondary">
-						{daemons_troubleshoot_logFileOrJournal()}
-					</p>
-					<CopyableValue value={journalCommand} />
-				{/if}
-			{/if}
 
-			<div class="mt-3">
-				<p class="text-sm font-medium text-secondary">{daemons_troubleshoot_commonErrors()}</p>
-				<!-- Scrolls sideways on a phone rather than squeezing the mono error column. -->
-				<div class="mt-1 overflow-x-auto">
-					<table class="w-full min-w-md text-xs text-tertiary">
-						<thead>
-							<tr class="border-b border-gray-200 text-left text-secondary dark:border-gray-700">
-								<th class="pr-3 pb-1 font-medium">{common_error()}</th>
-								<th class="pr-3 pb-1 font-medium">{common_cause()}</th>
-								<th class="pb-1 font-medium">{common_fix()}</th>
-							</tr>
-						</thead>
-						<tbody
-							class="[&>tr:nth-child(even)]:bg-gray-50 dark:[&>tr:nth-child(even)]:bg-gray-800/30"
-						>
-							<tr>
-								<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errConnRefused()}</td>
-								<td class="py-1.5 pr-3">{daemons_troubleshoot_errConnRefusedCause()}</td>
-								<td class="py-1.5">{daemons_troubleshoot_errConnRefusedFix()}</td>
-							</tr>
-							<tr>
-								<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errTimeout()}</td>
-								<td class="py-1.5 pr-3">{daemons_troubleshoot_errTimeoutCause()}</td>
-								<td class="py-1.5">
-									{daemons_troubleshoot_errTimeoutFix({ portDesc: serverPortDesc })}
-								</td>
-							</tr>
-							<tr>
-								<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errTls()}</td>
-								<td class="py-1.5 pr-3">{daemons_troubleshoot_errTlsCause()}</td>
-								<td class="py-1.5">
-									{daemons_troubleshoot_errTlsFix()}
-									{#if onEnableSelfSigned}
-										<button
-											type="button"
-											class="ml-1 text-blue-400 underline hover:text-blue-300"
-											onclick={onEnableSelfSigned}
-										>
-											{daemons_troubleshoot_enableSelfSigned()}
-										</button>
-									{/if}
-								</td>
-							</tr>
-							<tr>
-								<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errApiKey()}</td>
-								<td class="py-1.5 pr-3">{daemons_troubleshoot_errApiKeyCause()}</td>
-								<td class="py-1.5">
-									{daemons_troubleshoot_errApiKeyFix()}
-									{#if onReviewCommands}
-										<button
-											type="button"
-											class="ml-1 text-blue-400 underline hover:text-blue-300"
-											onclick={onReviewCommands}
-										>
-											{daemons_troubleshoot_reviewInstallCommand()}
-										</button>
-									{/if}
-								</td>
-							</tr>
-							<tr>
-								<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errDns()}</td>
-								<td class="py-1.5 pr-3">{daemons_troubleshoot_errDnsCause()}</td>
-								<td class="py-1.5">{daemons_troubleshoot_errDnsFix()}</td>
-							</tr>
-							<tr>
-								<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errNotScanopy()}</td>
-								<td class="py-1.5 pr-3">{daemons_troubleshoot_errNotScanopyCause()}</td>
-								<td class="py-1.5">{daemons_troubleshoot_errNotScanopyFix()}</td>
-							</tr>
-						</tbody>
-					</table>
+				<div class="mt-3">
+					<p class="text-sm font-medium text-secondary">{daemons_troubleshoot_commonErrors()}</p>
+					<!-- Scrolls sideways on a phone rather than squeezing the mono error column. -->
+					<div class="mt-1 overflow-x-auto">
+						<table class="w-full min-w-md text-xs text-tertiary">
+							<thead>
+								<tr class="border-b border-gray-200 text-left text-secondary dark:border-gray-700">
+									<th class="pr-3 pb-1 font-medium">{common_error()}</th>
+									<th class="pr-3 pb-1 font-medium">{common_cause()}</th>
+									<th class="pb-1 font-medium">{common_fix()}</th>
+								</tr>
+							</thead>
+							<tbody
+								class="[&>tr:nth-child(even)]:bg-gray-50 dark:[&>tr:nth-child(even)]:bg-gray-800/30"
+							>
+								<tr>
+									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errConnRefused()}</td>
+									<td class="py-1.5 pr-3">{daemons_troubleshoot_errConnRefusedCause()}</td>
+									<td class="py-1.5">{daemons_troubleshoot_errConnRefusedFix()}</td>
+								</tr>
+								<tr>
+									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errTimeout()}</td>
+									<td class="py-1.5 pr-3">{daemons_troubleshoot_errTimeoutCause()}</td>
+									<td class="py-1.5">
+										{daemons_troubleshoot_errTimeoutFix({ portDesc: serverPortDesc })}
+									</td>
+								</tr>
+								<tr>
+									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errTls()}</td>
+									<td class="py-1.5 pr-3">{daemons_troubleshoot_errTlsCause()}</td>
+									<td class="py-1.5">
+										{daemons_troubleshoot_errTlsFix()}
+										{#if onEnableSelfSigned}
+											<button
+												type="button"
+												class="ml-1 text-blue-400 underline hover:text-blue-300"
+												onclick={onEnableSelfSigned}
+											>
+												{daemons_troubleshoot_enableSelfSigned()}
+											</button>
+										{/if}
+									</td>
+								</tr>
+								<tr>
+									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errApiKey()}</td>
+									<td class="py-1.5 pr-3">{daemons_troubleshoot_errApiKeyCause()}</td>
+									<td class="py-1.5">
+										{daemons_troubleshoot_errApiKeyFix()}
+										{#if onReviewCommands}
+											<button
+												type="button"
+												class="ml-1 text-blue-400 underline hover:text-blue-300"
+												onclick={onReviewCommands}
+											>
+												{daemons_troubleshoot_reviewInstallCommand()}
+											</button>
+										{/if}
+									</td>
+								</tr>
+								<tr>
+									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errDns()}</td>
+									<td class="py-1.5 pr-3">{daemons_troubleshoot_errDnsCause()}</td>
+									<td class="py-1.5">{daemons_troubleshoot_errDnsFix()}</td>
+								</tr>
+								<tr>
+									<td class="py-1.5 pr-3 font-mono">{daemons_troubleshoot_errNotScanopy()}</td>
+									<td class="py-1.5 pr-3">{daemons_troubleshoot_errNotScanopyCause()}</td>
+									<td class="py-1.5">{daemons_troubleshoot_errNotScanopyFix()}</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
 				</div>
-			</div>
-			<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
-		{/snippet}
-	</ChecklistItem>
+				<p class="mt-3 text-sm text-tertiary">{support_reportBugNotListedBelow()}</p>
+			{/snippet}
+		</ChecklistItem>
+	{/if}
 </TroubleshootingPanel>
 
 <ReportBugModal

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema';
 import {
 	INSTALL_STALL_MS,
-	connectionChecklistApplies,
+	connectionChecklist,
 	installStalled,
 	troubleAt
 } from '#lib/shared/components/setup/connection-status.ts';
@@ -43,12 +43,29 @@ describe('installStalled', () => {
 	});
 });
 
-describe('connectionChecklistApplies', () => {
+describe('connectionChecklist', () => {
+	function failedConnect(failure: object): InstallReport {
+		return {
+			stage: 'connect',
+			outcome: { type: 'failed', failure },
+			at: new Date(START).toISOString()
+		} as InstallReport;
+	}
+
 	it('shows the connection checklist only where connecting is what stopped', () => {
-		expect(connectionChecklistApplies(null)).toBe(true);
-		expect(connectionChecklistApplies(report(START, true, 'connect'))).toBe(true);
-		expect(connectionChecklistApplies(report(START, false, 'start'))).toBe(true);
-		expect(connectionChecklistApplies(report(START, true, 'download'))).toBe(false);
-		expect(connectionChecklistApplies(report(START, false, 'download'))).toBe(false);
+		expect(connectionChecklist(null)).toBe('all');
+		expect(connectionChecklist(report(START, false, 'start'))).toBe('all');
+		expect(connectionChecklist(report(START, true, 'download'))).toBe('none');
+		expect(connectionChecklist(report(START, false, 'download'))).toBe('none');
+	});
+
+	it('narrows to reaching the server when a started daemon timed out without a cause', () => {
+		expect(connectionChecklist(failedConnect({ type: 'connect_timeout' }))).toBe('reach');
+	});
+
+	it('drops the checklist when the failure names its network problem', () => {
+		expect(
+			connectionChecklist(failedConnect({ type: 'daemon_cant_reach', problem: 'timeout' }))
+		).toBe('none');
 	});
 });

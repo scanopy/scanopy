@@ -3,7 +3,7 @@
 	import type { components } from '#lib/api/schema';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
-	import { installFailures, installStages } from '#lib/shared/stores/metadata.ts';
+	import { installFailures, installStages, networkProblems } from '#lib/shared/stores/metadata.ts';
 	import {
 		common_docs,
 		installStages_failedAt,
@@ -36,6 +36,8 @@
 		report ? stages.findIndex((stage) => stage.id === report.stage) : -1
 	);
 	let failure = $derived(report?.outcome.type === 'failed' ? report.outcome.failure : null);
+	// A network failure names its problem, whose fix is more specific than the failure's own.
+	let problem = $derived(failure && 'problem' in failure ? failure.problem : null);
 	// The stage under way gets no new report for ten minutes: the install stopped reporting (its
 	// terminal closed, or it hangs), so the stage shows as stalled rather than running.
 	let now = $state(Date.now());
@@ -84,7 +86,9 @@
 	<div class="mt-4">
 		<InlineDanger
 			title={installStages_failedAt({ failure: installFailures.getName(failure.type) })}
-			body={installFailures.getDescription(failure.type)}
+			body={problem
+				? `${networkProblems.getName(problem)}. ${networkProblems.getDescription(problem)}`
+				: installFailures.getDescription(failure.type)}
 		>
 			{#if installFailures.getMetadata(failure.type).docs_url}
 				<DocsHint

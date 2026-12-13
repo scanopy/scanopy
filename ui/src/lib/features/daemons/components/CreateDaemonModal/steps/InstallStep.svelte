@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { connectionChecklistApplies } from '#lib/shared/components/setup/connection-status.ts';
+	import { connectionChecklist } from '#lib/shared/components/setup/connection-status.ts';
 	import type { Snippet } from 'svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
+	import { daemonReachProblems } from '#lib/shared/stores/metadata.ts';
 	import InlineSuccess from '#lib/shared/components/feedback/InlineSuccess.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
 	import Loading from '#lib/shared/components/feedback/Loading.svelte';
@@ -178,7 +179,18 @@
 	// ServerPoll health check
 	const healthCheckMutation = useTestReachabilityMutation();
 	const retryConnectionMutation = useRetryDaemonConnectionMutation();
-	let healthResult = $state<{ reachable: boolean; health?: boolean; error?: string } | null>(null);
+	type DaemonReachProblem = components['schemas']['DaemonReachProblem'];
+	let healthResult = $state<{
+		reachable: boolean;
+		health?: boolean;
+		error?: string;
+		problem?: DaemonReachProblem;
+	} | null>(null);
+	// ServerPoll with no install report: the server's own attempt names why it can't reach the
+	// daemon, which replaces the checklist.
+	let reachProblem = $derived(
+		isServerPoll && !installReport ? (healthResult?.problem ?? null) : null
+	);
 	let isCheckingHealth = $state(false);
 	let isServerPoll = $derived(daemonMode === 'server_poll');
 
@@ -396,8 +408,22 @@
 				{#if installReport}
 					<InstallStages target="daemon" report={installReport} />
 				{/if}
-				{#if connectionChecklistApplies(installReport)}
+				{#if reachProblem}
+					<InlineDanger
+						title={daemonReachProblems.getName(reachProblem)}
+						body={daemonReachProblems.getDescription(reachProblem)}
+					/>
+					<button
+						type="button"
+						class="btn-secondary self-start text-sm"
+						disabled={isCheckingHealth}
+						onclick={handleHealthCheck}
+					>
+						{daemons_troubleshoot_testReachability()}
+					</button>
+				{:else if connectionChecklist(installReport) !== 'none'}
 					<TroubleshootingChecklist
+						scope={connectionChecklist(installReport)}
 						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
 						{serverUrl}
 						{daemonUrl}

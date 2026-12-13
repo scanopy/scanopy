@@ -1050,6 +1050,90 @@ pub struct TestReachabilityResponse {
     /// Health check result (only present when check_health was true)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<bool>,
+    /// Why the server couldn't reach the daemon, when it couldn't, or its health check failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<DaemonReachProblem>,
+}
+
+/// Why the server couldn't reach a daemon's URL. A ServerPoll install's reports travel over the
+/// daemon's port, so when the server can't reach it, this is what the setup wizard shows.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum DaemonReachProblem {
+    /// The daemon's hostname didn't resolve on the server.
+    Dns,
+    /// The host answered, and nothing listens on the port.
+    Refused,
+    /// No answer: something between the server and the host drops the traffic.
+    TimedOut,
+    /// The address isn't on any network the server reaches.
+    AddressUnavailable,
+    /// The port answers, but not with a Scanopy daemon's health check.
+    NotScanopy,
+    /// Any other connection failure.
+    Other,
+}
+
+impl HasId for DaemonReachProblem {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for DaemonReachProblem {
+    fn color(&self) -> Color {
+        Color::Red
+    }
+
+    fn icon(&self) -> Icon {
+        Icon::WifiOff
+    }
+}
+
+impl TypeMetadataProvider for DaemonReachProblem {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Dns => "The daemon's hostname didn't resolve",
+            Self::Refused => "Nothing is listening on the daemon's port",
+            Self::TimedOut => "The daemon's port didn't answer",
+            Self::AddressUnavailable => "The daemon's address isn't reachable",
+            Self::NotScanopy => "Something else answers on the daemon's port",
+            Self::Other => "The server couldn't connect to the daemon",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Dns => {
+                "The server couldn't resolve the hostname in the daemon URL. Use the host's IP address, or a name the server's DNS resolves."
+            }
+            Self::Refused => {
+                "The host answered, but no daemon listens on that port yet. Wait for the install to finish, and check the port in the install command matches the daemon URL."
+            }
+            Self::TimedOut => {
+                "A firewall between the server and the host drops the traffic. Allow the server's address through to the daemon's port on the host."
+            }
+            Self::AddressUnavailable => {
+                "The server has no route to that address. Check the daemon URL, and that the server can reach the host's network."
+            }
+            Self::NotScanopy => {
+                "Another service answers on that port. Check the port in the daemon URL, or give the daemon a free port."
+            }
+            Self::Other => "Check the daemon URL, and that the host is running.",
+        }
+    }
 }
 
 #[cfg(test)]

@@ -375,6 +375,35 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
     }
     write_fixture(&install_failures, output_dir, "install-failures.json");
 
+    // The network problems an install failure carries, keyed by `NetworkProblem`: the fix an
+    // install view shows in place of the failure's own.
+    let network_problems: Vec<TypeMetadata> = crate::installer::network::NetworkProblem::iter()
+        .map(|p| p.to_metadata())
+        .collect();
+    write_fixture(&network_problems, output_dir, "network-problems.json");
+
+    // Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`.
+    let daemon_reach_problems: Vec<TypeMetadata> =
+        crate::server::daemons::r#impl::api::DaemonReachProblem::iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(
+        &daemon_reach_problems,
+        output_dir,
+        "daemon-reach-problems.json",
+    );
+
+    // What a setup command needs installed first, keyed by `InstallPrerequisite`.
+    let install_prerequisites: Vec<TypeMetadata> =
+        crate::server::license::install_artifacts::InstallPrerequisite::iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(
+        &install_prerequisites,
+        output_dir,
+        "install-prerequisites.json",
+    );
+
     // The Setup list: each step type (icon, copy).
     let setup_items: Vec<TypeMetadata> =
         crate::server::setup::types::SetupItemDiscriminants::iter()

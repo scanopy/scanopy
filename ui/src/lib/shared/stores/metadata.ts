@@ -43,6 +43,9 @@ import daemonHealthsJson from '#lib/data/daemon-healths.json';
 import serverHealthsJson from '#lib/data/server-healths.json';
 import installStagesJson from '#lib/data/install-stages.json';
 import installFailuresJson from '#lib/data/install-failures.json';
+import networkProblemsJson from '#lib/data/network-problems.json';
+import daemonReachProblemsJson from '#lib/data/daemon-reach-problems.json';
+import installPrerequisitesJson from '#lib/data/install-prerequisites.json';
 import runStatusesJson from '#lib/data/run-statuses.json';
 import setupItemsJson from '#lib/data/setup-items.json';
 import issueTypesJson from '#lib/data/issue-types.json';
@@ -176,6 +179,9 @@ export interface MetadataRegistry {
 	server_healths: TypeMetadata[];
 	install_stages: TypeMetadata[];
 	install_failures: TypeMetadata[];
+	network_problems: TypeMetadata[];
+	daemon_reach_problems: TypeMetadata[];
+	install_prerequisites: TypeMetadata[];
 	run_statuses: TypeMetadata[];
 	setup_items: TypeMetadata[];
 	issue_types: TypeMetadata[];
@@ -466,6 +472,9 @@ export const metadata = writable<MetadataRegistry>({
 	server_healths: serverHealthsJson,
 	install_stages: installStagesJson,
 	install_failures: installFailuresJson,
+	network_problems: networkProblemsJson,
+	daemon_reach_problems: daemonReachProblemsJson,
+	install_prerequisites: installPrerequisitesJson,
 	run_statuses: runStatusesJson,
 	setup_items: setupItemsJson,
 	issue_types: issueTypesJson,
@@ -768,6 +777,17 @@ export const installFailures = createTypeMetadataHelpers<
 	'install_failures',
 	InstallFailureMetadata
 >('install_failures');
+/** Why an install couldn't reach something, keyed by `NetworkProblem`: the fix an install view shows. */
+export const networkProblems = createTypeMetadataHelpers<'network_problems'>('network_problems');
+/** Why the server couldn't reach a daemon's URL, keyed by `DaemonReachProblem`. */
+export const daemonReachProblems =
+	createTypeMetadataHelpers<'daemon_reach_problems'>('daemon_reach_problems');
+/** What a setup command needs installed first, keyed by `InstallPrerequisite`. */
+export const installPrerequisites = createTypeMetadataHelpers<
+	'install_prerequisites',
+	{ docs_url: string }
+>('install_prerequisites');
+
 export interface RunStatusMetadata {
 	/** A plan change clears the status: its tag carries the paid-plan crown and opens the plans. */
 	upgrade: boolean;

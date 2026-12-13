@@ -44,12 +44,21 @@ export function installStalled(report: InstallReport | null | undefined, now: nu
 }
 
 /**
- * Whether the connection checklist is the troubleshooting for this install: no report arrived
- * (the install couldn't reach the server, or reports are off), or the install got as far as
- * connecting and stopped there. Every earlier stage's failure carries its own fix.
+ * How much of the connection checklist this install needs:
+ * - `all` when no report arrived (the install couldn't reach the server, or reports are off), or
+ *   the install got as far as starting and the wait ran out.
+ * - `reach` when the daemon started and timed out connecting without naming why. The install
+ *   already established that it runs and printed its log, so only reaching the server is open.
+ * - `none` when a failure carries its own fix: every earlier stage's, and a Connect failure that
+ *   names its network problem.
  */
-export function connectionChecklistApplies(report: InstallReport | null | undefined): boolean {
-	if (!report) return true;
-	if (report.outcome.type === 'failed') return report.stage === 'connect';
-	return report.stage === 'start' || report.stage === 'connect';
+export type ConnectionChecklist = 'all' | 'reach' | 'none';
+
+export function connectionChecklist(report: InstallReport | null | undefined): ConnectionChecklist {
+	if (!report) return 'all';
+	if (report.outcome.type === 'failed') {
+		if (report.stage !== 'connect') return 'none';
+		return report.outcome.failure.type === 'connect_timeout' ? 'reach' : 'none';
+	}
+	return report.stage === 'start' || report.stage === 'connect' ? 'all' : 'none';
 }

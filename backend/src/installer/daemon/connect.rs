@@ -11,7 +11,8 @@ use semver::Version;
 use serde::Deserialize;
 
 use super::install::DaemonInstall;
-use crate::installer::report::{InstallFailure, InstallStage};
+use crate::installer::network::NetworkProblem;
+use crate::installer::report::{DAEMON_CONNECTION_PROBLEM_FILE, InstallFailure, InstallStage};
 use crate::installer::runner::{InstallContext, InstallStep, StepError};
 use crate::server::daemons::r#impl::api::{DaemonInstallCheck, DaemonStartupRequest};
 use crate::server::daemons::r#impl::base::DaemonOs;
@@ -203,19 +204,46 @@ impl InstallStep<DaemonInstall> for DaemonConnects {
                 Some(_) => {}
             }
             if tokio::time::Instant::now() >= deadline {
-                return Err(StepError::new(
-                    InstallFailure::ConnectTimeout,
-                    with_log_tail(
-                        format!(
-                            "the daemon didn't connect to the server within {} minutes",
-                            CONNECT_WAIT.as_secs() / 60
-                        ),
-                        &ctx.settings.spec().log_file,
-                    ),
+                let spec = ctx.settings.spec();
+                return Err(connect_timed_out(
+                    recorded_problem(&spec.config_dir),
+                    &spec.log_file,
                 ));
             }
             tokio::time::sleep(POLL).await;
         }
+    }
+}
+
+/// The connection problem the daemon recorded on its last failed attempt, if any. An older daemon
+/// records none.
+fn recorded_problem(config_dir: &Path) -> Option<NetworkProblem> {
+    let bytes = std::fs::read(config_dir.join(DAEMON_CONNECTION_PROBLEM_FILE)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// The failure for a daemon that didn't connect in time: named by the problem it recorded, or the
+/// plain timeout when it recorded none.
+fn connect_timed_out(problem: Option<NetworkProblem>, log_file: &Path) -> StepError {
+    let minutes = CONNECT_WAIT.as_secs() / 60;
+    match problem {
+        Some(problem) => StepError::new(
+            InstallFailure::DaemonCantReach(problem),
+            with_log_tail(
+                format!(
+                    "the daemon couldn't reach the server within {minutes} minutes: {}",
+                    problem.cause("the server", "this host")
+                ),
+                log_file,
+            ),
+        ),
+        None => StepError::new(
+            InstallFailure::ConnectTimeout,
+            with_log_tail(
+                format!("the daemon didn't connect to the server within {minutes} minutes"),
+                log_file,
+            ),
+        ),
     }
 }
 
@@ -227,4 +255,30 @@ fn with_log_tail(detail: String, log_file: &Path) -> String {
     let lines: Vec<&str> = log.lines().collect();
     let tail = lines[lines.len().saturating_sub(LOG_TAIL_LINES)..].join("\n");
     format!("{detail}. The end of {}:\n{tail}", log_file.display())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::shared::api_client::record_connection_problem;
+
+    /// What the daemon records on a failed attempt is what the Connect step names when the wait
+    /// runs out, and a cleared or never-written record leaves the plain timeout.
+    #[test]
+    fn the_connect_step_names_the_problem_the_daemon_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("daemon.log");
+        let failure = |dir: &Path| connect_timed_out(recorded_problem(dir), &log).failure;
+
+        assert_eq!(failure(dir.path()), InstallFailure::ConnectTimeout);
+        for problem in <NetworkProblem as strum::IntoEnumIterator>::iter() {
+            record_connection_problem(dir.path(), Some(problem));
+            assert_eq!(
+                failure(dir.path()),
+                InstallFailure::DaemonCantReach(problem)
+            );
+        }
+        record_connection_problem(dir.path(), None);
+        assert_eq!(failure(dir.path()), InstallFailure::ConnectTimeout);
+    }
 }
