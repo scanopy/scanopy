@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { Cloud, CloudOff, ExternalLink } from '@lucide/svelte';
 	import HoverPopover from '#lib/shared/components/data/HoverPopover.svelte';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import { purchasablePlans } from '#lib/features/billing/fixture-plans.ts';
 	import { wholeDollarPrice } from '#lib/features/billing/renewal.ts';
 	import type { BillingPlan } from '#lib/features/billing/types.ts';
@@ -18,15 +17,12 @@
 		common_airGapped,
 		common_online,
 		settings_billing_license_onlineLockedUntil,
-		settings_serverSetup_airGappedSwitchesPlan,
-		settings_serverSetup_airGappedSwitchesPlanTerms,
 		settings_serverSetup_planAddsHint,
 		settings_serverSetup_planAddsLinkText,
 		settings_serverSetup_deploymentAirGappedDescription,
 		settings_serverSetup_deploymentOnlineDescription,
 		settings_serverSetup_includedInPlan,
 		settings_serverSetup_serversInUse,
-		settings_serverSetup_switchesKeyForAll,
 		settings_serverSetup_usedOfLimit,
 		settings_serverSetup_outboundConnectionsHint,
 		settings_serverSetup_outboundConnectionsLinkText,
@@ -37,7 +33,7 @@
 	} from '#lib/paraglide/messages.js';
 	import AirGappedBlockerNotice from '../AirGappedBlockerNotice.svelte';
 	import type { LicenseKeyType, useKeyTypeAccess } from '../license-key-type.svelte.ts';
-	import { keyPlanType, planTrial, selfHostedPlans, trialEndDate } from './server-setup-plans.ts';
+	import { keyPlanType, planTrial, selfHostedPlans } from './server-setup-plans.ts';
 	import type { InstanceUsage } from '#lib/features/servers/queries.ts';
 
 	/**
@@ -73,13 +69,6 @@
 	// The plan an air-gapped key needs: the org's own when it includes one, otherwise the one the
 	// key moves it to.
 	let airGappedPlanType = $derived(keyPlanType(true, access, org));
-	// A plan switch happens only on a trial, and the air-gapped key holds the org to the new plan
-	// until the trial ends: the running trial's end, or a trial still to start, its full length.
-	let switchTrialEnd = $derived.by(() => {
-		const plan = access.airGappedPlan;
-		const end = plan ? trialEndDate(planTrial(plan, org, trialPending)) : null;
-		return end ? formatLongDate(end) : null;
-	});
 
 	/**
 	 * What `planType` adds over the org's own plan, by name, for a card on a plan the org isn't on.
@@ -127,7 +116,6 @@
 	disabled: boolean,
 	why: { tooltip?: string; popover?: Snippet },
 	planType: string | null,
-	details: Snippet | null,
 	footer: Snippet | null
 )}
 	{@const selected = deployment === type}
@@ -196,11 +184,7 @@
 							{/if}
 						{/if}
 						<p class="mt-1 text-sm text-secondary">{description}</p>
-						{#if heldKeyType != null && type !== heldKeyType}
-							<p class="mt-1 text-sm text-warning">{settings_serverSetup_switchesKeyForAll()}</p>
-						{/if}
 					</div>
-					{@render details?.()}
 					{#if plan && added.length > 0}
 						<!-- What the price difference buys is in the plan comparison. -->
 						{@const addsParts = settings_serverSetup_planAddsHint({
@@ -243,23 +227,6 @@
 	{/if}
 {/snippet}
 
-<!-- Once picked, the plan an air-gapped key moves the org to, and until when. -->
-{#snippet airGappedDetails()}
-	{#if airGapped && heldKeyType !== 'Offline' && access.available}
-		{#if access.switchesPlan && access.airGappedPlan && orgPlanType && switchTrialEnd}
-			<InlineInfo
-				title={settings_serverSetup_airGappedSwitchesPlan({
-					plan: billingPlans.getName(access.airGappedPlan.type)
-				})}
-				body={settings_serverSetup_airGappedSwitchesPlanTerms({
-					current: billingPlans.getName(orgPlanType),
-					date: switchTrialEnd
-				})}
-			/>
-		{/if}
-	{/if}
-{/snippet}
-
 <!-- Where an online server's connections are listed, for opening them in a firewall. -->
 {#snippet onlineFooter()}
 	{outboundParts[0]}<a
@@ -298,7 +265,6 @@
 					: undefined
 			},
 			orgPlanType,
-			null,
 			onlineFooter
 		)}
 		{@render deploymentCard(
@@ -309,7 +275,6 @@
 			heldKeyType !== 'Offline' && access.blocker != null,
 			{ popover: heldKeyType !== 'Offline' && access.blocker ? airGappedPopover : undefined },
 			airGappedPlanType,
-			airGappedDetails,
 			null
 		)}
 	</div>

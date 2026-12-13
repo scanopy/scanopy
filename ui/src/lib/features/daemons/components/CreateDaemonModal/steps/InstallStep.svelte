@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { connectionChecklistApplies } from '#lib/shared/components/setup/connection-status.ts';
 	import type { Snippet } from 'svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
@@ -213,16 +214,17 @@
 		}
 	});
 
-	// ServerPoll: auto-run health check when entering waiting state
+	// ServerPoll: on entering the wait, ask the server to poll this daemon every few seconds while
+	// it is installed, so the install's reports, which the server collects, arrive as they happen.
 	let prevConnectionStatus = $state<DaemonConnectionStatus>('idle');
 	$effect(() => {
 		if (
 			prevConnectionStatus !== 'waiting' &&
 			connectionStatus === 'waiting' &&
 			isServerPoll &&
-			daemonUrl
+			provisionedDaemonId
 		) {
-			handleHealthCheck();
+			retryConnectionMutation.mutate(provisionedDaemonId);
 		}
 		// Also auto-run on trouble entry (user hit 60s timeout)
 		if (
@@ -276,15 +278,10 @@
 
 <div class="space-y-4">
 	{#if showWaitingUI}
-		<!-- DaemonPoll: the bar runs on waiting. ServerPoll: after the health check passes. -->
-		<ConnectionWait
-			status={connectionStatus}
-			progressing={!isServerPoll || serverPollReachable}
-			onTimeout={onProgressComplete}
-		>
+		<ConnectionWait report={installReport} status={connectionStatus} onTimeout={onProgressComplete}>
 			{#snippet waiting()}
-				{#if isServerPoll}
-					<!-- ServerPoll: show health check result, then progress bar if reachable -->
+				{#if isServerPoll && (isCheckingHealth || healthResult)}
+					<!-- ServerPoll: the result of a reachability test the user ran. -->
 					{#if isCheckingHealth}
 						<Loader2 class="h-10 w-10 animate-spin text-primary" />
 						<p class="text-sm text-secondary">{daemons_troubleshoot_testingConnection()}</p>
@@ -385,7 +382,7 @@
 				{#if installReport}
 					<InstallStages target="daemon" report={installReport} />
 				{/if}
-				{#if installReport?.outcome.type !== 'failed'}
+				{#if connectionChecklistApplies(installReport)}
 					<TroubleshootingChecklist
 						mode={isServerPoll ? 'server_poll' : 'daemon_poll'}
 						{serverUrl}

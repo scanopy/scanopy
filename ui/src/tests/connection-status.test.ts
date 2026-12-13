@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import type { components } from '#lib/api/schema';
+import {
+	INSTALL_STALL_MS,
+	connectionChecklistApplies,
+	installStalled,
+	troubleAt
+} from '#lib/shared/components/setup/connection-status.ts';
+
+type InstallReport = components['schemas']['InstallReport'];
+
+const START = Date.parse('2026-12-12T10:00:00Z');
+
+function report(at: number, failed = false, stage = 'service'): InstallReport {
+	return {
+		stage,
+		outcome: failed ? { type: 'failed', failure: { type: 'crashed' } } : { type: 'reached' },
+		at: new Date(at).toISOString()
+	} as InstallReport;
+}
+
+describe('troubleAt', () => {
+	it('waits the fixed time while no report has arrived', () => {
+		expect(troubleAt(null, START, 45_000)).toBe(START + 45_000);
+	});
+
+	it('stops waiting at once when a stage failed', () => {
+		expect(troubleAt(report(START + 5_000, true), START, 45_000)).toBe(START);
+	});
+
+	it('keeps waiting while reports arrive, until one goes stale', () => {
+		const latest = START + 60_000;
+		expect(troubleAt(report(latest), START, 45_000)).toBe(latest + INSTALL_STALL_MS);
+	});
+});
+
+describe('installStalled', () => {
+	it('marks a stage stalled only once the latest report is ten minutes old', () => {
+		const latest = report(START);
+		expect(installStalled(latest, START + INSTALL_STALL_MS - 1)).toBe(false);
+		expect(installStalled(latest, START + INSTALL_STALL_MS)).toBe(true);
+		expect(installStalled(report(START, true), START + INSTALL_STALL_MS)).toBe(false);
+	});
+});
+
+describe('connectionChecklistApplies', () => {
+	it('shows the connection checklist only where connecting is what stopped', () => {
+		expect(connectionChecklistApplies(null)).toBe(true);
+		expect(connectionChecklistApplies(report(START, true, 'connect'))).toBe(true);
+		expect(connectionChecklistApplies(report(START, false, 'start'))).toBe(true);
+		expect(connectionChecklistApplies(report(START, true, 'download'))).toBe(false);
+		expect(connectionChecklistApplies(report(START, false, 'download'))).toBe(false);
+	});
+});

@@ -1,10 +1,18 @@
 <script lang="ts">
-	import { CircleCheck, CircleX, Circle, Loader2 } from '@lucide/svelte';
+	import { CircleCheck, CircleX, Circle, Clock, Loader2 } from '@lucide/svelte';
 	import type { components } from '#lib/api/schema';
 	import DocsHint from '#lib/shared/components/feedback/DocsHint.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import { installFailures, installStages } from '#lib/shared/stores/metadata.ts';
-	import { common_docs, installStages_failedAt } from '#lib/paraglide/messages.js';
+	import {
+		common_docs,
+		installStages_failedAt,
+		installStages_stalled,
+		installStages_stalledHint,
+		support_reportBug
+	} from '#lib/paraglide/messages.js';
+	import ReportBugModal from '#lib/shared/components/layout/ReportBugModal.svelte';
+	import { installStalled } from './connection-status';
 
 	type InstallReport = components['schemas']['InstallReport'];
 	type InstallTarget = components['schemas']['InstallTarget'];
@@ -28,12 +36,21 @@
 		report ? stages.findIndex((stage) => stage.id === report.stage) : -1
 	);
 	let failure = $derived(report?.outcome.type === 'failed' ? report.outcome.failure : null);
+	// The stage under way gets no new report for ten minutes: the install stopped reporting (its
+	// terminal closed, or it hangs), so the stage shows as stalled rather than running.
+	let now = $state(Date.now());
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), 30_000);
+		return () => clearInterval(timer);
+	});
+	let stalled = $derived(installStalled(report, now));
+	let reportingBug = $state(false);
 
-	type StageState = 'passed' | 'failed' | 'running' | 'pending';
+	type StageState = 'passed' | 'failed' | 'running' | 'stalled' | 'pending';
 	function stateOf(index: number): StageState {
 		if (index < reportedIndex) return 'passed';
 		if (index === reportedIndex) return failure ? 'failed' : 'passed';
-		if (index === reportedIndex + 1 && !failure) return 'running';
+		if (index === reportedIndex + 1 && !failure) return stalled ? 'stalled' : 'running';
 		return 'pending';
 	}
 </script>
@@ -48,12 +65,17 @@
 				<CircleX class="h-4 w-4 shrink-0 text-danger" />
 			{:else if state === 'running'}
 				<Loader2 class="h-4 w-4 shrink-0 animate-spin text-secondary" />
+			{:else if state === 'stalled'}
+				<Clock class="h-4 w-4 shrink-0 text-warning" />
 			{:else}
 				<Circle class="h-4 w-4 shrink-0 text-tertiary" />
 			{/if}
 			<span class={state === 'pending' ? 'text-tertiary' : 'text-primary'}>
 				{installStages.getName(stage.id)}
 			</span>
+			{#if state === 'stalled'}
+				<span class="text-xs text-warning">{installStages_stalled()}</span>
+			{/if}
 		</li>
 	{/each}
 </ol>
@@ -71,6 +93,23 @@
 					linkText={common_docs()}
 				/>
 			{/if}
+			{#if installFailures.getMetadata(failure.type).bug && report}
+				<button type="button" class="btn-secondary mt-2" onclick={() => (reportingBug = true)}>
+					{support_reportBug()}
+				</button>
+			{/if}
 		</InlineDanger>
 	</div>
+{/if}
+
+{#if stalled}
+	<p class="mt-3 text-sm text-secondary">{installStages_stalledHint()}</p>
+{/if}
+
+{#if report}
+	<ReportBugModal
+		context={{ type: 'Install', target, report }}
+		isOpen={reportingBug}
+		onClose={() => (reportingBug = false)}
+	/>
 {/if}

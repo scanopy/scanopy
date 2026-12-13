@@ -760,6 +760,8 @@ export interface InstallFailureMetadata {
 	stage: components['schemas']['InstallStage'];
 	/** The docs section with the fix, if any. */
 	docs_url: string | null;
+	/** The failure is Scanopy's fault, so its fix is a bug report. */
+	bug: boolean;
 }
 /** The coded causes that stop an install, keyed by `InstallFailure`'s type. */
 export const installFailures = createTypeMetadataHelpers<

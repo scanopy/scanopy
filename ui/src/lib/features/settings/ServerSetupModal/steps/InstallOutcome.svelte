@@ -3,7 +3,10 @@
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import ConnectionWait from '#lib/shared/components/setup/ConnectionWait.svelte';
 	import InstallStages from '#lib/shared/components/setup/InstallStages.svelte';
-	import type { ConnectionStatus } from '#lib/shared/components/setup/connection-status.ts';
+	import {
+		connectionChecklistApplies,
+		type ConnectionStatus
+	} from '#lib/shared/components/setup/connection-status.ts';
 	import { closeModal } from '#lib/shared/stores/modal-registry.ts';
 	import { openTab } from '#lib/shared/stores/url-state.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
@@ -124,7 +127,7 @@
 		code={verifyCommand(os)}
 	/>
 {:else if status !== 'idle'}
-	<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} {onTimeout}>
+	<ConnectionWait {status} durationMs={SERVER_CONNECTION_WAIT_MS} {report} {onTimeout}>
 		{#snippet waiting()}
 			<div>
 				<h3 class="text-base font-semibold text-primary">
@@ -169,7 +172,7 @@
 			{#if report}
 				<InstallStages target="server" {report} />
 			{/if}
-			{#if report?.outcome.type !== 'failed'}
+			{#if connectionChecklistApplies(report)}
 				<ServerTroubleshootingChecklist {method} {os} airGapped={false} />
 			{/if}
 		{/snippet}

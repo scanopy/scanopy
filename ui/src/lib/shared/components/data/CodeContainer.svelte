@@ -50,8 +50,14 @@
 		window.location.hostname === 'localhost' ||
 		window.location.hostname === '127.0.0.1';
 
+	// A dev build allows selection on any address, such as the dev server on the LAN address that test
+	// machines reach.
 	let shouldPreventSelect = $derived(
-		preventSelect && !isLocalhost && configQuery.data && isCloud(configQuery.data)
+		preventSelect &&
+			!import.meta.env.DEV &&
+			!isLocalhost &&
+			configQuery.data &&
+			isCloud(configQuery.data)
 	);
 
 	async function copyJson() {

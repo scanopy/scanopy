@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ExternalLink, Loader2 } from '@lucide/svelte';
+	import { ExternalLink, KeyRound, Loader2 } from '@lucide/svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
@@ -77,9 +77,9 @@
 		keyMatches: boolean;
 		generateError: string | null;
 		/** When the trial ends and what the plan costs after it, said before the key is issued. */
-		trialPriceNote: string | null;
-		/** What an air-gapped key holds the org to, said before it is issued. */
-		keyLockNote: string | null;
+		trialNote: { until: string; then: string } | null;
+		/** What issuing the key changes: the plan, the key on every server, how long it holds. */
+		keyNotes: string[];
 		/** The button that issues the key: the step's one action until the key exists. */
 		generateLabel: string;
 		generating: boolean;
@@ -105,8 +105,8 @@
 		pickHint,
 		keyMatches,
 		generateError,
-		trialPriceNote,
-		keyLockNote,
+		trialNote,
+		keyNotes,
 		generateLabel,
 		generating,
 		generateDisabled,
@@ -222,7 +222,8 @@
 			{/if}
 		{/if}
 	</div>
-	{#if airGapped}
+	<!-- Helps with the picks, so it goes once they are made. -->
+	{#if airGapped && (arch == null || (asksOs && distro == null))}
 		<p class="text-sm text-secondary">
 			{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
 			<CopyableValue variant="inline" value={detectCommand} />
@@ -307,14 +308,19 @@
 				disabled={generateDisabled}
 				onclick={onGenerate}
 			>
-				{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{/if}
+				{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{:else}<KeyRound
+						class="h-4 w-4"
+					/>{/if}
 				{#key generateLabel}<span>{generateLabel}</span>{/key}
 			</button>
-			{#if trialPriceNote}
-				<p class="max-w-md text-center text-xs text-secondary">{trialPriceNote}</p>
+			{#if trialNote}
+				<div class="max-w-md text-center text-xs">
+					<p class="text-success">{trialNote.until}</p>
+					<p class="text-secondary">{trialNote.then}</p>
+				</div>
 			{/if}
-			{#if keyLockNote}
-				<p class="max-w-md text-center text-xs text-secondary">{keyLockNote}</p>
+			{#if keyNotes.length > 0}
+				<p class="max-w-md text-center text-xs text-secondary">{keyNotes.join(' ')}</p>
 			{/if}
 		</div>
 		{#if generateError}
