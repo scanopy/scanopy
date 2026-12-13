@@ -316,9 +316,9 @@
 				{#key generateLabel}<span>{generateLabel}</span>{/key}
 			</button>
 			{#if trialNote}
-				<div class="max-w-md text-center text-xs">
-					<p class="text-success">{trialNote.until}</p>
-					<p class="text-secondary">{trialNote.then}</p>
+				<div class="max-w-md space-y-0.5 text-center">
+					<p class="text-sm font-semibold text-success">{trialNote.until}</p>
+					<p class="text-xs text-secondary">{trialNote.then}</p>
 				</div>
 			{/if}
 			{#if keyNotes.length > 0}

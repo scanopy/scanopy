@@ -3816,7 +3816,7 @@
 	"settings_serverSetup_planTrialStarts": "{days}-day free trial, no card required",
 	"settings_serverSetup_planTrialUntil": "Free trial until {date}",
 	"settings_serverSetup_thenPrice": "Then {price}",
-	"settings_serverSetup_trialThenPrice": "Then {price} plus tax. Add a payment method in Billing any time before then.",
+	"settings_serverSetup_trialThenPrice": "Then {price} plus tax.",
 	"settings_serverSetup_plusTax": "+ tax",
 	"settings_serverSetup_problemsIntro": "What each license_problem value means:",
 	"settings_serverSetup_productionTaken": "Your plan's production server is already running. To replace it, remove the old one in Settings > Servers first.",
