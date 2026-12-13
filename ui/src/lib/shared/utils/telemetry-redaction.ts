@@ -3,7 +3,8 @@
  *
  * Events the app captures go through `trackEvent`, whose property types refuse free text. What
  * posthog-js collects on its own (page URLs, autocapture text, exceptions) has no types, so
- * {@link beforeSend} cleans it at the one point every event leaves the page.
+ * {@link beforeSend} cleans it at the one point every event leaves the page: it keeps only the
+ * posthog-js properties it lists, and cleans every value by its shape rather than its key.
  *
  * `linkifyjs` finds URLs and domain names. IP and MAC addresses are found by cutting the rest
  * into tokens and checking each one's form. Credential values are found by the key in front of
@@ -190,102 +191,165 @@ function isPrivateHostname(token: string): boolean {
 	);
 }
 
-/** Properties holding a URL that posthog-js fills in on its own. */
-const URL_PROPERTIES = [
+/**
+ * The posthog-js properties PostHog needs for sessions, people, pages, autocapture and
+ * exceptions. Any other `$` property is dropped, so a field a new posthog-js version adds is
+ * never sent until it is added here.
+ */
+const POSTHOG_PROPERTIES = new Set([
+	// Session and person
+	'$session_id',
+	'$window_id',
+	'$device_id',
+	'$pageview_id',
+	'$insert_id',
+	'$time',
+	'$process_person_profile',
+	'$is_identified',
+	'$user_id',
+	'$anon_distinct_id',
+	'$groups',
+	'$group_type',
+	'$group_key',
+	'$group_set',
+	'$set',
+	'$set_once',
+	'$lib',
+	'$lib_version',
+	// Device and environment
+	'$browser',
+	'$browser_version',
+	'$browser_language',
+	'$browser_language_prefix',
+	'$os',
+	'$os_version',
+	'$device_type',
+	'$timezone',
+	'$timezone_offset',
+	'$screen_height',
+	'$screen_width',
+	'$viewport_height',
+	'$viewport_width',
+	// Page
 	'$current_url',
+	'$pathname',
 	'$referrer',
-	'$initial_current_url',
-	'$initial_referrer',
+	'$referring_domain',
 	'$session_entry_url',
+	'$session_entry_pathname',
 	'$session_entry_referrer',
-	'$prev_pageview_url',
-	'initial_landing_url',
-	'initial_referrer_url',
-	'latest_landing_url',
-	'$lib_custom_api_host'
-];
+	'$session_entry_referring_domain',
+	// Autocapture
+	'$event_type',
+	'$ce_version',
+	'$el_text',
+	'$elements',
+	'$elements_chain',
+	'$external_click_url'
+]);
 
-/** Properties holding a bare `host:port` that posthog-js fills in on its own. */
-const HOST_PROPERTIES = ['$host', '$session_entry_host'];
+/** Families of posthog-js properties kept whole: page-leave timing, person firsts, exceptions, surveys. */
+const POSTHOG_PROPERTY_PREFIXES = ['$prev_pageview_', '$initial_', '$exception_', '$survey_'];
 
-/** A quoted value in posthog-js's `$elements_chain` string, such as `attr__title="…"`. */
+function isKept(key: string): boolean {
+	return (
+		!key.startsWith('$') ||
+		POSTHOG_PROPERTIES.has(key) ||
+		POSTHOG_PROPERTY_PREFIXES.some((prefix) => key.startsWith(prefix))
+	);
+}
+
+/** A quoted value in posthog-js's `$elements_chain` string, such as `text="…"`. */
 const CHAIN_VALUE = /="((?:[^"\\]|\\.)*)"/g;
 
-function cleanProperties(properties: Record<string, unknown> | undefined): void {
-	if (!properties) return;
-	for (const key of URL_PROPERTIES) {
-		const value = properties[key];
-		if (typeof value === 'string' && value !== '$direct') properties[key] = sanitizeUrl(value);
+/**
+ * `value` with every string in it cleaned by its shape: a URL by {@link sanitizeUrl}, anything
+ * else by {@link redact}. Objects and arrays are walked to any depth.
+ */
+function cleanValue(value: unknown): unknown {
+	if (typeof value === 'string') {
+		if (value === '$direct') return value;
+		return /^https?:\/\//i.test(value) ? sanitizeUrl(value) : redact(value);
 	}
-	for (const key of HOST_PROPERTIES) {
-		if (typeof properties[key] === 'string')
-			properties[key] = redactHost(properties[key] as string);
+	if (Array.isArray(value)) return value.map(cleanValue);
+	if (value && typeof value === 'object') {
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleanValue(v)]));
 	}
-	if (typeof properties.$pathname === 'string') {
-		properties.$pathname = redact(properties.$pathname);
+	return value;
+}
+
+/** A property's value as sent. Two property shapes need their own rule; the rest are walked. */
+function cleanProperty(key: string, value: unknown): unknown {
+	// A bare domain: keep a public one (`www.google.com`), replace an address or private name.
+	if (key.endsWith('referring_domain') && typeof value === 'string') {
+		return value === '$direct' ? value : redactHost(value);
 	}
-	if (typeof properties.$el_text === 'string') {
-		properties.$el_text = redact(properties.$el_text);
+	// Selector syntax with quoted text: clean only the quoted values, so class names stay intact.
+	if (key === '$elements_chain' && typeof value === 'string') {
+		return value.replace(CHAIN_VALUE, (_match, text: string) => `="${redact(text)}"`);
 	}
-	if (Array.isArray(properties.$elements)) {
-		for (const element of properties.$elements as Record<string, unknown>[]) {
-			for (const [key, value] of Object.entries(element)) {
-				if (typeof value === 'string' && (key === '$el_text' || key.startsWith('attr__'))) {
-					element[key] = redact(value);
-				}
-			}
+	return cleanValue(value);
+}
+
+/** `properties` with unlisted posthog-js keys removed and every value cleaned. */
+function cleanProperties(
+	properties: Record<string, unknown> | undefined,
+	dropped: Set<string>
+): Record<string, unknown> | undefined {
+	if (!properties) return properties;
+	const kept: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(properties)) {
+		if (!isKept(key)) {
+			dropped.add(key);
+			continue;
 		}
+		kept[key] =
+			(key === '$set' || key === '$set_once') && value && typeof value === 'object'
+				? cleanProperties(value as Record<string, unknown>, dropped)
+				: cleanProperty(key, value);
 	}
-	// The same element text and attributes again, as one string posthog-js builds from `$elements`.
-	if (typeof properties.$elements_chain === 'string') {
-		properties.$elements_chain = properties.$elements_chain.replace(
-			CHAIN_VALUE,
-			(_match, value: string) => `="${redact(value)}"`
-		);
-	}
-	if (Array.isArray(properties.$exception_list)) {
-		for (const exception of properties.$exception_list as Record<string, unknown>[]) {
-			if (typeof exception.value === 'string') exception.value = redact(exception.value);
-			const frames = (exception.stacktrace as { frames?: Record<string, unknown>[] } | undefined)
-				?.frames;
-			for (const frame of frames ?? []) {
-				for (const key of ['filename', 'abs_path']) {
-					if (typeof frame[key] === 'string') frame[key] = sanitizeUrl(frame[key] as string);
-				}
-			}
-		}
-	}
-	if (typeof properties.$exception_message === 'string') {
-		properties.$exception_message = redact(properties.$exception_message);
-	}
+	return kept;
+}
+
+/** The event as it is sent, and the posthog-js properties dropped from it. */
+function clean(event: CaptureResult): { sent: CaptureResult; dropped: string[] } {
+	const dropped = new Set<string>();
+	const sent: CaptureResult = {
+		...event,
+		properties: cleanProperties(event.properties, dropped) ?? {},
+		$set: cleanProperties(event.$set as Record<string, unknown> | undefined, dropped),
+		$set_once: cleanProperties(event.$set_once as Record<string, unknown> | undefined, dropped)
+	};
+	return { sent, dropped: [...dropped].sort() };
 }
 
 /**
- * The `before_send` hook: every event's URLs reduced by {@link sanitizeUrl}, and autocapture
- * text and exception messages run through {@link redact}. `$set` and `$set_once` get the same
- * URL treatment, since posthog-js copies the landing URL into person properties.
+ * The `before_send` hook. It fails closed, as the OpenTelemetry Collector's redaction processor
+ * does: a posthog-js property not on {@link POSTHOG_PROPERTIES} is dropped, and every kept value,
+ * the app's own included, has its URLs reduced by {@link sanitizeUrl} and its text run through
+ * {@link redact}. `$set` and `$set_once` get the same treatment.
  */
 export function beforeSend(event: CaptureResult | null): CaptureResult | null {
-	if (!event) return event;
-	cleanProperties(event.properties);
-	cleanProperties(event.$set as Record<string, unknown> | undefined);
-	cleanProperties(event.$set_once as Record<string, unknown> | undefined);
-	return event;
+	return event && clean(event).sent;
 }
 
 /**
  * The `before_send` hook in PostHog test mode: logs each event as {@link beforeSend} leaves it,
- * then drops it, so nothing is sent.
+ * with the posthog-js properties it dropped, then drops the event, so nothing is sent.
  */
 export function logInsteadOfSend(event: CaptureResult | null): null {
-	const sent = beforeSend(event);
-	if (sent) {
-		// A string, so a saved console log holds the whole event rather than a collapsed object.
-		console.info(
-			'[PostHog test mode]',
-			sent.event,
-			JSON.stringify({ properties: sent.properties, $set: sent.$set, $set_once: sent.$set_once })
-		);
-	}
+	if (!event) return null;
+	const { sent, dropped } = clean(event);
+	// A string, so a saved console log holds the whole event rather than a collapsed object.
+	console.info(
+		'[PostHog test mode]',
+		sent.event,
+		JSON.stringify({
+			properties: sent.properties,
+			$set: sent.$set,
+			$set_once: sent.$set_once,
+			dropped
+		})
+	);
 	return null;
 }

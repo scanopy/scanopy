@@ -29,18 +29,20 @@ function assertClean(text: string) {
 	}
 }
 
+/** Free text carrying every category, each in the form it appears in (credentials by their key). */
+const POISON_TEXT = [
+	`ping ${POISON.ipv4} failed`,
+	`route ${POISON.cidr} via [${POISON.ipv6}]:22`,
+	`neighbor ${POISON.mac} (${POISON.ciscoMac})`,
+	`resolve ${POISON.hostname} and ${POISON.publicDomain}`,
+	`password=${POISON.password}, community: '${POISON.community}'`,
+	`Authorization: Bearer ${POISON.bearer}`,
+	`GET https://${POISON.urlUser}@10.0.0.1/api?token=${POISON.resetToken}`
+].join('\n');
+
 describe('redact', () => {
 	it('strips every category from free text', () => {
-		const text = [
-			`ping ${POISON.ipv4} failed`,
-			`route ${POISON.cidr} via [${POISON.ipv6}]:22`,
-			`neighbor ${POISON.mac} (${POISON.ciscoMac})`,
-			`resolve ${POISON.hostname} and ${POISON.publicDomain}`,
-			`password=${POISON.password}, community: '${POISON.community}'`,
-			`Authorization: Bearer ${POISON.bearer}`,
-			`GET https://${POISON.urlUser}@10.0.0.1/api`
-		].join('\n');
-		assertClean(redact(text));
+		assertClean(redact(POISON_TEXT));
 	});
 
 	it('keeps text that carries none of the categories', () => {
@@ -74,43 +76,65 @@ function poisonedEvent(): CaptureResult {
 		properties: {
 			$current_url: `https://app.scanopy.net/hosts?search=${POISON.hostname}`,
 			$referrer: `https://${POISON.urlUser}@intranet.example/?q=${POISON.ipv4}`,
-			$el_text: `${POISON.hostname} ${POISON.ipv4} ${POISON.mac}`,
+			$referring_domain: 'www.google.com',
 			$session_entry_url: `http://${POISON.ipv4}:5173/#sites`,
-			$host: `${POISON.ipv4}:5173`,
-			$lib_custom_api_host: `http://${POISON.hostname}:60072`,
-			$elements: [
-				{
-					$el_text: POISON.publicDomain,
-					attr__href: `/hosts?ip=${POISON.ipv4}`,
-					'attr__data-label': POISON.mac
-				}
-			],
-			$elements_chain: `span.truncate:attr__title="${POISON.hostname} ${POISON.cidr} ${POISON.mac}"nth-child="1";a:attr__href="/hosts?ip=${POISON.ipv4}"text="${POISON.publicDomain}"`,
+			$el_text: `${POISON.hostname} ${POISON.ipv4} ${POISON.mac}`,
+			$elements: [{ $el_text: POISON.publicDomain, attr__href: `/hosts?ip=${POISON.ipv4}` }],
+			$elements_chain: `span.truncate.text-sm:attr__title="${POISON.hostname} ${POISON.cidr} ${POISON.mac}"nth-child="1";a:text="${POISON.publicDomain}"`,
 			$exception_list: [
 				{
 					type: 'Error',
-					value: `fetch http://${POISON.ipv4}/snmp?community=${POISON.community} failed`
+					value: `fetch http://${POISON.ipv4}/snmp?community=${POISON.community} failed`,
+					stacktrace: { frames: [{ filename: `http://${POISON.hostname}:5173/src/app.ts` }] }
 				}
-			]
+			],
+			// Fields no posthog-js version sends today, with poison at every depth.
+			$future_field: POISON_TEXT,
+			$future_object: { nested: [{ text: POISON_TEXT }] },
+			future_app_field: {
+				nested: [POISON_TEXT, { url: `http://${POISON.ipv4}/?q=${POISON.mac}` }]
+			},
+			node_count: 72
 		},
+		$set: { $future_person_field: POISON_TEXT, plan: 'pro' },
 		$set_once: { initial_landing_url: `https://app.scanopy.net/login?token=${POISON.resetToken}` }
 	} as unknown as CaptureResult;
 }
 
 describe('beforeSend', () => {
-	it('cleans URLs, autocapture text and exceptions on an event', () => {
+	it('sends no poison, whatever key or depth it sits under', () => {
+		assertClean(JSON.stringify(beforeSend(poisonedEvent())));
+	});
+
+	it('drops posthog-js properties it does not list, and keeps the app own', () => {
 		const sent = beforeSend(poisonedEvent());
-		assertClean(JSON.stringify(sent));
+		expect(Object.keys(sent?.properties ?? {})).not.toContain('$future_field');
+		expect(Object.keys(sent?.properties ?? {})).not.toContain('$future_object');
+		expect(Object.keys(sent?.$set ?? {})).toEqual(['plan']);
+		expect(sent?.properties.node_count).toBe(72);
+		expect(sent?.properties.future_app_field).toBeDefined();
+	});
+
+	it('keeps public hosts and selector syntax readable', () => {
+		const sent = beforeSend(poisonedEvent());
 		expect(sent?.properties.$current_url).toBe('https://app.scanopy.net/hosts');
+		expect(sent?.properties.$referring_domain).toBe('www.google.com');
+		expect(sent?.properties.$elements_chain).toMatch(/^span\.truncate\.text-sm:/);
 	});
 });
 
 describe('logInsteadOfSend', () => {
-	it('logs the cleaned event and sends nothing', () => {
+	it('logs the cleaned event with the keys it dropped, and sends nothing', () => {
 		const log = vi.spyOn(console, 'info').mockImplementation(() => {});
 		expect(logInsteadOfSend(poisonedEvent())).toBeNull();
 		expect(log).toHaveBeenCalledOnce();
-		assertClean(JSON.stringify(log.mock.calls[0]));
+		const line = JSON.stringify(log.mock.calls[0]);
+		assertClean(line);
+		expect(JSON.parse(log.mock.calls[0][2] as string).dropped).toEqual([
+			'$future_field',
+			'$future_object',
+			'$future_person_field'
+		]);
 		log.mockRestore();
 	});
 });
