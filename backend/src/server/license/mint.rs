@@ -11,7 +11,7 @@ use thiserror::Error;
 
 use super::crypto;
 use super::online::{ONLINE_KEY_SUBJECT, OnlineKeyClaims};
-use super::types::{LicenseClaims, LicensePlan};
+use super::types::{LicenseClaims, LicensePlan, LicenseStatus};
 use crate::server::billing::types::base::PlanStatus;
 use crate::server::organizations::r#impl::base::Organization;
 
@@ -141,6 +141,12 @@ impl LicenseIssuer {
 
     pub fn decode_online_key(&self, token: &str) -> Result<OnlineKeyClaims, OnlineKeyError> {
         decode_online_key(token, &self.decoding)
+    }
+
+    /// Validate an air-gapped key against the key this issuer verifies with.
+    pub fn validate_offline_key(&self, token: &str) -> LicenseStatus {
+        crate::server::license::key::LicenseKey::new(token.to_string())
+            .validate_with(&self.decoding)
     }
 
     /// Mint the entitlement returned to an instance presenting a valid online
@@ -288,7 +294,6 @@ pub(crate) mod tests {
     };
     use crate::server::billing::types::base::{BillingPlan, PlanStatus};
     use crate::server::license::key::LicenseKey;
-    use crate::server::license::types::LicenseStatus;
     use uuid::Uuid;
 
     use crate::server::license::crypto::test_keys;
