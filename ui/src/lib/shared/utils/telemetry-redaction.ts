@@ -61,7 +61,10 @@ const AUTH_SCHEME = /\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 /** A run of the characters addresses, MACs and private hostnames are written with. */
 const TOKEN = /[A-Za-z0-9.:%/[\]_-]+/g;
 
-/** `url` as sent: origin and path, plus only the allowlisted query keys. */
+/**
+ * `url` as sent: scheme, host and path, plus only the allowlisted query keys. A host that is an IP
+ * address or a private name becomes a placeholder: a self-hosted UI is often reached by address.
+ */
 export function sanitizeUrl(url: string): string {
 	let parsed: URL;
 	try {
@@ -75,7 +78,15 @@ export function sanitizeUrl(url: string): string {
 	}
 	const query = kept.toString();
 	const hash = /^#[\w-]*$/.test(parsed.hash) ? parsed.hash : '';
-	return `${parsed.origin}${parsed.pathname}${query ? `?${query}` : ''}${hash}`;
+	return `${parsed.protocol}//${redactHost(parsed.host)}${parsed.pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
+/** `host` or `host:port`, with an IP address or private name replaced and a public domain kept. */
+function redactHost(host: string): string {
+	const name = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+	if (isIp(host) || isIp(name)) return IP_PLACEHOLDER;
+	// A name with no dot (`nas`, `localhost`) only resolves on a private network.
+	return !name.includes('.') || isPrivateHostname(name) ? HOSTNAME_PLACEHOLDER : host;
 }
 
 /**
@@ -190,14 +201,25 @@ const URL_PROPERTIES = [
 	'$prev_pageview_url',
 	'initial_landing_url',
 	'initial_referrer_url',
-	'latest_landing_url'
+	'latest_landing_url',
+	'$lib_custom_api_host'
 ];
+
+/** Properties holding a bare `host:port` that posthog-js fills in on its own. */
+const HOST_PROPERTIES = ['$host', '$session_entry_host'];
+
+/** A quoted value in posthog-js's `$elements_chain` string, such as `attr__title="…"`. */
+const CHAIN_VALUE = /="((?:[^"\\]|\\.)*)"/g;
 
 function cleanProperties(properties: Record<string, unknown> | undefined): void {
 	if (!properties) return;
 	for (const key of URL_PROPERTIES) {
 		const value = properties[key];
 		if (typeof value === 'string' && value !== '$direct') properties[key] = sanitizeUrl(value);
+	}
+	for (const key of HOST_PROPERTIES) {
+		if (typeof properties[key] === 'string')
+			properties[key] = redactHost(properties[key] as string);
 	}
 	if (typeof properties.$pathname === 'string') {
 		properties.$pathname = redact(properties.$pathname);
@@ -207,10 +229,19 @@ function cleanProperties(properties: Record<string, unknown> | undefined): void 
 	}
 	if (Array.isArray(properties.$elements)) {
 		for (const element of properties.$elements as Record<string, unknown>[]) {
-			for (const key of ['$el_text', 'attr__href', 'attr__title', 'attr__aria-label']) {
-				if (typeof element[key] === 'string') element[key] = redact(element[key] as string);
+			for (const [key, value] of Object.entries(element)) {
+				if (typeof value === 'string' && (key === '$el_text' || key.startsWith('attr__'))) {
+					element[key] = redact(value);
+				}
 			}
 		}
+	}
+	// The same element text and attributes again, as one string posthog-js builds from `$elements`.
+	if (typeof properties.$elements_chain === 'string') {
+		properties.$elements_chain = properties.$elements_chain.replace(
+			CHAIN_VALUE,
+			(_match, value: string) => `="${redact(value)}"`
+		);
 	}
 	if (Array.isArray(properties.$exception_list)) {
 		for (const exception of properties.$exception_list as Record<string, unknown>[]) {
@@ -249,11 +280,12 @@ export function beforeSend(event: CaptureResult | null): CaptureResult | null {
 export function logInsteadOfSend(event: CaptureResult | null): null {
 	const sent = beforeSend(event);
 	if (sent) {
-		console.info('[PostHog test mode]', sent.event, {
-			properties: sent.properties,
-			$set: sent.$set,
-			$set_once: sent.$set_once
-		});
+		// A string, so a saved console log holds the whole event rather than a collapsed object.
+		console.info(
+			'[PostHog test mode]',
+			sent.event,
+			JSON.stringify({ properties: sent.properties, $set: sent.$set, $set_once: sent.$set_once })
+		);
 	}
 	return null;
 }

@@ -56,6 +56,15 @@ describe('sanitizeUrl', () => {
 		const sanitized = sanitizeUrl(url);
 		expect(sanitized).toBe('https://app.scanopy.net/verify-email?utm_source=newsletter&tab=hosts');
 	});
+
+	it('replaces a host that is an address or a private name', () => {
+		const hosts = [`${POISON.ipv4}:5173`, `[${POISON.ipv6}]:60072`, POISON.hostname, 'nas:60072'];
+		for (const host of hosts) {
+			const sanitized = sanitizeUrl(`http://${host}/hosts`);
+			assertClean(sanitized);
+			expect(sanitized).not.toContain('nas');
+		}
+	});
 });
 
 function poisonedEvent(): CaptureResult {
@@ -66,7 +75,17 @@ function poisonedEvent(): CaptureResult {
 			$current_url: `https://app.scanopy.net/hosts?search=${POISON.hostname}`,
 			$referrer: `https://${POISON.urlUser}@intranet.example/?q=${POISON.ipv4}`,
 			$el_text: `${POISON.hostname} ${POISON.ipv4} ${POISON.mac}`,
-			$elements: [{ $el_text: POISON.publicDomain, attr__href: `/hosts?ip=${POISON.ipv4}` }],
+			$session_entry_url: `http://${POISON.ipv4}:5173/#sites`,
+			$host: `${POISON.ipv4}:5173`,
+			$lib_custom_api_host: `http://${POISON.hostname}:60072`,
+			$elements: [
+				{
+					$el_text: POISON.publicDomain,
+					attr__href: `/hosts?ip=${POISON.ipv4}`,
+					'attr__data-label': POISON.mac
+				}
+			],
+			$elements_chain: `span.truncate:attr__title="${POISON.hostname} ${POISON.cidr} ${POISON.mac}"nth-child="1";a:attr__href="/hosts?ip=${POISON.ipv4}"text="${POISON.publicDomain}"`,
 			$exception_list: [
 				{
 					type: 'Error',
