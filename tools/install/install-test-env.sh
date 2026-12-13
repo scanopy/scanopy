@@ -52,6 +52,13 @@ running() {
 
 up() {
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
+	local holder
+	holder=$(docker ps --filter "publish=$UI_PORT" --format '{{.Names}}' | head -1)
+	if [ -n "$holder" ]; then
+		echo "Container $holder holds port $UI_PORT, which the test machine's UI needs."
+		echo "Remove it, with everything installed on it, to go on: docker rm -f $holder"
+		exit 1
+	fi
 	case "${1:-}" in
 	compose)
 		docker run -d --name "$NAME" --label scanopy.machine=compose --privileged --hostname scanopy-host \
