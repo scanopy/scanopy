@@ -3,6 +3,8 @@ use super::*;
 use crate::server::billing::types::api::CardBillingDetails;
 use crate::server::billing::types::base::ts_to_chrono;
 use crate::server::shared::types::api::ValidationError;
+use stripe_billing::invoice::{ListInvoice, PayInvoice};
+use stripe_shared::InvoiceStatus;
 use strum::IntoDiscriminant;
 
 impl BillingService {
@@ -44,7 +46,8 @@ impl BillingService {
 
     /// Finalize a client-confirmed SetupIntent: verify it succeeded for this
     /// org's customer and set the collected card as the customer's default
-    /// invoice payment method. Does NOT emit `PaymentMethodAdded` — that event
+    /// invoice payment method. A past-due subscription's open invoices are retried on it
+    /// straight away. Does NOT emit `PaymentMethodAdded` — that event
     /// (which drives the `has_payment_method` mirror, the email, and analytics)
     /// is owned solely by the `payment_method.attached` webhook, so it fires
     /// exactly once. Callers that need an immediate, race-free "card on file?"
@@ -104,27 +107,68 @@ impl BillingService {
             .send(&self.stripe)
             .await?;
 
-        // Saving a card is how an org billed by invoice switches back to card
-        // payments: the next invoice charges it.
         let organization = self.get_organization(organization_id).await?;
-        if let Ok(sub) = self.find_current_subscription(&organization).await
-            && sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice
-        {
-            UpdateSubscription::new(&sub.id)
-                .collection_method(stripe_shared::SubscriptionCollectionMethod::ChargeAutomatically)
-                .send(&self.stripe)
-                .await?;
-            tracing::info!(
-                organization_id = %organization_id,
-                subscription_id = %sub.id,
-                "Subscription switched from invoice billing to card"
-            );
+        if let Ok(sub) = self.find_current_subscription(&organization).await {
+            if sub.collection_method == stripe_shared::SubscriptionCollectionMethod::SendInvoice {
+                // Saving a card is how an org billed by invoice switches back to card
+                // payments: the next invoice charges it.
+                UpdateSubscription::new(&sub.id)
+                    .collection_method(
+                        stripe_shared::SubscriptionCollectionMethod::ChargeAutomatically,
+                    )
+                    .send(&self.stripe)
+                    .await?;
+                tracing::info!(
+                    organization_id = %organization_id,
+                    subscription_id = %sub.id,
+                    "Subscription switched from invoice billing to card"
+                );
+            } else if sub.status == SubscriptionStatus::PastDue {
+                self.retry_open_invoices(organization_id, &sub.id).await?;
+            }
         }
 
         // No PaymentMethodAdded emission here — the `payment_method.attached`
         // webhook is the sole emitter (one event → one mirror flip, one email,
         // one analytics capture). Synchronous "card on file?" callers read
         // Stripe via `customer_has_payment_method`.
+        Ok(())
+    }
+
+    /// Retry a past-due subscription's open invoices now, on the default payment method just
+    /// saved, instead of waiting for Stripe's next scheduled retry. Each is Stripe's own payment
+    /// attempt: it counts against the invoice, and `invoice.paid` or `invoice.payment_failed`
+    /// moves the org's status as a scheduled retry would. A decline leaves the card saved and
+    /// the org past due, so it is logged rather than returned.
+    async fn retry_open_invoices(
+        &self,
+        organization_id: Uuid,
+        subscription_id: &stripe_billing::SubscriptionId,
+    ) -> Result<(), Error> {
+        let open = ListInvoice::new()
+            .subscription(subscription_id.to_string())
+            .status(InvoiceStatus::Open)
+            .send(&self.stripe)
+            .await?
+            .data;
+        for invoice in open {
+            let Some(invoice_id) = invoice.id else {
+                continue;
+            };
+            match PayInvoice::new(invoice_id.clone()).send(&self.stripe).await {
+                Ok(_) => tracing::info!(
+                    organization_id = %organization_id,
+                    invoice_id = %invoice_id,
+                    "Past-due invoice paid with the new payment method"
+                ),
+                Err(e) => tracing::warn!(
+                    organization_id = %organization_id,
+                    invoice_id = %invoice_id,
+                    error = %e,
+                    "Past-due invoice retry declined"
+                ),
+            }
+        }
         Ok(())
     }
 

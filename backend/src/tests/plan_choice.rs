@@ -29,6 +29,9 @@ use crate::server::users::r#impl::permissions::UserOrgPermissions;
 const CUSTOMER_ID: &str = "cus_PlanChoice";
 const PAYMENT_METHOD: &str =
     include_str!("../server/billing/service/fixtures/payment_method_attached.dahlia.json");
+const SETUP_INTENT: &str =
+    include_str!("../server/billing/service/fixtures/setup_intent_succeeded.dahlia.json");
+const INVOICE: &str = include_str!("../server/billing/service/fixtures/invoice.dahlia.json");
 
 /// One request the stand-in received: method, path, and the form fields of its body.
 #[derive(Debug, Clone)]
@@ -53,8 +56,8 @@ struct Account {
     org_id: Uuid,
     /// A card is on the customer.
     has_card: bool,
-    /// The org's live subscription, listed for the customer, as a trial of this plan.
-    live_trial: Option<BillingPlan>,
+    /// The org's live subscription, listed for the customer: its plan and Stripe status.
+    live: Option<(BillingPlan, &'static str)>,
 }
 
 type Log = Arc<Mutex<Vec<Received>>>;
@@ -75,6 +78,16 @@ fn subscription(org_id: Uuid, plan: BillingPlan, status: &str) -> Value {
     sub
 }
 
+/// The renewal invoice of the org's subscription, as `status`.
+fn open_invoice(org_id: Uuid, status: &str) -> Value {
+    let sub: Value = serde_json::from_str(&subscription_for(org_id)).unwrap();
+    let mut invoice: Value = serde_json::from_str(INVOICE).unwrap();
+    invoice["customer"] = CUSTOMER_ID.into();
+    invoice["status"] = status.into();
+    invoice["parent"]["subscription_details"]["subscription"] = sub["id"].clone();
+    invoice
+}
+
 fn plan_of(form: &[(String, String)]) -> Option<BillingPlan> {
     form.iter()
         .find(|(k, _)| k == "metadata[plan]")
@@ -87,8 +100,13 @@ fn stand_in(account: Account, log: Log) -> Router {
         let account = account.clone();
         let log = log.clone();
         async move {
-            let form: Vec<(String, String)> =
-                url::form_urlencoded::parse(&body).into_owned().collect();
+            // Body fields, and the query string's for a GET.
+            let form: Vec<(String, String)> = url::form_urlencoded::parse(&body)
+                .chain(url::form_urlencoded::parse(
+                    uri.query().unwrap_or_default().as_bytes(),
+                ))
+                .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                .collect();
             let path = uri.path().to_string();
             log.lock().unwrap().push(Received {
                 method: method.clone(),
@@ -96,7 +114,8 @@ fn stand_in(account: Account, log: Log) -> Router {
                 form: form.clone(),
             });
             let fallback_plan = account
-                .live_trial
+                .live
+                .map(|(plan, _)| plan)
                 .unwrap_or_else(get_self_hosted_standard_plan);
             let sub = |plan: BillingPlan, status: &str| {
                 subscription(account.org_id, plan, status).to_string()
@@ -135,10 +154,20 @@ fn stand_in(account: Account, log: Log) -> Router {
                 }
                 ("GET", "/v1/subscriptions") => list(
                     account
-                        .live_trial
-                        .map(|plan| vec![subscription(account.org_id, plan, "trialing")])
+                        .live
+                        .map(|(plan, status)| vec![subscription(account.org_id, plan, status)])
                         .unwrap_or_default(),
                 ),
+                ("GET", p) if p.starts_with("/v1/setup_intents/") => {
+                    let mut intent: Value = serde_json::from_str(SETUP_INTENT).unwrap();
+                    intent["customer"] = CUSTOMER_ID.into();
+                    intent.to_string()
+                }
+                // The live subscription's one open invoice: the renewal that failed.
+                ("GET", "/v1/invoices") => list(vec![open_invoice(account.org_id, "open")]),
+                ("POST", p) if p.starts_with("/v1/invoices/") && p.ends_with("/pay") => {
+                    open_invoice(account.org_id, "paid").to_string()
+                }
                 ("POST", "/v1/subscriptions") => {
                     let status = if form.iter().any(|(k, _)| k == "trial_period_days") {
                         "trialing"
@@ -243,7 +272,7 @@ async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
     let license = Account {
         org_id: Uuid::new_v4(),
         has_card: false,
-        live_trial: None,
+        live: None,
     };
     let (billing, org, log) = org_on_stand_in(&state, license.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -258,7 +287,7 @@ async fn every_route_creates_the_customer_with_the_org_name_email_and_id() {
     let cloud = Account {
         org_id: Uuid::new_v4(),
         has_card: false,
-        live_trial: None,
+        live: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
         org.base.plan = get_free_plan();
@@ -307,7 +336,7 @@ async fn a_trial_with_a_scheduled_cancellation_changes_plan_in_place() {
     let account = Account {
         org_id: Uuid::new_v4(),
         has_card: false,
-        live_trial: Some(get_self_hosted_standard_plan()),
+        live: Some((get_self_hosted_standard_plan(), "trialing")),
     };
     let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -363,7 +392,7 @@ async fn an_org_with_no_way_to_pay_is_refused_and_nothing_is_created() {
         let account = Account {
             org_id: Uuid::new_v4(),
             has_card: false,
-            live_trial: None,
+            live: None,
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
 
@@ -400,7 +429,7 @@ async fn an_org_that_paid_before_gets_a_paid_subscription_and_no_trial() {
         let account = Account {
             org_id: Uuid::new_v4(),
             has_card: true,
-            live_trial: None,
+            live: None,
         };
         let (billing, _, log) = org_on_stand_in(&state, account.clone(), shape).await;
 
@@ -426,7 +455,7 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
     let license = Account {
         org_id: Uuid::new_v4(),
         has_card: false,
-        live_trial: None,
+        live: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, license.clone(), |org| {
         org.base.plan = get_self_hosted_standard_plan();
@@ -450,7 +479,7 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
     let cloud = Account {
         org_id: Uuid::new_v4(),
         has_card: false,
-        live_trial: None,
+        live: None,
     };
     let (billing, _, log) = org_on_stand_in(&state, cloud.clone(), |org| {
         org.base.plan = get_free_plan();
@@ -463,4 +492,64 @@ async fn a_license_trial_needs_no_card_and_a_cloud_trial_does() {
     assert!(error.to_string().contains("payment method"), "{error}");
     assert!(created_subscriptions(&log).is_empty());
     assert_eq!(reload(&state, cloud.org_id).await.base.plan_status, None);
+}
+
+/// Saving a card on a past-due subscription asks Stripe to retry its open invoice now, on the
+/// default payment method, rather than charging the new card directly or waiting for Stripe's
+/// next scheduled retry. A subscription in good standing has nothing to retry.
+#[tokio::test]
+async fn saving_a_card_retries_a_past_due_invoice_now() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+
+    for (status, retried) in [("past_due", true), ("active", false)] {
+        let account = Account {
+            org_id: Uuid::new_v4(),
+            has_card: true,
+            live: Some((pro(), status)),
+        };
+        let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
+            org.base.plan = pro();
+            org.base.plan_status = Some(PlanStatus::Active);
+            org.base.stripe_customer_id = Some(CUSTOMER_ID.to_string());
+        })
+        .await;
+        let details = serde_json::from_value(json!({
+            "name": "Lone Oak Networks LLC",
+            "address": {"line1": "1 Main St", "city": "Austin", "postal_code": "78701", "country": "US"}
+        }))
+        .unwrap();
+
+        billing
+            .finalize_payment_method(
+                account.org_id,
+                "seti_PlanChoice".to_string(),
+                details,
+                AuthenticatedEntity::System,
+            )
+            .await
+            .unwrap();
+
+        let paid: Vec<_> = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method == Method::POST && r.path.ends_with("/pay"))
+            .cloned()
+            .collect();
+        if retried {
+            let invoices = requests(&log, Method::GET, "/v1/invoices");
+            assert_eq!(invoices.len(), 1, "{invoices:?}");
+            assert_eq!(invoices[0].field("status"), Some("open"));
+            let sub: Value = serde_json::from_str(&subscription_for(account.org_id)).unwrap();
+            assert_eq!(invoices[0].field("subscription"), sub["id"].as_str());
+            assert_eq!(paid.len(), 1, "{paid:?}");
+            assert_eq!(
+                paid[0].field("payment_method"),
+                None,
+                "a retry, not a direct charge"
+            );
+        } else {
+            assert!(paid.is_empty(), "{paid:?}");
+        }
+    }
 }
