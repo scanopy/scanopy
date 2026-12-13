@@ -64,7 +64,7 @@
 
 	import IssuesTab from '#lib/features/issues/components/IssuesTab.svelte';
 	import SetupTab from '#lib/features/home/components/SetupTab.svelte';
-	import { setupStepsLeft } from '#lib/features/home/setup-list.ts';
+	import { firstStepsOpen, setupStepsLeft } from '#lib/features/home/setup-list.ts';
 
 	let {
 		activeTab = $bindable('topology'),
@@ -171,6 +171,11 @@
 	const setupQuery = useSetupQuery({ enabled: () => homeTabsAvailable });
 	let setupStepsRemaining = $derived(
 		setupStepsLeft(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
+	);
+	// While a first step is open (no daemon, no scan, map never opened), the Setup entry stands out:
+	// tinted, with a pulsing badge.
+	let setupUrgent = $derived(
+		firstStepsOpen(setupQuery.data ?? [], organization ? isPlanLapsed(organization) : false)
 	);
 
 	/**
@@ -646,18 +651,27 @@
 
 	// The badge on a nav item, or null for none: one place that maps an item to its badge (Issues →
 	// its Issues, counted, in the most urgent priority's color; Setup → its steps left, counted).
-	function itemBadge(item: NavItem): { color: string; count?: number } | null {
+	function itemBadge(item: NavItem): { color: string; count?: number; pulse?: boolean } | null {
 		if (item.id === 'issues' && issueCount > 0) {
 			return { color: issuePriorities.getColorHelper(topIssuePriority).rgb, count: issueCount };
 		}
 		if (item.id === 'setup' && setupStepsRemaining > 0) {
-			return { color: SETUP_BADGE_COLOR.rgb, count: setupStepsRemaining };
+			return { color: SETUP_BADGE_COLOR.rgb, count: setupStepsRemaining, pulse: setupUrgent };
 		}
 		return null;
 	}
 
 	const inactiveButtonClass =
 		'text-tertiary hover:text-secondary hover:bg-gray-100 dark:hover:bg-gray-800 border border-(--color-bg-sidebar)';
+	// The Setup entry while a first step is open: tinted blue, the same border width as the
+	// inactive style so nothing shifts.
+	const urgentButtonClass =
+		'border border-blue-500/40 bg-blue-500/10 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300';
+
+	/** The style of an entry that isn't the open tab. */
+	function inactiveClass(item: NavItem): string {
+		return item.id === 'setup' && setupUrgent ? urgentButtonClass : inactiveButtonClass;
+	}
 
 	const sectionHeaderClass =
 		'text-secondary hover:text-primary flex w-full items-center rounded-lg text-xs font-semibold uppercase tracking-wide transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-800/50';
@@ -678,7 +692,7 @@
 		class="{iconOnly ? iconButtonClasses : baseClasses} {activeTab === item.id ||
 		(item.id === 'settings' && showSettings)
 			? 'border border-blue-500/30 bg-blue-100 text-primary dark:border-blue-600 dark:bg-blue-700'
-			: inactiveButtonClass}"
+			: inactiveClass(item)}"
 		style="height: 2rem; padding: 0.375rem 0.75rem;"
 		title={iconOnly || collapsed ? item.label : ''}
 		aria-label={item.label}
@@ -776,7 +790,7 @@
 												onclick={() => handleItemClick(item)}
 												class="{baseClasses} {isItemActive(item)
 													? 'border border-blue-500/30 bg-blue-100 text-primary dark:border-blue-600 dark:bg-blue-700'
-													: inactiveButtonClass}"
+													: inactiveClass(item)}"
 												style="height: 2rem; padding: 0.375rem 0.75rem;"
 												title={collapsed ? item.label : ''}
 											>
@@ -833,7 +847,7 @@
 								class="{baseClasses} {activeTab === configItem.id ||
 								(configItem.id === 'settings' && showSettings)
 									? 'border border-blue-500/30 bg-blue-100 text-primary dark:border-blue-600 dark:bg-blue-700'
-									: inactiveButtonClass}"
+									: inactiveClass(configItem)}"
 								style="height: 2rem; padding: 0.375rem 0.75rem;"
 								title={collapsed ? configItem.label : ''}
 							>

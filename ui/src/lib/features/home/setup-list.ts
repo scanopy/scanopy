@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema';
+import { setupItems } from '#lib/shared/stores/metadata.ts';
 
 export type SetupItem = components['schemas']['SetupItem'];
 export type SetupItemType = components['schemas']['SetupItemDiscriminants'];
@@ -39,6 +40,15 @@ export function setupProgress(entries: SetupListEntry[]): { done: number; total:
 export function setupStepsLeft(entries: SetupListEntry[], lapsed: boolean): number {
 	if (lapsed) return 0;
 	return openEntries(entries).length;
+}
+
+/**
+ * Whether one of the first steps, without which Scanopy maps nothing, is Open. The sidebar's Setup
+ * entry stands out while one is. A lapsed org has none, as in {@link setupStepsLeft}.
+ */
+export function firstStepsOpen(entries: SetupListEntry[], lapsed: boolean): boolean {
+	if (lapsed) return false;
+	return openEntries(entries).some((entry) => setupItems.getMetadata(entry.item.type).first_step);
 }
 
 /** A step's type, to key the list. Every step is org-wide, so its type is its identity. */

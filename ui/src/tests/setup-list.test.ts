@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	doneEntries,
+	firstStepsOpen,
 	openEntries,
 	setupProgress,
 	setupStepsLeft,
@@ -35,5 +36,24 @@ describe('Setup list', () => {
 	it('counts only Open steps as left, and leaves a lapsed org none', () => {
 		expect(setupStepsLeft(entries, false)).toBe(1);
 		expect(setupStepsLeft(entries, true)).toBe(0);
+	});
+
+	it('reports a first step Open, and none for a lapsed org', () => {
+		expect(firstStepsOpen(entries, false)).toBe(true);
+		expect(firstStepsOpen(entries, true)).toBe(false);
+	});
+
+	it('reports no first step when only later steps are Open', () => {
+		const later = [
+			setupEntry('InstallDaemon', 'Done'),
+			setupEntry('OpenTopology', 'Done'),
+			setupEntry('Tags', 'Open')
+		];
+		expect(firstStepsOpen(later, false)).toBe(false);
+	});
+
+	it('ignores a first step that is Locked', () => {
+		const locked = [setupEntry('OpenTopology', 'Locked'), setupEntry('Tags', 'Open')];
+		expect(firstStepsOpen(locked, false)).toBe(false);
 	});
 });

@@ -113,10 +113,10 @@ pub enum SetupItem {
 }
 
 impl SetupItemDiscriminants {
-    /// Whether the Setup sweep reports an Open step of this type opening and clearing, and on a
-    /// trial, left open a day: the first steps without which Scanopy maps nothing, and a
-    /// license-plan org's server, without which its key does nothing.
-    pub fn alerts_when_stuck(self) -> bool {
+    /// Whether this is one of the first steps: the ones without which Scanopy maps nothing, and a
+    /// license-plan org's server, without which its key does nothing. The sidebar's Setup entry
+    /// stands out while one is Open.
+    pub fn is_first_step(self) -> bool {
         match self {
             Self::InstallServer | Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => {
                 true
@@ -135,26 +135,18 @@ impl SetupItemDiscriminants {
         }
     }
 
+    /// Whether the Setup sweep reports an Open step of this type opening and clearing, and on a
+    /// trial, left open a day: the [first steps](Self::is_first_step).
+    pub fn alerts_when_stuck(self) -> bool {
+        self.is_first_step()
+    }
+
     /// Whether a user can dismiss an Open step of this type from the Setup list. Dismissing
     /// records it in `organizations.setup`, so it reads as done for the whole org from then on.
-    /// The first steps can't be dismissed: a working install needs every one of them.
+    /// The [first steps](Self::is_first_step) can't be dismissed: a working install needs every
+    /// one of them.
     pub fn dismissable(self) -> bool {
-        match self {
-            Self::InstallServer | Self::InstallDaemon | Self::RunFirstScan | Self::OpenTopology => {
-                false
-            }
-            Self::AnswerReferralSource
-            | Self::AnswerProfile
-            | Self::ExploreViews
-            | Self::ApplicationTags
-            | Self::DependencyTutorial
-            | Self::Dependencies
-            | Self::Tags
-            | Self::InviteTeam
-            | Self::MultiSite
-            | Self::ApiKeys
-            | Self::Share => true,
-        }
+        !self.is_first_step()
     }
 
     /// The label of the button on the step's Setup row, which the Setup digest's link reads too.
@@ -302,6 +294,7 @@ impl TypeMetadataProvider for SetupItemDiscriminants {
     fn metadata(&self) -> serde_json::Value {
         serde_json::json!({
             "dismissable": self.dismissable(),
+            "first_step": self.is_first_step(),
             "action_label": self.action_label(),
             "question": self.is_question(),
         })

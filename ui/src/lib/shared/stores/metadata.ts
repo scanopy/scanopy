@@ -799,6 +799,9 @@ export const runStatuses = createTypeMetadataHelpers<'run_statuses', RunStatusMe
 export interface SetupItemMetadata {
 	/** The user can dismiss an Open step, which reads as done for the whole org from then on. */
 	dismissable: boolean;
+	/** One of the first steps, without which Scanopy maps nothing. The sidebar's Setup entry
+	 * stands out while one is Open. */
+	first_step: boolean;
 	/** The step asks about the user rather than the network. */
 	question: boolean;
 	/** The label of the button on the step's row, which the Setup digest's link reads too. */
