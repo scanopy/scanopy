@@ -185,7 +185,7 @@
 							<!-- A trial leads: what this costs now is nothing. The price after it follows, so it
 							     is never news when the trial ends. -->
 							{#if trial}
-								<p class="mt-1 text-base font-medium text-success">{trial}</p>
+								<p class="mt-1 text-sm text-primary">{trial}</p>
 								<p class="text-sm text-tertiary">
 									{settings_serverSetup_thenPrice({ price })}
 									{settings_serverSetup_plusTax()}
