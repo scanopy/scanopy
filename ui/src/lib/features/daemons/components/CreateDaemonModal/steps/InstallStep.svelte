@@ -52,7 +52,9 @@
 		common_firstDiscoveryEmailHint,
 		common_viewTopology,
 		daemons_troubleshoot_waitingTitle,
+		daemons_troubleshoot_waitingTitleServerPoll,
 		daemons_troubleshoot_waitingDesc,
+		daemons_troubleshoot_waitingDescServerPoll,
 		daemons_troubleshoot_troubleTitle,
 		daemons_troubleshoot_troubleTitleServerPoll,
 		daemons_troubleshoot_connectedTitle,
@@ -327,10 +329,14 @@
 				{:else}
 					<div>
 						<h3 class="text-base font-semibold text-primary">
-							{daemons_troubleshoot_waitingTitle()}
+							{isServerPoll
+								? daemons_troubleshoot_waitingTitleServerPoll()
+								: daemons_troubleshoot_waitingTitle()}
 						</h3>
 						<p class="mt-1 text-sm text-secondary">
-							{daemons_troubleshoot_waitingDesc()}
+							{isServerPoll
+								? daemons_troubleshoot_waitingDescServerPoll()
+								: daemons_troubleshoot_waitingDesc()}
 						</p>
 					</div>
 				{/if}
