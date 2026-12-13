@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ExternalLink } from '@lucide/svelte';
+	import { ExternalLink, Loader2 } from '@lucide/svelte';
 	import CodeContainer from '#lib/shared/components/data/CodeContainer.svelte';
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
@@ -78,6 +78,11 @@
 		generateError: string | null;
 		/** When the trial ends and what the plan costs after it, said before the key is issued. */
 		trialPriceNote: string | null;
+		/** The button that issues the key: the step's one action until the key exists. */
+		generateLabel: string;
+		generating: boolean;
+		generateDisabled: boolean;
+		onGenerate: () => void;
 		emailAskedUnverified: boolean;
 		onOsSelect: (os: ServerOs) => void;
 		/** A choice changed the command, so it has to be copied again. */
@@ -99,6 +104,10 @@
 		keyMatches,
 		generateError,
 		trialPriceNote,
+		generateLabel,
+		generating,
+		generateDisabled,
+		onGenerate,
 		emailAskedUnverified,
 		onOsSelect,
 		onChoiceChange,
@@ -285,11 +294,25 @@
 	{#if pickHint}
 		<p class="text-sm text-secondary">{pickHint}</p>
 	{/if}
-	{#if !keyMatches && trialPriceNote}
-		<p class="text-sm text-secondary">{trialPriceNote}</p>
-	{/if}
-	<!-- The key is issued here, by the footer's button, so why it failed shows beside it. -->
-	{#if !keyMatches && generateError}
-		<InlineDanger title={generateError} />
+	{#if !keyMatches}
+		<!-- Issuing the key is the step's one action, so it stands alone in the step, with what the
+		     trial costs under it and why a request failed under that. -->
+		<div class="flex flex-col items-center gap-3 pt-4">
+			<button
+				type="button"
+				class="btn-primary btn-primary-lg flex w-full max-w-sm items-center justify-center gap-2"
+				disabled={generateDisabled}
+				onclick={onGenerate}
+			>
+				{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{/if}
+				{#key generateLabel}<span>{generateLabel}</span>{/key}
+			</button>
+			{#if trialPriceNote}
+				<p class="max-w-md text-center text-xs text-secondary">{trialPriceNote}</p>
+			{/if}
+		</div>
+		{#if generateError}
+			<InlineDanger title={generateError} />
+		{/if}
 	{/if}
 {/if}

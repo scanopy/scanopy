@@ -883,21 +883,9 @@
 				{ role: 'cancel', label: common_close(), onClick: handleClose }
 			];
 		}
-		// No key of the chosen type yet: issuing it is the step's one action, once every choice is
-		// made. While the trial is pending, the button says it starts the trial.
-		if (!keyMatches) {
-			return [
-				{
-					role: 'primary',
-					label: trialPending
-						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
-						: settings_serverSetup_generateKey(),
-					onClick: generateKey,
-					busy: generating,
-					disabled: generating || !choicesComplete
-				}
-			];
-		}
+		// No key of the chosen type yet: issuing it is the step's one action, and the step shows it
+		// itself, centered with what the trial costs beneath it, so the footer has none.
+		if (!keyMatches) return [];
 		return [
 			...(hasEmail
 				? [
@@ -1033,6 +1021,12 @@
 					{keyMatches}
 					{generateError}
 					{trialPriceNote}
+					generateLabel={trialPending
+						? settings_serverSetup_generateKeyStartTrial({ days: trialDays })
+						: settings_serverSetup_generateKey()}
+					{generating}
+					generateDisabled={generating || !choicesComplete}
+					onGenerate={generateKey}
 					{emailAskedUnverified}
 					onOsSelect={selectOs}
 					onChoiceChange={resetCopied}
