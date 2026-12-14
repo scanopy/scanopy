@@ -1,5 +1,6 @@
 import type { FormValue } from '#lib/shared/components/forms/validators.ts';
 import type { ServerInstallSettings } from '#lib/features/billing/queries.ts';
+import type { ServerHealth } from '#lib/features/servers/queries.ts';
 import {
 	settings_serverSetup_databasePartInvalid,
 	settings_serverSetup_retentionInvalid,
@@ -141,4 +142,24 @@ export function defaultServerName(base: string, taken: (string | null | undefine
 	let n = 2;
 	while (names.has(`${base} ${n}`)) n += 1;
 	return `${base} ${n}`;
+}
+
+/**
+ * Whether a server still awaits its install. A new setup of the same key type and class saves
+ * over it rather than adding a server, so its name is free for the new setup to take.
+ */
+export function awaitsInstall(health: ServerHealth): boolean {
+	switch (health) {
+		case 'install_failed':
+		case 'installing':
+		case 'awaiting_connection':
+		case 'unconfirmed':
+			return true;
+		case 'over_limit':
+		case 'not_checking_in':
+		case 'outdated':
+		case 'confirmed':
+		case 'healthy':
+			return false;
+	}
 }

@@ -33,6 +33,7 @@
 	import {
 		DATABASE_PASSWORD_PLACEHOLDER,
 		DEFAULT_VALUES,
+		awaitsInstall,
 		defaultServerName,
 		LICENSE_KEY_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER,
@@ -592,7 +593,7 @@
 			opened ??
 				defaultServerName(
 					settings_serverSetup_defaultServerName({ organization: organizationQuery.data.name }),
-					servers.map((s) => s.name)
+					servers.filter((s) => !awaitsInstall(s.health)).map((s) => s.name)
 				)
 		);
 	});
