@@ -945,7 +945,7 @@
 	"daemons_troubleshoot_logFileMounted": "Or on the host via mounted volume:",
 	"daemons_troubleshoot_logFileOrJournal": "Or via systemd journal:",
 	"daemons_troubleshoot_processNotFound": "If the process is not running, go back and re-run the install command.",
-	"daemons_troubleshoot_reachablePolling": "Daemon is reachable and healthy — the server will register it on its next polling cycle",
+	"daemons_troubleshoot_reachablePolling": "The daemon answers. The server connects to it at its next poll.",
 	"daemons_troubleshoot_reviewInstallCommand": "Review Install Command",
 	"daemons_troubleshoot_stillStuck": "Still stuck?",
 	"daemons_troubleshoot_stillStuckDesc": "If none of the above resolved the issue, reach out for help:",
