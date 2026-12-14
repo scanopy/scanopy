@@ -33,6 +33,7 @@
 	import {
 		DATABASE_PASSWORD_PLACEHOLDER,
 		DEFAULT_VALUES,
+		awaitsInstall,
 		defaultServerName,
 		LICENSE_KEY_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER,
@@ -592,7 +593,7 @@
 			opened ??
 				defaultServerName(
 					settings_serverSetup_defaultServerName({ organization: organizationQuery.data.name }),
-					servers.map((s) => s.name)
+					servers.filter((s) => !awaitsInstall(s.health)).map((s) => s.name)
 				)
 		);
 	});
@@ -846,6 +847,8 @@
 
 	function onPrepareCopied() {
 		copiedPrepare = true;
+		// The copied download starts a new run: an earlier run's report isn't this one's progress.
+		staleReportAt = setupServer?.install_report?.at ?? null;
 		pushSuccess(common_copied());
 		trackCopy('download');
 	}
@@ -1163,6 +1166,7 @@
 					onChoiceChange={resetCopied}
 					{onCopied}
 					{onPrepareCopied}
+					prepareCopied={copiedPrepare}
 					report={installReport}
 				/>
 			{/if}

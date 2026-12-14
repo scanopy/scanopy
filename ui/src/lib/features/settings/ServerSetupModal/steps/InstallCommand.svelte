@@ -108,6 +108,8 @@
 		onChoiceChange: () => void;
 		onCopied: () => void;
 		onPrepareCopied: () => void;
+		/** The download command was copied, from this step or the footer. */
+		prepareCopied: boolean;
 		/** The latest report on the setup's server, which an air-gapped download sends. */
 		report: components['schemas']['InstallReport'] | null;
 	}
@@ -135,6 +137,7 @@
 		onChoiceChange,
 		onCopied,
 		onPrepareCopied,
+		prepareCopied,
 		report
 	}: Props = $props();
 
@@ -304,6 +307,7 @@
 			installLabel={settings_serverSetup_airGappedInstallLabel()}
 			target="server"
 			{report}
+			downloadCopied={prepareCopied}
 			onDownloadCopied={onPrepareCopied}
 		/>
 	{:else}
