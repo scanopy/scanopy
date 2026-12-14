@@ -3769,7 +3769,7 @@
 	"settings_serverSetup_dockerCompose": "Docker Compose",
 	"settings_serverSetup_dockerInstallGuide": "Docker's install guide",
 	"settings_serverSetup_dockerLinuxNote": "On Linux, run the command with sudo, or as a user in the docker group.",
-	"settings_serverSetup_dockerMacNote": "On macOS, open Docker Desktop once and accept its terms, or the download stops.",
+	"settings_serverSetup_dockerMacNote": "On macOS, open Docker Desktop once and accept its terms, or the command stops.",
 	"settings_serverSetup_dockerWindowsNote": "On Windows, Docker Desktop needs WSL2, and turning it on can take a restart.",
 	"settings_serverSetup_featureAdminContactDescription": "Show your email address to people turned away because the server has as many organizations as your plan allows, so they can ask you for an invite.",
 	"settings_serverSetup_featureAdminContactTitle": "Show a contact address to turned-away sign-ups",
