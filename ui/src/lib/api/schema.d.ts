@@ -4723,19 +4723,19 @@ export interface components {
             /**
              * @description Association between a service and a port / interface that the service is listening on
              * @example {
-             *       "created_at": "2026-12-14T21:15:37.973663Z",
+             *       "created_at": "2026-12-14T22:21:35.522266Z",
              *       "first_discovery_id": null,
-             *       "id": "83406357-7ddb-4a81-8bb2-15c7d4a747ce",
+             *       "id": "782092b7-00ac-458a-8830-38ccf0d7f749",
              *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *       "last_discovery_id": null,
-             *       "last_seen_at": "2026-12-14T21:15:37.973663Z",
+             *       "last_seen_at": "2026-12-14T22:21:35.522266Z",
              *       "lineage_id": null,
              *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "type": "Port",
-             *       "updated_at": "2026-12-14T21:15:37.973663Z",
-             *       "valid_from": "2026-12-14T21:15:37.973663Z",
+             *       "updated_at": "2026-12-14T22:21:35.522266Z",
+             *       "valid_from": "2026-12-14T22:21:35.522266Z",
              *       "valid_to": null
              *     }
              */
@@ -5530,7 +5530,7 @@ export interface components {
              *       "created_at": "2026-01-15T10:30:00Z",
              *       "credential_assignments": [],
              *       "description": "Primary web server",
-             *       "device_type": "AccessControl",
+             *       "device_type": "Server",
              *       "device_type_source": {
              *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *         "service_name": "nginx",
@@ -5663,19 +5663,19 @@ export interface components {
              *         {
              *           "bindings": [
              *             {
-             *               "created_at": "2026-12-14T21:15:37.932065Z",
+             *               "created_at": "2026-12-14T22:21:35.482748Z",
              *               "first_discovery_id": null,
-             *               "id": "6446cb11-e721-4e5f-8320-d8762294739a",
+             *               "id": "6ea52dc3-1d26-4126-83d3-1f605846242d",
              *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *               "last_discovery_id": null,
-             *               "last_seen_at": "2026-12-14T21:15:37.932065Z",
+             *               "last_seen_at": "2026-12-14T22:21:35.482748Z",
              *               "lineage_id": null,
              *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *               "type": "Port",
-             *               "updated_at": "2026-12-14T21:15:37.932065Z",
-             *               "valid_from": "2026-12-14T21:15:37.932065Z",
+             *               "updated_at": "2026-12-14T22:21:35.482748Z",
+             *               "valid_from": "2026-12-14T22:21:35.482748Z",
              *               "valid_to": null
              *             }
              *           ],
@@ -5688,7 +5688,7 @@ export interface components {
              *           "lineage_id": null,
              *           "name": "nginx",
              *           "position": 0,
-             *           "service_definition": "myQ",
+             *           "service_definition": "ManageEngine OpManager",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "source": {
              *             "type": "Manual"
@@ -6962,19 +6962,19 @@ export interface components {
              * @example {
              *       "bindings": [
              *         {
-             *           "created_at": "2026-12-14T21:15:37.965750Z",
+             *           "created_at": "2026-12-14T22:21:35.514501Z",
              *           "first_discovery_id": null,
-             *           "id": "e5da65a3-e391-43bd-bbdc-980cc56769f6",
+             *           "id": "18f0d071-dba6-4fc0-b411-2a5fd5ebaf51",
              *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
              *           "last_discovery_id": null,
-             *           "last_seen_at": "2026-12-14T21:15:37.965750Z",
+             *           "last_seen_at": "2026-12-14T22:21:35.514501Z",
              *           "lineage_id": null,
              *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
              *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
              *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *           "type": "Port",
-             *           "updated_at": "2026-12-14T21:15:37.965750Z",
-             *           "valid_from": "2026-12-14T21:15:37.965750Z",
+             *           "updated_at": "2026-12-14T22:21:35.514501Z",
+             *           "valid_from": "2026-12-14T22:21:35.514501Z",
              *           "valid_to": null
              *         }
              *       ],
@@ -6987,7 +6987,7 @@ export interface components {
              *       "lineage_id": null,
              *       "name": "nginx",
              *       "position": 0,
-             *       "service_definition": "myQ",
+             *       "service_definition": "ManageEngine OpManager",
              *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
              *       "source": {
              *         "type": "Manual"
@@ -9064,19 +9064,19 @@ export interface components {
         /**
          * @description Association between a service and a port / interface that the service is listening on
          * @example {
-         *       "created_at": "2026-12-14T21:15:37.932790Z",
+         *       "created_at": "2026-12-14T22:21:35.483445Z",
          *       "first_discovery_id": null,
-         *       "id": "419a76e0-f11d-4e93-bd6d-e2514887981f",
+         *       "id": "a219e328-2a96-4f6f-ba7a-554803ee5fe8",
          *       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *       "last_discovery_id": null,
-         *       "last_seen_at": "2026-12-14T21:15:37.932790Z",
+         *       "last_seen_at": "2026-12-14T22:21:35.483445Z",
          *       "lineage_id": null,
          *       "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *       "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "type": "Port",
-         *       "updated_at": "2026-12-14T21:15:37.932790Z",
-         *       "valid_from": "2026-12-14T21:15:37.932790Z",
+         *       "updated_at": "2026-12-14T22:21:35.483445Z",
+         *       "valid_from": "2026-12-14T22:21:35.483445Z",
          *       "valid_to": null
          *     }
          */
@@ -9578,7 +9578,7 @@ export interface components {
          *           "id": "550e8400-e29b-41d4-a716-446655440007",
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "myQ",
+         *           "service_definition": "ManageEngine OpManager",
          *           "tags": [],
          *           "virtualization_metadata": null,
          *           "virtualization_service_id": null
@@ -12984,7 +12984,7 @@ export interface components {
          *       "created_at": "2026-01-15T10:30:00Z",
          *       "credential_assignments": [],
          *       "description": "Primary web server",
-         *       "device_type": "AccessControl",
+         *       "device_type": "Server",
          *       "device_type_source": {
          *         "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *         "service_name": "nginx",
@@ -13117,19 +13117,19 @@ export interface components {
          *         {
          *           "bindings": [
          *             {
-         *               "created_at": "2026-12-14T21:15:37.931202Z",
+         *               "created_at": "2026-12-14T22:21:35.481897Z",
          *               "first_discovery_id": null,
-         *               "id": "9c4fa6fe-cffd-4aa5-bae6-95b8f05f2dad",
+         *               "id": "de535567-02e0-4b56-9423-08065f0923bb",
          *               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *               "last_discovery_id": null,
-         *               "last_seen_at": "2026-12-14T21:15:37.931202Z",
+         *               "last_seen_at": "2026-12-14T22:21:35.481897Z",
          *               "lineage_id": null,
          *               "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *               "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *               "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *               "type": "Port",
-         *               "updated_at": "2026-12-14T21:15:37.931202Z",
-         *               "valid_from": "2026-12-14T21:15:37.931202Z",
+         *               "updated_at": "2026-12-14T22:21:35.481897Z",
+         *               "valid_from": "2026-12-14T22:21:35.481897Z",
          *               "valid_to": null
          *             }
          *           ],
@@ -13142,7 +13142,7 @@ export interface components {
          *           "lineage_id": null,
          *           "name": "nginx",
          *           "position": 0,
-         *           "service_definition": "myQ",
+         *           "service_definition": "ManageEngine OpManager",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "source": {
          *             "type": "Manual"
@@ -13856,6 +13856,9 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "settings_missing";
+        } | {
+            /** @enum {string} */
+            type: "folder_mismatch";
         } | {
             /** @enum {string} */
             type: "database_install_failed";
@@ -18053,19 +18056,19 @@ export interface components {
          * @example {
          *       "bindings": [
          *         {
-         *           "created_at": "2026-12-14T21:15:37.932504Z",
+         *           "created_at": "2026-12-14T22:21:35.483174Z",
          *           "first_discovery_id": null,
-         *           "id": "0dce04ab-882f-4a0c-a976-6a329d1d3bed",
+         *           "id": "2953da57-7b3c-431a-8f06-e96b95684c52",
          *           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
          *           "last_discovery_id": null,
-         *           "last_seen_at": "2026-12-14T21:15:37.932504Z",
+         *           "last_seen_at": "2026-12-14T22:21:35.483174Z",
          *           "lineage_id": null,
          *           "port_id": "550e8400-e29b-41d4-a716-446655440006",
          *           "service_id": "550e8400-e29b-41d4-a716-446655440007",
          *           "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *           "type": "Port",
-         *           "updated_at": "2026-12-14T21:15:37.932504Z",
-         *           "valid_from": "2026-12-14T21:15:37.932504Z",
+         *           "updated_at": "2026-12-14T22:21:35.483174Z",
+         *           "valid_from": "2026-12-14T22:21:35.483174Z",
          *           "valid_to": null
          *         }
          *       ],
@@ -18078,7 +18081,7 @@ export interface components {
          *       "lineage_id": null,
          *       "name": "nginx",
          *       "position": 0,
-         *       "service_definition": "myQ",
+         *       "service_definition": "ManageEngine OpManager",
          *       "site_id": "550e8400-e29b-41d4-a716-446655440002",
          *       "source": {
          *         "type": "Manual"
@@ -19539,7 +19542,7 @@ export interface components {
              * @default {
              *       "Application": [
              *         {
-             *           "id": "4564e736-3cbe-4b7c-bc37-40c47186fade",
+             *           "id": "f7d9c040-50ba-4c58-a83f-0588f54b6689",
              *           "rule": {
              *             "ByApplication": {
              *               "tag_ids": []
@@ -19549,23 +19552,23 @@ export interface components {
              *       ],
              *       "L2Physical": [
              *         {
-             *           "id": "0246dace-8037-4b37-8819-82d32ff81b11",
+             *           "id": "6e1d5238-3acb-4f78-8872-d869443711ce",
              *           "rule": "ByHost"
              *         }
              *       ],
              *       "L3Logical": [
              *         {
-             *           "id": "18dfa47c-dcc1-4f52-b54b-c832a980d947",
+             *           "id": "98ea3e57-f260-44fe-9748-35ec9befabdc",
              *           "rule": "BySubnet"
              *         },
              *         {
-             *           "id": "304e61db-d776-49f6-a316-d38ac7411697",
+             *           "id": "b2fa2a27-aa1f-4e36-a016-90d4d6e3b5b5",
              *           "rule": "MergeContainerBridges"
              *         }
              *       ],
              *       "Workloads": [
              *         {
-             *           "id": "0246dace-8037-4b37-8819-82d32ff81b11",
+             *           "id": "6e1d5238-3acb-4f78-8872-d869443711ce",
              *           "rule": "ByHost"
              *         }
              *       ]
@@ -19579,19 +19582,19 @@ export interface components {
              *     takes the rules for an organization with no stated use case.
              * @default [
              *       {
-             *         "id": "3b95ee59-99c0-4989-a071-9d9b4e8b4a06",
+             *         "id": "a5e96b38-2bab-4a2d-a1c4-7ab020e25579",
              *         "rule": "ByTrunkPort"
              *       },
              *       {
-             *         "id": "dae53d25-82a5-46ca-94af-4dddd0d02f07",
+             *         "id": "97825fea-d8c0-44ea-bbc3-0ec6c06ae647",
              *         "rule": "ByVLAN"
              *       },
              *       {
-             *         "id": "36a36725-cde5-48f2-8ca7-32dfa92b863a",
+             *         "id": "367a8001-00af-4292-b6f6-ded585e7ed86",
              *         "rule": "ByPortOpStatus"
              *       },
              *       {
-             *         "id": "d3502673-e4c6-4f82-9f50-131032990ad8",
+             *         "id": "acdf870b-03e2-4f8f-a0d7-24cd379e023d",
              *         "rule": {
              *           "ByServiceCategory": {
              *             "categories": [
@@ -19612,7 +19615,7 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "a8868b4c-9a06-4ab6-a407-e8a144de77aa",
+             *         "id": "5db86a77-698b-4c08-a5ed-dbd4c0edd904",
              *         "rule": {
              *           "ByTag": {
              *             "tag_ids": [],
@@ -19621,19 +19624,19 @@ export interface components {
              *         }
              *       },
              *       {
-             *         "id": "0e6b5a4b-f5d1-4643-b098-01f146687384",
+             *         "id": "b3f9d06f-4905-43ed-8265-42b39c1cc5ef",
              *         "rule": "ByDeviceType"
              *       },
              *       {
-             *         "id": "d2c91d03-cfc7-4715-b51b-e48961199a53",
+             *         "id": "3849ce43-4b4e-475e-b30e-f14241767b07",
              *         "rule": "ByHypervisor"
              *       },
              *       {
-             *         "id": "0a4d8f63-6b02-4880-aa79-9f156ea1aac3",
+             *         "id": "5c854026-d78b-4872-b864-d52d052af240",
              *         "rule": "ByContainerRuntime"
              *       },
              *       {
-             *         "id": "beb8ab33-198f-4922-a8fb-d86f8489318e",
+             *         "id": "cff9791e-060f-4cc4-b9eb-8910e19461d0",
              *         "rule": "ByStack"
              *       }
              *     ]
