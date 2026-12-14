@@ -136,9 +136,14 @@ impl PortReport {
         let Some(path) = self.file_path() else {
             return;
         };
-        if let Ok(bytes) = serde_json::to_vec(&report)
-            && let Err(e) = std::fs::write(&path, bytes)
-        {
+        // A failure before the install creates the config folder still has a report to keep.
+        let written = serde_json::to_vec(&report).map_err(std::io::Error::from).and_then(|bytes| {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&path, bytes)
+        });
+        if let Err(e) = written {
             println!("    Couldn't save this step's report for the server ({e}).");
         }
     }
