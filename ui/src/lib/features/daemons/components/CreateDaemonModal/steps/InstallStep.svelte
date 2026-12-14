@@ -72,6 +72,7 @@
 		daemons_troubleshoot_healthUnreachable,
 		daemons_troubleshoot_healthUnreachableDesc,
 		daemons_copiedFolder_copyStep,
+		daemons_copiedFolder_installDescription,
 		daemons_copiedFolder_installLabel
 	} from '#lib/paraglide/messages.js';
 
@@ -178,9 +179,11 @@
 			: null
 	);
 	let installDescription = $derived(
-		serverBundleVersion
-			? daemons_offline_installCommandDescription({ version: serverBundleVersion })
-			: daemons_installCommandDescription()
+		copiedFolder
+			? daemons_copiedFolder_installDescription()
+			: serverBundleVersion
+				? daemons_offline_installCommandDescription({ version: serverBundleVersion })
+				: daemons_installCommandDescription()
 	);
 
 	// MSI support is hidden for now (revisit later) — flip this back on to restore the
@@ -434,7 +437,7 @@
 					>
 						{daemons_troubleshoot_testReachability()}
 					</button>
-				<!-- The daemon answered a test: the server connects at its next poll, so the checklist would
+					<!-- The daemon answered a test: the server connects at its next poll, so the checklist would
 				     only flash until it does. -->
 				{:else if serverPollReachable}
 					<InlineSuccess title={daemons_troubleshoot_reachablePolling()} />

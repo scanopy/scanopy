@@ -861,9 +861,7 @@ async fn email_install_command(
         .send_install_command_email(
             email,
             steps,
-            crate::server::email::messages::install_command::InstallTarget::Daemon {
-                os: request.os.into(),
-            },
+            crate::server::email::messages::install_command::InstallTarget::Daemon,
         )
         .await?;
 
