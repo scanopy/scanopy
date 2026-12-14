@@ -5,7 +5,6 @@
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
-	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
@@ -251,10 +250,10 @@
 {#if windows}
 	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
 {:else if airGapped}
-	<InlineInfo>
+	<p class="text-xs text-tertiary">
 		{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
 		<CopyableValue variant="inline" value={detectCommand} />
-	</InlineInfo>
+	</p>
 {/if}
 {#if command}
 	<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
