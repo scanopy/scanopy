@@ -205,7 +205,9 @@ pub enum LicenseHomeTab {
     /// license org on Scanopy Cloud has none, so it invites only roles that reach every site.
     Users,
     /// The servers set up with the license key: the list, its filters and export, the slots in use,
-    /// saving a setup, renaming, marking running and deleting.
+    /// saving a setup, renaming, marking running and deleting. Also the live-update stream, which
+    /// refreshes the list and the setup modal as an install reports its stages. The org has no
+    /// sites, so the stream sends it only its servers' updates.
     Servers,
 }
 
@@ -213,7 +215,8 @@ impl LicenseHomeTab {
     fn opens(self, method: &Method, path: &str) -> bool {
         match self {
             LicenseHomeTab::Servers => {
-                path == "/api/v1/servers"
+                (*method == Method::GET && path == "/api/v1/live-updates/stream")
+                    || path == "/api/v1/servers"
                     || path
                         .strip_prefix("/api/v1/servers/")
                         .is_some_and(|rest| !rest.is_empty())
@@ -288,5 +291,25 @@ pub(crate) fn settings_route(method: &Method, path: &str) -> bool {
         Method::PUT => single_entity(ORGANIZATIONS) || single_entity(USERS),
         Method::DELETE => single_entity(ORGANIZATIONS),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_license_org_reads_the_live_update_stream_with_its_servers_tab() {
+        let stream = "/api/v1/live-updates/stream";
+        assert!(license_plan_route(
+            &[LicenseHomeTab::Servers],
+            &Method::GET,
+            stream
+        ));
+        assert!(!license_plan_route(
+            &[LicenseHomeTab::Setup, LicenseHomeTab::Issues],
+            &Method::GET,
+            stream
+        ));
     }
 }
