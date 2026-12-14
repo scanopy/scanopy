@@ -424,7 +424,14 @@
 				{#if installReport}
 					<InstallStages target="daemon" report={installReport} />
 				{/if}
-				{#if reachProblem}
+				{#if isServerPoll && !installReport && isCheckingHealth && !healthResult}
+					<!-- The reachability test that entering this state runs: its answer replaces the
+					     checklist, so the checklist would only flash until it lands. -->
+					<div class="flex items-center gap-2">
+						<Loader2 class="h-4 w-4 animate-spin text-primary" />
+						<p class="text-sm text-secondary">{daemons_troubleshoot_testingConnection()}</p>
+					</div>
+				{:else if reachProblem}
 					<InlineDanger
 						title={daemonReachProblems.getName(reachProblem)}
 						body={daemonReachProblems.getDescription(reachProblem)}
