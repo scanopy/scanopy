@@ -110,6 +110,7 @@
 	onOpen={handleOpen}
 	{actions}
 	name="server-upgrade"
+	entityId={serverId ?? undefined}
 >
 	{#snippet headerIcon()}
 		<ModalHeaderIcon Icon={ArrowBigUpDash} color={colorHelper.color} />
