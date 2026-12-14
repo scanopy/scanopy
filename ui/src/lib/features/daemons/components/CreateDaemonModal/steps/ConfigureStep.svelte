@@ -22,6 +22,8 @@
 		daemons_config_mode,
 		daemons_config_modeDaemonPollHelp,
 		daemons_config_modeServerPollHelp,
+		daemons_mode_daemonPoll,
+		daemons_mode_serverPoll,
 		daemons_config_namePlaceholder,
 		daemons_config_portHelpServerPoll,
 		daemons_siteCannotChange,
@@ -177,7 +179,7 @@
 				options={[
 					{
 						value: 'daemon_poll',
-						label: (modeDef.options ?? [])[0]?.label() ?? 'Daemon Poll',
+						label: daemons_mode_daemonPoll(),
 						helpText: daemonPollBlocked
 							? daemons_daemonPollNeedsPublicUrl({ url: configQuery.data?.public_url ?? '' })
 							: daemons_config_modeDaemonPollHelp(),
@@ -185,7 +187,7 @@
 					},
 					{
 						value: 'server_poll',
-						label: (modeDef.options ?? [])[1]?.label() ?? 'Server Poll',
+						label: daemons_mode_serverPoll(),
 						helpText: daemons_config_modeServerPollHelp()
 					}
 				]}
