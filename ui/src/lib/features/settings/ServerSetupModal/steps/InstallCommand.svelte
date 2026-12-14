@@ -187,17 +187,16 @@
 	);
 </script>
 
-<OsSelector
-	osOptions={SERVER_OSES}
-	selectedOS={os}
-	onOsSelect={(value) => onOsSelect(value as ServerOs)}
-	showMethods={false}
-/>
-{#if windows}
-	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
-{:else}
-	<!-- One column of choices, each under a noun label like the OS selector's. -->
-	<div class="space-y-4">
+<!-- Every choice in one row, each under a noun label like the OS selector's. It wraps when the
+     modal is narrow. -->
+<div class="flex flex-wrap items-start gap-x-6 gap-y-4">
+	<OsSelector
+		osOptions={SERVER_OSES}
+		selectedOS={os}
+		onOsSelect={(value) => onOsSelect(value as ServerOs)}
+		showMethods={false}
+	/>
+	{#if !windows}
 		<div class="space-y-2">
 			<p class="text-sm font-medium text-secondary">{settings_serverSetup_methodLabel()}</p>
 			<SegmentedControl
@@ -223,10 +222,6 @@
 					}}
 					size="md"
 				/>
-				<p class="text-xs text-tertiary">
-					{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
-					<CopyableValue variant="inline" value={detectCommand} />
-				</p>
 			</div>
 			{#if asksOs}
 				<div class="space-y-2">
@@ -243,7 +238,15 @@
 				</div>
 			{/if}
 		{/if}
-	</div>
+	{/if}
+</div>
+{#if windows}
+	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
+{:else if airGapped}
+	<p class="text-xs text-tertiary">
+		{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
+		<CopyableValue variant="inline" value={detectCommand} />
+	</p>
 {/if}
 {#if command}
 	<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
