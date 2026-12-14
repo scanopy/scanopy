@@ -755,6 +755,25 @@ async fn run(
             .initialize_products(get_purchasable_plans())
             .await?;
         tracing::info!(target: LOG_TARGET, "  Billing service initialized");
+
+        // ONE-SHOT (remove next release): fill license_unpaid_from for sent
+        // invoices already open when the column was added. Off the boot path,
+        // since it reads Stripe once per invoice-billed license org.
+        let billing_service = billing_service.clone();
+        tokio::spawn(async move {
+            match billing_service.fill_license_unpaid_from().await {
+                Ok(filled) => tracing::info!(
+                    target: LOG_TARGET,
+                    filled,
+                    "Filled license_unpaid_from for open sent invoices"
+                ),
+                Err(error) => tracing::warn!(
+                    target: LOG_TARGET,
+                    error = %error,
+                    "Could not fill license_unpaid_from"
+                ),
+            }
+        });
     }
 
     // Reconcile self-hosted org plan(s) to the license entitlement. An offline

@@ -308,6 +308,64 @@ impl BillingService {
         )
     }
 
+    /// ONE-SHOT (remove next release, with the call in `bin/server.rs`): fill
+    /// `license_unpaid_from` for invoice-billed license orgs whose sent
+    /// invoice was already open when the column was added. The billing
+    /// mirror sets it only on `InvoiceIssued`, so without this those orgs'
+    /// air-gapped expiry warning and plan-change lock would read the
+    /// provisional date until their next invoice. Reads the same open
+    /// invoices the mint does, and writes only an empty column, so running it
+    /// at every boot this release is harmless. One org's Stripe failure is
+    /// logged and skipped.
+    pub async fn fill_license_unpaid_from(&self) -> Result<usize, Error> {
+        let organizations = self
+            .organization_service
+            .get_all(StorableFilter::<Organization>::new())
+            .await?;
+        let mut filled = 0;
+        for organization in organizations.into_iter().filter(|organization| {
+            organization.base.bills_by_invoice
+                && organization.base.license_unpaid_from.is_none()
+                && organization.base.plan.license_plan().is_some()
+        }) {
+            let Some(customer_id) = organization
+                .base
+                .stripe_customer_id
+                .clone()
+                .map(CustomerId::from)
+            else {
+                continue;
+            };
+            let unpaid_from =
+                match license_invoices(&self.stripe, &customer_id, InvoiceStatus::Open).await {
+                    // The mirror records sent invoices only; match it.
+                    Ok(invoices) => invoices
+                        .iter()
+                        .map(BillingInvoice::from)
+                        .filter(|invoice| invoice.provisional_paid_through().is_some())
+                        .filter_map(|invoice| invoice.license_unpaid_from())
+                        .min(),
+                    Err(error) => {
+                        tracing::warn!(
+                            organization_id = %organization.id,
+                            error = %error,
+                            "Could not read open invoices to fill license_unpaid_from"
+                        );
+                        continue;
+                    }
+                };
+            if let Some(unpaid_from) = unpaid_from
+                && self
+                    .organization_service
+                    .fill_license_unpaid_from(organization.id, unpaid_from)
+                    .await?
+            {
+                filled += 1;
+            }
+        }
+        Ok(filled)
+    }
+
     /// Accept the open quote: Stripe creates the invoiced subscription from
     /// it, and the subscription webhook retires any trial subscription.
     pub async fn accept_quote(&self, organization_id: Uuid) -> Result<String, Error> {

@@ -1091,6 +1091,38 @@ async fn the_airgap_renewal_email_dates_the_key_already_installed() {
     );
 }
 
+/// The one-shot fill writes an org whose invoice was open before the column
+/// existed, and leaves a date the billing mirror has since recorded.
+#[tokio::test]
+async fn filling_the_unpaid_start_writes_only_an_empty_column() {
+    let (state, _container) = test_state().await;
+    let service = &state.services.organization_service;
+    let org = create_org(&state, get_self_hosted_plus_plan(), None).await;
+    let first = whole_seconds_from_now(-5);
+
+    assert!(
+        service
+            .fill_license_unpaid_from(org.id, first)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        reload(&state, org.id).await.base.license_unpaid_from,
+        Some(first)
+    );
+
+    assert!(
+        !service
+            .fill_license_unpaid_from(org.id, whole_seconds_from_now(-60))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        reload(&state, org.id).await.base.license_unpaid_from,
+        Some(first)
+    );
+}
+
 #[tokio::test]
 async fn sent_invoices_license_until_due_and_give_back_on_void() {
     let (state, _container) = test_state().await;
