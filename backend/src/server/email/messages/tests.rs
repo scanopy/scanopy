@@ -597,6 +597,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
             server_connected: true,
             air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
@@ -609,6 +610,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
             server_connected: true,
             air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
@@ -621,6 +623,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
             can_extend: true,
             server_connected: false,
             air_gapped: false,
+            quote_pending: false,
         },
     );
     f(
@@ -924,6 +927,7 @@ fn trial_ending_emails_offer_the_extension_only_when_unused() {
             can_extend,
             server_connected: true,
             air_gapped: false,
+            quote_pending: false,
         };
         for email in [&cloud as &dyn Email, &self_hosted] {
             assert_eq!(email.body_html().contains(&offer), can_extend);
@@ -944,6 +948,7 @@ fn license_emails_send_an_org_with_no_server_to_the_setup() {
             can_extend: false,
             server_connected,
             air_gapped: false,
+            quote_pending: false,
         }
         .body_html();
         assert_eq!(ending.contains(links::SERVER_SETUP), !server_connected);

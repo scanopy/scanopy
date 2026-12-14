@@ -217,6 +217,7 @@ impl Subscriber<BillingOperation> for EmailService {
                     has_payment_method,
                     trial_started_at,
                     can_extend,
+                    quote_pending,
                 } => {
                     // The cloud email recaps hosts, sites, daemons and
                     // services found during the trial. A self-hosted trial's
@@ -234,6 +235,7 @@ impl Subscriber<BillingOperation> for EmailService {
                                 can_extend,
                                 server_connected: license.server_connected,
                                 air_gapped: license.air_gapped,
+                                quote_pending,
                             },
                         )
                         .await?;

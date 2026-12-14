@@ -15,7 +15,7 @@ import { canPay } from '#lib/shared/utils/trial.ts';
 export type LicenseKeyType = components['schemas']['LicenseKeyType'];
 
 /** Why an air-gapped key can't be chosen, in the order the server would refuse it. */
-export type AirGappedBlocker = 'plan' | 'payment' | 'pastDue' | 'openInvoice';
+export type AirGappedBlocker = 'plan' | 'payment' | 'quote' | 'pastDue' | 'openInvoice';
 
 /**
  * What the org may do with its key type: whether an air-gapped key is open to it and, if not,
@@ -39,10 +39,11 @@ export function useKeyTypeAccess(
 	const hasCard = $derived(canPay(org));
 	const isTrialing = $derived(org?.plan_status === 'trialing');
 	// A trial covers an air-gapped key with no card: the key runs until the trial ends. That holds
-	// for a trial still to start, which the key request itself starts.
+	// for a trial still to start, which the key request itself starts, and only while the server
+	// would start one (`trial_available`).
 	const trialCovers = $derived(
 		isTrialing ||
-			(org != null && hasLicensedPlan(org) && org.plan_status == null && org.trial_end_date == null)
+			(org != null && hasLicensedPlan(org) && org.plan_status == null && org.trial_available)
 	);
 	const isPastDue = $derived(org?.plan_status === 'past_due');
 	// Out of trial, an air-gapped key needs a way to pay: it covers only what has been paid for.
@@ -57,6 +58,7 @@ export function useKeyTypeAccess(
 		() => isCloudDeployment && org != null && hasLicensedPlan(org)
 	);
 	const hasOpenInvoice = $derived(invoiceBillingQuery.data?.open_invoice != null);
+	const hasPendingQuote = $derived(invoiceBillingQuery.data?.pending_quote != null);
 	const openInvoiceUrl = $derived(
 		invoiceBillingQuery.data?.open_invoice?.hosted_invoice_url ?? null
 	);
@@ -99,9 +101,12 @@ export function useKeyTypeAccess(
 		if (getPreview() || currentUntil) return null;
 		if (switchesPlan) return null;
 		if (!airGappedIncluded) return 'plan';
-		if (!hasCard && !trialCovers) return 'payment';
-		if (isPastDue) return 'pastDue';
-		if (hasOpenInvoice) return 'openInvoice';
+		// A quote pays for nothing until it is accepted, so the server refuses the key either way; the
+		// notice points at the quote rather than a card.
+		if (!hasCard && !trialCovers) return hasPendingQuote ? 'quote' : 'payment';
+		// An org paying by invoice that went past due owes that invoice; no card payment failed.
+		if (isPastDue && !org?.bills_by_invoice) return 'pastDue';
+		if (hasOpenInvoice || isPastDue) return 'openInvoice';
 		return null;
 	});
 	return {

@@ -46,8 +46,10 @@
 		common_unlimited,
 		common_yearly,
 		common_recommended,
-		billing_recommendationReason
+		billing_recommendationReason,
+		errors_billing_air_gapped_plan_change_blocked
 	} from '#lib/paraglide/messages.js';
+	import { formatLongDate } from '#lib/shared/utils/formatting.ts';
 	import Tag from '#lib/shared/components/data/Tag.svelte';
 	import ToggleGroup from './ToggleGroup.svelte';
 	import {
@@ -130,6 +132,12 @@
 		 * new subscription, not a no-op.
 		 */
 		currentPlanLapsed?: boolean;
+		/**
+		 * The date the org's air-gapped key holds it to its license plan until
+		 * (`air_gapped_key_current_until`). Until then every other license plan is shown but can't
+		 * be chosen, with the date as the reason, the same refusal the server gives.
+		 */
+		airGappedLockedUntil?: string | null;
 	}
 
 	// eslint-disable-next-line svelte/no-unused-props
@@ -148,8 +156,17 @@
 		isCurrentlyTrialing = false,
 		currentPlanType = null,
 		currentPlanLapsed = false,
+		airGappedLockedUntil = null,
 		recommendation = null
 	}: Props = $props();
+
+	function lockedReason(plan: BillingPlan): string | null {
+		if (!airGappedLockedUntil || plan.type === currentPlanType) return null;
+		if (billingPlanHelpers.getMetadata(plan.type)?.license_plan == null) return null;
+		return errors_billing_air_gapped_plan_change_blocked({
+			date: formatLongDate(airGappedLockedUntil)
+		});
+	}
 
 	/** One line per intent behind a recommendation: the intent, and the features it needs. */
 	function recommendationReasons(planType: string): string[] {
@@ -619,24 +636,28 @@
 										{billing_yourCurrentPlan()}
 									</div>
 								{:else}
-									<button
-										type="button"
-										onclick={() => handlePlanSelect(plan)}
-										disabled={loadingPlanType !== null}
-										class="btn-primary w-full text-sm"
-									>
-										{#if loadingPlanType === plan.type}
-											<Loader2 class="mx-auto h-4 w-4 animate-spin" />
-										{:else if plan.type === currentPlanType}
-											{billing_continueOnPlan({ plan: billingPlanHelpers.getName(plan.type) })}
-										{:else if isCurrentlyTrialing}
-											{billing_switchPlan()}
-										{:else if !trial}
-											{common_getStarted()}
-										{:else}
-											{billing_startDayFreeTrial({ days: plan.trial_days })}
-										{/if}
-									</button>
+									{@const locked = lockedReason(plan)}
+									<!-- A disabled button gets no pointer events, so the reason sits on a wrapper. -->
+									<span class="block" data-tooltip={locked} use:tooltip>
+										<button
+											type="button"
+											onclick={() => handlePlanSelect(plan)}
+											disabled={loadingPlanType !== null || locked != null}
+											class="btn-primary w-full text-sm"
+										>
+											{#if loadingPlanType === plan.type}
+												<Loader2 class="mx-auto h-4 w-4 animate-spin" />
+											{:else if plan.type === currentPlanType}
+												{billing_continueOnPlan({ plan: billingPlanHelpers.getName(plan.type) })}
+											{:else if isCurrentlyTrialing}
+												{billing_switchPlan()}
+											{:else if !trial}
+												{common_getStarted()}
+											{:else}
+												{billing_startDayFreeTrial({ days: plan.trial_days })}
+											{/if}
+										</button>
+									</span>
 								{/if}
 							{:else}
 								<a

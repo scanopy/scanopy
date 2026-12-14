@@ -850,6 +850,8 @@ async fn email_install_command(
         download: download.map(with_key),
         remove_download: None,
         install: with_key(command),
+        // The air-gapped architecture check is the server install's; a daemon has none.
+        arch_check: None,
     };
 
     // `?` rather than a formatted `internal_error`: the latter put the mail server's raw

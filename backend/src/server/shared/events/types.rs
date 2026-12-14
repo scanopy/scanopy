@@ -736,6 +736,10 @@ pub enum BillingOperation {
         /// The org has not used its one self-serve trial extension.
         #[serde(default)]
         can_extend: bool,
+        /// A quote is out that the org hasn't accepted. It doesn't pay for anything until it is
+        /// accepted, so the trial still ends without payment, and accepting it is the way to pay.
+        #[serde(default)]
+        quote_pending: bool,
     },
     /// A trial converted to a paid subscription. A trial that ends without
     /// converting cancels the subscription, so it arrives as

@@ -202,7 +202,8 @@ pub enum Issue {
         renews_at: DateTime<Utc>,
     },
     /// A trial with no way to pay once it ends: in its last 3 days on a Cloud plan, for its whole
-    /// length on a license plan. Cloud only.
+    /// length on a license plan. A quote out doesn't silence it: the quote pays for nothing until
+    /// it is accepted, and the trial ends without payment if it isn't. Cloud only.
     #[schema(title = "TrialEndingWithoutPayment")]
     TrialEndingWithoutPayment {
         /// When the trial ends.
@@ -720,7 +721,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::UnconfirmedHosts => "Review unconfirmed hosts",
             Self::UnconfirmedSubnets => "Review unconfirmed subnets",
             Self::MissingPaymentMethod => "Add a payment method before the subscription renews",
-            Self::TrialEndingWithoutPayment => "Add a payment method before the trial ends",
+            Self::TrialEndingWithoutPayment => "Set up payment before the trial ends",
             Self::BillingPastDue => "Payment past due",
             Self::LicenseExpiring => "Renew the license before the server turns read-only",
             Self::LicenseInstanceLimit => "License in use on too many servers",
@@ -764,7 +765,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
                 "Without a payment method, the subscription ends at the next renewal."
             }
             Self::TrialEndingWithoutPayment => {
-                "Without a payment method, the subscription ends with the trial."
+                "Without a card on file or an accepted quote, the subscription ends with the trial."
             }
             Self::BillingPastDue => "The last payment failed, and the subscription is past due.",
             Self::LicenseExpiring => {

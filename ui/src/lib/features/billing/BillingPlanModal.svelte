@@ -221,6 +221,7 @@
 			{isCurrentlyTrialing}
 			{currentPlanType}
 			currentPlanLapsed={organization != null && isPlanLapsed(organization)}
+			airGappedLockedUntil={organization?.air_gapped_key_current_until ?? null}
 			recommendation={organization?.plan_recommendation ?? null}
 		/>
 	</div>

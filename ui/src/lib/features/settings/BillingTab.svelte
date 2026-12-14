@@ -316,8 +316,14 @@
 			return { label: billing_addPaymentMethod(), onclick: handleSetupPayment, icon: CreditCard };
 		// Past due on a sent invoice: paying it is the way out, and updating a
 		// card does nothing, so this outranks the card CTA below.
-		if (isPastDue && openInvoiceUrl)
-			return { label: settings_billing_payInvoice(), onclick: handlePayInvoice };
+		// An org paying by invoice keeps this button while the invoice is still loading: it has no card
+		// to update.
+		if (isPastDue && (openInvoiceUrl || org?.bills_by_invoice))
+			return {
+				label: settings_billing_payInvoice(),
+				onclick: handlePayInvoice,
+				disabled: !openInvoiceUrl
+			};
 		if (isPastDue)
 			return { label: settings_billing_updatePaymentMethod(), onclick: handleSetupPayment };
 		if (isPaused)
@@ -412,7 +418,7 @@
 	// to update a payment method names something they never had.
 	let pastDueNotice = $derived(
 		isPastDue
-			? openInvoiceUrl
+			? openInvoiceUrl || org?.bills_by_invoice
 				? settings_billing_pastDueInvoice()
 				: settings_billing_pastDue()
 			: null
@@ -734,7 +740,11 @@
 							{/if}
 
 							{#if invoiceBilling}
-								<InvoiceBillingCard status={invoiceBilling} />
+								<InvoiceBillingCard
+									status={invoiceBilling}
+									trialEnd={isTrialing ? (org?.trial_end_date ?? null) : null}
+									trialPending={licenseTrialPending}
+								/>
 							{/if}
 
 							<!-- CTA section: one primary action; every ancillary action
