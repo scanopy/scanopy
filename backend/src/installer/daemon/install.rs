@@ -56,6 +56,11 @@ impl DaemonInstall {
             (None, Some(key)) if !key.is_empty() => Some(Arc::new(PortReport::new(key))),
             _ => None,
         };
+        // A ServerPoll command names the port the server dials, so a failure before the command
+        // resolves still has somewhere to wait for the server.
+        if let (Some(port_report), Some(port)) = (&port_report, args.args.daemon_port) {
+            port_report.offer_port(port);
+        }
         Self {
             args: args.args,
             no_service: args.no_service,

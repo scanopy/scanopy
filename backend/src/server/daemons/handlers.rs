@@ -1748,7 +1748,16 @@ async fn check_health(
                 "The connection to port {port} opened, but nothing answered. A firewall behind a port forward or proxy drops the traffic."
             ),
         )),
-        Err(_) => Ok(false),
+        // A failed handshake (TLS against a plain HTTP port, say) is something else answering.
+        Err(e) if e.is_connect() => Ok(false),
+        // The connection opened and closed with no reply: a port forward or proxy accepted it,
+        // and nothing listens behind it (Docker Desktop's published ports do this).
+        Err(_) => Err((
+            DaemonReachProblem::Refused,
+            format!(
+                "The connection to port {port} opened, then closed with no answer. A port forward or proxy accepts the connection, and nothing listens behind it."
+            ),
+        )),
     }
 }
 
@@ -1840,6 +1849,26 @@ mod reachability_tests {
         let url = format!("http://127.0.0.1:{port}/api/health");
         let answer = check_health(&client, &url, port).await;
         assert_eq!(answer.unwrap_err().0, DaemonReachProblem::TimedOut);
+    }
+
+    /// A port forward with nothing behind it accepts the connection and closes it unanswered:
+    /// nothing listens, so it isn't another service.
+    #[tokio::test]
+    async fn a_connection_closed_with_no_answer_is_nothing_listening() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                drop(stream);
+            }
+        });
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}/api/health");
+        let answer = check_health(&client, &url, port).await;
+        assert_eq!(answer.unwrap_err().0, DaemonReachProblem::Refused);
     }
 
     /// A service that answers with something other than a daemon's health check is another
