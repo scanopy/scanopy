@@ -768,7 +768,9 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::TrialEndingWithoutPayment => {
                 "Without a card on file or an accepted quote, the subscription ends with the trial."
             }
-            Self::BillingPastDue => "A card payment failed or an invoice is overdue, so the subscription is past due.",
+            Self::BillingPastDue => {
+                "A card payment failed or an invoice is overdue, so the subscription is past due."
+            }
             Self::LicenseExpiring => {
                 "Once the license runs out, the server keeps running for 7 more days, then turns read-only."
             }

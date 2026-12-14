@@ -408,11 +408,18 @@ pub struct OrganizationBase {
     /// its version checks in.
     #[serde(skip)]
     pub license_server_version: Option<Version>,
+    /// Start of the earliest license period an open send-invoice invoice
+    /// bills for - internal, not exposed to API. Set by `InvoiceIssued`,
+    /// cleared when that invoice is paid or voided. While it is set,
+    /// `license_paid_through` holds the invoice's provisional date, which an
+    /// air-gapped key does not reach ([`Organization::air_gapped_key_paid_through`]).
+    #[serde(skip)]
+    pub license_unpaid_from: Option<DateTime<Utc>>,
     /// The date this org's air-gapped key stays current until, or `None` when
     /// it holds an online key or that date has passed.
     ///
-    /// Computed on read from `license_key_type` and `license_paid_through`,
-    /// never stored. It carries the one fact the UI needs, that the org cannot
+    /// Computed on read from `license_key_type`, `license_paid_through` and
+    /// `license_unpaid_from`, never stored. It carries the one fact the UI needs, that the org cannot
     /// change plan yet, without exposing `license_key_type`, which stays
     /// internal. See [`Organization::air_gapped_key_current_until`].
     #[serde(default)]
@@ -518,15 +525,34 @@ impl Organization {
             || self.base.license_checkin_at.is_some()
     }
 
+    /// The paid-through date an air-gapped key minted now carries, given
+    /// `unpaid_from`, the start of the earliest period an open invoice bills
+    /// for. While an invoice is unpaid, `license_paid_through` holds its
+    /// provisional date, and a key cannot be taken back once minted, so the
+    /// key stops where the unpaid period starts. The mint passes Stripe's
+    /// value; [`Self::air_gapped_key_current_until`] and
+    /// [`Self::airgap_key_expiring`] pass the row's `license_unpaid_from`.
+    pub fn air_gapped_key_paid_through(
+        &self,
+        unpaid_from: Option<DateTime<Utc>>,
+    ) -> Option<DateTime<Utc>> {
+        match (self.base.license_paid_through, unpaid_from) {
+            (Some(paid_through), Some(unpaid_from)) => Some(paid_through.min(unpaid_from)),
+            (paid_through, _) => paid_through,
+        }
+    }
+
     /// The date an air-gapped key stays current until, when the org holds one.
     ///
     /// An air-gapped key validates offline and carries its own expiry, so
     /// while this is `Some` the organization is committed to the plan it
     /// bought: it cannot switch back to an online key, and it cannot move to
     /// another license plan ([`Self::air_gapped_plan_change_blocked_until`]).
-    /// Both refusals read this, so the two rules cannot drift apart.
+    /// Both refusals read this, so the two rules cannot drift apart. It is the
+    /// date the key itself carries, so an open invoice does not hold the org
+    /// past its key.
     pub fn air_gapped_key_current_until(&self) -> Option<DateTime<Utc>> {
-        let paid_through = self.base.license_paid_through?;
+        let paid_through = self.air_gapped_key_paid_through(self.base.license_unpaid_from)?;
         (self.base.license_key_type == Some(crate::server::license::types::LicenseKeyType::Offline)
             && crate::server::shared::clock::now() < paid_through)
             .then_some(paid_through)
@@ -672,11 +698,12 @@ impl Organization {
     /// The end of the paid period of the org's air-gapped key, when it falls
     /// within [`AIRGAP_EXPIRY_WARNING_DAYS`] after `now`: the window the
     /// air-gapped expiry email warns in. `None` off a license plan and for an
-    /// online key.
+    /// online key. Read through [`Self::air_gapped_key_paid_through`], so an
+    /// open renewal invoice does not move the warning past the key's end.
     pub fn airgap_key_expiring(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
         use crate::server::license::types::LicenseKeyType;
 
-        let paid_through = self.base.license_paid_through?;
+        let paid_through = self.air_gapped_key_paid_through(self.base.license_unpaid_from)?;
         let window = now..now + chrono::Duration::days(AIRGAP_EXPIRY_WARNING_DAYS);
         (self.base.plan.license_plan().is_some()
             && self.base.license_key_type == Some(LicenseKeyType::Offline)

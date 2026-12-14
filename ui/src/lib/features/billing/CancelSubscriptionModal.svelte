@@ -16,7 +16,6 @@
 	import cancelReasons from '#lib/data/cancel-reasons.json';
 	import saveOffers from '#lib/data/save-offers.json';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
-	import { useCurrentLicenseKeyQuery } from '#lib/features/billing/queries.ts';
 	import { metaName } from '#lib/i18n/metadata.ts';
 	import { pushSuccess, pushWarning } from '#lib/shared/stores/feedback.ts';
 	import { useConfigQuery } from '#lib/shared/stores/config-query.ts';
@@ -70,6 +69,7 @@
 		planType = null,
 		planRate = null,
 		nextRenewalAt = null,
+		airGappedKeyCurrentUntil = null,
 		onSubscriptionChanged
 	}: {
 		isOpen?: boolean;
@@ -86,6 +86,8 @@
 		planRate?: 'Month' | 'Year' | null;
 		/** Org's `next_renewal_at` — yearly span-renewal info copy uses this. */
 		nextRenewalAt?: string | null;
+		/** Org's `air_gapped_key_current_until`: set while it holds an air-gapped key still running. */
+		airGappedKeyCurrentUntil?: string | null;
 		/** Called after pause/discount/cancel succeed so the caller can refresh the org payload. */
 		onSubscriptionChanged?: () => void;
 	} = $props();
@@ -110,13 +112,9 @@
 
 	// An air-gapped key validates without ever reaching us, so it runs to its
 	// own expiry after a cancellation and there is nothing to refund. Say so
-	// before the buyer commits, not after. The key type comes from the same
-	// query the license key card uses, so this costs no extra round trip there.
-	let airGappedPlan = $derived(
-		billingPlans.getMetadata(planType ?? null).features?.air_gapped_deployment === true
-	);
-	const licenseKeyQuery = useCurrentLicenseKeyQuery(() => airGappedPlan);
-	let holdsAirGappedKey = $derived(licenseKeyQuery.data?.key_type === 'Offline');
+	// before the buyer commits, not after. Read from the org rather than the
+	// key, which can't be minted while an invoice is open.
+	let holdsAirGappedKey = $derived(airGappedKeyCurrentUntil != null);
 
 	// Two internal steps. Step 1 picks the reason; step 2 shows any save offers
 	// AND hosts the Confirm Cancellation action in the footer. No stepper UI:

@@ -296,15 +296,12 @@ impl BillingService {
         // cloud says, so dropping a tier under it would sell Standard while
         // Plus caps keep working. The key cannot be surrendered early either:
         // `switch_license_key_type` refuses to leave an air-gapped key before
-        // `license_paid_through`. So the tier waits for the same date.
-        if organization.base.license_key_type == Some(LicenseKeyType::Offline)
+        // the date the key carries. So the tier waits for the same date, read
+        // from the one rule the handlers' lock reads.
+        if let Some(until) = organization.air_gapped_plan_change_blocked_until(target_plan)
             && is_tier_downgrade(Some(organization.base.plan), target_plan)
         {
-            let until = organization
-                .base
-                .license_paid_through
-                .map(|at| at.format("%B %-d, %Y").to_string())
-                .unwrap_or_else(|| "its expiry date".to_string());
+            let until = until.format("%B %-d, %Y").to_string();
             return Err(ValidationError::new(format!(
                 "Your air-gapped license key runs until {until}. You can move to a lower plan \
                  after that date. To avoid renewing at the current plan, cancel before then."

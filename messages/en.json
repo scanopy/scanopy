@@ -3605,6 +3605,7 @@
 	"settings_billing_license_addServer": "Add a server",
 	"settings_billing_license_airGappedAcceptQuote": "An Air-Gapped key needs a paid subscription. Accept your quote on the Billing tab to start one.",
 	"settings_billing_license_airGappedCurrentUntil": "Your Air-Gapped key covers this plan until {date}. You cannot move to another self-hosted plan or switch back to an Online key before then.",
+	"settings_billing_license_airGappedNextKeyAwaitsInvoice": "Pay the open invoice to get an Air-Gapped key for the next period.",
 	"settings_billing_license_airGappedNeedsCard": "An Air-Gapped key needs a payment method on file.",
 	"settings_billing_license_airGappedOpenInvoice": "Pay the current invoice to use an air-gapped key.",
 	"settings_billing_license_airGappedPastDue": "Your last payment failed, and an Air-Gapped key needs one that has gone through. Update your payment method in Billing and try again.",

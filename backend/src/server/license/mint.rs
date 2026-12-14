@@ -196,10 +196,7 @@ impl LicenseIssuer {
         if !org.base.plan.features().air_gapped_deployment {
             return Err(MintError::OfflineNotIncluded);
         }
-        let paid_through = match (org.base.license_paid_through, unpaid_from) {
-            (Some(paid_through), Some(unpaid_from)) => Some(paid_through.min(unpaid_from)),
-            (paid_through, _) => paid_through,
-        };
+        let paid_through = org.air_gapped_key_paid_through(unpaid_from);
         if !covers_offline_key(org, paid_through) {
             return Err(if unpaid_from.is_some() {
                 MintError::OfflineAwaitingPayment

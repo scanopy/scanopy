@@ -4,7 +4,7 @@
 	import CopyableValue from '#lib/shared/components/data/CopyableValue.svelte';
 	import ConfirmationDialog from '#lib/shared/components/feedback/ConfirmationDialog.svelte';
 	import {
-		useCurrentLicenseKeyQuery,
+		useInvoiceBillingStatusQuery,
 		useRotateLicenseKeyMutation
 	} from '#lib/features/billing/queries.ts';
 	import { useCan } from '#lib/features/auth/access.ts';
@@ -22,6 +22,7 @@
 	import {
 		apiKeys_rotateKey,
 		settings_billing_license_airGappedCurrentUntil,
+		settings_billing_license_airGappedNextKeyAwaitsInvoice,
 		settings_billing_license_keyTitle,
 		settings_billing_license_rotateConfirm,
 		settings_billing_license_rotateTitle,
@@ -50,23 +51,22 @@
 				signingAvailable: configQuery.data != null && isLicenseSigningAvailable(configQuery.data)
 			})
 	);
-	// Reading the key issues none and starts no trial: server setup does both.
-	const keyQuery = useCurrentLicenseKeyQuery(() => visible);
-	let currentKey = $derived(visible ? (keyQuery.data?.key ?? null) : null);
-	let currentUntil = $derived(org?.air_gapped_key_current_until ?? null);
+	// Read from the org, not from the key: an air-gapped key can't be minted while an invoice is
+	// open, and this card shows that state rather than asking for the key.
+	let currentUntil = $derived(visible ? (org?.air_gapped_key_current_until ?? null) : null);
+	const invoiceBillingQuery = useInvoiceBillingStatusQuery(() => currentUntil != null);
+	let hasOpenInvoice = $derived(invoiceBillingQuery.data?.open_invoice != null);
 	// Until a server has used the key there is nothing to rotate it away from.
-	let hasCheckedIn = $derived(org?.license_checkin_at != null);
+	let hasCheckedIn = $derived(visible && org?.license_checkin_at != null);
 
 	const rotateMutation = useRotateLicenseKeyMutation();
 	let showRotateConfirm = $state(false);
-	// Set once a rotation lands, so the new key, which the rotation puts in the key query, shows
-	// below the button to copy.
-	let showRotatedKey = $state(false);
+	// The key a rotation returned, shown below the button to copy.
+	let rotatedKey = $state<string | null>(null);
 	async function handleRotate() {
 		showRotateConfirm = false;
 		try {
-			await rotateMutation.mutateAsync();
-			showRotatedKey = true;
+			rotatedKey = (await rotateMutation.mutateAsync()).key;
 			pushSuccess(settings_billing_license_rotated());
 		} catch {
 			// The API client toasts the error.
@@ -74,13 +74,18 @@
 	}
 </script>
 
-{#if currentKey && (hasCheckedIn || currentUntil)}
+{#if hasCheckedIn || currentUntil}
 	<InfoCard title={settings_billing_license_keyTitle()}>
 		<div class="space-y-3">
 			{#if currentUntil}
 				<p class="text-sm text-secondary">
 					{settings_billing_license_airGappedCurrentUntil({ date: formatLongDate(currentUntil) })}
 				</p>
+				{#if hasOpenInvoice}
+					<p class="text-sm text-secondary">
+						{settings_billing_license_airGappedNextKeyAwaitsInvoice()}
+					</p>
+				{/if}
 			{/if}
 			{#if hasCheckedIn}
 				<button
@@ -93,9 +98,9 @@
 					{apiKeys_rotateKey()}
 				</button>
 			{/if}
-			{#if showRotatedKey}
+			{#if rotatedKey}
 				<div class="space-y-1">
-					<CopyableValue value={currentKey} />
+					<CopyableValue value={rotatedKey} />
 					<p class="text-xs text-tertiary">{settings_billing_license_rotatedKeyHelp()}</p>
 				</div>
 			{/if}
