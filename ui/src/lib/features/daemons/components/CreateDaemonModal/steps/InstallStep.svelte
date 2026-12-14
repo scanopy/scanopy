@@ -434,6 +434,10 @@
 					>
 						{daemons_troubleshoot_testReachability()}
 					</button>
+				<!-- The daemon answered a test: the server connects at its next poll, so the checklist would
+				     only flash until it does. -->
+				{:else if serverPollReachable}
+					<InlineSuccess title={daemons_troubleshoot_reachablePolling()} />
 				{:else if connectionChecklist(installReport) !== 'none'}
 					<TroubleshootingChecklist
 						scope={connectionChecklist(installReport)}
