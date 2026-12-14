@@ -3612,7 +3612,7 @@
 	"settings_billing_license_lapsed": "Your {plan} subscription has ended, so your license key has stopped. Choose a paid plan to start it again.",
 	"settings_billing_license_lapsedChoosePlan": "Choose a plan to get a working license key.",
 	"settings_billing_license_lapsedPayToRestore": "Pay the invoice to get your license key working again.",
-	"settings_billing_license_lapsedQuote": "Your {plan} subscription has ended, so your license key has stopped. Accept your quote below to start it again.",
+	"settings_billing_license_lapsedQuote": "Your {plan} subscription has ended, so your license key has stopped. Accept your quote on the Billing tab to start it again.",
 	"settings_billing_license_lapsedUnpaid": "Your invoice went unpaid and was written off, so your {plan} license has stopped. Pay it to start your plan and license again.",
 	"settings_billing_license_lastCheckIn": "Last check-in",
 	"settings_billing_license_nonProductionOverLimit": "Your key is in use on {active} non-production servers, and your plan covers {limit}. The newest are read-only. Delete servers you have retired.",
