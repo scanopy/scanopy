@@ -683,10 +683,9 @@
 		daemonSetupState.set({ connectionStatus: 'waiting' });
 		trackEvent('daemon_install_confirmed');
 
-		// DaemonPoll: start timeout immediately. ServerPoll: wait for health check to pass.
-		if (formValues.mode !== 'server_poll') {
-			startWaitingTimeout();
-		}
+		// Every mode starts the wait at once. A ServerPoll wait that runs out tests the daemon's URL,
+		// which names why the server can't reach it.
+		startWaitingTimeout();
 	}
 
 	// The report on screen when the user went back to the commands. It belongs to the run they are
