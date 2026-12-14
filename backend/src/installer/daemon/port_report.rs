@@ -33,8 +33,10 @@ pub struct PortReport {
 /// What the responder and the installer both read.
 #[derive(Default)]
 struct Shared {
-    /// The daemon's port and config folder, once the command is resolved as a ServerPoll install.
-    target: Option<(u16, PathBuf)>,
+    /// The daemon's port: the command's --daemon-port from the start, then the resolved one.
+    port: Option<u16>,
+    /// The daemon's config folder, once the command is resolved as a ServerPoll install.
+    config_dir: Option<PathBuf>,
     latest: Option<InstallReportRequest>,
     /// The server has fetched the latest report.
     collected: bool,
@@ -56,15 +58,23 @@ impl PortReport {
         }
     }
 
-    /// Offer reports on `port`, and later in `config_dir`. Until this is called, reports stay in
-    /// this terminal: the command isn't yet resolved as a ServerPoll install.
+    /// Offer reports on the port the command names, before anything is resolved, so a failure in
+    /// the first checks (not run as administrator) still reaches the server.
+    pub fn offer_port(&self, port: u16) {
+        self.shared.lock().expect("lock").port = Some(port);
+    }
+
+    /// Offer reports on `port`, and later in `config_dir`. Until this or `offer_port` is called,
+    /// reports stay in this terminal.
     pub fn target(&self, port: u16, config_dir: PathBuf) {
-        self.shared.lock().expect("lock").target = Some((port, config_dir));
+        let mut shared = self.shared.lock().expect("lock");
+        shared.port = Some(port);
+        shared.config_dir = Some(config_dir);
     }
 
     /// Whether the command resolved as a ServerPoll install.
     pub fn is_targeted(&self) -> bool {
-        self.shared.lock().expect("lock").target.is_some()
+        self.shared.lock().expect("lock").config_dir.is_some()
     }
 
     /// The report the daemon's file holds, which the daemon replaces with Connect when the server
@@ -86,9 +96,9 @@ impl PortReport {
     fn file_path(&self) -> Option<PathBuf> {
         let shared = self.shared.lock().expect("lock");
         shared
-            .target
+            .config_dir
             .as_ref()
-            .map(|(_, dir)| dir.join(DAEMON_INSTALL_REPORT_FILE))
+            .map(|dir| dir.join(DAEMON_INSTALL_REPORT_FILE))
     }
 
     /// Hand the port to the daemon: stop answering on it, and move the latest report to the file
@@ -165,8 +175,8 @@ impl PortReport {
         let mut serving = self.serving.lock().await;
         let port = {
             let shared = self.shared.lock().expect("lock");
-            match (&shared.target, shared.released) {
-                (Some((port, _)), false) => *port,
+            match (shared.port, shared.released) {
+                (Some(port), false) => port,
                 _ => return,
             }
         };
@@ -257,6 +267,35 @@ mod tests {
         assert!(!authorized(&headers, &key_hash));
         headers.insert("Authorization", "Bearer daemon-key".parse().unwrap());
         assert!(authorized(&headers, &key_hash));
+    }
+
+    #[tokio::test]
+    async fn a_failure_before_the_command_resolves_is_served_on_the_offered_port() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let port_report = Arc::new(PortReport::new("daemon-key"));
+        port_report.offer_port(port);
+        let failed = InstallReportRequest {
+            stage: InstallStage::Preflight,
+            outcome: InstallOutcome::Failed(crate::installer::report::InstallFailure::NotElevated),
+        };
+        PortReporter(port_report.clone()).report(failed).await;
+
+        let response = reqwest::Client::new()
+            .get(format!(
+                "http://127.0.0.1:{port}{DAEMON_INSTALL_REPORT_PATH}"
+            ))
+            .bearer_auth("daemon-key")
+            .send()
+            .await
+            .unwrap();
+        let body: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(body["data"], serde_json::to_value(failed).unwrap());
+        assert!(!port_report.is_targeted());
+        port_report.release().await;
     }
 
     #[test]
