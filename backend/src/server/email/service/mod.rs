@@ -18,7 +18,8 @@ use super::messages::{
     SelfHostedPlanChanged, SelfHostedTrialEnding, SelfHostedWelcome, SubscriptionCancelled,
     SubscriptionPaused, SubscriptionReactivated, SubscriptionResumed, TrialConverted, TrialEnding,
     TrialExpired, TrialExtended, TrialStarted, UsageSummary, Verification,
-    install_command::InstallTarget, links,
+    install_command::{InstallSteps, InstallTarget},
+    links,
 };
 use super::transport::{EmailTransport, ses_message_tags};
 use crate::server::shared::outbound::{self, OutboundConnection};
@@ -854,17 +855,10 @@ impl EmailService {
     pub async fn send_install_command_email(
         &self,
         to: EmailAddress,
-        install_command: &str,
+        steps: InstallSteps<'_>,
         target: InstallTarget<'_>,
     ) -> Result<()> {
-        self.send(
-            to,
-            &InstallCommand {
-                install_command,
-                target,
-            },
-        )
-        .await
+        self.send(to, &InstallCommand { steps, target }).await
     }
 
     // ========================================================================

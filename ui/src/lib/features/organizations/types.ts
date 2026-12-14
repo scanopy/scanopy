@@ -131,7 +131,8 @@ export const LOCKED_ORG_MODALS: readonly string[] = [
 	'settings',
 	'billing-plan',
 	'payment-method',
-	'server-setup'
+	'server-setup',
+	'server-upgrade'
 ];
 
 /**

@@ -14,14 +14,29 @@ export const CONNECTION_WAIT_MS = 45_000;
 /** How often a waiting flow polls for the arrival. */
 export const CONNECTION_POLL_MS = 5_000;
 
-/** How long an install can go without a new report before its running stage counts as stalled. */
+/**
+ * How long a running stage can go without a heartbeat before it counts as stalled: three of the
+ * installer's 30-second heartbeats.
+ */
+export const HEARTBEAT_STALL_MS = 90_000;
+
+/**
+ * How long an install can go without a new report before it counts as stalled, when its latest
+ * report is a passed stage. An installer that sends heartbeats follows a passed stage with the
+ * next one running at once, so only an installer from before heartbeats waits this long.
+ */
 export const INSTALL_STALL_MS = 10 * 60_000;
 
 type InstallReport = components['schemas']['InstallReport'];
 
+/** How long `report` may stand before the install counts as stalled. */
+function stallMs(report: InstallReport): number {
+	return report.outcome.type === 'running' ? HEARTBEAT_STALL_MS : INSTALL_STALL_MS;
+}
+
 /**
  * When a flow waiting since `startedAt` moves to `trouble`: at once on a failed report, once the
- * latest report is {@link INSTALL_STALL_MS} old while reports arrive, or after `durationMs` when
+ * latest report has stood longer than its stall time while reports arrive, or after `durationMs` when
  * none has.
  */
 export function troubleAt(
@@ -31,15 +46,15 @@ export function troubleAt(
 ): number {
 	if (!report) return startedAt + durationMs;
 	if (report.outcome.type === 'failed') return startedAt;
-	return Math.max(startedAt, Date.parse(report.at)) + INSTALL_STALL_MS;
+	return Math.max(startedAt, Date.parse(report.at)) + stallMs(report);
 }
 
-/** Whether the stage after `report` has gone {@link INSTALL_STALL_MS} without a new report. */
+/** Whether the install has gone its stall time without a new report. */
 export function installStalled(report: InstallReport | null | undefined, now: number): boolean {
 	return (
 		report != null &&
 		report.outcome.type !== 'failed' &&
-		now - Date.parse(report.at) >= INSTALL_STALL_MS
+		now - Date.parse(report.at) >= stallMs(report)
 	);
 }
 
@@ -61,4 +76,18 @@ export function connectionChecklist(report: InstallReport | null | undefined): C
 		return report.outcome.failure.type === 'connect_timeout' ? 'reach' : 'none';
 	}
 	return report.stage === 'start' || report.stage === 'connect' ? 'all' : 'none';
+}
+
+/**
+ * `report`, unless it is no newer than `staleAt`: the report on screen when the user went back to
+ * the commands, which belongs to the run they are replacing. Both times come from the server, so
+ * a browser clock that runs ahead or behind can't hide a new run's report.
+ */
+export function newerReport(
+	report: InstallReport | null | undefined,
+	staleAt: string | null
+): InstallReport | null {
+	if (!report) return null;
+	if (staleAt != null && Date.parse(report.at) <= Date.parse(staleAt)) return null;
+	return report;
 }

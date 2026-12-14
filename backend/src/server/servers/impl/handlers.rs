@@ -3,7 +3,6 @@ use strum::IntoEnumIterator;
 
 use crate::server::{
     config::AppState,
-    openapi::SERVER_VERSION,
     organizations::r#impl::base::Organization,
     servers::{
         handlers::{ServerFilterQuery, ServerOrderField, ServerSummary},
@@ -134,7 +133,7 @@ impl PaginatedList for Server {
             .ok_or_else(|| ApiError::entity_not_found::<Organization>(organization_id))?;
         let servers = state.services.server_service.list(organization_id).await?;
         let limits = organization.license_instance_limits();
-        let latest = semver::Version::parse(SERVER_VERSION).ok();
+        let latest = Some(super::health::current_release());
         let now = crate::server::shared::clock::now();
         Ok(rows
             .into_iter()

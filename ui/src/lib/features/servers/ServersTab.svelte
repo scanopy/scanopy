@@ -14,7 +14,6 @@
 	import LoadFailedState from '#lib/shared/components/layout/LoadFailedState.svelte';
 	import { collectionLookup } from '#lib/shared/entity-fields/index.ts';
 	import { openModal } from '#lib/shared/stores/modal-registry.ts';
-	import { serverHealths } from '#lib/shared/stores/metadata.ts';
 	import type { TabProps } from '#lib/shared/types.ts';
 	import { downloadCsv } from '#lib/shared/utils/csvExport.ts';
 	import { loadFailure } from '#lib/shared/utils/load-failure.ts';
@@ -79,8 +78,6 @@
 	let usage = $derived(usageQuery.data ?? null);
 	let isLoading = $derived(serversPageQuery.isPending && !serversPageQuery.data);
 	let pageLoad = $derived(loadFailure(serversPageQuery));
-	// The upgrade guide the Outdated status's fix links.
-	const upgradeDocsUrl = serverHealths.getMetadata('outdated').issue_fix?.docs_url ?? null;
 
 	function handleCreate() {
 		openModal('server-setup', { source: 'servers_tab' });
@@ -117,13 +114,8 @@
 				label: common_upgrade(),
 				icon: ArrowBigUp,
 				tone: 'info',
-				onClick: () => {
-					if (upgradeDocsUrl) window.open(upgradeDocsUrl, '_blank', 'noopener');
-				},
-				unavailable: hiddenWhen(
-					health !== 'outdated' || upgradeDocsUrl == null,
-					settings_servers_upToDate()
-				)
+				onClick: () => openModal('server-upgrade', { id: server.id }),
+				unavailable: hiddenWhen(health !== 'outdated', settings_servers_upToDate())
 			},
 			// Opens the setup the server was installed with: its command, and for an install in
 			// progress, the stages it has reported.

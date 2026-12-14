@@ -4,9 +4,7 @@
 //! EnterpriseDB installer, the build postgresql.org links for Windows.
 
 use super::*;
-use crate::server::daemons::r#impl::install_artifacts::{
-    DaemonBundleFile, daemon_bundle_download_powershell,
-};
+use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use crate::server::launch::SERVICE_ID;
 
 /// The server release asset, under the name the install commands run it as.
@@ -209,21 +207,6 @@ Set-Location scanopy
 {}"#,
         source.windows_download(SERVER_EXE_SCARF_URL, SERVER_EXE_GITHUB_URL, SERVER_EXE),
         source.windows_download(CLI_EXE_SCARF_URL, CLI_EXE_GITHUB_URL, CLI_EXE)
-    )
-}
-
-/// Finds the latest release from GitHub's redirect, which needs no API token, into `$Tag`, then
-/// downloads the daemon bundle for it.
-pub(super) fn windows_daemon_bundle() -> String {
-    format!(
-        r#"# Find the latest release, which the daemon files are downloaded for
-$Latest = [System.Net.WebRequest]::Create('https://github.com/scanopy/scanopy/releases/latest')
-$Latest.Method = 'HEAD'
-$Response = $Latest.GetResponse()
-$Tag = $Response.ResponseUri.Segments[-1]
-$Response.Close()
-{}"#,
-        daemon_bundle_download_powershell("$Tag")
     )
 }
 

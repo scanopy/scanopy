@@ -46,6 +46,7 @@ import installFailuresJson from '#lib/data/install-failures.json';
 import networkProblemsJson from '#lib/data/network-problems.json';
 import daemonReachProblemsJson from '#lib/data/daemon-reach-problems.json';
 import installPrerequisitesJson from '#lib/data/install-prerequisites.json';
+import installPurposesJson from '#lib/data/install-purposes.json';
 import runStatusesJson from '#lib/data/run-statuses.json';
 import setupItemsJson from '#lib/data/setup-items.json';
 import issueTypesJson from '#lib/data/issue-types.json';
@@ -182,6 +183,7 @@ export interface MetadataRegistry {
 	network_problems: TypeMetadata[];
 	daemon_reach_problems: TypeMetadata[];
 	install_prerequisites: TypeMetadata[];
+	install_purposes: TypeMetadata[];
 	run_statuses: TypeMetadata[];
 	setup_items: TypeMetadata[];
 	issue_types: TypeMetadata[];
@@ -475,6 +477,7 @@ export const metadata = writable<MetadataRegistry>({
 	network_problems: networkProblemsJson,
 	daemon_reach_problems: daemonReachProblemsJson,
 	install_prerequisites: installPrerequisitesJson,
+	install_purposes: installPurposesJson,
 	run_statuses: runStatusesJson,
 	setup_items: setupItemsJson,
 	issue_types: issueTypesJson,
@@ -767,8 +770,10 @@ export const installStages = createTypeMetadataHelpers<'install_stages', Install
 export interface InstallFailureMetadata {
 	/** The stage the failure stops. */
 	stage: components['schemas']['InstallStage'];
-	/** The docs section with the fix, if any. */
-	docs_url: string | null;
+	/** The docs section with the fix, for each install that can fail this way. */
+	docs_urls: Partial<Record<components['schemas']['InstallTarget'], string>>;
+	/** The command that saves the host's records for a bug report, for a failure that is a bug. */
+	diagnose_commands: Partial<Record<components['schemas']['InstallTarget'], string>>;
 	/** The failure is Scanopy's fault, so its fix is a bug report. */
 	bug: boolean;
 }
@@ -787,6 +792,8 @@ export const installPrerequisites = createTypeMetadataHelpers<
 	'install_prerequisites',
 	{ docs_url: string }
 >('install_prerequisites');
+/** What a prerequisite is for in an install, keyed by `InstallPurpose`. */
+export const installPurposes = createTypeMetadataHelpers<'install_purposes'>('install_purposes');
 
 export interface RunStatusMetadata {
 	/** A plan change clears the status: its tag carries the paid-plan crown and opens the plans. */

@@ -6,7 +6,7 @@ use super::*;
 /// Print a uniform per-item disposition line for uninstall, e.g.
 /// `Config at /etc/…/config.json: Deleted` or
 /// `Binary at /usr/local/bin/scanopy-daemon: Kept (re-run with --purge to delete)`.
-fn report_disposition(label: &str, deleted: bool) {
+pub(crate) fn report_disposition(label: &str, deleted: bool) {
     if deleted {
         println!("{label}: Deleted");
     } else {
@@ -250,4 +250,14 @@ fn remove_slot(slot: &str, purge: bool) -> Result<(bool, bool)> {
     }
 
     Ok((removed_anything, found_anything))
+}
+
+/// Remove every installed daemon `selector` names, as `uninstall --instance` does. A server's
+/// uninstall removes its integrated daemon this way. Returns whether one was found.
+pub(crate) fn remove_matching(selector: &str, purge: bool) -> Result<bool> {
+    let mut found = false;
+    for daemon in installed_daemons().iter().filter(|i| i.matches(selector)) {
+        found |= remove_slot(&daemon.slot, purge)?.1;
+    }
+    Ok(found)
 }

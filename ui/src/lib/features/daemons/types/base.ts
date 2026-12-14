@@ -73,6 +73,11 @@ export function fillInstallArtifactsKey(
 			...artifacts.docker,
 			compose: artifacts.docker.compose ? sub(artifacts.docker.compose) : artifacts.docker.compose,
 			command: artifacts.docker.command ? sub(artifacts.docker.command) : artifacts.docker.command
+		},
+		copied_folder: artifacts.copied_folder && {
+			...artifacts.copied_folder,
+			unix: sub(artifacts.copied_folder.unix),
+			windows: sub(artifacts.copied_folder.windows)
 		}
 	};
 }

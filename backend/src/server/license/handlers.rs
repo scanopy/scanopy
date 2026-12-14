@@ -15,7 +15,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::install_artifacts::{
-    InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings,
+    InstallMethod, ServerInstallArtifacts, ServerInstallSettings,
     build_server_install_artifacts_with_license_server,
 };
 use super::licensed_server::{LicensedRequest, LicensedServer};
@@ -518,18 +518,15 @@ pub async fn email_server_install_command(
             "Docker Compose isn't offered for a Windows server. Use the binary install.",
         )
     })?;
-    let install = command
-        .install
-        .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
+    let steps = command.steps(&current.key);
 
     email_service
         .send_install_command_email(
             email,
-            &install,
+            steps,
             InstallTarget::Server {
                 method: request.method,
                 os: request.settings.os,
-                prepare: command.prepare.as_deref(),
             },
         )
         .await?;

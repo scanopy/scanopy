@@ -6,6 +6,19 @@ use crate::server::shared::events::types::TrialExtensionSource;
 use crate::server::sites::r#impl::DEFAULT_STALE_AFTER_HOURS;
 use uuid::Uuid;
 
+use crate::server::license::install_artifacts::{
+    InstallPrerequisite, InstallPurpose, InstallRequirement,
+};
+
+const COMPOSE_REQUIREMENT: InstallRequirement = InstallRequirement {
+    prerequisite: InstallPrerequisite::DockerCompose,
+    purpose: InstallPurpose::ServerContainers,
+};
+const IMAGES_REQUIREMENT: InstallRequirement = InstallRequirement {
+    prerequisite: InstallPrerequisite::Docker,
+    purpose: InstallPurpose::ServerImages,
+};
+
 /// Every setup item and Issue type has a rendered tile for its icon on its color, so no row
 /// in a digest goes without one. Run `make generate-fixtures` when this fails.
 #[test]
@@ -171,29 +184,46 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
     f(
         "install_command",
         &InstallCommand {
-            install_command: "curl … | sh",
+            steps: install_command::InstallSteps {
+                install: "curl … | sh".to_string(),
+                ..Default::default()
+            },
             target: install_command::InstallTarget::Daemon { os: "linux" },
         },
     );
     f(
         "server_install_command",
         &InstallCommand {
-            install_command: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>",
+            steps: install_command::InstallSteps {
+                install_requires: &[COMPOSE_REQUIREMENT],
+                install: "mkdir -p scanopy && cd scanopy\nSCANOPY_SMTP_PASSWORD=<SMTP_PASSWORD>"
+                    .to_string(),
+                ..Default::default()
+            },
             target: install_command::InstallTarget::Server {
                 method: crate::server::license::install_artifacts::InstallMethod::Compose,
                 os: crate::server::license::install_artifacts::ServerOs::Linux,
-                prepare: None,
             },
         },
     );
+    let arch_check = crate::server::license::install_artifacts::HostCheck {
+        command: "uname -m".to_string(),
+        expected: "aarch64".to_string(),
+    };
     f(
         "server_install_command_air_gapped",
         &InstallCommand {
-            install_command: "docker load -i scanopy-images.tar",
+            steps: install_command::InstallSteps {
+                prepare_requires: &[IMAGES_REQUIREMENT],
+                arch_check: Some(&arch_check),
+                download: Some("scanopy server download --license-key 'key'".to_string()),
+                remove_download: Some("rm -rf scanopy".to_string()),
+                install: "sudo ./scanopy server install".to_string(),
+                ..Default::default()
+            },
             target: install_command::InstallTarget::Server {
                 method: crate::server::license::install_artifacts::InstallMethod::Compose,
                 os: crate::server::license::install_artifacts::ServerOs::Linux,
-                prepare: Some("mkdir -p scanopy && cd scanopy"),
             },
         },
     );

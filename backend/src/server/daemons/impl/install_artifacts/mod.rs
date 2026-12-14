@@ -25,9 +25,9 @@ use crate::server::license::service::self_hosted_plan;
 
 mod bundle;
 pub use bundle::{
-    CopiedFolderDownload, DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DaemonBundleContents,
-    DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
-    daemon_bundle_download, daemon_bundle_download_powershell, serve_bundle_file,
+    CopiedFolderDownload, DAEMON_BUNDLE_FOLDER, DAEMON_BUNDLE_ROUTE, DAEMON_BUNDLE_VERSION_FILE,
+    DaemonBundleContents, DaemonBundleFile, DaemonBundleStatus, DaemonDownload, daemon_bundle_dir,
+    daemon_image, serve_bundle_file,
 };
 
 /// The `install.sh` one-liner that fetches + runs the Unix installer bootstrap. On its own the
@@ -241,7 +241,7 @@ impl DaemonDownload {
             Self::Folder { .. } => {
                 let binary = bundle::unix_binary_in_folder(os);
                 format!(
-                    "cd {DAEMON_BUNDLE_FOLDER} && {} && chmod +x \"{binary}\" && sudo \"./{binary}\" install {flags}",
+                    "{} && chmod +x \"{binary}\" && sudo \"./{binary}\" install {flags}",
                     bundle::folder_arch_shell()
                 )
             }
@@ -277,7 +277,7 @@ impl DaemonDownload {
                 self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
             ),
             Self::Folder { .. } => format!(
-                "$ErrorActionPreference = 'Stop'; Set-Location {DAEMON_BUNDLE_FOLDER}; .\\{} install {flags}",
+                "$ErrorActionPreference = 'Stop'; .\\{} install {flags}",
                 DaemonBundleFile::WindowsExe
             ),
         }
@@ -308,7 +308,7 @@ impl DaemonDownload {
     fn daemon_image_lines(&self, internet_tag: &str) -> Vec<String> {
         match self {
             Self::Internet(source) => source.daemon_image_lines(internet_tag),
-            Self::Server { version, .. } | Self::Folder { version } => vec![
+            Self::Server { version, .. } | Self::Folder { version, .. } => vec![
                 DOCKER_LOADED_IMAGE_NOTE.to_string(),
                 format!("image: {DAEMON_IMAGE_GHCR_REPO}:v{version}"),
                 "pull_policy: never".to_string(),
@@ -839,7 +839,7 @@ pub fn build_install_artifacts(
             omitted_config_keys: msi_omitted_config_keys,
             download_path: source.msi_download_path(),
         },
-        copied_folder: source.copied_folder_download(),
+        copied_folder: source.copied_folder_download(public_url, insecure),
     }
 }
 

@@ -3,17 +3,23 @@
 //! `scanopy` folder with the setup in `settings.json`. The server then installs from the copied
 //! folder with `scanopy server install --release-dir .`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
+use async_trait::async_trait;
 use clap::Args;
 
-use crate::installer::preflight::DockerState;
-use crate::installer::runner::StepError;
+use crate::installer::bundle::{BundleSettings, DockerCli, DockerForImages, DownloadBundle};
+use crate::installer::download::{ReleaseSource, latest_tag};
+use crate::installer::network::NetworkProblem;
+use crate::installer::report::{InstallFailure, InstallStage, InstallTarget};
+use crate::installer::runner::{
+    Install, InstallContext, InstallStep, Platform, StepError, StepResultExt, failure_line,
+};
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, ServerInstallValues, ServerOs, daemon_bundle_script, render_server_install,
+    InstallMethod, ServerInstallSettings, ServerInstallValues, ServerOs, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 
@@ -21,6 +27,9 @@ use crate::server::license::service::CLOUD_BASE_URL;
 pub const DOWNLOAD_DIR: &str = "scanopy";
 /// The setup the download step writes into the folder, which the install reads.
 pub const SETTINGS_FILE: &str = "settings.json";
+/// The license key the download step writes into the folder, readable by its owner only, which the
+/// install reads so its command carries no key.
+pub const LICENSE_KEY_FILE: &str = "license.key";
 
 #[derive(Args, Debug, Clone, PartialEq, Eq)]
 pub struct ServerDownloadArgs {
@@ -39,6 +48,9 @@ pub struct ServerDownloadArgs {
     /// Download from GitHub only, skipping get.scanopy.net.
     #[arg(long)]
     pub no_download_gateway: bool,
+    /// Send no download progress reports to Scanopy Cloud.
+    #[arg(long)]
+    pub disable_install_reports: bool,
 }
 
 impl ServerDownloadArgs {
@@ -52,12 +64,14 @@ impl ServerDownloadArgs {
             docker,
             license_server_url,
             no_download_gateway,
+            disable_install_reports,
         } = self;
         let mut flags = vec![format!("--license-key {}", quote(license_key))];
         let switches = [
             (*non_production, "--non-production"),
             (*docker, "--docker"),
             (*no_download_gateway, "--no-download-gateway"),
+            (*disable_install_reports, "--disable-install-reports"),
         ];
         flags.extend(
             switches
@@ -72,74 +86,239 @@ impl ServerDownloadArgs {
     }
 }
 
-/// Download an air-gapped server's files: `scanopy server download`.
-pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
-    // Every download saves the daemon images into the bundle, so it needs Docker. Checked first,
-    // before anything is fetched.
-    if let Some(failure) = DockerState::probe_engine().failure() {
-        bail!(crate::installer::runner::failure_line(&StepError::new(
-            failure,
-            "the download saves Docker images, so it runs only where Docker does".to_string(),
-        )));
-    }
-    let cloud = args.license_server_url.as_deref().unwrap_or(CLOUD_BASE_URL);
-    println!("Fetching the server setup from Scanopy Cloud");
-    let settings = super::fetch_setup(cloud, args.license_key.trim(), args.non_production)
-        .await
-        .map_err(|e| anyhow::anyhow!(crate::installer::runner::failure_line(&e)))?
-        .settings;
-    if !settings.air_gapped {
-        bail!("this setup installs online. Run the install command on the server instead.");
-    }
-    if (settings.os == ServerOs::Windows) != cfg!(windows) {
-        bail!(
-            "the download for a {} server runs on {}, where its script's shell is",
-            if settings.os == ServerOs::Windows {
-                "Windows"
-            } else {
-                "Linux"
-            },
-            if settings.os == ServerOs::Windows {
-                "Windows"
-            } else {
-                "Linux or macOS"
-            },
-        );
-    }
-    let source = if args.no_download_gateway || settings.disable_download_gateway {
-        DownloadSource::Github
-    } else {
-        DownloadSource::Scarf
-    };
-    let method = InstallMethod::from_docker(args.docker);
-    let scripts = render_server_install(
-        &settings,
-        source,
-        None,
-        &ServerInstallValues::placeholders(),
-    );
-    let prepare = scripts
-        .command(method)
-        .and_then(|command| command.prepare.clone())
-        .context("this server's operating system offers no install by this method")?;
-    run_script(&prepare, Path::new("."))?;
+/// What the download's steps read and fill in.
+pub struct ServerDownload {
+    args: ServerDownloadArgs,
+    /// The setup Scanopy Cloud returned, once the Settings step has run.
+    settings: Option<ServerInstallSettings>,
+    /// Shared with the reporter, which then names the server the setup created.
+    instance_id: super::InstanceId,
+    /// The release the daemon bundle is for, the latest's, once the Download step resolves it.
+    tag: String,
+    bundle_source: ReleaseSource,
+    parent: PathBuf,
+    docker: DockerCli,
+}
 
-    // The daemon for every platform, which the server offers daemon hosts on its network.
-    let dir = Path::new(DOWNLOAD_DIR);
-    run_script(&daemon_bundle_script(settings.os), dir)?;
-    std::fs::write(
-        dir.join(SETTINGS_FILE),
-        serde_json::to_vec_pretty(&settings)?,
+impl BundleSettings for ServerDownload {
+    fn docker(&self) -> &DockerCli {
+        &self.docker
+    }
+    fn bundle_source(&self) -> &ReleaseSource {
+        &self.bundle_source
+    }
+    fn bundle_tag(&self) -> &str {
+        &self.tag
+    }
+    fn bundle_parent(&self) -> &Path {
+        &self.parent
+    }
+}
+
+/// Fetches the air-gapped setup the key names, and checks it is for a host like this one.
+struct FetchDownloadSetup;
+
+#[async_trait]
+impl InstallStep<ServerDownload> for FetchDownloadSetup {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Settings
+    }
+    fn describe(&self) -> &'static str {
+        "Fetching the server setup from Scanopy Cloud"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerDownload>) -> Result<(), StepError> {
+        let download = &mut ctx.settings;
+        let cloud = download
+            .args
+            .license_server_url
+            .as_deref()
+            .unwrap_or(CLOUD_BASE_URL);
+        let fetched = super::fetch_setup(
+            cloud,
+            download.args.license_key.trim(),
+            download.args.non_production,
+        )
+        .await?;
+        if let Some(id) = fetched.instance_id {
+            let _ = download.instance_id.set(id);
+        }
+        let settings = fetched.settings;
+        if !settings.air_gapped {
+            return Err(StepError::new(
+                InstallFailure::CommandInvalid,
+                "this setup installs online. Run the install command on the server instead.",
+            ));
+        }
+        if (settings.os == ServerOs::Windows) != cfg!(windows) {
+            return Err(StepError::new(
+                InstallFailure::OsMismatch,
+                "the download runs on the operating system the server does, where its script's shell is",
+            ));
+        }
+        download.settings = Some(settings);
+        Ok(())
+    }
+}
+
+/// Runs the setup's download script into the `scanopy` folder: the server and what it installs.
+struct DownloadServerFiles;
+
+#[async_trait]
+impl InstallStep<ServerDownload> for DownloadServerFiles {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Download
+    }
+    fn describe(&self) -> &'static str {
+        "Downloading the server's files"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerDownload>) -> Result<(), StepError> {
+        let download = &mut ctx.settings;
+        let settings = download
+            .settings
+            .as_ref()
+            .ok_or_else(|| StepError::new(InstallFailure::SettingsMissing, "no setup fetched"))?;
+        let source = if download.args.no_download_gateway || settings.disable_download_gateway {
+            DownloadSource::Github
+        } else {
+            DownloadSource::Scarf
+        };
+        let scripts =
+            render_server_install(settings, source, None, &ServerInstallValues::placeholders());
+        let prepare = scripts
+            .command(InstallMethod::from_docker(download.args.docker))
+            .and_then(|command| command.prepare.clone())
+            .ok_or_else(|| {
+                StepError::new(
+                    InstallFailure::UnsupportedPlatform,
+                    "this server's operating system offers no install by this method",
+                )
+            })?;
+        run_script(&prepare, Path::new("."))?;
+        // The server's script takes the server from `latest`, so the daemon bundle is for the
+        // same release.
+        download.tag = latest_tag().await?;
+        download.bundle_source = ReleaseSource::Tag(download.tag.clone());
+        Ok(())
+    }
+}
+
+/// Writes the fetched setup into the folder, where `scanopy server install` reads it.
+struct WriteSettings;
+
+#[async_trait]
+impl InstallStep<ServerDownload> for WriteSettings {
+    fn stage(&self) -> InstallStage {
+        InstallStage::Download
+    }
+    fn describe(&self) -> &'static str {
+        "Saving the setup into the folder"
+    }
+    async fn run(&self, ctx: &mut InstallContext<ServerDownload>) -> Result<(), StepError> {
+        let download = &ctx.settings;
+        let path = download.parent.join(SETTINGS_FILE);
+        let bytes =
+            serde_json::to_vec_pretty(&download.settings).or_fail(InstallFailure::WriteFailed)?;
+        std::fs::write(&path, bytes).map_err(|e| {
+            StepError::new(
+                InstallFailure::WriteFailed,
+                format!("{}: {e}", path.display()),
+            )
+        })?;
+        write_private(
+            &download.parent.join(LICENSE_KEY_FILE),
+            download.args.license_key.trim().as_bytes(),
+        )
+        .map_err(|(path, e)| {
+            StepError::new(
+                InstallFailure::WriteFailed,
+                format!("{}: {e}", path.display()),
+            )
+        })
+    }
+}
+
+/// Write `bytes` to a file only its owner can read: it holds the license key.
+pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    std::io::Write::write_all(
+        &mut options.open(path).map_err(|e| (path.to_path_buf(), e))?,
+        bytes,
     )
-    .with_context(|| format!("couldn't write {}", dir.join(SETTINGS_FILE).display()))?;
+    .map_err(|e| (path.to_path_buf(), e))
+}
+
+/// The license key a download wrote into `folder`.
+pub fn read_license_key(folder: &Path) -> anyhow::Result<String> {
+    let path = folder.join(LICENSE_KEY_FILE);
+    let key = std::fs::read_to_string(&path).map_err(|e| {
+        anyhow::anyhow!(
+            "{} is missing ({e}). Add --license-key with the air-gapped key from Settings > License in Scanopy Cloud.",
+            path.display()
+        )
+    })?;
+    Ok(key.trim().to_string())
+}
+
+fn steps() -> Install<ServerDownload> {
+    Install {
+        target: InstallTarget::Server,
+        steps: vec![
+            Box::new(DockerForImages),
+            Box::new(FetchDownloadSetup),
+            Box::new(DownloadServerFiles),
+            Box::new(DownloadBundle),
+            Box::new(WriteSettings),
+        ],
+    }
+}
+
+/// Download an air-gapped server's files: `scanopy server download`. Reports each stage to
+/// Scanopy Cloud with the key, unless the command turns reports off.
+pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
+    let instance_id = super::InstanceId::default();
+    let reporter = super::install_reporter(
+        (!args.disable_install_reports).then(|| super::ReportTo {
+            cloud_url: args.license_server_url.as_deref(),
+            license_key: &args.license_key,
+            non_production: args.non_production,
+        }),
+        instance_id.clone(),
+    );
+    let mut ctx = InstallContext {
+        settings: ServerDownload {
+            args,
+            settings: None,
+            instance_id,
+            tag: String::new(),
+            bundle_source: ReleaseSource::Online { gateway: false },
+            parent: PathBuf::from(DOWNLOAD_DIR),
+            docker: DockerCli::default(),
+        },
+        platform: Platform::current(),
+        reporter,
+    };
+    steps()
+        .run(&mut ctx)
+        .await
+        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server)))?;
     println!(
-        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, then run the install command inside it."
+        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, open a shell in it, and run the install command. Once the folder is on the server, delete it from this machine. It holds your license key."
     );
     Ok(())
 }
 
-/// Runs `script`, already wrapped for this platform's shell, in `dir`.
-fn run_script(script: &str, dir: &Path) -> Result<()> {
+/// Runs `script`, already wrapped for this platform's shell, in `dir`. The script downloads, so a
+/// failure is reported as a download that stopped; its output on the terminal says why.
+fn run_script(script: &str, dir: &Path) -> Result<(), StepError> {
+    let failed = |detail: String| {
+        StepError::new(
+            InstallFailure::DownloadFailed(NetworkProblem::Connect),
+            detail,
+        )
+    };
     let mut command = if cfg!(windows) {
         let mut command = Command::new("powershell");
         command.args([
@@ -155,9 +334,14 @@ fn run_script(script: &str, dir: &Path) -> Result<()> {
         command.args(["-c", script]);
         command
     };
-    let status = command.current_dir(dir).status()?;
+    let status = command
+        .current_dir(dir)
+        .status()
+        .map_err(|e| failed(format!("couldn't run the download script: {e}")))?;
     if !status.success() {
-        bail!("the download stopped ({status}); its output is above");
+        return Err(failed(format!(
+            "the download stopped ({status}); its output is above"
+        )));
     }
     Ok(())
 }
@@ -181,6 +365,7 @@ mod tests {
             docker: true,
             license_server_url: Some("https://dev.example.com".to_string()),
             no_download_gateway: true,
+            disable_install_reports: true,
         };
         let line = format!("scanopy {}", args.render_flags(|v| v.to_string()));
         let parsed = Cli::try_parse_from(line.split_whitespace()).unwrap().args;

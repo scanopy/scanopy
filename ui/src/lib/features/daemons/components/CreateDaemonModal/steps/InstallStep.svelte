@@ -119,6 +119,8 @@
 		copiedFolder?: boolean;
 		/** Offers the copied folder. Server Poll only. */
 		onCopiedFolderChange?: (copiedFolder: boolean) => void;
+		/** The copied-folder download was copied, so its reports are worth fetching. */
+		onCopiedFolderDownloadCopied?: () => void;
 		/** The server's daemon bundle. `null` on Scanopy Cloud. */
 		bundle?: DaemonBundleStatus | null;
 		/** Shown under the install command, such as why emailing it was refused. */
@@ -157,6 +159,7 @@
 		onOfflineChange,
 		copiedFolder = false,
 		onCopiedFolderChange,
+		onCopiedFolderDownloadCopied,
 		bundle = null,
 		belowCommand
 	}: Props = $props();
@@ -516,6 +519,9 @@
 						installRequires={[]}
 						copyStep={daemons_copiedFolder_copyStep()}
 						installLabel={daemons_copiedFolder_installLabel()}
+						target="daemon"
+						report={installReport}
+						onDownloadCopied={onCopiedFolderDownloadCopied}
 					/>
 				{/if}
 				{#if offlineBlocked}

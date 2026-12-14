@@ -3,6 +3,7 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/api/query-client.ts';
+	import { newerReport } from '#lib/shared/components/setup/connection-status.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
@@ -319,9 +320,14 @@
 	// its declaration, because the query's `enabled` reads this on creation.
 	// eslint-disable-next-line svelte/prefer-writable-derived
 	let findingNetworks = $state(false);
+	// The copied-folder download reports its stages on the daemon, which the install step shows.
+	let downloadCopied = $state(false);
 	const provisionedDaemonQuery = useDaemonQuery(() => provisionedDaemonId || null, {
 		enabled: () =>
-			(connectionStatus === 'waiting' || connectionStatus === 'trouble' || findingNetworks) &&
+			(connectionStatus === 'waiting' ||
+				connectionStatus === 'trouble' ||
+				findingNetworks ||
+				downloadCopied) &&
 			!!provisionedDaemonId
 	});
 
@@ -683,7 +689,15 @@
 		}
 	}
 
+	// The report on screen when the user went back to the commands. It belongs to the run they are
+	// replacing, so the wizard ignores it until the new run sends its own.
+	let staleReportAt = $state<string | null>(null);
+	let installReport = $derived(
+		newerReport(provisionedDaemonQuery.data?.install_report, staleReportAt)
+	);
+
 	function handleReviewCommands() {
+		staleReportAt = provisionedDaemonQuery.data?.install_report?.at ?? null;
 		connectionStatus = 'idle';
 		// Don't update store — polling continues via org query
 	}
@@ -702,6 +716,7 @@
 	}
 
 	function handleReviewCommandsFromTrouble() {
+		staleReportAt = provisionedDaemonQuery.data?.install_report?.at ?? null;
 		connectionStatus = 'idle';
 		trackEvent('daemon_trouble_review_commands');
 	}
@@ -793,6 +808,8 @@
 
 	function handleOpen() {
 		trackEvent('daemon_wizard_opened');
+		staleReportAt = null;
+		downloadCopied = false;
 		nameManuallyEdited = false;
 		activeTab = 'configure';
 		furthestReached = 0;
@@ -1018,6 +1035,7 @@
 							onCopiedFolderChange={formValues.mode === 'server_poll'
 								? offlineInstall.setCopiedFolder
 								: undefined}
+							onCopiedFolderDownloadCopied={() => (downloadCopied = true)}
 							bundle={offlineInstall.bundle}
 							{hasErrors}
 							isFirstDaemon={startedAsFirstDaemon}
@@ -1035,7 +1053,7 @@
 								Number(formValues.daemonPort) || 60073
 							)}
 							{provisionedDaemonId}
-							installReport={provisionedDaemonQuery.data?.install_report ?? null}
+							{installReport}
 							{waitProgressing}
 							onStartWaitingTimeout={startWaitingTimeout}
 							onProgressComplete={handleProgressComplete}

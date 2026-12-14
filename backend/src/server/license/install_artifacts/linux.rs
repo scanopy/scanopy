@@ -86,17 +86,6 @@ fn cli_download(source: DownloadSource, arch: ServerArch) -> String {
     )
 }
 
-/// Finds the latest release from GitHub's redirect, which needs no API token, into `$TAG`. The
-/// server binary and images come from `latest` at the same moment, so the bundle matches the
-/// server, and the server reports any mismatch.
-pub(super) const RESOLVE_LATEST_TAG: &str = "# Find the latest release, which the daemon files are downloaded for\nTAG=\"$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/scanopy/scanopy/releases/latest | sed 's#.*/##')\"";
-
-/// Downloads the daemon bundle for the latest release into `daemon-bundle`, for the server to
-/// give daemon hosts with no internet access.
-pub(super) fn daemon_bundle() -> String {
-    format!("{RESOLVE_LATEST_TAG}\n{}", daemon_bundle_download("$TAG"))
-}
-
 /// Stops the offline install when it runs outside the folder the download step created, which
 /// holds `marker`. Every later step reads files from that folder.
 pub(super) fn copied_folder_check(marker: &str) -> String {

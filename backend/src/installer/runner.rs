@@ -109,29 +109,63 @@ pub struct Install<S> {
     pub steps: Vec<Box<dyn InstallStep<S>>>,
 }
 
+/// How often a running step tells its destination it is still working. The wizard counts an
+/// install as stalled after three of these go by with no report.
+pub const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
 impl<S: Send> Install<S> {
-    /// Run every step in order. Reports a stage once its last step passes, reports the first
-    /// blocking failure, and returns it. Non-blocking failures print a warning and continue.
+    /// Run every step in order. Reports a stage as running when its first step starts and every
+    /// [`HEARTBEAT_INTERVAL`] while its steps run, as reached once its last step passes, and the
+    /// first blocking failure, which it returns. Non-blocking failures print a warning and
+    /// continue.
     pub async fn run(&self, ctx: &mut InstallContext<S>) -> Result<(), StepError> {
+        // Held apart from the context while the steps run, so a step's heartbeat can send while
+        // the step has the context. No step reads the reporter.
+        let reporter = ctx.reporter.take();
+        let result = self.run_steps(ctx, reporter.as_deref()).await;
+        ctx.reporter = reporter;
+        result
+    }
+
+    async fn run_steps(
+        &self,
+        ctx: &mut InstallContext<S>,
+        reporter: Option<&dyn Reporter>,
+    ) -> Result<(), StepError> {
         for (index, step) in self.steps.iter().enumerate() {
             println!("==> {}", step.describe());
-            match step.run(ctx).await {
+            let stage = step.stage();
+            let stage_starts = index == 0 || self.steps[index - 1].stage() != stage;
+            if stage_starts {
+                send(reporter, stage, InstallOutcome::Running).await;
+            }
+            let heartbeat = async {
+                loop {
+                    tokio::time::sleep(HEARTBEAT_INTERVAL).await;
+                    send(reporter, stage, InstallOutcome::Running).await;
+                }
+            };
+            let result = tokio::select! {
+                result = step.run(ctx) => result,
+                _ = heartbeat => unreachable!("the heartbeat loops until its step ends"),
+            };
+            match result {
                 Ok(()) => {
                     let stage_ends = self
                         .steps
                         .get(index + 1)
-                        .is_none_or(|next| next.stage() != step.stage());
+                        .is_none_or(|next| next.stage() != stage);
                     if stage_ends {
-                        send(ctx, step.stage(), InstallOutcome::Reached).await;
+                        send(reporter, stage, InstallOutcome::Reached).await;
                     }
                 }
                 Err(err) if !err.blocking => {
                     println!("    Warning: {}", warning_line(&err));
                 }
                 Err(err) => {
-                    eprintln!("    Failed: {}", failure_line(&err));
+                    eprintln!("    Failed: {}", failure_line(&err, self.target));
                     send(
-                        ctx,
+                        reporter,
                         err.failure.stage(),
                         InstallOutcome::Failed(err.failure),
                     )
@@ -175,15 +209,15 @@ impl ReportGate {
     }
 }
 
-async fn send<S>(ctx: &InstallContext<S>, stage: InstallStage, outcome: InstallOutcome) {
-    if let Some(reporter) = &ctx.reporter {
+async fn send(reporter: Option<&dyn Reporter>, stage: InstallStage, outcome: InstallOutcome) {
+    if let Some(reporter) = reporter {
         reporter
             .report(InstallReportRequest { stage, outcome })
             .await;
     }
 }
 
-pub(crate) fn failure_line(err: &StepError) -> String {
+pub(crate) fn failure_line(err: &StepError, target: InstallTarget) -> String {
     use crate::server::shared::types::metadata::TypeMetadataProvider;
     format!(
         "{} ({}). {}\n    Details: {}\n    Help: {}",
@@ -191,7 +225,7 @@ pub(crate) fn failure_line(err: &StepError) -> String {
         <&'static str>::from(err.failure),
         err.failure.description(),
         err.detail,
-        err.failure.docs_url()
+        err.failure.docs_url(target)
     )
 }
 
@@ -280,8 +314,14 @@ mod tests {
             ],
         };
         install.run(&mut ctx).await.unwrap();
-        let stages: Vec<_> = reports.lock().unwrap().iter().map(|r| r.stage).collect();
-        assert_eq!(stages, vec![InstallStage::Preflight, InstallStage::Place]);
+        let reached: Vec<_> = reports
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.outcome == InstallOutcome::Reached)
+            .map(|r| r.stage)
+            .collect();
+        assert_eq!(reached, vec![InstallStage::Preflight, InstallStage::Place]);
     }
 
     #[tokio::test]
@@ -312,6 +352,47 @@ mod tests {
         );
     }
 
+    struct SlowStep;
+
+    #[async_trait]
+    impl InstallStep<Vec<InstallStage>> for SlowStep {
+        fn stage(&self) -> InstallStage {
+            InstallStage::Download
+        }
+        fn describe(&self) -> &'static str {
+            "slow step"
+        }
+        async fn run(&self, _: &mut InstallContext<Vec<InstallStage>>) -> Result<(), StepError> {
+            tokio::time::sleep(HEARTBEAT_INTERVAL * 2 + HEARTBEAT_INTERVAL / 2).await;
+            Ok(())
+        }
+    }
+
+    /// A stage reports running when it starts and again every heartbeat while its step runs, so
+    /// the wizard can tell a slow step from an install that stopped.
+    #[tokio::test(start_paused = true)]
+    async fn a_long_step_sends_a_heartbeat_every_interval() {
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let mut ctx = context(&reports);
+        let install = Install {
+            target: InstallTarget::Daemon,
+            steps: vec![Box::new(SlowStep) as Box<dyn InstallStep<_>>],
+        };
+        install.run(&mut ctx).await.unwrap();
+        let outcomes: Vec<_> = reports.lock().unwrap().iter().map(|r| r.outcome).collect();
+        assert_eq!(
+            outcomes,
+            vec![
+                InstallOutcome::Running,
+                InstallOutcome::Running,
+                InstallOutcome::Running,
+                InstallOutcome::Reached
+            ],
+            "one at the start, one per full interval, then the stage passing"
+        );
+        assert!(ctx.reporter.is_some(), "the context gets its reporter back");
+    }
+
     #[tokio::test]
     async fn a_warning_continues_without_a_failure_report() {
         let reports = Arc::new(Mutex::new(Vec::new()));
@@ -334,7 +415,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .iter()
-                .all(|r| r.outcome == InstallOutcome::Reached)
+                .all(|r| !matches!(r.outcome, InstallOutcome::Failed(_)))
         );
     }
 }

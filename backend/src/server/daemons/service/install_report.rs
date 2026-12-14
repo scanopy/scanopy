@@ -1,7 +1,7 @@
 //! Install reports: the stages `scanopy daemon install` reports, and refusals of a provisioned
 //! daemon's first connection. The setup wizard shows them as the install's progress.
 use super::*;
-use crate::installer::report::{InstallFailure, InstallReport, InstallTarget};
+use crate::installer::report::{InstallFailure, InstallOutcome, InstallReport, InstallTarget};
 use crate::server::daemons::r#impl::api::DaemonInstallCheck;
 use crate::server::live_updates::types::LiveDaemonUpdate;
 use crate::server::shared::events::types::AnalyticsOperation;
@@ -23,10 +23,12 @@ impl DaemonService {
             .await?
             .filter(|d| d.base.site_id == site_id)
             .ok_or_else(|| ApiError::entity_not_found::<Daemon>(daemon_id))?;
+        let running = report.outcome == InstallOutcome::Running;
         if daemon.base.install_report.is_some_and(|current| {
             // The server collects a ServerPoll install's report on every poll, so the same
-            // report arrives again and again. It keeps the time it first arrived.
-            (current.stage == report.stage && current.outcome == report.outcome)
+            // report arrives again and again. It keeps the time it first arrived, except for a
+            // running stage, whose time is the last sign the install is alive.
+            (current.stage == report.stage && current.outcome == report.outcome && !running)
                 || !current.replaced_by(&report)
         }) {
             return Ok(());
@@ -40,7 +42,10 @@ impl DaemonService {
             )
             .await?;
         self.announce_install_report(&daemon);
-        self.publish_install_reported(&daemon, &report, auth).await;
+        // A heartbeat is not a step of the install, so it publishes nothing.
+        if !running {
+            self.publish_install_reported(&daemon, &report, auth).await;
+        }
         Ok(())
     }
 

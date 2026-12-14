@@ -13,8 +13,12 @@ use async_trait::async_trait;
 use clap::Args;
 use serde::Deserialize;
 
+pub mod diagnose;
 pub mod download;
+pub mod uninstall;
+pub mod upgrade;
 
+use crate::installer::diagnostics::Diagnostics;
 use crate::installer::network::{NetworkProblem, error_chain};
 use crate::installer::preflight::{DockerReady, Elevated, PortFree, ServiceManagerPresent};
 use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
@@ -23,8 +27,8 @@ use crate::installer::runner::{
 };
 use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::install_artifacts::{
-    InstallMethod, STEP_PREFIX, ServerInstallSettings, ServerInstallValues, ServerOs,
-    render_server_install,
+    IMAGES_ARCHIVE, InstallMethod, STEP_PREFIX, ServerInstallSettings, ServerInstallValues,
+    ServerOs, render_server_install,
 };
 use crate::server::license::service::CLOUD_BASE_URL;
 use crate::server::servers::handlers::ServerInstallReportRequest;
@@ -39,9 +43,10 @@ const HEALTH_POLL: Duration = Duration::from_secs(5);
 
 #[derive(Args, Debug, Clone)]
 pub struct ServerInstallArgs {
-    /// The online license key from Settings > License in Scanopy Cloud.
+    /// The license key from Settings > License in Scanopy Cloud. An air-gapped install run from the
+    /// folder `scanopy server download` created reads it from that folder.
     #[arg(long)]
-    pub license_key: String,
+    pub license_key: Option<String>,
     /// Install the non-production server set up in Scanopy Cloud (staging, testing or recovery).
     #[arg(long)]
     pub non_production: bool,
@@ -90,7 +95,10 @@ impl ServerInstallArgs {
             // A path on the machine running the install, so never part of the command shown.
             release_dir: _,
         } = self;
-        let mut flags = vec![format!("--license-key {}", quote(license_key))];
+        let mut flags: Vec<String> = license_key
+            .iter()
+            .map(|key| format!("--license-key {}", quote(key)))
+            .collect();
         let switches = [
             (*non_production, "--non-production"),
             (*docker, "--docker"),
@@ -120,7 +128,7 @@ impl ServerInstallArgs {
 /// What Scanopy Cloud returns for the key's saved setup, or what an air-gapped server's folder
 /// holds, which has no instance id: the server never checks in.
 #[derive(Debug, Clone, Deserialize)]
-struct FetchedInstall {
+pub(super) struct FetchedInstall {
     instance_id: Option<uuid::Uuid>,
     settings: ServerInstallSettings,
 }
@@ -133,13 +141,15 @@ struct Envelope<T> {
 /// What the server's install steps read and fill in.
 pub struct ServerInstall {
     args: ServerInstallArgs,
+    /// The key from the command, or from the copied folder.
+    license_key: String,
     fetched: Option<FetchedInstall>,
     /// The instance id the fetched setup names, shared with the reporter. The server checks in as
     /// soon as it starts, after which Cloud matches the install's reports by this id only.
     instance_id: InstanceId,
 }
 
-type InstanceId = std::sync::Arc<std::sync::OnceLock<uuid::Uuid>>;
+pub(super) type InstanceId = std::sync::Arc<std::sync::OnceLock<uuid::Uuid>>;
 
 impl ServerInstall {
     fn cloud_url(&self) -> &str {
@@ -150,11 +160,8 @@ impl ServerInstall {
             .trim_end_matches('/')
     }
 
-    /// The copied folder an air-gapped server installs from: the release folder, when it holds the
-    /// setup `scanopy server download` wrote.
     fn offline_folder(&self) -> Option<std::path::PathBuf> {
-        crate::installer::download::release_dir(self.args.release_dir.as_deref())
-            .filter(|dir| dir.join(download::SETTINGS_FILE).is_file())
+        offline_folder(&self.args)
     }
 
     fn method(&self) -> InstallMethod {
@@ -171,7 +178,7 @@ impl ServerInstall {
             DownloadSource::Scarf
         };
         let values = ServerInstallValues {
-            license_key: self.args.license_key.clone(),
+            license_key: self.license_key.clone(),
             smtp_password: self.args.smtp_password.clone(),
             database_password: self.args.database_password.clone(),
             instance_id: fetched.instance_id,
@@ -224,9 +231,23 @@ impl ServerInstall {
 }
 
 /// Install a server on this host: `scanopy server install`.
-pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
+pub async fn run_install(mut args: ServerInstallArgs) -> Result<()> {
+    let folder = offline_folder(&args);
+    // A copied folder holds the key and, for a Compose install, the images, so its install command
+    // carries neither.
+    let license_key = match (args.license_key.take(), &folder) {
+        (Some(key), _) => key,
+        (None, Some(folder)) => download::read_license_key(folder)?,
+        (None, None) => anyhow::bail!(
+            "Add --license-key with the key from Settings > License in Scanopy Cloud."
+        ),
+    };
+    if let Some(folder) = &folder {
+        args.docker |= folder.join(IMAGES_ARCHIVE).is_file();
+    }
     let settings = ServerInstall {
         args,
+        license_key,
         fetched: None,
         instance_id: InstanceId::default(),
     };
@@ -236,32 +257,82 @@ pub async fn run_install(args: ServerInstallArgs) -> Result<()> {
         // An air-gapped server makes no outbound connections, reports included.
         reporter: match settings.offline_folder() {
             Some(_) => None,
-            None => install_reporter(&settings.args, settings.instance_id.clone()),
+            None => install_reporter(
+                (!settings.args.disable_install_reports).then(|| ReportTo {
+                    cloud_url: settings.args.license_server_url.as_deref(),
+                    license_key: &settings.license_key,
+                    non_production: settings.args.non_production,
+                }),
+                settings.instance_id.clone(),
+            ),
         },
         settings,
     };
     install.run(&mut ctx).await.map_err(|err| {
-        anyhow::anyhow!(
-            "The install stopped: {}",
-            <&'static str>::from(err.failure).replace('_', " ")
-        )
+        save_diagnostics(&ctx.settings, &err);
+        anyhow::anyhow!("The install stopped: {}.", {
+            use crate::server::shared::types::metadata::TypeMetadataProvider;
+            err.failure.name()
+        })
     })?;
     println!("Scanopy server installed. It answers at http://localhost:{SERVER_PORT}.");
     Ok(())
 }
 
+/// The copied folder an air-gapped server installs from, when it holds the setup `scanopy server
+/// download` wrote: `--release-dir`, else the folder this CLI runs from, so the install runs from
+/// wherever the folder was copied to.
+fn offline_folder(args: &ServerInstallArgs) -> Option<std::path::PathBuf> {
+    copied_folder(args.release_dir.as_deref())
+}
+
+/// The copied folder `scanopy server download` filled: `release_dir`, else the folder this CLI runs
+/// from, when it holds the setup.
+fn copied_folder(release_dir: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    crate::installer::download::release_dir(release_dir)
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+        })
+        .filter(|dir| dir.join(download::SETTINGS_FILE).is_file())
+}
+
+/// Save what this host recorded about the failed install for a bug report, with the key and
+/// passwords the command carried removed. The service and containers exist only once the install
+/// got as far as running its script.
+fn save_diagnostics(settings: &ServerInstall, err: &StepError) {
+    let args = &settings.args;
+    let mut diagnostics = Diagnostics::new(InstallTarget::Server);
+    diagnostics.failure(err);
+    if err.failure.stage() >= InstallStage::Service {
+        diagnose::add_server(&mut diagnostics);
+    }
+    let secrets = [
+        Some(settings.license_key.as_str()),
+        args.smtp_password.as_deref(),
+        args.database_password.as_deref(),
+    ];
+    diagnostics.save_and_print(&secrets.into_iter().flatten().collect::<Vec<_>>());
+}
+
+/// Where a server install or download reports: the Scanopy Cloud it fetched the setup from, with
+/// the key it fetched it with.
+pub(super) struct ReportTo<'a> {
+    cloud_url: Option<&'a str>,
+    license_key: &'a str,
+    non_production: bool,
+}
+
 /// Posts each stage to Scanopy Cloud, which stores it on the server the setup created. None when
 /// the command turns reports off.
-fn install_reporter(
-    args: &ServerInstallArgs,
+pub(super) fn install_reporter(
+    to: Option<ReportTo<'_>>,
     instance_id: InstanceId,
 ) -> Option<Box<dyn Reporter>> {
-    if args.disable_install_reports {
-        return None;
-    }
-    let base = args
-        .license_server_url
-        .as_deref()
+    let to = to?;
+    let base = to
+        .cloud_url
         .unwrap_or(CLOUD_BASE_URL)
         .trim_end_matches('/')
         .to_string();
@@ -276,8 +347,8 @@ fn install_reporter(
     Some(Box::new(CloudReporter {
         client: builder.build().ok()?,
         url: format!("{base}/api/v1/servers/install-report"),
-        key: args.license_key.clone(),
-        non_production: args.non_production,
+        key: to.license_key.trim().to_string(),
+        non_production: to.non_production,
         gate: Default::default(),
         instance_id,
     }))
@@ -363,7 +434,7 @@ impl InstallStep<ServerInstall> for FetchSettings {
         let settings = &mut ctx.settings;
         let fetched = fetch_setup(
             settings.cloud_url(),
-            &settings.args.license_key,
+            &settings.license_key,
             settings.args.non_production,
         )
         .await?;
@@ -383,7 +454,7 @@ impl InstallStep<ServerInstall> for FetchSettings {
 
 /// The setup saved in Scanopy Cloud at `cloud_url` for `license_key` and the class, which an
 /// online key or an air-gapped key can read.
-async fn fetch_setup(
+pub(super) async fn fetch_setup(
     cloud_url: &str,
     license_key: &str,
     non_production: bool,
@@ -608,7 +679,14 @@ impl InstallStep<ServerInstall> for RunInstall {
         let script_runner =
             move || -> std::io::Result<(std::process::ExitStatus, Option<String>)> {
                 use std::io::{BufRead, BufReader};
-                let mut child = command.stdout(Stdio::piped()).spawn()?;
+                // The script runs unattended and its output goes through this pipe, so it gets no
+                // terminal input: a question inside it (the integrated daemon's install asking which
+                // daemon it replaces) would sit unseen behind the pipe, and Debian's `sudo use_pty`
+                // would leave this terminal in raw mode while it waited.
+                let mut child = command
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .spawn()?;
                 // The script announces each step as it starts. The last one announced is the one
                 // that stopped it, which the failure names.
                 let mut last_step = None;
@@ -658,14 +736,14 @@ fn script_failure(last_step: Option<&str>, docker: bool) -> InstallFailure {
 struct WaitHealthy;
 
 #[async_trait]
-impl InstallStep<ServerInstall> for WaitHealthy {
+impl<S: Send> InstallStep<S> for WaitHealthy {
     fn stage(&self) -> InstallStage {
         InstallStage::Start
     }
     fn describe(&self) -> &'static str {
         "Waiting for the server to start"
     }
-    async fn run(&self, _ctx: &mut InstallContext<ServerInstall>) -> Result<(), StepError> {
+    async fn run(&self, _ctx: &mut InstallContext<S>) -> Result<(), StepError> {
         let client = outbound::local_client()
             .timeout(HEALTH_POLL)
             .build()

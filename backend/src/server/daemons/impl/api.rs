@@ -750,7 +750,7 @@ impl DaemonHealth {
         if daemon.last_seen.is_none() {
             return Some(match daemon.install_report.as_ref().map(|r| &r.outcome) {
                 Some(InstallOutcome::Failed(_)) => Self::InstallFailed,
-                Some(InstallOutcome::Reached) => Self::Installing,
+                Some(InstallOutcome::Running | InstallOutcome::Reached) => Self::Installing,
                 None => Self::AwaitingConnection,
             });
         }

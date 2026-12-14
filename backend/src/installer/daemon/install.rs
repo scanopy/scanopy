@@ -10,6 +10,7 @@ use super::connect::{DaemonConnects, DaemonStarts, ServerAccepts};
 use super::port_report::{PortReport, PortReporter};
 use super::*;
 use crate::daemon::shared::config::DaemonArgs;
+use crate::installer::diagnostics::Diagnostics;
 use crate::installer::download::ReleaseSource;
 use crate::installer::preflight::{self, Elevated, ServiceManagerPresent};
 use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
@@ -36,6 +37,9 @@ pub struct DaemonInstall {
     /// Offers a ServerPoll install's reports on the daemon's port for the server to collect.
     /// `None` when the command names a server to send them to, or has no key.
     pub(super) port_report: Option<Arc<PortReport>>,
+    /// The daemon log's length before this install started the service. A failure prints only what
+    /// came after it, since an earlier install's lines stay in a kept log.
+    pub(super) log_start: u64,
 }
 
 /// What resolving the command against this host settled.
@@ -61,6 +65,7 @@ impl DaemonInstall {
             download_dir: None,
             plan: None,
             port_report,
+            log_start: 0,
         }
     }
 
@@ -75,6 +80,20 @@ impl DaemonInstall {
             .clone()
             .unwrap_or_else(platform::default_bin_dir)
             .join(BINARY_FILE_NAME)
+    }
+
+    /// Save what this host recorded about the failed install for a bug report. The service's log
+    /// and record exist only once the install got as far as registering it.
+    fn save_diagnostics(&self, err: &StepError) {
+        let mut diagnostics = Diagnostics::new(InstallTarget::Daemon);
+        diagnostics.failure(err);
+        if self.plan.is_some() && !self.no_service && err.failure.stage() >= InstallStage::Service {
+            let spec = self.spec();
+            diagnostics.log(&spec.log_file, self.log_start);
+            diagnostics.service(&spec.service_id, &spec.launchd_label);
+        }
+        let key = self.args.daemon_api_key.as_deref().unwrap_or_default();
+        diagnostics.save_and_print(&[key]);
     }
 
     pub(super) fn spec(&self) -> ServiceSpec {
@@ -157,24 +176,38 @@ impl DaemonInstall {
         if let Some(port_report) = &self.port_report {
             return Some(Box::new(PortReporter(port_report.clone())));
         }
-        let base = self.args.server_url.as_deref()?.trim_end_matches('/');
-        let key = self.args.daemon_api_key.clone().filter(|k| !k.is_empty())?;
         let trusted_ca = self
             .args
             .trusted_ca_bundle
             .as_deref()
             .and_then(|path| TrustedCaBundle::load(path).ok());
-        let client = server_client(
+        server_reporter(
+            self.args.server_url.as_deref()?,
+            self.args.daemon_api_key.as_deref()?,
             self.args.allow_self_signed_certs.unwrap_or(false),
             trusted_ca.as_ref(),
-        )?;
-        Some(Box::new(ServerReporter {
-            client,
-            url: format!("{base}{INSTALL_REPORT_PATH}"),
-            key,
-            gate: Default::default(),
-        }))
+        )
     }
+}
+
+/// Posts reports to the daemon's server at `server_url` with the daemon's `key`. `None` with an
+/// empty key.
+pub(crate) fn server_reporter(
+    server_url: &str,
+    key: &str,
+    allow_self_signed_certs: bool,
+    trusted_ca: Option<&TrustedCaBundle>,
+) -> Option<Box<dyn Reporter>> {
+    if key.is_empty() {
+        return None;
+    }
+    let client = server_client(allow_self_signed_certs, trusted_ca)?;
+    Some(Box::new(ServerReporter {
+        client,
+        url: format!("{}{INSTALL_REPORT_PATH}", server_url.trim_end_matches('/')),
+        key: key.to_string(),
+        gate: Default::default(),
+    }))
 }
 
 fn server_client(
@@ -232,16 +265,17 @@ pub async fn run_install(args: InstallArgs, download: Option<ReleaseSource>) -> 
         reporter,
     };
     let result = install.run(&mut ctx).await;
-    if result.is_err()
-        && let Some(port_report) = &ctx.settings.port_report
-    {
-        port_report.wait_for_collection().await;
+    if let Err(err) = &result {
+        ctx.settings.save_diagnostics(err);
+        if let Some(port_report) = &ctx.settings.port_report {
+            port_report.wait_for_collection().await;
+        }
     }
     result.map_err(|err| {
-        anyhow::anyhow!(
-            "The install stopped: {}",
-            <&'static str>::from(err.failure).replace('_', " ")
-        )
+        anyhow::anyhow!("The install stopped: {}.", {
+            use crate::server::shared::types::metadata::TypeMetadataProvider;
+            err.failure.name()
+        })
     })?;
     println!("Scanopy daemon installed successfully.");
     Ok(())
@@ -513,6 +547,7 @@ impl InstallStep<DaemonInstall> for RegisterService {
             return Ok(());
         }
         // The daemon binds its port when the service starts.
+        ctx.settings.log_start = std::fs::metadata(&spec.log_file).map_or(0, |m| m.len());
         if let Some(port_report) = &ctx.settings.port_report {
             port_report.release().await;
         }
