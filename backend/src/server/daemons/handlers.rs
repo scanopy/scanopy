@@ -1707,9 +1707,11 @@ async fn check_reachability(
         .build()
         .unwrap_or_default();
 
-        match client.get(&health_url).send().await {
-            Ok(resp) => Some(resp.status().is_success()),
-            Err(_) => Some(false),
+        match check_health(&client, &health_url, port).await {
+            Ok(healthy) => Some(healthy),
+            Err((problem, message)) => {
+                return Ok(Json(ApiResponse::success(unreachable(problem, message))));
+            }
         }
     } else {
         None
@@ -1729,6 +1731,26 @@ fn unreachable(problem: DaemonReachProblem, message: String) -> TestReachability
         error: Some(message),
         health: None,
         problem: Some(problem),
+    }
+}
+
+/// Asks the daemon's health endpoint whether a Scanopy daemon answers. A connection that opens and
+/// then gets no answer is a port forward or proxy in front of a host that drops the traffic (Docker's
+/// published ports accept every connection), so it counts as no answer, not as another service.
+async fn check_health(
+    client: &reqwest::Client,
+    url: &str,
+    port: u16,
+) -> Result<bool, (DaemonReachProblem, String)> {
+    match client.get(url).send().await {
+        Ok(response) => Ok(response.status().is_success()),
+        Err(e) if e.is_timeout() => Err((
+            DaemonReachProblem::TimedOut,
+            format!(
+                "The connection to port {port} opened, but nothing answered. A firewall behind a port forward or proxy drops the traffic."
+            ),
+        )),
+        Err(_) => Ok(false),
     }
 }
 
@@ -1799,5 +1821,50 @@ mod reachability_tests {
         )
         .await;
         assert_eq!(refused.unwrap_err().0, DaemonReachProblem::Refused);
+    }
+
+    /// A port forward in front of a host that drops the traffic accepts the connection and never
+    /// answers. That is no answer, not another service on the port.
+    #[tokio::test]
+    async fn a_connection_that_never_answers_is_timed_out_not_another_service() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let _held = tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((stream, _)) = silent.accept().await {
+                open.push(stream);
+            }
+        });
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(500))
+            .build()
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}/api/health");
+        let answer = check_health(&client, &url, port).await;
+        assert_eq!(answer.unwrap_err().0, DaemonReachProblem::TimedOut);
+    }
+
+    /// A service that answers with something other than a daemon's health check is another
+    /// service on the port.
+    #[tokio::test]
+    async fn an_answer_that_is_not_a_daemon_is_another_service() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = [0u8; 1024];
+                let _ = stream.read(&mut request).await;
+                let _ = stream
+                    .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
+                    .await;
+            }
+        });
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let url = format!("http://127.0.0.1:{port}/api/health");
+        assert_eq!(check_health(&client, &url, port).await, Ok(false));
     }
 }
