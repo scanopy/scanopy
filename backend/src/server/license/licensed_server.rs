@@ -127,7 +127,8 @@ where
 /// The organization behind a license key presented to read its saved server setup: an online key,
 /// checked as [`LicensedServer`] checks it, or an air-gapped key. `scanopy server download` runs
 /// on a machine with internet access and fetches an air-gapped server's setup with that server's
-/// key. This grants nothing else: entitlements and install reports take [`LicensedServer`].
+/// key. It also reports the download's progress, on the setup's server only. Entitlements take
+/// [`LicensedServer`].
 ///
 /// An air-gapped key can't be revoked before it expires, so a regenerated online key doesn't stop
 /// it. The setup it reads is the organization's own, for the key holder who installs from it.

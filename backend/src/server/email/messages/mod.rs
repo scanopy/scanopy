@@ -78,6 +78,8 @@ pub use airgap_renewal::AirgapRenewal;
 pub use annual_renewal_reminder::AnnualRenewalReminder;
 pub use cancellation_initiated::CancellationInitiated;
 pub use checkout_completed::CheckoutCompleted;
+#[cfg(test)]
+pub(crate) use compose::html_escape;
 pub use compose::{BILLING_DETAILS_TAGLINE, Body, Content, trial_extension_offer};
 pub use discovery_digest::DiscoveryDigest;
 pub use email_changed_old::EmailChangedOld;

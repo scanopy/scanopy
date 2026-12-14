@@ -277,51 +277,55 @@ impl InstallFailure {
         }
     }
 
+    /// The installs that can fail this way: its stage's targets, less the failures only one
+    /// target's steps raise. The docs have a section for each.
+    pub fn targets(self) -> &'static [InstallTarget] {
+        use InstallFailure::*;
+        match self {
+            VersionTooOld | DaemonCantReach(_) | ServerCantReach => &[InstallTarget::Daemon],
+            DatabaseAuth | DatabaseUnreachable | MigrationFailed => &[InstallTarget::Server],
+            _ => self.stage().targets(),
+        }
+    }
+
     /// Whether this failure is Scanopy's fault rather than the host's, so the fix is a bug report.
     pub fn is_bug(self) -> bool {
         use InstallFailure::*;
         matches!(self, Crashed | MigrationFailed | ConfigInvalid)
     }
 
-    /// The docs section that explains this failure.
-    pub fn docs_url(self) -> &'static str {
-        use InstallFailure::*;
-        const DAEMON: &str = "https://scanopy.net/docs/troubleshooting/daemon-setup/";
-        match self {
-            DownloadFailed(_) | ChecksumMismatch | DockerMissing | ComposeMissing
-            | DockerPermission => {
-                "https://scanopy.net/docs/troubleshooting/daemon-setup/#docker-pull-or-download-fails"
-            }
-            PortInUse => {
-                "https://scanopy.net/docs/troubleshooting/self-hosted-server/#port-already-in-use"
-            }
-            Unreachable(_) | KeyRejected | ConnectTimeout | DaemonCantReach(_)
-            | ServerCantReach => {
-                "https://scanopy.net/docs/troubleshooting/daemon-setup/#daemon-not-connecting-to-server"
-            }
-            SettingsMissing
-            | DatabaseInstallFailed
-            | DatabaseAuth
-            | DatabaseUnreachable
-            | MigrationFailed => "https://scanopy.net/docs/troubleshooting/self-hosted-server/",
-            VersionTooOld => "https://scanopy.net/docs/reference/daemon-status/",
-            CommandInvalid
-            | NotElevated
-            | UnsupportedPlatform
-            | ServiceManagerMissing
-            | WriteFailed
-            | ServiceRegisterFailed
-            | ConfigInvalid
-            | Crashed
-            | OsMismatch => DAEMON,
-        }
+    /// The docs section that explains this failure for a `target` install. Each troubleshooting
+    /// page has a section per failure, headed by the failure's name, so the anchor is the name the
+    /// terminal and the wizard show.
+    pub fn docs_url(self, target: InstallTarget) -> String {
+        use crate::server::shared::types::metadata::TypeMetadataProvider;
+        let page = match target {
+            InstallTarget::Daemon => "https://scanopy.net/docs/troubleshooting/daemon-setup/",
+            InstallTarget::Server => "https://scanopy.net/docs/troubleshooting/self-hosted-server/",
+        };
+        format!("{page}#{}", heading_anchor(self.name()))
     }
+}
+
+/// The anchor the docs site gives a heading: lowercase, punctuation dropped, spaces as hyphens.
+fn heading_anchor(heading: &str) -> String {
+    heading
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+        .map(|c| if c == ' ' { '-' } else { c })
+        .collect()
 }
 
 /// How far a stage got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", content = "failure", rename_all = "snake_case")]
 pub enum InstallOutcome {
+    /// The stage is under way. An install sends this when a stage starts and every
+    /// [`HEARTBEAT_INTERVAL`](crate::installer::runner::HEARTBEAT_INTERVAL) while it runs, so a
+    /// silence means the install stopped.
+    #[schema(title = "Running")]
+    Running,
     /// The stage passed.
     #[schema(title = "Reached")]
     Reached,
@@ -359,19 +363,28 @@ impl InstallReport {
     pub fn failure(&self) -> Option<InstallFailure> {
         match self.outcome {
             InstallOutcome::Failed(failure) => Some(failure),
-            InstallOutcome::Reached => None,
+            InstallOutcome::Running | InstallOutcome::Reached => None,
         }
     }
 
     /// Whether `next` replaces this report. A run of the install starts at Preflight, so a
-    /// Preflight report always does. Otherwise a stage passing never replaces a failure at a later
-    /// stage: that failure came from the same run, recorded by the server while the installer's
-    /// report for the earlier stage was on its way.
+    /// Preflight report always does. A stage running replaces only a stage still running at or
+    /// before it, or a stage passed before it, so a heartbeat that arrives late never takes back a
+    /// stage the daemon itself reported passed. Otherwise a stage passing never replaces a failure
+    /// at a later stage: that failure came from the same run, recorded by the server while the
+    /// installer's report for the earlier stage was on its way.
     pub fn replaced_by(&self, next: &InstallReport) -> bool {
-        next.stage == InstallStage::Preflight
-            || next.failure().is_some()
-            || self.failure().is_none()
-            || next.stage >= self.stage
+        if next.stage == InstallStage::Preflight {
+            return true;
+        }
+        if next.outcome == InstallOutcome::Running {
+            return match self.outcome {
+                InstallOutcome::Running => next.stage >= self.stage,
+                InstallOutcome::Reached => next.stage > self.stage,
+                InstallOutcome::Failed(_) => false,
+            };
+        }
+        next.failure().is_some() || self.failure().is_none() || next.stage >= self.stage
     }
 }
 
@@ -604,8 +617,25 @@ impl TypeMetadataProvider for InstallFailure {
     fn metadata(&self) -> serde_json::Value {
         serde_json::json!({
             "stage": self.stage(),
-            "docs_url": self.docs_url(),
+            "docs_urls": self
+                .targets()
+                .iter()
+                .map(|target| {
+                    let key: &'static str = (*target).into();
+                    (key.to_string(), self.docs_url(*target).into())
+                })
+                .collect::<serde_json::Map<_, _>>(),
             "bug": self.is_bug(),
+            // A bug report attaches the file this command saves on the host where the install ran.
+            "diagnose_commands": self
+                .targets()
+                .iter()
+                .filter(|_| self.is_bug())
+                .map(|target| {
+                    let key: &'static str = (*target).into();
+                    (key.to_string(), format!("scanopy {key} diagnose").into())
+                })
+                .collect::<serde_json::Map<_, _>>(),
         })
     }
 }
@@ -623,6 +653,33 @@ mod tests {
                 !failure.stage().targets().is_empty(),
                 "{failure:?} stops a stage no target passes through"
             );
+        }
+    }
+
+    /// Every failure links to a section of its own on the page for the install that failed, and
+    /// failures share a section only when they share a name.
+    #[test]
+    fn every_failure_links_to_its_own_section_for_each_install() {
+        use crate::server::shared::types::metadata::TypeMetadataProvider;
+        for target in [InstallTarget::Daemon, InstallTarget::Server] {
+            let mut anchors = std::collections::HashMap::new();
+            for failure in InstallFailure::all()
+                .into_iter()
+                .filter(|f| f.targets().contains(&target))
+            {
+                let url = failure.docs_url(target);
+                let anchor = url
+                    .split_once('#')
+                    .map(|(_, a)| a.to_string())
+                    .unwrap_or_default();
+                assert!(
+                    !anchor.is_empty(),
+                    "{failure:?} links to a page with no section"
+                );
+                if let Some(name) = anchors.insert(anchor.clone(), failure.name()) {
+                    assert_eq!(name, failure.name(), "two failures share #{anchor}");
+                }
+            }
         }
     }
 
@@ -661,6 +718,28 @@ mod tests {
         assert!(
             InstallReport::reached(InstallStage::Service)
                 .replaced_by(&InstallReport::reached(InstallStage::Start))
+        );
+    }
+
+    /// A heartbeat can land after the daemon reported the same stage passed, or after the run
+    /// failed. It refreshes a running stage and moves past a passed one, and takes back neither.
+    #[test]
+    fn a_heartbeat_never_takes_back_a_passed_or_failed_stage() {
+        let running = |stage| InstallReport {
+            stage,
+            outcome: InstallOutcome::Running,
+            at: crate::server::shared::clock::now(),
+        };
+        let started = InstallReport::reached(InstallStage::Start);
+        assert!(!started.replaced_by(&running(InstallStage::Start)));
+        assert!(started.replaced_by(&running(InstallStage::Connect)));
+        assert!(running(InstallStage::Start).replaced_by(&running(InstallStage::Start)));
+        assert!(!running(InstallStage::Connect).replaced_by(&running(InstallStage::Start)));
+        let failed = InstallReport::failed(InstallFailure::Crashed);
+        assert!(!failed.replaced_by(&running(InstallStage::Connect)));
+        assert!(
+            failed.replaced_by(&running(InstallStage::Preflight)),
+            "a new run starts at Preflight and replaces the old failure at once"
         );
     }
 }

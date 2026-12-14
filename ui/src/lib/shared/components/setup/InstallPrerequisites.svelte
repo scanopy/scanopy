@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { ExternalLink } from '@lucide/svelte';
 	import type { components } from '#lib/api/schema';
-	import { installPrerequisites } from '#lib/shared/stores/metadata.ts';
+	import { installPrerequisites, installPurposes } from '#lib/shared/stores/metadata.ts';
 	import {
 		settings_serverSetup_beforeYouStart,
+		settings_serverSetup_archCheck,
 		settings_serverSetup_dockerInstallGuide,
 		settings_serverSetup_dockerLinuxNote,
 		settings_serverSetup_dockerMacNote,
@@ -12,32 +13,42 @@
 		settings_serverSetup_prerequisiteOnServer
 	} from '#lib/paraglide/messages.js';
 
-	type InstallPrerequisite = components['schemas']['InstallPrerequisite'];
+	type InstallRequirement = components['schemas']['InstallRequirement'];
+	type HostCheck = components['schemas']['HostCheck'];
 
 	/** What each machine needs installed before its command runs, shown ahead of the commands. */
 	interface Props {
 		/** What the machine running the download needs. */
-		prepare: InstallPrerequisite[];
+		prepare: InstallRequirement[];
 		/** What the host running the install needs. */
-		install: InstallPrerequisite[];
+		install: InstallRequirement[];
 		/** The commands run on Windows, where Docker Desktop needs WSL2. */
 		windows: boolean;
+		/** Run on the server before the download, to catch a download for another architecture. */
+		archCheck?: HostCheck | null;
 	}
 
-	let { prepare, install, windows }: Props = $props();
+	let { prepare, install, windows, archCheck = null }: Props = $props();
+	// The check's sentence, split around the command and what it prints, which show as code.
+	const [beforeCommand, afterCommand = ''] = settings_serverSetup_archCheck().split('%command%');
+	const [beforeExpected, afterExpected = ''] = afterCommand.split('%expected%');
 
 	let items = $derived([
-		...prepare.map((p) => ({
-			id: `prepare-${p}`,
-			prerequisite: p,
+		...prepare.map(({ prerequisite, purpose }) => ({
+			id: `prepare-${prerequisite}`,
+			prerequisite,
+			purpose,
 			line: settings_serverSetup_prerequisiteOnDownloadMachine({
-				name: installPrerequisites.getName(p)
+				name: installPrerequisites.getName(prerequisite)
 			})
 		})),
-		...install.map((p) => ({
-			id: `install-${p}`,
-			prerequisite: p,
-			line: settings_serverSetup_prerequisiteOnServer({ name: installPrerequisites.getName(p) })
+		...install.map(({ prerequisite, purpose }) => ({
+			id: `install-${prerequisite}`,
+			prerequisite,
+			purpose,
+			line: settings_serverSetup_prerequisiteOnServer({
+				name: installPrerequisites.getName(prerequisite)
+			})
 		}))
 	]);
 	// Every prerequisite is Docker in some form, so the OS notes apply to each.
@@ -48,12 +59,21 @@
 	);
 </script>
 
-{#if items.length > 0}
+{#if items.length > 0 || archCheck}
 	<div class="space-y-2">
 		<p class="text-sm font-medium text-primary">{settings_serverSetup_beforeYouStart()}</p>
-		{#each items as { id, prerequisite, line } (id)}
+		{#if archCheck}
+			<p class="text-sm text-secondary">
+				{beforeCommand}<code class="font-mono">{archCheck.command}</code>{beforeExpected}<code
+					class="font-mono">{archCheck.expected}</code
+				>{afterExpected}
+			</p>
+		{/if}
+		<!-- What each one is for in this install, then how to get it. -->
+		{#each items as { id, prerequisite, purpose, line } (id)}
 			<p class="text-sm text-secondary">
 				{line}
+				{installPurposes.getDescription(purpose)}
 				{installPrerequisites.getDescription(prerequisite)}
 				<a
 					href={installPrerequisites.getMetadata(prerequisite)?.docs_url}
@@ -66,10 +86,12 @@
 				>
 			</p>
 		{/each}
-		<ul class="list-disc space-y-1 pl-5 text-sm text-tertiary">
-			{#each osNotes as note, i (i)}
-				<li>{note}</li>
-			{/each}
-		</ul>
+		{#if items.length > 0}
+			<ul class="list-disc space-y-1 pl-5 text-sm text-tertiary">
+				{#each osNotes as note, i (i)}
+					<li>{note}</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 {/if}

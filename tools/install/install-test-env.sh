@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # A stand-in customer machine for running the server and daemon install commands end to end
 # against the dev server on this Mac, with builds from this checkout. The machine is one of:
-#   binary   a Debian 12 container with systemd, for the Linux binary and daemon commands
-#   compose  a Docker-in-Docker container, for the Docker Compose command
+#   linux    a Debian 12 container with systemd, and Docker Engine and Compose when picked
 #   windows  the Windows VM in VMware Fusion, for the Windows commands
-# `start` asks which, builds what you pick, starts the dev server when it isn't running, and opens
+# `start` asks which, and whether the Linux machine has Docker, builds what you pick, starts the dev server when it isn't running, and opens
 # a shell on the machine to paste the wizard's command into, unchanged. The dev server keeps port
 # 60072 on the Mac. A self-hosted server's UI on a container is at http://localhost:60082, and a
 # Server Poll daemon on it at http://localhost:60083 (`daemon-url` prints the URL for each machine).
@@ -27,12 +26,15 @@ usage() {
 	cat <<EOF
 Usage: $0 <command>
   start               Ask which machine and builds, then set everything up and open its shell
-  up compose|binary   Start the stand-in machine (replaces a running one)
+  up [docker]         Start the Linux stand-in machine, with Docker when given (replaces a
+                      running one)
+  docker              Add Docker to the running machine, keeping what is installed on it
   shell               Open a shell on it, to paste the wizard's command into
   copy <dir>          Copy an air-gapped download folder (scanopy/) into /root on it
   offline             Cut its internet access, keeping the UI reachable from the Mac
   load [what...]      Build from this checkout and load into it: the scanopy CLI always, plus
-                      any of daemon, server-binary, server-image (asks when none are given).
+                      any of daemon, server-binary, server-image (asks when none are given;
+                      server-image needs Docker on the machine).
                       Pasted install commands then use these builds in place of the release.
   windows-shell       Open PowerShell on the Windows VM
   down                Remove the container and everything installed on it, and stop the dev
@@ -75,8 +77,47 @@ running() {
 	docker ps --format '{{.Names}}' | grep -qx "$NAME"
 }
 
+# Named volumes for Docker's storage on the machine. The container's own root is overlayfs, which
+# can't hold Docker's overlay layers, so Docker gets real filesystems from the start.
+DOCKER_VOLUMES=(-v scanopy-install-test-docker:/var/lib/docker -v scanopy-install-test-containerd:/var/lib/containerd)
+
+# Whether the running machine was created with Docker's storage volumes.
+has_docker_storage() {
+	docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' "$NAME" 2>/dev/null | grep -q /var/lib/docker
+}
+
+# Starts the machine container from `image`, with Docker's storage volumes when `docker` is true,
+# and waits for systemd.
+run_machine() {
+	local image=$1 docker=$2 volumes=()
+	if $docker; then volumes=("${DOCKER_VOLUMES[@]}"); fi
+	docker run -d --name "$NAME" --label scanopy.machine=linux --privileged --cgroupns=host --hostname scanopy-host \
+		-v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+		${volumes[@]+"${volumes[@]}"} -p "$UI_PORT:60072" -p "$DAEMON_PORT:60073" "$image" >/dev/null
+	until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done
+}
+
+# Docker Engine and Compose from Docker's apt repository, started by systemd.
+install_docker() {
+	echo "Installing Docker Engine and Compose on the machine."
+	docker exec "$NAME" bash -c '
+		set -e
+		install -m 0755 -d /etc/apt/keyrings
+		curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+		chmod a+r /etc/apt/keyrings/docker.asc
+		echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" >/etc/apt/sources.list.d/docker.list
+		apt-get update -qq
+		apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+		systemctl enable --now docker >/dev/null 2>&1
+		until docker info >/dev/null 2>&1; do sleep 1; done'
+}
+
+# Starts a fresh machine: Debian 12 with systemd, and with Docker when `docker` is true. Replaces a
+# running one, and with it Docker's storage.
 up() {
+	local docker=${1:-false}
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
+	docker volume rm scanopy-install-test-docker scanopy-install-test-containerd >/dev/null 2>&1 || true
 	local holder
 	local port
 	for port in "$UI_PORT" "$DAEMON_PORT"; do
@@ -87,34 +128,43 @@ up() {
 			exit 1
 		fi
 	done
-	case "${1:-}" in
-	compose)
-		docker run -d --name "$NAME" --label scanopy.machine=compose --privileged --hostname scanopy-host \
-			-p "$UI_PORT:60072" -p "$DAEMON_PORT:60073" docker:27-dind >/dev/null
-		until docker exec "$NAME" docker info >/dev/null 2>&1; do sleep 1; done
-		# The wizard's commands use bash, curl, sed and sudo.
-		docker exec "$NAME" apk add --no-cache bash curl iptables sudo >/dev/null
-		;;
-	binary)
-		docker run -d --name "$NAME" --label scanopy.machine=binary --privileged --cgroupns=host --hostname scanopy-host \
-			-v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
-			-p "$UI_PORT:60072" -p "$DAEMON_PORT:60073" geerlingguy/docker-debian12-ansible:latest >/dev/null
-		until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 1; done
-		# The command expects curl, iptables and sudo, which this image leaves out.
-		docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo netcat-openbsd >/dev/null'
-		# The image stops installed packages from starting services, which a real server doesn't.
-		docker exec "$NAME" rm -f /usr/sbin/policy-rc.d
-		;;
-	*) usage ;;
-	esac
+	run_machine geerlingguy/docker-debian12-ansible:latest "$docker"
+	# The command expects curl, iptables and sudo, which this image leaves out.
+	docker exec "$NAME" bash -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates iptables sudo netcat-openbsd >/dev/null'
+	# The image stops installed packages from starting services, which a real server doesn't.
+	docker exec "$NAME" rm -f /usr/sbin/policy-rc.d
+	if $docker; then install_docker; fi
 	install_curl_wrapper
 	local arch
 	arch=$(docker exec "$NAME" uname -m)
-	echo "Stand-in machine is up ($1, $arch)."
+	local parts="Debian 12, systemd"
+	if $docker; then parts="$parts, Docker"; fi
+	echo "Stand-in machine is up ($parts, $arch)."
 	echo "  Paste the wizard's command into: make install-test-shell"
 	echo "  Its UI, once installed:          http://localhost:$UI_PORT"
 	[ "$arch" = aarch64 ] && echo "  Air-gapped: pick ARM64 (and Debian 12 for the binary) in the wizard."
 	true
+}
+
+# Adds Docker to the running machine, keeping what is installed on it. A machine created without
+# Docker's storage volumes is saved as an image and started again from it with them, since a
+# running container takes no new mounts. Its services start again with it.
+add_docker() {
+	running || { echo "No stand-in machine is running. Start one with: make install-test"; exit 1; }
+	if docker exec "$NAME" docker info >/dev/null 2>&1; then
+		echo "The machine already runs Docker."
+		return
+	fi
+	if ! has_docker_storage; then
+		echo "Restarting the machine with Docker's storage volumes. What's installed on it stays."
+		local image=scanopy-install-test:with-installs
+		docker commit "$NAME" "$image" >/dev/null
+		docker rm -f "$NAME" >/dev/null
+		run_machine "$image" true
+		docker image rm "$image" >/dev/null 2>&1 || true
+	fi
+	install_docker
+	echo "Docker runs on the stand-in machine."
 }
 
 shell() {
@@ -208,6 +258,7 @@ load() {
 	stage=$(mktemp -d)
 	$wrap docker run --rm -v "$root":/src -w /src/backend -v "$stage":/out \
 		-v scanopy-cli-target:/src/backend/target -v scanopy-cli-cargo:/usr/local/cargo/registry \
+		-v scanopy-cli-rustup:/usr/local/rustup \
 		rust:alpine sh -c "apk add --no-cache musl-dev build-base perl >/dev/null &&
 			cargo build $bins $features &&
 			cp target/debug/scanopy /out/scanopy-linux-$arch &&
@@ -493,24 +544,32 @@ notify() {
 # starts the dev server and opens a shell on the machine.
 #
 # MACHINE, FRESH, BUILDS and RESTART answer its questions, so it runs without a terminal:
-#   make install-test MACHINE=binary FRESH=1 BUILDS="daemon server-binary" RESTART=1
+#   make install-test MACHINE=linux DOCKER=1 FRESH=1 BUILDS="daemon server-binary" RESTART=1
 start() {
-	local usage='Usage: make install-test MACHINE=<binary|compose|windows> [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
+	local usage='Usage: make install-test MACHINE=<linux|windows> [DOCKER=1] [FRESH=1] [BUILDS="<builds>"|none] [RESTART=1]'
+	# `binary` and `compose` name the two Linux machines this replaced. The compose one had Docker.
+	local machine_answer=${MACHINE:-} docker_answer=${DOCKER:-}
+	case "$machine_answer" in
+	binary) machine_answer=linux ;;
+	compose) machine_answer=linux docker_answer=${docker_answer:-1} ;;
+	esac
 	local machine
-	machine=$(choose "${MACHINE:-}" "Which machine?" "$usage" \
-		$'binary\tLinux, binary install (Debian 12 with systemd)' \
-		$'compose\tLinux, Docker Compose install' \
+	machine=$(choose "$machine_answer" "Which machine?" "$usage" \
+		$'linux\tLinux (Debian 12 with systemd)' \
 		$'windows\tWindows (the VMware VM)')
 
 	# Every question comes first, so the rest runs unattended.
+	local docker=false
+	if [ "$machine" = linux ]; then
+		if confirm "$docker_answer" "Install Docker Engine and Compose on it?" "$usage" n; then docker=true; fi
+	fi
 	local fresh=true
-	if [ "$machine" != windows ] && running &&
-		[ "$(docker inspect -f '{{index .Config.Labels "scanopy.machine"}}' "$NAME")" = "$machine" ]; then
-		confirm "${FRESH:-}" "A $machine test machine is already running. Start it fresh, removing what's installed on it?" "$usage" ||
+	if [ "$machine" = linux ] && running; then
+		confirm "${FRESH:-}" "A test machine is already running. Start it fresh, removing what's installed on it?" "$usage" ||
 			fresh=false
 	fi
 	local options=(daemon server-binary) picks=() pick
-	[ "$machine" = compose ] && options=(daemon server-image)
+	if $docker; then options+=(server-image); fi
 	local picked
 	picked=$(choose_many "${BUILDS:-}" \
 		"Build from this checkout (the scanopy CLI is always built):" "$usage" "${options[@]}")
@@ -542,7 +601,11 @@ start() {
 		return
 	fi
 
-	if $fresh; then up "$machine"; fi
+	if $fresh; then
+		up "$docker"
+	elif $docker; then
+		add_docker
+	fi
 	load cli ${picks[@]+"${picks[@]}"}
 	ensure_dev_server
 	trap - EXIT
@@ -554,7 +617,8 @@ start() {
 
 case "${1:-}" in
 start) start ;;
-up) up "${2:-}" ;;
+up) if [ "${2:-}" = docker ]; then up true; else up false; fi ;;
+docker) add_docker ;;
 shell) shell ;;
 windows-shell) win_shell ;;
 copy) copy "${2:-}" ;;
@@ -562,6 +626,7 @@ offline) offline ;;
 load) shift; load "$@" ;;
 down)
 	docker rm -f "$NAME" >/dev/null 2>&1 && echo "Removed the stand-in machine." || echo "No stand-in machine to remove."
+	docker volume rm scanopy-install-test-docker scanopy-install-test-containerd >/dev/null 2>&1 || true
 	stop_dev_server
 	;;
 dev-server-url) dev_server_url ;;

@@ -16,6 +16,7 @@
 
 	type InstallReport = components['schemas']['InstallReport'];
 	type InstallTarget = components['schemas']['InstallTarget'];
+	type InstallStage = components['schemas']['InstallStage'];
 
 	/**
 	 * The stages an install passes through, marked from its latest report: every stage before the
@@ -25,24 +26,28 @@
 	interface Props {
 		target: InstallTarget;
 		report: InstallReport | null | undefined;
+		/** The last stage shown: a download lists the stages up to its own. */
+		through?: InstallStage;
 	}
 
-	let { target, report }: Props = $props();
+	let { target, report, through }: Props = $props();
 
-	let stages = $derived(
-		installStages.getItems().filter((stage) => stage.metadata.targets.includes(target))
-	);
+	let stages = $derived.by(() => {
+		const all = installStages.getItems().filter((stage) => stage.metadata.targets.includes(target));
+		const last = through ? all.findIndex((stage) => stage.id === through) : -1;
+		return last === -1 ? all : all.slice(0, last + 1);
+	});
 	let reportedIndex = $derived(
 		report ? stages.findIndex((stage) => stage.id === report.stage) : -1
 	);
 	let failure = $derived(report?.outcome.type === 'failed' ? report.outcome.failure : null);
 	// A network failure names its problem, whose fix is more specific than the failure's own.
 	let problem = $derived(failure && 'problem' in failure ? failure.problem : null);
-	// The stage under way gets no new report for ten minutes: the install stopped reporting (its
+	// The stage under way gets no report for its stall time: the install stopped reporting (its
 	// terminal closed, or it hangs), so the stage shows as stalled rather than running.
 	let now = $state(Date.now());
 	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 30_000);
+		const timer = setInterval(() => (now = Date.now()), 10_000);
 		return () => clearInterval(timer);
 	});
 	let stalled = $derived(installStalled(report, now));
@@ -51,7 +56,10 @@
 	type StageState = 'passed' | 'failed' | 'running' | 'stalled' | 'pending';
 	function stateOf(index: number): StageState {
 		if (index < reportedIndex) return 'passed';
+		if (index === reportedIndex && report?.outcome.type === 'running')
+			return stalled ? 'stalled' : 'running';
 		if (index === reportedIndex) return failure ? 'failed' : 'passed';
+		if (report?.outcome.type === 'running') return 'pending';
 		if (index === reportedIndex + 1 && !failure) return stalled ? 'stalled' : 'running';
 		return 'pending';
 	}
@@ -90,10 +98,10 @@
 				? `${networkProblems.getName(problem)}. ${networkProblems.getDescription(problem)}`
 				: installFailures.getDescription(failure.type)}
 		>
-			{#if installFailures.getMetadata(failure.type).docs_url}
+			{#if installFailures.getMetadata(failure.type).docs_urls[target]}
 				<DocsHint
 					text="%link%"
-					href={installFailures.getMetadata(failure.type).docs_url ?? ''}
+					href={installFailures.getMetadata(failure.type).docs_urls[target] ?? ''}
 					linkText={common_docs()}
 				/>
 			{/if}

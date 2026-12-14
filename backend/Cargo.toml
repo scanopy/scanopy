@@ -392,6 +392,8 @@ top-english-words = "1.1.1"
 jsonschema = { version = "0.46", default-features = false }
 # `figment::Jail`, so a test can load `ServerConfig` from a generated env file.
 figment = { version = "0.10", features = ["test"] }
+# Paused time, so a test can run the installer's 30-second heartbeat without waiting for it.
+tokio = { version = "1.0", features = ["test-util"] }
 
 [features]
 generate-fixtures = []

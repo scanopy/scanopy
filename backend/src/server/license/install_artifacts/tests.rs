@@ -1,8 +1,6 @@
 use super::*;
 use crate::server::config::ServerConfig;
-use crate::server::daemons::r#impl::install_artifacts::{
-    DaemonBundleFile, daemon_bundle_download_powershell,
-};
+use crate::server::daemons::r#impl::install_artifacts::DaemonBundleFile;
 use std::collections::HashMap;
 
 fn settings() -> ServerInstallSettings {
@@ -36,7 +34,7 @@ fn cli_install_args(command: &str) -> crate::installer::server::ServerInstallArg
     use crate::installer::cli::{Cli, ServerCommand, Target};
     use clap::Parser;
     let (_, flags) = command
-        .split_once(" server install ")
+        .split_once(" server install")
         .expect("the command runs the CLI");
     let mut words = vec![String::new()];
     let mut quoted = false;
@@ -78,7 +76,11 @@ fn an_online_command_runs_the_cli_with_the_settings_flags() {
             None,
         );
         let args = cli_install_args(&artifacts.binary.install);
-        assert_eq!(args.license_key, LICENSE_KEY_PLACEHOLDER, "{os:?}");
+        assert_eq!(
+            args.license_key.as_deref(),
+            Some(LICENSE_KEY_PLACEHOLDER),
+            "{os:?}"
+        );
         assert!(args.non_production, "{os:?}");
         assert!(!args.docker, "{os:?}");
         assert!(args.no_download_gateway, "{os:?}");
@@ -205,18 +207,10 @@ fn an_air_gapped_server_gets_the_daemon_bundle() {
         },
         DownloadSource::Scarf,
     );
-    let bundle = announce_steps_bash(&daemon_bundle_download("$TAG"));
     for method in [InstallMethod::Compose, InstallMethod::Binary] {
         let prepare = artifacts.command(method).unwrap().prepare.clone().unwrap();
         assert!(prepare.contains("-o scanopy "), "{method:?}");
-        assert!(!prepare.contains(&bundle), "{method:?}");
     }
-    let requested = daemon_bundle_script(ServerOs::Linux);
-    let tag = requested.find("TAG=").expect("the latest tag is resolved");
-    let download = requested
-        .find(&bundle)
-        .expect("the bundle is downloaded for that tag");
-    assert!(tag < download);
     let compose = include_str!("../../../../../docker-compose.commercial.yml");
     assert!(compose.contains(&format!(
         "./{DAEMON_BUNDLE_FOLDER}:/app/{DAEMON_BUNDLE_FOLDER}"
@@ -615,9 +609,7 @@ fn the_integrated_daemon_is_opt_in() {
             DownloadSource::Scarf,
         );
         for method in [InstallMethod::Compose, InstallMethod::Binary] {
-            // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let off_text = all_text(off.command(method).unwrap())
-                .replace(&announce_steps_bash(&daemon_bundle()), "");
+            let off_text = all_text(off.command(method).unwrap());
             let on_text = all_text(on.command(method).unwrap());
             assert!(
                 !off_text.contains("SCANOPY_INTEGRATED_DAEMON_URL"),
@@ -910,11 +902,6 @@ fn an_air_gapped_windows_install_downloads_first_and_installs_offline() {
     }
     assert!(prepare.contains(windows::POSTGRES_INSTALLER_URL));
     assert!(prepare.contains(&format!("-OutFile \"{}\"", windows::CLI_EXE)));
-    assert!(
-        daemon_bundle_script(ServerOs::Windows).contains(&announce_steps_powershell(
-            &daemon_bundle_download_powershell("$Tag")
-        ))
-    );
     // The license URL and release check are off, as on Linux.
     let config = load_server_config(&herestring_env(&command.install));
     assert!(config.disable_update_check);
@@ -991,11 +978,7 @@ fn every_windows_step_runs_as_one_script_block() {
                     "exit would close the console"
                 );
             }
-            // The daemon bundle names daemon files whatever the choice; it is for other hosts.
-            let text = all_text(&command).replace(
-                &announce_steps_powershell(&windows::windows_daemon_bundle()),
-                "",
-            );
+            let text = all_text(&command);
             assert_eq!(
                 text.contains("scanopy-daemon"),
                 integrated_daemon,
@@ -1135,28 +1118,124 @@ fn a_command_needs_docker_exactly_where_it_runs_docker() {
                             let Some(command) = scripts.command(method) else {
                                 continue;
                             };
-                            let mut download = command.prepare.clone().unwrap_or_default();
-                            if air_gapped {
-                                download.push_str(&daemon_bundle_script(os));
-                            }
+                            let download = command.prepare.clone().unwrap_or_default();
                             let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
                             assert_eq!(
                                 command
                                     .prepare_requires
-                                    .contains(&InstallPrerequisite::Docker),
-                                calls_docker(&download),
+                                    .iter()
+                                    .any(|r| r.prerequisite == InstallPrerequisite::Docker),
+                                // An air-gapped download also saves the daemon images into the bundle.
+                                calls_docker(&download) || air_gapped,
                                 "download, {case}"
                             );
                             assert_eq!(
                                 command
                                     .install_requires
-                                    .contains(&InstallPrerequisite::DockerCompose),
+                                    .iter()
+                                    .any(|r| r.prerequisite == InstallPrerequisite::DockerCompose),
                                 calls_docker(&command.install),
                                 "install, {case}"
                             );
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The copied folder decides an air-gapped install: the command the setup shows parses back into
+/// an install with no key and no `--docker`, which the CLI reads from the folder it runs from: the
+/// key file, and the images archive a Compose download saves.
+#[test]
+fn an_air_gapped_install_command_leaves_the_key_and_method_to_the_folder() {
+    let artifacts = build_server_install_artifacts_with_license_server(
+        &ServerInstallSettings {
+            air_gapped: true,
+            ..settings()
+        },
+        DownloadSource::Scarf,
+        None,
+    );
+    for method in [InstallMethod::Compose, InstallMethod::Binary] {
+        let args = cli_install_args(&artifacts.command(method).unwrap().install);
+        assert_eq!(args.license_key, None, "{method:?}");
+        assert!(!args.docker, "{method:?}");
+    }
+}
+
+/// The email holds the steps the setup shows, in its order: each prerequisite with its reason,
+/// the download, the delete line and the install, with the key in every command that names it.
+#[test]
+fn the_emailed_steps_follow_the_setups_steps_in_order() {
+    use crate::server::email::messages::Email;
+    use crate::server::email::messages::html_escape;
+    use crate::server::email::messages::install_command::{InstallCommand, InstallTarget};
+    use crate::server::shared::types::metadata::TypeMetadataProvider;
+
+    for os in [ServerOs::Linux, ServerOs::Windows] {
+        for air_gapped in [false, true] {
+            let settings = ServerInstallSettings {
+                os,
+                air_gapped,
+                ..settings()
+            };
+            let artifacts = build_server_install_artifacts_with_license_server(
+                &settings,
+                DownloadSource::Scarf,
+                None,
+            );
+            for method in [InstallMethod::Compose, InstallMethod::Binary] {
+                let Some(command) = artifacts.command(method) else {
+                    continue;
+                };
+                let case = format!("{os:?} air_gapped={air_gapped} {method:?}");
+                let steps = command.steps("the-key");
+                let html = InstallCommand {
+                    steps: steps.clone(),
+                    target: InstallTarget::Server { method, os },
+                }
+                .body_html();
+
+                let expected: Vec<String> = command
+                    .arch_check
+                    .iter()
+                    .map(|check| check.expected.clone())
+                    .chain(
+                        command
+                            .prepare_requires
+                            .iter()
+                            .chain(&command.install_requires)
+                            .map(|r| r.purpose.description().to_string()),
+                    )
+                    .chain(steps.download.clone())
+                    .chain(steps.remove_download.clone())
+                    .chain([steps.install.clone()])
+                    .map(|text| html_escape(&text))
+                    .collect();
+                let mut from = 0;
+                for step in &expected {
+                    let at = html[from..]
+                        .find(step.as_str())
+                        .unwrap_or_else(|| panic!("{case}: missing or out of order: {step}"));
+                    from += at + step.len();
+                }
+                assert_eq!(
+                    command.prepare.is_some(),
+                    steps.download.is_some(),
+                    "{case}"
+                );
+                // Every air-gapped Linux download is checked against the server first.
+                assert_eq!(
+                    command.arch_check.is_some(),
+                    air_gapped && os == ServerOs::Linux,
+                    "{case}"
+                );
+                assert!(
+                    !html.contains(LICENSE_KEY_PLACEHOLDER),
+                    "{case}: a command lacks the key"
+                );
             }
         }
     }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema';
 import {
+	HEARTBEAT_STALL_MS,
 	INSTALL_STALL_MS,
 	connectionChecklist,
 	installStalled,
+	newerReport,
 	troubleAt
 } from '#lib/shared/components/setup/connection-status.ts';
 
@@ -41,6 +43,13 @@ describe('installStalled', () => {
 		expect(installStalled(latest, START + INSTALL_STALL_MS)).toBe(true);
 		expect(installStalled(report(START, true), START + INSTALL_STALL_MS)).toBe(false);
 	});
+
+	it('marks a running stage stalled after three missed heartbeats', () => {
+		const running = { ...report(START), outcome: { type: 'running' } } as InstallReport;
+		expect(installStalled(running, START + HEARTBEAT_STALL_MS - 1)).toBe(false);
+		expect(installStalled(running, START + HEARTBEAT_STALL_MS)).toBe(true);
+		expect(troubleAt(running, START, 45_000)).toBe(START + HEARTBEAT_STALL_MS);
+	});
 });
 
 describe('connectionChecklist', () => {
@@ -67,5 +76,16 @@ describe('connectionChecklist', () => {
 		expect(
 			connectionChecklist(failedConnect({ type: 'daemon_cant_reach', problem: 'timeout' }))
 		).toBe('none');
+	});
+});
+
+describe('newerReport', () => {
+	it('hides the replaced run until the new run reports', () => {
+		const old = report(START, true);
+		const stale = old.at;
+		expect(newerReport(old, stale)).toBeNull();
+		const next = report(START + 1_000, false, 'preflight');
+		expect(newerReport(next, stale)).toBe(next);
+		expect(newerReport(old, null)).toBe(old);
 	});
 });

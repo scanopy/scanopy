@@ -37,6 +37,13 @@ pub enum ServerCommand {
     /// Download what an air-gapped server installs from into a scanopy folder, on a machine with
     /// internet access.
     Download(crate::installer::server::download::ServerDownloadArgs),
+    /// Stop and remove the server and its integrated daemon. Its data stays unless --purge is given.
+    Uninstall(crate::installer::server::uninstall::ServerUninstallArgs),
+    /// Move the installed server and its integrated daemon to the latest release, and wait for it to
+    /// start. Air-gapped, run it inside a folder `scanopy server download` filled.
+    Upgrade(crate::installer::server::upgrade::ServerUpgradeArgs),
+    /// Save the server's service record, logs and containers' logs into one file for a bug report.
+    Diagnose,
 }
 
 /// `DaemonCommand::Install` flattens every daemon flag; it is parsed once, so its size is harmless.
@@ -45,6 +52,9 @@ pub enum ServerCommand {
 pub enum DaemonCommand {
     /// Download the daemon, install it as a system service and connect it to its server.
     Install(CliInstallArgs),
+    /// Download the daemon for every platform into a `daemon-bundle` folder, for a host with no
+    /// outbound access to install from.
+    Download(crate::installer::daemon::download::DaemonDownloadArgs),
     /// Download the latest daemon and restart the daemons on this host onto it.
     Upgrade(UpgradeArgs),
     /// Stop and remove a daemon's system service and delete its configuration.
@@ -53,6 +63,16 @@ pub enum DaemonCommand {
     Restart(RestartArgs),
     /// List the Scanopy daemons installed on this host.
     List,
+    /// Save a daemon's log and its service manager's record into one file for a bug report.
+    Diagnose(DiagnoseArgs),
+}
+
+#[derive(Args)]
+pub struct DiagnoseArgs {
+    /// Which installed daemon: its daemon id, name, slot or service id (see `scanopy daemon
+    /// list`). Every daemon on this host when left out.
+    #[arg(long)]
+    pub instance: Option<String>,
 }
 
 #[derive(Args)]
@@ -68,7 +88,7 @@ pub struct DownloadArgs {
 }
 
 impl DownloadArgs {
-    fn source(&self) -> ReleaseSource {
+    pub(crate) fn source(&self) -> ReleaseSource {
         match crate::installer::download::release_dir(self.release_dir.as_deref()) {
             Some(dir) => ReleaseSource::Dir(dir),
             None => ReleaseSource::Online {
@@ -106,18 +126,29 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                 let source = args.download.source();
                 daemon::install::run_install(args.install, Some(source)).await
             }
+            DaemonCommand::Download(args) => daemon::download::run_download(args).await,
             DaemonCommand::Upgrade(args) => {
                 daemon::upgrade::run_upgrade(args.instance, args.download.source()).await
             }
             DaemonCommand::Uninstall(args) => daemon::run_command(Engine::Uninstall(args)).await,
             DaemonCommand::Restart(args) => daemon::run_command(Engine::Restart(args)).await,
             DaemonCommand::List => daemon::run_command(Engine::List).await,
+            DaemonCommand::Diagnose(args) => daemon::diagnose::run_diagnose(args.instance).await,
         },
         Target::Server(ServerCommand::Install(args)) => {
             crate::installer::server::run_install(args).await
         }
         Target::Server(ServerCommand::Download(args)) => {
             crate::installer::server::download::run_download(args).await
+        }
+        Target::Server(ServerCommand::Uninstall(args)) => {
+            crate::installer::server::uninstall::run_uninstall(args).await
+        }
+        Target::Server(ServerCommand::Upgrade(args)) => {
+            crate::installer::server::upgrade::run_upgrade(args).await
+        }
+        Target::Server(ServerCommand::Diagnose) => {
+            crate::installer::server::diagnose::run_diagnose().await
         }
     }
 }

@@ -8,6 +8,12 @@ use uuid::Uuid;
 
 use super::base::Server;
 use super::slots::{InstanceLimits, is_refused};
+
+/// The newest release: the one Scanopy Cloud runs, which an Outdated server is behind, and which an
+/// air-gapped download and upgrade fetch.
+pub fn current_release() -> Version {
+    Version::parse(crate::server::openapi::SERVER_VERSION).expect("the crate version is semver")
+}
 use crate::installer::report::InstallOutcome;
 use crate::server::issues::types::{
     IssueAction, IssueFix, IssueOverrides, IssuePriority, docs as fix_docs,
@@ -88,7 +94,7 @@ impl ServerHealth {
         if !server.has_checked_in() {
             return match server.base.install_report.as_ref().map(|r| &r.outcome) {
                 Some(InstallOutcome::Failed(_)) => Self::InstallFailed,
-                Some(InstallOutcome::Reached) => Self::Installing,
+                Some(InstallOutcome::Running | InstallOutcome::Reached) => Self::Installing,
                 None => Self::AwaitingConnection,
             };
         }

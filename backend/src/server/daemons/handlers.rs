@@ -515,9 +515,13 @@ async fn get_daemon_bundle(
 ) -> ApiResult<Json<ApiResponse<Option<DaemonBundleStatus>>>> {
     let status = match get_deployment_type(&state.config) {
         DeploymentType::Cloud => None,
-        DeploymentType::Commercial | DeploymentType::Community => {
-            Some(DaemonBundleStatus::read(&daemon_bundle_dir()).await)
-        }
+        DeploymentType::Commercial | DeploymentType::Community => Some(
+            DaemonBundleStatus::read(
+                &daemon_bundle_dir(),
+                DownloadSource::for_server(&state).await,
+            )
+            .await,
+        ),
     };
     Ok(Json(ApiResponse::success(status)))
 }
@@ -798,8 +802,14 @@ async fn email_install_command(
     let command = artifacts
         .command(request.os, request.docker)
         .ok_or_else(|| ApiError::bad_request("No install command for this method"))?;
+    // A copied folder's install starts with its download, as the wizard shows.
+    let copied_folder = artifacts.copied_folder.as_ref();
+    let download = copied_folder.map(|folder| match request.os {
+        DaemonOs::Windows => folder.windows.as_str(),
+        _ => folder.unix.as_str(),
+    });
 
-    let command = match (request.query.purpose.embeds_key(), &request.api_key) {
+    let api_key = match (request.query.purpose.embeds_key(), &request.api_key) {
         (true, Some(api_key)) => {
             let bound_key = match daemon.base.api_key_id {
                 Some(key_id) => {
@@ -816,7 +826,7 @@ async fn email_install_command(
                     "Api key does not belong to this daemon",
                 ));
             }
-            command.replace(API_KEY_PLACEHOLDER, api_key)
+            Some(api_key.as_str())
         }
         (true, None) => {
             return Err(ApiError::bad_request(
@@ -826,7 +836,20 @@ async fn email_install_command(
         (false, Some(_)) => {
             return Err(ApiError::bad_request("This command carries no api key"));
         }
-        (false, None) => command.to_string(),
+        (false, None) => None,
+    };
+    // Every command that names the key gets it: the install, and a copied folder's download,
+    // which reports its progress with it.
+    let with_key = |text: &str| match api_key {
+        Some(api_key) => text.replace(API_KEY_PLACEHOLDER, api_key),
+        None => text.to_string(),
+    };
+    let steps = crate::server::email::messages::install_command::InstallSteps {
+        prepare_requires: copied_folder.map_or(&[][..], |folder| folder.requires.as_slice()),
+        install_requires: &[],
+        download: download.map(with_key),
+        remove_download: None,
+        install: with_key(command),
     };
 
     // `?` rather than a formatted `internal_error`: the latter put the mail server's raw
@@ -835,7 +858,7 @@ async fn email_install_command(
     email_service
         .send_install_command_email(
             email,
-            &command,
+            steps,
             crate::server::email::messages::install_command::InstallTarget::Daemon {
                 os: request.os.into(),
             },

@@ -7,6 +7,7 @@ import {
 import type { components } from '#lib/api/schema';
 import type { InstallMethod, ServerOs } from '#lib/features/billing/queries.ts';
 import type { DiscoveryUpdatePayload } from '#lib/features/discovery/types/api.ts';
+import { installFailures } from '#lib/shared/stores/metadata.ts';
 import { VERSION } from '#lib/version.ts';
 import {
 	common_unknown,
@@ -81,6 +82,8 @@ export interface BugReportDetails {
 	hint: string;
 	code: string;
 	language: string;
+	/** A command that saves a file for the report to attach, run on the host the report is about. */
+	attachCommand?: string;
 	pasteHint: string;
 	mailSubject: string;
 	mailBody: string;
@@ -139,6 +142,10 @@ export function bugReportDetails(
 		}
 		case 'Install': {
 			const { outcome } = context.report;
+			const attachCommand =
+				outcome.type === 'failed'
+					? installFailures.getMetadata(outcome.failure.type).diagnose_commands[context.target]
+					: undefined;
 			const code = [
 				`Install: ${context.target}`,
 				`Stage: ${context.report.stage}`,
@@ -151,6 +158,7 @@ export function bugReportDetails(
 				hint: support_reportBugInstallCopyHint(),
 				code,
 				language: 'text',
+				attachCommand,
 				pasteHint: support_reportBugInstallPasteHint(),
 				mailSubject: support_reportBugInstallEmailSubject(),
 				mailBody: support_reportBugErrorEmailBody({ details: code })

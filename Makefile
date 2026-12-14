@@ -1,4 +1,4 @@
-.PHONY: help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices db daemon set-plan dev-server dev-daemon dev-ui dev-fresh test-plan test-merge test-results install-dev snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update install-test install-test-compose install-test-binary install-test-shell install-test-windows-shell install-test-copy install-test-offline install-test-load install-test-down
+.PHONY: help build test test-unit clean format seed-target lint lint-migrations generate-schema generate-messages generate-fixtures refresh-vendored-data third-party-notices db daemon set-plan dev-server dev-daemon dev-ui dev-fresh test-plan test-merge test-results install-dev snmp-seed-credentials snmp-fixtures snmp-deploy snmp-verify snmp-status ssh-lab-deploy ssh-lab-verify ssh-lab-status ssh-lab-rotate-hostkey wol-lab-provision wol-lab-listener wol-lab-sleep wol-lab-hibernate wol-lab-verify wol-lab-status wol-lab-log libvirt-lab-provision libvirt-lab-status libvirt-lab-capture dcp-start dcp-stop dcp-verify dcp-status docker-proxy-up docker-proxy-up-tls docker-proxy-down docker-proxy-status podman-proxy-up podman-proxy-up-tls podman-proxy-down podman-proxy-status podman-workload-up podman-workload-down podman-lab-up podman-lab-down unifi-status unifi-capture issue-license new-terms-update install-test install-test-docker install-test-shell install-test-windows-shell install-test-copy install-test-offline install-test-load install-test-down
 
 DAYS ?= 365
 PLAN ?= standard
@@ -211,17 +211,15 @@ dev-daemon:
 dev-ui:
 	cd ui && npm run dev
 
-# Asks which machine (Linux binary, Docker Compose or the Windows VM) and which local builds to
+# Asks which machine (Linux, with or without Docker, or the Windows VM) and which local builds to
 # load, starts the machine and the dev server, then opens a shell on the machine to paste the
 # wizard's command into. make install-test-down stops both.
 install-test:
-	@MACHINE="$(MACHINE)" FRESH="$(FRESH)" BUILDS="$(BUILDS)" RESTART="$(RESTART)" SCANOPY_BUILD_WRAPPER="$(SCANOPY_BUILD_WRAPPER)" tools/install/install-test-env.sh start
+	@MACHINE="$(MACHINE)" DOCKER="$(DOCKER)" FRESH="$(FRESH)" BUILDS="$(BUILDS)" RESTART="$(RESTART)" SCANOPY_BUILD_WRAPPER="$(SCANOPY_BUILD_WRAPPER)" tools/install/install-test-env.sh start
 
-install-test-compose:
-	@tools/install/install-test-env.sh up compose
-
-install-test-binary:
-	@tools/install/install-test-env.sh up binary
+# Adds Docker Engine and Compose to the running Linux test machine, keeping what is installed on it.
+install-test-docker:
+	@tools/install/install-test-env.sh docker
 
 install-test-shell:
 	@tools/install/install-test-env.sh shell

@@ -502,7 +502,7 @@ async fn an_install_checks_in_on_the_row_its_setup_saved() {
     let org = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(org, online_setup(), AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
         .await
         .unwrap();
     assert!(
@@ -557,6 +557,7 @@ async fn an_air_gapped_setup_is_read_with_an_air_gapped_key_until_marked_running
                 air_gapped: true,
                 ..online_setup()
             },
+            None,
             AuthenticatedEntity::System,
         )
         .await
@@ -616,6 +617,7 @@ async fn every_counted_key_type_filters_back_to_its_servers() {
                     air_gapped,
                     ..online_setup()
                 },
+                None,
                 AuthenticatedEntity::System,
             )
             .await
@@ -670,7 +672,7 @@ async fn a_reinstall_folds_its_installing_row_into_the_existing_server() {
     let existing = service.list(org).await.unwrap().remove(0);
 
     let saved = service
-        .save_setup(org, online_setup(), AuthenticatedEntity::System)
+        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let minted = saved.base.instance_id.unwrap();
@@ -708,7 +710,7 @@ async fn an_install_report_only_reaches_the_keys_own_organization() {
     let other = org_id(&storage).await;
     let service = service(&storage);
     let saved = service
-        .save_setup(owner, online_setup(), AuthenticatedEntity::System)
+        .save_setup(owner, online_setup(), None, AuthenticatedEntity::System)
         .await
         .unwrap();
     let minted = saved.base.instance_id.unwrap();
@@ -723,4 +725,126 @@ async fn an_install_report_only_reaches_the_keys_own_organization() {
     );
     let row = service.get_by_id(&saved.id).await.unwrap().unwrap();
     assert_eq!(row.base.install_report, None);
+}
+
+/// The setup names the server it creates. Saving the setup again, as each change on the install
+/// step does, keeps that name unless the form sends another.
+#[tokio::test]
+async fn the_setup_names_its_server_and_a_resave_keeps_the_name() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let named = service
+        .save_setup(
+            org,
+            online_setup(),
+            Some("Acme server".to_string()),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    assert_eq!(named.base.name.as_deref(), Some("Acme server"));
+    let resaved = service
+        .save_setup(org, online_setup(), None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    assert_eq!(resaved.id, named.id);
+    assert_eq!(resaved.base.name.as_deref(), Some("Acme server"));
+}
+
+/// Confirming an air-gapped server runs the new release records it as the server's version, which
+/// moves the server from Outdated to Confirmed. Another organization's server and a missing id both
+/// find nothing, so the endpoint answers them alike.
+#[tokio::test]
+async fn confirming_an_air_gapped_upgrade_clears_outdated() {
+    use crate::server::servers::r#impl::health::ServerHealth;
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let other = org_id(&storage).await;
+    let service = service(&storage);
+    let setup = ServerInstallSettings {
+        air_gapped: true,
+        ..online_setup()
+    };
+    let server = service
+        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let latest = Version::new(0, 2, 0);
+    let health = |server: &Server| {
+        ServerHealth::of(
+            server,
+            std::slice::from_ref(server),
+            LIMITS,
+            Some(&latest),
+            Utc::now(),
+        )
+    };
+
+    let installed = service
+        .confirm_running(
+            org,
+            server.id,
+            &Version::new(0, 1, 0),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(health(&installed), ServerHealth::Outdated);
+    let upgraded = service
+        .confirm_running(org, server.id, &latest, AuthenticatedEntity::System)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(health(&upgraded), ServerHealth::Confirmed);
+
+    for (organization, id) in [(other, server.id), (org, Uuid::new_v4())] {
+        assert!(
+            service
+                .confirm_running(organization, id, &latest, AuthenticatedEntity::System)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+}
+
+/// An air-gapped server's upgrade downloads with the setup it was installed with, after its setup
+/// was confirmed. An online key gets none once its server checked in.
+#[tokio::test]
+async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let setup = ServerInstallSettings {
+        air_gapped: true,
+        ..online_setup()
+    };
+    let server = service
+        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    service
+        .confirm_running(
+            org,
+            server.id,
+            &Version::new(0, 1, 0),
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+    assert!(
+        service
+            .installing(org, LicenseKeyType::Offline, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let found = service
+        .setup_for_download(org, LicenseKeyType::Offline, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.id, server.id);
 }

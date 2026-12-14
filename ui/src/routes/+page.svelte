@@ -16,6 +16,7 @@
 	import BillingPlanModal from '#lib/features/billing/BillingPlanModal.svelte';
 	import CloudPlanRequired from '#lib/features/billing/CloudPlanRequired.svelte';
 	import ServerSetupModal from '#lib/features/settings/ServerSetupModal/ServerSetupModal.svelte';
+	import ServerUpgradeModal from '#lib/features/servers/ServerUpgradeModal.svelte';
 	import { entityUIConfig, modalTabId, TAB_LABELS } from '#lib/shared/entity-ui-config.ts';
 	import { useSetupQuery } from '#lib/features/home/queries.ts';
 	import { useIssueSummaryQuery } from '#lib/features/issues/queries.ts';
@@ -313,6 +314,16 @@
 			markLicenseSettingsOpened(organization.id, null);
 		}
 		const planType = organization.plan?.type ?? null;
+		// The server setup is this plan's landing. A plan reached while it is open (its air-gapped key
+		// moves the org to the plan with air-gapped installs) is already landed on, so closing the setup
+		// returns to the app rather than opening Settings for that plan.
+		if (locked && planType != null && $modalState.name === 'server-setup') {
+			if (licenseSettingsOpenedFor !== planType) {
+				licenseSettingsOpenedFor = planType;
+				markLicenseSettingsOpened(organization.id, planType);
+			}
+			return;
+		}
 		if (
 			shouldOpenLicenseSettings({
 				locked,
@@ -613,6 +624,7 @@
 	<!-- The install for an org whose app runs on its own server. -->
 	{#if isSelfHostedPlanLocked}
 		<ServerSetupModal />
+		<ServerUpgradeModal />
 	{/if}
 
 	<!-- Billing modal rendered last so it stacks on top of other modals -->

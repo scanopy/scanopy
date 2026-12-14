@@ -48,8 +48,8 @@ export function useServerUsageQuery(enabled: () => boolean = () => true) {
 /** Save the setup form's settings on the server the install will create, and return it. */
 export function useSaveServerSetupMutation() {
 	return createMutation(() => ({
-		mutationFn: async (settings: ServerInstallSettings): Promise<Server> =>
-			unwrapData(await apiClient.POST('/api/v1/servers/setup', { body: settings })),
+		mutationFn: async (setup: components['schemas']['ServerSetupRequest']): Promise<Server> =>
+			unwrapData(await apiClient.POST('/api/v1/servers/setup', { body: setup })),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
 		}
@@ -95,6 +95,34 @@ export function useBulkDeleteServersMutation() {
 			requireSuccess(await apiClient.POST('/api/v1/servers/bulk-delete', { body: ids }));
 			return ids;
 		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
+			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });
+		}
+	}));
+}
+
+/** The commands that move a server to the latest release, by method, with the key as a placeholder. */
+export function useServerUpgradeQuery(id: () => string | null) {
+	return createQuery(() => ({
+		queryKey: queryKeys.servers.upgrade(id()),
+		enabled: id() != null,
+		queryFn: async (): Promise<components['schemas']['ServerUpgrade']> =>
+			unwrapData(
+				await apiClient.GET('/api/v1/servers/{id}/upgrade', {
+					params: { path: { id: id() ?? '' } }
+				})
+			)
+	}));
+}
+
+/** Record that an air-gapped server runs the release its upgrade offered, which clears Outdated. */
+export function useConfirmServerUpgradedMutation() {
+	return createMutation(() => ({
+		mutationFn: async (id: string): Promise<Server> =>
+			unwrapData(
+				await apiClient.POST('/api/v1/servers/{id}/upgraded', { params: { path: { id } } })
+			),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
 			queryClient.invalidateQueries({ queryKey: queryKeys.issues.all });

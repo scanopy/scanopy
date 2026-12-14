@@ -47,6 +47,8 @@ use crate::daemon::shared::config::{
 use crate::server::daemons::r#impl::base::DaemonMode;
 
 mod connect;
+pub mod diagnose;
+pub mod download;
 pub mod install;
 mod port_report;
 mod prompt;
@@ -58,7 +60,7 @@ mod restart;
 pub(crate) use restart::restart_target;
 use restart::run_restart;
 
-mod uninstall;
+pub(crate) mod uninstall;
 use uninstall::run_uninstall;
 #[cfg(test)]
 use uninstall::uninstall_targets;

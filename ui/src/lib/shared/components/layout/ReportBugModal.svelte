@@ -10,6 +10,8 @@
 	import { bugReportDetails, type BugReportContext } from './bug-report-context.ts';
 	import {
 		support_reportBug,
+		support_reportBugDiagnoseHint,
+		support_reportBugDiagnoseStep,
 		support_reportBugEmail,
 		support_reportBugLogCopied,
 		support_reportBugLogSaved,
@@ -71,8 +73,18 @@
 			<CodeContainer code={details.code} language={details.language} expandable={false} />
 		</section>
 
+		{#if details.attachCommand}
+			<section class="space-y-2">
+				<h3 class="text-sm font-medium text-primary">2. {support_reportBugDiagnoseStep()}</h3>
+				<p class="text-xs text-tertiary">{support_reportBugDiagnoseHint()}</p>
+				<CodeContainer code={details.attachCommand} language="bash" expandable={false} />
+			</section>
+		{/if}
+
 		<section class="space-y-2">
-			<h3 class="text-sm font-medium text-primary">2. {support_reportBugOpenStep()}</h3>
+			<h3 class="text-sm font-medium text-primary">
+				{details.attachCommand ? 3 : 2}. {support_reportBugOpenStep()}
+			</h3>
 			<p class="text-xs text-tertiary">{details.pasteHint}</p>
 			<div class="flex flex-wrap gap-2">
 				{#if emailSupport}
