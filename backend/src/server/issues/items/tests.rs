@@ -633,8 +633,8 @@ fn account_types(ctx: &IssueContext) -> Vec<T> {
 }
 
 /// Exactly one card prompt shows: an active plan with no way to pay is missing a payment method,
-/// a trial in its last 3 days is ending without one, and a past-due plan is past due. A quote
-/// out, a card on file, a self-hosted server or a plan Stripe doesn't bill shows none.
+/// a trial in its last 3 days is ending without one, quote out or not, and a past-due plan is past
+/// due. A quote out on a live subscription, a card on file, a self-hosted server or a plan Stripe doesn't bill shows none.
 #[test]
 fn each_billing_state_raises_its_one_card_prompt() {
     let mut ctx = ctx();
@@ -657,16 +657,19 @@ fn each_billing_state_raises_its_one_card_prompt() {
     assert_eq!(account_types(&ctx), [T::TrialEndingWithoutPayment]);
     ctx.billing = trial(5);
     assert!(account_types(&ctx).is_empty());
+    // A quote out stops the renewal prompt, but not the trial's: until it is accepted the trial
+    // still ends without payment.
+    ctx.billing = BillingFacts {
+        pending_quote: true,
+        ..trial(1)
+    };
+    assert_eq!(account_types(&ctx), [T::TrialEndingWithoutPayment]);
 
     for quiet in [
         billing(Some(PlanStatus::Active), true),
         BillingFacts {
             pending_quote: true,
             ..billing(Some(PlanStatus::Active), false)
-        },
-        BillingFacts {
-            pending_quote: true,
-            ..trial(1)
         },
         BillingFacts {
             cloud: false,

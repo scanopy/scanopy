@@ -124,6 +124,7 @@ async fn a_self_hosted_trial_ending_gets_the_license_email_and_no_usage_recap() 
             has_payment_method: false,
             trial_started_at: None,
             can_extend: true,
+            quote_pending: false,
         },
     )
     .await;
@@ -151,6 +152,7 @@ async fn a_cloud_trial_ending_still_gets_the_usage_recap() {
             has_payment_method: true,
             trial_started_at: None,
             can_extend: true,
+            quote_pending: false,
         },
     )
     .await;
@@ -408,4 +410,37 @@ async fn license_key_routes_serve_a_license_plan_owner() {
         assert_eq!(status, 200, "{route}: {body}");
     }
     assert_eq!(reload(&state, org.id).await.base.license_key_version, 1);
+}
+
+/// A trial with a quote out and no card still ends without payment, since the quote pays for
+/// nothing until it is accepted. The email asks for the quote to be accepted, not for a card.
+#[tokio::test]
+async fn a_trial_ending_with_a_quote_out_asks_for_the_quote_not_a_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _container) = test_state_with_email_dir(Some(dir.path().to_path_buf())).await;
+    let org = create_org(&state, get_self_hosted_standard_plan(), None).await;
+    create_owner(&state, org.id).await;
+
+    handle_billing(
+        &state,
+        org.id,
+        BillingOperation::TrialWillEnd {
+            plan: get_self_hosted_standard_plan(),
+            has_payment_method: false,
+            trial_started_at: None,
+            can_extend: false,
+            quote_pending: true,
+        },
+    )
+    .await;
+
+    let sent = sent(dir.path());
+    assert!(
+        sent.contains(&campaign("self_hosted_trial_ending_quote")),
+        "{sent}"
+    );
+    assert!(
+        !sent.contains(&campaign("self_hosted_trial_ending_no_payment")),
+        "{sent}"
+    );
 }

@@ -154,7 +154,6 @@ pub(super) fn trial_ending_items(ctx: &IssueContext) -> Vec<Issue> {
         (left.num_seconds() + 86_399) / 86_400
     };
     if billing.trialing_without_payment()
-        && !billing.pending_quote
         && (billing.license_plan || days_left <= TRIAL_ENDING_DAYS)
     {
         vec![Issue::TrialEndingWithoutPayment { trial_end }]

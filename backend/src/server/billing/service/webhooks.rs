@@ -669,6 +669,19 @@ impl BillingService {
             .get_organization_owners(&organization.id)
             .await?;
 
+        // A Stripe read, so a failure sends the card wording rather than no warning at all.
+        let quote_pending = self
+            .has_open_quote(&organization)
+            .await
+            .inspect_err(|e| {
+                tracing::warn!(
+                    organization_id = %org_id,
+                    error = %e,
+                    "Could not read whether the organization has a quote out"
+                )
+            })
+            .unwrap_or(false);
+
         if let Some(owner) = owners.first() {
             self.event_bus
                 .publish(Event::new(
@@ -676,6 +689,7 @@ impl BillingService {
                         organization_id: org_id,
                     },
                     BillingOperation::TrialWillEnd {
+                        quote_pending,
                         plan,
                         trial_started_at: current
                             .trial_start

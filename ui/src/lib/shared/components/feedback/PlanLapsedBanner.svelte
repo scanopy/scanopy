@@ -4,7 +4,10 @@
 	import { useCan } from '#lib/features/auth/access.ts';
 	import { useOrganizationQuery } from '#lib/features/organizations/queries.ts';
 	import { hasLicensedPlan, isPlanLapsed } from '#lib/features/organizations/types.ts';
-	import { useWrittenOffInvoice } from '#lib/features/billing/queries.ts';
+	import {
+		useInvoiceBillingStatusQuery,
+		useWrittenOffInvoice
+	} from '#lib/features/billing/queries.ts';
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
@@ -13,6 +16,7 @@
 		billing_lapsedBannerBody,
 		billing_lapsedBannerCta,
 		settings_billing_license_lapsed,
+		settings_billing_license_lapsedQuote,
 		settings_billing_license_lapsedUnpaid,
 		settings_billing_payInvoice
 	} from '#lib/paraglide/messages.js';
@@ -39,10 +43,19 @@
 	// a cancelled subscription ran out. Every lapse leaves the paid-through date
 	// in the past, so only the invoice itself tells them apart.
 	let unpaid = $derived(writtenOffInvoice.current != null);
+	// A quote out is the way back this org already started: accepting it on the Billing tab, below
+	// this banner, starts the plan again, so the banner says that rather than offering the picker.
+	const invoiceBillingQuery = useInvoiceBillingStatusQuery(
+		() => shouldShow && org != null && hasLicensedPlan(org)
+	);
+	let quotePending = $derived(
+		org != null && hasLicensedPlan(org) && invoiceBillingQuery.data?.pending_quote != null
+	);
 	let message = $derived.by(() => {
 		if (org == null || !hasLicensedPlan(org)) return billing_lapsedBannerBody({ plan });
-		return unpaid
-			? settings_billing_license_lapsedUnpaid({ plan })
+		if (unpaid) return settings_billing_license_lapsedUnpaid({ plan });
+		return quotePending
+			? settings_billing_license_lapsedQuote({ plan })
 			: settings_billing_license_lapsed({ plan });
 	});
 	let body = $derived(isOwner ? message : `${message} ${billing_lapsedBannerAskOwner()}`);
@@ -64,7 +77,7 @@
 					{settings_billing_payInvoice()}
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{:else if isOwner}
+			{:else if isOwner && !quotePending}
 				<button
 					onclick={() => triggerUpgrade({ source: 'plan_lapsed_banner', surface: 'app_banner' })}
 					class="ml-2 rounded-sm px-2 py-0.5 text-xs font-medium underline hover:no-underline"

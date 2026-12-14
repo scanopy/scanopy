@@ -19,6 +19,7 @@ use crate::server::billing::plans::{
     get_free_plan, get_purchasable_plans, get_self_hosted_plus_plan, get_self_hosted_standard_plan,
 };
 use crate::server::billing::service::BillingService;
+use crate::server::billing::types::api::InvoiceBillingMode;
 use crate::server::billing::types::base::{BillingPlan, PlanStatus};
 use crate::server::config::AppState;
 use crate::server::organizations::r#impl::base::Organization;
@@ -132,6 +133,13 @@ fn stand_in(account: Account, log: Log) -> Router {
                 .to_string(),
                 ("POST", "/v1/customers") => customer,
                 ("POST", p) if p.starts_with("/v1/customers/") => customer,
+                ("GET", p)
+                    if p.starts_with("/v1/customers/")
+                        && !p.ends_with("/payment_methods")
+                        && !p.ends_with("/tax_ids") =>
+                {
+                    customer
+                }
                 ("GET", p) if p.ends_with("/payment_methods") => {
                     let cards = if account.has_card {
                         let event: Value = serde_json::from_str(PAYMENT_METHOD).unwrap();
@@ -163,8 +171,19 @@ fn stand_in(account: Account, log: Log) -> Router {
                     intent["customer"] = CUSTOMER_ID.into();
                     intent.to_string()
                 }
-                // The live subscription's one open invoice: the renewal that failed.
-                ("GET", "/v1/invoices") => list(vec![open_invoice(account.org_id, "open")]),
+                // The live subscription's one open invoice: the renewal that failed. No invoice in
+                // any other status.
+                ("GET", "/v1/invoices") => {
+                    let status = form
+                        .iter()
+                        .find(|(k, _)| k == "status")
+                        .map(|(_, v)| v.as_str());
+                    if status.is_none_or(|status| status == "open") {
+                        list(vec![open_invoice(account.org_id, "open")])
+                    } else {
+                        list(vec![])
+                    }
+                }
                 ("POST", p) if p.starts_with("/v1/invoices/") && p.ends_with("/pay") => {
                     open_invoice(account.org_id, "paid").to_string()
                 }
@@ -552,4 +571,50 @@ async fn saving_a_card_retries_a_past_due_invoice_now() {
             assert!(paid.is_empty(), "{paid:?}");
         }
     }
+}
+
+/// An org that never subscribed and asks to be invoiced is Active as soon as the invoice is
+/// sent, not when the webhook lands. Until then it had no status, so a license key requested in
+/// between started a trial, and the trial's own update cancelled the invoiced subscription as a
+/// duplicate.
+#[tokio::test]
+async fn invoice_billing_sets_the_status_before_a_key_can_start_a_trial() {
+    let (state, _db) = test_state_with_email_dir(None).await;
+
+    let account = Account {
+        org_id: Uuid::new_v4(),
+        has_card: false,
+        live: None,
+    };
+    let (billing, _, log) = org_on_stand_in(&state, account.clone(), |org| {
+        org.base.plan = get_self_hosted_standard_plan();
+    })
+    .await;
+    let details = serde_json::from_value(json!({
+        "entity_name": "Lone Oak Networks LLC",
+        "billing_email": "ap@example.com",
+        "address": {"line1": "1 Main St", "city": "Austin", "postal_code": "78701", "country": "US"}
+    }))
+    .unwrap();
+    billing
+        .set_up_invoice_billing(
+            account.org_id,
+            details,
+            InvoiceBillingMode::SendInvoice,
+            None,
+            AuthenticatedEntity::System,
+        )
+        .await
+        .unwrap();
+
+    let org = reload(&state, account.org_id).await;
+    assert_eq!(org.base.plan_status, Some(PlanStatus::Active));
+    billing
+        .ensure_license_trial(&org, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let created = created_subscriptions(&log);
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert_eq!(created[0].field("collection_method"), Some("send_invoice"));
+    assert!(created[0].field("trial_period_days").is_none());
 }

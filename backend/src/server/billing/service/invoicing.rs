@@ -120,16 +120,20 @@ impl BillingService {
                 self.finalize_latest_invoice(subscription.id.as_str())
                     .await?;
 
-                // A lapsed org is read-only until something says otherwise,
-                // and only `CheckoutCompleted` implies Active: `InvoiceIssued`
-                // cannot, because it fires on renewals too. The subscription
-                // webhook publishes the same event, but waiting for it leaves
-                // the buyer looking at a locked app with their invoice already
-                // sent, so say it here as well. Publishing after finalizing
-                // means an invoice that could not be issued never grants
-                // anything, and applying it writes only on a difference, so
-                // the webhook arriving later changes nothing.
-                if organization.is_lapsed() {
+                // An org with no live subscription has none on its row until
+                // something says otherwise, and only `CheckoutCompleted`
+                // implies Active: `InvoiceIssued` cannot, because it fires on
+                // renewals too. The subscription webhook publishes the same
+                // event, but waiting for it leaves a lapsed org looking at a
+                // locked app with its invoice already sent, and leaves an org
+                // that never subscribed with no status, so a license key
+                // requested before the webhook lands starts a trial whose
+                // own update cancels this subscription as a duplicate. So say
+                // it here as well. Publishing after finalizing means an
+                // invoice that could not be issued never grants anything, and
+                // applying it writes only on a difference, so the webhook
+                // arriving later changes nothing.
+                if !organization.has_live_subscription() {
                     self.organization_service
                         .apply_billing(
                             organization_id,
@@ -316,6 +320,17 @@ impl BillingService {
             .open_quote(&customer_id)
             .await?
             .ok_or_else(|| refused("There is no open quote to accept"))?;
+
+        // A quote names the plan it was priced for, which a plan change since can have left
+        // behind. Accepting it is a plan change too, so it follows the same rules.
+        let quote_plan = quote
+            .subscription_data
+            .metadata
+            .as_ref()
+            .and_then(|metadata| StripeSubscriptionMetadata::from_stripe(metadata).plan);
+        if let Some(reason) = quote_acceptance_refusal(&organization, quote_plan) {
+            return Err(refused(reason));
+        }
 
         // The PO number the customer already carries is what the invoice
         // prints; `update_po_number` is the single writer, so accepting does
@@ -1089,6 +1104,39 @@ fn plan_to_invoice(
     Ok(plan)
 }
 
+/// Why the org can't accept a quote for `quote_plan` now, or `None` when it can. A quote for
+/// the org's own plan, or one that names no plan, is always accepted. A quote for another plan is
+/// refused while an air-gapped key holds the org to its plan, and while the org has a live
+/// subscription, since accepting it would replace that plan with one the buyer moved away from.
+fn quote_acceptance_refusal(
+    organization: &Organization,
+    quote_plan: Option<BillingPlan>,
+) -> Option<String> {
+    let quote_plan = quote_plan?;
+    let current = organization.base.plan;
+    if quote_plan.name() == current.name() {
+        return None;
+    }
+    if let Some(until) = organization.air_gapped_plan_change_blocked_until(quote_plan) {
+        return Some(format!(
+            "This quote is for {}, and your air-gapped key covers {} until {}. Request a new \
+             quote for {}.",
+            quote_plan.name(),
+            current.name(),
+            until.format("%B %-d, %Y"),
+            current.name()
+        ));
+    }
+    organization.has_live_subscription().then(|| {
+        format!(
+            "This quote is for {}, and you're on {}. Request a new quote for {}.",
+            quote_plan.name(),
+            current.name(),
+            current.name()
+        )
+    })
+}
+
 /// A request the buyer can correct, returned as 400 rather than 500.
 fn refused(message: impl Into<String>) -> Error {
     ValidationError::new(message).into()
@@ -1328,5 +1376,35 @@ mod tests {
         // Cloud and Enterprise both reach here only by direct API call.
         assert!(plan_to_invoice(false, None, Some(get_enterprise_plan()), &purchasable()).is_err());
         assert!(plan_to_invoice(true, Some(get_free_plan()), None, &purchasable()).is_err());
+    }
+
+    /// A Standard quote raised before the org moved to Plus for an air-gapped key would move it
+    /// back to Standard under a Plus key, skipping the lock. A quote for the org's own plan, or one
+    /// on a lapsed org with no key holding it, is accepted.
+    #[test]
+    fn a_quote_for_another_plan_is_refused_while_a_plan_or_key_holds_the_org() {
+        let now = crate::server::shared::clock::now();
+        let mut org = Organization::default();
+        org.base.plan = get_self_hosted_plus_plan();
+        org.base.plan_status = Some(PlanStatus::Trialing);
+        org.base.license_key_type = Some(LicenseKeyType::Offline);
+        org.base.license_paid_through = Some(now + chrono::Duration::days(20));
+
+        let standard = Some(get_self_hosted_standard_plan());
+        let refusal = quote_acceptance_refusal(&org, standard).unwrap();
+        assert!(refusal.contains("air-gapped"), "{refusal}");
+        assert_eq!(
+            quote_acceptance_refusal(&org, Some(get_self_hosted_plus_plan())),
+            None
+        );
+        assert_eq!(quote_acceptance_refusal(&org, None), None);
+
+        // An online key holds nothing, but the live trial is on Plus.
+        org.base.license_key_type = Some(LicenseKeyType::Online);
+        assert!(quote_acceptance_refusal(&org, standard).is_some());
+
+        // Lapsed, with no key current: the quote is how it comes back, on any plan.
+        org.base.plan_status = Some(PlanStatus::Cancelled);
+        assert_eq!(quote_acceptance_refusal(&org, standard), None);
     }
 }

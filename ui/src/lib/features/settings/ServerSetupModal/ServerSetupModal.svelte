@@ -61,6 +61,7 @@
 		useCreateLicenseKeyMutation,
 		useCurrentLicenseKeyQuery,
 		useEmailServerInstallCommandMutation,
+		useInvoiceBillingStatusQuery,
 		useServerInstallCommandQuery,
 		type ServerArch,
 		type ServerDistro,
@@ -99,6 +100,7 @@
 		settings_serverSetup_airGappedSwitchesPlanTerms,
 		settings_serverSetup_switchesKeyForAll,
 		settings_serverSetup_airGappedTrialLock,
+		settings_serverSetup_quoteEndsTrial,
 		settings_serverSetup_airGappedCommitment,
 		billing_rateYearly,
 		billing_rateMonthly,
@@ -192,6 +194,9 @@
 	// install step's button is what starts it, and the mint fills this query's cache.
 	let isCloudDeployment = $derived(configQuery.data ? isCloud(configQuery.data) : false);
 	let trialPending = $derived(isLicenseTrialPending(organizationQuery.data, isCloudDeployment));
+	// A quote out, which accepting later turns into a subscription that ends the trial this starts.
+	const invoiceBillingQuery = useInvoiceBillingStatusQuery(() => isOpen && trialPending);
+	let quotePending = $derived(trialPending && invoiceBillingQuery.data?.pending_quote != null);
 	const keyQuery = useCurrentLicenseKeyQuery(
 		() => isOpen && configQuery.data != null && organizationQuery.data != null
 	);
@@ -243,6 +248,7 @@
 				? access.airGappedPlan
 				: null;
 		const notes: string[] = [];
+		if (quotePending) notes.push(settings_serverSetup_quoteEndsTrial());
 		if (movesTo) {
 			const plan = billingPlans.getName(movesTo.type);
 			notes.push(
