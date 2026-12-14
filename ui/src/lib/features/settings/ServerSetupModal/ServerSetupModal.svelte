@@ -847,6 +847,8 @@
 
 	function onPrepareCopied() {
 		copiedPrepare = true;
+		// The copied download starts a new run: an earlier run's report isn't this one's progress.
+		staleReportAt = setupServer?.install_report?.at ?? null;
 		pushSuccess(common_copied());
 		trackCopy('download');
 	}
@@ -1164,6 +1166,7 @@
 					onChoiceChange={resetCopied}
 					{onCopied}
 					{onPrepareCopied}
+					prepareCopied={copiedPrepare}
 					report={installReport}
 				/>
 			{/if}

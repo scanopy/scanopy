@@ -36,6 +36,8 @@
 		/** Whose install the download reports on, and its latest report. */
 		target: InstallTarget;
 		report: InstallReport | null | undefined;
+		/** The caller copied the download some other way (a footer button). */
+		downloadCopied?: boolean;
 		onDownloadCopied?: () => void;
 	}
 
@@ -50,10 +52,12 @@
 		installLabel,
 		target,
 		report,
+		downloadCopied: copiedElsewhere = false,
 		onDownloadCopied
 	}: Props = $props();
 
-	let downloadCopied = $state(false);
+	let copiedHere = $state(false);
+	let downloadCopied = $derived(copiedHere || copiedElsewhere);
 	let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
@@ -66,7 +70,7 @@
 	showLineNumbers={false}
 	code={download}
 	onCopy={() => {
-		downloadCopied = true;
+		copiedHere = true;
 		onDownloadCopied?.();
 	}}
 />
