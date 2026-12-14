@@ -197,7 +197,11 @@ impl InstallStep<ServerDownload> for DownloadServerFiles {
         // The server's script takes the server from `latest`, so the daemon bundle is for the
         // same release.
         download.tag = latest_tag().await?;
-        download.bundle_source = ReleaseSource::Tag(download.tag.clone());
+        // A local build's release folder holds the bundle's assets too, as it does the server's.
+        download.bundle_source = match crate::installer::download::release_dir(None) {
+            Some(dir) => ReleaseSource::Dir(dir),
+            None => ReleaseSource::Tag(download.tag.clone()),
+        };
         Ok(())
     }
 }

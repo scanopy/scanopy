@@ -167,6 +167,9 @@ pub enum InstallFailure {
     /// Scanopy Cloud has no setup settings for this key and server type.
     #[schema(title = "SettingsMissing")]
     SettingsMissing,
+    /// The copied folder was downloaded for another architecture or OS release than this server.
+    #[schema(title = "FolderMismatch")]
+    FolderMismatch,
     /// PostgreSQL couldn't be installed from the system's package manager.
     #[schema(title = "DatabaseInstallFailed")]
     DatabaseInstallFailed,
@@ -227,6 +230,7 @@ impl InstallFailure {
             DockerPermission,
             ChecksumMismatch,
             SettingsMissing,
+            FolderMismatch,
             DatabaseInstallFailed,
             DatabaseAuth,
             DatabaseUnreachable,
@@ -265,7 +269,7 @@ impl InstallFailure {
             | KeyRejected
             | VersionTooOld
             | OsMismatch => InstallStage::Preflight,
-            SettingsMissing => InstallStage::Settings,
+            SettingsMissing | FolderMismatch => InstallStage::Settings,
             DownloadFailed(_) | ChecksumMismatch => InstallStage::Download,
             DatabaseInstallFailed => InstallStage::Database,
             WriteFailed => InstallStage::WriteConfig,
@@ -482,7 +486,7 @@ impl EntityMetadataProvider for InstallFailure {
         match self {
             CommandInvalid => Icon::Terminal,
             NotElevated | KeyRejected => Icon::ShieldX,
-            UnsupportedPlatform | OsMismatch => Icon::Cpu,
+            UnsupportedPlatform | OsMismatch | FolderMismatch => Icon::Cpu,
             PortInUse => Icon::Plug,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
@@ -515,6 +519,7 @@ impl TypeMetadataProvider for InstallFailure {
             DownloadFailed(_) => "Download failed",
             ChecksumMismatch => "Download corrupted",
             SettingsMissing => "No setup settings",
+            FolderMismatch => "Folder for another server",
             DatabaseInstallFailed => "PostgreSQL install failed",
             DatabaseAuth => "Database password rejected",
             DatabaseUnreachable => "Database not answering",
@@ -568,6 +573,9 @@ impl TypeMetadataProvider for InstallFailure {
             }
             SettingsMissing => {
                 "Save the server's settings in the setup form, then run the install command again."
+            }
+            FolderMismatch => {
+                "The folder was downloaded for another server. Pick this server's architecture and OS in the setup, then run the download again."
             }
             DatabaseInstallFailed => {
                 "PostgreSQL couldn't be installed. Install PostgreSQL yourself, or use the Docker Compose method."
