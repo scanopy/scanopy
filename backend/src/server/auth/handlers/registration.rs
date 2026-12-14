@@ -180,8 +180,9 @@ pub(crate) async fn register(
         apply_onboarding_answers(&session, &mut pending_setup, deployment_type).await?;
         ProvisionOrg::New(pending_setup)
     } else {
-        return Err(ApiError::internal_error(
-            "Organization setup information missing",
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::AuthSetupRequired,
         ));
     };
 
