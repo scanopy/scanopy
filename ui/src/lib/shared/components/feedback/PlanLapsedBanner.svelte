@@ -11,7 +11,9 @@
 	import { billingPlans } from '#lib/shared/stores/metadata.ts';
 	import { isCloud, useConfigQuery } from '#lib/shared/stores/config-query.ts';
 	import { triggerUpgrade } from '#lib/features/billing/trigger-upgrade.ts';
+	import { openModal } from '#lib/shared/stores/modal-registry.ts';
 	import {
+		common_billing,
 		billing_lapsedBannerAskOwner,
 		billing_lapsedBannerBody,
 		billing_lapsedBannerCta,
@@ -26,9 +28,7 @@
 	// is the standing explanation and, for owners, the way back. It never
 	// dismisses: the state it describes only ends with a plan choice.
 	//
-	// It is the one place the lapse is explained. A licensed org reaches only
-	// Settings, where this renders in the frame above the Billing tab, so the
-	// licensed wording is about the key.
+	// It is the one place the lapse is explained. The licensed wording is about the key.
 	const can = useCan();
 	const organizationQuery = useOrganizationQuery();
 	const configQuery = useConfigQuery();
@@ -43,8 +43,8 @@
 	// a cancelled subscription ran out. Every lapse leaves the paid-through date
 	// in the past, so only the invoice itself tells them apart.
 	let unpaid = $derived(writtenOffInvoice.current != null);
-	// A quote out is the way back this org already started: accepting it on the Billing tab, below
-	// this banner, starts the plan again, so the banner says that rather than offering the picker.
+	// A quote out is the way back this org already started: accepting it on the Billing tab starts
+	// the plan again, so the banner opens that tab rather than the picker.
 	const invoiceBillingQuery = useInvoiceBillingStatusQuery(
 		() => shouldShow && org != null && hasLicensedPlan(org)
 	);
@@ -77,7 +77,14 @@
 					{settings_billing_payInvoice()}
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{:else if isOwner && !quotePending}
+			{:else if isOwner && quotePending}
+				<button
+					onclick={() => openModal('settings', { tab: 'billing' })}
+					class="ml-2 rounded-sm px-2 py-0.5 text-xs font-medium underline hover:no-underline"
+				>
+					{common_billing()}
+				</button>
+			{:else if isOwner}
 				<button
 					onclick={() => triggerUpgrade({ source: 'plan_lapsed_banner', surface: 'app_banner' })}
 					class="ml-2 rounded-sm px-2 py-0.5 text-xs font-medium underline hover:no-underline"

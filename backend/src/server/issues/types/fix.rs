@@ -336,7 +336,7 @@ impl TypeMetadataProvider for IssueActionDiscriminants {
             Self::ReviewUnconfirmedHosts => "Review hosts",
             Self::ReviewUnconfirmedSubnets => "Review subnets",
             Self::AddPaymentMethod => "Add payment method",
-            Self::OpenBilling => "Update payment method",
+            Self::OpenBilling => "Open billing",
             Self::RenewLicense => "Renew license",
             Self::ManageLicenseServers => "Manage servers",
             Self::TroubleshootLicenseCheckIn => "Troubleshoot check-ins",
