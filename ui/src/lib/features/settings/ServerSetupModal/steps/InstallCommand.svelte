@@ -5,6 +5,7 @@
 	import SegmentedControl from '#lib/shared/components/forms/SegmentedControl.svelte';
 	import InlineDanger from '#lib/shared/components/feedback/InlineDanger.svelte';
 	import InlineWarning from '#lib/shared/components/feedback/InlineWarning.svelte';
+	import InlineInfo from '#lib/shared/components/feedback/InlineInfo.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
 	import OsSelector from '#lib/features/daemons/components/OsSelector.svelte';
 	import InstallPrerequisites from '#lib/shared/components/setup/InstallPrerequisites.svelte';
@@ -25,6 +26,7 @@
 	} from '../server-setup-form.ts';
 	import {
 		common_other,
+		common_selectOption,
 		daemons_verifyEmailToEmailCommand,
 		settings_billing_license_installLinkText,
 		settings_serverSetup_airGappedBinaryDescription,
@@ -226,15 +228,21 @@
 			{#if asksOs}
 				<div class="space-y-2">
 					<p class="text-sm font-medium text-secondary">{settings_serverSetup_osLabel()}</p>
-					<SegmentedControl
-						options={distroOptions}
-						selected={distro ?? ''}
-						onchange={(value) => {
-							distro = value as ServerDistro;
+					<!-- A dropdown: five releases as buttons would push the row onto a second line. -->
+					<select
+						class="input-field"
+						aria-label={settings_serverSetup_osLabel()}
+						value={distro ?? ''}
+						onchange={(event) => {
+							distro = event.currentTarget.value as ServerDistro;
 							onChoiceChange();
 						}}
-						size="md"
-					/>
+					>
+						{#if distro == null}<option value="" disabled>{common_selectOption()}</option>{/if}
+						{#each distroOptions as option (option.value)}
+							<option value={option.value}>{option.label}</option>
+						{/each}
+					</select>
 				</div>
 			{/if}
 		{/if}
@@ -243,10 +251,10 @@
 {#if windows}
 	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
 {:else if airGapped}
-	<p class="text-xs text-tertiary">
+	<InlineInfo>
 		{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
 		<CopyableValue variant="inline" value={detectCommand} />
-	</p>
+	</InlineInfo>
 {/if}
 {#if command}
 	<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
@@ -317,8 +325,7 @@
 		<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
 	{/if}
 {:else if pickHint}
-	<!-- Until every choice is made, this line is the step's only prompt. -->
-	<p class="text-sm text-secondary">{pickHint}</p>
+	<!-- Until every choice is made, the choices above are the step's only prompt. -->
 {:else if !keyMatches}
 	<!-- Issuing the key is the step's one action, so it stands alone in the step, with what the
 		     trial costs under it and why a request failed under that. -->
