@@ -15,6 +15,7 @@ use axum::{Json, Router, extract::State, http::HeaderMap, routing::get};
 
 use crate::installer::report::{
     DAEMON_INSTALL_REPORT_FILE, DAEMON_INSTALL_REPORT_PATH, InstallOutcome, InstallReportRequest,
+    InstallStage,
 };
 use crate::installer::runner::Reporter;
 use crate::server::shared::api_key_common::hash_api_key;
@@ -72,6 +73,14 @@ impl PortReport {
         let path = self.file_path()?;
         let bytes = std::fs::read(path).ok()?;
         serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Whether the server has reached the daemon. Only the daemon writes Connect reached: the
+    /// install writes Connect running when its wait starts, which says nothing about the server.
+    pub fn server_reached(&self) -> bool {
+        self.file_report().is_some_and(|r| {
+            r.stage == InstallStage::Connect && r.outcome == InstallOutcome::Reached
+        })
     }
 
     fn file_path(&self) -> Option<PathBuf> {
@@ -137,12 +146,14 @@ impl PortReport {
             return;
         };
         // A failure before the install creates the config folder still has a report to keep.
-        let written = serde_json::to_vec(&report).map_err(std::io::Error::from).and_then(|bytes| {
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            std::fs::write(&path, bytes)
-        });
+        let written = serde_json::to_vec(&report)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| {
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(&path, bytes)
+            });
         if let Err(e) = written {
             println!("    Couldn't save this step's report for the server ({e}).");
         }
@@ -246,5 +257,28 @@ mod tests {
         assert!(!authorized(&headers, &key_hash));
         headers.insert("Authorization", "Bearer daemon-key".parse().unwrap());
         assert!(authorized(&headers, &key_hash));
+    }
+
+    #[test]
+    fn the_install_s_own_connect_report_is_not_the_server_reaching_the_daemon() {
+        let dir = tempfile::tempdir().unwrap();
+        let port_report = PortReport::new("daemon-key");
+        port_report.target(60073, dir.path().to_path_buf());
+        let write = |outcome| {
+            let report = InstallReportRequest {
+                stage: InstallStage::Connect,
+                outcome,
+            };
+            std::fs::write(
+                dir.path().join(DAEMON_INSTALL_REPORT_FILE),
+                serde_json::to_vec(&report).unwrap(),
+            )
+            .unwrap();
+        };
+        assert!(!port_report.server_reached());
+        write(InstallOutcome::Running);
+        assert!(!port_report.server_reached());
+        write(InstallOutcome::Reached);
+        assert!(port_report.server_reached());
     }
 }
