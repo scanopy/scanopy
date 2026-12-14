@@ -45,6 +45,11 @@
 	const recordSetupItem = useRecordSetupItemMutation();
 	/** A first-scan row whose scan is running shows its progress, with nothing to click. */
 	let running = $derived(!done && !locked && item.type === 'RunFirstScan' && session !== null);
+	/** An open first step, without which Scanopy maps nothing: tinted blue, as the sidebar's Setup
+	 *  entry is while one is open. */
+	let firstStep = $derived(!done && !locked && setupItems.getMetadata(item.type).first_step);
+	const firstStepCardClass =
+		'border-blue-500/40 bg-blue-500/5 hover:ring-blue-500/60 dark:bg-blue-500/10';
 	let Icon = $derived(setupItems.getIconComponent(item.type));
 	let iconColors = $derived(setupItems.getColorHelper(item.type));
 
@@ -117,13 +122,17 @@
 				? 'opacity-70'
 				: locked
 					? 'opacity-50'
-					: ''}"
+					: firstStep
+						? firstStepCardClass
+						: ''}"
 		>
 			{@render body()}
 		</div>
 	{:else}
 		<div
-			class="card relative flex cursor-pointer items-center gap-3 p-4 has-focus-visible:ring-2 has-focus-visible:ring-blue-500"
+			class="card relative flex cursor-pointer items-center gap-3 p-4 has-focus-visible:ring-2 has-focus-visible:ring-blue-500 {firstStep
+				? firstStepCardClass
+				: ''}"
 		>
 			<button
 				type="button"
@@ -133,7 +142,11 @@
 			></button>
 			<div class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3">
 				{@render body()}
-				<span class="flex shrink-0 items-center gap-1 text-sm text-secondary">
+				<span
+					class="flex shrink-0 items-center gap-1 text-sm {firstStep
+						? 'font-medium text-blue-700 dark:text-blue-300'
+						: 'text-secondary'}"
+				>
 					{view.action}
 					<ChevronRight size={16} />
 				</span>
