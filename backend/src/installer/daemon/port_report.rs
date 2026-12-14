@@ -171,12 +171,21 @@ impl PortReport {
 
     /// Start answering on the daemon's port, if the command is resolved and the port is free.
     /// A busy port keeps the report in this terminal: the port check has already said why.
+    /// Before the command resolves, only a failure is served: holding the port any earlier would
+    /// fail the install's own check that the port is free.
     async fn serve(&self) {
         let mut serving = self.serving.lock().await;
         let port = {
             let shared = self.shared.lock().expect("lock");
+            let failed = matches!(
+                shared.latest,
+                Some(InstallReportRequest {
+                    outcome: InstallOutcome::Failed(_),
+                    ..
+                })
+            );
             match (shared.port, shared.released) {
-                (Some(port), false) => port,
+                (Some(port), false) if shared.config_dir.is_some() || failed => port,
                 _ => return,
             }
         };
@@ -278,6 +287,14 @@ mod tests {
             .port();
         let port_report = Arc::new(PortReport::new("daemon-key"));
         port_report.offer_port(port);
+        // A running report before the command resolves leaves the port free for the port check.
+        let running = InstallReportRequest {
+            stage: InstallStage::Preflight,
+            outcome: InstallOutcome::Running,
+        };
+        PortReporter(port_report.clone()).report(running).await;
+        assert!(!crate::installer::preflight::port_in_use(port));
+
         let failed = InstallReportRequest {
             stage: InstallStage::Preflight,
             outcome: InstallOutcome::Failed(crate::installer::report::InstallFailure::NotElevated),
