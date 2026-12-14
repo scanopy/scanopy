@@ -836,6 +836,7 @@
 	planType={org?.plan?.type ?? null}
 	planRate={org?.plan?.rate ?? null}
 	nextRenewalAt={org?.next_renewal_at ?? null}
+	airGappedKeyCurrentUntil={org?.air_gapped_key_current_until ?? null}
 	onSubscriptionChanged={() => organizationQuery.refetch()}
 />
 

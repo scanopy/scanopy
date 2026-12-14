@@ -885,6 +885,9 @@ const ORGANIZATION: &[F] = &[
     F::internal("license_server_version")
         .unserialized()
         .server_owned(pin!(Organization, base.license_server_version)),
+    F::internal("license_unpaid_from")
+        .unserialized()
+        .server_owned(pin!(Organization, base.license_unpaid_from)),
     // The cached entitlement is written only by the license service.
     F::internal("license_entitlement")
         .unserialized()

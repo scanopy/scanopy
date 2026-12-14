@@ -220,6 +220,9 @@ impl BillingOperation {
                     organization.base.license_paid_through = Some(paid_through);
                     changed = true;
                 }
+                if clear_unpaid_from(organization, invoice) {
+                    changed = true;
+                }
                 // A plain renewal changes neither plan nor status, so no subscription event
                 // re-anchors the renewal date: the paid period's end is the next renewal. Only
                 // moves forward, so a proration invoice inside the period leaves it alone.
@@ -248,6 +251,19 @@ impl BillingOperation {
                     organization.base.license_paid_through = Some(provisional);
                     changed = true;
                 }
+                // The provisional date is not what an air-gapped key minted
+                // now covers: record where the unpaid period starts, keeping
+                // the earliest when another invoice is already open.
+                if invoice.provisional_paid_through().is_some()
+                    && let Some(unpaid_from) = invoice.license_unpaid_from()
+                    && organization
+                        .base
+                        .license_unpaid_from
+                        .is_none_or(|current| unpaid_from < current)
+                {
+                    organization.base.license_unpaid_from = Some(unpaid_from);
+                    changed = true;
+                }
                 // Paying against a purchase order is how this org pays, so
                 // nothing should ask it for a card.
                 if !organization.base.bills_by_invoice {
@@ -264,6 +280,9 @@ impl BillingOperation {
                 ) && organization.base.license_paid_through == Some(provisional)
                 {
                     organization.base.license_paid_through = Some(unpaid_from);
+                    changed = true;
+                }
+                if clear_unpaid_from(organization, invoice) {
                     changed = true;
                 }
             }
@@ -438,4 +457,18 @@ impl BillingOperation {
 
         changed
     }
+}
+
+/// Drop the org's recorded unpaid start when `invoice` is the one it came
+/// from, now paid or voided. Another open invoice's start stays.
+fn clear_unpaid_from(
+    organization: &mut Organization,
+    invoice: &crate::server::billing::types::base::BillingInvoice,
+) -> bool {
+    let settled = invoice.license_unpaid_from().is_some()
+        && organization.base.license_unpaid_from == invoice.license_unpaid_from();
+    if settled {
+        organization.base.license_unpaid_from = None;
+    }
+    settled
 }

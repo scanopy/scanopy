@@ -1149,6 +1149,15 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
     assert!(reloaded.base.bills_by_invoice);
     assert!(!reloaded.base.has_payment_method);
     assert!(reloaded.can_pay());
+    // An air-gapped key minted now stops where the unpaid period starts, so
+    // the expiry warning and the plan-change lock read that date, not the
+    // provisional one.
+    assert_eq!(reloaded.base.license_unpaid_from, Some(trial_end));
+    let mut air_gapped = reloaded.clone();
+    air_gapped.base.license_key_type = Some(LicenseKeyType::Offline);
+    let now = crate::server::shared::clock::now();
+    assert_eq!(air_gapped.airgap_key_expiring(now), Some(trial_end));
+    assert_eq!(air_gapped.air_gapped_key_current_until(), Some(trial_end));
 
     // An invoice due earlier never shortens the period already granted.
     publish(BillingOperation::InvoiceIssued {
@@ -1171,6 +1180,7 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
         reload(&state, org.id).await.base.license_paid_through,
         Some(trial_end)
     );
+    assert_eq!(reload(&state, org.id).await.base.license_unpaid_from, None);
 
     // Paid: the term end replaces the provisional date, and a late void of the
     // same invoice leaves the paid term alone.
@@ -1190,6 +1200,7 @@ async fn sent_invoices_license_until_due_and_give_back_on_void() {
         reload(&state, org.id).await.base.license_paid_through,
         term_end
     );
+    assert_eq!(reload(&state, org.id).await.base.license_unpaid_from, None);
     publish(BillingOperation::InvoiceVoided { invoice: issued })
         .await
         .unwrap();

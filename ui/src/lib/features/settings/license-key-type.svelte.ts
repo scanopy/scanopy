@@ -87,14 +87,10 @@ export function useKeyTypeAccess(
 	// plan change and the switch back to an online key. Read from the org rather than recomputed,
 	// so it cannot disagree with the server's refusal.
 	const currentUntil = $derived(org?.air_gapped_key_current_until ?? null);
-	// An air-gapped key carries its expiry, so an org running one stays on it until the period it
-	// has paid for is over.
+	// An air-gapped key carries its expiry, so an org running one stays on it until that date, the
+	// one the server's switch-back refusal reads.
 	const switchBackDate = $derived(
-		getKeyType() === 'Offline' &&
-			org?.license_paid_through != null &&
-			Date.now() < Date.parse(org.license_paid_through)
-			? formatLongDate(org.license_paid_through)
-			: null
+		getKeyType() === 'Offline' && currentUntil != null ? formatLongDate(currentUntil) : null
 	);
 	// Nothing when the org already holds an air-gapped key: what that key locks is said instead.
 	const blocker = $derived.by((): AirGappedBlocker | null => {
