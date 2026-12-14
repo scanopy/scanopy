@@ -434,7 +434,7 @@ impl ServerService {
         report: InstallReport,
         authentication: AuthenticatedEntity,
     ) -> Result<Option<Server>> {
-        let Some(mut server) = self
+        let Some(server) = self
             .list(organization_id)
             .await?
             .into_iter()
@@ -442,12 +442,27 @@ impl ServerService {
         else {
             return Ok(None);
         };
+        self.record_install_report_on(server, report, authentication)
+            .await
+            .map(Some)
+    }
+
+    /// Store the latest report from a server's installer on `server`, which the caller found in the
+    /// key's organization. An air-gapped server never checks in, so it has no instance id to find
+    /// it by.
+    pub async fn record_install_report_on(
+        &self,
+        mut server: Server,
+        report: InstallReport,
+        authentication: AuthenticatedEntity,
+    ) -> Result<Server> {
+        let organization_id = server.base.organization_id;
         if server
             .base
             .install_report
             .is_some_and(|current| !current.replaced_by(&report))
         {
-            return Ok(Some(server));
+            return Ok(server);
         }
         server.base.install_report = Some(report);
         let server = self
@@ -459,7 +474,7 @@ impl ServerService {
             .await?;
         // A heartbeat is not a step of the install, so it publishes nothing.
         if report.outcome == InstallOutcome::Running {
-            return Ok(Some(server));
+            return Ok(server);
         }
         self.event_bus
             .publish(Event::new(
@@ -472,7 +487,7 @@ impl ServerService {
                 authentication,
             ))
             .await;
-        Ok(Some(server))
+        Ok(server)
     }
 
     /// Delete the installing servers the setup form created [`INSTALLING_RETENTION`] or more

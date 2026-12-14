@@ -848,3 +848,37 @@ async fn an_air_gapped_upgrade_downloads_with_the_confirmed_setup() {
         .unwrap();
     assert_eq!(found.id, server.id);
 }
+
+/// An air-gapped server never checks in, so its row has no instance id. The download's report
+/// still lands on it, found as the key's installing server.
+#[tokio::test]
+async fn an_air_gapped_download_report_lands_on_its_installing_server() {
+    use crate::installer::report::{InstallFailure, InstallReport};
+
+    let (storage, _container) = test_storage().await;
+    let org = org_id(&storage).await;
+    let service = service(&storage);
+    let setup = ServerInstallSettings {
+        air_gapped: true,
+        ..online_setup()
+    };
+    let saved = service
+        .save_setup(org, setup, None, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    assert_eq!(saved.base.instance_id, None);
+
+    let installing = service
+        .installing(org, LicenseKeyType::Offline, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(installing.id, saved.id);
+    let report = InstallReport::failed(InstallFailure::DockerMissing);
+    service
+        .record_install_report_on(installing, report, AuthenticatedEntity::System)
+        .await
+        .unwrap();
+    let row = service.get_by_id(&saved.id).await.unwrap().unwrap();
+    assert_eq!(row.base.install_report, Some(report));
+}

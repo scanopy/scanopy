@@ -507,29 +507,33 @@ pub async fn report_server_install(
         .ok_or_else(|| ApiError::bad_request("The failure doesn't stop the reported stage"))?;
     let organization_id = licensed.organization.id;
     let servers = &state.services.server_service;
-    // An air-gapped key can't be revoked, so it reports on its own setup's server and names no other.
-    let named = match licensed.key_type {
-        LicenseKeyType::Online => request.instance_id,
-        LicenseKeyType::Offline => None,
-    };
-    let instance_id = match named {
-        Some(id) => Some(id),
-        None => servers
-            .installing(organization_id, licensed.key_type, request.non_production)
-            .await?
-            .and_then(|server| server.base.instance_id),
-    };
     let not_found = || {
         ApiError::not_found("No server set up in Scanopy Cloud matches this install".to_string())
     };
-    servers
-        .record_install_report(
-            organization_id,
-            instance_id.ok_or_else(not_found)?,
-            report,
-            AuthenticatedEntity::System,
-        )
-        .await?
-        .ok_or_else(not_found)?;
+    match (licensed.key_type, request.instance_id) {
+        (LicenseKeyType::Online, Some(instance_id)) => {
+            servers
+                .record_install_report(
+                    organization_id,
+                    instance_id,
+                    report,
+                    AuthenticatedEntity::System,
+                )
+                .await?
+                .ok_or_else(not_found)?;
+        }
+        // An online install that hasn't named itself reports on its class's installing server. An
+        // air-gapped key can't be revoked, so it reports on its own setup's server and names no
+        // other; that server never checks in, so it has no instance id and is found by its setup.
+        (key_type, _) => {
+            let server = servers
+                .installing(organization_id, key_type, request.non_production)
+                .await?
+                .ok_or_else(not_found)?;
+            servers
+                .record_install_report_on(server, report, AuthenticatedEntity::System)
+                .await?;
+        }
+    }
     Ok(Json(ApiResponse::success(())))
 }
