@@ -10,9 +10,9 @@ const DAEMON_INSTALL_DOCS_URL: &str = "https://scanopy.net/docs/setting-up-daemo
 
 /// What an install command installs.
 #[derive(Debug, Clone, Copy)]
-pub enum InstallTarget<'a> {
-    /// A daemon, on the named OS.
-    Daemon { os: &'a str },
+pub enum InstallTarget {
+    /// A daemon.
+    Daemon,
     /// A self-hosted server, by the chosen method on the chosen OS.
     Server { method: InstallMethod, os: ServerOs },
 }
@@ -38,14 +38,14 @@ pub struct InstallSteps<'a> {
 /// Delivers the install steps the recipient asked for.
 pub struct InstallCommand<'a> {
     pub steps: InstallSteps<'a>,
-    pub target: InstallTarget<'a>,
+    pub target: InstallTarget,
 }
 
 impl InstallCommand<'_> {
     /// Where the install runs, as the steps name it.
     fn host(&self) -> String {
         match self.target {
-            InstallTarget::Daemon { os } => format!("your {os} machine"),
+            InstallTarget::Daemon => "the daemon's host".to_string(),
             InstallTarget::Server { method, os } => match (method, os) {
                 (InstallMethod::Compose, _) => "the Docker host".to_string(),
                 (InstallMethod::Binary, ServerOs::Linux) => {
@@ -62,7 +62,7 @@ impl InstallCommand<'_> {
     /// The folder the download fills, which the copy step names.
     fn folder(&self) -> &'static str {
         match self.target {
-            InstallTarget::Daemon { .. } => "daemon-bundle",
+            InstallTarget::Daemon => "daemon-bundle",
             InstallTarget::Server { .. } => "scanopy",
         }
     }
@@ -85,7 +85,7 @@ impl Email for InstallCommand<'_> {
 
     fn subject(&self) -> String {
         match self.target {
-            InstallTarget::Daemon { .. } => "Your daemon install steps".to_string(),
+            InstallTarget::Daemon => "Your daemon install steps".to_string(),
             InstallTarget::Server { .. } => "Your Scanopy server install steps".to_string(),
         }
     }
@@ -95,8 +95,8 @@ impl Email for InstallCommand<'_> {
             (Some(_), _) => {
                 "Download on a machine with internet access, then install on your host.".to_string()
             }
-            (None, InstallTarget::Daemon { os }) => {
-                format!("Run it on your {os} machine to install the daemon.")
+            (None, InstallTarget::Daemon) => {
+                "Run it on the daemon's host to install the daemon.".to_string()
             }
             (None, InstallTarget::Server { .. }) => {
                 "The command installs the server with your license key in it.".to_string()
@@ -106,7 +106,7 @@ impl Email for InstallCommand<'_> {
 
     fn category(&self) -> EmailCategory {
         match self.target {
-            InstallTarget::Daemon { .. } => EmailCategory::DaemonSetup,
+            InstallTarget::Daemon => EmailCategory::DaemonSetup,
             // Carries the license key, like the other license emails.
             InstallTarget::Server { .. } => EmailCategory::Billing,
         }
@@ -114,7 +114,7 @@ impl Email for InstallCommand<'_> {
 
     fn campaign(&self) -> &'static str {
         match self.target {
-            InstallTarget::Daemon { .. } => "install_command",
+            InstallTarget::Daemon => "install_command",
             InstallTarget::Server { .. } => "server_install_command",
         }
     }
@@ -125,7 +125,7 @@ impl Email for InstallCommand<'_> {
             .heading("Install Steps")
             .paragraph("Hi there,")
             .paragraph(match self.target {
-                InstallTarget::Daemon { .. } => {
+                InstallTarget::Daemon => {
                     "Here are the daemon install steps you requested."
                 }
                 InstallTarget::Server { .. } => {
@@ -194,7 +194,7 @@ impl Email for InstallCommand<'_> {
             ));
         }
         let (docs, guide) = match self.target {
-            InstallTarget::Daemon { .. } => (DAEMON_INSTALL_DOCS_URL, "daemon setup guide"),
+            InstallTarget::Daemon => (DAEMON_INSTALL_DOCS_URL, "daemon setup guide"),
             InstallTarget::Server { .. } => (SERVER_INSTALL_DOCS_URL, "commercial edition guide"),
         };
         content = content.paragraph(&format!(

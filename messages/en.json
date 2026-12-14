@@ -767,6 +767,7 @@
 	"daemons_connectedCoversCidr": "This daemon has an interface with {cidr}, so its first scan covers it.",
 	"daemons_connectedMissesCidr": "This daemon has no interface with {cidr}. Install a daemon that interfaces with it to scan it.",
 	"daemons_copiedFolder_copyStep": "Step 2: Copy the daemon-bundle folder to the daemon's host.",
+	"daemons_copiedFolder_installDescription": "This command installs the daemon from the folder as a background service that starts now and on every reboot with your configuration, so no terminal stays open.",
 	"daemons_copiedFolder_installLabel": "Step 3: On the daemon's host, open a shell in the daemon-bundle folder and run",
 	"daemons_createDaemon": "Create Daemon",
 	"daemons_credentialWizardAddDaemonHostTarget": "Target the daemon's own machine",

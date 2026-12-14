@@ -856,7 +856,7 @@ impl EmailService {
         &self,
         to: EmailAddress,
         steps: InstallSteps<'_>,
-        target: InstallTarget<'_>,
+        target: InstallTarget,
     ) -> Result<()> {
         self.send(to, &InstallCommand { steps, target }).await
     }

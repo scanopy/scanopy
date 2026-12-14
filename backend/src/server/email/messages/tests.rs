@@ -188,7 +188,7 @@ fn for_each_email(mut f: impl FnMut(&str, &dyn Email)) {
                 install: "curl … | sh".to_string(),
                 ..Default::default()
             },
-            target: install_command::InstallTarget::Daemon { os: "linux" },
+            target: install_command::InstallTarget::Daemon,
         },
     );
     f(
