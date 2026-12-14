@@ -362,13 +362,16 @@
 			closeModal();
 	});
 
-	// The live-update stream is a main-app route: connect only once the org is known
-	// to be unlocked, and drop it if the org moves onto a licensed plan. The server
-	// reads topology access from the plan at connect, so a change to it reconnects.
+	// The live-update stream opens to the main app, and to a license org's Servers tab, whose
+	// setup modal watches an install's stages on it. The server reads topology access from the
+	// plan at connect, so a change to it reconnects.
 	let streamTopologyAccess: boolean | null = null;
+	let streamAvailable = $derived(
+		mainAppAvailable || (licenseHomeAvailable && (homeTabs?.includes('servers') ?? false))
+	);
 	$effect(() => {
 		if (!appInitialized) return;
-		if (!mainAppAvailable) {
+		if (!streamAvailable) {
 			liveUpdatesSSEManager.disconnect();
 			streamTopologyAccess = null;
 			return;

@@ -183,10 +183,9 @@ impl DaemonService {
     /// and the daemon leaves the poll, so nothing else would end it. It would otherwise block
     /// deleting the daemon with no scan on the Discovery page to cancel.
     async fn fail_sessions_on_unreachable(&self, daemon_id: Uuid) {
-        let sessions = self
-            .discovery_service
-            .get_sessions_for_daemon(&daemon_id)
-            .await;
+        // Every phase: `get_sessions_for_daemon` returns only Pending ones, which never hold a
+        // handed-out session.
+        let sessions = self.discovery_service.sessions_on_daemon(&daemon_id).await;
 
         for session_id in handed_out_sessions(&sessions) {
             self.discovery_service
