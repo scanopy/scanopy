@@ -209,8 +209,9 @@ pub enum Issue {
         /// When the trial ends.
         trial_end: DateTime<Utc>,
     },
-    /// A subscription whose last payment failed. Critical, not Deadline: Stripe retries the payment
-    /// on its own schedule, so no date says when the subscription stops. Cloud only.
+    /// A subscription whose card payment failed or whose invoice is overdue. Critical, not
+    /// Deadline: Stripe retries a card on its own schedule and an invoice has no fixed cutoff, so no
+    /// date says when the subscription stops. Cloud only.
     #[schema(title = "BillingPastDue")]
     BillingPastDue {},
     /// The server's license key runs out within 7 days, or ran out and is in its grace period.
@@ -767,7 +768,7 @@ impl TypeMetadataProvider for IssueDiscriminants {
             Self::TrialEndingWithoutPayment => {
                 "Without a card on file or an accepted quote, the subscription ends with the trial."
             }
-            Self::BillingPastDue => "The last payment failed, and the subscription is past due.",
+            Self::BillingPastDue => "A card payment failed or an invoice is overdue, so the subscription is past due.",
             Self::LicenseExpiring => {
                 "Once the license runs out, the server keeps running for 7 more days, then turns read-only."
             }
