@@ -487,7 +487,6 @@ impl EntityMetadataProvider for InstallFailure {
             CommandInvalid => Icon::Terminal,
             NotElevated | KeyRejected => Icon::ShieldX,
             UnsupportedPlatform | OsMismatch | FolderMismatch => Icon::Cpu,
-            OsMismatch => Icon::Cpu,
             PortInUse => Icon::Plug,
             ServiceManagerMissing | ServiceRegisterFailed => Icon::Cog,
             DockerMissing | ComposeMissing | DockerPermission => Icon::Container,
