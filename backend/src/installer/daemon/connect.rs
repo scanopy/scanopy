@@ -170,10 +170,7 @@ impl InstallStep<DaemonInstall> for DaemonConnects {
             && port_report.is_targeted()
         {
             loop {
-                if port_report
-                    .file_report()
-                    .is_some_and(|r| r.stage == InstallStage::Connect)
-                {
+                if port_report.server_reached() {
                     return Ok(());
                 }
                 if tokio::time::Instant::now() >= deadline {

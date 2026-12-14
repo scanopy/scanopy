@@ -217,7 +217,8 @@
 			healthResult = {
 				reachable: result.reachable,
 				health: result.health ?? undefined,
-				error: result.error ?? undefined
+				error: result.error ?? undefined,
+				problem: result.problem ?? undefined
 			};
 			// If reachable and healthy, reset unreachable flag so server resumes polling
 			if (result.reachable && result.health && provisionedDaemonId) {
