@@ -1682,6 +1682,54 @@
         }
       }
     },
+    "/api/daemons/install-check": {
+      "post": {
+        "tags": [
+          "Daemons",
+          "internal"
+        ],
+        "summary": "Check a daemon install against the server",
+        "description": "Internal endpoint for `scanopy daemon install`: whether the server would refuse the daemon\nthe key belongs to, given the version and OS the installer is about to install, and whether\nthat daemon has connected. Changes nothing.",
+        "operationId": "check_install",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaemonStartupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the daemon's connection would meet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DaemonInstallCheck"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Daemon not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "daemon_api_key": []
+          }
+        ]
+      }
+    },
     "/api/daemons/install-report": {
       "post": {
         "tags": [
@@ -6329,6 +6377,15 @@
             "name": "offline",
             "in": "query",
             "description": "The daemon host has no internet access: download from this server's daemon bundle.\nRefused on Scanopy Cloud and on a server with no bundle.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "copied_folder",
+            "in": "query",
+            "description": "The daemon host has no outbound access: install from a `daemon-bundle` folder downloaded\nelsewhere and copied to it. The response carries that download. Not with `offline`.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -14408,7 +14465,7 @@
                 "null"
               ],
               "items": {
-                "$ref": "#/components/schemas/ServerKeyType"
+                "$ref": "#/components/schemas/LicenseKeyType"
               }
             }
           },
@@ -14664,7 +14721,7 @@
                 "null"
               ],
               "items": {
-                "$ref": "#/components/schemas/ServerKeyType"
+                "$ref": "#/components/schemas/LicenseKeyType"
               }
             }
           },
@@ -14858,7 +14915,7 @@
                 "null"
               ],
               "items": {
-                "$ref": "#/components/schemas/ServerKeyType"
+                "$ref": "#/components/schemas/LicenseKeyType"
               }
             }
           },
@@ -15020,7 +15077,7 @@
           "internal"
         ],
         "summary": "Get server install settings",
-        "description": "For `scanopy server install`, authenticated by the online license key as\n`Authorization: Bearer <key>`. Returns the settings saved in the setup form for the class, and\nthe instance id the new server takes.",
+        "description": "For `scanopy server install`, and for `scanopy server download` of an air-gapped server,\nauthenticated by the online or air-gapped license key as `Authorization: Bearer <key>`. Returns\nthe settings saved in the setup form for the key's type and class, and, for an online key, the\ninstance id the new server takes.",
         "operationId": "get_server_install",
         "parameters": [
           {
@@ -15055,7 +15112,7 @@
             }
           },
           "403": {
-            "description": "Key was regenerated, or the plan has no license key",
+            "description": "Key was regenerated or has expired, or the plan has no license key",
             "content": {
               "application/json": {
                 "schema": {
@@ -15093,7 +15150,7 @@
           "internal"
         ],
         "summary": "Report server install progress",
-        "description": "Authenticated by the online license key as `Authorization: Bearer <key>`. Stores the stage\non the organization's server with that instance id, so the setup modal and the Servers tab\nshow how far the install got.",
+        "description": "Authenticated by the license key as `Authorization: Bearer <key>`: an online server's install, or\nan air-gapped server's download on a machine with internet access. Stores the stage\non the organization's server with that instance id, so the setup modal and the Servers tab\nshow how far the install got.",
         "operationId": "report_server_install",
         "requestBody": {
           "content": {
@@ -15182,7 +15239,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ServerInstallSettings"
+                "$ref": "#/components/schemas/ServerSetupRequest"
               }
             }
           },
@@ -15420,6 +15477,129 @@
           {
             "user_api_key": []
           },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/servers/{id}/upgrade": {
+      "get": {
+        "tags": [
+          "Servers",
+          "internal"
+        ],
+        "summary": "Get server upgrade commands",
+        "description": "The commands that move one of the organization's servers to the latest release, built from the\nsettings its setup saved. A server with no saved setup gets the defaults for its key type.",
+        "operationId": "get_server_upgrade",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The server",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upgrade commands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ServerUpgrade"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No server with that id in the organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "user_api_key": []
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/servers/{id}/upgraded": {
+      "post": {
+        "tags": [
+          "Servers",
+          "internal"
+        ],
+        "summary": "Confirm an air-gapped server upgrade",
+        "description": "After running the upgrade on an air-gapped server, the user said it runs the new release. An\nair-gapped server never contacts Scanopy, so this records the release the upgrade offered as the\nserver's version, which clears its Outdated status.",
+        "operationId": "confirm_server_upgraded",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The air-gapped server",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The server, on the new release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Server"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner, or the plan has no license key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No air-gapped server with that id in the organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
             "session": []
           }
@@ -25601,19 +25781,19 @@
             ],
             "description": "Association between a service and a port / interface that the service is listening on",
             "example": {
-              "created_at": "2026-12-13T01:04:46.443598Z",
+              "created_at": "2026-12-14T21:15:37.973663Z",
               "first_discovery_id": null,
-              "id": "707e3f15-8eb6-4611-97f0-196bdd72aefd",
+              "id": "83406357-7ddb-4a81-8bb2-15c7d4a747ce",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-13T01:04:46.443598Z",
+              "last_seen_at": "2026-12-14T21:15:37.973663Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-13T01:04:46.443598Z",
-              "valid_from": "2026-12-13T01:04:46.443598Z",
+              "updated_at": "2026-12-14T21:15:37.973663Z",
+              "valid_from": "2026-12-14T21:15:37.973663Z",
               "valid_to": null
             }
           },
@@ -26108,6 +26288,55 @@
                 "format": "password",
                 "description": "The plaintext API key - only returned once during creation or rotation.",
                 "readOnly": true
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_DaemonInstallCheck": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "What a daemon's first connection would meet, checked by its installer before it installs\nanything and watched after it starts the daemon.",
+            "required": [
+              "connected"
+            ],
+            "properties": {
+              "connected": {
+                "type": "boolean",
+                "description": "Whether the daemon has connected."
+              },
+              "refusal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InstallFailure",
+                    "description": "Why the server would refuse this daemon, or none."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },
@@ -27322,7 +27551,7 @@
               "created_at": "2026-01-15T10:30:00Z",
               "credential_assignments": [],
               "description": "Primary web server",
-              "device_type": "Server",
+              "device_type": "AccessControl",
               "device_type_source": {
                 "service_id": "550e8400-e29b-41d4-a716-446655440007",
                 "service_name": "nginx",
@@ -27455,19 +27684,19 @@
                 {
                   "bindings": [
                     {
-                      "created_at": "2026-12-13T01:04:46.392356Z",
+                      "created_at": "2026-12-14T21:15:37.932065Z",
                       "first_discovery_id": null,
-                      "id": "be794ad0-0961-467a-9f2a-0aed4ea9f823",
+                      "id": "6446cb11-e721-4e5f-8320-d8762294739a",
                       "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                       "last_discovery_id": null,
-                      "last_seen_at": "2026-12-13T01:04:46.392356Z",
+                      "last_seen_at": "2026-12-14T21:15:37.932065Z",
                       "lineage_id": null,
                       "port_id": "550e8400-e29b-41d4-a716-446655440006",
                       "service_id": "550e8400-e29b-41d4-a716-446655440007",
                       "site_id": "550e8400-e29b-41d4-a716-446655440002",
                       "type": "Port",
-                      "updated_at": "2026-12-13T01:04:46.392356Z",
-                      "valid_from": "2026-12-13T01:04:46.392356Z",
+                      "updated_at": "2026-12-14T21:15:37.932065Z",
+                      "valid_from": "2026-12-14T21:15:37.932065Z",
                       "valid_to": null
                     }
                   ],
@@ -27480,7 +27709,7 @@
                   "lineage_id": null,
                   "name": "nginx",
                   "position": 0,
-                  "service_definition": "Wizarr",
+                  "service_definition": "myQ",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "source": {
                     "type": "Manual"
@@ -27680,6 +27909,17 @@
               "msi"
             ],
             "properties": {
+              "copied_folder": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CopiedFolderDownload",
+                    "description": "For a host with no outbound access: the download that fills the folder to copy to it. The\ncommands above then install from that folder."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "docker": {
                 "$ref": "#/components/schemas/DockerInstall",
                 "description": "Container image reference."
@@ -29230,14 +29470,16 @@
             "type": "object",
             "description": "What an installer needs from the setup saved in Scanopy Cloud.",
             "required": [
-              "instance_id",
               "settings"
             ],
             "properties": {
               "instance_id": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "format": "uuid",
-                "description": "The id the new server takes, so its install reports and first check-in land on the row the\nsetup created."
+                "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. `None` for an air-gapped setup, whose server never contacts Cloud."
               },
               "settings": {
                 "$ref": "#/components/schemas/ServerInstallSettings",
@@ -29291,6 +29533,54 @@
                     "type": "null"
                   }
                 ]
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not sent on a successful response. Failure messages arrive in an\n`ApiErrorResponse`."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta",
+            "description": "API and server version metadata."
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Always `true` on a successful response."
+          }
+        }
+      },
+      "ApiResponse_ServerUpgrade": {
+        "type": "object",
+        "description": "Envelope for a successful response. Failures are sent with a non-2xx status\nand an `ApiErrorResponse` body instead.",
+        "required": [
+          "success",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "How to move a server to the latest release.",
+            "required": [
+              "commands",
+              "version",
+              "release_notes_url"
+            ],
+            "properties": {
+              "commands": {
+                "$ref": "#/components/schemas/ServerInstallArtifacts",
+                "description": "The commands by method, with the license key as a placeholder."
+              },
+              "release_notes_url": {
+                "type": "string",
+                "description": "That release's notes."
+              },
+              "version": {
+                "type": "string",
+                "description": "The release the commands move the server to."
               }
             }
           },
@@ -29405,19 +29695,19 @@
             "example": {
               "bindings": [
                 {
-                  "created_at": "2026-12-13T01:04:46.432918Z",
+                  "created_at": "2026-12-14T21:15:37.965750Z",
                   "first_discovery_id": null,
-                  "id": "c58590d9-3488-4523-8118-b68c1cbb6916",
+                  "id": "e5da65a3-e391-43bd-bbdc-980cc56769f6",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-13T01:04:46.432918Z",
+                  "last_seen_at": "2026-12-14T21:15:37.965750Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-13T01:04:46.432918Z",
-                  "valid_from": "2026-12-13T01:04:46.432918Z",
+                  "updated_at": "2026-12-14T21:15:37.965750Z",
+                  "valid_from": "2026-12-14T21:15:37.965750Z",
                   "valid_to": null
                 }
               ],
@@ -29430,7 +29720,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "myQ",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -30321,6 +30611,17 @@
                   "null"
                 ],
                 "description": "Health check result (only present when check_health was true)"
+              },
+              "problem": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DaemonReachProblem",
+                    "description": "Why the server couldn't reach the daemon, when it couldn't, or its health check failed."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "reachable": {
                 "type": "boolean",
@@ -32821,7 +33122,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "AccessControl",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -32954,19 +33255,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-13T01:04:46.387825Z",
+                        "created_at": "2026-12-14T21:15:37.928682Z",
                         "first_discovery_id": null,
-                        "id": "c63e01a8-7a74-4919-b282-508e84e91930",
+                        "id": "5689b9d4-db5e-4c5a-af0c-fd7c799b0c22",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-13T01:04:46.387825Z",
+                        "last_seen_at": "2026-12-14T21:15:37.928682Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-13T01:04:46.387825Z",
-                        "valid_from": "2026-12-13T01:04:46.387825Z",
+                        "updated_at": "2026-12-14T21:15:37.928682Z",
+                        "valid_from": "2026-12-14T21:15:37.928682Z",
                         "valid_to": null
                       }
                     ],
@@ -32979,7 +33280,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wizarr",
+                    "service_definition": "myQ",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -34281,19 +34582,19 @@
         ],
         "description": "Association between a service and a port / interface that the service is listening on",
         "example": {
-          "created_at": "2026-12-13T01:04:46.393187Z",
+          "created_at": "2026-12-14T21:15:37.932790Z",
           "first_discovery_id": null,
-          "id": "ef509180-1123-4706-9def-8dd15a73c435",
+          "id": "419a76e0-f11d-4e93-bd6d-e2514887981f",
           "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
           "last_discovery_id": null,
-          "last_seen_at": "2026-12-13T01:04:46.393187Z",
+          "last_seen_at": "2026-12-14T21:15:37.932790Z",
           "lineage_id": null,
           "port_id": "550e8400-e29b-41d4-a716-446655440006",
           "service_id": "550e8400-e29b-41d4-a716-446655440007",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "type": "Port",
-          "updated_at": "2026-12-13T01:04:46.393187Z",
-          "valid_from": "2026-12-13T01:04:46.393187Z",
+          "updated_at": "2026-12-14T21:15:37.932790Z",
+          "valid_from": "2026-12-14T21:15:37.932790Z",
           "valid_to": null
         }
       },
@@ -35197,6 +35498,32 @@
           "DeviceType"
         ]
       },
+      "CopiedFolderDownload": {
+        "type": "object",
+        "description": "The download a copied-folder install runs first, on a machine with internet access. It fills a\n`daemon-bundle` folder with every platform's daemon, so one folder serves any host.",
+        "required": [
+          "unix",
+          "windows",
+          "requires"
+        ],
+        "properties": {
+          "requires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallRequirement"
+            },
+            "description": "What the machine running the download needs."
+          },
+          "unix": {
+            "type": "string",
+            "description": "Bash, on Linux or macOS."
+          },
+          "windows": {
+            "type": "string",
+            "description": "PowerShell, on Windows."
+          }
+        }
+      },
       "CoveredPorts": {
         "type": "object",
         "description": "The ports of one protocol a scan covered at one address.",
@@ -35462,7 +35789,7 @@
               "id": "550e8400-e29b-41d4-a716-446655440007",
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "myQ",
               "tags": [],
               "virtualization_metadata": null,
               "virtualization_service_id": null
@@ -37061,6 +37388,30 @@
           }
         }
       },
+      "DaemonInstallCheck": {
+        "type": "object",
+        "description": "What a daemon's first connection would meet, checked by its installer before it installs\nanything and watched after it starts the daemon.",
+        "required": [
+          "connected"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "Whether the daemon has connected."
+          },
+          "refusal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallFailure",
+                "description": "Why the server would refuse this daemon, or none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "DaemonMode": {
         "type": "string",
         "description": "Daemon operating mode that determines the communication pattern.\n\n- **DaemonPoll** (formerly \"Pull\"): Daemon makes outbound connections to the server.\n  The daemon registers itself and polls for work. Best for daemons behind NAT/firewall.\n\n- **ServerPoll** (formerly \"Push\"): Server makes connections to the daemon.\n  Server polls daemon for status and discovery results. Best for DMZ deployments\n  where daemon cannot make outbound connections.",
@@ -37098,6 +37449,18 @@
       "DaemonPath": {
         "type": "string",
         "description": "A file on the daemon's own machine, read by the daemon at scan time."
+      },
+      "DaemonReachProblem": {
+        "type": "string",
+        "description": "Why the server couldn't reach a daemon's URL. A ServerPoll install's reports travel over the\ndaemon's port, so when the server can't reach it, this is what the setup wizard shows.",
+        "enum": [
+          "dns",
+          "refused",
+          "timed_out",
+          "address_unavailable",
+          "not_scanopy",
+          "other"
+        ]
       },
       "DaemonRegistrationRequest": {
         "type": "object",
@@ -43517,6 +43880,22 @@
           }
         }
       },
+      "HostCheck": {
+        "type": "object",
+        "description": "A command to run on the server, and what it prints when the server matches the setup.",
+        "required": [
+          "command",
+          "expected"
+        ],
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          }
+        }
+      },
       "HostDeviceTypeSource": {
         "oneOf": [
           {
@@ -44527,7 +44906,7 @@
           "created_at": "2026-01-15T10:30:00Z",
           "credential_assignments": [],
           "description": "Primary web server",
-          "device_type": "Server",
+          "device_type": "AccessControl",
           "device_type_source": {
             "service_id": "550e8400-e29b-41d4-a716-446655440007",
             "service_name": "nginx",
@@ -44660,19 +45039,19 @@
             {
               "bindings": [
                 {
-                  "created_at": "2026-12-13T01:04:46.391342Z",
+                  "created_at": "2026-12-14T21:15:37.931202Z",
                   "first_discovery_id": null,
-                  "id": "fd86b081-f740-4fa5-9a6f-e78580978d71",
+                  "id": "9c4fa6fe-cffd-4aa5-bae6-95b8f05f2dad",
                   "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                   "last_discovery_id": null,
-                  "last_seen_at": "2026-12-13T01:04:46.391342Z",
+                  "last_seen_at": "2026-12-14T21:15:37.931202Z",
                   "lineage_id": null,
                   "port_id": "550e8400-e29b-41d4-a716-446655440006",
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "site_id": "550e8400-e29b-41d4-a716-446655440002",
                   "type": "Port",
-                  "updated_at": "2026-12-13T01:04:46.391342Z",
-                  "valid_from": "2026-12-13T01:04:46.391342Z",
+                  "updated_at": "2026-12-14T21:15:37.931202Z",
+                  "valid_from": "2026-12-14T21:15:37.931202Z",
                   "valid_to": null
                 }
               ],
@@ -44685,7 +45064,7 @@
               "lineage_id": null,
               "name": "nginx",
               "position": 0,
-              "service_definition": "Wizarr",
+              "service_definition": "myQ",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "source": {
                 "type": "Manual"
@@ -45538,6 +45917,17 @@
           "msi"
         ],
         "properties": {
+          "copied_folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CopiedFolderDownload",
+                "description": "For a host with no outbound access: the download that fills the folder to copy to it. The\ncommands above then install from that folder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "docker": {
             "$ref": "#/components/schemas/DockerInstall",
             "description": "Container image reference."
@@ -45591,6 +45981,10 @@
               "null"
             ],
             "description": "Address and port the daemon should listen on, for server-polled mode."
+          },
+          "copied_folder": {
+            "type": "boolean",
+            "description": "The daemon host has no outbound access: install from a `daemon-bundle` folder downloaded\nelsewhere and copied to it. The response carries that download. Not with `offline`."
           },
           "credential_refs": {
             "type": [
@@ -46027,6 +46421,59 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "title": "ConnectTimeout",
+            "description": "The daemon started but didn't connect to its server in time.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "connect_timeout"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "DaemonCantReach",
+            "description": "The daemon started, and every attempt to reach its server failed for this reason.",
+            "required": [
+              "problem",
+              "type"
+            ],
+            "properties": {
+              "problem": {
+                "$ref": "#/components/schemas/NetworkProblem",
+                "description": "The daemon started, and every attempt to reach its server failed for this reason."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "daemon_cant_reach"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "ServerCantReach",
+            "description": "The server didn't reach a ServerPoll daemon on its port in time.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "server_cant_reach"
+                ]
+              }
+            }
           }
         ],
         "description": "The coded cause an install stage failed with."
@@ -46041,6 +46488,22 @@
       },
       "InstallOutcome": {
         "oneOf": [
+          {
+            "type": "object",
+            "title": "Running",
+            "description": "The stage is under way. An install sends this when a stage starts and every\n[`HEARTBEAT_INTERVAL`](crate::installer::runner::HEARTBEAT_INTERVAL) while it runs, so a\nsilence means the install stopped.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "running"
+                ]
+              }
+            }
+          },
           {
             "type": "object",
             "title": "Reached",
@@ -46081,6 +46544,23 @@
         ],
         "description": "How far a stage got."
       },
+      "InstallPrerequisite": {
+        "type": "string",
+        "description": "Something the user installs before running a command, which the setup shows as its own step.",
+        "enum": [
+          "docker",
+          "docker_compose"
+        ]
+      },
+      "InstallPurpose": {
+        "type": "string",
+        "description": "What a prerequisite is for in one install, which the setup says before how to get it. The same\nprerequisite serves different ends in different installs, so the reason goes with the use.",
+        "enum": [
+          "server_images",
+          "daemon_images",
+          "server_containers"
+        ]
+      },
       "InstallReport": {
         "type": "object",
         "description": "The latest stage an install reported, and how it went.",
@@ -46116,6 +46596,22 @@
           },
           "stage": {
             "$ref": "#/components/schemas/InstallStage"
+          }
+        }
+      },
+      "InstallRequirement": {
+        "type": "object",
+        "description": "A prerequisite and what it is for in this install.",
+        "required": [
+          "prerequisite",
+          "purpose"
+        ],
+        "properties": {
+          "prerequisite": {
+            "$ref": "#/components/schemas/InstallPrerequisite"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/InstallPurpose"
           }
         }
       },
@@ -47565,7 +48061,7 @@
           {
             "type": "object",
             "title": "TrialEndingWithoutPayment",
-            "description": "A trial with no way to pay once it ends: in its last 3 days on a Cloud plan, for its whole\nlength on a license plan. Cloud only.",
+            "description": "A trial with no way to pay once it ends: in its last 3 days on a Cloud plan, for its whole\nlength on a license plan. A quote out doesn't silence it: the quote pays for nothing until\nit is accepted, and the trial ends without payment if it isn't. Cloud only.",
             "required": [
               "trial_end",
               "type"
@@ -47587,7 +48083,7 @@
           {
             "type": "object",
             "title": "BillingPastDue",
-            "description": "A subscription whose last payment failed. Critical, not Deadline: Stripe retries the payment\non its own schedule, so no date says when the subscription stops. Cloud only.",
+            "description": "A subscription whose card payment failed or whose invoice is overdue. Critical, not\nDeadline: Stripe retries a card on its own schedule and an invoice has no fixed cutoff, so no\ndate says when the subscription stops. Cloud only.",
             "required": [
               "type"
             ],
@@ -49349,7 +49845,7 @@
       },
       "LicenseKeyType": {
         "type": "string",
-        "description": "The two keys an org owner can copy for a self-hosted server. An\norganization has one of these issued at a time, stored on the org row.\n\nSerde keeps the API spelling (`\"Online\"` / `\"Offline\"`); strum supplies the\nsnake_case text the column is stored as, the way `PlanStatus` does.",
+        "description": "The two keys an org owner can copy for a self-hosted server, and the key a licensed server\nruns on. An organization has one of these issued at a time, stored on the org row, and each of\nits servers records the one it installed with.\n\nSerde keeps the API spelling (`\"Online\"` / `\"Offline\"`); strum supplies the\nsnake_case text the column is stored as, the way `PlanStatus` does.",
         "enum": [
           "Online",
           "Offline"
@@ -50807,7 +51303,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "The date this org's air-gapped key stays current until, or `None` when\nit holds an online key or that date has passed.\n\nComputed on read from `license_key_type` and `license_paid_through`,\nnever stored. It carries the one fact the UI needs, that the org cannot\nchange plan yet, without exposing `license_key_type`, which stays\ninternal. See [`Organization::air_gapped_key_current_until`].",
+            "description": "The date this org's air-gapped key stays current until, or `None` when\nit holds an online key or that date has passed.\n\nComputed on read from `license_key_type`, `license_paid_through` and\n`license_unpaid_from`, never stored. It carries the one fact the UI needs, that the org cannot\nchange plan yet, without exposing `license_key_type`, which stays\ninternal. See [`Organization::air_gapped_key_current_until`].",
             "readOnly": true
           },
           "bills_by_invoice": {
@@ -51870,7 +52366,7 @@
                 "created_at": "2026-01-15T10:30:00Z",
                 "credential_assignments": [],
                 "description": "Primary web server",
-                "device_type": "Server",
+                "device_type": "AccessControl",
                 "device_type_source": {
                   "service_id": "550e8400-e29b-41d4-a716-446655440007",
                   "service_name": "nginx",
@@ -52003,19 +52499,19 @@
                   {
                     "bindings": [
                       {
-                        "created_at": "2026-12-13T01:04:46.363336Z",
+                        "created_at": "2026-12-14T21:15:37.907082Z",
                         "first_discovery_id": null,
-                        "id": "f906a030-4ad2-4e2c-8773-79f899780edf",
+                        "id": "d0fcad39-ec7a-40ab-9c47-e65926bc0930",
                         "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                         "last_discovery_id": null,
-                        "last_seen_at": "2026-12-13T01:04:46.363336Z",
+                        "last_seen_at": "2026-12-14T21:15:37.907082Z",
                         "lineage_id": null,
                         "port_id": "550e8400-e29b-41d4-a716-446655440006",
                         "service_id": "550e8400-e29b-41d4-a716-446655440007",
                         "site_id": "550e8400-e29b-41d4-a716-446655440002",
                         "type": "Port",
-                        "updated_at": "2026-12-13T01:04:46.363336Z",
-                        "valid_from": "2026-12-13T01:04:46.363336Z",
+                        "updated_at": "2026-12-14T21:15:37.907082Z",
+                        "valid_from": "2026-12-14T21:15:37.907082Z",
                         "valid_to": null
                       }
                     ],
@@ -52028,7 +52524,7 @@
                     "lineage_id": null,
                     "name": "nginx",
                     "position": 0,
-                    "service_definition": "Wizarr",
+                    "service_definition": "myQ",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "source": {
                       "type": "Manual"
@@ -52365,19 +52861,19 @@
               "example": {
                 "bindings": [
                   {
-                    "created_at": "2026-12-13T01:04:46.431860Z",
+                    "created_at": "2026-12-14T21:15:37.964751Z",
                     "first_discovery_id": null,
-                    "id": "b0935db3-6d97-4d9e-994c-269150f9efee",
+                    "id": "ba0a239c-7e1b-4e72-b437-bc45d418ae2d",
                     "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
                     "last_discovery_id": null,
-                    "last_seen_at": "2026-12-13T01:04:46.431860Z",
+                    "last_seen_at": "2026-12-14T21:15:37.964751Z",
                     "lineage_id": null,
                     "port_id": "550e8400-e29b-41d4-a716-446655440006",
                     "service_id": "550e8400-e29b-41d4-a716-446655440007",
                     "site_id": "550e8400-e29b-41d4-a716-446655440002",
                     "type": "Port",
-                    "updated_at": "2026-12-13T01:04:46.431860Z",
-                    "valid_from": "2026-12-13T01:04:46.431860Z",
+                    "updated_at": "2026-12-14T21:15:37.964751Z",
+                    "valid_from": "2026-12-14T21:15:37.964751Z",
                     "valid_to": null
                   }
                 ],
@@ -52390,7 +52886,7 @@
                 "lineage_id": null,
                 "name": "nginx",
                 "position": 0,
-                "service_definition": "Wizarr",
+                "service_definition": "myQ",
                 "site_id": "550e8400-e29b-41d4-a716-446655440002",
                 "source": {
                   "type": "Manual"
@@ -55211,7 +55707,7 @@
             "readOnly": true
           },
           "key_type": {
-            "$ref": "#/components/schemas/ServerKeyType",
+            "$ref": "#/components/schemas/LicenseKeyType",
             "description": "Whether the server checks in with Scanopy Cloud."
           },
           "last_seen_at": {
@@ -55326,14 +55822,16 @@
         "type": "object",
         "description": "What an installer needs from the setup saved in Scanopy Cloud.",
         "required": [
-          "instance_id",
           "settings"
         ],
         "properties": {
           "instance_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid",
-            "description": "The id the new server takes, so its install reports and first check-in land on the row the\nsetup created."
+            "description": "The id a new online server takes, so its install reports and first check-in land on the row\nthe setup created. `None` for an air-gapped setup, whose server never contacts Cloud."
           },
           "settings": {
             "$ref": "#/components/schemas/ServerInstallSettings",
@@ -55369,12 +55867,32 @@
         "type": "object",
         "description": "One method's command. An air-gapped install has a download step to run first.",
         "required": [
-          "install"
+          "install",
+          "prepare_requires",
+          "install_requires"
         ],
         "properties": {
+          "arch_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostCheck",
+                "description": "Air-gapped Linux only: run on the server before the download, so a download for another\narchitecture is caught before it runs. The install checks the folder again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "install": {
             "type": "string",
             "description": "Run on the server."
+          },
+          "install_requires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallRequirement"
+            },
+            "description": "What the server needs before `install` runs."
           },
           "prepare": {
             "type": [
@@ -55382,6 +55900,20 @@
               "null"
             ],
             "description": "Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory\nit creates to the server."
+          },
+          "prepare_requires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallRequirement"
+            },
+            "description": "What the machine running `prepare` needs before it runs."
+          },
+          "remove_download": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Air-gapped only: run on the machine that ran `prepare` once the folder is copied, since the\nfolder holds the license key."
           }
         }
       },
@@ -55457,6 +55989,17 @@
             "type": "boolean",
             "description": "Run a daemon on the server's host, which the server provisions for the first site at\nsignup. On Compose it is the file's `integrated-daemon` profile; on the binary, a daemon\ninstalled as a systemd service."
           },
+          "method": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallMethod",
+                "description": "The install method last picked for this server, so its command can be shown again as it was."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "non_production": {
             "type": "boolean",
             "description": "The server is for staging, testing or recovery. It takes a non-production slot on the\nlicense key instead of the production one, and shows a banner saying so."
@@ -55524,14 +56067,6 @@
           }
         }
       },
-      "ServerKeyType": {
-        "type": "string",
-        "description": "How a server's license key reaches it.",
-        "enum": [
-          "online",
-          "offline"
-        ]
-      },
       "ServerOrderField": {
         "type": "string",
         "description": "Fields that servers can be ordered and grouped by.",
@@ -55554,6 +56089,26 @@
           "windows"
         ]
       },
+      "ServerSetupRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServerInstallSettings"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The server's name. Unset or blank keeps the name the server has."
+              }
+            }
+          }
+        ],
+        "description": "The setup form: the settings the install carries, and the server's name in the Servers list."
+      },
       "ServerSummary": {
         "allOf": [
           {
@@ -55572,6 +56127,29 @@
           }
         ],
         "description": "A server with the status worked out from it and the organization's other servers."
+      },
+      "ServerUpgrade": {
+        "type": "object",
+        "description": "How to move a server to the latest release.",
+        "required": [
+          "commands",
+          "version",
+          "release_notes_url"
+        ],
+        "properties": {
+          "commands": {
+            "$ref": "#/components/schemas/ServerInstallArtifacts",
+            "description": "The commands by method, with the license key as a placeholder."
+          },
+          "release_notes_url": {
+            "type": "string",
+            "description": "That release's notes."
+          },
+          "version": {
+            "type": "string",
+            "description": "The release the commands move the server to."
+          }
+        }
       },
       "Service": {
         "allOf": [
@@ -55658,19 +56236,19 @@
         "example": {
           "bindings": [
             {
-              "created_at": "2026-12-13T01:04:46.392883Z",
+              "created_at": "2026-12-14T21:15:37.932504Z",
               "first_discovery_id": null,
-              "id": "3bb0985f-176a-42c2-b6b6-eba1d34ff6ec",
+              "id": "0dce04ab-882f-4a0c-a976-6a329d1d3bed",
               "ip_address_id": "550e8400-e29b-41d4-a716-446655440005",
               "last_discovery_id": null,
-              "last_seen_at": "2026-12-13T01:04:46.392883Z",
+              "last_seen_at": "2026-12-14T21:15:37.932504Z",
               "lineage_id": null,
               "port_id": "550e8400-e29b-41d4-a716-446655440006",
               "service_id": "550e8400-e29b-41d4-a716-446655440007",
               "site_id": "550e8400-e29b-41d4-a716-446655440002",
               "type": "Port",
-              "updated_at": "2026-12-13T01:04:46.392883Z",
-              "valid_from": "2026-12-13T01:04:46.392883Z",
+              "updated_at": "2026-12-14T21:15:37.932504Z",
+              "valid_from": "2026-12-14T21:15:37.932504Z",
               "valid_to": null
             }
           ],
@@ -55683,7 +56261,7 @@
           "lineage_id": null,
           "name": "nginx",
           "position": 0,
-          "service_definition": "Wizarr",
+          "service_definition": "myQ",
           "site_id": "550e8400-e29b-41d4-a716-446655440002",
           "source": {
             "type": "Manual"
@@ -58118,6 +58696,17 @@
             ],
             "description": "Health check result (only present when check_health was true)"
           },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DaemonReachProblem",
+                "description": "Why the server couldn't reach the daemon, when it couldn't, or its health check failed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reachable": {
             "type": "boolean",
             "description": "Whether the TCP connection succeeded"
@@ -58798,7 +59387,7 @@
             "default": {
               "Application": [
                 {
-                  "id": "b5c63ec5-5089-4317-be8e-cce38ba856c6",
+                  "id": "4564e736-3cbe-4b7c-bc37-40c47186fade",
                   "rule": {
                     "ByApplication": {
                       "tag_ids": []
@@ -58808,23 +59397,23 @@
               ],
               "L2Physical": [
                 {
-                  "id": "3e636de6-87ac-44c5-9c11-796a9bf3d18b",
+                  "id": "0246dace-8037-4b37-8819-82d32ff81b11",
                   "rule": "ByHost"
                 }
               ],
               "L3Logical": [
                 {
-                  "id": "01b9b0a8-fe3c-46eb-aa96-9cdc35747e73",
+                  "id": "18dfa47c-dcc1-4f52-b54b-c832a980d947",
                   "rule": "BySubnet"
                 },
                 {
-                  "id": "c4b52e09-086d-4357-ba67-ae48c0bdd0e1",
+                  "id": "304e61db-d776-49f6-a316-d38ac7411697",
                   "rule": "MergeContainerBridges"
                 }
               ],
               "Workloads": [
                 {
-                  "id": "3e636de6-87ac-44c5-9c11-796a9bf3d18b",
+                  "id": "0246dace-8037-4b37-8819-82d32ff81b11",
                   "rule": "ByHost"
                 }
               ]
@@ -58854,19 +59443,19 @@
             "description": "Rules deciding how entities are placed and inlined within containers. A missing field\ntakes the rules for an organization with no stated use case.",
             "default": [
               {
-                "id": "41d7cf1b-3a46-4ea1-b4f3-247ba3e84436",
+                "id": "3b95ee59-99c0-4989-a071-9d9b4e8b4a06",
                 "rule": "ByTrunkPort"
               },
               {
-                "id": "cf594f57-4ffc-43d9-83cf-17e99b92caff",
+                "id": "dae53d25-82a5-46ca-94af-4dddd0d02f07",
                 "rule": "ByVLAN"
               },
               {
-                "id": "f7db52fc-98fe-4011-a4df-3900bd26b0db",
+                "id": "36a36725-cde5-48f2-8ca7-32dfa92b863a",
                 "rule": "ByPortOpStatus"
               },
               {
-                "id": "3688e0c0-be9d-43d9-b6ee-6b0331bd55fb",
+                "id": "d3502673-e4c6-4f82-9f50-131032990ad8",
                 "rule": {
                   "ByServiceCategory": {
                     "categories": [
@@ -58887,7 +59476,7 @@
                 }
               },
               {
-                "id": "e38010eb-c325-4817-bdb8-18ff5c203d0e",
+                "id": "a8868b4c-9a06-4ab6-a407-e8a144de77aa",
                 "rule": {
                   "ByTag": {
                     "tag_ids": [],
@@ -58896,19 +59485,19 @@
                 }
               },
               {
-                "id": "47ea8dd5-86fe-43a2-b7dc-3faebc496bd4",
+                "id": "0e6b5a4b-f5d1-4643-b098-01f146687384",
                 "rule": "ByDeviceType"
               },
               {
-                "id": "dec479ca-74fc-40fa-bcd6-1e2bc3f65880",
+                "id": "d2c91d03-cfc7-4715-b51b-e48961199a53",
                 "rule": "ByHypervisor"
               },
               {
-                "id": "558fa4cc-11e8-4d50-ae01-c1e3c5801e84",
+                "id": "0a4d8f63-6b02-4880-aa79-9f156ea1aac3",
                 "rule": "ByContainerRuntime"
               },
               {
-                "id": "84c2211d-c621-475f-b5b9-d938e02151c5",
+                "id": "beb8ab33-198f-4922-a8fb-d86f8489318e",
                 "rule": "ByStack"
               }
             ]
