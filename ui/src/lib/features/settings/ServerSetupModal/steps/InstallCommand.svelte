@@ -61,7 +61,8 @@
 		settings_serverSetup_windowsNoCompose
 	} from '#lib/paraglide/messages.js';
 
-	type InstallPrerequisite = components['schemas']['InstallPrerequisite'];
+	type InstallRequirement = components['schemas']['InstallRequirement'];
+	type HostCheck = components['schemas']['HostCheck'];
 
 	/** The server's OS, method and, air-gapped, its architecture and release, then the command. */
 	interface Props {
@@ -77,8 +78,12 @@
 		command: {
 			prepare: string | null;
 			install: string;
-			prepareRequires: InstallPrerequisite[];
-			installRequires: InstallPrerequisite[];
+			prepareRequires: InstallRequirement[];
+			installRequires: InstallRequirement[];
+			/** Deletes the downloaded folder, which holds the key, from the download machine. */
+			removeDownload: string | null;
+			/** Run on the server before the download, to check its architecture. */
+			archCheck: HostCheck | null;
 		} | null;
 		/** What the user still has to pick before the command shows. */
 		pickHint: string | null;
@@ -191,9 +196,10 @@
 {#if windows}
 	<p class="text-sm text-secondary">{settings_serverSetup_windowsNoCompose()}</p>
 {:else}
-	<div class="flex gap-6">
+	<!-- One column of choices, each under a noun label like the OS selector's. -->
+	<div class="space-y-4">
 		<div class="space-y-2">
-			<p class="text-sm font-medium text-primary">{settings_serverSetup_methodLabel()}</p>
+			<p class="text-sm font-medium text-secondary">{settings_serverSetup_methodLabel()}</p>
 			<SegmentedControl
 				options={methodOptions}
 				selected={method ?? ''}
@@ -207,7 +213,7 @@
 		</div>
 		{#if airGapped}
 			<div class="space-y-2">
-				<p class="text-sm font-medium text-primary">{settings_serverSetup_archLabel()}</p>
+				<p class="text-sm font-medium text-secondary">{settings_serverSetup_archLabel()}</p>
 				<SegmentedControl
 					options={archOptions}
 					selected={arch ?? ''}
@@ -217,10 +223,14 @@
 					}}
 					size="md"
 				/>
+				<p class="text-xs text-tertiary">
+					{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
+					<CopyableValue variant="inline" value={detectCommand} />
+				</p>
 			</div>
 			{#if asksOs}
 				<div class="space-y-2">
-					<p class="text-sm font-medium text-primary">{settings_serverSetup_osLabel()}</p>
+					<p class="text-sm font-medium text-secondary">{settings_serverSetup_osLabel()}</p>
 					<SegmentedControl
 						options={distroOptions}
 						selected={distro ?? ''}
@@ -234,13 +244,6 @@
 			{/if}
 		{/if}
 	</div>
-	<!-- Helps with the picks, so it goes once they are made. -->
-	{#if airGapped && (arch == null || (asksOs && distro == null))}
-		<p class="text-sm text-secondary">
-			{asksOs ? settings_serverSetup_detectHintWithOs() : settings_serverSetup_detectHint()}
-			<CopyableValue variant="inline" value={detectCommand} />
-		</p>
-	{/if}
 {/if}
 {#if command}
 	<!-- The docs link continues the description, so what the steps do and where they're explained read as one. -->
@@ -284,6 +287,8 @@
 			prepareRequires={command.prepareRequires}
 			installRequires={command.installRequires}
 			copyStep={settings_serverSetup_airGappedCopyStep()}
+			removeDownload={command.removeDownload}
+			archCheck={command.archCheck}
 			installLabel={settings_serverSetup_airGappedInstallLabel()}
 			target="server"
 			{report}
@@ -308,37 +313,35 @@
 	{#if emailAskedUnverified}
 		<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
 	{/if}
-{:else}
-	{#if pickHint}
-		<p class="text-sm text-secondary">{pickHint}</p>
-	{/if}
-	{#if !keyMatches}
-		<!-- Issuing the key is the step's one action, so it stands alone in the step, with what the
+{:else if pickHint}
+	<!-- Until every choice is made, this line is the step's only prompt. -->
+	<p class="text-sm text-secondary">{pickHint}</p>
+{:else if !keyMatches}
+	<!-- Issuing the key is the step's one action, so it stands alone in the step, with what the
 		     trial costs under it and why a request failed under that. -->
-		<div class="flex flex-col items-center gap-3 pt-4">
-			<button
-				type="button"
-				class="btn-primary btn-primary-lg flex w-full max-w-sm items-center justify-center gap-2"
-				disabled={generateDisabled}
-				onclick={onGenerate}
-			>
-				{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{:else}<KeyRound
-						class="h-4 w-4"
-					/>{/if}
-				{#key generateLabel}<span>{generateLabel}</span>{/key}
-			</button>
-			{#if trialNote}
-				<div class="max-w-md space-y-0.5 text-center">
-					<p class="text-sm font-semibold text-success">{trialNote.until}</p>
-					<p class="text-xs text-secondary">{trialNote.then}</p>
-				</div>
-			{/if}
-			{#if keyNotes.length > 0}
-				<p class="max-w-md text-center text-xs text-secondary">{keyNotes.join(' ')}</p>
-			{/if}
-		</div>
-		{#if generateError}
-			<InlineDanger title={generateError} />
+	<div class="flex flex-col items-center gap-3 pt-4">
+		<button
+			type="button"
+			class="btn-primary btn-primary-lg flex w-full max-w-sm items-center justify-center gap-2"
+			disabled={generateDisabled}
+			onclick={onGenerate}
+		>
+			{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{:else}<KeyRound
+					class="h-4 w-4"
+				/>{/if}
+			{#key generateLabel}<span>{generateLabel}</span>{/key}
+		</button>
+		{#if trialNote}
+			<div class="max-w-md space-y-0.5 text-center">
+				<p class="text-sm font-semibold text-success">{trialNote.until}</p>
+				<p class="text-xs text-secondary">{trialNote.then}</p>
+			</div>
 		{/if}
+		{#if keyNotes.length > 0}
+			<p class="max-w-md text-center text-xs text-secondary">{keyNotes.join(' ')}</p>
+		{/if}
+	</div>
+	{#if generateError}
+		<InlineDanger title={generateError} />
 	{/if}
 {/if}

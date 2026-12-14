@@ -404,6 +404,13 @@ pub fn generate_ui_data_fixtures(output_dir: &Path, logo_sync: LogoSync) {
         "install-prerequisites.json",
     );
 
+    // What each prerequisite is for in an install, keyed by `InstallPurpose`.
+    let install_purposes: Vec<TypeMetadata> =
+        crate::server::license::install_artifacts::InstallPurpose::iter()
+            .map(|p| p.to_metadata())
+            .collect();
+    write_fixture(&install_purposes, output_dir, "install-purposes.json");
+
     // The Setup list: each step type (icon, copy).
     let setup_items: Vec<TypeMetadata> =
         crate::server::setup::types::SetupItemDiscriminants::iter()

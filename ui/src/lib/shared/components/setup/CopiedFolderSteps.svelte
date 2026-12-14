@@ -5,10 +5,12 @@
 	import InstallStages from './InstallStages.svelte';
 	import {
 		installStages_downloaded,
-		settings_serverSetup_airGappedPrepareLabel
+		settings_serverSetup_airGappedPrepareLabel,
+		settings_serverSetup_airGappedRemoveDownload
 	} from '#lib/paraglide/messages.js';
 
-	type InstallPrerequisite = components['schemas']['InstallPrerequisite'];
+	type InstallRequirement = components['schemas']['InstallRequirement'];
+	type HostCheck = components['schemas']['HostCheck'];
 	type InstallReport = components['schemas']['InstallReport'];
 	type InstallTarget = components['schemas']['InstallTarget'];
 
@@ -21,10 +23,14 @@
 	interface Props {
 		download: string;
 		windows: boolean;
-		prepareRequires: InstallPrerequisite[];
-		installRequires: InstallPrerequisite[];
+		prepareRequires: InstallRequirement[];
+		installRequires: InstallRequirement[];
+		/** Run on the server before the download. */
+		archCheck?: HostCheck | null;
 		/** Step 2: which folder goes to which host. */
 		copyStep: string;
+		/** Removes the downloaded folder from the machine that downloaded it, when the folder holds a key. */
+		removeDownload?: string | null;
 		/** Step 3's label, above the caller's install command. */
 		installLabel: string;
 		/** Whose install the download reports on, and its latest report. */
@@ -38,7 +44,9 @@
 		windows,
 		prepareRequires,
 		installRequires,
+		archCheck = null,
 		copyStep,
+		removeDownload,
 		installLabel,
 		target,
 		report,
@@ -49,7 +57,7 @@
 	let downloaded = $derived(report?.stage === 'download' && report.outcome.type === 'reached');
 </script>
 
-<InstallPrerequisites prepare={prepareRequires} install={installRequires} {windows} />
+<InstallPrerequisites prepare={prepareRequires} install={installRequires} {windows} {archCheck} />
 <p class="text-sm font-medium text-primary">{settings_serverSetup_airGappedPrepareLabel()}</p>
 <CodeContainer
 	language={windows ? 'powershell' : 'bash'}
@@ -69,4 +77,14 @@
 	{/if}
 {/if}
 <p class="text-sm font-medium text-primary">{copyStep}</p>
+{#if removeDownload}
+	<p class="text-sm text-secondary">{settings_serverSetup_airGappedRemoveDownload()}</p>
+	<CodeContainer
+		language={windows ? 'powershell' : 'bash'}
+		expandable={false}
+		maxHeight=""
+		showLineNumbers={false}
+		code={removeDownload}
+	/>
+{/if}
 <p class="text-sm font-medium text-primary">{installLabel}</p>

@@ -27,6 +27,9 @@ use crate::server::license::service::CLOUD_BASE_URL;
 pub const DOWNLOAD_DIR: &str = "scanopy";
 /// The setup the download step writes into the folder, which the install reads.
 pub const SETTINGS_FILE: &str = "settings.json";
+/// The license key the download step writes into the folder, readable by its owner only, which the
+/// install reads so its command carries no key.
+pub const LICENSE_KEY_FILE: &str = "license.key";
 
 #[derive(Args, Debug, Clone, PartialEq, Eq)]
 pub struct ServerDownloadArgs {
@@ -220,8 +223,43 @@ impl InstallStep<ServerDownload> for WriteSettings {
                 InstallFailure::WriteFailed,
                 format!("{}: {e}", path.display()),
             )
+        })?;
+        write_private(
+            &download.parent.join(LICENSE_KEY_FILE),
+            download.args.license_key.trim().as_bytes(),
+        )
+        .map_err(|(path, e)| {
+            StepError::new(
+                InstallFailure::WriteFailed,
+                format!("{}: {e}", path.display()),
+            )
         })
     }
+}
+
+/// Write `bytes` to a file only its owner can read: it holds the license key.
+pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), (PathBuf, std::io::Error)> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    std::io::Write::write_all(
+        &mut options.open(path).map_err(|e| (path.to_path_buf(), e))?,
+        bytes,
+    )
+    .map_err(|e| (path.to_path_buf(), e))
+}
+
+/// The license key a download wrote into `folder`.
+pub fn read_license_key(folder: &Path) -> anyhow::Result<String> {
+    let path = folder.join(LICENSE_KEY_FILE);
+    let key = std::fs::read_to_string(&path).map_err(|e| {
+        anyhow::anyhow!(
+            "{} is missing ({e}). Add --license-key with the air-gapped key from Settings > License in Scanopy Cloud.",
+            path.display()
+        )
+    })?;
+    Ok(key.trim().to_string())
 }
 
 fn steps() -> Install<ServerDownload> {
@@ -265,9 +303,9 @@ pub async fn run_download(args: ServerDownloadArgs) -> Result<()> {
     steps()
         .run(&mut ctx)
         .await
-        .map_err(|e| anyhow::anyhow!(failure_line(&e)))?;
+        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Server)))?;
     println!(
-        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, then run the install command next to it, in the directory that holds it."
+        "Downloaded the server's files into {DOWNLOAD_DIR}. Copy that folder to the server, open a shell in it, and run the install command. Once the folder is on the server, delete it from this machine. It holds your license key."
     );
     Ok(())
 }

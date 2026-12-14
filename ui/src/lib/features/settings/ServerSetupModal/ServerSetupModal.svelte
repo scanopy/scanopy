@@ -10,7 +10,10 @@
 		useServersQuery,
 		useServerUsageQuery
 	} from '#lib/features/servers/queries.ts';
-	import type { ConnectionStatus } from '#lib/shared/components/setup/connection-status.ts';
+	import {
+		newerReport,
+		type ConnectionStatus
+	} from '#lib/shared/components/setup/connection-status.ts';
 	import ServerTypeStep from './ServerTypeStep.svelte';
 	import FeaturesStep from './steps/FeaturesStep.svelte';
 	import ConfigureStep from './steps/ConfigureStep.svelte';
@@ -29,6 +32,7 @@
 	import {
 		DATABASE_PASSWORD_PLACEHOLDER,
 		DEFAULT_VALUES,
+		defaultServerName,
 		LICENSE_KEY_PLACEHOLDER,
 		SMTP_PASSWORD_PLACEHOLDER,
 		formValuesFrom,
@@ -89,6 +93,7 @@
 		daemons_installReturnToCommands,
 		settings_billing_license_installLinkText,
 		settings_serverSetup_serverTypeStep,
+		settings_serverSetup_defaultServerName,
 		settings_serverSetup_generateKeyStartTrial,
 		settings_serverSetup_generateKey,
 		settings_serverSetup_planSwitchPending,
@@ -187,6 +192,8 @@
 	const saveSetupMutation = useSaveServerSetupMutation();
 	let setupServerId = $state<string | null>(null);
 	let savedSettings = $state<string | null>(null);
+	// The name submitted with the setup, saved on its server with the settings.
+	let serverName = $state('');
 	let setupServer = $derived(servers.find((s) => s.id === setupServerId) ?? null);
 	// The first key an org is issued starts its trial. Reading the key issues nothing, so the
 	// install step's button is what starts it, and the mint fills this query's cache.
@@ -386,10 +393,11 @@
 	// change, so its install reports and first check-in land on that row.
 	$effect(() => {
 		if (activeTab !== 'install' || !requestSettings || !commandQuery.isSuccess) return;
-		const saving = JSON.stringify(requestSettings);
+		const request = { ...requestSettings, name: serverName || null };
+		const saving = JSON.stringify(request);
 		if (saving === savedSettings) return;
 		savedSettings = saving;
-		saveSetupMutation.mutate(requestSettings, {
+		saveSetupMutation.mutate(request, {
 			onSuccess: (server) => (setupServerId = server.id)
 		});
 	});
@@ -419,7 +427,9 @@
 			prepare: chosen.prepare ? withSecrets(chosen.prepare) : null,
 			install: withSecrets(chosen.install),
 			prepareRequires: chosen.prepare_requires,
-			installRequires: chosen.install_requires
+			installRequires: chosen.install_requires,
+			removeDownload: chosen.remove_download ?? null,
+			archCheck: chosen.arch_check ?? null
 		};
 	});
 
@@ -433,6 +443,7 @@
 			trackEvent('server_setup_step_blocked', { step: 'configure', invalid_fields: invalidFields });
 		},
 		onSubmit: ({ value }) => {
+			serverName = value.server_name.trim();
 			const text = (v: string) => v.trim() || null;
 			// Number inputs hand back a number once typed in, and '' while empty.
 			const number = (v: string | number) => (String(v).trim() ? Number(v) : null);
@@ -555,6 +566,27 @@
 		}
 	});
 
+	// The name starts at the server's own when the setup opens from its row, and otherwise at the
+	// organization's next free default. Applied once per open, once the org and its servers load.
+	let nameApplied = $state(false);
+	$effect(() => {
+		if (!isOpen) {
+			nameApplied = false;
+			return;
+		}
+		if (nameApplied || organizationQuery.data == null || !serversQuery.isSuccess) return;
+		nameApplied = true;
+		const opened = servers.find((s) => s.id === $modalState.id)?.name;
+		form.setFieldValue(
+			'server_name',
+			opened ??
+				defaultServerName(
+					settings_serverSetup_defaultServerName({ organization: organizationQuery.data.name }),
+					servers.map((s) => s.name)
+				)
+		);
+	});
+
 	// The deployment starts at the org's key type. An org with no key keeps the default, and the
 	// key the install step issues is the one the user picks.
 	let deploymentApplied = $state(false);
@@ -583,12 +615,14 @@
 			return;
 		}
 		if (prefillServerId == null || !planDefaultsApplied || !deploymentApplied) return;
-		const saved = servers.find((s) => s.id === prefillServerId)?.install_settings;
+		const server = servers.find((s) => s.id === prefillServerId);
+		const saved = server?.install_settings;
 		if (!serversQuery.isSuccess) return;
 		const serverId = prefillServerId;
 		prefillServerId = null;
 		if (!saved) return;
 		loadSettings(saved);
+		serverName = server?.name ?? '';
 		// Straight to that server's command. The settings are already on its row, so the save that
 		// entering the install step runs is skipped: it would otherwise create an installing row.
 		settings = saved;
@@ -598,7 +632,8 @@
 			os,
 			arch: arch ?? 'amd64',
 			distro: distro ?? 'debian12',
-			method
+			method,
+			name: serverName || null
 		});
 		advancing = true;
 	});
@@ -664,6 +699,16 @@
 	function resetProgress() {
 		status = 'idle';
 		verifyResult = null;
+	}
+
+	// The report on screen when the user went back to the commands. It belongs to the run they are
+	// replacing, so the modal ignores it until the new run sends its own.
+	let staleReportAt = $state<string | null>(null);
+	let installReport = $derived(newerReport(setupServer?.install_report, staleReportAt));
+
+	function returnToCommands() {
+		staleReportAt = setupServer?.install_report?.at ?? null;
+		resetProgress();
 	}
 
 	function handleTabChange(id: string) {
@@ -740,7 +785,10 @@
 
 	// The features chosen, sent when the user leaves Features, so the choice is recorded even
 	// when they stop on the next step.
-	function handleFeaturesNext() {
+	async function handleFeaturesNext() {
+		// The name is on this step, so a blank one stops here, where its error shows.
+		const nameErrors = await form.validateField('server_name', 'submit');
+		if (nameErrors.length > 0) return;
 		const chosen = {
 			integrated_daemon: values.integrated_daemon,
 			invites: values.invites,
@@ -854,8 +902,10 @@
 		arch = null;
 		distro = null;
 		advancing = false;
+		staleReportAt = null;
 		resetProgress();
 		resetCopied();
+		serverName = '';
 		// Opened from a link carries no source.
 		prefillServerId = $modalState.id ?? null;
 		trackEvent('server_setup_opened', { source: $modalState.source ?? 'link' });
@@ -910,7 +960,7 @@
 				{
 					role: 'secondary',
 					label: daemons_installReturnToCommands(),
-					onClick: resetProgress
+					onClick: returnToCommands
 				},
 				{
 					role: 'secondary',
@@ -936,7 +986,7 @@
 				{
 					role: 'secondary',
 					label: daemons_installReturnToCommands(),
-					onClick: resetProgress
+					onClick: returnToCommands
 				},
 				{ role: 'cancel', label: common_close(), onClick: handleClose }
 			];
@@ -952,6 +1002,7 @@
 							label: daemons_emailInstallCommand(),
 							onClick: handleEmail,
 							disabled: emailMutation.isPending || settings == null || !choicesComplete,
+							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
 							icon: Mail
 						}
 					]
@@ -979,6 +1030,7 @@
 								: daemons_installCopyCommand(),
 							onClick: handleCopy,
 							disabled: command == null,
+							tooltip: choicesComplete ? undefined : (pickHint ?? undefined),
 							icon: Copy
 						}
 		];
@@ -1062,7 +1114,7 @@
 					{method}
 					{os}
 					publicUrl={settings?.public_url ?? null}
-					report={setupServer?.install_report ?? null}
+					report={installReport}
 					onTimeout={handleTimeout}
 				/>
 			{:else}
@@ -1091,7 +1143,7 @@
 					onChoiceChange={resetCopied}
 					{onCopied}
 					{onPrepareCopied}
-					report={setupServer?.install_report ?? null}
+					report={installReport}
 				/>
 			{/if}
 		</form>

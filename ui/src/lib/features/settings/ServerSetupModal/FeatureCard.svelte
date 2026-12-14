@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AnyFieldApi } from '@tanstack/svelte-form';
 	import { ExternalLink } from '@lucide/svelte';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import type { IconComponent } from '#lib/shared/utils/types.ts';
 	import { discovery_learnMoreDocs } from '#lib/paraglide/messages.js';
 
@@ -35,8 +36,11 @@
 	const docsParts = discovery_learnMoreDocs().split('%link%');
 </script>
 
+<!-- The reason also shows on hover: a disabled checkbox fires no pointer events. -->
 <div
 	class="card-static card p-0 {checked ? 'card-selected' : ''} {lockedReason ? 'opacity-60' : ''}"
+	use:tooltip
+	data-tooltip={lockedReason ?? null}
 >
 	<label
 		class="flex items-start gap-3 p-4 {lockedReason ? 'cursor-not-allowed' : 'cursor-pointer'}"

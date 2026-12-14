@@ -7,6 +7,7 @@
 pub mod bundle;
 pub mod cli;
 pub mod daemon;
+pub mod diagnostics;
 pub mod download;
 pub mod network;
 pub mod preflight;

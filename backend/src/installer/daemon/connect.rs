@@ -258,21 +258,16 @@ fn connect_timed_out(
 /// `detail`, followed by the last lines the daemon wrote to its log since this install started it
 /// (`log_start` bytes in), which say why it stopped. An earlier install's lines are left out.
 fn with_log_tail(detail: String, log_file: &Path, log_start: u64) -> String {
-    let Ok(log) = std::fs::read(log_file) else {
+    if !log_file.exists() {
         return format!("{detail}; its log is at {}", log_file.display());
-    };
-    let since =
-        usize::try_from(log_start).map_or(&[][..], |start| log.get(start..).unwrap_or(&log));
-    let since = String::from_utf8_lossy(since);
-    if since.trim().is_empty() {
-        return format!(
+    }
+    match crate::installer::diagnostics::log_since(log_file, log_start, LOG_TAIL_LINES) {
+        Some(tail) => format!("{detail}. The end of {}:\n{tail}", log_file.display()),
+        None => format!(
             "{detail}. It wrote nothing to {} after it started",
             log_file.display()
-        );
+        ),
     }
-    let lines: Vec<&str> = since.lines().collect();
-    let tail = lines[lines.len().saturating_sub(LOG_TAIL_LINES)..].join("\n");
-    format!("{detail}. The end of {}:\n{tail}", log_file.display())
 }
 
 #[cfg(test)]

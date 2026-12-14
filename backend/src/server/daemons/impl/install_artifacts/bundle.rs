@@ -20,7 +20,9 @@ use super::super::version::own_version;
 use super::{DAEMON_IMAGE_GHCR_REPO, DownloadSource, UNIX_CLI, WINDOWS_CLI};
 use crate::installer::daemon::download::DaemonDownloadArgs;
 use crate::server::config::{AppState, DeploymentType, get_deployment_type};
-use crate::server::license::install_artifacts::InstallPrerequisite;
+use crate::server::license::install_artifacts::{
+    InstallPrerequisite, InstallPurpose, InstallRequirement,
+};
 use crate::server::shared::types::api::ApiError;
 
 /// The bundle folder, relative to the server's working directory: `/app` in the Docker image, and
@@ -590,7 +592,7 @@ pub struct CopiedFolderDownload {
     /// PowerShell, on Windows.
     pub windows: String,
     /// What the machine running the download needs.
-    pub requires: Vec<InstallPrerequisite>,
+    pub requires: Vec<InstallRequirement>,
 }
 
 impl DaemonDownload {
@@ -616,8 +618,10 @@ impl DaemonDownload {
         Some(CopiedFolderDownload {
             unix,
             windows,
-            // The bundle saves the daemon's images.
-            requires: vec![InstallPrerequisite::Docker],
+            requires: vec![InstallRequirement {
+                prerequisite: InstallPrerequisite::Docker,
+                purpose: InstallPurpose::DaemonImages,
+            }],
         })
     }
 }

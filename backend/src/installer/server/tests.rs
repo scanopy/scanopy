@@ -26,6 +26,7 @@ fn fetched(settings: ServerInstallSettings) -> ServerInstall {
             "--smtp-password",
             "smtp",
         ]),
+        license_key: "key".to_string(),
         fetched: Some(FetchedInstall {
             instance_id: Some(uuid::Uuid::from_u128(7)),
             settings,
@@ -129,6 +130,7 @@ async fn an_air_gapped_install_reads_its_setup_from_the_copied_folder() {
     let release_dir = folder.path().to_str().unwrap();
     let settings = ServerInstall {
         args: args(&["--docker", "--release-dir", release_dir]),
+        license_key: "key".to_string(),
         fetched: None,
         instance_id: Default::default(),
     };
@@ -179,4 +181,51 @@ fn a_folder_downloaded_for_another_host_is_refused() {
     let release =
         os_release_id("PRETTY_NAME=\"Debian GNU/Linux 12\"\nID=debian\nVERSION_ID=\"12\"\n");
     assert_eq!(release.as_deref(), Some("debian 12"));
+}
+
+/// The copied folder's install command carries no key: the folder holds the one the download
+/// wrote, readable by its owner only. A folder without the setup isn't a copied folder, so that
+/// install goes online and needs `--license-key`.
+#[test]
+fn a_copied_folder_supplies_the_key_its_install_command_leaves_out() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join(download::SETTINGS_FILE), b"{}").unwrap();
+    download::write_private(
+        &folder.path().join(download::LICENSE_KEY_FILE),
+        b"air-gapped-key",
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from([
+        "scanopy",
+        "server",
+        "install",
+        "--release-dir",
+        folder.path().to_str().unwrap(),
+    ])
+    .unwrap();
+    let Target::Server(ServerCommand::Install(args)) = cli.target else {
+        panic!("expected server install");
+    };
+    assert_eq!(args.license_key, None);
+    let found = offline_folder(&args).expect("the folder holds the setup");
+    assert_eq!(
+        download::read_license_key(&found).unwrap(),
+        "air-gapped-key"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(found.join(download::LICENSE_KEY_FILE))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "only the owner reads the key");
+    }
+
+    let empty = tempfile::tempdir().unwrap();
+    let online = ServerInstallArgs {
+        release_dir: Some(empty.path().to_path_buf()),
+        ..args
+    };
+    assert!(offline_folder(&online).is_none());
 }

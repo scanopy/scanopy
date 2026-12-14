@@ -3,6 +3,7 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { queryKeys } from '#lib/api/query-client.ts';
+	import { newerReport } from '#lib/shared/components/setup/connection-status.ts';
 	import { validateForm } from '#lib/shared/components/forms/form-context.ts';
 	import GenericModal from '#lib/shared/components/layout/GenericModal.svelte';
 	import EmailVerificationNotice from '#lib/features/auth/components/EmailVerificationNotice.svelte';
@@ -685,7 +686,15 @@
 		}
 	}
 
+	// The report on screen when the user went back to the commands. It belongs to the run they are
+	// replacing, so the wizard ignores it until the new run sends its own.
+	let staleReportAt = $state<string | null>(null);
+	let installReport = $derived(
+		newerReport(provisionedDaemonQuery.data?.install_report, staleReportAt)
+	);
+
 	function handleReviewCommands() {
+		staleReportAt = provisionedDaemonQuery.data?.install_report?.at ?? null;
 		connectionStatus = 'idle';
 		// Don't update store — polling continues via org query
 	}
@@ -704,6 +713,7 @@
 	}
 
 	function handleReviewCommandsFromTrouble() {
+		staleReportAt = provisionedDaemonQuery.data?.install_report?.at ?? null;
 		connectionStatus = 'idle';
 		trackEvent('daemon_trouble_review_commands');
 	}
@@ -795,6 +805,7 @@
 
 	function handleOpen() {
 		trackEvent('daemon_wizard_opened');
+		staleReportAt = null;
 		downloadCopied = false;
 		nameManuallyEdited = false;
 		activeTab = 'configure';
@@ -1039,7 +1050,7 @@
 								Number(formValues.daemonPort) || 60073
 							)}
 							{provisionedDaemonId}
-							installReport={provisionedDaemonQuery.data?.install_report ?? null}
+							{installReport}
 							{waitProgressing}
 							onStartWaitingTimeout={startWaitingTimeout}
 							onProgressComplete={handleProgressComplete}

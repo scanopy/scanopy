@@ -123,9 +123,9 @@ pub async fn run_download(args: DaemonDownloadArgs) -> Result<()> {
     steps()
         .run(&mut ctx)
         .await
-        .map_err(|e| anyhow::anyhow!(failure_line(&e)))?;
+        .map_err(|e| anyhow::anyhow!(failure_line(&e, InstallTarget::Daemon)))?;
     println!(
-        "Downloaded the daemon into {DAEMON_BUNDLE_FOLDER}. Copy that folder to the daemon's host, then run the install command next to it, in the directory that holds it."
+        "Downloaded the daemon into {DAEMON_BUNDLE_FOLDER}. Copy that folder to the daemon's host, open a shell in it, and run the install command."
     );
     Ok(())
 }
@@ -190,7 +190,14 @@ mod tests {
             reporter: Some(Box::new(Recorder(reports.clone()))),
         };
         let _ = steps().run(&mut ctx).await;
-        let reports = reports.lock().unwrap().clone();
+        // Each stage's start is also reported as running; these tests check how stages end.
+        let reports = reports
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.outcome != InstallOutcome::Running)
+            .copied()
+            .collect();
         (reports, out)
     }
 

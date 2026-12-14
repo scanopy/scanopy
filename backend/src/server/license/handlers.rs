@@ -15,7 +15,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::install_artifacts::{
-    InstallMethod, LICENSE_KEY_PLACEHOLDER, ServerInstallArtifacts, ServerInstallSettings,
+    InstallMethod, ServerInstallArtifacts, ServerInstallSettings,
     build_server_install_artifacts_with_license_server,
 };
 use super::licensed_server::{LicensedRequest, LicensedServer};
@@ -39,7 +39,7 @@ use crate::server::servers::r#impl::base::Server;
 use crate::server::servers::service::CheckIn;
 use crate::server::shared::events::install_command::{InstallCommandStep, ServerInstallChoices};
 use crate::server::shared::events::traits::{Event, OrgScope};
-use crate::server::shared::events::types::{AnalyticsOperation, UpdateReason};
+use crate::server::shared::events::types::AnalyticsOperation;
 use crate::server::shared::services::traits::CrudService;
 use crate::server::shared::types::api::{
     ApiError, ApiErrorResponse, ApiResponse, ApiResult, EmptyApiResponse,
@@ -521,18 +521,15 @@ pub async fn email_server_install_command(
             "Docker Compose isn't offered for a Windows server. Use the binary install.",
         )
     })?;
-    let install = command
-        .install
-        .replace(LICENSE_KEY_PLACEHOLDER, &current.key);
+    let steps = command.steps(&current.key);
 
     email_service
         .send_install_command_email(
             email,
-            &install,
+            steps,
             InstallTarget::Server {
                 method: request.method,
                 os: request.settings.os,
-                prepare: command.prepare.as_deref(),
             },
         )
         .await?;
@@ -668,26 +665,18 @@ pub async fn server_setup_verified(
     let organization_id = auth.require_organization_id()?;
     let (organization, key_type) = issued_key_type(&state, organization_id).await?;
     if request.running {
-        let not_found = || ApiError::entity_not_found::<Server>(request.server_id);
-        let mut server = state
+        // The air-gapped download took the latest release, the one this server runs.
+        state
             .services
             .server_service
-            .get_by_id(&request.server_id)
+            .confirm_running(
+                organization_id,
+                request.server_id,
+                &crate::server::servers::r#impl::health::current_release(),
+                auth.entity.clone(),
+            )
             .await?
-            .filter(|s| s.base.organization_id == organization_id)
-            .ok_or_else(not_found)?;
-        if !server.base.confirmed_running {
-            server.base.confirmed_running = true;
-            state
-                .services
-                .server_service
-                .update(
-                    &mut server,
-                    auth.entity.clone(),
-                    UpdateReason::EntityRequested,
-                )
-                .await?;
-        }
+            .ok_or_else(|| ApiError::entity_not_found::<Server>(request.server_id))?;
     }
     publish_onboarding_event(
         &state,

@@ -1332,7 +1332,8 @@ fn a_copied_folder_install_runs_the_bundled_daemon_for_this_host() {
         .arg("-c")
         // The wizard fills the key in before the command is run.
         .arg(folder.linux.replace(API_KEY_PLACEHOLDER, "test-key"))
-        .current_dir(work.path())
+        // Run from inside the copied folder, as the step says.
+        .current_dir(&bundle)
         .env("PATH", format!("{}:/usr/bin:/bin", stubs.path().display()))
         .output()
         .unwrap();

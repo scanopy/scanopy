@@ -38,7 +38,7 @@ pub fn trial_extension_offer() -> String {
 }
 
 /// Escape text for an HTML element body or a quoted attribute.
-pub(super) fn html_escape(s: &str) -> String {
+pub(crate) fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

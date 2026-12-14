@@ -235,7 +235,8 @@ export const queryKeys = {
 	servers: {
 		all: ['servers'] as const,
 		fieldValues: () => [...queryKeys.servers.all, 'field-values'] as const,
-		usage: () => [...queryKeys.servers.all, 'usage'] as const
+		usage: () => [...queryKeys.servers.all, 'usage'] as const,
+		upgrade: (id: string | null) => [...queryKeys.servers.all, 'upgrade', id] as const
 	},
 	shares: {
 		all: ['shares'] as const,

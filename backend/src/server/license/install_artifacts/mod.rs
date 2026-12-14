@@ -47,13 +47,25 @@ const DAEMON_PROFILE: &str = "COMPOSE_PROFILES=integrated-daemon";
 /// Where the server reaches the integrated daemon: from its container, and on the host.
 const COMPOSE_DAEMON_URL: &str = "http://host.docker.internal:60073";
 const NATIVE_DAEMON_URL: &str = "http://127.0.0.1:60073";
+/// The name the integrated daemon's install gives it, which `scanopy server diagnose` finds it by.
+macro_rules! integrated_daemon_name {
+    () => {
+        "scanopy-integrated-daemon"
+    };
+}
+pub const INTEGRATED_DAEMON_NAME: &str = integrated_daemon_name!();
 /// Installs the daemon binary at `$1` as a systemd service that waits for the server to provision
 /// it, on the port the server dials. The command carries no API key, so `--name` names the daemon
 /// and `--instance` finds it by that name on a second run, which would otherwise find a daemon
 /// already installed and ask whether to add another one.
-const NATIVE_DAEMON_INSTALL: &str = "--server-url http://127.0.0.1:60072 --daemon-port 60073 --name scanopy-integrated-daemon --instance scanopy-integrated-daemon";
+const NATIVE_DAEMON_INSTALL: &str = concat!(
+    "--server-url http://127.0.0.1:60072 --daemon-port 60073 --name ",
+    integrated_daemon_name!(),
+    " --instance ",
+    integrated_daemon_name!()
+);
 /// The air-gapped compose install carries its images in this file.
-const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
+pub const IMAGES_ARCHIVE: &str = "scanopy-images.tar";
 /// The compose file reads the database password from this variable. It is a compose variable, not
 /// a server setting, so it has no `ServerConfig` field.
 const POSTGRES_PASSWORD_VAR: &str = "POSTGRES_PASSWORD";
@@ -362,15 +374,47 @@ pub struct ServerInstallCommand {
     /// Air-gapped only: run on a machine with internet access, then copy the `scanopy` directory
     /// it creates to the server.
     pub prepare: Option<String>,
+    /// Air-gapped only: run on the machine that ran `prepare` once the folder is copied, since the
+    /// folder holds the license key.
+    pub remove_download: Option<String>,
     /// Run on the server.
     pub install: String,
     /// What the machine running `prepare` needs before it runs.
-    pub prepare_requires: Vec<InstallPrerequisite>,
+    pub prepare_requires: Vec<InstallRequirement>,
     /// What the server needs before `install` runs.
-    pub install_requires: Vec<InstallPrerequisite>,
+    pub install_requires: Vec<InstallRequirement>,
+    /// Air-gapped Linux only: run on the server before the download, so a download for another
+    /// architecture is caught before it runs. The install checks the folder again.
+    #[serde(default)]
+    pub arch_check: Option<HostCheck>,
+}
+
+/// A command to run on the server, and what it prints when the server matches the setup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct HostCheck {
+    pub command: String,
+    pub expected: String,
 }
 
 impl ServerInstallCommand {
+    /// The steps the setup shows for this command, in its order, with `key` in every command that
+    /// names it: the install, and an air-gapped download, which fetches the setup with it. The email
+    /// sends these.
+    pub fn steps(
+        &self,
+        key: &str,
+    ) -> crate::server::email::messages::install_command::InstallSteps<'_> {
+        let with_key = |text: &str| text.replace(LICENSE_KEY_PLACEHOLDER, key);
+        crate::server::email::messages::install_command::InstallSteps {
+            prepare_requires: &self.prepare_requires,
+            install_requires: &self.install_requires,
+            arch_check: self.arch_check.as_ref(),
+            download: self.prepare.as_deref().map(with_key),
+            remove_download: self.remove_download.clone(),
+            install: with_key(&self.install),
+        }
+    }
+
     /// The command for `method`, with what each machine needs before it runs.
     fn new(
         settings: &ServerInstallSettings,
@@ -381,9 +425,17 @@ impl ServerInstallCommand {
         let (prepare_requires, install_requires) = settings.requirements(method);
         Self {
             prepare,
+            remove_download: None,
             install,
             prepare_requires,
             install_requires,
+            // The Windows server is one amd64 build, so only Linux picks an architecture.
+            arch_check: (settings.air_gapped && settings.os == ServerOs::Linux).then(|| {
+                HostCheck {
+                    command: "uname -m".to_string(),
+                    expected: settings.arch.uname().to_string(),
+                }
+            }),
         }
     }
 }
@@ -448,20 +500,101 @@ impl TypeMetadataProvider for InstallPrerequisite {
     }
 }
 
+/// What a prerequisite is for in one install, which the setup says before how to get it. The same
+/// prerequisite serves different ends in different installs, so the reason goes with the use.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum InstallPurpose {
+    /// An air-gapped Compose download saves every image the server's stack runs.
+    ServerImages,
+    /// An air-gapped download saves the daemon's images for daemons that run in Docker.
+    DaemonImages,
+    /// A Compose install runs the server and its database as containers.
+    ServerContainers,
+}
+
+impl HasId for InstallPurpose {
+    fn id(&self) -> &'static str {
+        self.into()
+    }
+}
+
+impl EntityMetadataProvider for InstallPurpose {
+    fn color(&self) -> Color {
+        Color::Blue
+    }
+
+    fn icon(&self) -> Icon {
+        Icon::Container
+    }
+}
+
+impl TypeMetadataProvider for InstallPurpose {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::ServerImages => "Server images",
+            Self::DaemonImages => "Daemon images",
+            Self::ServerContainers => "Server containers",
+        }
+    }
+
+    fn description(&self) -> &'static str {
+        match self {
+            Self::ServerImages => {
+                "The download saves the server's and the daemon's container images into the folder, so the server starts them with no internet access."
+            }
+            Self::DaemonImages => {
+                "The download saves the daemon's container images into the folder, so a daemon on a host with no internet access can run in Docker."
+            }
+            Self::ServerContainers => "The server and its database run as Compose containers.",
+        }
+    }
+}
+
+/// A prerequisite and what it is for in this install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct InstallRequirement {
+    pub prerequisite: InstallPrerequisite,
+    pub purpose: InstallPurpose,
+}
+
 impl ServerInstallSettings {
     /// What the download machine and the server need before their commands run, for `method`.
-    /// Every air-gapped download saves the daemon's images into the bundle, so it needs Docker.
+    /// Every air-gapped download saves the daemon's images into the bundle, so a daemon can run in
+    /// Docker on the air-gapped network, and so needs Docker. A Compose download saves the
+    /// server's images too.
     fn requirements(
         &self,
         method: InstallMethod,
-    ) -> (Vec<InstallPrerequisite>, Vec<InstallPrerequisite>) {
+    ) -> (Vec<InstallRequirement>, Vec<InstallRequirement>) {
         let prepare = if self.air_gapped {
-            vec![InstallPrerequisite::Docker]
+            vec![InstallRequirement {
+                prerequisite: InstallPrerequisite::Docker,
+                purpose: match method {
+                    InstallMethod::Compose => InstallPurpose::ServerImages,
+                    InstallMethod::Binary => InstallPurpose::DaemonImages,
+                },
+            }]
         } else {
             Vec::new()
         };
         let install = match method {
-            InstallMethod::Compose => vec![InstallPrerequisite::DockerCompose],
+            InstallMethod::Compose => vec![InstallRequirement {
+                prerequisite: InstallPrerequisite::DockerCompose,
+                purpose: InstallPurpose::ServerContainers,
+            }],
             InstallMethod::Binary => Vec::new(),
         };
         (prepare, install)
@@ -683,6 +816,46 @@ pub fn build_server_install_artifacts_with_license_server(
     }
 }
 
+/// The commands that move a server installed with `settings` to the latest release, by method.
+/// Online, the server's host fetches the CLI and runs `scanopy server upgrade`, which finds how the
+/// server was installed. Air-gapped, the same download as the install fills a `scanopy` folder with
+/// the release, and `scanopy server upgrade` runs inside it once it is copied over. The server
+/// already runs, so the server's host needs nothing installed first.
+pub fn build_server_upgrade_artifacts(
+    settings: &ServerInstallSettings,
+    source: DownloadSource,
+    license_server_url: Option<&str>,
+) -> ServerInstallArtifacts {
+    let gateway = if source == DownloadSource::Github {
+        " --no-download-gateway"
+    } else {
+        ""
+    };
+    let upgrade = match (settings.air_gapped, settings.os) {
+        (true, ServerOs::Linux) => "sudo ./scanopy server upgrade".to_string(),
+        (true, ServerOs::Windows) => format!(".\\{} server upgrade", windows::CLI_EXE),
+        (false, ServerOs::Linux) => format!(
+            "{} && {UNIX_CLI} server upgrade{gateway}",
+            source.unix_cli_bootstrap()
+        ),
+        (false, ServerOs::Windows) => format!(
+            "{}; {WINDOWS_CLI} server upgrade{gateway}",
+            source.windows_cli_bootstrap()
+        ),
+    };
+    let to_upgrade = |command: ServerInstallCommand| ServerInstallCommand {
+        install: upgrade.clone(),
+        install_requires: Vec::new(),
+        ..command
+    };
+    let install =
+        build_server_install_artifacts_with_license_server(settings, source, license_server_url);
+    ServerInstallArtifacts {
+        compose: install.compose.map(to_upgrade),
+        binary: to_upgrade(install.binary),
+    }
+}
+
 /// The `scanopy server install` flags for `settings`. The passwords the settings need are
 /// placeholders, like the key.
 fn install_args(
@@ -693,7 +866,7 @@ fn install_args(
 ) -> crate::installer::server::ServerInstallArgs {
     let smtp_password = settings.smtp_relay.is_some() && settings.smtp_username.is_some();
     crate::installer::server::ServerInstallArgs {
-        license_key: LICENSE_KEY_PLACEHOLDER.to_string(),
+        license_key: Some(LICENSE_KEY_PLACEHOLDER.to_string()),
         non_production: settings.non_production,
         docker,
         smtp_password: smtp_password.then(|| SMTP_PASSWORD_PLACEHOLDER.to_string()),
@@ -759,18 +932,32 @@ fn air_gapped_cli_commands(
         no_download_gateway: source == DownloadSource::Github,
         disable_install_reports: settings.disable_install_reports,
     };
-    let install = install_args(settings, source, None, docker);
-    let (prepare, install) = match settings.os {
+    use crate::installer::server::download::DOWNLOAD_DIR;
+    // The CLI in the copied folder reads the key, the setup and the Compose images from it, so the
+    // install carries only the passwords that never reach Scanopy Cloud.
+    let install = crate::installer::server::ServerInstallArgs {
+        license_key: None,
+        non_production: false,
+        docker: false,
+        ..install_args(settings, source, None, docker)
+    };
+    let flags = |quote: fn(&str) -> String| {
+        let flags = install.render_flags(quote);
+        if flags.is_empty() {
+            flags
+        } else {
+            format!(" {flags}")
+        }
+    };
+    let (prepare, install, remove_download) = match settings.os {
         ServerOs::Linux => (
             format!(
                 "{} && scanopy server download {}",
                 source.unix_cli_bootstrap(),
                 download.render_flags(quote_bash)
             ),
-            format!(
-                "cd scanopy && sudo ./scanopy server install --release-dir . {}",
-                install.render_flags(quote_bash)
-            ),
+            format!("sudo ./scanopy server install{}", flags(quote_bash)),
+            format!("rm -rf {DOWNLOAD_DIR}"),
         ),
         ServerOs::Windows => (
             format!(
@@ -779,18 +966,22 @@ fn air_gapped_cli_commands(
                 download.render_flags(quote_powershell)
             ),
             format!(
-                "Set-Location scanopy; .\\{} server install --release-dir . {}",
+                ".\\{} server install{}",
                 windows::CLI_EXE,
-                install.render_flags(quote_powershell)
+                flags(quote_powershell)
             ),
+            format!("Remove-Item -Recurse -Force {DOWNLOAD_DIR}"),
         ),
     };
-    ServerInstallCommand::new(
-        settings,
-        InstallMethod::from_docker(docker),
-        Some(prepare),
-        install,
-    )
+    ServerInstallCommand {
+        remove_download: Some(remove_download),
+        ..ServerInstallCommand::new(
+            settings,
+            InstallMethod::from_docker(docker),
+            Some(prepare),
+            install,
+        )
+    }
 }
 
 /// The values a server install command carries that the setup settings don't: the license key,
@@ -1022,6 +1213,9 @@ pub(crate) fn in_bash(script: &str) -> String {
 
 mod linux;
 mod windows;
+
+/// The Windows server binary's release asset, which the air-gapped download saves under the same name.
+pub const WINDOWS_SERVER_ASSET: &str = windows::SERVER_EXE;
 use linux::*;
 pub(crate) use windows::in_powershell;
 

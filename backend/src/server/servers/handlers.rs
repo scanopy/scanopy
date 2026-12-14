@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     response::Json,
 };
 use serde::{Deserialize, Serialize};
@@ -11,10 +11,16 @@ use uuid::Uuid;
 
 use crate::installer::report::InstallReportRequest;
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
-use crate::server::auth::middleware::permissions::{Authorized, Can, Read, RequireVerified, Write};
+use crate::server::auth::middleware::permissions::{
+    Authorized, Can, License, Read, RequireVerified, Write,
+};
 use crate::server::config::AppState;
+use crate::server::daemons::r#impl::install_artifacts::DownloadSource;
 use crate::server::license::handlers::load_licensed_organization;
-use crate::server::license::install_artifacts::ServerInstallSettings;
+use crate::server::license::install_artifacts::{
+    ServerInstallArtifacts, ServerInstallSettings, build_server_upgrade_artifacts,
+};
+
 use crate::server::license::licensed_server::LicensedInstall;
 use crate::server::license::online::InstanceUsage;
 use crate::server::license::types::LicenseKeyType;
@@ -187,6 +193,8 @@ pub fn create_router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(save_server_setup))
         .routes(routes!(get_server_install))
         .routes(routes!(report_server_install))
+        .routes(routes!(confirm_server_upgraded))
+        .routes(routes!(get_server_upgrade))
         .routes(routes!(
             generated::get_by_id,
             generated::update,
@@ -246,7 +254,7 @@ pub async fn get_server_usage(
     post,
     path = "/setup",
     tags = [Server::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
-    request_body = ServerInstallSettings,
+    request_body = ServerSetupRequest,
     responses(
         (status = 200, description = "The server the install will create", body = ApiResponse<Server>),
         (status = 400, description = "A setting the install can't carry", body = ApiErrorResponse),
@@ -257,17 +265,135 @@ pub async fn get_server_usage(
 pub async fn save_server_setup(
     State(state): State<Arc<AppState>>,
     auth: Authorized<RequireVerified<Can<Server, Write>>>,
-    ApiJson(settings): ApiJson<ServerInstallSettings>,
+    ApiJson(request): ApiJson<ServerSetupRequest>,
 ) -> ApiResult<Json<ApiResponse<Server>>> {
     let organization_id = auth.require_organization_id()?;
     load_licensed_organization(&state, organization_id).await?;
-    settings.validate()?;
+    request.settings.validate()?;
+    let name = request
+        .name
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty());
     let server = state
         .services
         .server_service
-        .save_setup(organization_id, settings, auth.into_entity())
+        .save_setup(organization_id, request.settings, name, auth.into_entity())
         .await?;
     Ok(Json(ApiResponse::success(server)))
+}
+
+/// How to move a server to the latest release.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerUpgrade {
+    /// The commands by method, with the license key as a placeholder.
+    pub commands: ServerInstallArtifacts,
+    /// The release the commands move the server to.
+    #[schema(value_type = String)]
+    pub version: semver::Version,
+    /// That release's notes.
+    pub release_notes_url: String,
+}
+
+/// Get server upgrade commands
+///
+/// The commands that move one of the organization's servers to the latest release, built from the
+/// settings its setup saved. A server with no saved setup gets the defaults for its key type.
+#[utoipa::path(
+    get,
+    path = "/{id}/upgrade",
+    tags = [Server::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    params(("id" = Uuid, Path, description = "The server")),
+    responses(
+        (status = 200, description = "The upgrade commands", body = ApiResponse<ServerUpgrade>),
+        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 404, description = "No server with that id in the organization", body = ApiErrorResponse),
+    ),
+    security(("user_api_key" = []), ("session" = []))
+)]
+pub async fn get_server_upgrade(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<Can<License, Read>>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<ApiResponse<ServerUpgrade>>> {
+    let organization_id = auth.require_organization_id()?;
+    load_licensed_organization(&state, organization_id).await?;
+    let server = state
+        .services
+        .server_service
+        .get_by_id(&id)
+        .await?
+        .filter(|s| s.base.organization_id == organization_id)
+        .ok_or_else(|| ApiError::entity_not_found::<Server>(id))?;
+    let settings = server
+        .base
+        .install_settings
+        .clone()
+        .unwrap_or_else(|| ServerInstallSettings {
+            air_gapped: server.base.key_type == LicenseKeyType::Offline,
+            non_production: server.is_non_production(),
+            ..Default::default()
+        });
+    let version = crate::server::servers::r#impl::health::current_release();
+    Ok(Json(ApiResponse::success(ServerUpgrade {
+        commands: build_server_upgrade_artifacts(
+            &settings,
+            DownloadSource::for_server(&state).await,
+            state.config.license_server_url.as_deref(),
+        ),
+        release_notes_url: format!(
+            "{}/v{version}",
+            crate::server::release_notes::catalog::CHANGELOG_URL
+        ),
+        version,
+    })))
+}
+
+/// Confirm an air-gapped server upgrade
+///
+/// After running the upgrade on an air-gapped server, the user said it runs the new release. An
+/// air-gapped server never contacts Scanopy, so this records the release the upgrade offered as the
+/// server's version, which clears its Outdated status.
+#[utoipa::path(
+    post,
+    path = "/{id}/upgraded",
+    tags = [Server::ENTITY_NAME_PLURAL, api_tags::INTERNAL],
+    params(("id" = Uuid, Path, description = "The air-gapped server")),
+    responses(
+        (status = 200, description = "The server, on the new release", body = ApiResponse<Server>),
+        (status = 403, description = "Not an owner, or the plan has no license key", body = ApiErrorResponse),
+        (status = 404, description = "No air-gapped server with that id in the organization", body = ApiErrorResponse),
+    ),
+    security(("session" = []))
+)]
+pub async fn confirm_server_upgraded(
+    State(state): State<Arc<AppState>>,
+    auth: Authorized<RequireVerified<Can<Server, Write>>>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<ApiResponse<Server>>> {
+    let organization_id = auth.require_organization_id()?;
+    load_licensed_organization(&state, organization_id).await?;
+    let server = state
+        .services
+        .server_service
+        .confirm_running(
+            organization_id,
+            id,
+            &crate::server::servers::r#impl::health::current_release(),
+            auth.into_entity(),
+        )
+        .await?
+        .ok_or_else(|| ApiError::entity_not_found::<Server>(id))?;
+    Ok(Json(ApiResponse::success(server)))
+}
+
+/// The setup form: the settings the install carries, and the server's name in the Servers list.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ServerSetupRequest {
+    /// The server's name. Unset or blank keeps the name the server has.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(flatten)]
+    pub settings: ServerInstallSettings,
 }
 
 /// The class an installer asks for.
@@ -321,7 +447,7 @@ pub async fn get_server_install(
     let server = state
         .services
         .server_service
-        .installing(
+        .setup_for_download(
             licensed.organization.id,
             licensed.key_type,
             query.non_production,

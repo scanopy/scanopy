@@ -241,7 +241,7 @@ impl DaemonDownload {
             Self::Folder { .. } => {
                 let binary = bundle::unix_binary_in_folder(os);
                 format!(
-                    "cd {DAEMON_BUNDLE_FOLDER} && {} && chmod +x \"{binary}\" && sudo \"./{binary}\" install {flags}",
+                    "{} && chmod +x \"{binary}\" && sudo \"./{binary}\" install {flags}",
                     bundle::folder_arch_shell()
                 )
             }
@@ -277,7 +277,7 @@ impl DaemonDownload {
                 self.windows_exe_download("scanopy-daemon-windows-amd64.exe", insecure),
             ),
             Self::Folder { .. } => format!(
-                "$ErrorActionPreference = 'Stop'; Set-Location {DAEMON_BUNDLE_FOLDER}; .\\{} install {flags}",
+                "$ErrorActionPreference = 'Stop'; .\\{} install {flags}",
                 DaemonBundleFile::WindowsExe
             ),
         }

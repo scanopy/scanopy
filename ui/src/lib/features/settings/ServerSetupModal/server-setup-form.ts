@@ -59,6 +59,8 @@ export function rules(active: () => boolean, ...checks: Rule[]) {
 
 /** The setup form's values before the user changes anything. */
 export const DEFAULT_VALUES = {
+	// Filled in on open: the server's own name, or the organization's next free default.
+	server_name: '',
 	// On unless the user unchecks it, so a first scan starts without installing a daemon.
 	integrated_daemon: true,
 	// On by default, since they ask for the same server address: a team server needs both.
@@ -127,4 +129,16 @@ export function formValuesFrom(saved: ServerInstallSettings): SetupFormValues {
 				? String(saved.snapshot_retention_days_override)
 				: ''
 	};
+}
+
+/**
+ * A new server's name: "{organization} server", numbered from 2 past the names the organization's
+ * servers already have, so each server in the list reads differently.
+ */
+export function defaultServerName(base: string, taken: (string | null | undefined)[]): string {
+	const names = new Set(taken.filter((name): name is string => !!name));
+	if (!names.has(base)) return base;
+	let n = 2;
+	while (names.has(`${base} ${n}`)) n += 1;
+	return `${base} ${n}`;
 }

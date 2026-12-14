@@ -10,6 +10,7 @@ use super::connect::{DaemonConnects, DaemonStarts, ServerAccepts};
 use super::port_report::{PortReport, PortReporter};
 use super::*;
 use crate::daemon::shared::config::DaemonArgs;
+use crate::installer::diagnostics::Diagnostics;
 use crate::installer::download::ReleaseSource;
 use crate::installer::preflight::{self, Elevated, ServiceManagerPresent};
 use crate::installer::report::{InstallFailure, InstallReportRequest, InstallStage, InstallTarget};
@@ -79,6 +80,20 @@ impl DaemonInstall {
             .clone()
             .unwrap_or_else(platform::default_bin_dir)
             .join(BINARY_FILE_NAME)
+    }
+
+    /// Save what this host recorded about the failed install for a bug report. The service's log
+    /// and record exist only once the install got as far as registering it.
+    fn save_diagnostics(&self, err: &StepError) {
+        let mut diagnostics = Diagnostics::new(InstallTarget::Daemon);
+        diagnostics.failure(err);
+        if self.plan.is_some() && !self.no_service && err.failure.stage() >= InstallStage::Service {
+            let spec = self.spec();
+            diagnostics.log(&spec.log_file, self.log_start);
+            diagnostics.service(&spec.service_id, &spec.launchd_label);
+        }
+        let key = self.args.daemon_api_key.as_deref().unwrap_or_default();
+        diagnostics.save_and_print(&[key]);
     }
 
     pub(super) fn spec(&self) -> ServiceSpec {
@@ -250,10 +265,11 @@ pub async fn run_install(args: InstallArgs, download: Option<ReleaseSource>) -> 
         reporter,
     };
     let result = install.run(&mut ctx).await;
-    if result.is_err()
-        && let Some(port_report) = &ctx.settings.port_report
-    {
-        port_report.wait_for_collection().await;
+    if let Err(err) = &result {
+        ctx.settings.save_diagnostics(err);
+        if let Some(port_report) = &ctx.settings.port_report {
+            port_report.wait_for_collection().await;
+        }
     }
     result.map_err(|err| {
         anyhow::anyhow!("The install stopped: {}.", {

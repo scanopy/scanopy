@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use semver::Version;
 use uuid::Uuid;
 
-use crate::installer::report::{InstallReport, InstallTarget};
+use crate::installer::report::{InstallOutcome, InstallReport, InstallTarget};
 use crate::server::auth::middleware::auth::AuthenticatedEntity;
 use crate::server::license::install_artifacts::ServerInstallSettings;
 use crate::server::license::online::InstanceUsage;
@@ -273,6 +273,7 @@ impl ServerService {
         &self,
         organization_id: Uuid,
         settings: ServerInstallSettings,
+        name: Option<String>,
         authentication: AuthenticatedEntity,
     ) -> Result<Server> {
         let guard = self
@@ -283,7 +284,7 @@ impl ServerService {
             )
             .await?;
         let result = self
-            .save_setup_locked(organization_id, settings, authentication)
+            .save_setup_locked(organization_id, settings, name, authentication)
             .await;
         guard.release().await?;
         result
@@ -293,6 +294,7 @@ impl ServerService {
         &self,
         organization_id: Uuid,
         settings: ServerInstallSettings,
+        name: Option<String>,
         authentication: AuthenticatedEntity,
     ) -> Result<Server> {
         let key_type = if settings.air_gapped {
@@ -309,6 +311,9 @@ impl ServerService {
         match waiting {
             Some(mut server) => {
                 server.base.install_settings = Some(settings);
+                if name.is_some() {
+                    server.base.name = name;
+                }
                 self.update(&mut server, authentication, UpdateReason::EntityRequested)
                     .await
             }
@@ -318,6 +323,7 @@ impl ServerService {
                         Server::new(ServerBase {
                             organization_id,
                             key_type,
+                            name,
                             instance_id: (key_type == LicenseKeyType::Online).then(Uuid::new_v4),
                             non_production: Some(non_production),
                             install_settings: Some(settings),
@@ -330,6 +336,35 @@ impl ServerService {
                 Ok(created)
             }
         }
+    }
+
+    /// Record the user's word that the organization's air-gapped server `server_id` runs `version`:
+    /// after its setup or an upgrade. An air-gapped server never contacts Scanopy, so this is the
+    /// only source of its status and version. `None` when the organization has no air-gapped server
+    /// with that id, so a foreign id reads the same as a missing one.
+    pub async fn confirm_running(
+        &self,
+        organization_id: Uuid,
+        server_id: Uuid,
+        version: &Version,
+        authentication: AuthenticatedEntity,
+    ) -> Result<Option<Server>> {
+        let Some(mut server) = self.get_by_id(&server_id).await?.filter(|s| {
+            s.base.organization_id == organization_id && s.base.key_type == LicenseKeyType::Offline
+        }) else {
+            return Ok(None);
+        };
+        let version = version.to_string();
+        if server.base.confirmed_running
+            && server.base.server_version.as_deref() == Some(version.as_str())
+        {
+            return Ok(Some(server));
+        }
+        server.base.confirmed_running = true;
+        server.base.server_version = Some(version);
+        self.update(&mut server, authentication, UpdateReason::EntityRequested)
+            .await
+            .map(Some)
     }
 
     /// Every instance that has checked in with the organization's key, most
@@ -359,6 +394,36 @@ impl ServerService {
             .find(|server| server.awaits_install(key_type, non_production)))
     }
 
+    /// The setup an installer for `key_type` and its class downloads with: the class's installing
+    /// server's, else, air-gapped, the confirmed server's, whose upgrade downloads with the setup
+    /// it was installed with. An online server checks in, so an online key gets no fallback: a new
+    /// install would adopt the running server's instance id.
+    pub async fn setup_for_download(
+        &self,
+        organization_id: Uuid,
+        key_type: LicenseKeyType,
+        non_production: bool,
+    ) -> Result<Option<Server>> {
+        let servers = self.list(organization_id).await?;
+        let in_class = |server: &&Server| {
+            server.base.key_type == key_type && server.is_non_production() == non_production
+        };
+        Ok(servers
+            .iter()
+            .find(|server| server.awaits_install(key_type, non_production))
+            .or_else(|| {
+                (key_type == LicenseKeyType::Offline)
+                    .then(|| {
+                        servers
+                            .iter()
+                            .filter(in_class)
+                            .find(|server| server.base.install_settings.is_some())
+                    })
+                    .flatten()
+            })
+            .cloned())
+    }
+
     /// Store the latest report from a server's installer, or from its first start, on the
     /// organization's server with that instance id. `organization_id` comes from the license key.
     /// `None` when the organization has no such server.
@@ -377,6 +442,13 @@ impl ServerService {
         else {
             return Ok(None);
         };
+        if server
+            .base
+            .install_report
+            .is_some_and(|current| !current.replaced_by(&report))
+        {
+            return Ok(Some(server));
+        }
         server.base.install_report = Some(report);
         let server = self
             .update(
@@ -385,6 +457,10 @@ impl ServerService {
                 UpdateReason::ServerInstallReported,
             )
             .await?;
+        // A heartbeat is not a step of the install, so it publishes nothing.
+        if report.outcome == InstallOutcome::Running {
+            return Ok(Some(server));
+        }
         self.event_bus
             .publish(Event::new(
                 OrgScope { organization_id },

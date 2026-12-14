@@ -142,6 +142,12 @@ impl Issue {
                     External(LICENSE_PORTAL_URL.to_string())
                 }
             }
+            A::UpgradeServer if cloud => App(match self {
+                Issue::ServerHealth { server_id, .. } => {
+                    format!("?modal=server-upgrade&id={server_id}#servers")
+                }
+                _ => "#servers".to_string(),
+            }),
             A::UpgradeServer
             | A::SetServerEnv { .. }
             | A::RaiseFdLimit

@@ -158,7 +158,9 @@
 					<div>
 						<div class="flex items-baseline justify-between gap-3">
 							<span class="text-sm font-medium text-primary">{title}</span>
-							{#if plan}
+							<!-- Names the plan a card starts, for an organization picking its first. With a plan, the
+							     included line or the "adds" line below names it. -->
+							{#if plan && !orgPlanType}
 								<span class="text-xs text-tertiary">{billingPlans.getName(plan.type)}</span>
 							{/if}
 						</div>

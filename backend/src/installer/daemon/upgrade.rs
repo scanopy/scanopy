@@ -8,18 +8,11 @@ use crate::installer::download::ReleaseSource;
 pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Result<()> {
     require_elevation("upgrade")?;
 
-    let installed = installed_daemons();
-    if installed.is_empty() {
+    if installed_daemons().is_empty() {
         anyhow::bail!(
             "No Scanopy daemons are installed on this host. Run `scanopy daemon install` instead."
         );
     }
-    // Every daemon on a host runs the one binary, so without a selector they all restart onto it.
-    let targets: Vec<&Installed> = match instance.as_deref() {
-        Some(selector) => vec![restart::restart_target(&installed, Some(selector))?],
-        None => installed.iter().collect(),
-    };
-
     let asset = daemon_asset().map_err(|e| anyhow::anyhow!("{e}"))?;
     let dir = tempfile::tempdir().context("Failed to create a download folder")?;
     println!("==> Downloading {asset}");
@@ -27,8 +20,20 @@ pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Res
         .fetch(&asset, dir.path())
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
+    upgrade_from(&binary, instance.as_deref())
+}
+
+/// Put `binary` in place and restart the daemons that run it: the one `instance` names, or all of
+/// them. An air-gapped server's upgrade passes the daemon binary from its copied folder.
+pub(crate) fn upgrade_from(binary: &std::path::Path, instance: Option<&str>) -> Result<()> {
+    let installed = installed_daemons();
+    // Every daemon on a host runs the one binary, so without a selector they all restart onto it.
+    let targets: Vec<&Installed> = match instance {
+        Some(selector) => vec![restart::restart_target(&installed, Some(selector))?],
+        None => installed.iter().collect(),
+    };
     let dest = platform::default_bin_dir().join(BINARY_FILE_NAME);
-    place_binary_from(&binary, &dest)?;
+    place_binary_from(binary, &dest)?;
 
     for target in targets {
         let spec = system_service_spec(&target.slot);
@@ -38,4 +43,9 @@ pub async fn run_upgrade(instance: Option<String>, source: ReleaseSource) -> Res
     }
     remove_retired_binaries(&dest);
     Ok(())
+}
+
+/// Whether a daemon that `selector` names is installed on this host.
+pub(crate) fn is_installed(selector: &str) -> bool {
+    restart::restart_target(&installed_daemons(), Some(selector)).is_ok()
 }
