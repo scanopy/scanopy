@@ -581,7 +581,7 @@ impl InstallStep<ServerInstall> for FolderMatchesHost {
             std::env::consts::ARCH,
             os_release.as_deref(),
         ) {
-            Some(detail) => Err(StepError::new(InstallFailure::UnsupportedPlatform, detail)),
+            Some(detail) => Err(StepError::new(InstallFailure::FolderMismatch, detail)),
             None => Ok(()),
         }
     }
