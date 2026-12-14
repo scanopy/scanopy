@@ -12,6 +12,7 @@
 	import type { components } from '#lib/api/schema';
 	import { trackEvent } from '#lib/shared/utils/analytics.ts';
 	import { docsUrl } from '#lib/shared/utils/docs.ts';
+	import { tooltip } from '#lib/shared/actions/tooltip.ts';
 	import type {
 		InstallMethod,
 		ServerArch,
@@ -52,6 +53,7 @@
 		settings_serverSetup_osDebian12,
 		settings_serverSetup_osDebian13,
 		settings_serverSetup_osLabel,
+		settings_serverSetup_pickToGenerate,
 		settings_serverSetup_osUbuntu2204,
 		settings_serverSetup_osUbuntu2404,
 		settings_serverSetup_sizingDocsHint,
@@ -323,23 +325,29 @@
 	{#if emailAskedUnverified}
 		<EmailVerificationNotice body={daemons_verifyEmailToEmailCommand()} />
 	{/if}
-{:else if pickHint}
-	<!-- Until every choice is made, the choices above are the step's only prompt. -->
 {:else if !keyMatches}
 	<!-- Issuing the key is the step's one action, so it stands alone in the step, with what the
 		     trial costs under it and why a request failed under that. -->
 	<div class="flex flex-col items-center gap-3 pt-4">
-		<button
-			type="button"
-			class="btn-primary btn-primary-lg flex w-full max-w-sm items-center justify-center gap-2"
-			disabled={generateDisabled}
-			onclick={onGenerate}
+		<!-- Shown disabled until every choice is made. The reason sits on a wrapper: a disabled button
+		     fires no pointer events. -->
+		<span
+			class="flex w-full max-w-sm"
+			use:tooltip
+			data-tooltip={pickHint ? settings_serverSetup_pickToGenerate() : null}
 		>
-			{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{:else}<KeyRound
-					class="h-4 w-4"
-				/>{/if}
-			{#key generateLabel}<span>{generateLabel}</span>{/key}
-		</button>
+			<button
+				type="button"
+				class="btn-primary btn-primary-lg flex w-full items-center justify-center gap-2"
+				disabled={generateDisabled}
+				onclick={onGenerate}
+			>
+				{#if generating}<Loader2 class="h-4 w-4 animate-spin" />{:else}<KeyRound
+						class="h-4 w-4"
+					/>{/if}
+				{#key generateLabel}<span>{generateLabel}</span>{/key}
+			</button>
+		</span>
 		{#if trialNote}
 			<div class="max-w-md space-y-0.5 text-center">
 				<p class="text-sm font-semibold text-success">{trialNote.until}</p>
